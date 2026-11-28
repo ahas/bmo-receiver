@@ -18,7 +18,7 @@ Send one picture, or several as one album, into a room. What you say of the pict
 
 ## Examples
 
-    bmo use bmo/photo --json '{"pictures": [{"url": "https://example.org/a.png"}]}'
+    bmo use bmo/photo --json '{"pictures": [{"url": "<url>"}]}'
     bmo use bmo/photo --json '{"pictures": [{"url": "data/collected/<a>.png", "label": "before"}, {"url": "data/collected/<b>.png", "label": "after"}]}'
 
 ## The answer

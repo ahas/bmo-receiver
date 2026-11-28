@@ -38,9 +38,10 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have been handed. Do not call again in this turn; say what you tried. |
 
-## How your own message is written
+## The chat line's answer format
 
-These facts hold for the room you answer, and for the round that will write what you hand over:
+This is not part of `say`: it is how the receiver reads a round's answer in a room, both in the room you answer and in
+the round that writes what you hand over.
 
 - After a turn of the room's words, the receiver may ask you further questions in rounds of the same turn. Only the
   last round's answer is the message; every answer before it is notes, never sent.
