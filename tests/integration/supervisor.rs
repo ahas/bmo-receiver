@@ -65,7 +65,6 @@ fn documents(data: &Path) {
 
   std::fs::create_dir_all(&chat).unwrap();
   std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.group_document), "A group room.").unwrap();
   std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 }
 

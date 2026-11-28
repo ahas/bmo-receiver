@@ -296,7 +296,6 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
 
   std::fs::create_dir_all(&prompts).unwrap();
   std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(prompts.join(&CHAT_LINE.room.group_document), "A group room.").unwrap();
   std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));

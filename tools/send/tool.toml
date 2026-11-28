@@ -19,6 +19,7 @@ timeout = 180
 namespace = "bmo"
 name = "say"
 description = "Hand words to another room, the room chat names: that room's round writes and reviews them as its message. Words for this room go into your answer, never here."
+manual = "say.md"
 input = "say.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -64,6 +65,7 @@ shown = ["path", "caption", "transcript"]
 namespace = "bmo"
 name = "speak"
 description = "Say this round's answer aloud yourself: the answer you write in this round goes out as a voice note in your own voice, your face speaking it, its words standing with the note. Name the emotion it is said with. Only for your own round in the room it answers."
+manual = "speak.md"
 input = "speak.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]

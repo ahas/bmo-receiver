@@ -150,7 +150,9 @@ agent that answers the room says the line.
   say; the order is withdrawn where `overtime-request.changed` comes first.
   - The order carries the ask's number, what the run is doing, its agent and run, how long it has run and since
     when, its clock, its last sign of work and when it was, and the word that nothing cuts the run without a
-    verdict; it names the procedure `overtime` and the verb the event names, with its keep and cut forms.
+    verdict; then the judgement the verdict is made by, written out in the order itself (look first, keep a run
+    still working, cut a stuck one, a job's silent tool call kept only where the work hangs on it), and the verb
+    the event names with its keep, cut and list forms, so no document need be read first.
   - It is kept under the run's own kind (`overtime:<run>`), so a later ask on the same run replaces one not yet
     handed over, and the ask's closing withdraws only an order no round has taken.
 - **A job's end.** The job's report is the worker's English, written to the agent, and carries the system:

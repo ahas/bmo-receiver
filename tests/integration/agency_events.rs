@@ -572,6 +572,11 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
     "{}",
     order[0].text
   );
+  assert!(
+    order[0].text.contains("`bmo-agency overtime --list`") && !order[0].text.contains("procedure"),
+    "the order carries its own judgement and names no procedure to read: {}",
+    order[0].text
+  );
 
   // The second order has been handed to a round, which a closing no longer withdraws.
   heard
@@ -614,11 +619,11 @@ async fn a_brain_reload_tells_the_named_agents_sessions_in_the_named_rooms_by_a_
 #[tokio::test]
 async fn a_reload_naming_no_rooms_carries_a_shipped_documents_text_read_from_the_document_tree() {
   let heard = Heard::on().await;
-  let document = "prompts/agents/chat/procedures/one.md";
+  let document = "prompts/agents/chat/notes/one.md";
   let file = heard.data.path().join(document);
 
   std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-  std::fs::write(&file, "The procedure as it stands now.").unwrap();
+  std::fs::write(&file, "The note as it stands now.").unwrap();
   heard.sql(&format!(r#"INSERT INTO "bmo_rooms" ("chat_id") VALUES ({ALONE})"#)).await;
   heard
     .session
@@ -628,7 +633,7 @@ async fn a_reload_naming_no_rooms_carries_a_shipped_documents_text_read_from_the
 
   assert_eq!(rows[0].chat_id, ALONE);
   assert!(
-    rows[0].text.contains(&format!("[{document}]\nThe procedure as it stands now.")),
+    rows[0].text.contains(&format!("[{document}]\nThe note as it stands now.")),
     "{}",
     rows[0].text
   );

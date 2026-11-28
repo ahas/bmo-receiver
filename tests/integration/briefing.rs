@@ -404,7 +404,6 @@ impl Owner {
 
     std::fs::create_dir_all(&prompts).unwrap();
     std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-    std::fs::write(prompts.join(&CHAT_LINE.room.group_document), "A group room.").unwrap();
     std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
     let mut standing =

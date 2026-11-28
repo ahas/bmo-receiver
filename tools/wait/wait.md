@@ -50,3 +50,40 @@ Wake when a page answers:
   you.
 - To cancel, stop the unit `bmo use --async` answered: `systemctl --user stop bmo-use-<id>`. Its stop wakes you
   once more, saying the call failed.
+
+## Work longer than moments
+
+- Your reply ends the run: never do minutes-long work inline while the room waits for it.
+- Say nothing in the room while work runs. Your words reach the room only as your round's message: answer first
+  in a few words saying what you will do, put the work behind the reply, end the reply, and say what came of it
+  when the work wakes you.
+- Put the work behind the reply in one of four ways:
+  1. A command, a script or a look on another machine you run yourself: start it apart with its output written to
+     a log, then set this tool with a `check` on that log, through `bmo use --async`. It wakes you after your turn,
+     after a fold and after a fresh session, in the room it was asked in.
+  2. A hosted tool that takes longer than moments: call it with `bmo use <tool> --async`; its end wakes you the
+     same way.
+  3. Work that ends within your session: a shell command or a subagent of your own program put in its own
+     background. Its end wakes you in the room it started in. A fresh session, your program's end or a stop of your
+     turn loses it, and the room is told once that it was lost, so anything that must outlive your session goes the
+     first way.
+  4. Work whose result is code or a document: a job item.
+- Every `--async` call names `--room`, the room the work is for, and `--agent`, your own name. A call without them
+  wakes you outside the room it was asked in.
+- A background task's wake that lands inside a turn opened for something else is not answered there: answer that
+  turn's own round. The wake reaches its own room as a turn of its own. A turn opened by a wake alone reaches no
+  room: answer it in one line.
+- Never wait by a `pgrep -f` or `pkill -f` pattern your own command line also holds: the loop matches itself and
+  never ends. Wait on your own command's output file or its process id (`$!`), with a bound.
+- A line for another BMO goes with `bmo use bmo/relay --async`: tell the room in one line that it was handed over,
+  and answer now. Its answer comes back as a wake, and you carry it to the room it was asked in.
+
+## Promises
+
+- A promise to act once something happens ("I will tell you when it is done") is kept only where something wakes
+  you when it happens: this tool's wait or watch, an item's event, or the end of a `bmo use … --async` call. Where
+  nothing will wake you, do not make the promise.
+- A promise about how you act from now on is made only in a run that writes it down in that same run: a note on
+  the item (`job_note_add`) or a rewrite of its brief where every launch must read it, a new item for work to do
+  later, or a memory, with the situation that brings it back and the condition that ends it. What is not written
+  is not kept, so never promise to behave some way for this session alone.

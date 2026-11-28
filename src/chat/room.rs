@@ -393,9 +393,8 @@ pub async fn room_context(
     said.voice.clone(),
   ]);
 
-  if kind == "group" {
-    parts.push(read_required(&trees.agent_dir("chat").join(&said.group_document))?);
-  } else {
+  // A group's block carries no rules of its own: whose words wake the supervisor is settled before the turn.
+  if kind != "group" {
     parts.push(read_required(&trees.agent_dir("chat").join(&said.owner_document))?);
     parts.push(roster(receiver).await?);
   }

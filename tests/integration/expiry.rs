@@ -56,7 +56,6 @@ fn agent_standing(scratch: &Scratch, data: &std::path::Path, session: &Arc<Stand
 
   std::fs::create_dir_all(&prompts).unwrap();
   std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(prompts.join(&CHAT_LINE.room.group_document), "A group room.").unwrap();
   std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data), vec![chat], deployment()));

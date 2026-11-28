@@ -22,7 +22,6 @@ pub struct Room {
   pub process: String,
   /// That a voice message arrives as text.
   pub voice: String,
-  pub group_document: String,
   pub owner_document: String,
   pub writing: String,
   pub shows: String,

@@ -37,11 +37,14 @@ activity_unknown = "a line of unknown kind"
 activity_none = "nothing recorded"
 nothing_cut = "Nothing has been cut: the run goes on until you answer, and nothing cuts it without your verdict."
 steps = [
-  "What to do — read the procedure overtime first:",
-  "1. Decide yourself whether to keep it or cut it. Do not ask the owner: this is left to you.",
-  "2. Answer with `{verb} --keep {ask} [--for <length>] --why '<one line>'` or `{verb} --cut {ask} --why '<one line>'`.",
-  "3. Anything in the system you see needs fixing is filed as a TODO item and fixed by a job.",
-  "4. Then answer <<SKIP>>, unless you cut it or filed an item: then tell the owner so in one short line.",
+  "What to do:",
+  "1. Decide yourself whether to keep it or cut it. Do not ask the owner: this is left to you. Nothing is cut while you decide.",
+  "2. Look first, as far as the facts leave it open: the run log, a worker's screen and pane, what its last activity was and how long ago. A kept run holds its worker, and the worker's queue waits behind it.",
+  "3. Keep a run still working: its last activity is recent, or what it waits on (a build, a test run, a long command) takes this long. Cut a stuck run: nothing written for long with no command that explains the wait, the same thing repeated, a question nobody will answer, or work gone off what it was asked.",
+  "4. A job's tool call gone silent and idle: keep a wait the work genuinely hangs on, such as a testbed line or a deployment, always with --for; cut a wait on another job's work (its close, its commit, its item) or on an outside call that stopped answering. A cut call returns to the job as a failed result with your reason.",
+  "5. Keep: `{verb} --keep {ask} [--for <length>] --why '<one line>'`, --for as 20m, 1h or minutes, two hours at most, the clock's own length where left out; you are asked again when it runs out. Cut: `{verb} --cut {ask} --why '<one line>'`. Open asks: `{verb} --list`. A refusal saying the run already ended leaves nothing to decide.",
+  "6. A fault you see in the run or in the clock itself is filed as a TODO item and fixed by a job.",
+  "7. Then answer <<SKIP>>, unless you cut it or filed an item: then tell the owner so in one short line.",
 ]
 # The order of one run stands at a time: the kind is this and the run's name.
 kind = "overtime"

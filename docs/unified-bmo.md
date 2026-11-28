@@ -64,8 +64,9 @@
     version, was given in full earlier in this session, and says that it is in force again and that every other
     room's context given since no longer applies. So the room a turn is in is never left to be inferred from what
     came before it.
-  - **What a version is:** the whole block as composed for the turn (the room's document or the owner's
-    instructions, the roster, the road it answers on). Any change to any of them is
+  - **What a version is:** the whole block as composed for the turn (the owner's chat's names of the agents and its
+    roster, the road it answers on; a group room carries no document of rules, since whose words wake the
+    supervisor is settled before the turn). Any change to any of them is
     a new version and goes in full.
   - **After a new session, a session fold, a new generation the agency opens under the session** or anything
     that changes the block, it goes in full again; a fold, a new generation and a new session empty the record
