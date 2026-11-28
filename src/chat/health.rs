@@ -177,6 +177,9 @@ impl crate::chat::conversation::Health for RoomHealth {
         _ => None,
       };
 
+      // The record keeps why the run broke, which the order the agent investigates carries only in its own words.
+      eprintln!("chat {chat_id}: {agent}'s round failed: {}", reason.unwrap_or("no reason given"));
+
       if let Err(why) = raise_order(receiver, &self.0.default_answerer(), agent, chat_id, reason).await {
         eprintln!("chat {chat_id}: the failure order: {}", why.detail);
       }
