@@ -29,8 +29,9 @@ file = "env/receiver-console.token"
 
 [[input]]
 name = "receiver.owner-sender"
-what = "The owner's own number on the chat service installed beside the console, which the receiver files the owner's words under: the same number given as telegram.owner-id (the owner's Telegram user id) or discord.owner-id (the owner's Discord user id)."
+what = "The owner's own number on the chat service installed beside the console, which the receiver files the owner's words under: the same number given as telegram.owner-id (the owner's Telegram user id) or discord.owner-id (the owner's Discord user id); 0 where the owner talks to BMO in the console alone."
 file = "install/inputs/receiver.owner-sender"
+default = "0"
 
 [[input]]
 name = "receiver.language"
