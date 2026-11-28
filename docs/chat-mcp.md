@@ -21,7 +21,7 @@ the supervisor of any other (`docs/messages.md`, 「Words handed to the room's s
 - **`file`**: one file from this machine, or several as one album, each a `path` and an optional `name`, with an
   optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes only
   into that room, and a job sends none of them (`docs/room-files.md`). It is for a file a room saves or opens;
-  a picture a room is to look at goes through `photo`, and the entry's description says so.
+  a picture a room is to look at goes through `photo`, and the entry's manual says so.
 - **`speak`**: the round's own answer said aloud, with an optional `emotion`: in the agent's own round it marks
   the answer that round writes to go out as a voice note in the agent's own voice, and it is refused anywhere else
   (`docs/voiced-notices.md`, 「An answer said aloud」). Its verb is `voice`, so a room whose road sends no voice note

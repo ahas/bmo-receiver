@@ -41,29 +41,28 @@ const fn entry(
 pub const ENTRIES: &[Entry] = &[
   entry(
     "room_open",
-    "Open an agent room on the record alone, with the agents that answer it; the owner reads it as any room.",
+    "Open an agent room on the record alone, with the supervisors that answer it.",
     "open.json",
     input_schema::<OpenInput>,
     REACHES_OUT,
   ),
   entry(
     "room_list",
-    "The rooms a supervisor answers, each with its number and its title.",
+    "Read the rooms a supervisor answers, each with its number and title.",
     "list.json",
     input_schema::<ListInput>,
     READS,
   ),
   entry(
     "room_supervisors",
-    "Name the whole list of supervisors that answer a room.",
+    "Set the whole list of supervisors that answer a room.",
     "supervisors.json",
     input_schema::<SupervisorsInput>,
     REACHES_OUT,
   ),
   entry(
     "room_add",
-    "Add a chat-service room in record-only mode on the owner's word, or list the rooms and contacts a provider \
-     offers when the room is not named exactly; avatar mode is never set.",
+    "Add a chat-service room in record-only mode, or list a provider's rooms and contacts.",
     "add.json",
     input_schema::<AddInput>,
     REACHES_OUT,

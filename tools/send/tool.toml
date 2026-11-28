@@ -18,7 +18,7 @@ timeout = 180
 [[entry]]
 namespace = "bmo"
 name = "say"
-description = "Hand words to another room, the room chat names: that room's round writes and reviews them as its message. Words for this room go into your answer, never here."
+description = "Hand words to another room, whose own round writes and reviews them as its message."
 manual = "say.md"
 input = "say.json"
 hints = { open_world = true }
@@ -28,7 +28,8 @@ unbounded = true
 [[entry]]
 namespace = "bmo"
 name = "photo"
-description = "Send a picture, or several as one album, with no caption: what you say of it goes into your answer."
+description = "Send a picture, or several as one album, with no caption."
+manual = "photo.md"
 input = "photo.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -40,7 +41,8 @@ shown = ["pictures", "caption"]
 [[entry]]
 namespace = "bmo"
 name = "file"
-description = "Send a file from this machine for the room to save or open, or several as one album, with no caption: what you say of it goes into your answer. A picture the room is to look at goes through photo, never through this entry."
+description = "Send a file from this machine, or several as one album, with no caption."
+manual = "file.md"
 input = "file.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -52,7 +54,8 @@ shown = ["files", "caption"]
 [[entry]]
 namespace = "bmo"
 name = "voice"
-description = "Hand an OGG/Opus voice note from this machine to another room, whose round says its words as its message. A voice note for this room is refused: its words go into your answer."
+description = "Hand an OGG/Opus voice note from this machine to another room, whose own round sends it."
+manual = "voice.md"
 input = "voice.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -64,7 +67,7 @@ shown = ["path", "caption", "transcript"]
 [[entry]]
 namespace = "bmo"
 name = "speak"
-description = "Say this round's answer aloud yourself: the answer you write in this round goes out as a voice note in your own voice, your face speaking it, its words standing with the note. Name the emotion it is said with. Only for your own round in the room it answers."
+description = "Have this round's answer go out as a voice note in your own voice."
 manual = "speak.md"
 input = "speak.json"
 hints = { open_world = true }
@@ -74,7 +77,8 @@ unbounded = true
 [[entry]]
 namespace = "bmo"
 name = "react"
-description = "Put an emoji reaction on a message, or clear the agent's own with an empty emoji."
+description = "Put an emoji reaction on a message, or clear your own."
+manual = "react.md"
 input = "react.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -87,6 +91,7 @@ shown = ["message", "emoji"]
 namespace = "bmo"
 name = "pin"
 description = "Pin a message quietly, or unpin it."
+manual = "pin.md"
 input = "pin.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -99,6 +104,7 @@ shown = ["message", "unpin"]
 namespace = "bmo"
 name = "sticker"
 description = "Send one of the deployment's stickers by its emoji."
+manual = "sticker.md"
 input = "sticker.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
@@ -110,7 +116,8 @@ shown = ["emoji"]
 [[entry]]
 namespace = "bmo"
 name = "random_draw"
-description = "Draw fairly for anything decided by chance — dice, a number, winners, an order, a tie-break — post the result with its seed in the room, and answer with the result."
+description = "Make a fair draw, post its result and seed in the room, and answer with the result."
+manual = "random_draw.md"
 input = "random_draw.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]

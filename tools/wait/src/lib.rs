@@ -73,7 +73,7 @@ const fn entry(
 /// a watch on a check alike.
 pub const ENTRIES: &[Entry] = &[entry(
   "wait",
-  "Wait some seconds or until a moment, or run a shell check every few seconds until it exits 0, and answer with the note: a reminder or a watch, run as bmo use bmo/wait --async so its end wakes you in the room.",
+  "Wait some seconds or until a moment, or run a shell check until it exits 0, then answer with the note.",
   "wait.json",
   input_schema::<WaitInput>,
   REACHES_OUT,

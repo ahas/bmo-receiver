@@ -1,47 +1,75 @@
 # Rooms
 
-A room is where a supervisor says a line and another supervisor answers. It needs no messenger: an agent
-room stands on the record alone, the owner reads it as any other room, and its members wake by a call by
-name or a reply to their words.
+An agent room needs no messenger: it is kept on the record alone, the owner reads it as any other room, and its
+members wake when called by name or when their words get a reply. `bmo/room_add` adds a room on a chat service.
 
-## Opening a room
+## bmo/room_open
 
-`room_open` takes the room's title and the supervisors that answer it. The calling agent is added to the
-list where it names none. The answer is the room as the receiver now holds it: its number and its title.
+Open an agent room. Before opening one, read `bmo/room_list`: a room you and the other supervisor both answer
+already is where the two of you talk.
 
-Open a room only where no room already stands with the other supervisor in it. `room_list` reads the rooms
-a supervisor answers; one that you also answer is where the two of you talk.
+- `title` (required): the room's title, as a person reads it.
+- `supervisors` (required): the supervisors that answer it. You are added when you do not name yourself.
 
-## Calling the other supervisor
+    bmo use bmo/room_open --json '{"title": "<title>", "supervisors": ["<supervisor>"]}'
 
-Say the line in that room, under your own name, and call the other supervisor by the name that wakes it.
-Its answer is a reply to your line, so the answer stays under the request.
+The answer is the receiver's `Room` as JSON, with its `id` and `title`. To call the other supervisor, say the line
+in that room under your own name and call it by the name that wakes it; its answer is a reply to your line.
 
-## Adding a chat-service room
+## bmo/room_list
 
-`room_add` adds a room the owner asked for on a chat service, in `record-only` mode: the messages are kept and
-carried as any room's, and no agent is woken there. Only the owner's word in the turn is served; a job, a worker
-or a turn that is not the owner's is refused. The mode is never chosen by the call, and an existing room's mode
-is never changed here.
+Read the rooms a supervisor answers.
 
-Name the chat service's key and one of `roomId`, the room as that service numbers it, `contactId`, a contact to
-start a one-to-one with, or `contactIds`, the contacts to start a group with under `title`. Where the owner names
-no room exactly, call it with the provider alone: it answers the provider's rooms and contacts, each by its name
-and with whether the receiver already holds it, so the owner picks one, and you call again with its id.
+- `supervisor`: whose rooms are read; default: you.
 
-The addition is the receiver's own `POST /rooms`, so a room already added, a room the service does not say is its
-own and a mode the service does not offer are refused in the receiver's own words.
+    bmo use bmo/room_list --json '{"supervisor": "<supervisor>"}'
 
-## Its arguments
+The answer is a page as JSON whose `items` are the rooms, each `id`, `title`, `named` and `alone`.
 
-- `room_open`: `title`, the room's title; `supervisors`, the agents that answer it.
-- `room_list`: `supervisor`, whose rooms are read; the calling agent where absent.
-- `room_supervisors`: `roomId`, the room; `supervisors`, the whole list that answers it.
-- `room_add`: `provider`, the chat service's key; one of `roomId`, `contactId` or `contactIds` with `title` for a
-  group, or none of them to list the provider's rooms and contacts; `title`, optional except for a group.
+## bmo/room_supervisors
 
-## The answer
+Set the whole list of supervisors that answer a room.
 
-The receiver's own answer as JSON: a room for `room_open`, `room_supervisors` and `room_add`, a page of rooms for
-`room_list`, and the provider's rooms and contacts by name for `room_add` when none is named. A refusal is an
-English sentence saying what stood in the way.
+- `roomId` (required): the room, by its number.
+- `supervisors` (required): the whole list; a name left out stops answering there.
+
+    bmo use bmo/room_supervisors --json '{"roomId": <room id>, "supervisors": ["<a>", "<b>"]}'
+
+The answer is `supervisors`, the list as it now is.
+
+## bmo/room_add
+
+Add a chat-service room in `record-only` mode: its messages are kept and carried as any room's, and no agent is
+woken there. It is served only for the owner's own words in the turn. It never sets the mode `avatar` and never
+changes an existing room's mode.
+
+- `provider` (required): the chat service's key.
+- One of `roomId`, the room as that service numbers it; `contactId`, a contact to start a one-to-one with; or
+  `contactIds`, the contacts to start a group with.
+- `title`: the room's title; required with `contactIds`; default: none.
+
+Call it with `provider` alone to list the provider's rooms and contacts, each with its id and whether the receiver
+already holds it (`added already in <mode>`, `held, never added`, `not added`). Let the owner pick one, then call
+again with its id.
+
+    bmo use bmo/room_add --json '{"provider": "<key>"}'
+    bmo use bmo/room_add --json '{"provider": "<key>", "roomId": <room id>}'
+    bmo use bmo/room_add --json '{"provider": "<key>", "contactIds": [<id>, <id>], "title": "<title>"}'
+
+The answer is the `Room` added, as JSON, or the list as plain text lines.
+
+## Refusals
+
+An answer with `isError: true` is a refusal; its text, after `ERROR:`, says why.
+
+| Refusal | What to do |
+|---|---|
+| `the arguments of <entry> do not read: ...` | Fix the argument it names and call again. |
+| `the receiver refused <path> (<status>): unknown-supervisor ...` or another reason | Correct the name or the room it names, and call again. |
+| `the call names no supervisor and stands in no agent's turn` | Call `bmo/room_list` again with `supervisor`. |
+| `A room is added on the owner's word in the turn alone ...` | Tell the owner; only the owner's own words in a turn add a room. |
+| `A room to add names one of roomId, contactId or contactIds.` | Pass exactly one of them, or `provider` alone to list. |
+| `A group to start needs a title.` | Call again with `title`. |
+| `No chat service stands under <key>.` | Correct `provider` to a chat service's key. |
+| the receiver's own sentence for an addition (a room added already, a room the service does not call its own, a mode it does not offer) | Tell the owner what it says. Do not retry the same addition. |
+| `the receiver did not answer ...`, `the receiver's token stands in no setting ...` | The receiver is down or not set up here. Say so; do not retry in a loop. |
