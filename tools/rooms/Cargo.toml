@@ -17,6 +17,8 @@ test = false
 [dependencies]
 # One typed call for each route of the running receiver, the room added on the owner's word among them.
 receiver-client.workspace = true
+# A supervisor's name written into the path of the route that takes it off a room.
+percent-encoding.workspace = true
 reqwest.workspace = true
 room-calls.workspace = true
 schemars.workspace = true

@@ -871,6 +871,22 @@ impl ReceiverClient {
     Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "supervisors"], list)).await
   }
 
+  /// `POST /rooms/{roomId}/supervisors`.
+  pub async fn add_room_supervisor(
+    &self,
+    room_id: i64,
+    supervisor: &RoomSupervisor,
+  ) -> Answer<RoomSupervisors> {
+    Self::answered(self.send(Method::POST, &["rooms", &room_id.to_string(), "supervisors"], supervisor))
+      .await
+  }
+
+  /// `DELETE /rooms/{roomId}/supervisors/{supervisorName}`.
+  pub async fn remove_room_supervisor(&self, room_id: i64, name: &str) -> Answer<RoomSupervisors> {
+    Self::answered(self.request(Method::DELETE, &["rooms", &room_id.to_string(), "supervisors", name]))
+      .await
+  }
+
   /// `PUT /pinned-rooms`.
   pub async fn pin_rooms(&self, rooms: &PinRooms) -> Answer<PinnedRooms> {
     Self::answered(self.send(Method::PUT, &["pinned-rooms"], rooms)).await

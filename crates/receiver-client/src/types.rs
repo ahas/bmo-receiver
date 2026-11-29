@@ -1425,6 +1425,13 @@ pub struct RoomSupervisors {
   pub supervisors: Vec<String>,
 }
 
+/// One supervisor a room is to name, beside those it names already.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisor {
+  pub supervisor: String,
+}
+
 /// Whether a supervisor standing in a room answers there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -10,7 +10,8 @@ pub enum RoomAccountRefusal {
   /// The room is one account's private room: no other account says or changes anything in it, and no account is
   /// let into it or taken out of it.
   #[error(
-    "room {room} is one account's private room, so account {account} cannot say or change anything in it"
+    "room {room} is one account's private room, so only that account says or changes anything in it; account \
+     {account} asks that account to act, or acts in a room it shares"
   )]
   PrivateRoom { room: i64, account: i64 },
 }

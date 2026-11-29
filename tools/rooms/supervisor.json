@@ -1,19 +1,16 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["roomId", "supervisors"],
+  "required": ["roomId", "supervisor"],
   "properties": {
     "roomId": {
       "type": "integer",
       "format": "int64",
       "description": "The room, by its number."
     },
-    "supervisors": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "The whole list of supervisors that answer it."
+    "supervisor": {
+      "type": "string",
+      "description": "The supervisor, by its name."
     }
   }
 }

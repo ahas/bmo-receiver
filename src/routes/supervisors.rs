@@ -2,8 +2,8 @@
 //! number there and the room's list naming it, written in one go once every field has passed; a supervisor taken
 //! out again, its rooms' naming of it given up, never a seeded one nor the default answerer; a supervisor started
 //! afresh with the rooms that name it; the rooms a supervisor answers; the default answerer setting; and a room's
-//! whole list of supervisors. A supervisor's row, its settings and its place are the agency's, and go through it;
-//! its gate options are the gate's, copied from the default answerer's as they stand.
+//! supervisors, one named or taken off, or the whole list. A supervisor's row, its settings and its place are the
+//! agency's, and go through it; its gate options are the gate's, copied from the default answerer's as they stand.
 
 use axum::{
   body::Bytes,
@@ -732,6 +732,51 @@ pub async fn name_room(State(served): State<Served>, writable: WritableRoom) -> 
   name_alone(receiver.db(), room, &names).await.map_err(store)?;
 
   answered(json!({ "supervisors": figures::answerers(receiver.db(), room).await.map_err(store)? }))
+}
+
+/// `POST /rooms/{roomId}/supervisors`: one more supervisor the room names, one the agency registers; the names it
+/// names already stay as they are.
+pub async fn name_one_in_room(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+  let asked = read::<Named>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let name = asked.supervisor.trim().to_owned();
+  let agents = receiver.agents().await.map_err(unit)?;
+
+  if !agents.agents.iter().any(|agent| agent.name == name) {
+    return Err(code(&SupervisorRefusal::UnknownSupervisor { supervisor: name }));
+  }
+
+  run(
+    receiver.db(),
+    r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
+    vec![room.into(), name.into()],
+  )
+  .await
+  .map_err(store)?;
+
+  answered(json!({ "supervisors": figures::answerers(receiver.db(), room).await.map_err(store)? }))
+}
+
+/// `DELETE /rooms/{roomId}/supervisors/{supervisorName}`: one supervisor the room names taken off it; the others
+/// stay as they are, and a name the room does not name leaves the list as it stands.
+pub async fn unname_one_in_room(
+  State(served): State<Served>,
+  Path((_, supervisor)): Path<(i64, String)>,
+  writable: WritableRoom,
+) -> Answered {
+  let room = writable.room;
+  let db = served.receiver.db();
+
+  run(
+    db,
+    r#"DELETE FROM "room_supervisors" WHERE "chat_id" = $1 AND "supervisor" = $2"#,
+    vec![room.into(), supervisor.trim().to_owned().into()],
+  )
+  .await
+  .map_err(store)?;
+
+  answered(json!({ "supervisors": figures::answerers(db, room).await.map_err(store)? }))
 }
 
 #[derive(serde::Deserialize)]

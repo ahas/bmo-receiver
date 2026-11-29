@@ -26,16 +26,30 @@ Read the rooms a supervisor answers.
 
 The answer is a page as JSON whose `items` are the rooms, each `id`, `title`, `named` and `alone`.
 
-## bmo/room_supervisors
+## bmo/room_supervisor_add
 
-Set the whole list of supervisors that answer a room.
+Name one more supervisor to answer a room. The supervisors the room names already stay as they are.
 
 - `roomId` (required): the room, by its number.
-- `supervisors` (required): the whole list; a name left out stops answering there.
+- `supervisor` (required): the supervisor to add, by its name.
 
-    bmo use bmo/room_supervisors --json '{"roomId": <room id>, "supervisors": ["<a>", "<b>"]}'
+    bmo use bmo/room_supervisor_add --json '{"roomId": <room id>, "supervisor": "<supervisor>"}'
 
-The answer is `supervisors`, the list as it now is.
+The answer is `supervisors`, the list as it now is. A supervisor the room names already leaves it as it was.
+
+## bmo/room_supervisor_remove
+
+Take one supervisor off the supervisors that answer a room. The others stay as they are; a room left naming none
+is answered as any room naming none is.
+
+- `roomId` (required): the room, by its number.
+- `supervisor` (required): the supervisor to take off, by its name.
+
+    bmo use bmo/room_supervisor_remove --json '{"roomId": <room id>, "supervisor": "<supervisor>"}'
+
+The answer is `supervisors`, the list as it now is. A supervisor the room does not name leaves it as it was.
+
+A room's supervisors carry no order; no entry writes the whole list at once.
 
 ## bmo/room_add
 
@@ -65,7 +79,10 @@ An answer with `isError: true` is a refusal; its text, after `ERROR:`, says why.
 | Refusal | What to do |
 |---|---|
 | `the arguments of <entry> do not read: ...` | Fix the argument it names and call again. |
-| `the receiver refused <path> (<status>): unknown-supervisor ...` or another reason | Correct the name or the room it names, and call again. |
+| `the receiver refused <path> (404): the agency registers no supervisor <name> ...` | Correct the name to a registered supervisor's and call again. A supervisor not yet registered is registered in the console by the administrator or the account it is to belong to: tell the owner. |
+| `the receiver refused <path> (403): room <room> is one account's private room ...` | Only that account changes the room's supervisors. Tell the owner, or act in a room you share. |
+| `the receiver refused <path> (<status>): ...` for another reason | Correct the room or the name it points at, and call again. |
+| `the call names no supervisor to add or take off ...` | Call again with `supervisor`, a supervisor's name. |
 | `the call names no supervisor and stands in no agent's turn` | Call `bmo/room_list` again with `supervisor`. |
 | `A room is added on the owner's word in the turn alone ...` | Tell the owner; only the owner's own words in a turn add a room. |
 | `A room to add names one of roomId, contactId or contactIds.` | Pass exactly one of them, or `provider` alone to list. |

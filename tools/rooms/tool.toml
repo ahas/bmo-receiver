@@ -1,5 +1,5 @@
 # The rooms an agent opens, reads and names its answerers for: a room on the record alone, with no chat
-# service behind it, its supervisors, and the rooms a supervisor answers. The owner reads such a room as any
+# service behind it, its supervisors one by one, and the rooms a supervisor answers. The owner reads such a room as any
 # room; its members wake by a call by name or a reply to their words.
 
 [tool]
@@ -31,10 +31,19 @@ capabilities = ["room.tools"]
 
 [[entry]]
 namespace = "bmo"
-name = "room_supervisors"
-description = "Set the whole list of supervisors that answer a room."
+name = "room_supervisor_add"
+description = "Name one more supervisor to answer a room, leaving the others as they are."
 manual = "manual.md"
-input = "supervisors.json"
+input = "supervisor.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "room_supervisor_remove"
+description = "Take one supervisor off the supervisors that answer a room, leaving the others as they are."
+manual = "manual.md"
+input = "supervisor.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]
 

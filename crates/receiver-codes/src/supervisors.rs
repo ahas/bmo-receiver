@@ -8,7 +8,10 @@ use strum::{IntoStaticStr, VariantNames};
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, IntoStaticStr, VariantNames)]
 #[strum(serialize_all = "kebab-case")]
 pub enum SupervisorRefusal {
-  #[error("the agency registers no supervisor {supervisor}")]
+  #[error(
+    "the agency registers no supervisor {supervisor}; name one GET /supervisors lists, or have the \
+     administrator or the account it is to belong to register it in the console first"
+  )]
   UnknownSupervisor { supervisor: String },
   #[error(
     "a name starts with a lower-case letter and holds lower-case letters, digits and hyphens, at most 40"

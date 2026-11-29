@@ -346,6 +346,12 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/default-answerer", get(supervisors::default_answerer)),
     ("PUT", "/default-answerer", put(supervisors::set_default_answerer)),
     ("PUT", "/rooms/{roomId}/supervisors", put(supervisors::name_room)),
+    ("POST", "/rooms/{roomId}/supervisors", post(supervisors::name_one_in_room)),
+    (
+      "DELETE",
+      "/rooms/{roomId}/supervisors/{supervisorName}",
+      delete(supervisors::unname_one_in_room),
+    ),
     (
       "PUT",
       "/rooms/{roomId}/supervisors/{supervisorName}/answering",

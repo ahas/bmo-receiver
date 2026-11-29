@@ -1854,6 +1854,32 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "bad-request", "not-found", "private-room", "upstream-failed", "failed"]
   );
   add!(
+    "POST",
+    "/rooms/{roomId}/supervisors",
+    "addRoomSupervisor",
+    "Rooms",
+    "One more supervisor a room names, one the agency registers; the names it names already stay as they are.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<RoomSupervisor>()),
+    vec![(200, json_answer::<RoomSupervisors>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "private-room", "upstream-failed", "failed"]
+  );
+  add!(
+    "DELETE",
+    "/rooms/{roomId}/supervisors/{supervisorName}",
+    "removeRoomSupervisor",
+    "Rooms",
+    "One supervisor a room names taken off it; the others stay as they are.",
+    vec![
+      path_parameter("roomId"),
+      name_parameter("supervisorName"),
+      parameter("account", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<RoomSupervisors>(&mut generator))],
+    vec!["unauthorized", "bad-request", "private-room", "upstream-failed", "failed"]
+  );
+  add!(
     "PUT",
     "/rooms/{roomId}/supervisors/{supervisorName}/answering",
     "setRoomSupervisorAnswering",

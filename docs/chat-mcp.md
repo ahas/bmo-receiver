@@ -117,9 +117,11 @@ tool call failed it hands the words to the room's supervisor, who writes them as
 
 ## The rooms tool
 
-- **`rooms`, under `tools/rooms/`, holds `room_open`, `room_list`, `room_supervisors` and `room_add`,** every
-  call asking the running receiver as the `bmo` commands doing the same ask ask it. The first three open an agent
-  room on the record alone, read the rooms a supervisor answers, and name a room's answerers.
+- **`rooms`, under `tools/rooms/`, holds `room_open`, `room_list`, `room_supervisor_add`,
+  `room_supervisor_remove` and `room_add`,** every call asking the running receiver as the `bmo` commands doing
+  the same ask ask it. The first four open an agent room on the record alone, read the rooms a supervisor
+  answers, and name one more supervisor to answer a room or take one off, each leaving the other names as they
+  are (`docs/api.md`, 「Supervisors」). No entry writes a room's whole list of supervisors: that is the console's.
 - **`room_add` adds a chat-service room in `record-only` mode on the owner's word in the turn.** It answers where
   the receiver marked every new message of the turn the owner's, and refuses any other turn with one sentence,
   since adding a room is the owner's alone. It takes the provider's key and one of `roomId`, `contactId` or

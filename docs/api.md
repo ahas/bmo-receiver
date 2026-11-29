@@ -106,6 +106,8 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /rooms/{roomId}/title` | `title`, the name the room is to stand under | the `title` it now stands under; `bad-request` (400) for an empty one, `not-found` (404) for a room the receiver does not hold, `titled-by-service` (409) for a room a chat service carries, whose title is its service's |
 | `GET /rooms/{roomId}/answerers` | | `default`, `voice`, and a page of `Answerer`, every supervisor standing in the room, named or by its account there, the ones turned off among them: `agentName`, `defaultAnswerer` (whether it is the supervisor the receiver's default answerer setting names), `named` (the room names it), `byAccount` (one of its accounts is a member of the room), `on` (it answers there) and `voice` (`own-account` where its words go out through its account, `owner-account` where they go in the owner's) |
 | `PUT /rooms/{roomId}/supervisors/{supervisorName}/answering` | `on` | `agentName`, `on`; `unknown-supervisor` (404) for a name the agency does not register |
+| `POST /rooms/{roomId}/supervisors` | `supervisor`, one supervisor's name, named beside those the room names already | `supervisors`, the list as it now stands; `unknown-supervisor` (404) for a name the agency does not register |
+| `DELETE /rooms/{roomId}/supervisors/{supervisorName}` | | `supervisors`, the list as it now stands, the others the room names left as they were |
 | `PUT /rooms/{roomId}/supervisors` | `supervisors`, the whole list, each a supervisor's name | `supervisors`, the list as it now stands; `unknown-supervisor` (404) for a name the agency does not register |
 | `GET /answerers` | `room` (optional) | a page of `{room, agents}`: every room's agents answering it, or one room's |
 | `GET /rooms/{roomId}/roads` | | `kind` (`owner` or `group`) and `oneToOne` |
@@ -960,12 +962,18 @@ placeholder that never moves; the package is never taken from a registry, and no
   agency and the rooms that name it here.
 - **A room names the supervisors that answer it,** the room's `supervisors`. A room that names none is answered by
   the supervisor the user it is a one-to-one with owns, where one stands, and otherwise by the default answerer;
-  a room is added naming none, so the default answerer is also the supervisor a new room gets. `PUT
-  /rooms/{roomId}/supervisors` writes the whole list, each name one the agency registers; an empty list hands
-  the room back to the supervisor its user owns where one stands, and otherwise to the default answerer. In a
-  room added `avatar` the list is also the whole of who its words may wake there: the member's call of their own
-  supervisor reaches no supervisor outside the list, and an empty list is that setting left unset
-  (`docs/wake.md`, 「Who reaches the session」).
+  a room is added naming none, so the default answerer is also the supervisor a new room gets. The list holds
+  each name once and carries no order: it is read by name. `POST /rooms/{roomId}/supervisors` names one more
+  supervisor, one the agency registers, and a name the room names already leaves the list as it stands;
+  `DELETE /rooms/{roomId}/supervisors/{supervisorName}` takes one name off, and a name the room does not name
+  leaves the list as it stands; neither touches a name it does not name. These two are how an agent changes
+  the list. `PUT /rooms/{roomId}/supervisors` writes the whole list, each name one the agency registers, and is
+  the console's alone: no hosted tool offers it. A list left empty hands the room back to the supervisor its
+  user owns where one stands, and otherwise to the default answerer. Each of the three is a write on the room,
+  refused `private-room` in another account's private room, whose own account alone changes its list, and in a
+  sealed one. In a room added `avatar` the list is also the whole of who its words may wake there: the member's
+  call of their own supervisor reaches no supervisor outside the list, and an empty list is that setting left
+  unset (`docs/wake.md`, 「Who reaches the session」).
 - **The default answerer is a setting of the receiver's,** naming one supervisor: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it
   says the system's own lines there, takes the console's talks, the warmer's touch and a line typed into its

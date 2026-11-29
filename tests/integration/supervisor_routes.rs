@@ -2,8 +2,8 @@
 //! the default answerer's options before the receiver writes the room half; a removal hands the agency the rooms
 //! that name the supervisor, and a seeded supervisor, the default answerer and one a turn holds are refused; a
 //! field the agency refuses comes back as the receiver's code with nothing written; a reset is handed the rooms
-//! that name the supervisor alone and beside another; and a room's list and the default answerer setting are
-//! read and written.
+//! that name the supervisor alone and beside another; a room's list and the default answerer setting are read
+//! and written; and one supervisor is named in a room or taken off it, the others left as they are.
 
 use std::sync::Arc;
 
@@ -506,6 +506,55 @@ async fn a_rooms_list_and_the_default_answerer_are_read_and_written_and_say_whos
     (status, answer),
     (StatusCode::OK, json!({ "supervisors": [] })),
     "an empty list hands the room back"
+  );
+}
+
+#[tokio::test]
+async fn one_supervisor_is_named_in_a_room_or_taken_off_it_and_the_others_stay_as_they_are() {
+  let scratch = Scratch::new().await;
+  let front = bench(&scratch).await;
+
+  front
+    .standing
+    .agency
+    .registering(vec![agent(AGENT, "Agent A"), agent(ADDED, "Agent D")]);
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES (-31, $1)"#,
+      vec![AGENT.into()],
+    )
+    .await;
+
+  let (status, answer) = post(&front, "/rooms/-31/supervisors", json!({ "supervisor": ADDED })).await;
+
+  assert_eq!((status, answer), (StatusCode::OK, json!({ "supervisors": [AGENT, ADDED] })));
+
+  let (status, answer) = post(&front, "/rooms/-31/supervisors", json!({ "supervisor": ADDED })).await;
+
+  assert_eq!(
+    (status, answer),
+    (StatusCode::OK, json!({ "supervisors": [AGENT, ADDED] })),
+    "a name the room names already leaves the list as it stands"
+  );
+
+  let (status, answer) = post(&front, "/rooms/-31/supervisors", json!({ "supervisor": "agent-z" })).await;
+
+  assert_eq!((status, answer["code"].clone()), (StatusCode::NOT_FOUND, json!("unknown-supervisor")));
+  assert!(
+    answer["error"].as_str().is_some_and(|said| said.contains("register it in the console")),
+    "the refusal says who acts next: {answer}"
+  );
+
+  let (status, answer) = remove(&front, &format!("/rooms/-31/supervisors/{AGENT}")).await;
+
+  assert_eq!((status, answer), (StatusCode::OK, json!({ "supervisors": [ADDED] })));
+
+  let (status, answer) = remove(&front, &format!("/rooms/-31/supervisors/{AGENT}")).await;
+
+  assert_eq!(
+    (status, answer),
+    (StatusCode::OK, json!({ "supervisors": [ADDED] })),
+    "a name the room does not name leaves the list as it stands"
   );
 }
 

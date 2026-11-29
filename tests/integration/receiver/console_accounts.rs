@@ -993,6 +993,10 @@ fn writes(
     ),
     ("room unpin", ("DELETE", format!("/pinned-rooms/{room}?account={account}"), None)),
     (
+      "supervisor taken off",
+      ("DELETE", format!("/rooms/{room}/supervisors/agent-z?account={account}"), None),
+    ),
+    (
       "pinned order",
       (
         "PUT",

@@ -2506,6 +2506,7 @@ name = "rooms-tool"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "percent-encoding",
  "receiver-client",
  "reqwest",
  "room-calls",

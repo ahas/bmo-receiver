@@ -1,6 +1,6 @@
-//! The rooms tool: its entries and the schemas its manifest names, the room added on the owner's word in the one
-//! mode the road sets, the receiver's own refusals passed back, and the rooms and contacts listed by name so the
-//! owner picks.
+//! The rooms tool: its entries and the schemas its manifest names, one supervisor added to a room or taken off
+//! it, the room added on the owner's word in the one mode the road sets, the receiver's own refusals passed back,
+//! and the rooms and contacts listed by name so the owner picks.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -102,7 +102,7 @@ fn taken(book: &Book) -> Vec<(String, Value)> {
 
 #[test]
 fn the_entries_the_manifest_names_are_answered_and_their_schemas_stand_beside() {
-  for name in ["room_open", "room_list", "room_supervisors", "room_add"] {
+  for name in ["room_open", "room_list", "room_supervisor_add", "room_supervisor_remove", "room_add"] {
     assert!(ENTRIES.iter().any(|entry| entry.name == name), "{name} is answered");
   }
 
@@ -117,6 +117,40 @@ fn the_entries_the_manifest_names_are_answered_and_their_schemas_stand_beside() 
   }
 
   assert_eq!(differences(Path::new(env!("CARGO_MANIFEST_DIR")), ENTRIES), Vec::<String>::new());
+  assert!(
+    ENTRIES.iter().all(|entry| entry.name != "room_supervisors"),
+    "no entry writes a room's whole list of supervisors"
+  );
+}
+
+#[tokio::test]
+async fn one_supervisor_is_added_to_a_room_or_taken_off_it_and_no_whole_list_is_sent() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let session = record(data.path(), "0");
+
+  let added =
+    call(&session, "room_supervisor_add", json!({ "roomId": ROOM, "supervisor": "agent-b" })).await;
+  let removed =
+    call(&session, "room_supervisor_remove", json!({ "roomId": ROOM, "supervisor": "agent-c" })).await;
+
+  assert!(!added.is_error, "{}", added.plain());
+  assert!(!removed.is_error, "{}", removed.plain());
+  assert_eq!(
+    taken(&book),
+    vec![
+      (format!("/rooms/{ROOM}/supervisors"), json!({ "supervisor": "agent-b" })),
+      (format!("/rooms/{ROOM}/supervisors/agent-c"), Value::Null),
+    ]
+  );
+
+  let blank = call(&session, "room_supervisor_remove", json!({ "roomId": ROOM, "supervisor": " " })).await;
+
+  assert!(blank.is_error, "{}", blank.plain());
+  assert!(blank.plain().contains("call again with supervisor"), "{}", blank.plain());
+  assert_eq!(taken(&book).len(), 2, "a call naming no supervisor was asked of the receiver");
 }
 
 #[tokio::test]

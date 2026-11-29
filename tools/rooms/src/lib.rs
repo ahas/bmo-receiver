@@ -1,8 +1,9 @@
 //! The rooms an agent opens, reads and names its answerers for (docs/chat-mcp.md): an agent room on the
-//! record alone, its supervisors, the rooms a supervisor answers, and a chat-service room added in record-only
-//! mode on the owner's word. Every call asks the running receiver for the room, as the `bmo` commands doing the
-//! same asks ask it.
+//! record alone, its supervisors added and taken off one at a time, the rooms a supervisor answers, and a
+//! chat-service room added in record-only mode on the owner's word. Every call asks the running receiver for
+//! the room, as the `bmo` commands doing the same asks ask it.
 
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use receiver_client::ReceiverClient;
 use room_calls::additions;
 use room_calls::bot::Service;
@@ -15,6 +16,8 @@ use tool_call::{Answer, Asked, Entry, Handed, MadeSchema, Session, input_schema}
 const CATALOGUE: &[&str] = &["room.tools"];
 const REACHES_OUT: &[(&str, bool)] = &[("open_world", true)];
 const READS: &[(&str, bool)] = &[("read_only", true)];
+// What a name keeps unescaped as one segment of a path: a supervisor's own name reads as it is.
+const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
 
 const fn entry(
   name: &'static str,
@@ -54,10 +57,17 @@ pub const ENTRIES: &[Entry] = &[
     READS,
   ),
   entry(
-    "room_supervisors",
-    "Set the whole list of supervisors that answer a room.",
-    "supervisors.json",
-    input_schema::<SupervisorsInput>,
+    "room_supervisor_add",
+    "Name one more supervisor to answer a room, leaving the others as they are.",
+    "supervisor.json",
+    input_schema::<SupervisorInput>,
+    REACHES_OUT,
+  ),
+  entry(
+    "room_supervisor_remove",
+    "Take one supervisor off the supervisors that answer a room, leaving the others as they are.",
+    "supervisor.json",
+    input_schema::<SupervisorInput>,
     REACHES_OUT,
   ),
   entry(
@@ -87,11 +97,11 @@ struct ListInput {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SupervisorsInput {
+struct SupervisorInput {
   /// The room, by its number.
   room_id: i64,
-  /// The whole list of supervisors that answer it.
-  supervisors: Vec<String>,
+  /// The supervisor, by its name.
+  supervisor: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -200,17 +210,35 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
 
       receiver.answered(client.get(format!("{}{path}", receiver.base)), &path).await
     }
-    "room_supervisors" => {
-      let input: SupervisorsInput = match read(name, arguments) {
+    "room_supervisor_add" | "room_supervisor_remove" => {
+      let input: SupervisorInput = match read(name, arguments) {
         Ok(input) => input,
         Err(answer) => return answer,
       };
-      let body = json!({ "supervisors": input.supervisors });
-      let path = format!("/rooms/{}/supervisors", input.room_id);
+      let supervisor = input.supervisor.trim();
 
-      receiver
-        .answered(client.put(format!("{}{path}", receiver.base)).json(&body), &path)
-        .await
+      if supervisor.is_empty() {
+        return Answer::failure(
+          "the call names no supervisor to add or take off; call again with supervisor, a supervisor's name",
+        );
+      }
+
+      let path = format!("/rooms/{}/supervisors", input.room_id);
+      let (request, path) = match name {
+        "room_supervisor_add" => (
+          client
+            .post(format!("{}{path}", receiver.base))
+            .json(&json!({ "supervisor": supervisor })),
+          path,
+        ),
+        _ => {
+          let path = format!("{path}/{}", utf8_percent_encode(supervisor, SEGMENT));
+
+          (client.delete(format!("{}{path}", receiver.base)), path)
+        }
+      };
+
+      receiver.answered(request, &path).await
     }
     "room_add" => {
       let input: AddInput = match read(name, arguments) {
