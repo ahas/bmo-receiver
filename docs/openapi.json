@@ -3641,6 +3641,32 @@
         ],
         "type": "object"
       },
+      "RoomSupervisorsSet": {
+        "description": "A room's list of supervisors as a change leaves it, and what the change does to a round of the room running now.",
+        "properties": {
+          "runningWork": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningWork"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`run-to-end` where a round of the room is running: it finishes as it started, and the list holds from the\nroom's next round; absent where none runs."
+          },
+          "supervisors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "supervisors"
+        ],
+        "type": "object"
+      },
       "RoomTitle": {
         "description": "A room's name alone.",
         "properties": {
@@ -3744,6 +3770,15 @@
           "opened"
         ],
         "type": "object"
+      },
+      "RunningWork": {
+        "description": "The branch a change takes for the work running under it (docs/api.md, the rooms' supervisors): the work\nfinishes as it started and the change holds from the next round; the work cannot go on and is taken up again\nfrom where it stood; or the work is stopped, on an explicit word or for safety.",
+        "enum": [
+          "run-to-end",
+          "graceful-resume",
+          "stop"
+        ],
+        "type": "string"
       },
       "Said": {
         "description": "What an instruction hands a session: a fact, or the words of an order.",
@@ -10109,7 +10144,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoomSupervisors"
+                  "$ref": "#/components/schemas/RoomSupervisorsSet"
                 }
               }
             },
@@ -10175,7 +10210,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoomSupervisors"
+                  "$ref": "#/components/schemas/RoomSupervisorsSet"
                 }
               }
             },
@@ -10241,7 +10276,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RoomSupervisors"
+                  "$ref": "#/components/schemas/RoomSupervisorsSet"
                 }
               }
             },

@@ -729,9 +729,11 @@ pub async fn name_room(State(served): State<Served>, writable: WritableRoom) -> 
     }));
   }
 
+  let before = figures::answerers(receiver.db(), room).await.map_err(store)?;
+
   name_alone(receiver.db(), room, &names).await.map_err(store)?;
 
-  answered(json!({ "supervisors": figures::answerers(receiver.db(), room).await.map_err(store)? }))
+  answered(supervisors_set(&receiver, room, &before).await?)
 }
 
 /// `POST /rooms/{roomId}/supervisors`: one more supervisor the room names, one the agency registers; the names it
@@ -747,6 +749,8 @@ pub async fn name_one_in_room(State(served): State<Served>, writable: WritableRo
     return Err(code(&SupervisorRefusal::UnknownSupervisor { supervisor: name }));
   }
 
+  let before = figures::answerers(receiver.db(), room).await.map_err(store)?;
+
   run(
     receiver.db(),
     r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
@@ -755,7 +759,7 @@ pub async fn name_one_in_room(State(served): State<Served>, writable: WritableRo
   .await
   .map_err(store)?;
 
-  answered(json!({ "supervisors": figures::answerers(receiver.db(), room).await.map_err(store)? }))
+  answered(supervisors_set(&receiver, room, &before).await?)
 }
 
 /// `DELETE /rooms/{roomId}/supervisors/{supervisorName}`: one supervisor the room names taken off it; the others
@@ -766,17 +770,36 @@ pub async fn unname_one_in_room(
   writable: WritableRoom,
 ) -> Answered {
   let room = writable.room;
-  let db = served.receiver.db();
+  let receiver: Receiver = (*served.receiver).clone();
+  let before = figures::answerers(receiver.db(), room).await.map_err(store)?;
 
   run(
-    db,
+    receiver.db(),
     r#"DELETE FROM "room_supervisors" WHERE "chat_id" = $1 AND "supervisor" = $2"#,
     vec![room.into(), supervisor.trim().to_owned().into()],
   )
   .await
   .map_err(store)?;
 
-  answered(json!({ "supervisors": figures::answerers(db, room).await.map_err(store)? }))
+  answered(supervisors_set(&receiver, room, &before).await?)
+}
+
+// A room's list of supervisors as a change leaves it, with `runningWork` `run-to-end` where a round of a supervisor
+// it named before the change or names now is running in the room: the round finishes as it started, and the list
+// holds from the room's next round (docs/api.md, the rooms' supervisors).
+async fn supervisors_set(receiver: &Receiver, room: i64, before: &[String]) -> Result<Value, Refusal> {
+  let supervisors = figures::answerers(receiver.db(), room).await.map_err(store)?;
+  let running = before
+    .iter()
+    .chain(&supervisors)
+    .any(|agent| receiver.runner().is_some_and(|runner| runner.in_round(agent, room)));
+  let mut set = json!({ "supervisors": supervisors });
+
+  if running {
+    set["runningWork"] = json!("run-to-end");
+  }
+
+  Ok(set)
 }
 
 #[derive(serde::Deserialize)]

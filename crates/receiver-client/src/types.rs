@@ -1425,6 +1425,28 @@ pub struct RoomSupervisors {
   pub supervisors: Vec<String>,
 }
 
+/// A room's list of supervisors as a change leaves it, and what the change does to a round of the room running now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomSupervisorsSet {
+  pub supervisors: Vec<String>,
+  /// `run-to-end` where a round of the room is running: it finishes as it started, and the list holds from the
+  /// room's next round; absent where none runs.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub running_work: Option<RunningWork>,
+}
+
+/// The branch a change takes for the work running under it (docs/api.md, the rooms' supervisors): the work
+/// finishes as it started and the change holds from the next round; the work cannot go on and is taken up again
+/// from where it stood; or the work is stopped, on an explicit word or for safety.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunningWork {
+  RunToEnd,
+  GracefulResume,
+  Stop,
+}
+
 /// One supervisor a room is to name, beside those it names already.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

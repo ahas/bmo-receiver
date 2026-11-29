@@ -1850,7 +1850,7 @@ pub fn openapi() -> Value {
     "A room's whole list of supervisors; an empty list hands the room to the default answerer.",
     vec![path_parameter("roomId"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<RoomSupervisors>()),
-    vec![(200, json_answer::<RoomSupervisors>(&mut generator))],
+    vec![(200, json_answer::<RoomSupervisorsSet>(&mut generator))],
     vec!["unauthorized", "bad-request", "not-found", "private-room", "upstream-failed", "failed"]
   );
   add!(
@@ -1861,7 +1861,7 @@ pub fn openapi() -> Value {
     "One more supervisor a room names, one the agency registers; the names it names already stay as they are.",
     vec![path_parameter("roomId"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<RoomSupervisor>()),
-    vec![(200, json_answer::<RoomSupervisors>(&mut generator))],
+    vec![(200, json_answer::<RoomSupervisorsSet>(&mut generator))],
     vec!["unauthorized", "bad-request", "not-found", "private-room", "upstream-failed", "failed"]
   );
   add!(
@@ -1876,7 +1876,7 @@ pub fn openapi() -> Value {
       parameter("account", "integer", false)
     ],
     None,
-    vec![(200, json_answer::<RoomSupervisors>(&mut generator))],
+    vec![(200, json_answer::<RoomSupervisorsSet>(&mut generator))],
     vec!["unauthorized", "bad-request", "private-room", "upstream-failed", "failed"]
   );
   add!(

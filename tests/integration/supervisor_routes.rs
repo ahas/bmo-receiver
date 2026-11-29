@@ -441,6 +441,8 @@ async fn a_rooms_list_and_the_default_answerer_are_read_and_written_and_say_whos
       vec![],
     )
     .await;
+  // No round runs, so no answer speaks of running work.
+  front.standing.taken.standing_idle();
 
   let (status, answer) = put(&front, "/rooms/-21/supervisors", json!({ "supervisors": [ADDED] })).await;
 
@@ -525,9 +527,15 @@ async fn one_supervisor_is_named_in_a_room_or_taken_off_it_and_the_others_stay_a
     )
     .await;
 
+  // A round of the room runs: the change cuts none, and says it runs to its end.
   let (status, answer) = post(&front, "/rooms/-31/supervisors", json!({ "supervisor": ADDED })).await;
 
-  assert_eq!((status, answer), (StatusCode::OK, json!({ "supervisors": [AGENT, ADDED] })));
+  assert_eq!(
+    (status, answer),
+    (StatusCode::OK, json!({ "supervisors": [AGENT, ADDED], "runningWork": "run-to-end" }))
+  );
+
+  front.standing.taken.standing_idle();
 
   let (status, answer) = post(&front, "/rooms/-31/supervisors", json!({ "supervisor": ADDED })).await;
 

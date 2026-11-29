@@ -106,9 +106,9 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /rooms/{roomId}/title` | `title`, the name the room is to stand under | the `title` it now stands under; `bad-request` (400) for an empty one, `not-found` (404) for a room the receiver does not hold, `titled-by-service` (409) for a room a chat service carries, whose title is its service's |
 | `GET /rooms/{roomId}/answerers` | | `default`, `voice`, and a page of `Answerer`, every supervisor standing in the room, named or by its account there, the ones turned off among them: `agentName`, `defaultAnswerer` (whether it is the supervisor the receiver's default answerer setting names), `named` (the room names it), `byAccount` (one of its accounts is a member of the room), `on` (it answers there) and `voice` (`own-account` where its words go out through its account, `owner-account` where they go in the owner's) |
 | `PUT /rooms/{roomId}/supervisors/{supervisorName}/answering` | `on` | `agentName`, `on`; `unknown-supervisor` (404) for a name the agency does not register |
-| `POST /rooms/{roomId}/supervisors` | `supervisor`, one supervisor's name, named beside those the room names already | `supervisors`, the list as it now stands; `unknown-supervisor` (404) for a name the agency does not register |
-| `DELETE /rooms/{roomId}/supervisors/{supervisorName}` | | `supervisors`, the list as it now stands, the others the room names left as they were |
-| `PUT /rooms/{roomId}/supervisors` | `supervisors`, the whole list, each a supervisor's name | `supervisors`, the list as it now stands; `unknown-supervisor` (404) for a name the agency does not register |
+| `POST /rooms/{roomId}/supervisors` | `supervisor`, one supervisor's name, named beside those the room names already | `supervisors`, the list as it now stands, and `runningWork` (below); `unknown-supervisor` (404) for a name the agency does not register |
+| `DELETE /rooms/{roomId}/supervisors/{supervisorName}` | | `supervisors`, the list as it now stands, the others the room names left as they were, and `runningWork` (below) |
+| `PUT /rooms/{roomId}/supervisors` | `supervisors`, the whole list, each a supervisor's name | `supervisors`, the list as it now stands, and `runningWork` (below); `unknown-supervisor` (404) for a name the agency does not register |
 | `GET /answerers` | `room` (optional) | a page of `{room, agents}`: every room's agents answering it, or one room's |
 | `GET /rooms/{roomId}/roads` | | `kind` (`owner` or `group`) and `oneToOne` |
 | `GET /rooms/{roomId}/own-number` | `agentName` | `number` (or null), the sender an agent's own words stand under: the number the room's road gave it, else the sender its newest own words in the room's record are archived under |
@@ -145,6 +145,11 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /room-holders/{holderName}` | `address`, `holdings` (each `name` and `effect`: `kept` or `warns`) | 204 |
 | `DELETE /rooms/{roomId}` | `by` (the administrator), `dryRun` | what the removal would do, or what it took |
 
+- **A change of a room's supervisors cuts no round running in it.** A round of a supervisor the room named before
+  the change, or names after it, finishes as it started, and the list holds from the room's next round. So the
+  answer of `POST`, `DELETE` and `PUT` on a room's supervisors carries `runningWork`, `run-to-end`, where such a
+  round is running in the room, and none where none is; `runningWork` is one of `run-to-end`, `graceful-resume`
+  and `stop`, the three branches a change may take for running work.
 - **A `Room`** is `id`, `title` (or null), `messageCount`, `lastMessageAt` (or null), `pinned`, `senders`, the
   people that have stood as a sender, `supervisors`, the names of the supervisors the room names to answer it, in
   name order, empty where it names none, `ownerRoom`, `privateOf`, `registered`, `listened`, whether the receiver

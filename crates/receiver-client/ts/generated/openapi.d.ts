@@ -3128,6 +3128,15 @@ export interface components {
         RoomSupervisors: {
             supervisors: string[];
         };
+        /** @description A room's list of supervisors as a change leaves it, and what the change does to a round of the room running now. */
+        RoomSupervisorsSet: {
+            /**
+             * @description `run-to-end` where a round of the room is running: it finishes as it started, and the list holds from the
+             *     room's next round; absent where none runs.
+             */
+            runningWork?: components["schemas"]["RunningWork"] | null;
+            supervisors: string[];
+        };
         /** @description A room's name alone. */
         RoomTitle: {
             title: string | null;
@@ -3169,6 +3178,13 @@ export interface components {
             /** @description That turn's answer as it wrote it. */
             text: string;
         };
+        /**
+         * @description The branch a change takes for the work running under it (docs/api.md, the rooms' supervisors): the work
+         *     finishes as it started and the change holds from the next round; the work cannot go on and is taken up again
+         *     from where it stood; or the work is stopped, on an explicit word or for safety.
+         * @enum {string}
+         */
+        RunningWork: "run-to-end" | "graceful-resume" | "stop";
         /** @description What an instruction hands a session: a fact, or the words of an order. */
         Said: {
             /** @default null */
@@ -6797,7 +6813,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoomSupervisors"];
+                    "application/json": components["schemas"]["RoomSupervisorsSet"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
@@ -6834,7 +6850,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoomSupervisors"];
+                    "application/json": components["schemas"]["RoomSupervisorsSet"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
@@ -6868,7 +6884,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoomSupervisors"];
+                    "application/json": components["schemas"]["RoomSupervisorsSet"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, private-room, upstream-failed, failed */
