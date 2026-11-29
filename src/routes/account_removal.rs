@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::room_removal::{self, Unfinished};
+use super::writable::keyed_account;
 use super::{Answered, Credential, Refusal, Served, answered, code, refused, store, unit};
 use crate::accounts::{self, AccountRows};
 use crate::presence::taken::console_presence;
@@ -33,32 +34,22 @@ fn forbidden() -> Refusal {
   )
 }
 
-// The administrator's standing on the call: the console's token, `Owner-Role` naming the administrator and an
-// `Owner-Key` the web unit answers as the administrator. Answers the key, the one the removal is logged as asked by.
+// The administrator's standing on the call: the console's token and an `Owner-Key` the web unit answers as the
+// administrator, the one source of that standing. Answers the key, the one the removal is logged as asked by.
 async fn administrator(
   receiver: &Receiver,
   credential: Credential,
   headers: &HeaderMap,
 ) -> Result<String, Refusal> {
-  let header = |name: &str| {
-    headers
-      .get(name)
-      .and_then(|value| value.to_str().ok())
-      .map(str::trim)
-      .unwrap_or_default()
+  let Some(key) = keyed_account(headers)?.map(|account| account.to_string()) else {
+    return Err(forbidden());
   };
-  let key = header("owner-key");
 
-  if credential != Credential::Console || header("owner-role") != "administrator" || key.is_empty() {
+  if credential != Credential::Console {
     return Err(forbidden());
   }
 
-  match receiver.units().web.user(key).await {
-    Ok(user) if user.administrator => Ok(key.to_owned()),
-    Ok(_) => Err(forbidden()),
-    Err(why) if why.status().is_some_and(|status| (400..500).contains(&status)) => Err(forbidden()),
-    Err(why) => Err(unit(why)),
-  }
+  if super::is_administrator(receiver, &key).await? { Ok(key) } else { Err(forbidden()) }
 }
 
 // A positive decimal number as a path or a query gives it.
@@ -113,8 +104,9 @@ fn stopped_at(room: i64, why: Refusal) -> Refusal {
   }
 }
 
-// One private room of the account removed as the administrator's removal of a room removes it: refused where a
-// declaration refuses it, and not begun where the agency does not answer for it.
+// One private room of the account removed by the steps a room's removal carries, the account's removal being the
+// one road into another account's private room: refused where a declaration refuses it, and not begun where the
+// agency does not answer for it.
 async fn private_room_removed(receiver: &Receiver, room: i64, by: &str) -> Result<(), Refusal> {
   if let Some(refusal) = room_removal::refusal(receiver, room).await {
     return Err(stopped_at(room, code(&refusal)));

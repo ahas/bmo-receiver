@@ -392,10 +392,13 @@ read again at every connection. Where no socket can be named, nothing is heard o
 ### The web unit
 
 Its `docs/boundary.md` and `docs/openapi.json`, in the common format: the account model, a sender's user, a user
-and its senders, a fixed line's words, the machine a user's account is bound to,
+and its senders, whether a user is the administrator (`GET /users/{user}`, read for `administrator`, the one place
+the receiver learns that standing, asked for the account a call names), a fixed line's
+words, the machine a user's account is bound to,
 whether it is attached and whether the account has left (`GET /users/{user}/node`, answering `agent`, `attached` and
 `left`), whether one user heads
-another's unit (`GET /users/{user}/unit`, then `POST /checks/unit`), the company a user stands in (`GET
+another's unit (`GET /users/{user}/unit`, then `POST /checks/unit`) or an organisation unit itself
+(`POST /checks/unit` with the unit), the company a user stands in (`GET
 /users/{user}/unit`, read for the `id` of its `company`, 404 a user placed in no unit, `docs/receiver.md`,
 「Whether someone outside the company sits in a room」), an organisation unit's name and its people
 (`GET /units/{unit}`, read for its `name`, its `members` and the `user` of each of its `concurrent` posts, each

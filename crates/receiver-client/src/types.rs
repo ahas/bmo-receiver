@@ -898,12 +898,15 @@ pub struct RoomRegistration {
   pub read_only_by: Vec<String>,
 }
 
-/// `GET /rooms/{roomId}/leaders`: the accounts that lead a room, owning a supervisor it names.
+/// `GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomLeaders {
   pub room: i64,
+  /// The accounts that own a supervisor answering the room, each once, in order.
   pub leaders: Vec<i64>,
+  /// The organisation units a supervisor answering the room is filed under, each once, in order.
+  pub units: Vec<i64>,
 }
 
 /// `GET /rooms/{roomId}/archive`: whether a room is archived and locked.

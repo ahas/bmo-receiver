@@ -1,15 +1,17 @@
-//! A profile picture set from the console (docs/pictures.md, 「Profile pictures」): put on a room, a person, or an
-//! agent, the agent's kept under its name and worn under every number it stands under in the rooms, kept beside the
-//! picture a chat service hands over, the newer of the two standing; let go, the chat service's stands again.
+//! A profile picture set from the console (docs/pictures.md, 「Profile pictures」) by one who governs its subject:
+//! put on a room, a person, or an agent, the agent's kept under its name and worn under every number it stands
+//! under in the rooms, kept beside the picture a chat service hands over, the newer of the two standing; let go,
+//! the chat service's stands again.
 
 use axum::extract::{Multipart, Path, State};
-use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use receiver_codes::AvatarRefusal;
 use serde_json::{Value, json};
 
 use super::writable::Writer;
-use super::{Answered, Refusal, Served, answered, code, store};
-use crate::receiver::{Receiver, agent_pictures, avatars};
+use super::{Answered, Owners, Refusal, Served, answered, code, refused, store, unit};
+use crate::receiver::wake::agents;
+use crate::receiver::{NotReceived, Receiver, agent_pictures, avatars};
 use crate::store::Fault;
 use crate::{now_ms, one, run};
 
@@ -58,54 +60,82 @@ fn agent_named(subject: &str) -> Result<&str, Refusal> {
   Ok(agent)
 }
 
-// Whether the console relay's caller may set the subject's picture: an agent's and a room's the administrator's
-// alone, a person's the administrator's and that of any user whose own senders hold the person.
+/// What a picture is set on, as the caller's standing over it is judged.
+#[derive(Clone, Copy)]
+enum Subject<'a> {
+  Room(i64),
+  Person(i64),
+  Agent(&'a str),
+}
+
+// Whether the write's caller may set or let go the subject's picture (docs/pictures.md, 「Profile pictures」): the
+// account the write names, as `account` or the relay's `Owner-Key`, where it governs the subject: a room's where it
+// governs the room, an agent's where it governs the account or heads the unit the agent is filed under, a person's
+// where it governs the account the person's sender is linked to, and what neither an account nor a unit owns where
+// the web unit answers it as the administrator. A write naming no account is the deployment's own platform grant.
 async fn allowed(
   receiver: &Receiver,
-  asked: &HeaderMap,
+  writer: &Writer,
   kind: &str,
-  numbers: &[i64],
+  subject: Subject<'_>,
 ) -> Result<(), Refusal> {
-  let header =
-    |name: &str| asked.get(name).and_then(|value| value.to_str().ok()).map(str::trim).unwrap_or_default();
-  let forbidden = || {
-    code(&AvatarRefusal::PictureForbidden {
-      kind: kind.to_owned(),
-    })
+  let Some(account) = writer.account() else {
+    return Ok(());
+  };
+  let by = account.to_string();
+  let governs = match subject {
+    Subject::Room(room) => super::governs_room(receiver, &by, room).await?,
+    Subject::Person(person) => {
+      let linked = receiver.units().web.user_of_sender(person).await.map_err(unit)?;
+
+      super::governs_owned(receiver, &by, &Owners::accounts(linked)).await?
+    }
+    Subject::Agent(agent) => {
+      let found = agents::registered(receiver, agent).await.map_err(reached)?;
+      let owners = Owners {
+        accounts: found
+          .iter()
+          .filter_map(|one| one.owner_account)
+          .map(|account| account.to_string())
+          .collect(),
+        units: found.iter().filter_map(|one| one.owner_unit).collect(),
+      };
+
+      super::governs_owned(receiver, &by, &owners).await?
+    }
   };
 
-  if header("owner-role") == "administrator" {
+  if governs {
     return Ok(());
   }
 
-  let user = header("owner-key");
-
-  if kind != "person" || user.is_empty() {
-    return Err(forbidden());
-  }
-
-  let own = receiver.units().web.senders_of_user(user).await.unwrap_or_default();
-
-  if numbers.iter().all(|number| own.contains(number)) {
-    Ok(())
-  } else {
-    Err(forbidden())
-  }
+  Err(code(&AvatarRefusal::PictureForbidden {
+    kind: kind.to_owned(),
+  }))
 }
 
-// A room's picture is a write in the room, refused in another account's private room.
-async fn in_rooms(
+// An agency that did not answer which agent the name is.
+fn reached(why: NotReceived) -> Refusal {
+  refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string())
+}
+
+// The picture's rooms or people each judged: a room's picture is a write in the room, refused in another account's
+// private room first as every write is, then the caller's standing over each.
+async fn judged(
   receiver: &Receiver,
   writer: &Writer,
   kept_as: &str,
   numbers: &[i64],
 ) -> Result<(), Refusal> {
-  if kept_as != "room" {
-    return Ok(());
-  }
+  for number in numbers {
+    let subject = if kept_as == "room" {
+      writer.room(receiver, *number).await?;
+      Subject::Room(*number)
+    } else {
+      Subject::Person(*number)
+    };
 
-  for room in numbers {
-    writer.room(receiver, *room).await?;
+    allowed(receiver, writer, kept_as, subject).await?;
   }
 
   Ok(())
@@ -134,18 +164,15 @@ async fn keep(receiver: &Receiver, kind: &str, subject: i64, jpeg: &[u8]) -> Res
 pub async fn set(
   State(served): State<Served>,
   Path((kind, subject)): Path<(String, String)>,
-  asked: HeaderMap,
   mut writer: Writer,
 ) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
-  // A room's and an agent's picture are refused to anyone but the administrator before the subject is looked up.
-  if kind != "person" {
-    allowed(&receiver, &asked, &kind, &[]).await?;
-  }
-
   if kind == "agent" {
     let agent = agent_named(&subject)?;
+
+    allowed(&receiver, &writer, &kind, Subject::Agent(agent)).await?;
+
     let jpeg = drawn(picture(writer.form().await?).await?).await?;
     let (set, numbers) = agent_pictures::set(&receiver, agent, &jpeg).await.map_err(store)?;
     let items: Vec<Value> = numbers
@@ -159,8 +186,7 @@ pub async fn set(
 
   let (kept_as, numbers) = subjects(&kind, &subject)?;
 
-  allowed(&receiver, &asked, &kind, &numbers).await?;
-  in_rooms(&receiver, &writer, kept_as, &numbers).await?;
+  judged(&receiver, &writer, kept_as, &numbers).await?;
   let jpeg = drawn(picture(writer.form().await?).await?).await?;
   let mut items: Vec<Value> = vec![];
 
@@ -178,18 +204,16 @@ pub async fn set(
 pub async fn unset(
   State(served): State<Served>,
   Path((kind, subject)): Path<(String, String)>,
-  asked: HeaderMap,
   writer: Writer,
 ) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
-  // A room's and an agent's picture are refused to anyone but the administrator before the subject is looked up.
-  if kind != "person" {
-    allowed(&receiver, &asked, &kind, &[]).await?;
-  }
-
   if kind == "agent" {
-    let gone = agent_pictures::unset(&receiver, agent_named(&subject)?).await.map_err(store)?;
+    let agent = agent_named(&subject)?;
+
+    allowed(&receiver, &writer, &kind, Subject::Agent(agent)).await?;
+
+    let gone = agent_pictures::unset(&receiver, agent).await.map_err(store)?;
     let items: Vec<Value> = gone.iter().map(|number| json!({ "kind": "person", "id": number })).collect();
 
     receiver.news().publish(&crate::events::avatars());
@@ -198,8 +222,7 @@ pub async fn unset(
 
   let (kept_as, numbers) = subjects(&kind, &subject)?;
 
-  allowed(&receiver, &asked, &kind, &numbers).await?;
-  in_rooms(&receiver, &writer, kept_as, &numbers).await?;
+  judged(&receiver, &writer, kept_as, &numbers).await?;
   let mut items: Vec<Value> = vec![];
 
   for number in numbers {

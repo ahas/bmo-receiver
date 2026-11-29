@@ -1,17 +1,20 @@
-//! A room archived and locked (docs/receiver.md, 「An archived room」; docs/api.md, 「Rooms」): the administrator
-//! locks it and opens it again, anyone else is refused, and while it is locked words the console types into it
-//! are refused `room-archived` with nothing kept.
+//! A room archived and locked (docs/receiver.md, 「Who governs a room」 and 「An archived room」; docs/api.md,
+//! 「Rooms」): whoever governs it locks it and opens it again, the administrator a room no account or unit leads
+//! and another account's room only where it is named to him, a room a unit leads its heads', anyone else is
+//! refused, a web unit that does not answer who the caller is or whether he heads a leader's unit locks nothing,
+//! and while it is locked words the console types into it are refused `room-archived` with nothing kept.
 
 use std::sync::Arc;
 
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, post, put, stood_on};
+use crate::integration::common::queue::{Front, get, led_by, led_by_unit, post, put, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, StandInChat, registration};
 
 const ROOM: i64 = -100;
-const ADMIN: &str = "the-admin";
+// The administrator's account, which can own a supervisor and so lead a room.
+const ADMIN: &str = "90";
 
 // A front reaching one chat service that holds the room, the web unit answering for one administrator.
 async fn front(scratch: &Scratch) -> Front {
@@ -43,7 +46,8 @@ async fn kept(scratch: &Scratch) -> usize {
 }
 
 #[tokio::test]
-async fn the_administrator_locks_a_room_and_opens_it_again_and_a_locked_room_takes_no_words() {
+async fn the_administrator_locks_a_room_no_account_leads_and_opens_it_again_and_a_locked_room_takes_no_words()
+ {
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
   let path = format!("/rooms/{ROOM}/archive");
@@ -54,8 +58,7 @@ async fn the_administrator_locks_a_room_and_opens_it_again_and_a_locked_room_tak
   assert_eq!(open, json!({ "room": ROOM, "archivedAt": null, "archivedBy": null }));
 
   // Anyone but the administrator or the room's leader is refused, and nothing is locked.
-  let (status, refused) =
-    put(&front, &format!("{path}?by=someone-else"), json!({ "archived": true })).await;
+  let (status, refused) = put(&front, &format!("{path}?by=7"), json!({ "archived": true })).await;
 
   assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-room-leader")), "{refused}");
   assert_eq!(get(&front, &path).await.1["archivedAt"], json!(null));
@@ -114,7 +117,7 @@ async fn the_owner_of_a_supervisor_the_room_names_leads_it_and_locks_it() {
   let (status, leaders) = get(&front, &format!("/rooms/{ROOM}/leaders")).await;
 
   assert_eq!(status.as_u16(), 200, "{leaders}");
-  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [81] }));
+  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [81], "units": [] }));
 
   // The leader locks the room; another account does not.
   let path = format!("/rooms/{ROOM}/archive");
@@ -137,4 +140,90 @@ async fn the_owner_of_a_supervisor_the_room_names_leads_it_and_locks_it() {
 
   assert_eq!(status.as_u16(), 200, "{locked}");
   assert_eq!(locked["archivedBy"], "81");
+}
+
+#[tokio::test]
+async fn the_administrator_locks_another_accounts_room_only_as_its_leader_or_a_head_of_its_leaders_unit() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let path = format!("/rooms/{ROOM}/archive");
+
+  led_by(&front, ROOM, 81).await;
+
+  // Another account's room is not the administrator's, and nothing is locked.
+  let (status, refused) = put(&front, &format!("{path}?by={ADMIN}"), json!({ "archived": true })).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-room-leader")), "{refused}");
+  assert_eq!(get(&front, &path).await.1["archivedAt"], json!(null));
+
+  // Heading the leader's unit, he governs it.
+  front.standing.web.heads.lock().unwrap().insert((ADMIN.to_owned(), "81".to_owned()));
+
+  let (status, locked) = put(&front, &format!("{path}?by={ADMIN}"), json!({ "archived": true })).await;
+
+  assert_eq!((status.as_u16(), locked["archivedBy"].as_str()), (200, Some(ADMIN)), "{locked}");
+
+  // Leading it, he governs it with no unit headed.
+  front.standing.web.heads.lock().unwrap().clear();
+  led_by(&front, ROOM, ADMIN.parse().unwrap()).await;
+
+  let (status, opened) = put(&front, &format!("{path}?by={ADMIN}"), json!({ "archived": false })).await;
+
+  assert_eq!((status.as_u16(), opened["archivedAt"].clone()), (200, json!(null)), "{opened}");
+}
+
+#[tokio::test]
+async fn a_room_whose_supervisor_is_filed_under_a_unit_is_that_units_heads_and_not_the_administrators() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let path = format!("/rooms/{ROOM}/archive");
+
+  led_by_unit(&front, ROOM, 7).await;
+
+  // The room's leaders answer the unit, as the check that refuses the administrator reads it.
+  let (status, leaders) = get(&front, &format!("/rooms/{ROOM}/leaders")).await;
+
+  assert_eq!(status.as_u16(), 200, "{leaders}");
+  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [], "units": [7] }));
+
+  let (status, refused) = put(&front, &format!("{path}?by={ADMIN}"), json!({ "archived": true })).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-room-leader")), "{refused}");
+  assert_eq!(get(&front, &path).await.1["archivedAt"], json!(null));
+
+  front.standing.web.unit_heads.lock().unwrap().insert(("83".to_owned(), 7));
+
+  let (status, locked) = put(&front, &format!("{path}?by=83"), json!({ "archived": true })).await;
+
+  assert_eq!((status.as_u16(), locked["archivedBy"].as_str()), (200, Some("83")), "{locked}");
+}
+
+#[tokio::test]
+async fn a_lock_in_a_led_room_whose_unit_check_fails_is_refused_as_a_call_that_did_not_reach() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let path = format!("/rooms/{ROOM}/archive");
+
+  led_by(&front, ROOM, 81).await;
+  front.standing.web.going_down();
+
+  let (status, refused) = put(&front, &format!("{path}?by=83"), json!({ "archived": true })).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (502, Some("upstream-failed")), "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("checks/unit"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_lock_the_web_unit_cannot_judge_is_refused_as_a_call_that_did_not_reach_and_locks_nothing() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let path = format!("/rooms/{ROOM}/archive");
+
+  front.standing.web.going_down();
+
+  let (status, refused) = put(&front, &format!("{path}?by={ADMIN}"), json!({ "archived": true })).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (502, Some("upstream-failed")), "{refused}");
+  assert!(refused["error"].as_str().unwrap().contains("/users/"), "{refused}");
+  assert_eq!(get(&front, &path).await.1["archivedAt"], json!(null));
 }

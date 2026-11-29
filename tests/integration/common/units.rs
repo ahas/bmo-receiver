@@ -937,7 +937,9 @@ pub struct StandInWeb {
   pub unread_nodes: Mutex<BTreeSet<String>>,
   // Each (head, user) where the head heads the user's unit.
   pub heads: Mutex<BTreeSet<(String, String)>>,
-  // Whether it answers no sender's user, as a web unit restarting does.
+  // Each (head, unit) where the head heads the organisation unit.
+  pub unit_heads: Mutex<BTreeSet<(String, i64)>>,
+  // Whether it answers no sender's user, no user's standing and no unit check, as a web unit restarting does.
   pub down: Mutex<bool>,
   // The organisation units it holds, by number.
   pub organisation: Mutex<BTreeMap<i64, OrganisationUnit>>,
@@ -955,6 +957,7 @@ impl StandInWeb {
       nodes: Mutex::default(),
       unread_nodes: Mutex::default(),
       heads: Mutex::default(),
+      unit_heads: Mutex::default(),
       down: Mutex::default(),
       organisation: Mutex::default(),
       companies: Mutex::default(),
@@ -977,7 +980,7 @@ impl StandInWeb {
     self.organisation.lock().unwrap().insert(unit, held);
   }
 
-  /// Answering no sender's user from now on.
+  /// Answering no sender's user, no user's standing and no unit check from now on.
   pub fn going_down(&self) {
     *self.down.lock().unwrap() = true;
   }
@@ -1031,6 +1034,15 @@ impl StandInWeb {
   }
 }
 
+// What a web unit that is down answers a call on the path.
+fn unanswered(path: &str) -> PortFailure {
+  PortFailure::Answered {
+    url: format!("http://web.invalid/{path}"),
+    status: 503,
+    answer: None,
+  }
+}
+
 impl Web for StandInWeb {
   fn model_in_force(&self) -> BoxFuture<'_, Answer<bool>> {
     let in_force = *self.model.lock().unwrap();
@@ -1040,13 +1052,7 @@ impl Web for StandInWeb {
 
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>> {
     if *self.down.lock().unwrap() {
-      return Box::pin(async move {
-        Err(PortFailure::Answered {
-          url: format!("http://web.invalid/senders/{sender}/user"),
-          status: 503,
-          answer: None,
-        })
-      });
+      return Box::pin(async move { Err(unanswered(&format!("senders/{sender}/user"))) });
     }
 
     let user = self.users.lock().unwrap().get(&sender).cloned();
@@ -1055,6 +1061,10 @@ impl Web for StandInWeb {
   }
 
   fn user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<User>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered(&format!("users/{user}"))) });
+    }
+
     let known = self.admins.lock().unwrap().contains(user);
 
     Box::pin(async move {
@@ -1105,7 +1115,21 @@ impl Web for StandInWeb {
   }
 
   fn heads_unit_of<'a>(&'a self, head: &'a str, user: &'a str) -> BoxFuture<'a, Answer<bool>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("checks/unit")) });
+    }
+
     let heads = self.heads.lock().unwrap().contains(&(head.to_owned(), user.to_owned()));
+
+    Box::pin(async move { Ok(heads) })
+  }
+
+  fn heads_unit<'a>(&'a self, head: &'a str, unit: i64) -> BoxFuture<'a, Answer<bool>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("checks/unit")) });
+    }
+
+    let heads = self.unit_heads.lock().unwrap().contains(&(head.to_owned(), unit));
 
     Box::pin(async move { Ok(heads) })
   }

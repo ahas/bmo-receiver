@@ -181,7 +181,7 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `seeded` | 409 | `label` | a supervisor the deployment seeds asked to be removed |
 | `default-answerer` | 409 | `label` | the supervisor the default answerer setting names asked to be removed |
 | `running` | 409 | `label` | a supervisor a turn holds now asked to be removed without `force` |
-| `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, not on the administrator's `Owner-Role` |
+| `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, by a caller who does not head that account's unit |
 | `action` | 400 | | an action the route does not take |
 
 ## Facts

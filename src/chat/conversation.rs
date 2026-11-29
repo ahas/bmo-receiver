@@ -3862,6 +3862,7 @@ async fn designated(receiver: &Receiver, agent: &str) -> wake::agents::Designate
       call_names: Vec::new(),
       window_seconds: None,
       owner_account: None,
+      owner_unit: None,
       default_answerer: agent == receiver.default_answerer(),
     },
   }

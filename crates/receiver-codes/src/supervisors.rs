@@ -37,7 +37,7 @@ pub enum SupervisorRefusal {
   Running { label: String },
   #[error("the asked action is not one this route takes")]
   Action,
-  #[error("a supervisor is added for account {account} by that account or the administrator alone")]
+  #[error("a supervisor is added for account {account} by that account or a head of its unit alone")]
   NotOwnersAccount { account: i64 },
 }
 

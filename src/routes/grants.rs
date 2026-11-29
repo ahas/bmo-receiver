@@ -1,8 +1,8 @@
 //! A room member's rights over its people, stood beside its membership (`docs/receiver.md`, 「Console rooms and
 //! accounts」): which members may let a person in and take a member out. A manager who governs the room writes them,
 //! and the web unit's entry check reads them beside the room's leaders and members. The receiver keeps the rights and
-//! judges who may write them — its administrator, the room's leader or a head of a leader's unit, the same standing
-//! that locks a room — and holds that nothing in a private room is written by another account.
+//! judges who may write them, whoever governs the room as the one who locks it does (`docs/receiver.md`, 「Who
+//! governs a room」), and holds that nothing in a private room is written by another account.
 
 use axum::{
   extract::{Path, RawQuery, State},
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::accounts::{account_key, by_of, held};
-use super::writable::WritableRoom;
+use super::writable::{WritableRoom, queried_account};
 use super::{Answered, Refusal, Served, answered, governs_room, query, read, refused, store};
 use crate::accounts::{self, Right};
 use crate::receiver::Receiver;
@@ -50,11 +50,7 @@ async fn governed(receiver: &Receiver, by: i64, room: i64) -> Result<(), Refusal
     return Ok(());
   }
 
-  Err(refused(
-    StatusCode::FORBIDDEN,
-    "not-room-leader",
-    "a member's rights are written by the administrator, by the room's leader or by a head of their unit; ask one of them",
-  ))
+  Err(super::not_room_leader("a member's rights are written"))
 }
 
 /// `GET /rooms/{roomId}/accounts/{account}/grants?by=`: one member's rights in the room, and whether the asking
@@ -71,7 +67,8 @@ pub async fn read_grants(
   held(&receiver, room).await?;
 
   let standing = accounts::grants(receiver.db(), room, account).await.map_err(store)?;
-  let may_write = governs_room(&receiver, asked.by.trim(), room).await?;
+  let by = queried_account("by", &asked.by)?.map(|by| by.to_string()).unwrap_or_default();
+  let may_write = governs_room(&receiver, &by, room).await?;
 
   answered(json!({
     "account": account,

@@ -915,7 +915,8 @@ pub fn wire_error(answer: &ClientFailure) -> Option<&WireError> {
   }
 }
 
-// A request carrying the console relay's names for the administrator: his user id and his role.
+// A request carrying the console relay's name for the administrator, his user id, whose standing the receiver asks
+// of the web unit.
 fn as_administrator(asked: RequestBuilder, key: &str) -> RequestBuilder {
-  asked.header("Owner-Key", key).header("Owner-Role", "administrator")
+  asked.header("Owner-Key", key)
 }

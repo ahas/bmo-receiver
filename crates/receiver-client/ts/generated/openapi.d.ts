@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with Owner-Key and Owner-Role. */
+        /** An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
         delete: operations["removeAccount"];
         options?: never;
         head?: never;
@@ -62,7 +62,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with Owner-Key and Owner-Role. */
+        /** What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
         get: operations["accountRemoval"];
         put?: never;
         post?: never;
@@ -131,10 +131,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A picture set from the console on a room, a person or an agent, as a form with one picture. */
+        /** A picture set from the console on a room, a person or an agent, as a form with one picture, by one who governs the subject. */
         put: operations["setAvatar"];
         post?: never;
-        /** A picture set from the console let go, so the one its chat service handed over stands. */
+        /** A picture set from the console let go by one who governs the subject, so the one its chat service handed over stands. */
         delete: operations["unsetAvatar"];
         options?: never;
         head?: never;
@@ -428,7 +428,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with Owner-Key and Owner-Role. */
+        /** An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
         delete: operations["removeOrgUnit"];
         options?: never;
         head?: never;
@@ -442,7 +442,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with Owner-Key and Owner-Role. */
+        /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
         get: operations["orgUnitRemoval"];
         put?: never;
         post?: never;
@@ -720,7 +720,7 @@ export interface paths {
         get: operations["room"];
         put?: never;
         post?: never;
-        /** A room's registration removed, or with dryRun what the removal would do. The administrator removes any room, another account's private room among them. */
+        /** A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room. */
         delete: operations["removeRoom"];
         options?: never;
         head?: never;
@@ -808,7 +808,7 @@ export interface paths {
         };
         /** Whether a room is archived and locked, when and by whom. */
         get: operations["roomArchive"];
-        /** A room archived and locked, or opened again, by the administrator, the room's leader or a head of the leader's unit. */
+        /** A room archived and locked, or opened again, by an account that governs it: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads. */
         put: operations["changeRoomArchive"];
         post?: never;
         delete?: never;
@@ -909,7 +909,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The accounts that lead a room, owning a supervisor it names. */
+        /** Who leads a room: the accounts that own a supervisor answering it and the units one is filed under. */
         get: operations["roomLeaders"];
         put?: never;
         post?: never;
@@ -964,7 +964,7 @@ export interface paths {
         get: operations["message"];
         put?: never;
         post?: never;
-        /** The signed-in person's own message deleted, or any by the administrator outside another account's private room. */
+        /** The signed-in person's own message deleted, or any by one who governs the room, never in another account's private room. */
         delete: operations["deleteAsMe"];
         options?: never;
         head?: never;
@@ -1290,9 +1290,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the receiver holds of a room's registration: its mode, its providers, its answerers, and whether it is read-only and by which chat services. */
+        /** What the receiver holds of a room's registration, read by the administrator in a room he governs: its mode, its providers, its answerers, and whether it is read-only and by which chat services. */
         get: operations["roomRegistration"];
-        /** A room's mode changed between record-only and avatar, its record, providers and messages untouched. */
+        /** A room's mode changed between record-only and avatar by the administrator in a room he governs, its record, providers and messages untouched. */
         put: operations["changeRoomMode"];
         post?: never;
         delete?: never;
@@ -3028,11 +3028,14 @@ export interface components {
             /** @default [] */
             holdings: components["schemas"]["Holding"][];
         };
-        /** @description `GET /rooms/{roomId}/leaders`: the accounts that lead a room, owning a supervisor it names. */
+        /** @description `GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it. */
         RoomLeaders: {
+            /** @description The accounts that own a supervisor answering the room, each once, in order. */
             leaders: number[];
             /** Format: int64 */
             room: number;
+            /** @description The organisation units a supervisor answering the room is filed under, each once, in order. */
+            units: number[];
         };
         /** @description One person in a room, as the room's own chat service lists them. */
         RoomMember: {
@@ -3624,7 +3627,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, picture-forbidden, unknown-kind, no-picture-given, not-a-picture, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, picture-forbidden, unknown-kind, no-picture-given, not-a-picture, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -3658,7 +3661,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, picture-forbidden, unknown-kind, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, picture-forbidden, unknown-kind, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5026,7 +5029,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, not-found, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, owners-chat, upstream-failed, not-ready, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6574,7 +6577,7 @@ export interface operations {
                     "application/json": components["schemas"]["RoomRegistration"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, not-administrator, not-found, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -6612,7 +6615,7 @@ export interface operations {
                     "application/json": components["schemas"]["RoomRegistration"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-administrator, not-found, conflict, private-room, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, room-not-added, no-chat-service, avatar-unoffered, room-takes-no-avatar, room-unknown, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -7357,7 +7360,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupervisorAdded"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, conflict, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-owners-account, name, label, room, name-taken, provider, model, repository, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

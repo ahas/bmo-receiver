@@ -24,8 +24,8 @@ use crate::secrets;
 use crate::{all, now_ms, one, run};
 
 /// One designated agent of a room: its registration name, the words a room calls it by, how long a room it
-/// answered keeps it listening where it keeps a window at all, the account its registration names as its owner
-/// where it names one, and whether the default answerer setting names it, so it answers the rooms that name
+/// answered keeps it listening where it keeps a window at all, the account or the organisation unit its
+/// registration names as its owner where it names one, and whether the default answerer setting names it, so it answers the rooms that name
 /// nobody of their own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Designated {
@@ -33,6 +33,8 @@ pub struct Designated {
   pub call_names: Vec<String>,
   pub window_seconds: Option<i64>,
   pub owner_account: Option<i64>,
+  /// The organisation unit it is filed under, where its registration names one (the agency's `ownerUnit`).
+  pub owner_unit: Option<i64>,
   pub default_answerer: bool,
   /// What its words carry before them in the owner's own account: its own name tag, else the policy's default
   /// made of its label (docs/receiver.md, 「A room's chat providers」).
@@ -71,6 +73,7 @@ impl Designated {
       call_names: named.map(trim).filter(|word| !word.is_empty()).collect(),
       window_seconds: count(&agent.row, "windowSeconds"),
       owner_account: count(&agent.row, "ownerAccount"),
+      owner_unit: count(&agent.row, "ownerUnit"),
       default_answerer: agent.name == default,
       name_tag: text(&agent.row, "nameTag")
         .map(trim)
@@ -240,6 +243,7 @@ pub async fn default_designated(receiver: &Receiver) -> Result<Designated, NotRe
         call_names: Vec::new(),
         window_seconds: None,
         owner_account: None,
+        owner_unit: None,
         default_answerer: true,
       }),
   )
@@ -252,6 +256,16 @@ pub fn leaders_of(named: &[Designated]) -> Vec<i64> {
   leaders.sort_unstable();
   leaders.dedup();
   leaders
+}
+
+/// The organisation units that lead a room (docs/receiver.md, 「Who governs a room」): those its named agents are
+/// filed under, each once, in order.
+pub fn leading_units(named: &[Designated]) -> Vec<i64> {
+  let mut units: Vec<i64> = named.iter().filter_map(|agent| agent.owner_unit).collect();
+
+  units.sort_unstable();
+  units.dedup();
+  units
 }
 
 /// The account a send into a room goes out in, of the room's named agents (docs/receiver.md, 「A room's chat

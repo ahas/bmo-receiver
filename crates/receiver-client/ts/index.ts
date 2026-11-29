@@ -94,14 +94,16 @@ export type Pins = Schemas["Pins"];
 export type Sticker = Schemas["Sticker"];
 export type Stickers = Schemas["Stickers"];
 
-/** Who the console relay names as acting: the login's user id and its role (docs/api.md, 「Messages」). */
+/**
+ * Who the console relay names as acting: the login's user id, sent as `Owner-Key` (docs/api.md, 「Auth」), whose
+ * standing the receiver asks of the web unit.
+ */
 export interface Caller {
   key: string;
-  role: "administrator" | "member";
 }
 
 function callerHeaders(caller: Caller) {
-  return { "Owner-Key": caller.key, "Owner-Role": caller.role };
+  return { "Owner-Key": caller.key };
 }
 export type Page<T> = { items: T[]; more: boolean };
 

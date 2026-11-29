@@ -1,7 +1,7 @@
 //! A room's registration removed from the console (docs/receiver.md, 「Removing a room's registration」): what
 //! the removal would take, answered with nothing written, and the removal itself, run to its end whatever
-//! becomes of the request. Both are refused to anyone but the administrator, who removes any room, another account's
-//! private room among them; any other caller meets the private-room guard first. What a room holds, what stays, what
+//! becomes of the request. Every caller meets the private-room guard first, and past it both are the administrator's
+//! alone, in a room he governs (docs/receiver.md, 「Who governs a room」). What a room holds, what stays, what
 //! refuses and what warns is read off the room record's declarations, so nothing here names a table, a folder or
 //! a holder of live state; every other unit's part goes through that unit.
 
@@ -316,8 +316,8 @@ fn failed(why: sqlx::Error) -> Refusal {
 }
 
 /// A room's registration removed, its whole record with it; with `dryRun`, what the removal would do and nothing
-/// written. The administrator removes any room; anyone else meets the guard every write in a private room meets,
-/// and is refused as no administrator past it.
+/// written. Every caller meets first the guard every write in a private room meets; past it, the removal is the
+/// administrator's in a room he governs (docs/receiver.md, 「Removing a room's registration」).
 pub async fn remove(
   State(served): State<Served>,
   RoomPath(room): RoomPath<String>,
@@ -332,10 +332,14 @@ pub async fn remove(
   let receiver: Receiver = (*served.receiver).clone();
   let by = asked.by.trim();
 
-  if !super::is_administrator(&receiver, by).await {
-    writer.room(&receiver, room).await?;
+  writer.room(&receiver, room).await?;
 
+  if !super::is_administrator(&receiver, by).await? {
     return Err(code(&RoomRemovalRefusal::NotAdministrator));
+  }
+
+  if !super::governs_room(&receiver, by, room).await? {
+    return Err(super::not_room_leader("a room is removed"));
   }
 
   if asked.dry_run {

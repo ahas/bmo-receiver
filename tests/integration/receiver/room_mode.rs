@@ -1,7 +1,8 @@
 //! A room's registration read and its mode changed (docs/receiver.md, 「Reading and changing a room's mode」;
 //! docs/api.md, 「Rooms」): the mode, the providers and the answerers as the receiver holds them, the chat services
 //! that read the room in the owner's account alone, the administrator's check, a mode changed with the record and
-//! its messages left as they stand, and every reason a change is refused.
+//! its messages left as they stand, the administrator's read and change refused in another account's room he does
+//! not govern, a web unit that cannot judge the caller, and every reason a change is refused.
 
 use std::sync::Arc;
 
@@ -9,11 +10,12 @@ use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, post, put, stood_on};
+use crate::integration::common::queue::{Front, get, led_by, post, put, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, StandInChat};
 
 const ROOM: i64 = -100;
-const ADMIN: &str = "the-admin";
+// The administrator's account.
+const ADMIN: &str = "90";
 
 // A front reaching one chat service that holds the rooms and declares the avatar mode as given, the room read in
 // the modes it states, and the web unit answering for one administrator.
@@ -75,7 +77,7 @@ async fn a_registration_reads_the_mode_the_providers_the_answerers_and_why_the_r
 
   // Anyone but the administrator is refused, and a room the receiver does not hold is no registration.
   assert_eq!(
-    get(&front, &format!("/rooms/{ROOM}/registration?by=someone-else")).await.1["code"],
+    get(&front, &format!("/rooms/{ROOM}/registration?by=7")).await.1["code"],
     "not-administrator"
   );
   assert_eq!(get(&front, &registration_path(-999)).await.1["code"], "not-found");
@@ -137,9 +139,13 @@ async fn the_mode_changes_between_record_only_and_avatar_with_the_record_and_the
     "avatar"
   );
   assert_eq!(
-    put(&front, &registration_path(ROOM), json!({ "mode": "record-only", "account": 1 }))
-      .await
-      .1["mode"],
+    put(
+      &front,
+      &registration_path(ROOM),
+      json!({ "mode": "record-only", "account": ADMIN.parse::<i64>().unwrap() })
+    )
+    .await
+    .1["mode"],
     "record-only"
   );
   assert_eq!(kept_mode(&scratch).await.as_deref(), Some("record-only"));
@@ -217,13 +223,61 @@ async fn only_the_administrator_changes_a_rooms_mode() {
 
   added(&front, "record-only").await;
 
-  let (status, refused) = put(
-    &front,
-    &format!("/rooms/{ROOM}/registration?by=someone-else"),
-    json!({ "mode": "avatar" }),
-  )
-  .await;
+  let (status, refused) =
+    put(&front, &format!("/rooms/{ROOM}/registration?by=7"), json!({ "mode": "avatar" })).await;
 
   assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-administrator")));
   assert_eq!(kept_mode(&scratch).await.as_deref(), Some("record-only"));
+}
+
+#[tokio::test]
+async fn the_administrator_reads_and_changes_another_accounts_registration_only_where_he_heads_its_leaders_unit()
+ {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, ChatModeStanding::Active, None).await;
+
+  added(&front, "record-only").await;
+  led_by(&front, ROOM, 81).await;
+
+  let (status, refused) = get(&front, &registration_path(ROOM)).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-room-leader")), "{refused}");
+
+  let (status, refused) = put(&front, &registration_path(ROOM), json!({ "mode": "avatar" })).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-room-leader")), "{refused}");
+  assert_eq!(kept_mode(&scratch).await.as_deref(), Some("record-only"));
+
+  front.standing.web.heads.lock().unwrap().insert((ADMIN.to_owned(), "81".to_owned()));
+
+  let (status, read) = get(&front, &registration_path(ROOM)).await;
+
+  assert_eq!((status.as_u16(), read["mode"].as_str()), (200, Some("record-only")), "{read}");
+
+  let (status, changed) = put(&front, &registration_path(ROOM), json!({ "mode": "avatar" })).await;
+
+  assert_eq!((status.as_u16(), changed["mode"].as_str()), (200, Some("avatar")), "{changed}");
+}
+
+#[tokio::test]
+async fn a_registration_the_web_unit_cannot_judge_is_refused_502_and_a_by_naming_no_account_400_before_it()
+{
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, ChatModeStanding::Active, None).await;
+
+  added(&front, "record-only").await;
+  front.standing.web.going_down();
+
+  let (status, refused) = get(&front, &format!("/rooms/{ROOM}/registration?by=admin")).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
+
+  let (status, refused) = get(&front, &registration_path(ROOM)).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (502, Some("upstream-failed")), "{refused}");
+
+  let (status, refused) = put(&front, &registration_path(ROOM), json!({ "mode": "avatar" })).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (502, Some("upstream-failed")), "{refused}");
+  assert_eq!(kept_mode(&scratch).await.as_deref(), Some("record-only"), "a refusal wrote nothing");
 }

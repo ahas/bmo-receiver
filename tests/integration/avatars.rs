@@ -1,8 +1,10 @@
 //! A profile picture set from the console (docs/pictures.md, 「Profile pictures」): set on a room, a person or an
 //! agent under every number it stands under, kept as a JPEG beside the picture a chat service hands over, the newer
 //! of the two served and listed, let go to the handed-over one, and refused for an unknown kind or no picture. An
-//! agent's is kept under its name and worn under each number it takes later. A picture is read whole past the
-//! framework's two mebibytes.
+//! agent's is kept under its name and worn under each number it takes later. Who sets one governs its subject, a
+//! unit-owned agent's a head of the unit, the administrator what no account or unit owns, a call naming no account
+//! is the platform's own, and a standing the web unit or the agency cannot answer sets nothing. A picture is read
+//! whole past the framework's two mebibytes.
 
 use axum::{
   body::{Body, to_bytes},
@@ -14,7 +16,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, TOKEN, stood};
+use crate::integration::common::queue::{Front, TOKEN, led_by, led_by_unit, stood};
 use crate::integration::common::units::OWNER;
 
 // A small picture with transparency, as a PNG.
@@ -42,9 +44,20 @@ async fn put(front: &Front, path: &str, body: Vec<u8>) -> (StatusCode, Value) {
   put_as(front, path, body, ADMINISTRATOR).await
 }
 
-// The console relay's caller: the signed-in login's user id and its role.
-const ADMINISTRATOR: (&str, &str) = ("user-1", "administrator");
-const MEMBER: (&str, &str) = ("user-2", "member");
+// The console relay's caller: the signed-in login's user id and the role the relay says, which grants nothing.
+const ADMINISTRATOR: (&str, &str) = ("1", "administrator");
+const MEMBER: (&str, &str) = ("2", "member");
+const PRETENDER: (&str, &str) = ("2", "administrator");
+// An account that owns a supervisor and the person linked to it.
+const LEADER: (&str, &str) = ("81", "member");
+
+// The front, the web unit answering the administrator's user as the administrator.
+async fn front(scratch: &Scratch) -> Front {
+  let front = stood(scratch, OWNER).await;
+
+  front.standing.web.admin(ADMINISTRATOR.0.to_owned());
+  front
+}
 
 async fn put_as(front: &Front, path: &str, body: Vec<u8>, caller: (&str, &str)) -> (StatusCode, Value) {
   let asked = Request::put(path)
@@ -90,7 +103,7 @@ async fn delete(front: &Front, path: &str) -> (StatusCode, Value) {
 async fn a_picture_set_on_a_room_a_person_or_an_agent_stands_beside_the_handed_over_one_the_newer_standing()
 {
   let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
+  let front = front(&scratch).await;
 
   // A person and a room: each kept as a JPEG, served by the route every room reads.
   for (path, served) in [
@@ -205,7 +218,7 @@ async fn said_by(front: &Front, agent: &str, number: i64) {
 async fn an_agents_picture_set_before_it_ever_spoke_is_worn_from_its_first_line_under_each_number_it_takes()
 {
   let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
+  let front = front(&scratch).await;
 
   // Set while the agent stands under no number: kept under its name, worn nowhere yet.
   let (status, answer) = put(&front, "/avatars/agent/agent-new", form("picture", &png())).await;
@@ -259,9 +272,10 @@ async fn an_agents_picture_set_before_it_ever_spoke_is_worn_from_its_first_line_
 }
 
 #[tokio::test]
-async fn a_member_sets_his_own_picture_alone_and_the_administrator_every_one() {
+async fn a_member_sets_his_own_picture_alone_whatever_role_the_relay_says_and_a_call_naming_no_one_is_the_platforms()
+ {
   let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
+  let front = front(&scratch).await;
 
   // The member's own sender, as the account model links it to his user.
   front.standing.web.linking(55, MEMBER.0.to_owned());
@@ -271,8 +285,9 @@ async fn a_member_sets_his_own_picture_alone_and_the_administrator_every_one() {
     StatusCode::OK
   );
 
+  // The administrator's role in the relay's header is no standing: the web unit says he is a member.
   for path in ["/avatars/person/56", "/avatars/room/-100", "/avatars/agent/agent-x"] {
-    let (status, answer) = put_as(&front, path, form("picture", &png()), MEMBER).await;
+    let (status, answer) = put_as(&front, path, form("picture", &png()), PRETENDER).await;
 
     assert_eq!(
       (status, answer["code"].as_str()),
@@ -281,23 +296,104 @@ async fn a_member_sets_his_own_picture_alone_and_the_administrator_every_one() {
     );
   }
 
-  let (status, answer) = put_as(&front, "/avatars/room/-100", form("picture", &png()), ("", "")).await;
+  // A call naming no account is the deployment's own platform grant.
+  assert_eq!(
+    put_as(&front, "/avatars/room/-100", form("picture", &png()), ("", "")).await.0,
+    StatusCode::OK,
+    "no caller named"
+  );
+}
+
+#[tokio::test]
+async fn what_an_account_owns_is_the_administrators_to_picture_only_where_he_heads_that_accounts_unit() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  // Account 81 leads the room, owns its supervisor and is linked to the person 81.
+  led_by(&front, -100, 81).await;
+  front.standing.web.linking(81, LEADER.0.to_owned());
+
+  let subjects = ["/avatars/room/-100", "/avatars/agent/agent-l", "/avatars/person/81"];
+
+  for path in subjects {
+    let (status, answer) = put_as(&front, path, form("picture", &png()), ADMINISTRATOR).await;
+
+    assert_eq!(
+      (status, answer["code"].as_str()),
+      (StatusCode::FORBIDDEN, Some("picture-forbidden")),
+      "{path}"
+    );
+    assert_eq!(put_as(&front, path, form("picture", &png()), LEADER).await.0, StatusCode::OK, "{path}");
+  }
+
+  front
+    .standing
+    .web
+    .heads
+    .lock()
+    .unwrap()
+    .insert((ADMINISTRATOR.0.to_owned(), LEADER.0.to_owned()));
+
+  for path in subjects {
+    assert_eq!(
+      put_as(&front, path, form("picture", &png()), ADMINISTRATOR).await.0,
+      StatusCode::OK,
+      "{path}"
+    );
+  }
+}
+
+#[tokio::test]
+async fn a_unit_owned_agents_picture_is_a_head_of_the_units_and_not_the_administrators() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let path = "/avatars/agent/agent-l";
+
+  led_by_unit(&front, -100, 7).await;
+
+  let (status, answer) = put_as(&front, path, form("picture", &png()), ADMINISTRATOR).await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
+
+  front.standing.web.unit_heads.lock().unwrap().insert((MEMBER.0.to_owned(), 7));
+
+  assert_eq!(put_as(&front, path, form("picture", &png()), MEMBER).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_picture_whose_standing_cannot_be_read_is_refused_as_a_call_that_did_not_reach() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  // The agency answers no agent's owner.
+  front.standing.agency.going_down();
+  front.standing.receiver.forget_agents();
+
+  let (status, answer) = put(&front, "/avatars/agent/agent-x", form("picture", &png())).await;
 
   assert_eq!(
     (status, answer["code"].as_str()),
-    (StatusCode::FORBIDDEN, Some("picture-forbidden")),
-    "no caller named"
+    (StatusCode::BAD_GATEWAY, Some("upstream-failed")),
+    "{answer}"
   );
+
+  // The web unit answers no person's account.
+  front.standing.web.going_down();
+
+  let (status, answer) = put(&front, "/avatars/person/55", form("picture", &png())).await;
+
   assert_eq!(
-    put_as(&front, "/avatars/room/-100", form("picture", &png()), ADMINISTRATOR).await.0,
-    StatusCode::OK
+    (status, answer["code"].as_str()),
+    (StatusCode::BAD_GATEWAY, Some("upstream-failed")),
+    "{answer}"
   );
+  assert_eq!(bytes_of(&front, "/people/55/avatar").await.0, StatusCode::NOT_FOUND, "nothing was set");
 }
 
 #[tokio::test]
 async fn a_picture_past_the_frameworks_two_mebibytes_is_set() {
   let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
+  let front = front(&scratch).await;
   // A picture of three mebibytes: the small PNG with bytes past its end, which a reader of it leaves alone.
   let mut large = png();
 

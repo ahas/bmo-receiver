@@ -261,18 +261,26 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/registration",
     "roomRegistration",
     "Rooms",
-    "What the receiver holds of a room's registration: its mode, its providers, its answerers, and whether it is read-only and by which chat services.",
+    "What the receiver holds of a room's registration, read by the administrator in a room he governs: its mode, its providers, its answerers, and whether it is read-only and by which chat services.",
     vec![path_parameter("roomId"), parameter("by", "string", true)],
     None,
     vec![(200, json_answer::<RoomRegistration>(&mut generator))],
-    vec!["unauthorized", "not-administrator", "not-found", "failed"]
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-administrator",
+      "not-room-leader",
+      "not-found",
+      "upstream-failed",
+      "failed"
+    ]
   );
   add!(
     "PUT",
     "/rooms/{roomId}/registration",
     "changeRoomMode",
     "Rooms",
-    "A room's mode changed between record-only and avatar, its record, providers and messages untouched.",
+    "A room's mode changed between record-only and avatar by the administrator in a room he governs, its record, providers and messages untouched.",
     vec![
       path_parameter("roomId"),
       parameter("by", "string", true),
@@ -284,8 +292,13 @@ pub fn openapi() -> Value {
       "unauthorized",
       "bad-request",
       "not-administrator",
+      "not-room-leader",
       "not-found",
-      "conflict",
+      "room-not-added",
+      "no-chat-service",
+      "avatar-unoffered",
+      "room-takes-no-avatar",
+      "room-unknown",
       "private-room",
       "upstream-failed",
       "failed"
@@ -296,7 +309,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/leaders",
     "roomLeaders",
     "Rooms",
-    "The accounts that lead a room, owning a supervisor it names.",
+    "Who leads a room: the accounts that own a supervisor answering it and the units one is filed under.",
     vec![path_parameter("roomId")],
     None,
     vec![(200, json_answer::<RoomLeaders>(&mut generator))],
@@ -318,7 +331,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/archive",
     "changeRoomArchive",
     "Rooms",
-    "A room archived and locked, or opened again, by the administrator, the room's leader or a head of the leader's unit.",
+    "A room archived and locked, or opened again, by an account that governs it: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads.",
     vec![
       path_parameter("roomId"),
       parameter("by", "string", true),
@@ -549,7 +562,7 @@ pub fn openapi() -> Value {
     "/avatars/{kind}/{subject}",
     "setAvatar",
     "Rooms",
-    "A picture set from the console on a room, a person or an agent, as a form with one picture.",
+    "A picture set from the console on a room, a person or an agent, as a form with one picture, by one who governs the subject.",
     vec![
       name_parameter("kind"),
       name_parameter("subject"),
@@ -559,6 +572,7 @@ pub fn openapi() -> Value {
     vec![(200, json_answer::<Value>(&mut generator))],
     vec![
       "unauthorized",
+      "bad-request",
       "picture-forbidden",
       "unknown-kind",
       "no-picture-given",
@@ -573,7 +587,7 @@ pub fn openapi() -> Value {
     "/avatars/{kind}/{subject}",
     "unsetAvatar",
     "Rooms",
-    "A picture set from the console let go, so the one its chat service handed over stands.",
+    "A picture set from the console let go by one who governs the subject, so the one its chat service handed over stands.",
     vec![
       name_parameter("kind"),
       name_parameter("subject"),
@@ -583,6 +597,7 @@ pub fn openapi() -> Value {
     vec![(200, json_answer::<Value>(&mut generator))],
     vec![
       "unauthorized",
+      "bad-request",
       "picture-forbidden",
       "unknown-kind",
       "private-room",
@@ -1111,7 +1126,7 @@ pub fn openapi() -> Value {
     "/accounts/{account}/removal",
     "accountRemoval",
     "Rooms",
-    "What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+    "What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
     vec![path_parameter("account")],
     None,
     vec![(200, json_answer::<RemovalCounts>(&mut generator))],
@@ -1122,7 +1137,7 @@ pub fn openapi() -> Value {
     "/accounts/{account}",
     "removeAccount",
     "Rooms",
-    "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+    "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
     vec![path_parameter("account")],
     None,
     vec![(200, json_answer::<RemovalTaken>(&mut generator))],
@@ -1142,7 +1157,7 @@ pub fn openapi() -> Value {
     "/org-units/{unit}/removal",
     "orgUnitRemoval",
     "Rooms",
-    "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+    "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
     vec![path_parameter("unit"), parameter("company", "integer", false)],
     None,
     vec![(200, json_answer::<RemovalCounts>(&mut generator))],
@@ -1153,7 +1168,7 @@ pub fn openapi() -> Value {
     "/org-units/{unit}",
     "removeOrgUnit",
     "Rooms",
-    "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+    "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
     vec![path_parameter("unit"), parameter("company", "integer", false)],
     None,
     vec![(200, json_answer::<RemovalTaken>(&mut generator))],
@@ -1398,7 +1413,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/messages/{messageId}",
     "deleteAsMe",
     "Messages",
-    "The signed-in person's own message deleted, or any by the administrator outside another account's private room.",
+    "The signed-in person's own message deleted, or any by one who governs the room, never in another account's private room.",
     vec![
       path_parameter("roomId"),
       path_parameter("messageId"),
@@ -1657,7 +1672,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}",
     "removeRoom",
     "Rooms",
-    "A room's registration removed, or with dryRun what the removal would do. The administrator removes any room, another account's private room among them.",
+    "A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room.",
     vec![
       path_parameter("roomId"),
       parameter("by", "string", true),
@@ -1665,7 +1680,19 @@ pub fn openapi() -> Value {
     ],
     None,
     vec![(200, json_answer::<Value>(&mut generator))],
-    vec!["unauthorized", "forbidden", "not-found", "private-room", "upstream-failed", "failed"]
+    vec![
+      "unauthorized",
+      "bad-request",
+      "private-room",
+      "not-administrator",
+      "not-room-leader",
+      "seeded-room",
+      "infrastructure",
+      "owners-chat",
+      "upstream-failed",
+      "not-ready",
+      "failed"
+    ]
   );
   add!(
     "GET",
@@ -1779,7 +1806,20 @@ pub fn openapi() -> Value {
     vec![],
     Some(generator.subschema_for::<SupervisorRequest>()),
     vec![(201, json_answer::<SupervisorAdded>(&mut generator))],
-    vec!["unauthorized", "bad-request", "conflict", "upstream-failed", "failed"]
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-owners-account",
+      "name",
+      "label",
+      "room",
+      "name-taken",
+      "provider",
+      "model",
+      "repository",
+      "upstream-failed",
+      "failed"
+    ]
   );
   add!(
     "POST",

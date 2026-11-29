@@ -1,9 +1,9 @@
 //! A room's registration removed from the console (docs/receiver.md, 「Removing a room's registration」): a room
 //! filled across the receiver's own record, its files and the units it reaches is shown with nothing written,
 //! then taken whole as shown; every other room stands untouched; a caller other than the administrator, the
-//! infrastructure room the configuration names and the administrator's own private chat write nothing; a declared
-//! holder's answer is shown in the preview and the removal; and a room that speaks again afterwards is a new
-//! registration with an empty record.
+//! administrator in another account's room he does not govern, a web unit that cannot say who the caller is, the
+//! infrastructure room the configuration names and the administrator's own private chat write nothing; a declared holder's answer is shown in the preview and the
+//! removal; and a room that speaks again afterwards is a new registration with an empty record.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -21,10 +21,13 @@ use bmo_receiver::routes::routes;
 use receiver_ports::holders::Holding;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, Kicked, TOKEN, put, remove};
+use crate::integration::common::queue::{Front, Kicked, TOKEN, led_by, put, remove};
 use crate::integration::common::units::{AGENT, StandInChat, deployment, standing_on};
 
-const ADMIN: &str = "the-administrator";
+// The administrator's account, which the write guard judges as any account.
+const ADMIN: &str = "90";
+// An account that owns a supervisor the rooms name, and so leads them.
+const LEADER: i64 = 81;
 const ROOM: i64 = -4_300;
 const OTHER: i64 = -4_301;
 // The room the chat service says is the administrator's own private chat.
@@ -341,7 +344,7 @@ async fn anyone_but_the_administrator_is_refused_and_nothing_is_written() {
 
   let before = rows_of(&scratch, ROOM).await;
 
-  for by in ["stranger", ""] {
+  for by in ["7", ""] {
     assert_eq!(
       remove(&front, &format!("/rooms/{ROOM}?by={by}&dryRun=true")).await.0,
       StatusCode::FORBIDDEN
@@ -359,18 +362,73 @@ async fn anyone_but_the_administrator_is_refused_and_nothing_is_written() {
 }
 
 #[tokio::test]
+async fn the_administrator_removes_another_accounts_room_only_where_he_heads_its_leaders_unit() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+  led_by(&front, ROOM, LEADER).await;
+
+  let before = rows_of(&scratch, ROOM).await;
+
+  // Another account's room is not the administrator's, shown or taken, and nothing is written.
+  for dry_run in ["&dryRun=true", ""] {
+    let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}{dry_run}")).await;
+
+    assert_eq!(
+      (status, refused["code"].as_str()),
+      (StatusCode::FORBIDDEN, Some("not-room-leader")),
+      "{refused}"
+    );
+  }
+
+  assert_eq!(rows_of(&scratch, ROOM).await, before, "a refusal writes nothing");
+
+  // Heading the leader's unit, he governs the room and removes it.
+  front.standing.web.heads.lock().unwrap().insert((ADMIN.to_owned(), LEADER.to_string()));
+
+  assert_eq!(remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}&dryRun=true")).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_removal_the_web_unit_cannot_judge_is_refused_as_a_call_that_did_not_reach_and_takes_nothing() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+
+  let before = rows_of(&scratch, ROOM).await;
+
+  front.standing.web.going_down();
+
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(
+    (status, refused["code"].as_str()),
+    (StatusCode::BAD_GATEWAY, Some("upstream-failed")),
+    "{refused}"
+  );
+  assert_eq!(rows_of(&scratch, ROOM).await, before, "a refusal writes nothing");
+}
+
+#[tokio::test]
 async fn the_board_for_the_machines_and_the_administrators_own_private_chat_are_refused_untouched() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();
 
+  // The administrator is the owner, his account the one the web unit links to the owner's sender.
+  front.standing.web.linking(front.standing.receiver.owner_id(), ADMIN.to_owned());
+
   for room in [BOARD, OWNERS] {
     fill(&scratch, &data, room).await;
 
-    let before = rows_of(&scratch, room).await;
     let (status, shown) = remove(&front, &format!("/rooms/{room}?by={ADMIN}&dryRun=true")).await;
 
     assert_eq!(status, StatusCode::OK);
     assert!(shown["refused"].is_string(), "{room}: {shown}");
+
+    // Read after the guard has kept the owner's room as his account's, which its first read does.
+    let before = rows_of(&scratch, room).await;
 
     let (status, refused) = remove(&front, &format!("/rooms/{room}?by={ADMIN}")).await;
 

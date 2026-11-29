@@ -238,12 +238,48 @@ flowchart TD
   whose list carries it: every other message kept there is not carried to it, and nothing else is sent to it in
   that room.
 
+## Who governs a room
+
+- **A room is governed by its leaders and by the heads above them:** a leader is an account that owns a supervisor
+  the room names, and the room belongs to the leader's unit, so a head of that unit or of one above it governs it
+  too (the web unit's `POST /checks/unit`). A supervisor the agency files under an organisation unit, its
+  `ownerUnit`, makes the room that unit's: a head of that unit or of one above it governs it, asked of the unit
+  itself. A room whose supervisors the agency does not answer is a call that did not reach, refused 502
+  `upstream-failed`, never read as a room no one governs.
+- **The supervisors a room's leaders are read of are the ones that answer it** (`docs/wake.md`, 「Who reaches the
+  session」): the ones it names and the ones standing in it through their chat account, less the ones it turned
+  off. `GET /rooms/{roomId}/leaders` answers the accounts and the units of that same set (`docs/api.md`, 「Rooms」),
+  so a screen that asks it judges the rooms the receiver's own checks judge.
+- **The administrator governs a room as any account does, and the platform's own rooms besides:** he governs a
+  room where he leads it or heads a unit that leads it, and a room none of whose named supervisors stands under an
+  account or a unit is the platform's and his. Another account's room, or a unit's, is not his, whatever his
+  standing.
+- **Whether an account is the administrator is the web unit's to say,** asked for the account the call names
+  (`GET /users/{user}`, its `administrator`), and whether it heads a unit is the web unit's unit check; those two
+  answers are all the receiver reads of an account's standing. A web unit that refuses the user is a no; one that
+  does not answer either question is a call that did not reach, refused 502 `upstream-failed`.
+- **What governing a room grants:** locking and opening it (「An archived room」), writing a member's rights in it
+  (「Console rooms and accounts」), deleting another person's message in it and setting or letting go its picture
+  (`docs/pictures.md`, 「Profile pictures」). The administrator's own acts on a room, reading its registration and
+  changing its mode (「Reading and changing a room's mode」) and removing its registration (「Removing a room's
+  registration」), are his only in a room he governs.
+- **What an account or a unit owns is governed the same way:** by that account and by a head of its unit, or by a
+  head of the unit, and, where neither an account nor a unit owns it, by the administrator. An agent is its owner
+  account's or its owner unit's, as its registration names; a person is the account the web unit links the
+  person's sender to; a supervisor added for an account is that account's.
+- **The deployment's own platform grant** is a call naming no account, under the receiver's token or the
+  console's: no `by`, `account` or `Owner-Key`, or each of them blank. One holding anything but an account's number
+  is refused 400 `bad-request` before anything is read, so a call never stands as the deployment by a name it
+  misspells. It is the deployment acting as itself (「Console rooms and accounts」, a unit acting as itself). The
+  guard on another account's private room refuses it nowhere, a supervisor it adds may be for any account, and a
+  picture it sets or lets go is judged by no one's standing. The acts that name who asks them, `by` for a lock, a mode, a
+  removal or a member's rights, and a message's delete, which a person makes, are not its.
+
 ## An archived room
 
-- **A room is archived and locked by the administrator, by its leader or by a head of its unit:** its leader is the
-  person who owns a supervisor the room names, and the room belongs to the leader's unit, so a head of that unit or
-  of one above it locks it too (the web unit's `POST /checks/unit`). Archiving keeps the room's record, title, providers and messages as they stand; it is undone by the
-  same people, and the room then stands as it did.
+- **A room is archived and locked by whoever governs it** (「Who governs a room」), `by` naming that account.
+  Archiving keeps the room's record, title, providers and messages as they stand; it is undone by the same
+  people, and the room then stands as it did.
 - **An archived room is listed and read like any other,** its messages standing in the archive for the people and
   agents who could read them before.
 - **Nothing more is said in it:** no message wakes an agent there, a quiet instruction queued for it is let go
@@ -300,13 +336,16 @@ flowchart TD
 
 ## Reading and changing a room's mode
 
-- **The administrator reads a room's registration** through `GET /rooms/{roomId}/registration`, `by` naming him
-  as the web unit knows him: its mode, its list of providers and whether that list was chosen, the agents
-  answering it, and whether it is read-only. It is read-only where every chat service on its list reads it in the
-  owner's account alone (「A read-only room」 above), and `readOnlyBy` names those services.
-- **The administrator changes the mode between `record-only` and `avatar`** through
-  `PUT /rooms/{roomId}/registration`, and the room's record, its title, its list of providers and its messages
-  stay as they stand. A room never added has no mode and is refused `room-not-added`.
+- **The administrator reads the registration of a room he governs** (「Who governs a room」) through
+  `GET /rooms/{roomId}/registration`, `by` naming him by his account's number: its mode, its list of providers
+  and whether that list was chosen, the agents answering it, and whether it is read-only. Another account's room is
+  refused him `not-room-leader`, and anyone but the administrator `not-administrator`. It is read-only where every
+  chat service on its list reads it in the owner's account alone (「A read-only room」 above), and `readOnlyBy`
+  names those services.
+- **The administrator changes the mode between `record-only` and `avatar`** of a room he governs (「Who governs a
+  room」) through `PUT /rooms/{roomId}/registration`, and the room's record, its title, its list of providers and
+  its messages stay as they stand. Another account's room is refused him `not-room-leader`, and anyone but the
+  administrator `not-administrator`. A room never added has no mode and is refused `room-not-added`.
 - **`avatar` is refused where it cannot be answered in.** Every chat service on the room's list must declare its
   `human-avatar` mode active, else `avatar-unoffered`; its answer for the room, where it states modes, must hold
   `human-avatar`, else `room-takes-no-avatar`; and a room on no chat service is refused `no-chat-service`, since
@@ -395,8 +434,8 @@ flowchart TD
 - **A member's rights over the room's people stand beside its membership** (`room_grants`, `docs/store.md`): whether
   it may let a person in and take a member out, each a switch a manager sets. Being a member grants neither; a room
   is let into and cleared of members by the rule the web unit's entry check applies, and these rights are the
-  manager's to extend beyond it. Who may write them is the same standing that locks a room: its administrator, its
-  leader or a head of a leader's unit (「An archived room」). The receiver judges no other right of an account here,
+  manager's to extend beyond it. Who may write them is whoever governs the room (「Who governs a room」), the
+  standing that locks it. The receiver judges no other right of an account here,
   holding only that nothing in a private room is written by another account. The console offers the switches on its
   members list and the entry check reads what the receiver keeps, so a right a manager grants takes effect for that
   person.
@@ -436,12 +475,10 @@ flowchart TD
   account is not known yet (`docs/api.md`, 「Rooms」). A room is never private by how many members it holds or
   which providers it is on: a group room every other member has left stays a group room, `privateOf` null, and its
   writes are judged as any group room's.
-- **Who reads a private room:** its account, and the administrator, who reads every room (`STRUCTURE.md`, 「The
-  superadmin reaches everything and changes nothing of another's」). This is the one place the receiver states
-  it. The administrator's read changes nothing of another's: no read route of the receiver keeps anything of who
-  read, so his read leaves no mark, no window opened, no wake and no event; and in a private room that is not his
-  own, every write he makes is refused like any other account's, but the room's removal (「Removing a room's
-  registration」).
+- **Who reads a private room:** its account alone; no other account reads it, the administrator's among them.
+  This is the one place the receiver states it. No read route of the receiver keeps anything of who read, so a
+  read leaves no mark, no window opened, no wake and no event; and in a private room every write for another
+  account is refused, the administrator's and the room's removal among them.
 - **Nothing in a private room is said or changed by another account.** Every route that changes a room, a message
   in it or what is kept of it reaches the room through one guard, which reads who the write acts for off the
   request and refuses another account's private room before the route holds anything; a route has no other way to
@@ -452,9 +489,8 @@ flowchart TD
   the one and writes in the other), a line's reading aloud (a turn of the line's agent in the room and a briefing
   the voice engine keeps for it), the room pinned or unpinned in the console's pinned order, the room's picture,
   its providers, its mode, its archive, the supervisors it names, a unit's notice into it, an agent's read marks in
-  it, its files filled, and its removal by anyone but the administrator. The administrator's removal of a room is
-  the one write that reaches a private room past the guard: he removes any room, another account's private room
-  and a sealed one among them. A member let in or taken out of a private room is refused for every account, its
+  it, its files filled, and its removal. No write reaches a private room past the guard, the administrator's
+  among them. A member let in or taken out of a private room is refused for every account, its
   own among them.
 - **A sealed private room is written in by no account.** A room kept as no one's whose privacy cannot be asked,
   the agency not answering, refuses every account's write 502 `upstream-failed`; the owner's private room is
@@ -463,9 +499,9 @@ flowchart TD
   and nothing of it is carried into another chat.
 - **When a private room's supervisor retires or its account leaves, the room stays on the record, sealed to
   everyone else:** retiring a BMO leaves its room standing and kept as its account's, and an account that leaves
-  keeps its private rooms as they stand. The account reads its room while it exists, the administrator reads it and
-  writes nothing there, and no other account writes in it; nothing removes a private room but the administrator's
-  removal of it, on its own or as part of the account's removal (「An account's removal」).
+  keeps its private rooms as they stand. The account reads its room while it exists, and no other account reads or
+  writes in it; nothing removes another account's private room but
+  that account's removal (「An account's removal」).
 - **The owner's own road writes as the owner:** `POST /owner/messages`, `POST /owner/message-files` and
   `POST /owner/instructions` write in his own private room always, whether or not an account is linked to his
   sender yet, and in a room no account's private room always; a room the record keeps nothing of is no one's, and
@@ -475,7 +511,8 @@ flowchart TD
   his own private room and in every group room, from the console's owner road and from a chat service alike, and
   writes in no account's private room, his own BMO's among them, until the link names his account. A chat
   service's hand-over of his words is a unit's and judged nowhere.
-- **A unit acting as itself names no account,** under the receiver's token, and is refused in no room: an agent's
+- **A unit acting as itself names no account,** under the receiver's token, and is refused in no room: this is the
+  deployment's own platform grant (「Who governs a room」), the one every such call stands on: an agent's
   own acts through its tools (`POST /sends`, a handoff, a handover, a talk), a unit's instruction or notice into a
   room (bmo-job and the agency: `POST /instructions`, `POST /rooms/{roomId}/notices`), the brain's read marks of an
   agent's book, a chat service's hand-over, the receiver's own lines, and the `bmo` command line acting as the
@@ -760,20 +797,21 @@ flowchart TD
 
 ### A read made unseen
 
-- **A read made unseen tells nothing of its reader.** An account reading a room it is no member of, as the
-  administrator reads every room, is told the room's marks and presence through the console as its readers are,
-  and nothing of its own reaches the room: its presence is told only in the rooms it stands in, never in one it
-  reads, and its typing there is refused as any write to another account's private room is, while the console
-  stands no box for it to type into.
+- **A read made unseen tells nothing of its reader.** An account reading a room it is no member of is told the
+  room's marks and presence through the console as its readers are, and nothing of its own reaches the room: its
+  presence is told only in the rooms it stands in, never in one it reads, and its typing there is refused as any
+  write to another account's private room is, while the console stands no box for it to type into.
 
 ## Removing a room's registration
 
-- **The administrator removes a room's registration** through `DELETE /rooms/{roomId}`, which with `dryRun`
-  answers what would go and otherwise takes it. Both refuse anyone but the administrator (`GET /users/{user}` on the
-  web unit). He removes any room, another account's private room and a sealed one among them, past the guard every
-  other write in a private room meets (「Console rooms and accounts」); the refusals below stand for him all the
-  same. No other act or chat service's event removes a room, but an account's removal, which removes each of the
-  account's private rooms this same way (「An account's removal」).
+- **The administrator removes the registration of a room he governs** (「Who governs a room」) through
+  `DELETE /rooms/{roomId}`, which with `dryRun` answers what would go and otherwise takes it. Both meet first the
+  guard every write in a private room meets (「Console rooms and accounts」), the administrator's among them, so
+  another account's private room and a sealed one are refused `private-room`; then anyone but the administrator
+  (`GET /users/{user}` on the web unit) is refused `not-administrator`, and the administrator in a room he does not
+  govern `not-room-leader`. The refusals below stand for him all the same. No other act or chat service's event
+  removes a room, but an account's removal, which removes each of the account's private rooms the same way past
+  these checks (「An account's removal」).
 - **What goes is the room's whole record in the receiver:** every row of every receiver table holding the room's
   number in a `chat_id` column, the tables read off the database's own schema as the removal runs rather than off
   any list (its registration and title, its switches and answerers, its messages and the metadata they arrived
@@ -824,11 +862,11 @@ The platform's permanent delete of an account reaches the receiver as one call o
 `docs/api.md`, 「Rooms」). Whether the account may go is not the receiver's to judge: the console's account service
 decides that before it calls, and the receiver removes what is keyed to the number it is handed.
 
-- **Only the administrator is answered:** the call comes under the console's token, with `Owner-Role`
-  `administrator` and an `Owner-Key` the web unit answers as the administrator. A call under the receiver's own
-  token, which every shell holds, is refused whatever it names.
-- **Each of the account's private rooms is removed whole,** one after another, as the administrator's removal of a
-  room removes it (「Removing a room's registration」): its record, its picture, its folders, the agency's part and
+- **Only the administrator is answered:** the call comes under the console's token, with an `Owner-Key` the web
+  unit answers as the administrator. A call under the receiver's own token, which every shell holds, is refused
+  whatever it names.
+- **Each of the account's private rooms is removed whole,** one after another, as a room's removal removes
+  it (「Removing a room's registration」): its record, its picture, its folders, the agency's part and
   every holder of live state forgetting it. The private rooms are those the record keeps as the account's
   (`private_rooms`); a sealed one, which names no account, is no account's and is never taken. A room whose removal
   is refused, or whose agency part does not answer before anything of it is taken, stops the call before that room;

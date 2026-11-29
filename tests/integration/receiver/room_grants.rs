@@ -198,6 +198,11 @@ async fn a_refusal_names_the_bad_request_and_the_absent_room() {
 
   assert_eq!((status.as_u16(), refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
 
+  // The read for a `by` that is no account's number is refused.
+  let (status, refused) = get(&front, &format!("/rooms/{ROOM}/accounts/{MEMBER}/grants?by=admin")).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
+
   // A room the receiver does not hold has no rights to read or write.
   let (status, refused) =
     get(&front, &format!("/rooms/{ABSENT}/accounts/{MEMBER}/grants?by={ADMIN}")).await;

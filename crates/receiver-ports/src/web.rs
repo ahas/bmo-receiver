@@ -93,6 +93,9 @@ pub trait Web: Send + Sync {
   /// Whether one user heads the unit another stands in, through a head grant on it or on a unit above it.
   fn heads_unit_of<'a>(&'a self, head: &'a str, user: &'a str) -> BoxFuture<'a, Answer<bool>>;
 
+  /// Whether a user heads an organisation unit, through a head grant on it or on a unit above it.
+  fn heads_unit<'a>(&'a self, head: &'a str, unit: i64) -> BoxFuture<'a, Answer<bool>>;
+
   /// An organisation unit and the people standing in it now; none where the web unit holds no such unit.
   fn organisation_unit(&self, unit: i64) -> BoxFuture<'_, Answer<Option<OrganisationUnit>>>;
 
@@ -246,16 +249,15 @@ impl Web for HttpWeb {
       let Some(standing): Option<UnitOf> = self.caller.found(&["users", user, "unit"], &[]).await? else {
         return Ok(false);
       };
-      let checked: UnitAllowed = self
-        .caller
-        .post(
-          &["checks", "unit"],
-          &UnitCheck {
-            unit: standing.unit.id,
-            user: head,
-          },
-        )
-        .await?;
+
+      self.heads_unit(head, standing.unit.id).await
+    })
+  }
+
+  fn heads_unit<'a>(&'a self, head: &'a str, unit: i64) -> BoxFuture<'a, Answer<bool>> {
+    Box::pin(async move {
+      let checked: UnitAllowed =
+        self.caller.post(&["checks", "unit"], &UnitCheck { unit, user: head }).await?;
 
       Ok(checked.allowed)
     })

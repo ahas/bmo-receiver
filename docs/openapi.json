@@ -3361,9 +3361,10 @@
         "type": "object"
       },
       "RoomLeaders": {
-        "description": "`GET /rooms/{roomId}/leaders`: the accounts that lead a room, owning a supervisor it names.",
+        "description": "`GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it.",
         "properties": {
           "leaders": {
+            "description": "The accounts that own a supervisor answering the room, each once, in order.",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -3373,11 +3374,20 @@
           "room": {
             "format": "int64",
             "type": "integer"
+          },
+          "units": {
+            "description": "The organisation units a supervisor answering the room is filed under, each once, in order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
           "room",
-          "leaders"
+          "leaders",
+          "units"
         ],
         "type": "object"
       },
@@ -4334,7 +4344,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, seeded-room, infrastructure, owners-chat, upstream-failed, failed"
           }
         },
-        "summary": "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+        "summary": "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
         "tags": [
           "Rooms"
         ],
@@ -4493,7 +4503,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed"
           }
         },
-        "summary": "What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+        "summary": "What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
         "tags": [
           "Rooms"
         ],
@@ -4699,15 +4709,16 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, picture-forbidden, unknown-kind, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, picture-forbidden, unknown-kind, private-room, upstream-failed, failed"
           }
         },
-        "summary": "A picture set from the console let go, so the one its chat service handed over stands.",
+        "summary": "A picture set from the console let go by one who governs the subject, so the one its chat service handed over stands.",
         "tags": [
           "Rooms"
         ],
         "x-codes": [
           "unauthorized",
+          "bad-request",
           "picture-forbidden",
           "unknown-kind",
           "private-room",
@@ -4768,15 +4779,16 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, picture-forbidden, unknown-kind, no-picture-given, not-a-picture, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, picture-forbidden, unknown-kind, no-picture-given, not-a-picture, private-room, upstream-failed, failed"
           }
         },
-        "summary": "A picture set from the console on a room, a person or an agent, as a form with one picture.",
+        "summary": "A picture set from the console on a room, a person or an agent, as a form with one picture, by one who governs the subject.",
         "tags": [
           "Rooms"
         ],
         "x-codes": [
           "unauthorized",
+          "bad-request",
           "picture-forbidden",
           "unknown-kind",
           "no-picture-given",
@@ -5830,7 +5842,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed"
           }
         },
-        "summary": "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+        "summary": "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
         "tags": [
           "Rooms"
         ],
@@ -5886,7 +5898,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed"
           }
         },
-        "summary": "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with Owner-Key and Owner-Role.",
+        "summary": "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
         "tags": [
           "Rooms"
         ],
@@ -6812,19 +6824,24 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, not-found, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, owners-chat, upstream-failed, not-ready, failed"
           }
         },
-        "summary": "A room's registration removed, or with dryRun what the removal would do. The administrator removes any room, another account's private room among them.",
+        "summary": "A room's registration removed, or with dryRun what the removal would do, by the administrator in a room he governs and never in another account's private room.",
         "tags": [
           "Rooms"
         ],
         "x-codes": [
           "unauthorized",
-          "forbidden",
-          "not-found",
+          "bad-request",
           "private-room",
+          "not-administrator",
+          "not-room-leader",
+          "seeded-room",
+          "infrastructure",
+          "owners-chat",
           "upstream-failed",
+          "not-ready",
           "failed"
         ]
       },
@@ -7466,7 +7483,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-room-leader, not-found, private-room, upstream-failed, failed"
           }
         },
-        "summary": "A room archived and locked, or opened again, by the administrator, the room's leader or a head of the leader's unit.",
+        "summary": "A room archived and locked, or opened again, by an account that governs it: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads.",
         "tags": [
           "Rooms"
         ],
@@ -7796,7 +7813,7 @@
             "description": "A refusal or failure: unauthorized, upstream-failed, failed"
           }
         },
-        "summary": "The accounts that lead a room, owning a supervisor it names.",
+        "summary": "Who leads a room: the accounts that own a supervisor answering it and the units one is filed under.",
         "tags": [
           "Rooms"
         ],
@@ -8046,7 +8063,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, no-caller, message-unknown, message-deleted, message-forbidden, private-room, upstream-failed, failed"
           }
         },
-        "summary": "The signed-in person's own message deleted, or any by the administrator outside another account's private room.",
+        "summary": "The signed-in person's own message deleted, or any by one who governs the room, never in another account's private room.",
         "tags": [
           "Messages"
         ],
@@ -9730,17 +9747,20 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, not-administrator, not-found, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, upstream-failed, failed"
           }
         },
-        "summary": "What the receiver holds of a room's registration: its mode, its providers, its answerers, and whether it is read-only and by which chat services.",
+        "summary": "What the receiver holds of a room's registration, read by the administrator in a room he governs: its mode, its providers, its answerers, and whether it is read-only and by which chat services.",
         "tags": [
           "Rooms"
         ],
         "x-codes": [
           "unauthorized",
+          "bad-request",
           "not-administrator",
+          "not-room-leader",
           "not-found",
+          "upstream-failed",
           "failed"
         ]
       },
@@ -9802,10 +9822,10 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-administrator, not-found, conflict, private-room, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, room-not-added, no-chat-service, avatar-unoffered, room-takes-no-avatar, room-unknown, private-room, upstream-failed, failed"
           }
         },
-        "summary": "A room's mode changed between record-only and avatar, its record, providers and messages untouched.",
+        "summary": "A room's mode changed between record-only and avatar by the administrator in a room he governs, its record, providers and messages untouched.",
         "tags": [
           "Rooms"
         ],
@@ -9813,8 +9833,13 @@
           "unauthorized",
           "bad-request",
           "not-administrator",
+          "not-room-leader",
           "not-found",
-          "conflict",
+          "room-not-added",
+          "no-chat-service",
+          "avatar-unoffered",
+          "room-takes-no-avatar",
+          "room-unknown",
           "private-room",
           "upstream-failed",
           "failed"
@@ -11066,7 +11091,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, conflict, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-owners-account, name, label, room, name-taken, provider, model, repository, upstream-failed, failed"
           }
         },
         "summary": "A supervisor added with a room of the console's own.",
@@ -11076,7 +11101,14 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
-          "conflict",
+          "not-owners-account",
+          "name",
+          "label",
+          "room",
+          "name-taken",
+          "provider",
+          "model",
+          "repository",
           "upstream-failed",
           "failed"
         ]

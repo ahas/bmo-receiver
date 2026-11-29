@@ -128,32 +128,111 @@ fn refused(status: StatusCode, code: &str, error: &str) -> Refusal {
   }
 }
 
-/// Whether the web unit says the named console user is the platform administrator.
-pub(super) async fn is_administrator(receiver: &Receiver, by: &str) -> bool {
-  matches!(receiver.units().web.user(by).await, Ok(found) if found.administrator)
+// A yes or no the web unit answers: a refusal, any 4xx among them a user it does not hold, is no; a call that did
+// not reach or failed otherwise is 502 `upstream-failed`, never read as no.
+fn web_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
+  match answer {
+    Ok(says) => Ok(says),
+    Err(why) if why.status().is_some_and(|status| (400..500).contains(&status)) => Ok(false),
+    Err(why) => Err(unit(why)),
+  }
 }
 
-/// Whether the named account governs a room, which is who may lock it and who may write a member's rights in it:
-/// the administrator, the room's leader (the person who owns a supervisor it names), or a head of a leader's unit
-/// (`docs/receiver.md`, 「An archived room」 and 「Console rooms and accounts」). A room whose leaders the agency
-/// does not answer is a call that did not reach; the check says so rather than guessing no one governs it.
-async fn governs_room(receiver: &Receiver, by: &str, room: i64) -> Result<bool, Refusal> {
-  let named = crate::receiver::wake::agents::named_designated(receiver, room)
-    .await
-    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
-  let leaders = crate::receiver::wake::agents::leaders_of(&named);
+/// Whether the web unit says the named console user is the platform administrator: the one place that standing is
+/// read, never off a header the caller sets. A call naming no one is no administrator, and the web unit is not asked.
+async fn is_administrator(receiver: &Receiver, by: &str) -> Result<bool, Refusal> {
+  let by = by.trim();
 
-  if by.parse::<i64>().is_ok_and(|account| leaders.contains(&account)) {
-    return Ok(true);
+  if by.is_empty() {
+    return Ok(false);
   }
 
-  for leader in &leaders {
-    if receiver.units().web.heads_unit_of(by, &leader.to_string()).await.unwrap_or(false) {
+  web_says(receiver.units().web.user(by).await.map(|found| found.administrator))
+}
+
+// Whether two names are one account: the same text, or the same number written either way.
+fn same_account(one: &str, other: &str) -> bool {
+  one == other || matches!((one.parse::<i64>(), other.parse::<i64>()), (Ok(one), Ok(other)) if one == other)
+}
+
+/// Who owns what an account's standing over is judged: the accounts and the organisation units it stands under.
+#[derive(Default)]
+pub(super) struct Owners {
+  pub accounts: Vec<String>,
+  pub units: Vec<i64>,
+}
+
+impl Owners {
+  /// What the given accounts own, under no unit.
+  pub fn accounts(accounts: impl IntoIterator<Item = String>) -> Self {
+    Self {
+      accounts: accounts.into_iter().collect(),
+      units: vec![],
+    }
+  }
+}
+
+/// Whether the named account governs what the given owners own (`docs/receiver.md`, 「Who governs a room」): it is
+/// one of the accounts, heads one's unit, or heads one of the units (the web unit's `POST /checks/unit`); what
+/// neither an account nor a unit owns is the platform's, governed by the administrator alone. A call naming no
+/// account governs nothing.
+async fn governs_owned(receiver: &Receiver, by: &str, owners: &Owners) -> Result<bool, Refusal> {
+  let by = by.trim();
+
+  if by.is_empty() {
+    return Ok(false);
+  }
+
+  if owners.accounts.is_empty() && owners.units.is_empty() {
+    return is_administrator(receiver, by).await;
+  }
+
+  let web = &receiver.units().web;
+
+  for owner in &owners.accounts {
+    if same_account(by, owner) || web_says(web.heads_unit_of(by, owner).await)? {
       return Ok(true);
     }
   }
 
-  Ok(is_administrator(receiver, by).await)
+  for unit in &owners.units {
+    if web_says(web.heads_unit(by, *unit).await)? {
+      return Ok(true);
+    }
+  }
+
+  Ok(false)
+}
+
+/// Whether the named account governs a room, which is who may lock it, write a member's rights in it, delete
+/// another's message in it, set its picture and read its registration: its leader (the account that owns a
+/// supervisor it names), a head of a leader's unit or of a unit a supervisor it names is filed under, or the
+/// administrator where no supervisor it names stands under an account or a unit (`docs/receiver.md`, 「Who
+/// governs a room」). A room whose supervisors the agency does not answer is a call that did not reach; the check
+/// says so rather than guessing no one leads it.
+async fn governs_room(receiver: &Receiver, by: &str, room: i64) -> Result<bool, Refusal> {
+  use crate::receiver::wake::agents;
+
+  let named = agents::named_designated(receiver, room)
+    .await
+    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
+  let owners = Owners {
+    accounts: agents::leaders_of(&named).iter().map(i64::to_string).collect(),
+    units: agents::leading_units(&named),
+  };
+
+  governs_owned(receiver, by, &owners).await
+}
+
+/// The refusal of an act on a room by an account that does not govern it, the act named as a clause.
+fn not_room_leader(act: &str) -> Refusal {
+  refused(
+    StatusCode::FORBIDDEN,
+    "not-room-leader",
+    &format!(
+      "{act} by whoever governs the room: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads"
+    ),
+  )
 }
 
 impl IntoResponse for Refusal {

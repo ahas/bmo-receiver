@@ -1,6 +1,6 @@
-//! An account's removal and the administrator's removal of any room (docs/receiver.md, 「An account's removal」 and
-//! 「Removing a room's registration」): the administrator removes another account's private room and a sealed one,
-//! while anyone else meets the guard; an account's removal counts what it would take with nothing written, then
+//! An account's removal and a private room's (docs/receiver.md, 「An account's removal」 and 「Removing a room's
+//! registration」): a room's removal meets the guard in another account's private room and a sealed one for every
+//! caller, the administrator among them; an account's removal counts what it would take with nothing written, then
 //! takes exactly that, each private room whole, its memberships of the rooms that stay and its record identity, and
 //! leaves every other account's rows and the rows of no account standing; a second call takes nothing; its number is
 //! never handed out again; a refused private room stops the call with what was taken before staying taken; every
@@ -96,7 +96,7 @@ async fn asked(
 
 /// The same, as the administrator under the console's token.
 async fn as_administrator(front: &Front, method: &str, path: &str) -> (StatusCode, Value) {
-  asked(front, method, path, TOKEN, &[("Owner-Key", ADMIN), ("Owner-Role", "administrator")]).await
+  asked(front, method, path, TOKEN, &[("Owner-Key", ADMIN)]).await
 }
 
 /// A room with a title, a message and a folder in each of the three stores, kept private to the account given, or
@@ -133,47 +133,38 @@ async fn titled(scratch: &Scratch, room: i64) -> i64 {
 }
 
 #[tokio::test]
-async fn the_administrator_removes_another_accounts_private_room_and_a_sealed_one_and_nobody_else_does() {
+async fn no_one_removes_another_accounts_private_room_or_a_sealed_one_the_administrator_among_them() {
   let (scratch, front) = bench().await;
   let data = front.data.path().to_path_buf();
 
   private_room(&scratch, &data, OWN_A, Some(LEAVING)).await;
   private_room(&scratch, &data, SEALED, None).await;
 
-  let (status, refused) = asked(&front, "DELETE", &format!("/rooms/{OWN_A}?by={MEMBER}"), TOKEN, &[]).await;
-
-  assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-  assert_eq!(refused["code"], "private-room", "another account meets the guard first");
-
   let (status, refused) =
     asked(&front, "DELETE", &format!("/rooms/{OWN_A}?by={LEAVING}"), TOKEN, &[]).await;
 
-  assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
-  assert_eq!(refused["code"], "not-administrator", "its own account is no administrator");
-  assert_eq!(titled(&scratch, OWN_A).await, 1, "a refusal writes nothing");
+  assert_eq!(
+    (status, refused["code"].as_str()),
+    (StatusCode::FORBIDDEN, Some("not-administrator")),
+    "its own account is no administrator: {refused}"
+  );
+
+  for (room, by) in [(OWN_A, MEMBER.to_string()), (OWN_A, ADMIN.to_owned()), (SEALED, ADMIN.to_owned())] {
+    for dry_run in ["&dryRun=true", ""] {
+      let (status, refused) =
+        asked(&front, "DELETE", &format!("/rooms/{room}?by={by}{dry_run}"), TOKEN, &[]).await;
+
+      assert_eq!(
+        (status, refused["code"].as_str()),
+        (StatusCode::FORBIDDEN, Some("private-room")),
+        "{room} by {by}: {refused}"
+      );
+    }
+  }
 
   for room in [OWN_A, SEALED] {
-    let (status, shown) =
-      asked(&front, "DELETE", &format!("/rooms/{room}?by={ADMIN}&dryRun=true"), TOKEN, &[]).await;
-
-    assert_eq!(status, StatusCode::OK, "{room}: {shown}");
-    assert_eq!(titled(&scratch, room).await, 1, "the preview writes nothing");
-
-    let (status, taken) = asked(&front, "DELETE", &format!("/rooms/{room}?by={ADMIN}"), TOKEN, &[]).await;
-
-    assert_eq!(status, StatusCode::OK, "{room}: {taken}");
-    assert_eq!(titled(&scratch, room).await, 0, "{room}");
-    assert_eq!(
-      rows(
-        &scratch,
-        r#"SELECT count(*) FROM "private_rooms" WHERE "chat_id" = $1"#,
-        vec![room.into()]
-      )
-      .await,
-      0,
-      "{room}"
-    );
-    assert!(!data.join("collected").join(room.to_string()).exists(), "{room}");
+    assert_eq!(titled(&scratch, room).await, 1, "a refusal writes nothing");
+    assert!(data.join("collected").join(room.to_string()).exists(), "{room}");
   }
 }
 
@@ -372,16 +363,11 @@ async fn anyone_but_the_administrator_under_the_consoles_token_is_refused_and_no
 
   private_room(&scratch, &data, OWN_A, Some(LEAVING)).await;
 
-  let administrator = [("Owner-Key", ADMIN), ("Owner-Role", "administrator")];
+  let administrator = [("Owner-Key", ADMIN)];
+  // A member the relay's header calls the administrator, which grants nothing.
   let member = [("Owner-Key", "8"), ("Owner-Role", "administrator")];
-  let roleless = [("Owner-Key", ADMIN)];
 
-  for (token, headers) in [
-    (RECEIVER_TOKEN, &administrator[..]),
-    (TOKEN, &member[..]),
-    (TOKEN, &roleless[..]),
-    (TOKEN, &[][..]),
-  ] {
+  for (token, headers) in [(RECEIVER_TOKEN, &administrator[..]), (TOKEN, &member[..]), (TOKEN, &[][..])] {
     for method in ["GET", "DELETE"] {
       let at = if method == "GET" { format!("{path}/removal") } else { path.clone() };
       let (status, refused) = asked(&front, method, &at, token, headers).await;
@@ -398,6 +384,12 @@ async fn anyone_but_the_administrator_under_the_consoles_token_is_refused_and_no
       "{bad}"
     );
   }
+
+  // An Owner-Key that is no account's number names no one, refused before the web unit is asked.
+  assert_eq!(
+    asked(&front, "DELETE", &path, TOKEN, &[("Owner-Key", "admin")]).await.0,
+    StatusCode::BAD_REQUEST
+  );
 
   assert_eq!(titled(&scratch, OWN_A).await, 1, "a refusal writes nothing");
 }
@@ -420,15 +412,9 @@ async fn an_organisation_units_removal_takes_nothing() {
   );
   assert_eq!(as_administrator(&front, "GET", "/org-units/0/removal").await.0, StatusCode::BAD_REQUEST);
   assert_eq!(
-    asked(
-      &front,
-      "DELETE",
-      "/org-units/3?company=2",
-      RECEIVER_TOKEN,
-      &[("Owner-Key", ADMIN), ("Owner-Role", "administrator")]
-    )
-    .await
-    .0,
+    asked(&front, "DELETE", "/org-units/3?company=2", RECEIVER_TOKEN, &[("Owner-Key", ADMIN)])
+      .await
+      .0,
     StatusCode::FORBIDDEN
   );
 }

@@ -25,7 +25,7 @@ use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads};
 use crate::roads::record::{next_room, next_sender};
 use crate::room_record::{Facing, RoomHolding, Says};
-use crate::routes::writable::WritableRoom;
+use crate::routes::writable::{WritableRoom, keyed_account};
 use crate::routes::{
   Accepted, Answered, Refusal, Served, answered, code, query, read, refused, store, unit,
 };
@@ -186,14 +186,17 @@ pub(super) async fn registered(receiver: &Receiver, name: &str) -> Result<Agent,
 pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) -> Accepted {
   let asked = read::<Added>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
-  let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).map(str::trim);
 
-  // An account adds a supervisor for itself; only the administrator names another's. A call the relay names no
-  // account for is a unit's, judged by the console before it calls.
-  if let (Some(account), Some(caller)) =
-    (asked.owner_account, header("owner-key").and_then(|key| key.parse::<i64>().ok()))
-    && account != caller
-    && header("owner-role") != Some("administrator")
+  // An account adds a supervisor for itself, and for another only where it heads that account's unit
+  // (docs/receiver.md, 「Who governs a room」). A call the relay names no account for is the deployment's own
+  // platform grant, judged by the console before it calls.
+  if let (Some(account), Some(caller)) = (asked.owner_account, keyed_account(&headers)?)
+    && !super::governs_owned(
+      &receiver,
+      &caller.to_string(),
+      &super::Owners::accounts([account.to_string()]),
+    )
+    .await?
   {
     return Err(code(&SupervisorRefusal::NotOwnersAccount { account }));
   }

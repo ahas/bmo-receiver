@@ -28,7 +28,7 @@ use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::added::{self, RoomMode};
 use crate::roads::{Road, providers};
 use crate::routes::say::known;
-use crate::routes::writable::WritableRoom;
+use crate::routes::writable::{WritableRoom, queried_account};
 
 // A read of the room that could not be made because a unit it reaches did not answer.
 fn reached(why: NotReceived) -> Refusal {
@@ -639,10 +639,13 @@ struct ChangingMode {
   mode: RoomMode,
 }
 
-// A registration read or a mode change is the administrator's alone.
-async fn administrator(receiver: &Receiver, asked: &ByAdministrator) -> Result<(), Refusal> {
-  if super::is_administrator(receiver, asked.by.trim()).await {
-    return Ok(());
+// A registration read or a mode change is the administrator's alone, answered as the account `by` names; a `by`
+// that is no account's number is refused 400 before the web unit is asked.
+async fn administrator(receiver: &Receiver, asked: &ByAdministrator) -> Result<String, Refusal> {
+  let by = queried_account("by", &asked.by)?.map(|account| account.to_string()).unwrap_or_default();
+
+  if super::is_administrator(receiver, &by).await? {
+    return Ok(by);
   }
 
   Err(refused(
@@ -698,8 +701,8 @@ async fn registration(receiver: &Receiver, room: i64) -> Result<Value, Refusal> 
   }))
 }
 
-/// A room's registration: its mode, the chat providers it is on, the agents answering it, and whether it is
-/// read-only and by which chat services.
+/// A room's registration, read by the administrator in a room he governs: its mode, the chat providers it is on,
+/// the agents answering it, and whether it is read-only and by which chat services.
 pub async fn room_registration(
   State(served): State<Served>,
   Path(room): Path<i64>,
@@ -707,9 +710,14 @@ pub async fn room_registration(
 ) -> Answered {
   let asked = query::<ByAdministrator>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
+  let by = administrator(&receiver, &asked).await?;
 
-  administrator(&receiver, &asked).await?;
   held_registration(&receiver, room).await?;
+
+  if !super::governs_room(&receiver, &by, room).await? {
+    return Err(super::not_room_leader("a room's registration is read"));
+  }
+
   answered(registration(&receiver, room).await?)
 }
 
@@ -765,9 +773,9 @@ async fn offer_avatar(receiver: &Receiver, room: i64) -> Result<(), Refusal> {
   Ok(())
 }
 
-/// A room's mode changed between `record-only` and `avatar`, its record, title, providers and messages untouched;
-/// answered with the registration as it now stands. A mode the services on its list do not offer, or a room they
-/// never answer in, is refused and nothing is written.
+/// A room's mode changed between `record-only` and `avatar` by the administrator in a room he governs, its record,
+/// title, providers and messages untouched; answered with the registration as it now stands. A mode the services on
+/// its list do not offer, or a room they never answer in, is refused and nothing is written.
 pub async fn change_room_mode(
   State(served): State<Served>,
   raw: RawQuery,
@@ -778,8 +786,13 @@ pub async fn change_room_mode(
   let changing = read::<ChangingMode>(writable.writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
 
-  administrator(&receiver, &asked).await?;
+  let by = administrator(&receiver, &asked).await?;
+
   held_registration(&receiver, room).await?;
+
+  if !super::governs_room(&receiver, &by, room).await? {
+    return Err(super::not_room_leader("a room's mode is changed"));
+  }
 
   let db = receiver.db();
   let Some(current) = added::mode_of(db, room).await.map_err(store)? else {
@@ -929,19 +942,24 @@ pub async fn room_archive(State(served): State<Served>, Path(room): Path<i64>) -
   answered(archive_view(&receiver, room).await?)
 }
 
-/// `GET /rooms/{roomId}/leaders`: the accounts that own a supervisor the room names, which lead it.
+/// `GET /rooms/{roomId}/leaders`: who leads a room, read of the same supervisors governing it reads
+/// (docs/receiver.md, 「Who governs a room」): the accounts that own one and the organisation units one is filed
+/// under.
 pub async fn room_leaders(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
+  use crate::receiver::wake::agents;
+
   let receiver: Receiver = (*served.receiver).clone();
-  let named = crate::receiver::wake::agents::named_designated(&receiver, room)
+  let named = agents::named_designated(&receiver, room)
     .await
     .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
-  let leaders = crate::receiver::wake::agents::leaders_of(&named);
 
-  answered(json!({ "room": room, "leaders": leaders }))
+  answered(
+    json!({ "room": room, "leaders": agents::leaders_of(&named), "units": agents::leading_units(&named) }),
+  )
 }
 
-/// `PUT /rooms/{roomId}/archive?by=`: a room archived and locked, or opened again, by the administrator or by the
-/// person whose supervisor the room names (docs/receiver.md, 「An archived room」).
+/// `PUT /rooms/{roomId}/archive?by=`: a room archived and locked, or opened again, by an account that governs it
+/// (docs/receiver.md, 「Who governs a room」 and 「An archived room」).
 pub async fn change_room_archive(
   State(served): State<Served>,
   raw: RawQuery,
@@ -958,11 +976,7 @@ pub async fn change_room_archive(
   }
 
   if !super::governs_room(&receiver, &by, room).await? {
-    return Err(refused(
-      StatusCode::FORBIDDEN,
-      "not-room-leader",
-      "a room is archived by the administrator, by the person whose supervisor it names or by a head of their unit; ask one of them",
-    ));
+    return Err(super::not_room_leader("a room is archived"));
   }
 
   crate::roads::archived::set(receiver.db(), room, &by, changing.archived, crate::now_ms())

@@ -1110,6 +1110,45 @@ async fn an_act_naming_an_account_owner_key_does_not_is_refused() {
 }
 
 #[tokio::test]
+async fn a_write_naming_its_account_by_anything_but_a_number_is_refused_never_taken_as_the_deployments_own()
+{
+  let stood = stood(false).await;
+  let path = format!("/rooms/{BEAS_ROOM}/title");
+  let titled = |extra: Value| {
+    let mut body = json!({ "title": "Renamed" });
+
+    body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    body
+  };
+  let by_header = Request::builder()
+    .method("PUT")
+    .uri(&path)
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("content-type", "application/json")
+    .header("owner-key", "cal")
+    .body(Body::from(titled(json!({})).to_string()))
+    .unwrap();
+  let answer = stood.port.clone().oneshot(by_header).await.unwrap();
+  let mut refusals = vec![("Owner-Key", answer.status())];
+
+  for (field, path, body) in [
+    ("by", format!("{path}?by=cal"), titled(json!({}))),
+    ("account in the query", format!("{path}?account=1.5"), titled(json!({}))),
+    ("account in the body", path.clone(), titled(json!({ "account": "cal" }))),
+    ("by in the body", path.clone(), titled(json!({ "by": true }))),
+  ] {
+    refusals.push((field, asked(&stood.port, "PUT", &path, Some(body)).await.0));
+  }
+
+  assert!(refusals.iter().all(|(_, status)| *status == StatusCode::BAD_REQUEST), "{refusals:?}");
+  assert_eq!(
+    asked(&stood.port, "GET", &format!("/rooms/{BEAS_ROOM}"), None).await.1["title"],
+    json!("Bea and her BMO"),
+    "a misnamed write is no platform grant into another account's private room"
+  );
+}
+
+#[tokio::test]
 async fn a_group_room_every_other_member_has_left_is_no_private_room() {
   let stood = stood(false).await;
   let sticker = a_sticker(&stood.port).await;
@@ -1731,13 +1770,27 @@ async fn the_start_seals_a_retired_bmo_s_room_no_supervisor_claims() {
 }
 
 #[tokio::test]
-async fn an_account_adds_a_supervisor_for_itself_and_the_administrator_for_anyone() {
+async fn an_account_adds_a_supervisor_for_itself_and_for_another_only_as_a_head_of_its_unit() {
   let stood = stood(false).await;
   let body = json!({ "name": "agent-c", "label": "Agent C", "room": "Room C", "ownerAccount": BEA });
-  let (status, refusal) = added(&stood, body.clone(), CAL, "member").await;
 
-  assert_eq!((status, refusal["code"].clone()), (StatusCode::FORBIDDEN, json!("not-owners-account")));
+  stood.standing.web.admin(ADMIN.to_string());
+
+  // Neither a member nor the administrator adds one for another account, whatever role the relay says.
+  for (caller, role) in [(CAL, "member"), (CAL, "administrator"), (ADMIN, "administrator")] {
+    let (status, refusal) = added(&stood, body.clone(), caller, role).await;
+
+    assert_eq!(
+      (status, refusal["code"].clone()),
+      (StatusCode::FORBIDDEN, json!("not-owners-account")),
+      "{caller} as {role}"
+    );
+  }
+
   assert!(stood.standing.agency.added_rows.lock().unwrap().is_empty());
+
+  // Heading the account's unit, the administrator adds it.
+  stood.standing.web.heads.lock().unwrap().insert((ADMIN.to_string(), BEA.to_string()));
 
   let (status, answer) = added(&stood, body, ADMIN, "administrator").await;
 
@@ -1749,6 +1802,23 @@ async fn an_account_adds_a_supervisor_for_itself_and_the_administrator_for_anyon
     asked(&stood.port, "GET", &format!("/rooms/{room}"), None).await.1["privateOf"],
     json!(BEA)
   );
+}
+
+#[tokio::test]
+async fn a_supervisor_addition_whose_owner_key_is_no_accounts_number_is_refused_and_asks_the_agency_nothing()
+ {
+  let stood = stood(false).await;
+  let body = json!({ "name": "agent-c", "label": "Agent C", "room": "Room C", "ownerAccount": BEA });
+  let request = Request::post("/supervisors")
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("content-type", "application/json")
+    .header("owner-key", "bea")
+    .body(Body::from(body.to_string()))
+    .unwrap();
+  let answer = stood.port.clone().oneshot(request).await.unwrap();
+
+  assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+  assert!(stood.standing.agency.added_rows.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

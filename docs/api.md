@@ -37,6 +37,14 @@ of its own.
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
   warmer's ping is the one route outside the bearer check: its URL carries the receiver's token as `token`, since
   the warmer sends no header.
+- **Who a call acts for is the account it names,** as `by` or `account` in its query or body or as the console
+  relay's `Owner-Key`, each written as the account's number; one of them holding anything else is refused 400
+  `bad-request`. A call naming no account is the deployment's own platform grant (`docs/receiver.md`, 「Who governs
+  a room」).
+- **Whether that account is the administrator is the web unit's answer for it** (`GET /users/{user}`, its
+  `administrator`), and whether it heads another's unit is the web unit's unit check; the call's own headers say
+  nothing of either. A web unit that refuses the user answers no, and one that does not answer is 502
+  `upstream-failed`.
 - **No sentence a person reads goes out of the receiver.** What a room is told is a code and its fields, which the
   agent speaking for the room puts in its own words. Error sentences are English and are for a machine's reader.
 
@@ -97,11 +105,11 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms` | | a page of `Room`, the pinned ones first |
 | `POST /rooms` | `provider`, a chat service's key; `mode`, `avatar` or `record-only`; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional with `contactId` or `contactIds`, the account the conversation is started in. With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, and `openedBy`, optional, the account that opens it and is its first member | 201, the `Room` added |
 | `GET /rooms/{roomId}` | | one `Room` |
-| `GET /rooms/{roomId}/registration` | `by` (the administrator) | the room's registration: `mode`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
-| `PUT /rooms/{roomId}/registration` | `by` (the administrator); `mode`, `avatar` or `record-only` | the registration as it now stands |
-| `GET /rooms/{roomId}/leaders` | | `room` and `leaders`, the accounts that own a supervisor the room names, each once, in order |
+| `GET /rooms/{roomId}/registration` | `by` (the administrator, in a room he governs) | the room's registration: `mode`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
+| `PUT /rooms/{roomId}/registration` | `by` (the administrator, in a room he governs); `mode`, `avatar` or `record-only` | the registration as it now stands |
+| `GET /rooms/{roomId}/leaders` | | `room`, `leaders`, the accounts that own a supervisor answering the room, and `units`, the organisation units one is filed under, each once, in order; the supervisors are those governing reads (`docs/receiver.md`, 「Who governs a room」): the ones the room names and the ones present through their chat account, less the ones the room turned off |
 | `GET /rooms/{roomId}/archive` | | `room`, `archivedAt` and `archivedBy`, both null for a room that is not archived |
-| `PUT /rooms/{roomId}/archive` | `by` (the administrator, the room's leader or a head of the leader's unit); `archived` | the archive as it now stands; `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold |
+| `PUT /rooms/{roomId}/archive` | `by` (an account that governs the room: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads); `archived` | the archive as it now stands; `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold |
 | `GET /rooms/{roomId}/title` | | `title`, or null |
 | `PUT /rooms/{roomId}/title` | `title`, the name the room is to stand under | the `title` it now stands under; `bad-request` (400) for an empty one, `not-found` (404) for a room the receiver does not hold, `titled-by-service` (409) for a room a chat service carries, whose title is its service's |
 | `GET /rooms/{roomId}/answerers` | | `default`, `voice`, and a page of `Answerer`, every supervisor standing in the room, named or by its account there, the ones turned off among them: `agentName`, `defaultAnswerer` (whether it is the supervisor the receiver's default answerer setting names), `named` (the room names it), `byAccount` (one of its accounts is a member of the room), `on` (it answers there) and `voice` (`own-account` where its words go out through its account, `owner-account` where they go in the owner's) |
@@ -134,16 +142,16 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `DELETE /rooms/{roomId}/accounts/{account}/grants` | `by`, the account taking back; `right`, `let-in` or `take-out` | 204; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
 | `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand |
 | `GET /accounts/{account}/rooms` | | `rooms`, the numbers of the rooms the account is a member of in the console, its private rooms among them |
-| `GET /accounts/{account}/removal` | `Owner-Key` and `Owner-Role` (the administrator) | `counts`, what the account's removal would take now, by kind; nothing written |
-| `DELETE /accounts/{account}` | `Owner-Key` and `Owner-Role` (the administrator) | `removed`, what the removal took, by kind |
-| `GET /org-units/{unit}/removal` | `company`; `Owner-Key` and `Owner-Role` (the administrator) | `counts`, empty: the receiver keys nothing by an organisation unit |
-| `DELETE /org-units/{unit}` | `company`; `Owner-Key` and `Owner-Role` (the administrator) | `removed`, empty |
+| `GET /accounts/{account}/removal` | `Owner-Key` (the administrator) | `counts`, what the account's removal would take now, by kind; nothing written |
+| `DELETE /accounts/{account}` | `Owner-Key` (the administrator) | `removed`, what the removal took, by kind |
+| `GET /org-units/{unit}/removal` | `company`; `Owner-Key` (the administrator) | `counts`, empty: the receiver keys nothing by an organisation unit |
+| `DELETE /org-units/{unit}` | `company`; `Owner-Key` (the administrator) | `removed`, empty |
 | `GET /rooms/{roomId}/figures` | `zone`, an IANA time zone name, `UTC` where none | the room's figures: `room`, `messages`, `fromPeople`, `speakers`, `firstAt`, `lastAt`, `lastAnswerAt`, `top`, `byHour`, `agents` |
 | `PUT /pinned-rooms` | `roomIds`, the whole order; `account?` | `roomIds`, the order as it now stands |
 | `POST /pinned-rooms` | `room`, one room stood last; `account?` | `roomIds` |
 | `DELETE /pinned-rooms/{roomId}` | `account?` | `roomIds` |
 | `PUT /room-holders/{holderName}` | `address`, `holdings` (each `name` and `effect`: `kept` or `warns`) | 204 |
-| `DELETE /rooms/{roomId}` | `by` (the administrator), `dryRun` | what the removal would do, or what it took |
+| `DELETE /rooms/{roomId}` | `by` (the administrator, in a room he governs), `dryRun` | what the removal would do, or what it took |
 
 - **A change of a room's supervisors cuts no round running in it.** A round of a supervisor the room named before
   the change, or names after it, finishes as it started, and the list holds from the room's next round. So the
@@ -189,18 +197,18 @@ placeholder that never moves; the package is never taken from a registry, and no
   owner's account. In a room whose `privateOf` is set, a write for any other account, the administrator's among
   them, is refused 403 `private-room` (`room`, `account`) before anything is written; the room's own account's go
   through. A sealed private room, `privateOf` null though it is one (the owner's private room while no account is linked
-  to his sender), refuses every account's write. The room's removal by the administrator is the one write no
-  private room refuses (below). The whole pinned order is a write in each room it pins or unpins. A write naming no account is a unit
+  to his sender), refuses every account's write, the room's removal among them. The whole pinned order is a write in each room it pins or unpins. A write naming no account is a unit
   acting as itself and is refused nowhere.
-- **A room's registration is read and its mode changed by the administrator alone,** `by` naming him as the web
-  unit knows him. `GET /rooms/{roomId}/registration` answers `room`, `mode`, `providers`, `chosen`,
+- **A room's registration is read and its mode changed by the administrator alone,** `by` naming him by his
+  account's number, and only in a room he governs (`docs/receiver.md`, 「Who governs a room」). `GET /rooms/{roomId}/registration` answers `room`, `mode`, `providers`, `chosen`,
   `answerers`, `readOnly`, whether every chat service on the list reads the room in the owner's account alone,
   and `readOnlyBy`, those services. `PUT /rooms/{roomId}/registration` sets `mode` between `record-only` and
   `avatar` and answers the registration as it now stands, leaving the room's record, title, providers and
   messages as they stand. A room never added is refused 409 `room-not-added`; `avatar` for a room on no chat
   service 409 `no-chat-service`, for a chat service that does not offer it 409 `avatar-unoffered`, and for one
   whose answer for the room is never answered in 409 `room-takes-no-avatar`; a room the receiver does not hold
-  404 `not-found`; and anyone but the administrator 403 `not-administrator`. A read-only room is never answered
+  404 `not-found`; anyone but the administrator 403 `not-administrator`; and a read or a change by the
+  administrator in a room he does not govern 403 `not-room-leader`. A read-only room is never answered
   in, so no mode makes it answer; what does is its chat service's own account standing in it.
 - **Any chat reads as a room.** One never registered reads as one whose registration is gone, and work filed from
   it reaches the owner's private room instead.
@@ -309,28 +317,29 @@ placeholder that never moves; the package is never taken from a registry, and no
   unit's entry check. `GET /rooms/{roomId}/accounts/{account}/grants` answers the member's `letIn` and `takeOut` (each
   false where none is granted) and `mayWrite`, whether the asking `by` governs the room; `PUT` grants and `DELETE`
   takes back the one `right` named, `let-in` or `take-out`, the `PUT` answering the rights as they now stand and the
-  `DELETE` answering 204. Who may write is the same standing that locks a room: its administrator, its leader or a
-  head of a leader's unit (`docs/receiver.md`, 「Console rooms and accounts」 and 「An archived room」). Anyone else is
+  `DELETE` answering 204. Who may write is whoever governs the room, the standing that locks it: its leader, a
+  head of a unit that leads it, or the administrator in a room no account or unit leads (`docs/receiver.md`, 「Who
+  governs a room」). Anyone else is
   refused 403 `not-room-leader`; the room is no one's private room, the guard every write in a room meets among them.
   These roads stand outside the published client, the console asking them on the receiver's address.
-- **A room's removal** asks the record what it would take, each declared holder and the agency, and refuses
-  anyone but the administrator (`by` names who removes it, as the web unit knows him). The administrator removes any
-  room, another account's private room and a sealed one among them; any other caller is refused 403
-  `not-administrator`, and in another account's private room or a sealed one 403 `private-room` first, as every
-  write is. The refusals of `docs/codes.md` (`RoomRemovalRefusal`) stand for the administrator too. `dryRun=true` answers the preview and writes nothing; the answer names
+- **A room's removal** asks the record what it would take, each declared holder and the agency, and is the
+  administrator's in a room he governs (`by` names who removes it by his account's number; `docs/receiver.md`,
+  「Who governs a room」). In another account's private room or a sealed one every caller is refused 403
+  `private-room` first, as every write is, the administrator among them; then any other caller 403
+  `not-administrator`, and the administrator in a room he does not govern 403 `not-room-leader`. The refusals of `docs/codes.md` (`RoomRemovalRefusal`) stand for the administrator too. `dryRun=true` answers the preview and writes nothing; the answer names
   `goes`, `stays`, `pictures`, `settings`, `folders`, `warned` (each a `RoomRemovalWarning` of `docs/codes.md`, its
   `code` beside its fields), `warns` (each declared holder's answer), `units` and, for the removal itself, `taken`,
   `cleared`, `holders` and `couldNot` (each a `RemovalLeft` of `docs/codes.md`). No field of either answer carries a
   sentence a screen shows; a holder's or a unit's `failure` is the English sentence for the log.
 - **An account's removal** is the administrator's alone (`docs/receiver.md`, 「An account's removal」): each of the
-  four routes is answered only under the console's token, with `Owner-Role` `administrator` and an `Owner-Key` the
-  web unit answers as the administrator (`GET /users/{user}`); any other caller is refused 403 `forbidden`, and a
+  four routes is answered only under the console's token, with an `Owner-Key` the web unit answers as the
+  administrator (`GET /users/{user}`); any other caller is refused 403 `forbidden`, and a
   web unit that does not answer 502 `upstream-failed`. `{account}`, `{unit}` and `company` are positive decimal
   numbers, anything else refused 400 `bad-request`. `GET /accounts/{account}/removal` answers
   `{"counts": {kind: n}}` and writes nothing; `DELETE /accounts/{account}` answers `{"removed": {kind: n}}`. Both
   name every kind, 0 where there is none, and the count is what the removal would take at that moment:
-  - `private-rooms`: the rooms the record keeps as the account's private rooms, each removed as the administrator's
-    room removal removes it;
+  - `private-rooms`: the rooms the record keeps as the account's private rooms, each removed as a room's removal
+    removes it;
   - `memberships`: the account's rows as a member of every other room, those rooms standing;
   - `identities`: the account's record identity;
   - `names`: the name its record identity goes by;
@@ -422,7 +431,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 - **An `Avatar`** is `kind` (`room` or `person`), `id` and `takenAt` (epoch milliseconds); the page is walked by
   `after`, a `takenAt`, and `limit`. The bytes routes answer 404 `not-found` where no picture is kept for the number
   or its file is gone (`docs/pictures.md`, 「Profile pictures」). A picture set or let go is refused 403 `picture-forbidden`
-  to a caller the relay's `Owner-Key` and `Owner-Role` do not let set it (`docs/pictures.md`), 400 `unknown-kind`
+  to an account the call names that does not govern its subject (`docs/pictures.md`), 400 `unknown-kind`
   for a kind other than the three, 400 `no-picture-given`
   where the form holds no `picture`, and 400 `not-a-picture` where it cannot be read as one. A picture of any size
   is taken: it is kept by the receiver alone and handed to no chat service, so no provider's limit bears on it. An agent's picture is kept under its name whether or not it stands under any
@@ -657,10 +666,11 @@ placeholder that never moves; the package is never taken from a registry, and no
   did keep; a form of which the room kept none is refused as the first
   of them failed, and carries nothing.
 - **The signed-in person's acts on a message** come through the console relay, which names the caller by
-  `Owner-Key`, the login's user id, and `Owner-Role`, as a picture's setting does (`docs/pictures.md`, 「Profile
-  pictures」), so a member acts only as themselves. The account an act is for is the `account` the call names, else
+  `Owner-Key`, the login's user id, as a picture's setting does (`docs/pictures.md`, 「Profile pictures」), so a
+  person acts only as themselves. The account an act is for is the `account` the call names, else
   the one `Owner-Key` names, and a call naming an account `Owner-Key` does not is refused 400 `bad-request`; in
-  another account's private room every act is refused 403 `private-room`, the administrator's delete among them. The
+  another account's private room every act is refused 403 `private-room`, a delete by one who governs the room
+  among them. The
   caller's senders are those the web unit links to the user, and the caller acts under the one of them the room
   already holds, else the first. The record keeps each act as the agent-side acts are kept (`docs/messages.md`,
   「What an agent can send back」) under that number and tells `message.changed`. Where the caller is the owner, the
@@ -672,12 +682,13 @@ placeholder that never moves; the package is never taken from a registry, and no
   named in the answer under `notCarried` and said in the service's log, and the act stands on the record all the
   same: the answer is still the message as it now stands, and the screen reads that row as it does for any act. A
   reaction is the caller's own, one to a reactor; a pin anyone signed in sets or takes off; an edit is the caller's
-  on a message one of their senders said, and a delete the same or the administrator's on any; a sticker is a
+  on a message one of their senders said, and a delete the same, or on any message of a room the caller governs
+  (`docs/receiver.md`, 「Who governs a room」); a sticker is a
   message of the caller's own, its kind `sticker`, carried as the owner's words are where the caller is the owner. A
   caller the relay names no user for, or whose user holds no sender, is refused 403 `no-caller`; a message the room
-  does not keep 404 `message-unknown`; a deleted one 409 `message-deleted`; another person's message to edit or
-  delete 403 `message-forbidden`; an emoji the record's set does not hold 400 `unknown-sticker`; a reaction with no
-  emoji or an edit with no words 400 `bad-request`. The record's set is the policy's (`roads.toml`, `[record]`,
+  does not keep 404 `message-unknown`; a deleted one 409 `message-deleted`; another person's message to edit, or
+  to delete in a room the caller does not govern, 403 `message-forbidden`; an emoji the record's set does not hold
+  400 `unknown-sticker`; a reaction with no emoji or an edit with no words 400 `bad-request`. The record's set is the policy's (`roads.toml`, `[record]`,
   `stickers`), and a road the sticker goes on picks its own sticker for the emoji.
 - **A room's pinned messages** are the ones whose pin stands on the record, a deleted message none of them, newest
   pin first.
@@ -994,7 +1005,11 @@ placeholder that never moves; the package is never taken from a registry, and no
   `label`, `provider`, `model`, `repository`; a name the agency holds already as `name-taken`; any other as
   `upstream-failed`). A name the agency registers already is refused `name-taken` before anything is written, and
   so is a name whose room the record keeps as another account's private room, which stays that account's. With
-  `ownerAccount` the room is kept on its record as that account's private room from the start. With `ownerUnit` the
+  `ownerAccount` the room is kept on its record as that account's private room from the start. A call whose
+  `Owner-Key` names an account other than `ownerAccount` adds it only where that caller heads the named account's
+  unit (`docs/receiver.md`, 「Who governs a room」), else 403 `not-owners-account` before anything is written,
+  the administrator's call among them; a call naming no caller is the deployment's own and is not judged. With
+  `ownerUnit` the
   agency files the supervisor under that unit, and its room is no one's private room; whether the caller may file
   under the unit is judged by the console before it calls, the unit's heads alone, so the receiver passes the unit on
   as the console sends it.

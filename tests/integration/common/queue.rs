@@ -12,12 +12,12 @@ use axum::{
   response::Response,
 };
 use futures_util::future::BoxFuture;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::units::{StandInChat, Standing, standing};
+use crate::integration::common::units::{AGENT, StandInChat, Standing, registration, standing};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Pass, Receiver};
 use bmo_receiver::routes::{Bearers, routes};
@@ -62,6 +62,34 @@ pub struct Front {
   pub data: tempfile::TempDir,
   pub standing: Standing,
   pub kicked: Arc<Kicked>,
+}
+
+/// The room named a supervisor `leader` owns, the agency registering it beside the default answerer, so `leader`
+/// leads the room (docs/receiver.md, 「Who governs a room」).
+pub async fn led_by(front: &Front, room: i64, leader: i64) {
+  named_owned(front, room, "ownerAccount", leader).await;
+}
+
+/// The room named a supervisor the agency files under the organisation unit `unit`, so the unit leads the room.
+pub async fn led_by_unit(front: &Front, room: i64, unit: i64) {
+  named_owned(front, room, "ownerUnit", unit).await;
+}
+
+// The room named the supervisor `agent-l`, its registration naming `owner` under the field given.
+async fn named_owned(front: &Front, room: i64, field: &str, owner: i64) {
+  let mut owned = registration("agent-l", "Agent L", vec!["agent-l"], None);
+
+  owned.row.insert(field.to_owned(), json!(owner));
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec!["agent-a"], None), owned]);
+  front.standing.receiver.forget_agents();
+
+  let (status, named) =
+    put(front, &format!("/rooms/{room}/supervisors"), json!({ "supervisors": ["agent-l"] })).await;
+
+  assert_eq!(status, StatusCode::OK, "{named}");
 }
 
 /// The front standing as the receiver for an owner, on roots of its own and no chat service.

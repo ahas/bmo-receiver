@@ -1,8 +1,8 @@
 //! A signed-in person's acts on a room's message from the console (docs/api.md, 「Messages」): the relay names the
 //! caller, the record keeps each act under their number and carries it where the message stands, an act a provider
 //! holds no copy of or refuses is named as not carried and stands on the record all the same, another person's
-//! message is refused to edit or delete but the administrator deletes any, a deleted message takes no act, and the
-//! room's pins are listed newest first.
+//! message is refused to edit, and to delete but by one who governs the room, the administrator in a room no account
+//! leads, a deleted message takes no act, and the room's pins are listed newest first.
 
 use axum::{
   body::{Body, to_bytes},
@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, TOKEN, stood_on};
+use crate::integration::common::queue::{Front, TOKEN, led_by, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
 
 const ROOM: i64 = -100;
@@ -51,8 +51,8 @@ async fn asked(
   (status, serde_json::from_slice(&written).unwrap_or(Value::Null))
 }
 
-const OWNERS: (&str, &str) = ("user-owner", "administrator");
-const MEMBERS: (&str, &str) = ("user-member", "member");
+const OWNERS: (&str, &str) = ("1", "administrator");
+const MEMBERS: (&str, &str) = ("2", "member");
 
 #[tokio::test]
 async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_and_carries_it() {
@@ -62,6 +62,7 @@ async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_an
 
   front.standing.web.linking(OWNER, OWNERS.0.to_owned());
   front.standing.web.linking(MEMBER, MEMBERS.0.to_owned());
+  front.standing.web.admin(OWNERS.0.to_owned());
 
   for (message, sender) in [(1, OWNER), (2, MEMBER)] {
     scratch
@@ -125,7 +126,8 @@ async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_an
 
   assert_eq!(unreacted["reactions"], json!([]));
 
-  // An edit and a delete of another person's message are refused; the administrator deletes any.
+  // An edit and a delete of another person's message are refused; the administrator deletes any in a room no
+  // account leads.
   let (status, refused) =
     asked(&front, "PATCH", "/rooms/-100/messages/1", Some(json!({ "text": "mine now" })), MEMBERS).await;
 
@@ -152,7 +154,7 @@ async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_an
   assert_eq!(
     (status, deleted["text"].as_str()),
     (StatusCode::OK, Some("")),
-    "the administrator deletes any"
+    "the administrator deletes any in the platform's room"
   );
   assert!(deleted["deletedAt"].is_i64());
 
@@ -210,6 +212,59 @@ async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_an
     asked(&front, "PUT", "/rooms/-100/messages/99/pin", Some(json!({ "on": true })), MEMBERS).await;
 
   assert_eq!((status, refused["code"].as_str()), (StatusCode::NOT_FOUND, Some("message-unknown")));
+}
+
+// A caller who claims the administrator's role in the relay's header, which grants nothing.
+const PRETENDER: (&str, &str) = ("2", "administrator");
+const LEADER: (&str, &str) = ("81", "member");
+
+#[tokio::test]
+async fn another_persons_message_is_deleted_only_by_one_who_governs_the_room() {
+  let scratch = Scratch::new().await;
+  let road = std::sync::Arc::new(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER));
+  let front = stood_on(&scratch, OWNER, vec![road]).await;
+
+  for (sender, user) in [(OWNER, OWNERS.0), (MEMBER, PRETENDER.0), (81, LEADER.0)] {
+    front.standing.web.linking(sender, user.to_owned());
+  }
+
+  front.standing.web.admin(OWNERS.0.to_owned());
+
+  for message in 1..=2 {
+    scratch.message(ROOM, message, 99).await;
+  }
+
+  let deleted = |message: i64, caller: (&'static str, &'static str)| {
+    let front = &front;
+
+    async move {
+      let (status, answer) =
+        asked(front, "DELETE", &format!("/rooms/{ROOM}/messages/{message}"), None, caller).await;
+
+      (status, answer["code"].as_str().map(str::to_owned))
+    }
+  };
+  let forbidden = (StatusCode::FORBIDDEN, Some("message-forbidden".to_owned()));
+
+  // The administrator's role in a header is no standing: in a room no account leads, the caller is no administrator.
+  assert_eq!(deleted(1, PRETENDER).await, forbidden);
+
+  // In another account's room the administrator deletes nothing of another's; its leader does.
+  led_by(&front, ROOM, 81).await;
+
+  assert_eq!(deleted(1, OWNERS).await, forbidden);
+  assert_eq!(deleted(1, LEADER).await, (StatusCode::OK, None));
+
+  // Heading the leader's unit, the administrator governs the room.
+  front
+    .standing
+    .web
+    .heads
+    .lock()
+    .unwrap()
+    .insert((OWNERS.0.to_owned(), LEADER.0.to_owned()));
+
+  assert_eq!(deleted(2, OWNERS).await, (StatusCode::OK, None));
 }
 
 #[tokio::test]

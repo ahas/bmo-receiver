@@ -2,8 +2,9 @@
 //! every route that changes a room, a message in it or what is kept of it is handed the room through the guard here,
 //! which reads who the write acts for off the request and refuses another account's private room before the handler
 //! holds anything. Who acts is the account the call names, as `account` or `by` in its query or body or as the relay's
-//! `Owner-Key`, all of them one account where several are named; the owner on his own road; or no one, a unit acting
-//! as itself under the receiver's token.
+//! `Owner-Key`, all of them one account where several are named; the owner on his own road; or no one, the
+//! deployment's own platform grant: a unit acting as itself under the receiver's token (docs/receiver.md, 「Who
+//! governs a room」).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -25,8 +26,8 @@ use crate::receiver::{NotReceived, Receiver};
 enum Actor {
   /// An account the console acts for.
   Account(i64),
-  /// No account named.
-  Unnamed,
+  /// No account named: the deployment's own platform grant, a unit acting as itself, refused in no room.
+  Platform,
 }
 
 /// Who a write acts for and what it carries: the one way a write route reads its body, so no route that changes a
@@ -72,13 +73,35 @@ fn reached(why: NotReceived) -> Refusal {
   }
 }
 
-// An account as a request names it: a number, or a number written as text; anything else names none.
-fn account_of(named: Option<&Value>) -> Option<i64> {
-  match named? {
-    Value::Number(number) => number.as_i64(),
-    Value::String(text) => text.trim().parse::<i64>().ok(),
-    _ => None,
+// An account as one field of a request names it: a whole number, or one written as decimal text. A field absent,
+// null or blank names none; any other value is refused, so a field that names something is never read as no one.
+fn account_of(field: &str, named: Option<&Value>) -> Result<Option<i64>, Refusal> {
+  let refusal = || bad(&format!("{field} names an account by its number"));
+
+  match named {
+    None | Some(Value::Null) => Ok(None),
+    Some(Value::String(text)) if text.trim().is_empty() => Ok(None),
+    Some(Value::String(text)) => text.trim().parse::<i64>().map(Some).map_err(|_| refusal()),
+    Some(Value::Number(number)) => number.as_i64().map(Some).ok_or_else(refusal),
+    Some(_) => Err(refusal()),
   }
+}
+
+/// The account a field of a read's query names, as a write's is read: none where it is blank, refused 400 where it
+/// holds anything but an account's number.
+pub(super) fn queried_account(field: &str, text: &str) -> Result<Option<i64>, Refusal> {
+  account_of(field, Some(&Value::String(text.to_owned())))
+}
+
+/// The account the relay's `Owner-Key` names: none where the header is absent or blank, refused 400 where it holds
+/// anything but an account's number.
+pub(super) fn keyed_account(headers: &HeaderMap) -> Result<Option<i64>, Refusal> {
+  let Some(value) = headers.get("owner-key") else {
+    return Ok(None);
+  };
+  let text = value.to_str().map_err(|_| bad("Owner-Key names an account by its number"))?;
+
+  account_of("Owner-Key", Some(&Value::String(text.to_owned())))
 }
 
 // Whether a request carries a multipart form, which its route reads as it arrives.
@@ -89,8 +112,8 @@ fn is_form(headers: &HeaderMap) -> bool {
     .is_some_and(|kind| kind.trim_start().to_ascii_lowercase().starts_with("multipart/form-data"))
 }
 
-// The account the request names in its query, its body and the relay's `Owner-Key`: refused where they name
-// different ones.
+// The account the request names in its query, its body and the relay's `Owner-Key`: refused where one of them
+// names something that is no account's number, and where they name different ones.
 fn named_in(headers: &HeaderMap, query: Option<&str>, body: &Bytes) -> Result<Option<i64>, Refusal> {
   let queried: HashMap<String, String> =
     serde_urlencoded::from_str(query.unwrap_or_default()).unwrap_or_default();
@@ -99,21 +122,16 @@ fn named_in(headers: &HeaderMap, query: Option<&str>, body: &Bytes) -> Result<Op
   } else {
     serde_json::from_slice(body).unwrap_or(Value::Null)
   };
-  let keyed = headers
-    .get("owner-key")
-    .and_then(|value| value.to_str().ok())
-    .and_then(|key| key.trim().parse::<i64>().ok());
-  let named = ["account", "by"]
-    .iter()
-    .flat_map(|field| {
-      [
-        account_of(queried.get(*field).map(|text| Value::String(text.clone())).as_ref()),
-        account_of(bodied.get(*field)),
-      ]
-    })
-    .chain([keyed])
-    .flatten()
-    .collect::<Vec<i64>>();
+  let mut named = vec![];
+
+  for field in ["account", "by"] {
+    named.push(account_of(field, queried.get(field).map(|text| Value::String(text.clone())).as_ref())?);
+    named.push(account_of(field, bodied.get(field))?);
+  }
+
+  named.push(keyed_account(headers)?);
+
+  let named = named.into_iter().flatten().collect::<Vec<i64>>();
 
   match named.split_first() {
     None => Ok(None),
@@ -127,7 +145,7 @@ impl Writer {
   pub fn account(&self) -> Option<i64> {
     match self.actor {
       Actor::Account(account) => Some(account),
-      Actor::Unnamed => None,
+      Actor::Platform => None,
     }
   }
 
@@ -159,14 +177,14 @@ impl Writer {
 
   /// A room the write changes, refused 403 `private-room` where it is another account's private room, or a sealed
   /// one, for any account. The owner's own road writes in his private room always, and in a room private to an
-  /// account only where the web unit links that account to his sender, asked only then; a unit acting as itself is
+  /// account only where the web unit links that account to his sender, asked only then; the platform grant is
   /// refused nowhere.
   pub async fn room(&self, receiver: &Receiver, room: i64) -> Result<(), Refusal> {
     if self.owners_road && accounts::owners_room(receiver, room).await {
       return Ok(());
     }
 
-    if !self.owners_road && self.actor == Actor::Unnamed {
+    if !self.owners_road && self.actor == Actor::Platform {
       return Ok(());
     }
 
@@ -174,8 +192,8 @@ impl Writer {
     let account = match (self.actor, privacy) {
       (_, Privacy::Shared) => return Ok(()),
       (Actor::Account(account), _) => Some(account),
-      (Actor::Unnamed, Privacy::Of(_)) => accounts::owner_account(receiver).await.map_err(reached)?,
-      (Actor::Unnamed, Privacy::Sealed) => None,
+      (Actor::Platform, Privacy::Of(_)) => accounts::owner_account(receiver).await.map_err(reached)?,
+      (Actor::Platform, Privacy::Sealed) => None,
     };
 
     if matches!(privacy, Privacy::Of(own) if account == Some(own)) {
@@ -223,7 +241,7 @@ impl FromRequest<Served> for Writer {
     };
     let actor = match named_in(&headers, query.as_deref(), &body)? {
       Some(account) => Actor::Account(account),
-      None => Actor::Unnamed,
+      None => Actor::Platform,
     };
 
     Ok(Self {

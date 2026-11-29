@@ -1,11 +1,11 @@
 //! A signed-in person's acts on a room's message from the console (docs/api.md, 「Messages」; docs/messages.md,
 //! 「What an agent can send back」): a reaction of their own, a pin, an edit and a delete of their own message, the
-//! administrator's delete of any, a sticker of the record's set, and the room's pinned messages. The record keeps
-//! each act and tells `message.changed`; the owner's acts go on in his own voice where the message stands on the
-//! room's other providers, in the room's own where a provider refuses his, and a member's stand on the record
-//! alone. An act a provider did not carry is named under `notCarried` beside the message's own fields, and the
-//! record keeps the act the same. Every act reaches its room through the write guard, so none is taken in another
-//! account's private room.
+//! delete of any by one who governs the room, a sticker of the record's set, and the room's pinned messages. The
+//! record keeps each act and tells `message.changed`; the owner's acts go on in his own voice where the message
+//! stands on the room's other providers, in the room's own where a provider refuses his, and a member's stand on
+//! the record alone. An act a provider did not carry is named under `notCarried` beside the message's own fields,
+//! and the record keeps the act the same. Every act reaches its room through the write guard, so none is taken in
+//! another account's private room.
 
 use axum::{
   Json,
@@ -27,13 +27,13 @@ use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, Sa
 use crate::roads::{Road, record};
 use crate::secrets;
 
-/// Who the console relay names: the number the person acts under in the room, every sender the web unit links to
-/// them, whether they are the owner and whether they are the administrator.
+/// Who the console relay names: the user, the number the person acts under in the room, every sender the web unit
+/// links to them, and whether they are the owner.
 struct Caller {
+  user: String,
   number: i64,
   senders: Vec<i64>,
   owner: bool,
-  administrator: bool,
 }
 
 impl Caller {
@@ -49,8 +49,8 @@ impl Caller {
   }
 }
 
-// The caller the relay's `Owner-Key` and `Owner-Role` name: the user's sender that stands in the room, else the
-// first of the user's senders.
+// The caller the relay's `Owner-Key` names: the user's sender that stands in the room, else the first of the user's
+// senders.
 async fn caller(receiver: &Receiver, asked: &HeaderMap, room: i64) -> Result<Caller, Refusal> {
   let header =
     |name: &str| asked.get(name).and_then(|value| value.to_str().ok()).map(str::trim).unwrap_or_default();
@@ -77,10 +77,10 @@ async fn caller(receiver: &Receiver, asked: &HeaderMap, room: i64) -> Result<Cal
   let number = senders.iter().copied().find(|sender| standing.contains(sender)).unwrap_or(first);
 
   Ok(Caller {
+    user: user.to_owned(),
     number,
     owner: senders.contains(&receiver.owner_id()),
     senders,
-    administrator: header("owner-role") == "administrator",
   })
 }
 
@@ -302,7 +302,8 @@ pub async fn edit(
   acted(&receiver, &by, (room, message), record::Act::Edit { text: &text }, send).await
 }
 
-/// The caller's own message deleted, or any by the administrator outside another account's private room.
+/// The caller's own message deleted, or any where the caller governs the room (docs/receiver.md, 「Who governs a
+/// room」), never in another account's private room.
 pub async fn delete(
   State(served): State<Served>,
   Path((_, message)): Path<(i64, i64)>,
@@ -315,7 +316,7 @@ pub async fn delete(
   let by = caller(&receiver, &asked, room).await?;
   let kept = standing(&receiver, room, message).await?;
 
-  if !by.said(&kept) && !by.administrator {
+  if !by.said(&kept) && !super::governs_room(&receiver, &by.user, room).await? {
     return Err(code(&MessageActRefusal::MessageForbidden { room, message }));
   }
 
