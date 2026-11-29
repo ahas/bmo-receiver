@@ -119,7 +119,7 @@ no room carries a tone layer.
 ### The unit command
 
 `bmo-receiver` is the unit command bmo-cli finds (bmo-cli's `docs/api.md`, 「The unit command」). Asked `nouns`,
-it declares eleven, each marked `home` after a tab, since the receiver, its store and the rooms it answers are
+it declares twenty-one, each marked `home` after a tab, since the receiver, its store and the rooms it answers are
 the operations machine's:
 
 | Noun | Words | What it asks |
@@ -135,7 +135,18 @@ the operations machine's:
 | `sticker` | `--chat <id> --emoji <emoji>`, or `--list` | `POST /sends`, the act `sticker`; `--list` prints the road's own sentence about its set |
 | `draw` | `draw --chat <id> --spec '<json>'`, or `verify <id>`, or `verify --seed <hex> --draw <id> --spec '<json>' [--commitment <hex>] [--result <words>]` | `draw` asks `POST /sends`, the act `random_draw`; `verify` reads the store by number, or checks the published claim without one |
 | `handoff` | `handoff <agent> --reason <words>` | `POST /handovers/{agentName}`: the agent's one session hands over once the agent is quiet, writing its handoff note and a fresh session opening on it; prints one line that the handover is asked and happens at the next turn; a refusal is the route's own sentence |
+| `room list`, `room show`, `room set`, `room remove` | `room list`; `room show <room>`; `room set <room> --set title=<words> --set archived=true\|false --set pinned=true\|false`; `room remove <room> [--confirm]` | the room noun of the agent verbs (`docs/verbs.md`): the rooms the shell's account reads through `GET /rooms` and `GET /accounts/{account}/rooms`, one room through `GET /rooms/{roomId}`, its archive and its providers, its title, lock and pinned place through their routes, and its removal through `DELETE /rooms/{roomId}`, previewed unless `--confirm` |
+| `room member` | `room member list\|show\|add\|set\|remove <room> [<account> …] [--add rights=let-in\|take-out] [--remove rights=…]` | the room member noun: `GET /rooms/{roomId}/accounts`, the grants routes, and the membership routes once `GET /rooms/{roomId}/accounts/{account}/entry` lets the account |
+| `room answerer` | `room answerer list <room>`, or `set <room> <supervisor> --set on=true\|false` | `GET /rooms/{roomId}/answerers` and `PUT /rooms/{roomId}/supervisors/{supervisorName}/answering` |
+| `avatar` | `avatar set <kind>/<subject> --set path=<file>`, or `remove <kind>/<subject>` | `PUT` and `DELETE /avatars/{kind}/{subject}` |
+| `notice-switch` | `notice-switch list`, or `set restart\|rest --set on=true\|false` | `GET /notice-switches` and `PUT /notice-switches/{kind}` |
+| `default-answerer` | `default-answerer show`, or `set --set supervisor=<name>` | `GET` and `PUT /default-answerer` |
+| `message` | `message list <room> [--filter q=<words>] [--filter before=<id>] [--filter limit=<n>] [--filter pinned=true]`, `show <room> <message>`, `remove <room> <message>` | `GET /rooms/{roomId}/messages`, `GET /rooms/{roomId}/pins`, `GET /rooms/{roomId}/messages/{messageId}` and `DELETE /rooms/{roomId}/messages/{messageId}` |
 
+- **The room and message nouns act as an account** (`docs/verbs.md`, 「Who may act」): the shell's agent's, read
+  through `GET /acting-account`, and the platform administrator's where the shell stands in no agent's turn. Each
+  asks the receiver's own routes naming that account, judges first what the console judges, and refuses a step the
+  agent road cannot judge with who may do it and the next step; they print the answer as JSON.
 - **`handoff` puts no words into a room.** It asks for the agent's handover (`docs/api.md`, 「Handovers」), answered
   at once and running no turn, so an agent may run it on itself inside its own turn; it changes nothing of a
   room's conversation, its logs or its runs. The agent's next turn asks the old session for its handoff note,
@@ -393,7 +404,11 @@ read again at every connection. Where no socket can be named, nothing is heard o
 
 Its `docs/boundary.md` and `docs/openapi.json`, in the common format: the account model, a sender's user, a user
 and its senders, whether a user is the administrator (`GET /users/{user}`, read for `administrator`, the one place
-the receiver learns that standing, asked for the account a call names), a fixed line's
+the receiver learns that standing, asked for the account a call names), which account is the platform
+administrator the agent verbs of a supervisor of no account act as (`GET /accounts/administrator`, read for its
+`user`, 404 where none stands), whether the entry check lets one user let another into a room or take them out
+(`POST /checks/entry` with `room`, `actor`, `user` and `act`, read for `allowed`, relayed by
+`GET /rooms/{roomId}/accounts/{account}/entry`), a fixed line's
 words, the machine a user's account is bound to,
 whether it is attached and whether the account has left (`GET /users/{user}/node`, answering `agent`, `attached` and
 `left`), whether one user heads

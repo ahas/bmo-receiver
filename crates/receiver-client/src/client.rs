@@ -852,6 +852,25 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["supervisors", name, "rooms"])).await
   }
 
+  /// `GET /acting-account`, for the supervisor named, or for none.
+  pub async fn acting_account(&self, supervisor: Option<&str>) -> Answer<ActingAccount> {
+    let query: Vec<(&str, String)> =
+      supervisor.map(|name| ("supervisor", name.to_owned())).into_iter().collect();
+
+    Self::answered(self.get(&["acting-account"], &query)).await
+  }
+
+  /// `GET /rooms/{roomId}/accounts/{account}/entry`.
+  pub async fn room_entry(&self, room_id: i64, account: i64, by: i64, act: EntryAct) -> Answer<RoomEntry> {
+    let path = ["rooms", &room_id.to_string(), "accounts", &account.to_string(), "entry"];
+    let act = match act {
+      EntryAct::LetIn => "let-in",
+      EntryAct::TakeOut => "take-out",
+    };
+
+    Self::answered(self.get(&path, &[("by", by.to_string()), ("act", act.to_owned())])).await
+  }
+
   /// `GET /default-answerer`.
   pub async fn default_answerer(&self) -> Answer<DefaultAnswerer> {
     Self::answered(self.request(Method::GET, &["default-answerer"])).await

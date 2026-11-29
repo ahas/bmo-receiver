@@ -697,6 +697,51 @@ async fn membership(receiver: &Receiver, agent: &str, room: i64) -> Result<(), R
   Ok(())
 }
 
+/// Whose account an agent verb acts as: the supervisor it names, or none for the deployment's own command line.
+#[derive(Deserialize, Default)]
+pub struct Acting {
+  #[serde(default)]
+  supervisor: Option<String>,
+}
+
+/// `GET /acting-account`: the account the agent verbs of a supervisor act as (docs/verbs.md, 「Who may act」): the
+/// account the agency registers as its owner, else the platform administrator the web unit names, as for a call
+/// naming no supervisor; and whether that account is the administrator, the web unit's answer.
+pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
+  let asked = query::<Acting>(raw)?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let supervisor = asked.supervisor.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
+  let owner = match &supervisor {
+    Some(name) => {
+      let designated = agents::Designated::of(&registered(&receiver, name).await?, "");
+
+      // A supervisor filed under a unit is that unit's, never the platform's, so it stands as no account at all.
+      if let (None, Some(unit)) = (designated.owner_account, designated.owner_unit) {
+        return Err(code(&SupervisorRefusal::UnitsSupervisor {
+          supervisor: name.clone(),
+          unit,
+        }));
+      }
+
+      designated.owner_account
+    }
+    None => None,
+  };
+  let account = match owner {
+    Some(account) => account,
+    None => {
+      let named = receiver.units().web.administrator().await.map_err(unit)?;
+
+      named
+        .and_then(|user| user.trim().parse::<i64>().ok())
+        .ok_or_else(|| code(&SupervisorRefusal::NoAdministrator))?
+    }
+  };
+  let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
+
+  answered(json!({ "supervisor": supervisor, "account": account, "administrator": administrator }))
+}
+
 /// `GET /default-answerer`: the supervisor the setting names.
 pub async fn default_answerer(State(served): State<Served>) -> Answered {
   answered(json!({ "supervisor": served.receiver.default_answerer() }))

@@ -8,6 +8,7 @@ use receiver_client::ReceiverClient;
 use room_calls::additions;
 use room_calls::bot::Service;
 use room_calls::turn::Turn;
+use room_calls::verbs::{self, Noun, Request};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -75,6 +76,55 @@ pub const ENTRIES: &[Entry] = &[
     "Add a chat-service room in record-only mode, or list a provider's rooms and contacts.",
     "add.json",
     input_schema::<AddInput>,
+    REACHES_OUT,
+  ),
+  entry(
+    "room",
+    "A room you read: list, show, set its title, lock or pinned place, or remove it, previewed first.",
+    "verb.json",
+    input_schema::<Request>,
+    REACHES_OUT,
+  ),
+  entry(
+    "room_member",
+    "A room's members by account: list, show one's rights, add or remove one, and set its rights one at a time.",
+    "verb.json",
+    input_schema::<Request>,
+    REACHES_OUT,
+  ),
+  entry(
+    "room_answerer",
+    "The supervisors standing in a room: list them, or set one answering there on or off.",
+    "verb.json",
+    input_schema::<Request>,
+    REACHES_OUT,
+  ),
+  entry(
+    "avatar",
+    "The picture set on a room, a person or an agent: set it from a file, or remove it.",
+    "verb.json",
+    input_schema::<Request>,
+    REACHES_OUT,
+  ),
+  entry(
+    "notice_switch",
+    "The owner's private chat's notice switches: list them, or set one on or off.",
+    "verb.json",
+    input_schema::<Request>,
+    REACHES_OUT,
+  ),
+  entry(
+    "default_answerer",
+    "The supervisor answering every room naming none: show it, or set another.",
+    "verb.json",
+    input_schema::<Request>,
+    REACHES_OUT,
+  ),
+  entry(
+    "message",
+    "A room's messages: list, search or narrow to the pinned ones, show one, or remove one.",
+    "verb.json",
+    input_schema::<Request>,
     REACHES_OUT,
   ),
 ];
@@ -274,7 +324,40 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
         }
       }
     }
-    other => Answer::failure(format!("this executable holds no entry {other}")),
+    other => match Noun::of_entry(other) {
+      Some(noun) => worked(&receiver, turn.agent.as_deref(), noun, arguments).await,
+      None => Answer::failure(format!("this executable holds no entry {other}")),
+    },
+  }
+}
+
+// One step of a room or message noun, worked as the account the turn's agent acts as.
+async fn worked(receiver: &Receiver, agent: Option<&str>, noun: Noun, arguments: Value) -> Answer {
+  let asked: Request = match read(noun.entry(), arguments) {
+    Ok(asked) => asked,
+    Err(answer) => return answer,
+  };
+  // The account is the turn's agent's; a call standing in no agent's turn acts as no one (docs/verbs.md).
+  let Some(agent) = agent else {
+    return Answer::failure(format!(
+      "{} acts as the account of the agent whose turn calls it, and this call stands in no agent's turn; call it \
+       from your own turn, or run bmo {} on the operations machine",
+      noun.entry(),
+      noun.command()
+    ));
+  };
+  let verbs = match verbs::Receiver::new(&receiver.base, receiver.token.clone()) {
+    Ok(verbs) => verbs,
+    Err(why) => return Answer::failure(format!("the receiver could not be called: {why}")),
+  };
+  let worked = match verbs.actor(Some(agent)).await {
+    Ok(actor) => noun.run(&verbs, actor, &asked).await,
+    Err(refusal) => Err(refusal),
+  };
+
+  match worked {
+    Ok(answer) => Answer::text(serde_json::to_string_pretty(&answer).unwrap_or_default()),
+    Err(refusal) => Answer::failure(refusal.to_string()),
   }
 }
 

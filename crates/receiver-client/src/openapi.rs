@@ -1042,6 +1042,27 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/rooms/{roomId}/accounts/{account}/entry",
+    "roomEntry",
+    "Rooms",
+    "Whether the web unit's entry check lets one account let another into the room or take it out, relayed as it answers; nothing written.",
+    vec![
+      path_parameter("roomId"),
+      path_parameter("account"),
+      parameter("by", "string", true),
+      json!({
+        "name": "act",
+        "in": "query",
+        "required": true,
+        "schema": { "type": "string", "enum": ["let-in", "take-out"] }
+      })
+    ],
+    None,
+    vec![(200, json_answer::<RoomEntry>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "upstream-failed", "failed"]
+  );
+  add!(
+    "GET",
     "/rooms/{roomId}/accounts/{account}/grants",
     "roomMemberGrants",
     "Rooms",
@@ -1859,6 +1880,17 @@ pub fn openapi() -> Value {
     None,
     vec![(200, json_answer::<Page<Message>>(&mut generator))],
     vec!["unauthorized", "not-a-group", "not-a-member", "not-found", "failed"]
+  );
+  add!(
+    "GET",
+    "/acting-account",
+    "actingAccount",
+    "Supervisors",
+    "The account the agent verbs of a supervisor act as: its registered owner account, else the platform administrator's, as for a call naming no supervisor; and whether that account is the administrator's.",
+    vec![parameter("supervisor", "string", false)],
+    None,
+    vec![(200, json_answer::<ActingAccount>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "conflict", "upstream-failed", "failed"]
   );
   add!(
     "GET",

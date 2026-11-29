@@ -516,7 +516,8 @@ flowchart TD
   own acts through its tools (`POST /sends`, a handoff, a handover, a talk), a unit's instruction or notice into a
   room (bmo-job and the agency: `POST /instructions`, `POST /rooms/{roomId}/notices`), the brain's read marks of an
   agent's book, a chat service's hand-over, the receiver's own lines, and the `bmo` command line acting as the
-  deployment. The console never writes for a person without naming the account it acts for.
+  deployment. The console never writes for a person without naming the account it acts for, and an agent's room
+  and message verbs never write without naming the account the agent acts as (`docs/verbs.md`, 「Who may act」).
 - **A forward is the forwarding account's:** the copy stands under the sender that account speaks as, the owner's
   for the owner's account and its record identity for any other, and is carried as that account's words are; a
   forward naming no account is the owner's.

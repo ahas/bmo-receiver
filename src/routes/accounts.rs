@@ -22,6 +22,7 @@ use crate::accounts::{self, Member, Privacy, Speaker};
 use crate::receiver::{NotReceived, Receiver};
 use crate::roads::providers::SaidBy;
 use crate::routes::say::known;
+use receiver_ports::web::{EntryAct, EntryCheck};
 
 /// Words an account said in the console.
 #[derive(Deserialize)]
@@ -136,6 +137,39 @@ pub async fn members(State(served): State<Served>, Path(room): Path<i64>) -> Ans
   };
 
   answered(json!({ "accounts": members.iter().map(member_shape).collect::<Vec<Value>>() }))
+}
+
+/// What `GET /rooms/{roomId}/accounts/{account}/entry` asks: who would act, and which way.
+#[derive(Deserialize)]
+struct EntryAsk {
+  by: String,
+  act: EntryAct,
+}
+
+/// `GET /rooms/{roomId}/accounts/{account}/entry`: whether the web unit's entry check lets `by` let the account
+/// into the room or take it out (docs/receiver.md, 「Console rooms and accounts」), the check the console asks
+/// before it calls the membership routes, relayed as the web unit answers it; nothing is written.
+pub async fn entry(
+  State(served): State<Served>,
+  Path((room, account)): Path<(i64, String)>,
+  raw: RawQuery,
+) -> Answered {
+  let asked = query::<EntryAsk>(raw)?;
+  let account = account_key(&account)?;
+  let by = account_key(&asked.by)?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  held(&receiver, room).await?;
+
+  let check = EntryCheck {
+    room,
+    actor: by.to_string(),
+    user: account.to_string(),
+    act: asked.act,
+  };
+  let allowed = receiver.units().web.entry_allowed(&check).await.map_err(super::unit)?;
+
+  answered(json!({ "room": room, "account": account, "by": by, "act": asked.act, "allowed": allowed }))
 }
 
 /// What `GET /rooms/{roomId}/audience` asks: the supervisor the room's audience is read for.

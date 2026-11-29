@@ -13,3 +13,4 @@ pub mod promises;
 pub mod reading;
 pub mod sends;
 pub mod turn;
+pub mod verbs;

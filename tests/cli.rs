@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 use bmo_receiver::routes::served;
 
 // The commands the binary declares, as its subcommands' names come to.
-const COMMANDS: [&str; 19] = [
+const COMMANDS: [&str; 23] = [
   "serve",
   "routes",
   "deliver-waiting",
@@ -27,10 +27,14 @@ const COMMANDS: [&str; 19] = [
   "sticker",
   "draw",
   "handoff",
+  "avatar",
+  "notice-switch",
+  "default-answerer",
+  "message",
 ];
 
 // What the help lists: the commands, and the built-in `help` beside them.
-const LISTED: [&str; 20] = [
+const LISTED: [&str; 24] = [
   "serve",
   "routes",
   "deliver-waiting",
@@ -50,15 +54,29 @@ const LISTED: [&str; 20] = [
   "sticker",
   "draw",
   "handoff",
+  "avatar",
+  "notice-switch",
+  "default-answerer",
+  "message",
   "help",
 ];
 
 // The nouns `bmo` dispatches to this command, each on the operations machine.
-const NOUNS: [&str; 11] = [
+const NOUNS: [&str; 21] = [
   "room say\thome",
   "room registration\thome",
   "room add\thome",
   "room fill-files\thome",
+  "room list\thome",
+  "room show\thome",
+  "room set\thome",
+  "room remove\thome",
+  "room member\thome",
+  "room answerer\thome",
+  "avatar\thome",
+  "notice-switch\thome",
+  "default-answerer\thome",
+  "message\thome",
   "talk\thome",
   "photo\thome",
   "react\thome",
@@ -138,10 +156,20 @@ fn the_nouns_bmo_dispatches_are_declared_one_a_line() {
 
 #[test]
 fn every_noun_reads_as_the_command_bmo_dispatches() {
-  let nouns: [&[&str]; 10] = [
+  let nouns: [&[&str]; 20] = [
     &["room", "say"],
     &["room", "registration"],
     &["room", "add"],
+    &["room", "list"],
+    &["room", "show"],
+    &["room", "set"],
+    &["room", "remove"],
+    &["room", "member"],
+    &["room", "answerer"],
+    &["avatar"],
+    &["notice-switch"],
+    &["default-answerer"],
+    &["message"],
     &["talk"],
     &["photo"],
     &["react"],
@@ -208,4 +236,56 @@ fn a_configuration_that_does_not_read_ends_the_ask_with_2() {
     words.contains("the configuration could not be read"),
     "the health ask says otherwise: {words}"
   );
+}
+
+#[test]
+fn a_negative_room_reads_as_a_noun_steps_room_and_not_as_an_option() {
+  let asked = run(&["room", "member", "list", "-9001"]);
+  let words = said(&asked);
+
+  assert!(
+    words.contains("the configuration could not be read"),
+    "the words were not taken: {words}"
+  );
+}
+
+#[test]
+fn a_noun_steps_words_make_its_request() {
+  use bmo_receiver::command::{VerbArgs, request, step_of};
+  use room_calls::verbs::{Noun, Step};
+  use serde_json::json;
+
+  let words = |words: &[&str]| VerbArgs {
+    words: words.iter().map(|word| (*word).to_owned()).collect(),
+    set: vec![],
+    add: vec![],
+    remove: vec![],
+    filter: vec![],
+    confirm: false,
+  };
+
+  let mut member = words(&["add", "-9001", "9", "10"]);
+  let step = step_of(Noun::RoomMember, &mut member).unwrap();
+  let asked = request(Noun::RoomMember, step, member).unwrap();
+
+  assert_eq!(step, Step::Add);
+  assert_eq!(asked.room, Some(-9001));
+  assert_eq!(asked.key, Some(json!([9, 10])));
+
+  let mut room = words(&["-9001"]);
+
+  room.set = vec!["archived=true".to_owned(), "title=Weekly notes".to_owned()];
+  room.add = vec!["rights=let-in".to_owned(), "rights=take-out".to_owned()];
+  room.confirm = true;
+
+  let asked = request(Noun::Room, Step::Set, room).unwrap();
+
+  assert_eq!(asked.room, None);
+  assert_eq!(asked.key, Some(json!(-9001)));
+  assert_eq!(asked.set.get("archived"), Some(&json!(true)));
+  assert_eq!(asked.set.get("title"), Some(&json!("Weekly notes")));
+  assert_eq!(asked.add.get("rights"), Some(&json!(["let-in", "take-out"])));
+  assert_eq!(asked.dry_run, Some(false));
+
+  assert!(step_of(Noun::Message, &mut words(&["read"])).is_err());
 }

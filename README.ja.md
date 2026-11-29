@@ -47,6 +47,7 @@
 | `docs/random-draw.md` | 公平な抽選とその方法 |
 | `docs/reminders.md` | リマインダーと監視: wait ツールと、`bmo use` がそれを実行してエージェントを起こす方法 |
 | `docs/chat-mcp.md` | レシーバーのツール: send と rooms のエントリー、呼び出しの実行方法、そのターンの文脈 |
+| `docs/verbs.md` | エージェントが list、show、add、set、remove で扱うルームとメッセージの名詞と、誰が実行できるか |
 | `docs/store.md` | レシーバーのデータベース、そのテーブルと設定キー、データルート配下のフォルダー |
 | `docs/codes.md` | レシーバーが返すすべての拒否、事実、固定の文言、種類と、そのフィールドおよびステータス |
 | `docs/policy.md` | ポリシーファイルとレシーバーが読むキー |

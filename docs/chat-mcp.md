@@ -127,6 +127,12 @@ tool call failed it hands the words to the room's supervisor, who writes them as
   since adding a room is the owner's alone. It takes the provider's key and one of `roomId`, `contactId` or
   `contactIds` under `title`; a call naming none answers the provider's rooms and contacts, each by its name and
   with whether the receiver already holds it, so the owner picks.
+- **Beside them stand the room and message nouns,** `room`, `room_member`, `room_answerer`, `avatar`,
+  `notice_switch`, `default_answerer` and `message`, each one entry taking a step of the one grammar, `list`,
+  `show`, `add`, `set` or `remove` (`docs/verbs.md`). Each step asks the receiver's own routes as the account the
+  turn's agent acts as, which it reads from the receiver (`GET /acting-account`), never an account the call names;
+  a step the agent road cannot judge is refused with who may do it and the next step. They share one schema,
+  `verb.json`, and one manual, `verbs.md`.
 - **The addition is the receiver's own `POST /rooms`** (`docs/api.md`, 「Rooms」), and its refusals are the
   receiver's own sentences. The road never sets `avatar` and changes no existing room's mode: the console's
   registration screen alone changes a mode. `bmo room add` carries the same call for a shell.

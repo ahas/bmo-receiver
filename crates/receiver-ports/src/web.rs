@@ -104,6 +104,40 @@ pub trait Web: Send + Sync {
   fn company_of<'a>(&'a self, _user: &'a str) -> BoxFuture<'a, Answer<Option<i64>>> {
     Box::pin(async { Ok(None) })
   }
+
+  /// The account the agent verbs of an agent of no account act as: the platform administrator the web unit's
+  /// account move made; none where none stands, which is also all a web unit that keeps no administrator answers.
+  fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
+    Box::pin(async { Ok(None) })
+  }
+
+  /// Whether the web unit's entry check lets `actor` let `user` into a room or take them out of it; a web unit
+  /// that keeps no such check lets no one.
+  fn entry_allowed<'a>(&'a self, _entry: &'a EntryCheck) -> BoxFuture<'a, Answer<bool>> {
+    Box::pin(async { Ok(false) })
+  }
+}
+
+/// One entry asked of the web unit's entry check: who acts, on whom, in which room, letting in or taking out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EntryCheck {
+  pub room: i64,
+  pub actor: String,
+  pub user: String,
+  pub act: EntryAct,
+}
+
+/// Which way an entry goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EntryAct {
+  LetIn,
+  TakeOut,
+}
+
+#[derive(Deserialize)]
+struct Administrator {
+  user: String,
 }
 
 #[derive(Deserialize)]
@@ -276,6 +310,22 @@ impl Web for HttpWeb {
       let found: Option<CompanyOf> = self.caller.found(&["users", user, "unit"], &[]).await?;
 
       Ok(found.map(|standing| standing.company.id))
+    })
+  }
+
+  fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
+    Box::pin(async move {
+      let found: Option<Administrator> = self.caller.found(&["accounts", "administrator"], &[]).await?;
+
+      Ok(found.map(|found| found.user))
+    })
+  }
+
+  fn entry_allowed<'a>(&'a self, entry: &'a EntryCheck) -> BoxFuture<'a, Answer<bool>> {
+    Box::pin(async move {
+      let checked: UnitAllowed = self.caller.post(&["checks", "entry"], entry).await?;
+
+      Ok(checked.allowed)
     })
   }
 }

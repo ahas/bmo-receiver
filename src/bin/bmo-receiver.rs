@@ -16,7 +16,7 @@ use bmo_receiver::chat::instructions::{Rooms, deliver_pending};
 use bmo_receiver::chat::restart::say_stop;
 use bmo_receiver::command::{
   self, AddArgs, DrawWord, FillArgs, HandoffArgs, PhotoArgs, PinArgs, ReactArgs, RegistrationArgs, SayArgs,
-  StickerArgs, TalkArgs,
+  StickerArgs, TalkArgs, VerbArgs,
 };
 use bmo_receiver::config::{self, Config};
 use bmo_receiver::receiver::handover::routes as handover_routes;
@@ -29,6 +29,7 @@ use clap::{Parser, Subcommand};
 use receiver_policy::tool_host::TOOL_HOST;
 use receiver_ports::tool_host::HttpToolHost;
 use reqwest::Client;
+use room_calls::verbs::{Noun, Step};
 use serde::Deserialize;
 use tokio::net::TcpListener;
 
@@ -135,6 +136,14 @@ enum Command {
   },
   /// The agent's session hands over at its next turn: it writes its handoff note and a fresh session opens on it.
   Handoff(HandoffArgs),
+  /// The picture set on a room, a person or an agent: set or remove, the step first.
+  Avatar(VerbArgs),
+  /// The owner's private chat's notice switches: list or set, the step first.
+  NoticeSwitch(VerbArgs),
+  /// The default answerer: show or set, the step first.
+  DefaultAnswerer(VerbArgs),
+  /// A room's messages: list, show or remove, the step first.
+  Message(VerbArgs),
 }
 
 #[derive(Subcommand)]
@@ -149,6 +158,18 @@ enum RoomWord {
   Add(AddArgs),
   /// A bounded pass over a room's placeholder rows, asking its chat service for their files again.
   FillFiles(FillArgs),
+  /// The rooms the shell's account reads.
+  List(VerbArgs),
+  /// One room, its archive and, for the administrator, its chat services.
+  Show(VerbArgs),
+  /// A room's title, lock or pinned place changed, each field named under --set.
+  Set(VerbArgs),
+  /// A room's removal, previewed unless --confirm.
+  Remove(VerbArgs),
+  /// A room's members by account: list, show, add, set or remove, the step first.
+  Member(VerbArgs),
+  /// The supervisors standing in a room: list, or set one answering on or off, the step first.
+  Answerer(VerbArgs),
 }
 
 fn refused(why: impl std::fmt::Display) -> ExitCode {
@@ -450,6 +471,13 @@ fn answered(done: Result<Vec<String>, VerbError>) -> u8 {
   }
 }
 
+// A noun's step read off its first word, then worked.
+async fn stepped(config: &Config, noun: Noun, mut args: VerbArgs) -> Result<Vec<String>, VerbError> {
+  let step = command::step_of(noun, &mut args)?;
+
+  command::noun_step(config, noun, step, args).await
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
   let cli = Cli::parse();
@@ -545,7 +573,17 @@ async fn main() -> ExitCode {
       RoomWord::Registration(args) => answered(command::room_registration(&config, args).await),
       RoomWord::Add(args) => answered(command::room_add(&config, args).await),
       RoomWord::FillFiles(args) => answered(command::room_fill_files(&config, args).await),
+      RoomWord::List(args) => answered(command::noun_step(&config, Noun::Room, Step::List, args).await),
+      RoomWord::Show(args) => answered(command::noun_step(&config, Noun::Room, Step::Show, args).await),
+      RoomWord::Set(args) => answered(command::noun_step(&config, Noun::Room, Step::Set, args).await),
+      RoomWord::Remove(args) => answered(command::noun_step(&config, Noun::Room, Step::Remove, args).await),
+      RoomWord::Member(args) => answered(stepped(&config, Noun::RoomMember, args).await),
+      RoomWord::Answerer(args) => answered(stepped(&config, Noun::RoomAnswerer, args).await),
     }),
+    Command::Avatar(args) => Ok(answered(stepped(&config, Noun::Avatar, args).await)),
+    Command::NoticeSwitch(args) => Ok(answered(stepped(&config, Noun::NoticeSwitch, args).await)),
+    Command::DefaultAnswerer(args) => Ok(answered(stepped(&config, Noun::DefaultAnswerer, args).await)),
+    Command::Message(args) => Ok(answered(stepped(&config, Noun::Message, args).await)),
     Command::Talk(args) => Ok(answered(command::talk(&config, cli.via.clone(), args).await)),
     Command::Photo(args) => Ok(answered(command::photo(&config, cli.via.clone(), args).await)),
     Command::React(args) => Ok(answered(command::react(&config, cli.via.clone(), args).await)),

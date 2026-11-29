@@ -21,14 +21,25 @@ use crate::config::Config;
 use crate::tool_env::base_address;
 use crate::verbs::draws::{self, Claim, Claimed};
 use crate::verbs::{VerbError, asked_sends, messages};
+use room_calls::verbs::{self as noun_verbs, Noun, Request, Step};
 
 /// The nouns `bmo` dispatches to this command, each marked `home`: the receiver's rooms, the draws its store
 /// keeps and the sessions it hands over are the operations machine's.
-pub const NOUNS: [&str; 11] = [
+pub const NOUNS: [&str; 21] = [
   "room say\thome",
   "room registration\thome",
   "room add\thome",
   "room fill-files\thome",
+  "room list\thome",
+  "room show\thome",
+  "room set\thome",
+  "room remove\thome",
+  "room member\thome",
+  "room answerer\thome",
+  "avatar\thome",
+  "notice-switch\thome",
+  "default-answerer\thome",
+  "message\thome",
   "talk\thome",
   "photo\thome",
   "react\thome",
@@ -37,6 +48,32 @@ pub const NOUNS: [&str; 11] = [
   "draw\thome",
   "handoff\thome",
 ];
+
+/// The words of a room or message noun's step (docs/verbs.md, 「The two roads」): the room and the row where the
+/// noun takes them, in that order, then the fields a `set` changes, the list members it adds or removes, and the
+/// narrowing of a `list`, each `field=value`, the value read as JSON where it reads as JSON and as text otherwise.
+#[derive(Args, Debug)]
+#[command(allow_negative_numbers = true)]
+pub struct VerbArgs {
+  /// The room, where the noun lives in a room, then the row: an account, a supervisor, a message, a switch's
+  /// kind or a picture's `<kind>/<subject>`; several accounts for a member added.
+  pub words: Vec<String>,
+  /// A field set, `field=value`; named again for each field.
+  #[arg(long = "set", value_name = "field=value")]
+  pub set: Vec<String>,
+  /// A member added to a list field, `field=member`.
+  #[arg(long = "add", value_name = "field=member")]
+  pub add: Vec<String>,
+  /// A member removed from a list field, `field=member`.
+  #[arg(long = "remove", value_name = "field=member")]
+  pub remove: Vec<String>,
+  /// What a list is narrowed by, `field=value`.
+  #[arg(long = "filter", value_name = "field=value")]
+  pub filter: Vec<String>,
+  /// A room removed for good; without it the removal only previews what it would take.
+  #[arg(long)]
+  pub confirm: bool,
+}
 
 /// The words of `room say`: the room, the words and who set them off.
 #[derive(Args, Debug)]
@@ -586,4 +623,111 @@ async fn draw_checked(config: &Config, args: VerifyArgs) -> Result<Vec<String>, 
   };
 
   draws::judged(draws::verify_published(&claim))
+}
+
+// One `field=value` word, its value read as JSON where it reads as JSON and as text otherwise.
+fn field(word: &str) -> Result<(String, Value), VerbError> {
+  let Some((name, value)) = word.split_once('=') else {
+    return Err(VerbError::Refused(format!("{word} is not field=value")));
+  };
+  let value = serde_json::from_str(value).unwrap_or_else(|_| Value::String(value.to_owned()));
+
+  Ok((name.trim().to_owned(), value))
+}
+
+// The `field=value` words as one object; a field named twice under --add or --remove holds every member.
+fn fields(words: &[String], gathering: bool) -> Result<Map<String, Value>, VerbError> {
+  let mut fields = Map::new();
+
+  for word in words {
+    let (name, value) = field(word)?;
+
+    match fields.get_mut(&name) {
+      Some(Value::Array(members)) if gathering => members.push(value),
+      Some(one) if gathering => *one = Value::Array(vec![one.clone(), value]),
+      _ => {
+        fields.insert(name, value);
+      }
+    }
+  }
+
+  Ok(fields)
+}
+
+// A row's key as a word gives it: a number where it reads as one, its text otherwise.
+fn key_word(word: &str) -> Value {
+  word.parse::<i64>().map(Value::from).unwrap_or_else(|_| Value::String(word.to_owned()))
+}
+
+/// The request a noun's words make: the room first where the noun lives in a room, then the row, several rows
+/// held as a list.
+pub fn request(noun: Noun, step: Step, args: VerbArgs) -> Result<Request, VerbError> {
+  let mut words = args.words.iter();
+  let room = match noun.in_room() {
+    true => match words.next() {
+      Some(word) => Some(word.parse::<i64>().map_err(|_| {
+        VerbError::Refused(format!("{} {}: {word} is no room's number", noun.command(), step.word()))
+      })?),
+      None => None,
+    },
+    false => None,
+  };
+  let rows: Vec<Value> = words.map(|word| key_word(word)).collect();
+  let key = match rows.len() {
+    0 => None,
+    1 => rows.into_iter().next(),
+    _ => Some(Value::Array(rows)),
+  };
+
+  Ok(Request {
+    step,
+    room,
+    key,
+    set: fields(&args.set, false)?,
+    add: fields(&args.add, true)?,
+    remove: fields(&args.remove, true)?,
+    filter: fields(&args.filter, false)?,
+    dry_run: args.confirm.then_some(false),
+  })
+}
+
+/// A room or message noun's step, worked through the running receiver's own routes as the account the shell's
+/// agent acts as, the administrator's where the shell stands in no agent's turn; the answer printed as JSON.
+pub async fn noun_step(
+  config: &Config,
+  noun: Noun,
+  step: Step,
+  args: VerbArgs,
+) -> Result<Vec<String>, VerbError> {
+  let asked = request(noun, step, args)?;
+  let http = reqwest::Client::builder()
+    .no_proxy()
+    .build()
+    .map_err(|why| VerbError::Refused(format!("no client for the receiver: {why}")))?;
+  let receiver = noun_verbs::Receiver::new(&base_address(&config.listen), config.token.clone())
+    .map_err(VerbError::Refused)?
+    .with_http(http);
+  let agent = crate::verbs::turn::agent();
+  let actor = receiver
+    .actor(agent.as_deref())
+    .await
+    .map_err(|why| VerbError::Refused(why.to_string()))?;
+  let answer = noun
+    .run(&receiver, actor, &asked)
+    .await
+    .map_err(|why| VerbError::Refused(why.to_string()))?;
+
+  Ok(vec![serde_json::to_string_pretty(&answer).unwrap_or_default()])
+}
+
+/// The step a noun's first word names, refused where it names none.
+pub fn step_of(noun: Noun, words: &mut VerbArgs) -> Result<Step, VerbError> {
+  let first = if words.words.is_empty() { String::new() } else { words.words.remove(0) };
+
+  Step::of(&first).ok_or_else(|| {
+    VerbError::Refused(format!(
+      "{} names no step {first:?}; name list, show, add, set or remove",
+      noun.command()
+    ))
+  })
 }

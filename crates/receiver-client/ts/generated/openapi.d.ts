@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/acting-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account the agent verbs of a supervisor act as: its registered owner account, else the platform administrator's, as for a call naming no supervisor; and whether that account is the administrator's. */
+        get: operations["actingAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/answerers": {
         parameters: {
             query?: never;
@@ -758,6 +775,23 @@ export interface paths {
         post?: never;
         /** A member taken out of a room, or leaving it where by is itself, with a line saying so. */
         delete: operations["takeOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/accounts/{account}/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the web unit's entry check lets one account let another into the room or take it out, relayed as it answers; nothing written. */
+        get: operations["roomEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1837,6 +1871,21 @@ export interface components {
             text: string;
         };
         /**
+         * @description `GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform
+         *     administrator's.
+         */
+        ActingAccount: {
+            /**
+             * Format: int64
+             * @description The account its owner registration names, else the platform administrator's.
+             */
+            account: number;
+            /** @description Whether the web unit answers the account as the platform administrator. */
+            administrator: boolean;
+            /** @description The supervisor asked for; null for a call naming none, which acts as the administrator's account. */
+            supervisor: string | null;
+        };
+        /**
          * @description `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, in a mode, under a title
          *     where one is named.
          */
@@ -2019,6 +2068,11 @@ export interface components {
             account?: number | null;
             text: string;
         };
+        /**
+         * @description Which way an entry into a room goes.
+         * @enum {string}
+         */
+        EntryAct: "let-in" | "take-out";
         /** @description A room's figures. */
         Figures: {
             agents: components["schemas"]["AgentFigure"][];
@@ -3022,6 +3076,20 @@ export interface components {
             /** Format: int64 */
             room: number;
         };
+        /**
+         * @description `GET /rooms/{roomId}/accounts/{account}/entry`: whether the web unit's entry check lets `by` let the account in
+         *     or take it out.
+         */
+        RoomEntry: {
+            /** Format: int64 */
+            account: number;
+            act: components["schemas"]["EntryAct"];
+            allowed: boolean;
+            /** Format: int64 */
+            by: number;
+            /** Format: int64 */
+            room: number;
+        };
         /** @description A unit declaring what it holds of a room. */
         RoomHolder: {
             address: string;
@@ -3527,6 +3595,37 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    actingAccount: {
+        parameters: {
+            query?: {
+                supervisor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActingAccount"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5164,6 +5263,41 @@ export interface operations {
                 content?: never;
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    roomEntry: {
+        parameters: {
+            query: {
+                by: string;
+                act: "let-in" | "take-out";
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomEntry"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

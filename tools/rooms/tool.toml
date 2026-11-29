@@ -1,6 +1,7 @@
 # The rooms an agent opens, reads and names its answerers for: a room on the record alone, with no chat
 # service behind it, its supervisors one by one, and the rooms a supervisor answers. The owner reads such a room as any
-# room; its members wake by a call by name or a reply to their words.
+# room; its members wake by a call by name or a reply to their words. Beside them, the room and message nouns, each
+# worked through list, show, add, set and remove as the account the turn's agent acts as (docs/verbs.md).
 
 [tool]
 name = "rooms"
@@ -53,5 +54,68 @@ name = "room_add"
 description = "Add a chat-service room in record-only mode, or list a provider's rooms and contacts."
 manual = "manual.md"
 input = "add.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "room"
+description = "A room you read: list, show, set its title, lock or pinned place, or remove it, previewed first."
+manual = "verbs.md"
+input = "verb.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "room_member"
+description = "A room's members by account: list, show one's rights, add or remove one, and set its rights one at a time."
+manual = "verbs.md"
+input = "verb.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "room_answerer"
+description = "The supervisors standing in a room: list them, or set one answering there on or off."
+manual = "verbs.md"
+input = "verb.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "avatar"
+description = "The picture set on a room, a person or an agent: set it from a file, or remove it."
+manual = "verbs.md"
+input = "verb.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "notice_switch"
+description = "The owner's private chat's notice switches: list them, or set one on or off."
+manual = "verbs.md"
+input = "verb.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "default_answerer"
+description = "The supervisor answering every room naming none: show it, or set another."
+manual = "verbs.md"
+input = "verb.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
+name = "message"
+description = "A room's messages: list, search or narrow to the pinned ones, show one, or remove one."
+manual = "verbs.md"
+input = "verb.json"
 hints = { open_world = true }
 capabilities = ["room.tools"]

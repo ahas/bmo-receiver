@@ -218,6 +218,33 @@
         ],
         "type": "object"
       },
+      "ActingAccount": {
+        "description": "`GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform\nadministrator's.",
+        "properties": {
+          "account": {
+            "description": "The account its owner registration names, else the platform administrator's.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "administrator": {
+            "description": "Whether the web unit answers the account as the platform administrator.",
+            "type": "boolean"
+          },
+          "supervisor": {
+            "description": "The supervisor asked for; null for a call naming none, which acts as the administrator's account.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "supervisor",
+          "account",
+          "administrator"
+        ],
+        "type": "object"
+      },
       "AddRoom": {
         "description": "`POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, in a mode, under a title\nwhere one is named.",
         "properties": {
@@ -723,6 +750,14 @@
           "text"
         ],
         "type": "object"
+      },
+      "EntryAct": {
+        "description": "Which way an entry into a room goes.",
+        "enum": [
+          "let-in",
+          "take-out"
+        ],
+        "type": "string"
       },
       "Figures": {
         "description": "A room's figures.",
@@ -3340,6 +3375,37 @@
         ],
         "type": "object"
       },
+      "RoomEntry": {
+        "description": "`GET /rooms/{roomId}/accounts/{account}/entry`: whether the web unit's entry check lets `by` let the account in\nor take it out.",
+        "properties": {
+          "account": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "act": {
+            "$ref": "#/components/schemas/EntryAct"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "room": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "room",
+          "account",
+          "by",
+          "act",
+          "allowed"
+        ],
+        "type": "object"
+      },
       "RoomHolder": {
         "description": "A unit declaring what it holds of a room.",
         "properties": {
@@ -4559,6 +4625,55 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/acting-account": {
+      "get": {
+        "operationId": "actingAccount",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supervisor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActingAccount"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
+          }
+        },
+        "summary": "The account the agent verbs of a supervisor act as: its registered owner account, else the platform administrator's, as for a call naming no supervisor; and whether that account is the administrator's.",
+        "tags": [
+          "Supervisors"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "conflict",
           "upstream-failed",
           "failed"
         ]
@@ -7120,6 +7235,84 @@
           "bad-request",
           "not-found",
           "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/accounts/{account}/entry": {
+      "get": {
+        "operationId": "roomEntry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "act",
+            "required": true,
+            "schema": {
+              "enum": [
+                "let-in",
+                "take-out"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomEntry"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed"
+          }
+        },
+        "summary": "Whether the web unit's entry check lets one account let another into the room or take it out, relayed as it answers; nothing written.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
           "upstream-failed",
           "failed"
         ]

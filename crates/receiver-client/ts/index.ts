@@ -78,6 +78,9 @@ export type AddedRoom = Schemas["AddedRoom"];
 export type SupervisorReset = Schemas["SupervisorReset"];
 export type SupervisorRoom = Schemas["SupervisorRoom"];
 export type DefaultAnswerer = Schemas["DefaultAnswerer"];
+export type ActingAccount = Schemas["ActingAccount"];
+export type RoomEntry = Schemas["RoomEntry"];
+export type EntryAct = Schemas["EntryAct"];
 export type RoomSupervisors = Schemas["RoomSupervisors"];
 export type PinnedRooms = Schemas["PinnedRooms"];
 export type PinRooms = Schemas["PinRooms"];
@@ -628,6 +631,20 @@ export function receiverClient(options: ReceiverOptions) {
     async supervisorRooms(supervisorName: string): Promise<Page<SupervisorRoom>> {
       return answered(
         await client.GET("/supervisors/{supervisorName}/rooms", { params: { path: { supervisorName } } }),
+      );
+    },
+
+    /** `GET /acting-account`: the account a supervisor's agent verbs act as, or the administrator's for none. */
+    async actingAccount(supervisor?: string): Promise<ActingAccount> {
+      return answered(await client.GET("/acting-account", { params: { query: { supervisor } } }));
+    },
+
+    /** `GET /rooms/{roomId}/accounts/{account}/entry`: the web unit's entry check, relayed. */
+    async roomEntry(roomId: number, account: number, by: string, act: EntryAct): Promise<RoomEntry> {
+      return answered(
+        await client.GET("/rooms/{roomId}/accounts/{account}/entry", {
+          params: { path: { roomId, account }, query: { by, act } },
+        }),
       );
     },
 

@@ -137,6 +137,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `POST /rooms/{roomId}/accounts` | `accounts`, the keys of the accounts to let in, at least one; `by`, the account letting them in | `accounts`, each account asked as a member as it now stands, and `letIn`, the keys of those this call let in |
 | `POST /rooms/{roomId}/unit-accounts` | `unit`, an organisation unit's number in the web unit; `by`, the account letting its members in | `unit`, `unitName`, `accounts`, each of the unit's members as a member of the room as it now stands, and `letIn`, the keys of those this call let in |
 | `DELETE /rooms/{roomId}/accounts/{account}` | `by`, the account taking it out, the member itself where it leaves | 204 |
+| `GET /rooms/{roomId}/accounts/{account}/entry` | `by`, the account that would act; `act`, `let-in` or `take-out` | `room`, `account`, `by`, `act` and `allowed`, whether the web unit's entry check lets `by` let the account in or take it out; nothing written; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none or another `act` |
 | `GET /rooms/{roomId}/accounts/{account}/grants` | `by`, the account asking | `account`, its rights `letIn` and `takeOut` over the room's people (each false where none is granted), and `mayWrite`, whether `by` governs the room and so writes such rights; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none |
 | `PUT /rooms/{roomId}/accounts/{account}/grants` | `by`, the account granting; `right`, `let-in` or `take-out` | the member's rights as they now stand, `letIn` and `takeOut`; the same rights where it holds the right already; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
 | `DELETE /rooms/{roomId}/accounts/{account}/grants` | `by`, the account taking back; `right`, `let-in` or `take-out` | 204; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
@@ -313,6 +314,11 @@ placeholder that never moves; the package is never taken from a registry, and no
   (`GET /people`, `GET /rooms/{roomId}/people`, a forward that names none) answers the latest, so a name the console
   changes reaches the record with no words sent. A missing body, or one with no `name`, names nothing; a `name`
   that is blank is refused 400 `bad-request`.
+- **The entry check is the web unit's, relayed.** `GET /rooms/{roomId}/accounts/{account}/entry` asks the web
+  unit's `POST /checks/entry` whether `by` may let the account into the room or take it out, the check the console
+  asks before it calls the membership routes, and answers it as it came, writing nothing; a web unit that does not
+  answer is 502 `upstream-failed`. The agent verbs ask it before a member is let in or taken out
+  (`docs/verbs.md`, 「Who may act」).
 - **A room member's rights over its people** stand beside its membership, kept by the receiver and read by the web
   unit's entry check. `GET /rooms/{roomId}/accounts/{account}/grants` answers the member's `letIn` and `takeOut` (each
   false where none is granted) and `mayWrite`, whether the asking `by` governs the room; `PUT` grants and `DELETE`
@@ -970,6 +976,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
+| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, and `administrator`, whether the web unit answers that account as the platform administrator; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409) |
 | `GET /default-answerer` | | `supervisor`, the name the setting holds |
 | `PUT /default-answerer` | `supervisor` | `supervisor`, as the setting now stands; `unknown-supervisor` (404) |
 
@@ -990,6 +997,14 @@ placeholder that never moves; the package is never taken from a registry, and no
   sealed one. In a room added `avatar` the list is also the whole of who its words may wake there: the member's
   call of their own supervisor reaches no supervisor outside the list, and an empty list is that setting left
   unset (`docs/wake.md`, 「Who reaches the session」).
+- **The account an agent's verbs act as** (`GET /acting-account`) is the account the agency registers as the
+  named supervisor's owner, its `ownerAccount`; for a supervisor of no account, and for a call naming none, it is
+  the platform administrator the web unit names (`GET /accounts/administrator`), a web unit naming none refused
+  409 `no-administrator`. `administrator` is the web unit's answer for that account (`GET /users/{user}`), never a
+  header the caller sets. A supervisor the agency does not register is refused 404 `unknown-supervisor`, and one
+  it files under an organisation unit and no account 409 `units-supervisor`: it is its unit's, which no account
+  stands for, and never the platform's. The
+  agent verbs act as this account on every route they ask (`docs/verbs.md`).
 - **The default answerer is a setting of the receiver's,** naming one supervisor: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it
   says the system's own lines there, takes the console's talks, the warmer's touch and a line typed into its

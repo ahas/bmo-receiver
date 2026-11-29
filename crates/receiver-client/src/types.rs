@@ -1421,6 +1421,39 @@ pub struct DefaultAnswerer {
   pub supervisor: String,
 }
 
+/// `GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform
+/// administrator's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ActingAccount {
+  /// The supervisor asked for; null for a call naming none, which acts as the administrator's account.
+  pub supervisor: Option<String>,
+  /// The account its owner registration names, else the platform administrator's.
+  pub account: i64,
+  /// Whether the web unit answers the account as the platform administrator.
+  pub administrator: bool,
+}
+
+/// Which way an entry into a room goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum EntryAct {
+  LetIn,
+  TakeOut,
+}
+
+/// `GET /rooms/{roomId}/accounts/{account}/entry`: whether the web unit's entry check lets `by` let the account in
+/// or take it out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomEntry {
+  pub room: i64,
+  pub account: i64,
+  pub by: i64,
+  pub act: EntryAct,
+  pub allowed: bool,
+}
+
 /// A room's whole list of supervisors.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

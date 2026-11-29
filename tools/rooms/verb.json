@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "Step": {
+      "description": "A step of the one grammar.",
+      "enum": [
+        "list",
+        "show",
+        "add",
+        "set",
+        "remove"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One step asked of a noun: the room it acts in where the noun lives in a room, the row it acts on, the fields a\n`set` changes, the list members it adds or removes, the narrowing of a `list`, and whether a removal only\npreviews what it would take.",
+  "properties": {
+    "add": {
+      "additionalProperties": true,
+      "default": {},
+      "description": "Members added to list fields: each list field to one member or a list of members.",
+      "type": "object"
+    },
+    "dryRun": {
+      "default": null,
+      "description": "For a room removed: false to remove it; a removal only previews what it would take where this is not false.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "filter": {
+      "additionalProperties": true,
+      "default": {},
+      "description": "What a list is narrowed by.",
+      "type": "object"
+    },
+    "key": {
+      "default": null,
+      "description": "The row the step acts on: an account's key, a supervisor's name, a message's number, a notice switch's kind,\na picture's `<kind>/<subject>`, or a list of accounts for a member added."
+    },
+    "remove": {
+      "additionalProperties": true,
+      "default": {},
+      "description": "Members removed from list fields: each list field to one member or a list of members.",
+      "type": "object"
+    },
+    "room": {
+      "default": null,
+      "description": "The room the step acts in, by its number, for a noun that lives in a room.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "set": {
+      "additionalProperties": true,
+      "default": {},
+      "description": "The fields changed, each to its value; a field not named is left as it stands.",
+      "type": "object"
+    },
+    "step": {
+      "$ref": "#/$defs/Step",
+      "description": "The step: list, show, add, set or remove."
+    }
+  },
+  "required": [
+    "step"
+  ],
+  "type": "object"
+}

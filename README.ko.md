@@ -48,6 +48,7 @@
 | `docs/random-draw.md` | 공정한 추첨과 그 방법 |
 | `docs/reminders.md` | 리마인더와 감시: wait 도구, 그리고 `bmo use`가 이를 실행하고 에이전트를 깨우는 방법 |
 | `docs/chat-mcp.md` | 수신기의 도구: send와 rooms 진입점, 호출이 실행되는 방식, 호출의 턴 맥락 |
+| `docs/verbs.md` | 에이전트가 list, show, add, set, remove로 다루는 방과 메시지 명사, 그리고 누가 할 수 있는지 |
 | `docs/store.md` | 수신기의 데이터베이스, 테이블과 설정 키, 데이터 루트 아래의 폴더 |
 | `docs/codes.md` | 수신기가 내는 모든 거부, 사실, 고정 문구, 종류와 그 필드 및 상태 |
 | `docs/policy.md` | 정책 파일과 수신기가 읽는 키 |

@@ -39,6 +39,16 @@ pub enum SupervisorRefusal {
   Action,
   #[error("a supervisor is added for account {account} by that account or a head of its unit alone")]
   NotOwnersAccount { account: i64 },
+  #[error(
+    "the web unit names no platform administrator, so an agent of no account acts as no account; the \
+     administrator is made by the web unit's account move"
+  )]
+  NoAdministrator,
+  #[error(
+    "{supervisor} is filed under organisation unit {unit} and no account, so its verbs act as no account; a head \
+     of the unit acts in the console"
+  )]
+  UnitsSupervisor { supervisor: String, unit: i64 },
 }
 
 impl SupervisorRefusal {
@@ -49,7 +59,9 @@ impl SupervisorRefusal {
       Self::NameTaken { .. }
       | Self::Seeded { .. }
       | Self::DefaultAnswerer { .. }
-      | Self::Running { .. } => StatusCode::CONFLICT,
+      | Self::Running { .. }
+      | Self::NoAdministrator
+      | Self::UnitsSupervisor { .. } => StatusCode::CONFLICT,
       Self::Name
       | Self::Label
       | Self::Provider { .. }

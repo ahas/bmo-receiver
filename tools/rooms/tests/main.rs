@@ -288,3 +288,37 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
     taken(&book)
   );
 }
+
+#[tokio::test]
+async fn a_noun_step_acts_as_the_turns_agent_and_a_call_in_no_agents_turn_is_refused() {
+  let book = Book::default();
+
+  book.answers.lock().unwrap().insert(
+    "/acting-account".to_owned(),
+    (200, json!({ "supervisor": "agent-a", "account": 7, "administrator": false })),
+  );
+  book
+    .answers
+    .lock()
+    .unwrap()
+    .insert("/default-answerer".to_owned(), (200, json!({ "supervisor": "agent-a" })));
+
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+
+  let mut session = record(data.path(), "0");
+  let alone = call(&session, "default_answerer", json!({ "step": "show" })).await;
+
+  assert!(alone.is_error, "{}", alone.plain());
+  assert!(alone.plain().contains("stands in no agent's turn"), "{}", alone.plain());
+  assert!(taken(&book).is_empty(), "nothing is asked of the receiver");
+
+  session.run_variables.insert("BMO_TURN_AGENT".to_owned(), "agent-a".to_owned());
+
+  let shown = call(&session, "default_answerer", json!({ "step": "show" })).await;
+  let paths: Vec<String> = taken(&book).into_iter().map(|(path, _)| path).collect();
+
+  assert!(!shown.is_error, "{}", shown.plain());
+  assert_eq!(paths, vec!["/acting-account", "/default-answerer"]);
+}

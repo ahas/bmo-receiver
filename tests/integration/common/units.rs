@@ -37,7 +37,7 @@ use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding, Talked};
 use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
-use receiver_ports::web::{OrganisationUnit, Render, User, UserNode, Web};
+use receiver_ports::web::{EntryCheck, OrganisationUnit, Render, User, UserNode, Web};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -945,6 +945,10 @@ pub struct StandInWeb {
   pub organisation: Mutex<BTreeMap<i64, OrganisationUnit>>,
   // The company each user stands in, by the user.
   pub companies: Mutex<BTreeMap<String, i64>>,
+  // The account the agent verbs of an agent of no account act as, where one stands.
+  pub administrator: Mutex<Option<String>>,
+  // Each entry its entry check lets through.
+  pub entries: Mutex<Vec<EntryCheck>>,
 }
 
 impl StandInWeb {
@@ -961,7 +965,19 @@ impl StandInWeb {
       down: Mutex::default(),
       organisation: Mutex::default(),
       companies: Mutex::default(),
+      administrator: Mutex::default(),
+      entries: Mutex::default(),
     }
+  }
+
+  /// The account the web unit names its administrator from now on.
+  pub fn administering(&self, user: &str) {
+    *self.administrator.lock().unwrap() = Some(user.to_owned());
+  }
+
+  /// One entry its entry check lets through from now on.
+  pub fn letting(&self, entry: EntryCheck) {
+    self.entries.lock().unwrap().push(entry);
   }
 
   /// A user placed in a company from now on.
@@ -1144,6 +1160,26 @@ impl Web for StandInWeb {
     let company = self.companies.lock().unwrap().get(user).copied();
 
     Box::pin(async move { Ok(company) })
+  }
+
+  fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("accounts/administrator")) });
+    }
+
+    let administrator = self.administrator.lock().unwrap().clone();
+
+    Box::pin(async move { Ok(administrator) })
+  }
+
+  fn entry_allowed<'a>(&'a self, entry: &'a EntryCheck) -> BoxFuture<'a, Answer<bool>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("checks/entry")) });
+    }
+
+    let allowed = self.entries.lock().unwrap().contains(entry);
+
+    Box::pin(async move { Ok(allowed) })
   }
 }
 

@@ -44,6 +44,7 @@
 | `docs/random-draw.md` | 公平抽签及其方法 |
 | `docs/reminders.md` | 提醒和监视：wait 工具，以及 `bmo use` 如何运行它并唤醒智能体 |
 | `docs/chat-mcp.md` | 接收器的工具：send 和 rooms 入口、调用的运行方式及其回合上下文 |
+| `docs/verbs.md` | 智能体用 list、show、add、set、remove 处理的房间与消息名词，以及谁可以执行 |
 | `docs/store.md` | 接收器的数据库、表和设置键，以及它在数据根目录下的文件夹 |
 | `docs/codes.md` | 接收器给出的所有拒绝、事实、固定文案和种类，及其字段和状态 |
 | `docs/policy.md` | 策略文件以及接收器读取的键 |
