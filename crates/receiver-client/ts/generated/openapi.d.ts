@@ -1396,8 +1396,26 @@ export interface paths {
         get?: never;
         /** A room's whole list of supervisors; an empty list hands the room to the default answerer. */
         put: operations["setRoomSupervisors"];
-        post?: never;
+        /** One more supervisor a room names, one the agency registers; the names it names already stay as they are. */
+        post: operations["addRoomSupervisor"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/supervisors/{supervisorName}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** One supervisor a room names taken off it; the others stay as they are. */
+        delete: operations["removeRoomSupervisor"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3101,6 +3119,10 @@ export interface components {
             text: string | null;
             /** Format: int64 */
             updatedAt: number | null;
+        };
+        /** @description One supervisor a room is to name, beside those it names already. */
+        RoomSupervisor: {
+            supervisor: string;
         };
         /** @description A room's whole list of supervisors. */
         RoomSupervisors: {
@@ -6779,6 +6801,77 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    addRoomSupervisor: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomSupervisor"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisors"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    removeRoomSupervisor: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomSupervisors"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
