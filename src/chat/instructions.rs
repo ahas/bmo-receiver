@@ -587,19 +587,27 @@ async fn session_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Scope {
   Scope::Room { room: chat_id }
 }
 
+// A row a restart or a failed round cut off, said as it is handed again.
+fn said_again(row: &Row) {
+  if row.restarts > 0 {
+    println!(
+      "instruction {} for chat {} ({}) was cut off by a restart or a failed round; delivering it again",
+      row.id,
+      row.chat_id,
+      row.sort.as_deref().unwrap_or("no sort")
+    );
+  }
+}
+
 // A row no turn could ever take is let go rather than left waiting: one for a room its agent does not answer or a
 // read-only room, or of an agent that holds no conversation. Any other row waits for a turn to take it, however
 // long that is; a row whose news a newer state replaces is replaced by that state's row of the same kind.
 async fn deliverable(receiver: &Receiver, rooms: &dyn Rooms, row: &Row) -> Result<bool, Fault> {
   let kind = row.sort.as_deref().unwrap_or("no sort");
-  let interrupted = row.restarts > 0;
 
-  if interrupted {
-    println!(
-      "instruction {} for chat {} ({kind}) was cut off by a restart or a failed round; delivering it again",
-      row.id, row.chat_id
-    );
-
+  // A row a restart or a failed round cut off is delivered again; it is said so where it is handed, not on every
+  // look, since it may still wait for its road or its room.
+  if row.restarts > 0 {
     return Ok(true);
   }
 
@@ -735,6 +743,7 @@ pub async fn deliver_pending(
       *last_cold_wake = now_ms;
     }
 
+    said_again(&row);
     hand(receiver, rooms, &row, row.chat_id).await?;
   }
 
@@ -768,6 +777,7 @@ pub async fn deliver_riders(
     }
 
     handed.push(row.id);
+    said_again(&row);
     hand(receiver, rooms, &row, chat_id).await?;
   }
 
