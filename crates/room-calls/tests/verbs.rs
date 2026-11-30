@@ -606,7 +606,7 @@ async fn the_notice_switches_are_read_and_set_by_the_administrator_alone() {
 }
 
 #[tokio::test]
-async fn the_default_answerer_is_read_by_anyone_and_set_by_the_administrator() {
+async fn the_default_answerer_is_read_by_anyone_and_set_by_nobody() {
   let book = Book::default();
 
   worked(Noun::DefaultAnswerer, MEMBER, request(Step::Show), &book).await;
@@ -615,16 +615,14 @@ async fn the_default_answerer_is_read_by_anyone_and_set_by_the_administrator() {
 
   asked.set = object(json!({ "supervisor": "agent-b" }));
 
-  let refusal = refused(Noun::DefaultAnswerer, MEMBER, asked.clone(), &book).await;
+  // The platform's own BMO is the receiver's configured agent, which no call changes.
+  for actor in [MEMBER, ADMINISTRATOR] {
+    let refusal = refused(Noun::DefaultAnswerer, actor, asked.clone(), &book).await;
 
-  assert!(refusal.why.contains("the default answerer setting"), "{refusal}");
+    assert!(refusal.to_string().contains("configured agent"), "{refusal}");
+  }
 
-  worked(Noun::DefaultAnswerer, ADMINISTRATOR, asked, &book).await;
-
-  let writes = book.writes();
-
-  assert_eq!(writes.len(), 1);
-  assert_eq!(writes[0].body, json!({ "supervisor": "agent-b" }));
+  assert!(book.writes().is_empty());
 }
 
 #[tokio::test]

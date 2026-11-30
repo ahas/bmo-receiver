@@ -530,9 +530,10 @@ pub async fn accounted_in(receiver: &Receiver, chat_id: i64, awake: &[Designated
 }
 
 /// Who answers in a room, and whether one of them answers it alone: the awake agents the room records as its
-/// answerers; where it records none, the supervisor the room's private person owns where one stands, and
-/// otherwise the default answerer, which answers the owner's private chat and every room that is no one's own
-/// chat alike. A room that records none is answered alone where it is the owner's private chat or a user's own
+/// answerers or whose messenger account carries it; where it records none, the supervisor the room's private person
+/// owns where one stands, and otherwise the platform's own BMO, the receiver's configured agent, whose account is the
+/// road's own voice that carries the owner's private chat and every room no other account carries. No setting moves
+/// it. A room that records none is answered alone where it is the owner's private chat or a user's own
 /// private chat.
 pub async fn room_designated(
   receiver: &Receiver,

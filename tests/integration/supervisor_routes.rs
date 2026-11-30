@@ -427,7 +427,7 @@ async fn a_reset_is_handed_the_rooms_that_name_the_supervisor_alone_and_beside_a
 }
 
 #[tokio::test]
-async fn a_rooms_list_and_the_default_answerer_are_read_and_written_and_say_whose_rooms_are_whose() {
+async fn a_rooms_list_and_the_default_answerer_are_read_and_say_whose_rooms_are_whose() {
   let scratch = Scratch::new().await;
   let front = bench(&scratch).await;
 
@@ -479,28 +479,14 @@ async fn a_rooms_list_and_the_default_answerer_are_read_and_written_and_say_whos
 
   assert_eq!(answer["items"], json!([{ "id": -21, "title": "named", "named": true, "alone": true }]));
 
-  let (status, answer) = put(&front, "/default-answerer", json!({ "supervisor": "agent-z" })).await;
+  // The platform's own BMO is the configured agent, which no route moves.
+  let (status, _) = put(&front, "/default-answerer", json!({ "supervisor": ADDED })).await;
 
-  assert_eq!((status, answer["code"].clone()), (StatusCode::NOT_FOUND, json!("unknown-supervisor")));
-
-  let (status, answer) = put(&front, "/default-answerer", json!({ "supervisor": ADDED })).await;
-
-  assert_eq!((status, answer.clone()), (StatusCode::OK, json!({ "supervisor": ADDED })), "{answer}");
-  assert_eq!(front.standing.receiver.default_answerer(), ADDED);
-  assert_eq!(
-    scratch
-      .texts(r#"SELECT "value" FROM "settings" WHERE "key" = 'default_answerer'"#)
-      .await,
-    [ADDED],
-    "the setting is kept in the store"
-  );
+  assert_ne!(status, StatusCode::OK, "no route writes the default answerer");
 
   let (_, answer) = get(&front, "/rooms/-22/answerers").await;
 
-  assert_eq!(
-    answer["default"], ADDED,
-    "a room naming none is answered by the supervisor the setting names"
-  );
+  assert_ne!(answer["default"], ADDED, "a room naming none is answered by the configured agent");
 
   let (status, answer) = put(&front, "/rooms/-21/supervisors", json!({ "supervisors": [] })).await;
 

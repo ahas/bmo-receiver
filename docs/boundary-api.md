@@ -140,7 +140,7 @@ the operations machine's:
 | `room answerer` | `room answerer list <room>`, or `set <room> <supervisor> --set on=true\|false` | `GET /rooms/{roomId}/answerers` and `PUT /rooms/{roomId}/supervisors/{supervisorName}/answering` |
 | `avatar` | `avatar set <kind>/<subject> --set path=<file>`, or `remove <kind>/<subject>` | `PUT` and `DELETE /avatars/{kind}/{subject}` |
 | `notice-switch` | `notice-switch list`, or `set restart\|rest --set on=true\|false` | `GET /notice-switches` and `PUT /notice-switches/{kind}` |
-| `default-answerer` | `default-answerer show`, or `set --set supervisor=<name>` | `GET` and `PUT /default-answerer` |
+| `default-answerer` | `default-answerer show` | `GET /default-answerer` |
 | `message` | `message list <room> [--filter q=<words>] [--filter before=<id>] [--filter limit=<n>] [--filter pinned=true]`, `show <room> <message>`, `remove <room> <message>` | `GET /rooms/{roomId}/messages`, `GET /rooms/{roomId}/pins`, `GET /rooms/{roomId}/messages/{messageId}` and `DELETE /rooms/{roomId}/messages/{messageId}` |
 
 - **The room and message nouns act as an account** (`docs/verbs.md`, 「Who may act」): the shell's agent's, read

@@ -865,11 +865,6 @@ impl Receiver {
     self.default_answerer.load(&self.db).await
   }
 
-  /// The default answerer setting moved to the supervisor named.
-  pub async fn set_default_answerer(&self, name: &str) -> Result<(), Fault> {
-    self.default_answerer.set(&self.db, name).await
-  }
-
   /// The owner as a sender: his number on each road. A room is never read off it.
   pub fn owner_id(&self) -> i64 {
     self.deployment.owner_id

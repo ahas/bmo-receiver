@@ -122,7 +122,7 @@ such a family is kept for; each key is named by the code that writes it, and the
 
 | Key | Value | Kept by |
 |---|---|---|
-| `default_answerer` | the name of the supervisor that answers every room naming none, which a new room gets (`docs/api.md`, 「Supervisors」); seeded with the configuration's `agent` at the start where absent | the start, `PUT /default-answerer` |
+| `default_answerer` | no longer read: the platform's own BMO is the configuration's `agent` (`docs/api.md`, 「Supervisors」) | the start, `PUT /default-answerer` |
 | `photos_look` | `on` while the agent opens the pictures rooms store; absent otherwise | the photos switch |
 | `private_thread` | `off` turns a person's own thread in a group room off (`chat-round.toml`, its `setting`) | the thread |
 | `turn_mark:<turn>` | what one turn has handed: each document by path and version and the room lines by number; later rounds of the turn carry them as lines, and it is let go when the turn ends (`docs/instruction.md`, 「The turn's mark」) | the turn |

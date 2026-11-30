@@ -977,8 +977,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
 | `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, and `administrator`, whether the web unit answers that account as the platform administrator; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409) |
-| `GET /default-answerer` | | `supervisor`, the name the setting holds |
-| `PUT /default-answerer` | `supervisor` | `supervisor`, as the setting now stands; `unknown-supervisor` (404) |
+| `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
   first and its pipeline among them (`docs/wake.md`); what tells one from another is its own row at the
@@ -1005,14 +1004,12 @@ placeholder that never moves; the package is never taken from a registry, and no
   it files under an organisation unit and no account 409 `units-supervisor`: it is its unit's, which no account
   stands for, and never the platform's. The
   agent verbs act as this account on every route they ask (`docs/verbs.md`).
-- **The default answerer is a setting of the receiver's,** naming one supervisor: the one that answers every room
+- **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
+  moves: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it
   says the system's own lines there, takes the console's talks, the warmer's touch and a line typed into its
   program, and is told the owner's facts in his private room (`docs/wake.md`, 「Who reaches the
-  session」). The store's settings hold it (`docs/store.md`, 「The settings」); a store holding none is seeded
-  with the configuration's `agent` as the receiver starts. `PUT /default-answerer` names a supervisor the agency registers and is read by
-  the next thing that asks who answers; the clocks the conversations keep (the health check and the restart's
-  backlog) stay on the supervisor the receiver started with until it starts again.
+  session」). Another supervisor answers a room by being named there or by its messenger account carrying it.
 - **Adding a supervisor writes both halves at once.** The receiver writes its console room, its number there, the
   room's one provider, the record, and the room's `supervisors`, naming it alone; the supervisor's half is the
   agency's `POST /supervisors`, and its gate options are copied from the default answerer's as they stand. What a

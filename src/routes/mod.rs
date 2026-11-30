@@ -425,7 +425,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ),
     ("GET", "/acting-account", get(supervisors::acting_account)),
     ("GET", "/default-answerer", get(supervisors::default_answerer)),
-    ("PUT", "/default-answerer", put(supervisors::set_default_answerer)),
     ("PUT", "/rooms/{roomId}/supervisors", put(supervisors::name_room)),
     ("POST", "/rooms/{roomId}/supervisors", post(supervisors::name_one_in_room)),
     (

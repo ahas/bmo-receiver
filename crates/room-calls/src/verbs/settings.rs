@@ -50,42 +50,21 @@ pub(super) async fn notice_switch(
   }
 }
 
-/// `default_answerer`: `show` the supervisor the setting names, `set` `supervisor` to another.
+/// `default_answerer`: `show` the platform's own BMO, the agent the receiver's configuration names.
 pub(super) async fn default_answerer(
   receiver: &Receiver,
-  actor: Actor,
+  _actor: Actor,
   asked: &Request,
 ) -> Result<Value, Refusal> {
   const NOUN: &str = "default_answerer";
 
   match asked.step {
     Step::Show | Step::List => asked_of(receiver, Call::get(&["default-answerer"]), RECEIVER, AGAIN).await,
-    Step::Set => {
-      fields_taken(NOUN, asked, &["supervisor"])?;
-
-      let Some(supervisor) = asked.set.get("supervisor").and_then(Value::as_str) else {
-        return Err(Refusal::new(
-          "default_answerer set supervisor is no name",
-          "the caller",
-          "call again with supervisor, a registered supervisor's name",
-        ));
-      };
-
-      administrator_only(
-        actor,
-        "the default answerer setting",
-        "ask the administrator to set it in the console's supervisors screen",
-      )?;
-
-      let call = Call::new(Method::PUT, &["default-answerer"]).body(json!({ "supervisor": supervisor }));
-
-      asked_of(receiver, call, "the platform administrator", "name a supervisor the agency registers").await
-    }
     step => Err(untaken(
       NOUN,
       step,
-      "show and set",
-      "set it to another supervisor; the setting always names one",
+      "show",
+      "the platform's own BMO is the receiver's configured agent, which no call changes",
     )),
   }
 }

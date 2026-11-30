@@ -742,22 +742,9 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
   answered(json!({ "supervisor": supervisor, "account": account, "administrator": administrator }))
 }
 
-/// `GET /default-answerer`: the supervisor the setting names.
+/// `GET /default-answerer`: the platform's own BMO, the agent the receiver's configuration names.
 pub async fn default_answerer(State(served): State<Served>) -> Answered {
   answered(json!({ "supervisor": served.receiver.default_answerer() }))
-}
-
-/// `PUT /default-answerer`: the setting moved to a supervisor the agency registers.
-pub async fn set_default_answerer(State(served): State<Served>, body: Bytes) -> Answered {
-  let asked = read::<Named>(&body)?;
-  let receiver: Receiver = (*served.receiver).clone();
-  let name = asked.supervisor.trim().to_owned();
-
-  registered(&receiver, &name).await?;
-  receiver.set_default_answerer(&name).await.map_err(store)?;
-  println!("default answerer: {name}");
-
-  answered(json!({ "supervisor": receiver.default_answerer() }))
 }
 
 /// `PUT /rooms/{roomId}/supervisors`: a room's whole list of supervisors, each one the agency registers.

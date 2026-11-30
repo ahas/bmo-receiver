@@ -10,7 +10,8 @@ its rounds.
   `ownerAccount`, the user the account model links the person's sender to, where the room's road says it is a
   one-to-one with a person; the first by name answers where more than one supervisor names that user. The
   owner's private chat and every room on the record alone naming none are answered by the default answerer, the
-  supervisor the receiver's setting names. A chat service's group room naming none is answered by the supervisors
+  platform's own BMO: the agent the receiver's configuration names, whose account is the road's own voice that
+  carries those rooms. No setting moves it; a room answered by another names it or carries its account. A chat service's group room naming none is answered by the supervisors
   whose accounts stand in it (below), and by nobody where none does: the default answerer would answer it in the
   owner's own account, and a room is kept from that by naming nobody. A room naming none is answered alone in the owner's private chat
   and in a user's own private chat.

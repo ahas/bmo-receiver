@@ -7,7 +7,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use sea_orm::ConnectionTrait;
 
-use crate::store::{Fault, settings};
+use crate::store::Fault;
 
 /// The settings key the setting is kept under.
 pub const KEY: &str = "default_answerer";
@@ -27,25 +27,8 @@ impl DefaultAnswerer {
     self.0.read().unwrap_or_else(PoisonError::into_inner).clone()
   }
 
-  /// The setting read from the store, the store seeded with the configured name where it holds none.
-  pub async fn load(&self, db: &impl ConnectionTrait) -> Result<(), Fault> {
-    match settings::get(db, KEY).await?.map(|name| name.trim().to_owned()) {
-      Some(name) if !name.is_empty() => self.hold(&name),
-      _ => settings::set(db, KEY, &self.name()).await?,
-    }
-
+  /// The configured name, which no store setting moves: the platform's own BMO is the receiver's configured agent.
+  pub async fn load(&self, _db: &impl ConnectionTrait) -> Result<(), Fault> {
     Ok(())
-  }
-
-  /// The setting moved to a supervisor's name, written to the store first.
-  pub async fn set(&self, db: &impl ConnectionTrait, name: &str) -> Result<(), Fault> {
-    settings::set(db, KEY, name).await?;
-    self.hold(name);
-
-    Ok(())
-  }
-
-  fn hold(&self, name: &str) {
-    *self.0.write().unwrap_or_else(PoisonError::into_inner) = name.to_owned();
   }
 }
