@@ -27,7 +27,7 @@ use bmo_receiver::routes::{Bearers, routes, served};
 const HANDOVERS: [&str; 10] = [
   "GET /chat/rooms",
   "GET /chat/rooms/{room_id}",
-  "GET /chat/accounts",
+  "GET /chat/accounts/{account_id}",
   "PUT /chat/rooms/{room_id}/messages/{message_id}",
   "PATCH /chat/rooms/{room_id}/messages/{message_id}",
   "POST /chat/avatar-changes",
@@ -173,7 +173,10 @@ async fn every_route_of_the_table_stands_once() {
     let Some((method, path)) = name.split_once(" ") else {
       panic!("{name} names no path");
     };
-    let path = path.replace("{room_id}", "7").replace("{message_id}", "21");
+    let path = path
+      .replace("{room_id}", "7")
+      .replace("{message_id}", "21")
+      .replace("{account_id}", "7");
     let (status, body) = match method {
       "GET" => get(&handovers, &path).await,
       "PUT" => put(&handovers, &path, json!({})).await,

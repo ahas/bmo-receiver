@@ -165,51 +165,13 @@ pub async fn message(State(served): State<Served>, Path((room, message)): Path<(
   answered(shaped)
 }
 
-/// One message in the one message shape, its files and reactions beside it; none where the room keeps no such
-/// message.
+/// One message in the one message shape; none where the room keeps no such message.
 pub async fn message_shape(receiver: &Receiver, room: i64, message: i64) -> Result<Option<Value>, Fault> {
   let Some(kept) = reads::message_of(receiver.db(), room, message).await? else {
     return Ok(None);
   };
-  let files: Vec<Value> = reads::files(receiver.db(), room, message)
-    .await?
-    .iter()
-    .map(|file| {
-      json!({
-        "kind": file.kind,
-        "source": file.source,
-        "storedPath": file.stored_path,
-        "summary": file.summary,
-        "collectedAt": file.collected_at,
-      })
-    })
-    .collect();
 
-  Ok(Some(json!({
-    "id": kept.message_id,
-    "room": kept.chat_id,
-    "senderId": kept.sender_id,
-    "senderName": kept.sender_name,
-    "sentAt": kept.sent_at,
-    "text": kept.text,
-    "imagePath": kept.image_path,
-    "replyToMessageId": kept.reply_to_message_id,
-    "answerSeconds": kept.answer_seconds,
-    "round": kept.round,
-    "album": kept.album,
-    "via": kept.via,
-    "agentName": kept.agent_name,
-    "voice": kept.voice,
-    "kind": kept.kind,
-    "line": kept.line,
-    "editedAt": kept.edited_at,
-    "deletedAt": kept.deleted_at,
-    "pinnedAt": kept.pinned_at,
-    "reactions": reads::reactions(receiver.db(), room, message).await?,
-    "forwardedFrom": super::console::forwarded_from(&kept.forwarded),
-    "situation": super::console::situation_json(kept.situation.as_ref()),
-    "files": files,
-  })))
+  super::console::message_shape(receiver, room, &kept).await.map(Some)
 }
 
 /// Every chat provider a room may be on, each by its key and what it is called (docs/receiver.md, 「A room's chat

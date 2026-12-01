@@ -2616,6 +2616,14 @@ export interface components {
              * @default []
              */
             reactions: components["schemas"]["Reaction"][];
+            /**
+             * Format: int64
+             * @description The person's account whose messenger account carried the line in, where a chat service read the room
+             *     through that person's own account; null for every line a service read through its own account
+             *     (`docs/receiver.md`, 「A room read through a person's account」).
+             * @default null
+             */
+            readerAccount: number | null;
             /** Format: int64 */
             replyToMessageId: number | null;
             /** Format: int64 */

@@ -103,6 +103,7 @@ pub async fn keep(db: &DatabaseConnection, news: &dyn News, kept: Kept<'_>) -> R
     via: kept.via.to_owned(),
     mode: None,
     via_reader: None,
+    reader_account: None,
     album: None,
   };
 

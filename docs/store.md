@@ -39,7 +39,7 @@ takes it outright: the table holds no default agent.
 
 | Table | One row is | Key |
 |---|---|---|
-| `messages` | a message said in a room, by a person or an agent: its sender and name, time, words, stored picture, the message it answers by the number the room keeps it under, how long its answer took, the round that answered it, its album, the chat service it came by, and — on a send the receiver archived itself and on a provider's line under the room's own number — the agent whose words it holds and the voice it was sent in, both null on any other message a provider handed over; its kind where it is a sticker, a thinking block the record holds as a message or a fixed line, one the receiver said itself or a line a chat service handed over, the line's code and fields as JSON text on a fixed line, and when it was edited, deleted and pinned on the record; on a voice note, what the listening tool heard, how long it ran and whether it could be heard; on a copy the owner forwarded, the room, the message and the name it copies; and, on a message the supervisor judged, the room's situation note as that round read it and whether the round changed it | room and message |
+| `messages` | a message said in a room, by a person or an agent: its sender and name, time, words, stored picture, the message it answers by the number the room keeps it under, how long its answer took, the round that answered it, its album, the chat service it came by and the person's account whose messenger account carried it in where a service read it through one (none for every line a service read through its own account), and — on a send the receiver archived itself and on a provider's line under the room's own number — the agent whose words it holds and the voice it was sent in, both null on any other message a provider handed over; its kind where it is a sticker, a thinking block the record holds as a message or a fixed line, one the receiver said itself or a line a chat service handed over, the line's code and fields as JSON text on a fixed line, and when it was edited, deleted and pinned on the record; on a voice note, what the listening tool heard, how long it ran and whether it could be heard; on a copy the owner forwarded, the room, the message and the name it copies; and, on a message the supervisor judged, the room's situation note as that round read it and whether the round changed it | room and message |
 | `message_reactions` | a reaction kept on the record on a message, its emoji and who put it there, one to a reactor | room, message and reactor |
 | `message_metadata` | what a chat service handed over beside a message as its context's `metadata`, kept as it arrived, its strings alone read for secret-shaped runs (`docs/messages.md`, 「Secrets taken out」), and otherwise never read into (`docs/boundary-api.md`, 「Reading a room」) | room and message |
 | `instructions` | a quiet instruction waiting for, handed to or delivered to an agent's session in a room (`docs/bmo-window.md`): its words, kind, sort and summary, the unit that published it, its cause (`reply` or `housekeeping`, `docs/wake.md`, 「Quiet instructions」), whether it is for the agent alone and no room hears it, events, ride, the round that settled it and the run it carries the result of; the session and turn that carry its text, how often its text reached a turn that did not end answered (`restarts`) and how often a round the agency answered failed with it (`failures`), and where it was let go, why (`docs/bmo-window.md`, 「Quiet instruction」) | its number |
@@ -91,11 +91,12 @@ takes it outright: the table holds no default agent.
 | `room_situations` | a room's situation note, the receiver's own (`docs/instruction.md`, 「The situation note」): its text, replaced when it changes, when it last did, and the row of the room's record it has read to | room |
 
 A message is one row a room and number, so a message handed over again writes the same row (`docs/messages.md`,
-「The archive」): the hand-over sets its sender's number, time, words, reply, road and album, and every column the
-receiver wrote itself stands. Those are the answer's wait and round, the kind, the edit, deletion and pin times, the
-hearing, the forwarded copy and the judged note; the stored picture where the hand-over names none; the words where
-the row was edited or deleted on the record; and the agent, sender name and voice where the hand-over names no
-agent and the row names one.
+「The archive」): the hand-over sets its sender's number, time, words, reply, road, album and the person's account
+whose messenger account heard it, and every column the receiver wrote itself stands. Those are the answer's wait and
+round, the kind, the edit, deletion and pin times, the hearing, the forwarded copy and the judged note; the stored
+picture where the hand-over names none; the words where the row was edited or deleted on the record; the agent,
+sender name and voice where the hand-over names no agent and the row names one; and the account that heard the line
+where a later hand-over of it names none (`docs/receiver.md`, 「A room read through a person's account」).
 
 A room's situation note is the receiver's own row, one a room: the room's live state, not the agent's memory. The
 brain's `situation` rows stay rules for a situation, and this note is written and read by the receiver alone. Its
@@ -103,7 +104,9 @@ text is the version the round's record names.
 
 A room's line is read newest first or from a message the reader holds, by when each message was sent and then by
 its row, so `messages` is indexed by room, time and row, and a page reads only the messages it answers. The roads a
-room's messages came in on are read off an index of the messages that name one, by room and road.
+room's messages came in on are read off an index of the messages that name one, by room and road, and the rooms a
+service is asked to keep reading through one person's account off an index of the messages naming that account, by
+account, road and room.
 The rooms an account is a member of are read off an index of `room_accounts` by account, and an account's rights
 over the people of its rooms off an index of `room_grants` by account. An account's removal takes every row keyed by
 the account or its record identity: its private rooms' whole records, its `room_accounts` and `room_grants` rows, its

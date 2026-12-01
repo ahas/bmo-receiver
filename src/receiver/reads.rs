@@ -68,7 +68,7 @@ impl Message {
   }
 }
 
-/// A message as the console's screen stands it: the whole row the record keeps, with the files it carried.
+/// A message as the console's screen stands it: the whole row the record keeps of it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Page {
@@ -87,6 +87,9 @@ pub struct Page {
   pub round: Option<String>,
   pub album: Option<i64>,
   pub via: Option<String>,
+  /// The person's account whose messenger account carried the line in; none for a line a service read through
+  /// its own account (`docs/receiver.md`, 「A room read through a person's account」).
+  pub reader_account: Option<i64>,
   pub agent_name: Option<String>,
   pub voice: Option<String>,
   /// `sticker` for a sticker kept on the record, `thinking` for a thinking block a record holds as a message,
@@ -102,7 +105,6 @@ pub struct Page {
   /// The room's situation note as the round that judged this message read it, and whether that round changed it; none
   /// on a message no round has judged under a note (docs/instruction.md, 「The situation note」).
   pub situation: Option<Situation>,
-  pub files: Vec<KeptFile>,
 }
 
 /// A room's situation note as one round read it.
@@ -143,6 +145,7 @@ impl Page {
       round: row.try_get("", "round")?,
       album: row.try_get("", "album")?,
       via: row.try_get::<Option<String>>("", "via")?,
+      reader_account: row.try_get("", "reader_account")?,
       agent_name: row.try_get("", "agent_name")?,
       voice: row.try_get("", "voice")?,
       kind: row.try_get("", "kind").unwrap_or(None),
@@ -168,7 +171,6 @@ impl Page {
         text,
         changed: row.try_get::<Option<bool>>("", "situation_changed").unwrap_or(None).unwrap_or(false),
       }),
-      files: vec![],
     })
   }
 

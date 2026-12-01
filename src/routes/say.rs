@@ -182,6 +182,7 @@ pub(super) async fn said(
     via: Road::Record.key().to_owned(),
     mode: None,
     via_reader: None,
+    reader_account: None,
     album: None,
   };
 
@@ -408,6 +409,7 @@ pub(super) async fn files_said(
       via: Road::Record.key().to_owned(),
       mode: None,
       via_reader: None,
+      reader_account: None,
       album: None,
     };
     let context = Context {
@@ -585,6 +587,7 @@ async fn say_voice(
     via: Road::Record.key().to_owned(),
     mode: None,
     via_reader: None,
+    reader_account: None,
     album: None,
   };
   let file = file.as_kind(ChatFileKind::VoiceNote);
@@ -744,6 +747,7 @@ pub async fn forward(
       via: Road::Record.key().to_owned(),
       mode: None,
       via_reader: None,
+      reader_account: None,
       album: None,
     };
 

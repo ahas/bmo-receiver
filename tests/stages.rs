@@ -34,6 +34,7 @@ fn said_by(sender_id: Option<i64>) -> Inbound {
     via: "road-a".into(),
     mode: None,
     via_reader: None,
+    reader_account: None,
     album: None,
   }
 }

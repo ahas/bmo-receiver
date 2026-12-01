@@ -22,6 +22,7 @@ pub mod notices;
 pub mod pictures;
 pub mod pinned;
 pub mod platform;
+pub mod readers;
 pub mod reads;
 pub mod rows;
 pub mod senders;
@@ -83,6 +84,11 @@ pub struct Inbound {
   pub reply_to_message_id: Option<i64>,
   /// The key of the road that took it in. Kept and handed on; never compared to a literal.
   pub via: String,
+  /// The person's account whose messenger account carried it in, where a chat service read the room through one
+  /// of its own rather than through its own account (`docs/receiver.md`, 「A room read through a person's
+  /// account」). None for every line a service read through its own account.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub reader_account: Option<i64>,
   /// The read mode the road read it by.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub mode: Option<String>,

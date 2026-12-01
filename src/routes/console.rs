@@ -314,6 +314,7 @@ fn listed(messages: Vec<reads::Message>) -> Vec<Value> {
         "round": Value::Null,
         "album": Value::Null,
         "via": Value::Null,
+        "readerAccount": Value::Null,
         "agentName": message.agent_name,
         "voice": message.voice,
         "kind": Value::Null,
@@ -507,7 +508,7 @@ pub fn forwarded_from(forwarded: &Option<(i64, i64, String)>) -> Value {
   }
 }
 
-/// The page's messages with the files each carried kept beside it, in the one message shape.
+/// The page's messages, each in the one message shape.
 pub(super) async fn pages(
   receiver: &Receiver,
   room: i64,
@@ -515,52 +516,64 @@ pub(super) async fn pages(
 ) -> Result<Vec<Value>, Fault> {
   let mut lines: Vec<Value> = vec![];
 
-  for mut page in kept {
-    page.files = reads::files(receiver.db(), room, page.message_id).await?;
-    let files: Vec<Value> = page
-      .files
-      .iter()
-      .map(|file| {
-        json!({
-          "kind": file.kind,
-          "source": file.source,
-          "storedPath": file.stored_path,
-          "summary": file.summary,
-          "collectedAt": file.collected_at,
-        })
-      })
-      .collect();
-    lines.push(json!({
-      "id": page.message_id,
-      "room": page.chat_id,
-      "senderId": page.sender_id,
-      "senderName": page.sender_name,
-      "sentAt": page.sent_at,
-      "text": page.text,
-      "imagePath": page.image_path,
-      "transcript": page.transcript,
-      "voiceSeconds": page.voice_seconds,
-      "voiceState": page.voice_state,
-      "replyToMessageId": page.reply_to_message_id,
-      "answerSeconds": page.answer_seconds,
-      "round": page.round,
-      "album": page.album,
-      "via": page.via,
-      "agentName": page.agent_name,
-      "voice": page.voice,
-      "kind": page.kind,
-      "line": page.line,
-      "editedAt": page.edited_at,
-      "deletedAt": page.deleted_at,
-      "pinnedAt": page.pinned_at,
-      "reactions": reads::reactions(receiver.db(), room, page.message_id).await?,
-      "forwardedFrom": forwarded_from(&page.forwarded),
-      "situation": situation_json(page.situation.as_ref()),
-      "files": files,
-    }));
+  for page in kept {
+    lines.push(message_shape(receiver, room, &page).await?);
   }
 
   Ok(lines)
+}
+
+/// One message of a room in the one message shape the console answers: every column the record keeps of it, the
+/// files it carried and the reactions kept on it read beside it. Every answer naming one message is made here, so
+/// the shape the console documents (`docs/api.md`, 「Messages」) and the shape every route answers are one thing.
+pub(super) async fn message_shape(
+  receiver: &Receiver,
+  room: i64,
+  page: &reads::Page,
+) -> Result<Value, Fault> {
+  let files: Vec<Value> = reads::files(receiver.db(), room, page.message_id)
+    .await?
+    .iter()
+    .map(|file| {
+      json!({
+        "kind": file.kind,
+        "source": file.source,
+        "storedPath": file.stored_path,
+        "summary": file.summary,
+        "collectedAt": file.collected_at,
+      })
+    })
+    .collect();
+
+  Ok(json!({
+    "id": page.message_id,
+    "room": page.chat_id,
+    "senderId": page.sender_id,
+    "senderName": page.sender_name,
+    "sentAt": page.sent_at,
+    "text": page.text,
+    "imagePath": page.image_path,
+    "transcript": page.transcript,
+    "voiceSeconds": page.voice_seconds,
+    "voiceState": page.voice_state,
+    "replyToMessageId": page.reply_to_message_id,
+    "answerSeconds": page.answer_seconds,
+    "round": page.round,
+    "album": page.album,
+    "via": page.via,
+    "readerAccount": page.reader_account,
+    "agentName": page.agent_name,
+    "voice": page.voice,
+    "kind": page.kind,
+    "line": page.line,
+    "editedAt": page.edited_at,
+    "deletedAt": page.deleted_at,
+    "pinnedAt": page.pinned_at,
+    "reactions": reads::reactions(receiver.db(), room, page.message_id).await?,
+    "forwardedFrom": forwarded_from(&page.forwarded),
+    "situation": situation_json(page.situation.as_ref()),
+    "files": files,
+  }))
 }
 
 /// A message's situation note as the round that judged it read it, none where it read none.

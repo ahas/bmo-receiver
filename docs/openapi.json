@@ -1929,6 +1929,15 @@
             },
             "type": "array"
           },
+          "readerAccount": {
+            "default": null,
+            "description": "The person's account whose messenger account carried the line in, where a chat service read the room\nthrough that person's own account; null for every line a service read through its own account\n(`docs/receiver.md`, 「A room read through a person's account」).",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "replyToMessageId": {
             "format": "int64",
             "type": [
@@ -2028,6 +2037,7 @@
           "round",
           "album",
           "via",
+          "readerAccount",
           "agentName",
           "voice",
           "kind",

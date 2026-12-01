@@ -13,9 +13,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bmo_chat_client::{
-  AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch, HandedMessage, HeldMessage,
-  InboundChatContext, MessageLine, MessageOrigin, PresenceChange, ReactionChange, ReceiverRoom, RoomFacts,
-  RoomKind, RoomQuery, RoomsQuery, TypingMark, WireError, receiver_router,
+  AccountQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch, HandedMessage,
+  HeldMessage, InboundChatContext, MessageLine, MessageOrigin, PresenceChange, ReactionChange,
+  ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomQuery, RoomsQuery, TypingMark, WireError,
+  receiver_router,
 };
 use serde_json::{Value, json};
 
@@ -26,7 +27,7 @@ use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 use crate::secrets;
 
 /// The message as the receiver keeps it, its moment in epoch milliseconds as the record keeps it.
-pub fn inbound(room_id: i64, message_id: i64, message: &HandedMessage) -> Inbound {
+pub fn inbound(room_id: i64, message_id: i64, account_id: Option<i64>, message: &HandedMessage) -> Inbound {
   Inbound {
     chat_id: room_id,
     message_id,
@@ -41,6 +42,7 @@ pub fn inbound(room_id: i64, message_id: i64, message: &HandedMessage) -> Inboun
     voice_state: None,
     reply_to_message_id: message.reply_to_message_id,
     via: message.via.clone(),
+    reader_account: account_id,
     mode: serde_json::to_value(message.mode)
       .ok()
       .and_then(|mode| mode.as_str().map(str::to_owned)),
@@ -184,6 +186,25 @@ fn untaken(room_id: i64, via: &str) {
 static UNKEPT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(i64, String)>>> =
   std::sync::LazyLock::new(Default::default);
 
+// The rooms, accounts and roads whose hand-over through a person's account was not taken, so the journal says
+// it once for each (docs/receiver.md, 「A room read through a person's account」).
+static UNHELD: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(i64, String, i64)>>> =
+  std::sync::LazyLock::new(Default::default);
+
+fn unheld_through(room_id: i64, via: &str, account: i64) {
+  let told = UNHELD.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert((
+    room_id,
+    via.to_owned(),
+    account,
+  ));
+
+  if told {
+    println!(
+      "bmo-receiver: room {room_id} is not read through account {account} on {via} and is no one-to-one of it, so what {via} hands over for it through that account is not taken"
+    );
+  }
+}
+
 fn unkept_room(room_id: i64, via: &str) {
   let told = UNKEPT
     .lock()
@@ -197,7 +218,7 @@ fn unkept_room(room_id: i64, via: &str) {
   }
 }
 
-fn failed(why: NotReceived) -> WireError {
+fn failed(why: impl std::fmt::Display) -> WireError {
   WireError::new(ErrorCode::Failed, format!("The hand-over was not taken: {why}."))
 }
 
@@ -207,9 +228,7 @@ impl ChatReceiver for Receiver {
     &self,
     room_id: i64,
     message_id: i64,
-    // The receiver asks no chat service to read a person's own account, so every line it takes is the
-    // service's own account's and the account a hand-over names is not read.
-    _account_id: Option<i64>,
+    account_id: Option<i64>,
     message: HandedMessage,
   ) -> Result<HeldMessage, WireError> {
     let message = without_secrets(room_id, message_id, message);
@@ -237,6 +256,37 @@ impl ChatReceiver for Receiver {
       });
     }
 
+    // A line read through a person's own messenger account is taken for a room of that account and for no
+    // other: one the receiver already reads through it, or a one-to-one of it the receiver holds nothing of
+    // yet, whose person set an account on this service (docs/receiver.md, 「A room read through a person's
+    // account」).
+    if let Some(account) = account_id
+      && !super::readers::holds_through(self, room_id, &message.via, account)
+        .await
+        .map_err(|why| failed(NotReceived::Store(why)))?
+    {
+      let new_one_to_one = message.room.private_to.is_some()
+        && reads::oldest(self.db(), room_id)
+          .await
+          .map_err(|why| failed(NotReceived::Store(why)))?
+          .is_none();
+      let set_here = match self.roads().messenger_of(account, &message.via).await {
+        Ok(set) => set.is_some(),
+        // A chain that cannot be read refuses the hand-over, so the service hands the line again rather than
+        // have it kept under a person the chain never named.
+        Err(why) => return Err(failed(why)),
+      };
+
+      if !(new_one_to_one && set_here) {
+        unheld_through(room_id, &message.via, account);
+
+        return Ok(HeldMessage {
+          created: false,
+          message,
+        });
+      }
+    }
+
     // A room nothing holds is taken only as the owner's keeping choice says, his own commands in it always
     // (docs/receiver.md, 「Keeping a room never added」).
     let room = self.room_of(room_id, message.room).await;
@@ -246,7 +296,7 @@ impl ChatReceiver for Receiver {
       .map_err(|why| failed(NotReceived::Store(why)))?;
     let command = matches!(message.origin, MessageOrigin::Live)
       && self.owner_command(
-        &inbound(room_id, message_id, &message),
+        &inbound(room_id, message_id, account_id, &message),
         message.gathering || !message.files.is_empty(),
       );
 
@@ -260,7 +310,9 @@ impl ChatReceiver for Receiver {
     }
 
     let held = rows_holds(self, room_id, message_id, &message.via).await.map_err(failed)?;
-    let said = answering_the_kept(self, inbound(room_id, message_id, &message)).await.map_err(failed)?;
+    let said = answering_the_kept(self, inbound(room_id, message_id, account_id, &message))
+      .await
+      .map_err(failed)?;
     let mut seen = context(&message.context);
     seen.gathering = message.gathering;
     seen.line = message.line.as_ref().map(line);
@@ -526,6 +578,16 @@ impl ChatReceiver for Receiver {
     }
 
     Ok(answered)
+  }
+
+  async fn account(
+    &self,
+    account_id: i64,
+    query: AccountQuery,
+  ) -> Result<Option<ReceiverAccount>, WireError> {
+    super::readers::one(self, &query.via, account_id)
+      .await
+      .map_err(|why| WireError::new(ErrorCode::Failed, format!("The account could not be read: {why}.")))
   }
 
   // A file carried as a part is written into the message-file store's spool, so filing it moves it within one disk

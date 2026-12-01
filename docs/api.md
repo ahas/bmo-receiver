@@ -441,7 +441,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   a one-to-one is refused 403 `not-a-group`, and a supervisor that is neither its answerer nor a member's is
   refused 403 `not-a-member`; an unregistered name is 404 `unknown-supervisor`.
 - **A `Message`** is `id`, `room`, `senderId` (or null), `senderName`, `sentAt`, `text`, `imagePath` (or null),
-  `replyToMessageId` (or null), `answerSeconds`, `round`, `album`, `via`, `agentName` (or null), `voice` (or null),
+  `replyToMessageId` (or null), `answerSeconds`, `round`, `album`, `via`, `readerAccount` (the person's account whose messenger account carried the line in, or null for every line a service read through its own account: `docs/receiver.md`, 「A room read through a person's account」), `agentName` (or null), `voice` (or null),
   `transcript` (the words heard in a voice note, or null), `voiceSeconds` (how long the recording ran, or null),
   `voiceState` (`heard`, `failed`, or null), `kind` (`sticker` for a sticker the record sent and for a message a chat service handed a sticker over on, as its picture or as a file of any type (`docs/room-files.md`, 「What the console reads of them」), `thinking` for a thinking block a record holds as a message, `fixed-line` for a fixed line the receiver said into the room itself (`docs/voiced-notices.md`, 「Lines that stay fixed」) and for a line a chat service handed over (「The chat services」), or null for any other), `line` (on a message of kind `fixed-line`, the line it was said from, its `code` and its `fields`: as `docs/codes.md`, 「Fixed lines」, names them on the receiver's own, and as the chat service handed them over on a provider's, a code the receiver does not know among them, and null on any other), `editedAt`, `deletedAt` and
   `pinnedAt` (epoch milliseconds, or null), `reactions`, each `emoji` with `by`, who put it there (an agent's name
@@ -1081,11 +1081,11 @@ states it; it is repeated here only so one document holds every route the receiv
 
 | Route | What a provider does |
 |---|---|
-| `PUT /chat/rooms/{roomId}/messages/{messageId}` | hands over a message, live, edited or read back; one handed over with a `line` (bmo-chat's `docs/contract.md`, 「Lines」), live or read back, is kept as kind `fixed-line` with the line's `code` and `fields` as they came, beside its words (「Messages」) |
+| `PUT /chat/rooms/{roomId}/messages/{messageId}` | hands over a message, live, edited or read back; one handed over with a `line` (bmo-chat's `docs/contract.md`, 「Lines」), live or read back, is kept as kind `fixed-line` with the line's `code` and `fields` as they came, beside its words (「Messages」); one whose query names `accountId` was read through that person's messenger account, and is taken and kept as theirs, or not taken, as `docs/receiver.md`, 「A room read through a person's account」 says |
 | `PATCH /chat/rooms/{roomId}/messages/{messageId}` | hands over the files a gathering message promised |
 | `GET /chat/rooms/{roomId}` | asks the room as the receiver holds it; `read` is true for a room added on the asking provider and still on its list, and false for every other room (`docs/receiver.md`, 「A read-only room」); `listened` is the room's own, as a `Room` answers it (「Rooms」); the answer is read off what the receiver holds, and no chat service is asked for it (`docs/receiver.md`, 「What is kept for a moment」) |
 | `GET /chat/rooms` | asks the rooms whose past it may read back |
-| `GET /chat/accounts` | asks the person messenger accounts whose rooms it is to read; the receiver asks for none, so the answer is always an empty page, and every line a provider hands over is its own account's, the account a hand-over's query may name not read |
+| `GET /chat/accounts/{accountId}` | asks whether the asking provider is to read that person's messenger account, answered with the way they set it and the rooms of theirs the receiver asks read, or refused `not-found` where it asks nothing of the account (`docs/receiver.md`, 「A person's messenger account」) |
 | `POST /chat/avatar-changes` | tells of kept profile pictures that changed; the receiver takes each subject named from the provider's avatar routes before it answers (`docs/pictures.md`, 「Profile pictures」) |
 | `POST /chat/reaction-changes` | tells one message's reactions as the platform shows them now |
 | `POST /chat/deletions` | tells of messages of one room deleted on the platform |

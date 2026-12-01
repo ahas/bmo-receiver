@@ -23,6 +23,7 @@ fn unread(message_id: i64) -> Inbound {
     via: "road-a".into(),
     mode: None,
     via_reader: None,
+    reader_account: None,
     album: None,
   }
 }

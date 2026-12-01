@@ -31,6 +31,7 @@ pub fn message(text: &str, room: i64, owner: i64, name: &str, at_ms: i64) -> Inb
     via: String::new(),
     mode: None,
     via_reader: None,
+    reader_account: None,
     album: None,
   }
 }

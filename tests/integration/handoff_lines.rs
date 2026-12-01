@@ -145,6 +145,7 @@ fn worded(message_id: i64, text: &str) -> Inbound {
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    reader_account: None,
     album: None,
   }
 }

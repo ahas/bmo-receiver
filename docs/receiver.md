@@ -236,6 +236,19 @@ flowchart TD
   each holds and reads its rooms through as the service is set up, so a setting of his moves nothing.
 - **What a chat service does with it is the service's:** one that attaches people's accounts acts through it, and
   one that holds its own account alone refuses the call, through the base, rather than make it in that account.
+- **A chat service that reads a person's chats asks, of each account it can reach, whether it is to read it**
+  over the protocol's `GET /accounts/{accountId}` (bmo-chat's `docs/protocol.md`). The receiver answers an account
+  that set one on that service with the way the person set it and the rooms of theirs it asks to be read, and
+  refuses `not-found` for every account it asks nothing of, which is what a service reads as nothing to read. The
+  platform administrator's account is refused, as on every call, and so is a person who set none, so no service is
+  asked to read an account that was never set. The receiver keeps no list of accounts to hand out: an account's
+  own number is what it is asked with, and the people whose chats a service could read are the ones that service
+  already reaches.
+- **The rooms it asks of such an account are the rooms it holds words of read through that account on that
+  service, and no others.** Reading a person's account is never a way into a room the receiver reads another way:
+  a group room it holds is read through the account that has always carried it, and a person's account is asked
+  only for rooms of their own. What a new room of a person's account is judged by is 「A room read through a
+  person's account」 below says.
 
 ## A read-only room
 
@@ -268,6 +281,29 @@ flowchart TD
 - **A chat service that reads a room in the owner's account alone is handed the owner's words alone,** in any room
   whose list carries it: every other message kept there is not carried to it, and nothing else is sent to it in
   that room.
+
+## A room read through a person's account
+
+- **A hand-over naming the person's account its line was read through** (the route's `accountId`, bmo-chat's
+  `docs/protocol.md`) is kept as that person's: the message keeps the account that heard it beside the road it
+  came in on, and the room it stands in is that account's room on that service, which is what the receiver asks
+  that account to keep reading (`docs/api.md`, 「The chat services」).
+- **Such a hand-over is taken** where the receiver holds words of the room read through that account already, or
+  where it holds nothing of the room and the hand-over says the room is a one-to-one of that account (its `room`
+  facts name the one person private to it). Any other line handed over through a person's account is kept nowhere,
+  wakes nobody, is carried nowhere and is answered as not held, and the journal says so once for the room, the
+  account and the service. The setting the person holds on that service is read for a room the receiver has never
+  held, and where they set no account there the line is not taken. A chain that cannot be read refuses the
+  hand-over, so the service hands the line again rather than lose it.
+- **The room stands on its chat service and the record** as any room a service hands over does: its provider list
+  is the service that handed it and the record, its own road is that service, and a line read through a person's
+  account already stands on that road, so nothing of it is carried back out. Its words are archived, and the
+  console reads them as any room's, each naming the account that heard it (`docs/api.md`, 「Messages」).
+- **Nothing is woken by it** while nothing names agents in the room, as no message of a room the receiver holds
+  but never added wakes an agent (`docs/wake.md`, 「Who reaches the session」); it becomes an answered room the
+  way every room does, by being added.
+- **Reading stops where the person takes their account off the chat service**: `GET /accounts/{accountId}` is
+  refused for it, a service reads nothing more of it, and what the receiver keeps of it stands in the archive.
 
 ## Who governs a room
 

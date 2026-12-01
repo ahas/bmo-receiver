@@ -315,6 +315,11 @@ pub struct Message {
   pub round: Option<String>,
   pub album: Option<i64>,
   pub via: Option<String>,
+  /// The person's account whose messenger account carried the line in, where a chat service read the room
+  /// through that person's own account; null for every line a service read through its own account
+  /// (`docs/receiver.md`, 「A room read through a person's account」).
+  #[serde(default)]
+  pub reader_account: Option<i64>,
   /// The registration name of the agent whose words these are, set on a send the receiver archived itself and
   /// null on a message that came in from a provider.
   pub agent_name: Option<String>,

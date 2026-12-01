@@ -22,6 +22,7 @@ mod notices;
 mod owner_road;
 mod owner_sends;
 mod owner_words;
+mod person_reads;
 mod platform;
 mod presence;
 mod provider_questions;
@@ -86,6 +87,7 @@ fn inbound(chat_id: i64, message_id: i64, sender_id: i64, text: &str) -> Inbound
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    reader_account: None,
     album: None,
   }
 }

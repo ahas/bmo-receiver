@@ -55,8 +55,9 @@ and when a room sees it typing.
     or one filed as the agent's, keeps its agent, the name its sends stand under and its voice, whatever the
     provider calls its sender. A hand-over under the room's own number files it as the agent's line, the agent
     named as above: by its name tag, else the kept one, else the default answerer.
-  - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by
-    and its album.
+  - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by,
+    the person's account whose messenger account heard it where the road read through one
+    (`docs/receiver.md`, 「A room read through a person's account」), and its album.
 - **An agent can scan the whole archive,** newest to oldest, with its `archive_scan` tool (`bmo archive scan` under
   it), or read one message by its number with its `id`.
 - **A scan answers under the standing ceiling on what a verb returns**: the messages that fit, a long one cut in

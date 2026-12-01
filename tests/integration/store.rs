@@ -3,8 +3,8 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_ROOMS, BASELINE, BEFORE, Migrator, NO_ROOM_TONES, RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING,
-  ROOM_SUPERVISORS_OFF, migrate,
+  ADDED_ROOMS, BASELINE, BEFORE, MESSAGE_READER, Migrator, NO_ROOM_TONES, RECORD_TABLE, ROOM_GRANTS,
+  ROOM_KEEPING, ROOM_SUPERVISORS_OFF, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -88,7 +88,15 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
   assert_eq!(migrate(db).await.unwrap(), 0, "a migrated database has nothing left to run");
   assert_eq!(
     database.texts(RECORDED).await,
-    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF, ADDED_ROOMS, ROOM_KEEPING]
+    [
+      BASELINE,
+      ROOM_GRANTS,
+      NO_ROOM_TONES,
+      ROOM_SUPERVISORS_OFF,
+      ADDED_ROOMS,
+      ROOM_KEEPING,
+      MESSAGE_READER
+    ]
   );
 
   Migrator::down(db, None).await.unwrap();
@@ -104,7 +112,9 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
 async fn a_room_added_record_only_is_denied_once_rooms_carry_no_mode() {
   let database = Scratch::blank().await;
   let db = database.db();
-  let before = Migrator::migrations().len() as u32 - 2;
+  // Stood on the step before the one that takes the room modes away.
+  let before =
+    Migrator::migrations().iter().position(|step| step.name() == ROOM_KEEPING).unwrap() as u32 - 1;
 
   Migrator::up(db, Some(before)).await.unwrap();
   database
@@ -174,10 +184,18 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 5);
+  assert_eq!(migrate(db).await.unwrap(), 6);
   assert_eq!(
     database.texts(RECORDED).await,
-    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF, ADDED_ROOMS, ROOM_KEEPING]
+    [
+      BASELINE,
+      ROOM_GRANTS,
+      NO_ROOM_TONES,
+      ROOM_SUPERVISORS_OFF,
+      ADDED_ROOMS,
+      ROOM_KEEPING,
+      MESSAGE_READER
+    ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -186,7 +204,15 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   assert_eq!(migrate(db).await.unwrap(), 0);
   assert_eq!(
     database.texts(RECORDED).await,
-    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF, ADDED_ROOMS, ROOM_KEEPING]
+    [
+      BASELINE,
+      ROOM_GRANTS,
+      NO_ROOM_TONES,
+      ROOM_SUPERVISORS_OFF,
+      ADDED_ROOMS,
+      ROOM_KEEPING,
+      MESSAGE_READER
+    ]
   );
 }
 
@@ -211,6 +237,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/room_supervisors_off.sql"),
     include_str!("../../src/store/migration/added_rooms.sql"),
     include_str!("../../src/store/migration/room_keeping.sql"),
+    include_str!("../../src/store/migration/message_reader.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }
@@ -232,6 +259,7 @@ async fn the_tables_carry_their_indexes_and_an_instruction_names_its_agent() {
       "instructions_round",
       "instructions_run",
       "messages_line",
+      "messages_reader",
       "messages_round",
       "messages_sender",
       "messages_sender_latest",
@@ -311,6 +339,7 @@ async fn a_rooms_line_is_indexed_by_time_and_its_roads_by_the_messages_that_name
     stated(database.texts(MESSAGE_INDEXES).await),
     [
       "messages_line (chat_id, sent_at, rowid)",
+      "messages_reader (reader_account, via, chat_id)",
       "messages_round (chat_id, round)",
       "messages_sender (sender_id, chat_id)",
       "messages_sender_latest (chat_id, sender_id, sent_at)",
