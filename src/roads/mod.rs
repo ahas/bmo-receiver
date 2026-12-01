@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bmo_chat_client::{
-  ChatDeclaration, ChatModeStanding, ChatSendRequest, ChatSent, ChatVoice, ClientFailure, ProviderRoom,
-  RoomKind,
+  ChatDeclaration, ChatMessengerAccount, ChatModeStanding, ChatSendRequest, ChatSent, ChatVoice,
+  ClientFailure, ProviderRoom, RoomKind,
 };
 use futures_util::future::BoxFuture;
 use receiver_policy::kept::KEPT;
@@ -102,6 +102,26 @@ pub trait SendingAccount: Send + Sync {
   fn of<'a>(&'a self, chat_id: i64, speaker: Option<&'a str>) -> BoxFuture<'a, Option<i64>>;
 }
 
+/// Where a person's messenger account on a chat service is read (docs/receiver.md, 「A person's messenger
+/// account」), by the receiver that gives it to the roads.
+pub trait MessengerAccounts: Send + Sync {
+  /// The messenger account the person `account` set on the chat service `road`; none where they set none, and why
+  /// where it could not be read.
+  fn of<'a>(
+    &'a self,
+    account: i64,
+    road: &'a str,
+  ) -> BoxFuture<'a, Result<Option<ChatMessengerAccount>, String>>;
+}
+
+/// The person whose own account a send acts in: the account it names where it speaks in a person's voice and names
+/// no speaker of its own, since a speaker is an agent's account and every other voice the service's own.
+pub fn person_acted_for(request: &ChatSendRequest) -> Option<i64> {
+  let persons = matches!(request.mode, Some(ChatVoice::HumanReader | ChatVoice::HumanAvatar));
+
+  request.account_id.filter(|_| persons && request.speaker.is_none())
+}
+
 /// Whose one-to-one a room the record holds alone is (docs/receiver.md, 「Console rooms and accounts」), read by the
 /// receiver that gives it to the roads.
 pub trait RecordPrivacy: Send + Sync {
@@ -139,6 +159,8 @@ pub struct Roads {
   owners: Arc<OnceLock<i64>>,
   // Where the account a send goes out in is read; given once the receiver stands, and the last given stands.
   accounts: Arc<Mutex<Option<Arc<dyn SendingAccount>>>>,
+  // Where a person's messenger account is read; given once the receiver stands, and the last given stands.
+  messengers: Arc<Mutex<Option<Arc<dyn MessengerAccounts>>>>,
   // Where whose private room a room on the record alone is, is read; given once the receiver stands, and the last
   // given stands.
   privacy: Arc<Mutex<Option<Arc<dyn RecordPrivacy>>>>,
@@ -171,6 +193,7 @@ impl Roads {
       store: Arc::default(),
       owners: Arc::default(),
       accounts: Arc::default(),
+      messengers: Arc::default(),
       privacy: Arc::default(),
       afresh: true,
     }
@@ -227,9 +250,16 @@ impl Roads {
     *self.privacy.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(privacy);
   }
 
-  /// One send handed to a chat service (docs/receiver.md, 「A room's chat providers」): a send that names no account
-  /// of its own names the one the room's leaders give it, and none where the roads were given no reading of them.
-  pub async fn send(&self, service: &dyn Chat, request: &ChatSendRequest) -> ChatAnswer<ChatSent> {
+  /// One send handed to the chat service `road` (docs/receiver.md, 「A room's chat providers」): a send that names no
+  /// account of its own names the one the room's leaders give it, and none where the roads were given no reading of
+  /// them; one that acts in a person's own account carries the messenger account they set there, and is not made
+  /// where that could not be read (「A person's messenger account」).
+  pub async fn send(
+    &self,
+    road: &str,
+    service: &dyn Chat,
+    request: &ChatSendRequest,
+  ) -> ChatAnswer<ChatSent> {
     let accounts = self.accounts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let mut request = request.clone();
 
@@ -239,7 +269,35 @@ impl Roads {
       request.account_id = accounts.of(request.room_id, request.speaker.as_deref()).await;
     }
 
+    if let Some(person) = person_acted_for(&request) {
+      request.messenger_account =
+        self.messenger_of(person, road).await.map_err(|why| ClientFailure::Transport {
+          url: format!("the messenger account of account {person} on {road}"),
+          why,
+        })?;
+    }
+
     service.send(&request).await
+  }
+
+  /// The roads reading a person's messenger account from `messengers`; the last given stands.
+  pub fn with_messengers(&self, messengers: Arc<dyn MessengerAccounts>) {
+    *self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(messengers);
+  }
+
+  /// The messenger account the person `account` set on the chat service `road`: none where they set none or the
+  /// roads were given no reading of it, and why where it could not be read.
+  pub async fn messenger_of(
+    &self,
+    account: i64,
+    road: &str,
+  ) -> Result<Option<ChatMessengerAccount>, String> {
+    let messengers = self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+
+    match messengers {
+      Some(messengers) => messengers.of(account, road).await,
+      None => Ok(None),
+    }
   }
 
   /// The roads reading the receiver's store for the rooms on the record alone; the first given stands.

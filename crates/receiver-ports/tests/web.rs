@@ -1,6 +1,7 @@
 //! The web unit's port against a stand-in of the routes the receiver states for it (`docs/boundary-api.md`,
 //! 「The web unit」).
 
+use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
 use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Render, User, Web};
 use serde_json::{Map, json};
 
@@ -163,4 +164,69 @@ async fn the_chat_services_an_account_may_use_are_what_its_chain_s_links_narrowe
   );
 
   assert!(web.chat_services_of(7).await.is_err(), "a chain that cannot be read is no answer");
+}
+
+#[tokio::test]
+async fn a_persons_messenger_account_is_the_one_a_link_of_their_chain_set_and_none_where_none_did() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+  let on_node = ChatMessengerAccount {
+    mode: ChatAccountWay::Node,
+    handle: None,
+    node: Some("node-a".to_owned()),
+  };
+
+  unit.answer(
+    "GET /chain/kinds/chat.road-a.account/resolve",
+    200,
+    json!({
+      "kind": "chat.road-a.account", "subject": "person:7", "value": { "mode": "node", "node": "node-a" },
+      "layers": [{ "link": "person:7", "value": { "mode": "node", "node": "node-a" } }],
+      "path": ["person:7"],
+    }),
+  );
+
+  assert_eq!(web.messenger_account_of(7, "road-a").await.unwrap(), Some(on_node));
+  assert_eq!(unit.calls().pop().unwrap().query, "person=7");
+
+  unit.answer(
+    "GET /chain/kinds/chat.road-a.account/resolve",
+    200,
+    json!({ "kind": "chat.road-a.account", "subject": "person:7", "value": null, "layers": [], "path": ["person:7"] }),
+  );
+
+  assert_eq!(web.messenger_account_of(7, "road-a").await.unwrap(), None, "no link said a word");
+
+  unit.answer(
+    "GET /chain/kinds/chat.road-a.account/resolve",
+    404,
+    json!({ "code": "no-such-kind", "error": "No such kind." }),
+  );
+
+  assert_eq!(web.messenger_account_of(7, "road-a").await.unwrap(), None, "a kind no unit declared");
+
+  unit.answer(
+    "GET /chain/kinds/chat.road-a.account/resolve",
+    200,
+    json!({
+      "kind": "chat.road-a.account", "subject": "person:7", "value": { "mode": "elsewhere" },
+      "layers": [{ "link": "person:7", "value": { "mode": "elsewhere" } }], "path": ["person:7"],
+    }),
+  );
+
+  assert!(
+    web.messenger_account_of(7, "road-a").await.is_err(),
+    "a value that is no messenger account"
+  );
+
+  unit.answer(
+    "GET /chain/kinds/chat.road-a.account/resolve",
+    503,
+    json!({ "code": "down", "error": "Down." }),
+  );
+
+  assert!(
+    web.messenger_account_of(7, "road-a").await.is_err(),
+    "a chain that cannot be read is no answer"
+  );
 }

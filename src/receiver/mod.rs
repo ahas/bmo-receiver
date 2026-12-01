@@ -526,6 +526,10 @@ impl Receiver {
     units.roads.with_store(db.clone());
 
     units.roads.with_owner_room(deployment.owner_room.unwrap_or(deployment.owner_id));
+    units.roads.with_messengers(Arc::new(chain::Messengers::new(
+      units.web.clone(),
+      Duration::from_secs(KEPT.agents_seconds),
+    )));
 
     let leaders = Self::leaders(&db, &units, Duration::from_secs(KEPT.agents_seconds));
 

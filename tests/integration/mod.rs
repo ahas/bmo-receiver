@@ -28,6 +28,7 @@ mod import;
 mod kept;
 mod kept_lines;
 mod message_acts;
+mod messenger_accounts;
 mod notes_owed;
 mod notice_switches;
 mod owed_replies;

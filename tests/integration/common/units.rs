@@ -10,10 +10,11 @@ use std::time::Duration;
 use bmo_chat_client::{
   AccountRoomsQuery, AlbumItem, AvatarsQuery, ChatAvatar, ChatAvatarKind, ChatCapability, ChatContact,
   ChatContactKind, ChatDeclaration, ChatDialectDeclaration, ChatDialectLimits, ChatHealth,
-  ChatMediaRequest, ChatMember, ChatMembers, ChatModeStanding, ChatNumberRanges, ChatNumberSpace,
-  ChatNumbering, ChatPicture, ChatReach, ChatReadMode, ChatReceiver, ChatSend, ChatSendRequest, ChatSent,
-  ChatStart, ChatStartRequest, ChatVerb, ChatVoice, ClientFailure, ContactsQuery, DialectChecked,
-  DialectReading, FileBody, MessageFile, Page, ProviderRoom, RoomKind, RoomQuery,
+  ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount, ChatModeStanding, ChatNumberRanges,
+  ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode, ChatReceiver, ChatSend,
+  ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice, ClientFailure,
+  ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, ProviderRoom, RoomKind,
+  RoomQuery,
 };
 
 use bmo_receiver::data_root::DataRoot;
@@ -694,7 +695,7 @@ impl Chat for StandInChat {
 
   fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
     Box::pin(async move {
-      self.contacts_asked.lock().unwrap().push(*query);
+      self.contacts_asked.lock().unwrap().push(query.clone());
 
       if !self.cans.lock().unwrap().contains(&ChatCapability::ContactList) {
         return Err(answered_with(
@@ -954,6 +955,9 @@ pub struct StandInWeb {
   // The chat services the delegation chain leaves each account a link narrows them for; none for an account whose
   // chain it cannot read.
   pub chat_services: Mutex<BTreeMap<i64, Option<Vec<String>>>>,
+  // The messenger account each account set on each chat service, by account and service; none for one whose
+  // chain it cannot read.
+  pub messenger_accounts: Mutex<BTreeMap<(i64, String), Option<ChatMessengerAccount>>>,
 }
 
 impl StandInWeb {
@@ -973,7 +977,13 @@ impl StandInWeb {
       administrator: Mutex::default(),
       entries: Mutex::default(),
       chat_services: Mutex::default(),
+      messenger_accounts: Mutex::default(),
     }
+  }
+
+  /// The messenger account an account set on a chat service from now on, or none where its chain cannot be read.
+  pub fn setting_messenger(&self, account: i64, service: &str, set: Option<ChatMessengerAccount>) {
+    self.messenger_accounts.lock().unwrap().insert((account, service.to_owned()), set);
   }
 
   /// The chat services the delegation chain leaves an account from now on, or none where its chain cannot be read.
@@ -1200,6 +1210,21 @@ impl Web for StandInWeb {
       None => Ok(Offered::Unnarrowed),
       Some(Some(keys)) => Ok(Offered::Keys(keys)),
       Some(None) => Err(unanswered("chain/kinds/chat.services/resolve")),
+    };
+
+    Box::pin(async move { answer })
+  }
+
+  fn messenger_account_of<'a>(
+    &'a self,
+    account: i64,
+    service: &'a str,
+  ) -> BoxFuture<'a, Answer<Option<ChatMessengerAccount>>> {
+    let answer = match self.messenger_accounts.lock().unwrap().get(&(account, service.to_owned())).cloned()
+    {
+      None => Ok(None),
+      Some(Some(set)) => Ok(Some(set)),
+      Some(None) => Err(unanswered("chain/kinds/chat.service.account/resolve")),
     };
 
     Box::pin(async move { answer })

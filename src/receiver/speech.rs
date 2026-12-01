@@ -473,7 +473,7 @@ impl Speech {
       });
     }
 
-    match self.units.roads.send(service.as_ref(), &request).await {
+    match self.units.roads.send(key, service.as_ref(), &request).await {
       Ok(sent) => Ok(sent),
       Err(ClientFailure::Answered {
         answer: Some(answer),

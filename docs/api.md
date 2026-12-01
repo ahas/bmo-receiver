@@ -255,11 +255,14 @@ placeholder that never moves; the package is never taken from a registry, and no
   - An `AccountContact` is the contact as the service answers it, `id`, `name`, `kind` (`person` or `bot`) and
     `roomId`, the one-to-one the service's account already has with it (or null), with `held` and `added` of that
     room as an `AccountRoom` carries them, both false where it has none. The page is the service's, as above,
-    and `accountId` is handed to it as it came (bmo-chat's `docs/contract.md`, 「The account a call is for」).
+    and `accountId` is handed to it as it came (bmo-chat's `docs/contract.md`, 「The account a call is for」), with
+    the messenger account that account's person set on the service, never one the query names
+    (`docs/receiver.md`, 「A person's messenger account」).
   - `POST /rooms` with `roomId` keeps the room under the service's number: its title (the one given, else the one
     the service gives, else none) and its list of providers set to that service and the record, so its messages
     stand in the archive. With `contactId` or with `contactIds` and `title` it first asks
-    the service to start the conversation, in the account `accountId` names where it names one, and keeps the
+    the service to start the conversation, in the account `accountId` names where it names one and through the
+    messenger account that account's person set there, and keeps the
     room it comes to the same way; a one-to-one the account
     already has comes to that room. It answers 201 with the room as `GET /rooms/{roomId}` reads it.
   - `GET /providers/{key}/rooms` and `GET /providers/{key}/contacts` for a key no provider stands under are

@@ -425,7 +425,11 @@ supervisor's registration names through bmo-chat's `bmo-chain` client, at the sa
 (`GET /chain/kinds/chat.services/resolve?person=`, read for its `value`, a list of chat service keys, where its
 `layers` hold a link's word; with none the `value` is the setting's declared default and narrows nothing, as 404
 `no-such-kind` and a person the chain does not hold do), as `docs/wake.md`, 「Who reaches the session」
-says.
+says. The setting `chat.<service>.account`, a person's messenger account on one chat service, is
+resolved the same way for the person a call acts for (`GET /chain/kinds/chat.<service>.account/resolve?person=`,
+read for its `value`, `mode` with `handle` or `node`, where its `layers` hold a link's word; with none, 404
+`no-such-kind` or a person the chain does not hold, they set none), as `docs/receiver.md`, 「A person's messenger
+account」 says.
 
 ### The voice engine
 

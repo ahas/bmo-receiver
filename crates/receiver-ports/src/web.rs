@@ -1,11 +1,12 @@
 //! The web unit's port: the account model, a sender's user, a user, an organisation unit's people, the chat services
-//! the delegation chain lets an account use, and the words of a fixed line (`docs/boundary-api.md`, 「The web
+//! the delegation chain lets an account use, a person's messenger account on each, and the words of a fixed line (`docs/boundary-api.md`, 「The web
 //! unit」). The web unit's `docs/boundary.md` states these routes in the common wire format, so every body here is
 //! camelCase.
 
 use std::time::Duration;
 
 use bmo_chain::{Chain, Resolution, Subject};
+use bmo_chat_client::ChatMessengerAccount;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -126,6 +127,39 @@ pub trait Web: Send + Sync {
   /// account (`docs/wake.md`, 「Who reaches the session」); a web unit that keeps no chain narrows nothing.
   fn chat_services_of(&self, _account: i64) -> BoxFuture<'_, Answer<Offered>> {
     Box::pin(async { Ok(Offered::Unnarrowed) })
+  }
+
+  /// The messenger account a person set on a chat service, their setting `chat.<service>.account` resolved for the
+  /// account (`docs/boundary-api.md`, 「The web unit」); none where they set none, and none from a web unit that keeps
+  /// no chain.
+  fn messenger_account_of<'a>(
+    &'a self,
+    _account: i64,
+    _service: &'a str,
+  ) -> BoxFuture<'a, Answer<Option<ChatMessengerAccount>>> {
+    Box::pin(async { Ok(None) })
+  }
+}
+
+/// The chain's setting a person's messenger account on `service` is kept under.
+pub fn messenger_account_setting(service: &str) -> String {
+  format!("chat.{service}.account")
+}
+
+/// What a resolution of a person's messenger account says: the account a link of their chain set, else none. A kind
+/// declared by no unit, a person not on the chain and a resolution no link said a word in all set none; a value set
+/// that is no messenger account is answered as why.
+pub fn messenger_account(resolution: Resolution) -> Result<Option<ChatMessengerAccount>, String> {
+  let Resolution::Resolved(answer) = resolution else {
+    return Ok(None);
+  };
+  let said = answer.get("layers").and_then(Value::as_array).is_some_and(|layers| !layers.is_empty());
+
+  match answer.get("value") {
+    Some(value) if said && !value.is_null() => serde_json::from_value(value.clone())
+      .map(Some)
+      .map_err(|why| format!("the messenger account set is no messenger account: {why}")),
+    _ => Ok(None),
   }
 }
 
@@ -397,6 +431,25 @@ impl Web for HttpWeb {
         })?;
 
       Ok(Offered::of(resolution))
+    })
+  }
+
+  fn messenger_account_of<'a>(
+    &'a self,
+    account: i64,
+    service: &'a str,
+  ) -> BoxFuture<'a, Answer<Option<ChatMessengerAccount>>> {
+    Box::pin(async move {
+      let setting = messenger_account_setting(service);
+      let url = format!("chain/kinds/{setting}/resolve?person={account}");
+      let resolution = self.chain.resolve(&setting, Subject::Person(account)).await.map_err(|why| {
+        PortFailure::Transport {
+          url: url.clone(),
+          why,
+        }
+      })?;
+
+      messenger_account(resolution).map_err(|why| PortFailure::Undecodable { url, why })
     })
   }
 }

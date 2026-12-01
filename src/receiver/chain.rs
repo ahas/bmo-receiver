@@ -1,10 +1,78 @@
 //! The delegation chain's word on the chat services a supervisor's account may use (docs/wake.md, 「Who reaches the
 //! session」): one judgement, asked afresh each time, for every way a supervisor reaches a chat service through the
-//! receiver: the words that would wake it, the answer its turn writes and the sends its tools make.
+//! receiver: the words that would wake it, the answer its turn writes and the sends its tools make. And the
+//! messenger account a person set on a chat service (docs/receiver.md, 「A person's messenger account」), read
+//! afresh for each call that acts in their own account.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bmo_chat_client::ChatMessengerAccount;
+use futures_util::future::BoxFuture;
+use receiver_ports::web::Web;
 
 use super::Receiver;
 use super::wake::agents::registered;
-use crate::roads::Road;
+use crate::kept::Kept;
+use crate::roads::{MessengerAccounts, Road};
+
+/// A person's messenger accounts as the web unit's chain keeps them, the platform administrator's left out: his
+/// account is the deployment's own on every chat service, the one each holds and reads its rooms through as the
+/// service is set up, so no setting of his moves it. Who the administrator is, is kept for a span.
+pub struct Messengers {
+  web: Arc<dyn Web>,
+  administrator: Kept<(), Option<String>>,
+}
+
+impl Messengers {
+  pub fn new(web: Arc<dyn Web>, span: Duration) -> Self {
+    Self {
+      web,
+      administrator: Kept::new(span),
+    }
+  }
+
+  // The platform administrator's account, as the web unit last answered within the span.
+  async fn administrator(&self) -> Result<Option<String>, String> {
+    if let Some(kept) = self.administrator.get(&()) {
+      return Ok(kept);
+    }
+
+    let read = self
+      .web
+      .administrator()
+      .await
+      .map_err(|why| format!("the administrator could not be read: {why}"))?;
+
+    self.administrator.keep((), read.clone());
+    Ok(read)
+  }
+}
+
+impl MessengerAccounts for Messengers {
+  fn of<'a>(
+    &'a self,
+    account: i64,
+    road: &'a str,
+  ) -> BoxFuture<'a, Result<Option<ChatMessengerAccount>, String>> {
+    Box::pin(async move {
+      let failed = |why: String| {
+        format!("the messenger account of account {account} on {road} could not be read: {why}")
+      };
+      let administrator = self.administrator().await.map_err(failed)?;
+
+      if administrator.is_some_and(|administrator| administrator == account.to_string()) {
+        return Ok(None);
+      }
+
+      self
+        .web
+        .messenger_account_of(account, road)
+        .await
+        .map_err(|why| failed(why.to_string()))
+    })
+  }
+}
 
 /// Why the chain keeps the account a supervisor's registration names from the chat service a road carries: the
 /// account may not use it, or the chain could not be read. None for no account, for the record's own road, and

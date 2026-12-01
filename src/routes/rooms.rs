@@ -12,8 +12,8 @@ use axum::{
   http::StatusCode,
 };
 use bmo_chat_client::{
-  AccountRoomsQuery, ChatCapability, ChatContactKind, ChatDeclaration, ChatStart, ChatStartRequest,
-  ClientFailure, ContactsQuery, ErrorCode, ProviderRoom, RoomKind,
+  AccountRoomsQuery, ChatCapability, ChatContactKind, ChatDeclaration, ChatMessengerAccount, ChatStart,
+  ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode, ProviderRoom, RoomKind,
 };
 use receiver_codes::{RoomAdditionRefusal, RoomMembersRefusal};
 use receiver_ports::chat::Chat;
@@ -249,6 +249,19 @@ fn unanswered(key: &str, why: impl std::fmt::Display) -> Refusal {
   )
 }
 
+// The messenger account the person a listing or a start is for set on the chat service (docs/receiver.md, 「A person's
+// messenger account」): none for a call for the service's own account or a person who set none, and the call refused
+// where it could not be read.
+async fn messenger_of(
+  receiver: &Receiver,
+  account: Option<i64>,
+  key: &str,
+) -> Result<Option<ChatMessengerAccount>, Refusal> {
+  let Some(account) = account else { return Ok(None) };
+
+  receiver.roads().messenger_of(account, key).await.map_err(|why| unanswered(key, why))
+}
+
 // What a chat service declares of itself now; a service that does not answer is no service to add a room on.
 async fn declared_now(receiver: &Receiver, key: &str) -> Result<ChatDeclaration, Refusal> {
   receiver
@@ -347,6 +360,9 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
     }));
   }
 
+  // The messenger account the listing goes through is the one its person set, never one the caller names.
+  let messenger = messenger_of(&receiver, asked.account_id, &key).await?;
+  let asked = asked.through(messenger.as_ref());
   let page = match service.contacts(&asked).await {
     Ok(page) => page,
     Err(failure) if failure.code() == Some(ErrorCode::UnsupportedCapability) => {
@@ -423,6 +439,7 @@ impl Adding {
       Chosen::Start(ChatStartRequest {
         start,
         account_id: self.account_id,
+        messenger_account: None,
       })
     };
 
@@ -528,7 +545,12 @@ pub async fn add_room(State(served): State<Served>, body: Bytes) -> Accepted {
       }
       Err(why) => return Err(unanswered(key, why)),
     },
-    Chosen::Start(start) => started(service.as_ref(), &declared, key, start).await?,
+    Chosen::Start(start) => {
+      let mut start = start.clone();
+
+      start.messenger_account = messenger_of(&receiver, start.account_id, key).await?;
+      started(service.as_ref(), &declared, key, &start).await?
+    }
   };
   let room = held.id;
 

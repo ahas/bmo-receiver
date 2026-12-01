@@ -218,6 +218,25 @@ flowchart TD
   no longer taken and is sent nothing of it, and one put back has its messages taken again and every message kept
   from then on carried to it. Nothing else of the room changes, its record and its registration among them.
 
+## A person's messenger account
+
+- **A call that acts in a person's own account carries the messenger account they set on that chat service**
+  (bmo-chat's `docs/contract.md`, 「The account a call is for」): the person's setting `chat.<service>.account` on
+  the web unit's delegation chain, their own sign-in or the account signed in on one of their nodes (the web unit's
+  `docs/accounts.md`, 「A person's messenger accounts」), handed as `messengerAccount`. The calls that act in a
+  person's own account are a send in a person's voice, `human-reader` or `human-avatar`, that names the person's
+  account and no speaker of its own, a listing of the person's contacts and a conversation started for them; a send
+  in the service's own voice, or one an agent's own account speaks, carries none.
+- **It is read afresh for each such call and kept nowhere.** A person who set none, a setting no unit declares and a
+  person the chain does not hold hand nothing, so the call is the one it was before the setting existed. A setting
+  that cannot be read stops the call, which fails saying why, so no call meant for a person's own account goes out
+  in another. A listing or a start a caller asks for carries the setting the person set, never one the caller
+  names.
+- **The platform administrator's account hands none.** It is the deployment's own on every chat service, the one
+  each holds and reads its rooms through as the service is set up, so a setting of his moves nothing.
+- **What a chat service does with it is the service's:** one that attaches people's accounts acts through it, and
+  one that holds its own account alone refuses the call, through the base, rather than make it in that account.
+
 ## A read-only room
 
 - **A chat service reads a room in the owner's account alone** where its answer for the room states the room's
