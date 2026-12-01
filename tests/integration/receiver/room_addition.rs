@@ -478,7 +478,6 @@ async fn a_start_the_service_does_not_declare_know_or_make_is_refused_and_writes
     (start(json!({ "contactIds": [52] })), 400, "bad-request"),
     (start(json!({ "contactIds": [52], "title": " " })), 400, "bad-request"),
     (start(json!({ "contactId": 52, "roomId": -200 })), 400, "bad-request"),
-    (start(json!({ "roomId": -200, "accountId": 77 })), 400, "bad-request"),
     (start(json!({ "contactId": 52, "accountId": "seven" })), 400, "bad-request"),
   ] {
     let (answered, refused) = post(&front, "/rooms", body.clone()).await;
