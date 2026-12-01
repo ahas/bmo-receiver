@@ -231,6 +231,8 @@ pub async fn providers(State(served): State<Served>) -> Answered {
         "fileBytes": provider.file_bytes,
         "registration": provider.registration,
         "nodeProbe": provider.node_probe,
+        "signIn": provider.sign_in,
+        "accountWays": provider.account_ways,
       })
     })
     .collect();

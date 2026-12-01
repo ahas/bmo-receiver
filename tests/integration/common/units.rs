@@ -442,6 +442,8 @@ impl Chat for StandInChat {
       speakers: self.speakers,
       registration: None,
       node_probe: None,
+      sign_in: None,
+      account_ways: Vec::new(),
     };
 
     Box::pin(async move { Ok(declared) })

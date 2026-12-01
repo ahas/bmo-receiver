@@ -36,6 +36,10 @@ pub struct Provider {
   pub registration: Option<bmo_chat_client::ChatRegistration>,
   /// How a person's node is asked whether it holds what the provider reads a person's account through there.
   pub node_probe: Option<bmo_chat_client::ChatNodeProbe>,
+  /// What a person's own account signs in with on it, as it declares that.
+  pub sign_in: Option<bmo_chat_client::ChatSignIn>,
+  /// The ways a person's messenger account on it is read, as it declares them; none offers both.
+  pub account_ways: Vec<String>,
 }
 
 /// Every provider a room may be on: the room's record, which lists no rooms and takes no mode, then each chat
@@ -53,6 +57,8 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
     file_bytes: record.file_bytes,
     registration: None,
     node_probe: None,
+    sign_in: None,
+    account_ways: Vec::new(),
   }];
 
   for key in roads.chats().names() {
@@ -75,6 +81,8 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
       file_bytes: declared.as_ref().and_then(|declared| declared.dialect.limits.file_bytes),
       registration: declared.as_ref().and_then(|declared| declared.registration.clone()),
       node_probe: declared.as_ref().and_then(|declared| declared.node_probe.clone()),
+      sign_in: declared.as_ref().and_then(|declared| declared.sign_in.clone()),
+      account_ways: declared.as_ref().map(|declared| declared.account_ways.clone()).unwrap_or_default(),
     });
   }
 
