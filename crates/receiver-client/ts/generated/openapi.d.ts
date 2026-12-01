@@ -834,6 +834,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/accounts/{account}/mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether an account the console let in is muted in the room, its words waking no agent there, and whether the asking account may write mutes there. */
+        get: operations["roomAccountMute"];
+        /** An account the console let in muted in the room by an account that governs it, the mute as it now stands; the owner is muted nowhere. */
+        put: operations["muteRoomAccount"];
+        post?: never;
+        /** The mute of an account the console let in in the room lifted by an account that governs it, the mute as it now stands. */
+        delete: operations["unmuteRoomAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/answerers": {
         parameters: {
             query?: never;
@@ -1000,6 +1019,25 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/members/{person}/mutes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a person the room's chat service lists is muted in the room, its words waking no agent there, and whether the asking account may write mutes there. */
+        get: operations["roomPersonMute"];
+        /** A person the room's chat service lists muted in the room by an account that governs it, the mute as it now stands; the owner is muted nowhere. */
+        put: operations["muteRoomPerson"];
+        post?: never;
+        /** The mute of a person the room's chat service lists in the room lifted by an account that governs it, the mute as it now stands. */
+        delete: operations["unmuteRoomPerson"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2510,6 +2548,10 @@ export interface components {
             letIn: boolean;
             takeOut: boolean;
         };
+        /** @description A member's mute as it stands after a write. */
+        MemberMute: {
+            muted: boolean;
+        };
         /**
          * @description One of a room member's rights over the room's people, named as a grant route words it.
          * @enum {string}
@@ -2620,6 +2662,11 @@ export interface components {
         /** @description What a chat service handed over beside a message, opaque to the receiver. */
         MessageMetadata: {
             metadata: unknown;
+        };
+        /** @description A mute's write: the account writing it. */
+        MuteMember: {
+            /** Format: int64 */
+            by: number;
         };
         /**
          * @description One chat service that did not carry an act on a message: its key, the `reason` the act did not go there
@@ -3200,6 +3247,14 @@ export interface components {
             letIn: boolean;
             mayWrite: boolean;
             takeOut: boolean;
+        };
+        /**
+         * @description `GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one
+         *     member is muted in the room, and whether the asking account may write mutes there.
+         */
+        RoomMemberMute: {
+            mayWrite: boolean;
+            muted: boolean;
         };
         /** @description The people in a room, as the room's own chat service lists them, whole. */
         RoomMembers: {
@@ -5554,6 +5609,110 @@ export interface operations {
             };
         };
     };
+    roomAccountMute: {
+        parameters: {
+            query: {
+                by: string;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMemberMute"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    muteRoomAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MuteMember"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberMute"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    unmuteRoomAccount: {
+        parameters: {
+            query: {
+                by: string;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberMute"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     roomAnswerers: {
         parameters: {
             query?: never;
@@ -5910,6 +6069,110 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, not-found, record-only-room, members-unlisted, members-unheld, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    roomPersonMute: {
+        parameters: {
+            query: {
+                by: string;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                person: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMemberMute"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    muteRoomPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                person: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MuteMember"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberMute"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    unmuteRoomPerson: {
+        parameters: {
+            query: {
+                by: string;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                person: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberMute"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
