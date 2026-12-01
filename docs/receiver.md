@@ -153,12 +153,14 @@ flowchart TD
     - an agent holding an account on the service that stands among the room's members (`docs/wake.md`, 「Who
       reaches the session」) speaks through it, the send naming the agent as its `speaker`;
     - the default answerer's own account is the service's, so it speaks in the service's own voice where that
-      account is in the room: where the service's answer for the room states modes, they hold `bot-account`, and
-      where it states none, the service's declaration holds `bot-account` active;
+      account is in the room: where the service's answer for the room states modes, they hold `bot-account` or
+      `own-account`, an account of the service's own, which the service answers in where it stands in the room, and
+      where it states none, the service's declaration holds one of them active;
     - every other send an agent speaks goes in `human-avatar`, the owner's account, behind the agent's name tag.
       A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes without
       it, refuses that send with its reason, and nothing goes out in another account instead. Such an agent cannot
-      be called into the room, which the room's answerers say (`docs/api.md`, 「Rooms」, `ownerVoice`).
+      be called into the room: its words wake it nowhere there (`docs/wake.md`, 「Who reaches the session」), and
+      the room's answerers say why (`docs/api.md`, 「Rooms」, `ownerVoice`).
   - The voice a provider answers a room by is the one a send speaking as no agent goes in, a line the receiver
     says itself, a typing indicator or a message carried, and the one an act refused in the voice named is tried
     again in: the default answerer's, by the rule above, where the service's answer for the room states modes;

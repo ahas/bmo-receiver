@@ -101,12 +101,11 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
   let accounted = agents::accounted_in(receiver, room, &awake).await;
   let off = agents::turned_off(receiver.db(), room).await.map_err(reached)?;
   let owner_voice = added::owner_voice(receiver.db(), receiver.roads(), room).await.map_err(store)?;
-  // On the record every agent's words stand under its own number; on a chat service the default answerer's own
-  // account is the service's, so its words go out in it where the room's voice is the service's own (docs/receiver.md,
-  // 「A room's chat providers」).
-  let (on_record, service_speaks) = match receiver.roads().own(room).await {
-    Some(Road::Service(key)) => (false, added::voice_in(receiver.roads(), &key, room).await.is_none()),
-    _ => (true, true),
+  // The account each one's words go out in, by the one rule a send reads (docs/receiver.md, 「A room's chat
+  // providers」); on the record every agent's words stand under its own number.
+  let service = match receiver.roads().own(room).await {
+    Some(Road::Service(key)) => Some(key),
+    _ => None,
   };
   let mut standing: Vec<&agents::Designated> = named.iter().collect();
 
@@ -116,22 +115,24 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
     }
   }
 
-  let listed: Vec<Value> = standing
-    .iter()
-    .map(|agent| {
-      let by_account = accounted.iter().any(|one| one.name == agent.name);
-      let own = by_account || on_record || (agent.default_answerer && service_speaks);
+  let mut listed: Vec<Value> = Vec::with_capacity(standing.len());
 
-      json!({
-        "agentName": agent.name,
-        "defaultAnswerer": agent.default_answerer,
-        "named": named.iter().any(|one| one.name == agent.name),
-        "byAccount": by_account,
-        "on": !off.contains(&agent.name),
-        "voice": if own { "own-account" } else { "owner-account" },
-      })
-    })
-    .collect();
+  for agent in &standing {
+    let by_account = accounted.iter().any(|one| one.name == agent.name);
+    let own = match &service {
+      Some(key) => crate::chat::reply::speaking(receiver, key, &agent.name, room).await.own_account(),
+      None => true,
+    };
+
+    listed.push(json!({
+      "agentName": agent.name,
+      "defaultAnswerer": agent.default_answerer,
+      "named": named.iter().any(|one| one.name == agent.name),
+      "byAccount": by_account,
+      "on": !off.contains(&agent.name),
+      "voice": if own { "own-account" } else { "owner-account" },
+    }));
+  }
 
   Ok(json!({
     "default": default.name,

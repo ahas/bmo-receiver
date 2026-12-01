@@ -74,6 +74,9 @@ async fn stood(rooms: &[i64]) -> (Scratch, tempfile::TempDir, Standing) {
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").holding(rooms));
 
+  // The owner's account answers its rooms, so a supervisor with no account of its own there answers in it.
+  chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
+
   let stood = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
 
   for room in rooms {
@@ -1035,6 +1038,51 @@ async fn a_room_keeps_membership_as_the_call_right_though_it_names_supervisors()
   assert_eq!(woken.len(), 2, "{woken:?}");
   assert_eq!(woken[0].agent, "agent-b");
   assert_eq!(woken[1].agent, "agent-c");
+}
+
+// A supervisor with no account of its own in a room answers only in the owner's account, so where the room's
+// service does not take that account it is called by nobody, and the default answerer, whose account the
+// service's is, is woken as ever.
+#[tokio::test]
+async fn a_supervisor_that_could_only_answer_in_an_owners_account_the_room_does_not_take_is_woken_nowhere()
+{
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").holding(&[-167]));
+
+  chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Inactive);
+
+  let standing = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
+
+  rows::allow_chat(scratch.db(), -167).await.unwrap();
+  standing.agency.registering(vec![
+    registration(AGENT, "Agent A", vec![ADDRESS], None),
+    registration("agent-b", "Agent B", vec!["agent-b"], None),
+  ]);
+  shared(&scratch, &[-167]).await;
+
+  standing
+    .receiver
+    .message(&inbound(-167, 1, OWNER, "agent-b, sum this up"), &Context::default(), room())
+    .await
+    .unwrap();
+
+  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
+
+  standing
+    .receiver
+    .message(
+      &inbound(-167, 2, OWNER, &format!("{ADDRESS}, sum this up")),
+      &Context::default(),
+      room(),
+    )
+    .await
+    .unwrap();
+
+  let woken = standing.taken.handed();
+
+  assert_eq!(woken.len(), 1, "{woken:?}");
+  assert_eq!(woken[0].agent, AGENT);
 }
 
 #[tokio::test]

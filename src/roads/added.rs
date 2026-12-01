@@ -62,11 +62,11 @@ pub fn sole_voice(declared: &ChatDeclaration) -> Option<ChatVoice> {
 /// The voice the service under `key` answers a room by, the one a send that names none of its own goes in there
 /// (docs/receiver.md, 「A room's chat providers」): the default answerer's, which is the service's own account where
 /// that is in the room and the owner's where it is not. Where the service's answer for the room states modes, they
-/// decide it: none where they hold `bot-account`, the service answering in its own, else `human-avatar` where they
-/// hold it. Where it states none, the one voice the service stands on, else none.
+/// decide it: none where they hold `bot-account` or `own-account`, an account of the service's own, which the service
+/// answers in where it stands in the room, else `human-avatar` where they hold it. Where it states none, the one voice the service stands on, else none.
 pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
   match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
-    Some(modes) if modes.contains(&ChatVoice::BotAccount) => None,
+    Some(modes) if modes.contains(&ChatVoice::BotAccount) || modes.contains(&ChatVoice::OwnAccount) => None,
     Some(modes) => modes.contains(&ChatVoice::HumanAvatar).then_some(ChatVoice::HumanAvatar),
     None => roads.declaration(key).await.as_ref().and_then(sole_voice),
   }

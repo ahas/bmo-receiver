@@ -7,7 +7,7 @@
 //! answer said aloud」). What went out names the round that wrote it, is attached to the run the round's turn
 //! opened at the agency, and the send's own verdict is written beside the round's.
 
-use bmo_chat_client::{ChatSend, ChatSendRequest, FileBody};
+use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 
 use super::conversation::{BoxFuture, Reply, ReplyRoad, Sent, Unsent};
 use super::sentinels::asks_fold;
@@ -233,7 +233,7 @@ async fn carry(
       Ok(id) => {
         let voice = match (request.mode, &request.speaker) {
           (Some(mode), _) => Some(mode),
-          (None, Some(_)) => Some(bmo_chat_client::ChatVoice::BotAccount),
+          (None, Some(_)) => Some(ChatVoice::BotAccount),
           (None, None) => added::voice_in(receiver.roads(), &key, chat_id).await,
         };
         let line = KeptLine {
@@ -344,12 +344,48 @@ impl crate::chat::conversation::Sending for Sender {
   }
 }
 
-/// The voice an agent's send to a room goes in, its typing mark among them (docs/receiver.md, 「A room's chat
-/// providers」): its own account where one stands in the room; the service's own where the agent is the default
-/// answerer, whose account that is, as the room's voice says; and the owner's account for every other agent, never
-/// another agent's. An agent no account of which is registered speaks as itself where the service takes a speaker,
-/// so a service holding an account of that agent's own sends through it, and in the owner's account where that
-/// account cannot.
+/// The account an agent speaks in on a chat service's room (docs/receiver.md, 「A room's chat providers」), the one
+/// rule every send of its, the room's answerers and the wake read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Speaking {
+  /// Its own account, standing among the room's members, named as the send's speaker.
+  Own,
+  /// An agent no account of which is registered, named as the speaker to a service that takes one, which sends
+  /// through an account it holds of that agent's own, and in the owner's account where it holds none.
+  Speaker,
+  /// The default answerer, whose own account is the service's: the voice the service answers the room by.
+  Service(Option<ChatVoice>),
+  /// The owner's account, behind the agent's name tag.
+  Owner,
+}
+
+impl Speaking {
+  /// Whether the words go out in an account of the agent's own rather than the owner's.
+  pub fn own_account(self) -> bool {
+    !matches!(self, Self::Owner | Self::Service(Some(ChatVoice::HumanAvatar)))
+  }
+}
+
+/// How an agent speaks in a room on the service under `key`: its own account where one stands in the room, the
+/// service's own where it is the default answerer, and the owner's account for every other agent, never another
+/// agent's.
+pub async fn speaking(receiver: &Receiver, key: &str, agent: &str, chat_id: i64) -> Speaking {
+  let in_room = crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await;
+
+  if in_room == Some(true) {
+    Speaking::Own
+  } else if agent == receiver.default_answerer() {
+    Speaking::Service(added::voice_in(receiver.roads(), key, chat_id).await)
+  } else if in_room.is_none()
+    && receiver.roads().declaration(key).await.is_some_and(|declared| declared.speakers)
+  {
+    Speaking::Speaker
+  } else {
+    Speaking::Owner
+  }
+}
+
+/// The voice an agent's send to a room goes in, its typing mark among them, as `speaking` decides it.
 pub async fn voice_of(
   receiver: &Receiver,
   road: &Road,
@@ -358,19 +394,13 @@ pub async fn voice_of(
   request: &mut ChatSendRequest,
 ) {
   let Road::Service(key) = road else { return };
-  let in_room = crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await;
 
-  if in_room == Some(true) {
-    request.speaker = Some(agent.to_owned());
-    request.mode = None;
-  } else if agent == receiver.default_answerer() {
-    request.mode = added::voice_in(receiver.roads(), key, chat_id).await;
-  } else if in_room.is_none()
-    && receiver.roads().declaration(key).await.is_some_and(|declared| declared.speakers)
-  {
-    request.speaker = Some(agent.to_owned());
-    request.mode = None;
-  } else {
-    request.mode = Some(bmo_chat_client::ChatVoice::HumanAvatar);
+  match speaking(receiver, key, agent, chat_id).await {
+    Speaking::Own | Speaking::Speaker => {
+      request.speaker = Some(agent.to_owned());
+      request.mode = None;
+    }
+    Speaking::Service(voice) => request.mode = voice,
+    Speaking::Owner => request.mode = Some(ChatVoice::HumanAvatar),
   }
 }

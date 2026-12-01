@@ -87,6 +87,12 @@ its rounds.
   the web unit answers (`docs/boundary-api.md`, 「The web unit」). While the machine is gone, words that would wake
   it are kept and wake nothing, and a quiet instruction for it stays queued, delivered once the machine is attached
   again. A web unit that cannot be asked leaves the supervisor standing, since that says nothing of the machine.
+- **A supervisor that could only answer in an owner's account the room does not take is woken nowhere there.** A
+  supervisor with no account of its own in a chat service's room answers it in the owner's account
+  (`docs/receiver.md`, 「A room's chat providers」); where a service on the room's list does not take that account,
+  its `human-avatar` mode not standing or the room read in the owner's account alone, words that would wake it are
+  kept and wake nothing there, and the journal names why. The default answerer, whose account is the service's,
+  is not held by it.
 - **A supervisor of an account that left is woken nowhere again,** as the same answer of the web unit says
   (`left`): words that would wake it are kept and wake nothing, and a quiet instruction for it is let go.
 - **A read-only room wakes no agent at all** (`docs/receiver.md`, 「A read-only room」): its messages are kept

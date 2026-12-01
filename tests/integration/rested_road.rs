@@ -111,6 +111,9 @@ impl Rested {
         .holding(&[PRIVATE, GROUP])
         .privating(PRIVATE, PERSON),
     );
+
+    // The owner's account answers its rooms, so a supervisor with no account of its own there answers in it.
+    chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
     let session = Arc::new(StandInSession::new("session-a", "Here."));
     let receiver = standing.receiver.clone();

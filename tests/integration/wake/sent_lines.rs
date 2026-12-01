@@ -26,6 +26,9 @@ async fn two_answerers() -> (Scratch, tempfile::TempDir, Arc<StandInChat>, Stand
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).canning(&[ChatCapability::Voice]));
+
+  // The owner's account answers its rooms, so a supervisor with no account of its own there answers in it.
+  road.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
   let standing = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![road.clone()]));
   let mut other = registration("agent-c", "Agent C", vec!["see"], None);
 
