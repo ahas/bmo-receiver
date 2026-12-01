@@ -350,8 +350,7 @@ impl Sends {
       let _ = providers::carry_act(
         db,
         self.receiver.roads(),
-        request.room_id,
-        message_id,
+        (request.room_id, message_id),
         &request.send,
         None,
         &self.receiver.default_answerer(),

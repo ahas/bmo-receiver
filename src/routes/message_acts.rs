@@ -133,8 +133,7 @@ async fn acted(
     held_back = providers::carry_act(
       receiver.db(),
       receiver.roads(),
-      room,
-      message,
+      (room, message),
       &send,
       Some(voice),
       &receiver.default_answerer(),

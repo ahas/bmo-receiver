@@ -616,8 +616,7 @@ async fn message_agent(db: &DatabaseConnection, chat_id: i64, message_id: i64) -
 pub async fn carry_act(
   db: &DatabaseConnection,
   roads: &Roads,
-  chat_id: i64,
-  message_id: i64,
+  (chat_id, message_id): (i64, i64),
   act: &ChatSend,
   voice: Option<ChatVoice>,
   default_answerer: &str,
