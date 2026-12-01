@@ -22,3 +22,7 @@ agents_seconds = 10
 # tells reads it, a mark renewed every few seconds among them, so it is asked once a span; a link made or taken
 # back at the web unit is read within this span.
 link_seconds = 60
+
+# How long the sender a person's messenger account attaches as on a chat service is taken as linked before it is
+# asked again, in seconds, for each person, service and setting. Asking runs a look on the person's node.
+attached_seconds = 3600

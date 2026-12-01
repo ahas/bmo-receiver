@@ -16,6 +16,8 @@ pub struct Kept {
   pub agents_seconds: u64,
   /// How long the account a chat service's person is linked to is kept, in seconds.
   pub link_seconds: u64,
+  /// How long the sender a person's messenger account attaches as is taken as linked, in seconds.
+  pub attached_seconds: u64,
 }
 
 crate::part!(pub KEPT: Kept = "kept.toml");

@@ -249,6 +249,13 @@ flowchart TD
   a group room it holds is read through the account that has always carried it, and a person's account is asked
   only for rooms of their own. What a new room of a person's account is judged by is 「A room read through a
   person's account」 below says.
+- **The sender that account stands under on the service is linked to the person.** Beside a call that hands a
+  person's messenger account, never holding it up, the receiver asks the chat service whose account it attaches as
+  (bmo-chat's `GET /attached-person`) and links the person number it answers to the person at the web unit
+  (`PUT /users/{user}/senders/{sender}`, as the platform administrator), so the lines that account says on the
+  service read as the person's own and the room's contact list names them. It asks once a span for each person,
+  service and setting (「What is kept for a moment」). A service that cannot tell, a sender another person already
+  holds and a failure anywhere link nothing, are said on the log, and leave the call as it went.
 
 ## A read-only room
 
@@ -1028,7 +1035,8 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   again for every room a request walks, every page of a room's line and every step of a round. The spans are the
   policy's (`kept.toml`): a minute for a room's facts, ten seconds for the agents, whose standing a wake turns on,
   and a minute for the account a chat service's person is linked to, which every typing mark and presence reads
-  (「Typing and presence」).
+  (「Typing and presence」). The sender a person's messenger account attaches as is asked once an hour for each
+  person, service and setting, since asking runs a look on their node (「A person's messenger account」).
 - **A room's facts are kept by road and room:** the answer of each chat service asked, a room the service does not
   hold kept as not held, a room the record holds alone read off the record each time and never asked of a service
   (「A room's chat providers」), and an answer that did not come kept not at all, so the next read asks again.

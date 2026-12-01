@@ -429,7 +429,10 @@ says. The setting `chat.<service>.account`, a person's messenger account on one 
 resolved the same way for the person a call acts for (`GET /chain/kinds/chat.<service>.account/resolve?person=`,
 read for its `value`, `mode` with `handle` or `node`, where its `layers` hold a link's word; with none, 404
 `no-such-kind` or a person the chain does not hold, they set none), as `docs/receiver.md`, 「A person's messenger
-account」 says.
+account」 says. The sender a chat service answers that account attaches as is linked to the person with
+`PUT /users/{user}/senders/{sender}` and no body, its `Owner-Key` the platform administrator's user as
+`GET /accounts/administrator` names him: 204 where the link stands, 409 `sender-linked` where another user holds the
+sender, which links nothing.
 
 ### The voice engine
 
@@ -460,7 +463,8 @@ Every provider route of bmo-chat's `docs/protocol.md`, through `bmo-chat-client`
 filled in later, `docs/room-files.md`, 「Files filled in later」), `POST /dialect/readings`,
 `POST /dialect/checks`, the room routes, `GET /rooms` for the rooms of a service's account, `GET /contacts` for
 its contacts, `POST /rooms` to start a conversation on it, `GET /owner`, and `GET /avatars`,
-`GET /rooms/{roomId}/avatar` and `GET /people/{personId}/avatar` for the profile pictures the receiver takes
+`GET /attached-person` for the sender a person's messenger account attaches as (`docs/receiver.md`, 「A person's
+messenger account」), `GET /rooms/{roomId}/avatar` and `GET /people/{personId}/avatar` for the profile pictures the receiver takes
 on a service's word that they changed, walks as it starts and asks for each subject that holds none
 (`docs/pictures.md`, 「Profile pictures」), and `GET /rooms/{roomId}/members` for the members route and, as the
 receiver starts, for each room whose senders hold no picture (`docs/messages.md`, 「A sender matched to the room's

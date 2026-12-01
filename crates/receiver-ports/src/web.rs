@@ -8,6 +8,7 @@ use std::time::Duration;
 use bmo_chain::{Chain, Resolution, Subject};
 use bmo_chat_client::ChatMessengerAccount;
 use futures_util::future::BoxFuture;
+use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -127,6 +128,18 @@ pub trait Web: Send + Sync {
   /// account (`docs/wake.md`, 「Who reaches the session」); a web unit that keeps no chain narrows nothing.
   fn chat_services_of(&self, _account: i64) -> BoxFuture<'_, Answer<Offered>> {
     Box::pin(async { Ok(Offered::Unnarrowed) })
+  }
+
+  /// The sender `sender` linked to the user `user` as the platform administrator `administrator`
+  /// (`docs/boundary-api.md`, 「The web unit」): done where the link stands, already stood or the web unit keeps no
+  /// links, and the failure where another user holds the sender.
+  fn link_sender<'a>(
+    &'a self,
+    _user: &'a str,
+    _sender: i64,
+    _administrator: &'a str,
+  ) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async { Ok(()) })
   }
 
   /// The messenger account a person set on a chat service, their setting `chat.<service>.account` resolved for the
@@ -274,6 +287,9 @@ pub struct HttpWeb {
   caller: Caller,
   chain: Chain,
 }
+
+/// The header naming the user a web unit call is made as.
+const OWNER_KEY: &str = "Owner-Key";
 
 /// The name the receiver asks the delegation chain under.
 const ASKED_BY: &str = "receiver";
@@ -431,6 +447,24 @@ impl Web for HttpWeb {
         })?;
 
       Ok(Offered::of(resolution))
+    })
+  }
+
+  fn link_sender<'a>(
+    &'a self,
+    user: &'a str,
+    sender: i64,
+    administrator: &'a str,
+  ) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      self
+        .caller
+        .without_headed(
+          Method::PUT,
+          &["users", user, "senders", &sender.to_string()],
+          &[(OWNER_KEY, administrator.to_owned())],
+        )
+        .await
     })
   }
 

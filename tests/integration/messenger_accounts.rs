@@ -1,11 +1,14 @@
 //! A person's messenger account (`docs/receiver.md`, 「A person's messenger account」): a call that acts in a
 //! person's own account carries the account they set on that chat service, every other call carries none, a
-//! setting that cannot be read stops the call, and the administrator's own account hands none.
+//! setting that cannot be read stops the call, and the administrator's own account hands none; and the sender that
+//! account attaches as on the service is linked to the person beside the call, once a span.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount, ChatSend, ChatSendRequest, ChatVoice};
+use bmo_chat_client::{
+  AttachedQuery, ChatAccountWay, ChatMessengerAccount, ChatSend, ChatSendRequest, ChatVoice,
+};
 use bmo_receiver::receiver::chain::Messengers;
 use bmo_receiver::roads::Roads;
 use receiver_ports::chat::{Chat, ChatServices};
@@ -133,4 +136,44 @@ async fn a_listing_and_a_start_carry_the_persons_own_setting_never_the_one_the_c
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(listing.starts.lock().unwrap()[0].messenger_account, Some(on_node("node-a")));
+}
+
+#[tokio::test]
+async fn the_sender_a_persons_messenger_account_attaches_as_is_linked_to_them_once_a_span() {
+  let chat = Arc::new(StandInChat::new(ROAD).attaching_as(8_000_000_000_042));
+  let web = Arc::new(StandInWeb::new());
+
+  web.administering(&ADMINISTRATOR.to_string());
+  web.setting_messenger(7, ROAD, Some(on_node("node-a")));
+  web.setting_messenger(ADMINISTRATOR, ROAD, Some(on_node("node-b")));
+
+  let roads = roads(&chat, &web);
+
+  roads
+    .send(ROAD, chat.as_ref(), &said(Some(7), Some(ChatVoice::HumanAvatar), None))
+    .await
+    .unwrap();
+  tokio::time::timeout(Duration::from_secs(10), web.link_heard.notified())
+    .await
+    .expect("the link is made");
+  // Within the span neither the same person's next call, the administrator's nor one for a person who set none
+  // asks again.
+  roads
+    .send(ROAD, chat.as_ref(), &said(Some(7), Some(ChatVoice::HumanAvatar), None))
+    .await
+    .unwrap();
+  roads
+    .send(ROAD, chat.as_ref(), &said(Some(ADMINISTRATOR), Some(ChatVoice::HumanAvatar), None))
+    .await
+    .unwrap();
+  roads
+    .send(ROAD, chat.as_ref(), &said(Some(8), Some(ChatVoice::HumanAvatar), None))
+    .await
+    .unwrap();
+
+  assert_eq!(*chat.attached_asked.lock().unwrap(), [AttachedQuery::of(Some(7), &on_node("node-a"))]);
+  assert_eq!(
+    *web.linked.lock().unwrap(),
+    [("7".to_owned(), 8_000_000_000_042, ADMINISTRATOR.to_string())]
+  );
 }

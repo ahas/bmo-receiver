@@ -235,6 +235,19 @@ impl Caller {
     succeeded(url, answer).await
   }
 
+  /// A call of `method` with no body and `headers` beside the token, whose success carries nothing the receiver
+  /// reads.
+  pub async fn without_headed(
+    &self,
+    method: Method,
+    segments: &[&str],
+    headers: &[(&'static str, String)],
+  ) -> Answer<()> {
+    let (url, answer) = self.sent_as::<()>(method, segments, None, &[], headers, false).await?;
+
+    succeeded(url, answer).await
+  }
+
   /// A POST with a JSON body, its successful answer decoded as the call's.
   pub async fn post<T: DeserializeOwned>(&self, segments: &[&str], body: &impl Serialize) -> Answer<T> {
     self.call(Method::POST, segments, body).await
@@ -283,7 +296,7 @@ impl Caller {
     segments: &[&str],
     query: &[(&str, String)],
   ) -> Answer<T> {
-    let (url, answer) = self.sent_as::<()>(Method::GET, segments, None, query, true).await?;
+    let (url, answer) = self.sent_as::<()>(Method::GET, segments, None, query, &[], true).await?;
 
     decoded(url, answer).await
   }
@@ -349,7 +362,7 @@ impl Caller {
     body: Option<&B>,
     query: &[(&str, String)],
   ) -> Answer<(String, reqwest::Response)> {
-    self.sent_as(method, segments, body, query, false).await
+    self.sent_as(method, segments, body, query, &[], false).await
   }
 
   // The request sent, asking its answer as JSON where `json` says so.
@@ -359,6 +372,7 @@ impl Caller {
     segments: &[&str],
     body: Option<&B>,
     query: &[(&str, String)],
+    headers: &[(&'static str, String)],
     json: bool,
   ) -> Answer<(String, reqwest::Response)> {
     let url = self.url(segments)?;
@@ -376,6 +390,10 @@ impl Caller {
 
       if !query.is_empty() {
         request = request.query(query);
+      }
+
+      for (name, value) in headers {
+        request = request.header(*name, value);
       }
 
       if json {

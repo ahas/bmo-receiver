@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bmo_chat_client::{
-  ChatDeclaration, ChatMessengerAccount, ChatModeStanding, ChatSendRequest, ChatSent, ChatVoice,
-  ClientFailure, ProviderRoom, RoomKind,
+  AttachedQuery, ChatAttached, ChatDeclaration, ChatMessengerAccount, ChatModeStanding, ChatSendRequest,
+  ChatSent, ChatVoice, ClientFailure, ProviderRoom, RoomKind,
 };
 use futures_util::future::BoxFuture;
 use receiver_policy::kept::KEPT;
@@ -112,6 +112,10 @@ pub trait MessengerAccounts: Send + Sync {
     account: i64,
     road: &'a str,
   ) -> BoxFuture<'a, Result<Option<ChatMessengerAccount>, String>>;
+
+  /// The sender `sender`, the person number a messenger account the person `account` set attaches as on a chat
+  /// service, linked to the person; why where it was not.
+  fn link(&self, account: i64, sender: i64) -> BoxFuture<'_, Result<(), String>>;
 }
 
 /// The person whose own account a send acts in: the account it names where it speaks in a person's voice and names
@@ -161,6 +165,8 @@ pub struct Roads {
   accounts: Arc<Mutex<Option<Arc<dyn SendingAccount>>>>,
   // Where a person's messenger account is read; given once the receiver stands, and the last given stands.
   messengers: Arc<Mutex<Option<Arc<dyn MessengerAccounts>>>>,
+  // Each person, chat service and messenger account whose sender was linked or found untold within the span.
+  attached: Kept<String, ()>,
   // Where whose private room a room on the record alone is, is read; given once the receiver stands, and the last
   // given stands.
   privacy: Arc<Mutex<Option<Arc<dyn RecordPrivacy>>>>,
@@ -194,6 +200,7 @@ impl Roads {
       owners: Arc::default(),
       accounts: Arc::default(),
       messengers: Arc::default(),
+      attached: Kept::new(Duration::from_secs(KEPT.attached_seconds)),
       privacy: Arc::default(),
       afresh: true,
     }
@@ -286,18 +293,71 @@ impl Roads {
   }
 
   /// The messenger account the person `account` set on the chat service `road`: none where they set none or the
-  /// roads were given no reading of it, and why where it could not be read.
+  /// roads were given no reading of it, and why where it could not be read. Beside the call it is read for, the
+  /// sender that account attaches as is linked to the person (docs/receiver.md, 「A person's messenger account」).
   pub async fn messenger_of(
     &self,
     account: i64,
     road: &str,
   ) -> Result<Option<ChatMessengerAccount>, String> {
     let messengers = self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let Some(messengers) = messengers else { return Ok(None) };
+    let read = messengers.of(account, road).await?;
 
-    match messengers {
-      Some(messengers) => messengers.of(account, road).await,
-      None => Ok(None),
+    if let Some(messenger) = &read {
+      self.link_attached(messengers, account, road, messenger);
     }
+
+    Ok(read)
+  }
+
+  // The sender the messenger account `messenger` attaches as on the chat service `road`, asked of the service and
+  // linked to the person `account` in a task of its own, so no call waits on it; once a span for each person,
+  // service and setting, asked again at once where it failed. What it comes to is said on the log.
+  fn link_attached(
+    &self,
+    messengers: Arc<dyn MessengerAccounts>,
+    account: i64,
+    road: &str,
+    messenger: &ChatMessengerAccount,
+  ) {
+    let Some(service) = self.chats.road(road).cloned() else { return };
+    let key = format!("{account} {road} {}", serde_json::to_string(messenger).unwrap_or_default());
+
+    if self.attached.get(&key).is_some() {
+      return;
+    }
+
+    self.attached.keep(key.clone(), ());
+
+    let attached = self.attached.clone();
+    let query = AttachedQuery::of(Some(account), messenger);
+    let road = road.to_owned();
+
+    tokio::spawn(async move {
+      let linked = match service.attached_person(&query).await {
+        Ok(ChatAttached {
+          person_id: Some(sender),
+        }) => messengers.link(account, sender).await.map(|()| Some(sender)),
+        Ok(ChatAttached { person_id: None }) => Ok(None),
+        Err(why) => Err(why.to_string()),
+      };
+
+      match linked {
+        Ok(Some(sender)) => {
+          eprintln!("bmo-receiver: sender {sender} on {road} is linked to account {account}")
+        }
+        Ok(None) => {
+          eprintln!("bmo-receiver: {road} cannot tell whose account account {account} attaches as")
+        }
+        Err(why) => {
+          attached.forget(|kept| *kept == key);
+          eprintln!(
+            "bmo-receiver: the sender account {account} attaches as on {road} was not linked: {why}"
+          );
+        }
+      }
+    });
   }
 
   /// The roads reading the receiver's store for the rooms on the record alone; the first given stands.

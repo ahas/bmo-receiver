@@ -72,6 +72,22 @@ impl MessengerAccounts for Messengers {
         .map_err(|why| failed(why.to_string()))
     })
   }
+
+  // Linked at the web unit as the platform administrator, the one its links are made as.
+  fn link(&self, account: i64, sender: i64) -> BoxFuture<'_, Result<(), String>> {
+    Box::pin(async move {
+      let administrator = self
+        .administrator()
+        .await?
+        .ok_or_else(|| "no platform administrator stands to link it as".to_owned())?;
+
+      self
+        .web
+        .link_sender(&account.to_string(), sender, &administrator)
+        .await
+        .map_err(|why| why.to_string())
+    })
+  }
 }
 
 /// Why the chain keeps the account a supervisor's registration names from the chat service a road carries: the

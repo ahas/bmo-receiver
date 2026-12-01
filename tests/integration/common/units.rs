@@ -8,11 +8,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bmo_chat_client::{
-  AccountRoomsQuery, AlbumItem, AvatarsQuery, ChatAvatar, ChatAvatarKind, ChatCapability, ChatContact,
-  ChatContactKind, ChatDeclaration, ChatDialectDeclaration, ChatDialectLimits, ChatHealth,
-  ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount, ChatModeStanding, ChatNumberRanges,
-  ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode, ChatReceiver, ChatSend,
-  ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice, ClientFailure,
+  AccountRoomsQuery, AlbumItem, AttachedQuery, AvatarsQuery, ChatAttached, ChatAvatar, ChatAvatarKind,
+  ChatCapability, ChatContact, ChatContactKind, ChatDeclaration, ChatDialectDeclaration, ChatDialectLimits,
+  ChatHealth, ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount, ChatModeStanding,
+  ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode, ChatReceiver,
+  ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice, ClientFailure,
   ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, ProviderRoom, RoomKind,
   RoomQuery,
 };
@@ -101,6 +101,9 @@ pub struct StandInChat {
   pub routeless_members: bool,
   pub contacts_asked: Mutex<Vec<ContactsQuery>>,
   pub starts: Mutex<Vec<ChatStartRequest>>,
+  /// The person number every messenger account attaches as, where it tells one, and every asking of it.
+  pub attaches_as: Option<i64>,
+  pub attached_asked: Mutex<Vec<AttachedQuery>>,
   /// What each send is answered with; where none is set, each send is numbered anew, the first 900, as a
   /// platform numbers the messages of a room.
   pub answer: Mutex<Option<ChatSent>>,
@@ -202,6 +205,12 @@ impl StandInChat {
   /// The send verbs the service declares beside the three every road carries.
   pub fn canning(mut self, verbs: &[ChatCapability]) -> Self {
     self.cans.get_mut().unwrap().extend(verbs.iter().copied());
+    self
+  }
+
+  /// A service that tells every messenger account it is asked of attaches as `person`.
+  pub fn attaching_as(mut self, person: i64) -> Self {
+    self.attaches_as = Some(person);
     self
   }
 
@@ -693,6 +702,14 @@ impl Chat for StandInChat {
     })
   }
 
+  fn attached_person<'a>(&'a self, query: &'a AttachedQuery) -> BoxFuture<'a, ChatAnswer<ChatAttached>> {
+    self.attached_asked.lock().unwrap().push(query.clone());
+
+    let person_id = self.attaches_as;
+
+    Box::pin(async move { Ok(ChatAttached { person_id }) })
+  }
+
   fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
     Box::pin(async move {
       self.contacts_asked.lock().unwrap().push(query.clone());
@@ -958,6 +975,9 @@ pub struct StandInWeb {
   // The messenger account each account set on each chat service, by account and service; none for one whose
   // chain it cannot read.
   pub messenger_accounts: Mutex<BTreeMap<(i64, String), Option<ChatMessengerAccount>>>,
+  // Each sender linked to a user, with the user and the administrator it was linked as, and word of each link.
+  pub linked: Mutex<Vec<(String, i64, String)>>,
+  pub link_heard: tokio::sync::Notify,
 }
 
 impl StandInWeb {
@@ -978,6 +998,8 @@ impl StandInWeb {
       entries: Mutex::default(),
       chat_services: Mutex::default(),
       messenger_accounts: Mutex::default(),
+      linked: Mutex::default(),
+      link_heard: tokio::sync::Notify::new(),
     }
   }
 
@@ -1213,6 +1235,18 @@ impl Web for StandInWeb {
     };
 
     Box::pin(async move { answer })
+  }
+
+  fn link_sender<'a>(
+    &'a self,
+    user: &'a str,
+    sender: i64,
+    administrator: &'a str,
+  ) -> BoxFuture<'a, Answer<()>> {
+    self.linked.lock().unwrap().push((user.to_owned(), sender, administrator.to_owned()));
+    self.link_heard.notify_one();
+
+    Box::pin(async { Ok(()) })
   }
 
   fn messenger_account_of<'a>(

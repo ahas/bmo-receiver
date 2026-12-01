@@ -230,3 +230,34 @@ async fn a_persons_messenger_account_is_the_one_a_link_of_their_chain_set_and_no
     "a chain that cannot be read is no answer"
   );
 }
+
+#[tokio::test]
+async fn a_sender_is_linked_to_a_user_as_the_administrator_and_one_another_user_holds_is_refused() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+
+  unit.answer_empty("PUT /users/7/senders/42", 204);
+  unit.answer(
+    "PUT /users/7/senders/43",
+    409,
+    json!({ "code": "sender-linked", "error": "Another user holds the sender." }),
+  );
+
+  web.link_sender("7", 42, "1").await.unwrap();
+  assert!(web.link_sender("7", 43, "1").await.is_err());
+
+  let linked: Vec<(String, Option<String>, Option<String>)> = unit
+    .calls()
+    .into_iter()
+    .map(|call| (call.route, call.owner_key, call.authorization))
+    .collect();
+  let made = |sender: i64| {
+    (
+      format!("PUT /users/7/senders/{sender}"),
+      Some("1".to_owned()),
+      Some("Bearer t".to_owned()),
+    )
+  };
+
+  assert_eq!(linked, [made(42), made(43)]);
+}

@@ -28,6 +28,8 @@ pub struct Call {
   pub body: Option<Value>,
   /// Its `Authorization` header as it was sent; none where it had none.
   pub authorization: Option<String>,
+  /// Its `Owner-Key` header, the user a web unit call is made as; none where it had none.
+  pub owner_key: Option<String>,
 }
 
 /// What a route answers: a status, and a body with its type where it has one.
@@ -68,6 +70,9 @@ async fn take(
   let authorization = headers
     .get(header::AUTHORIZATION)
     .map(|value| value.to_str().expect("an authorization header is text").to_owned());
+  let owner_key = headers
+    .get("owner-key")
+    .map(|value| value.to_str().expect("an owner key is text").to_owned());
   let fixture = {
     let mut book = book.lock().expect("the book is not poisoned");
 
@@ -77,6 +82,7 @@ async fn take(
       query: uri.query().unwrap_or_default().to_owned(),
       body,
       authorization,
+      owner_key,
     });
     book.fixtures.get(&route).cloned()
   };
