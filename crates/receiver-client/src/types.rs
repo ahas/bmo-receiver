@@ -817,6 +817,29 @@ pub struct MemberGrants {
   pub take_out: bool,
 }
 
+/// `GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one
+/// member is muted in the room, and whether the asking account may write mutes there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomMemberMute {
+  pub muted: bool,
+  pub may_write: bool,
+}
+
+/// A mute's write: the account writing it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MuteMember {
+  pub by: i64,
+}
+
+/// A member's mute as it stands after a write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberMute {
+  pub muted: bool,
+}
+
 /// `PUT /accounts/{account}/identity`'s body: the name the account's record identity goes by from then, the same
 /// field an account's words carry; none names nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -1124,6 +1124,108 @@ pub fn openapi() -> Value {
       "failed"
     ]
   );
+  add!(
+    "GET",
+    "/rooms/{roomId}/accounts/{account}/mutes",
+    "roomAccountMute",
+    "Rooms",
+    "Whether an account the console let in is muted in the room, its words waking no agent there, and whether the asking account may write mutes there.",
+    vec![path_parameter("roomId"), path_parameter("account"), parameter("by", "string", true)],
+    None,
+    vec![(200, json_answer::<RoomMemberMute>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "upstream-failed", "failed"]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/accounts/{account}/mutes",
+    "muteRoomAccount",
+    "Rooms",
+    "An account the console let in muted in the room by an account that governs it, the mute as it now stands; the owner is muted nowhere.",
+    vec![path_parameter("roomId"), path_parameter("account")],
+    Some(generator.subschema_for::<MuteMember>()),
+    vec![(200, json_answer::<MemberMute>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "private-room",
+      "owner-not-muted",
+      "not-room-leader",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    "DELETE",
+    "/rooms/{roomId}/accounts/{account}/mutes",
+    "unmuteRoomAccount",
+    "Rooms",
+    "The mute of an account the console let in in the room lifted by an account that governs it, the mute as it now stands.",
+    vec![path_parameter("roomId"), path_parameter("account"), parameter("by", "string", true)],
+    None,
+    vec![(200, json_answer::<MemberMute>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "private-room",
+      "owner-not-muted",
+      "not-room-leader",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    "GET",
+    "/rooms/{roomId}/members/{person}/mutes",
+    "roomPersonMute",
+    "Rooms",
+    "Whether a person the room's chat service lists is muted in the room, its words waking no agent there, and whether the asking account may write mutes there.",
+    vec![path_parameter("roomId"), path_parameter("person"), parameter("by", "string", true)],
+    None,
+    vec![(200, json_answer::<RoomMemberMute>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "upstream-failed", "failed"]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/members/{person}/mutes",
+    "muteRoomPerson",
+    "Rooms",
+    "A person the room's chat service lists muted in the room by an account that governs it, the mute as it now stands; the owner is muted nowhere.",
+    vec![path_parameter("roomId"), path_parameter("person")],
+    Some(generator.subschema_for::<MuteMember>()),
+    vec![(200, json_answer::<MemberMute>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "private-room",
+      "owner-not-muted",
+      "not-room-leader",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    "DELETE",
+    "/rooms/{roomId}/members/{person}/mutes",
+    "unmuteRoomPerson",
+    "Rooms",
+    "The mute of a person the room's chat service lists in the room lifted by an account that governs it, the mute as it now stands.",
+    vec![path_parameter("roomId"), path_parameter("person"), parameter("by", "string", true)],
+    None,
+    vec![(200, json_answer::<MemberMute>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "private-room",
+      "owner-not-muted",
+      "not-room-leader",
+      "upstream-failed",
+      "failed"
+    ]
+  );
   add_optional_body!(
     "PUT",
     "/accounts/{account}/identity",

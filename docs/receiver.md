@@ -269,7 +269,7 @@ flowchart TD
   answers are all the receiver reads of an account's standing. A web unit that refuses the user is a no; one that
   does not answer either question is a call that did not reach, refused 502 `upstream-failed`.
 - **What governing a room grants:** locking and opening it (「An archived room」), writing a member's rights in it
-  (「Console rooms and accounts」), deleting another person's message in it and setting or letting go its picture
+  (「Console rooms and accounts」), muting a member in it (`docs/rooms.md`, 「Mute」), deleting another person's message in it and setting or letting go its picture
   (`docs/pictures.md`, 「Profile pictures」). The administrator's own acts on a room, reading its registration
   (「Reading a room's registration」) and removing it (「Removing a room's registration」), are his only in a room
   he governs.
@@ -283,7 +283,7 @@ flowchart TD
   misspells. It is the deployment acting as itself (「Console rooms and accounts」, a unit acting as itself). The
   guard on another account's private room refuses it nowhere, a supervisor it adds may be for any account, and a
   picture it sets or lets go is judged by no one's standing. The acts that name who asks them, `by` for a lock, a
-  removal or a member's rights, and a message's delete, which a person makes, are not its.
+  removal, a member's rights or a member's mute, and a message's delete, which a person makes, are not its.
 
 ## An archived room
 

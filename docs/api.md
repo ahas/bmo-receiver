@@ -143,6 +143,12 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms/{roomId}/accounts/{account}/grants` | `by`, the account asking | `account`, its rights `letIn` and `takeOut` over the room's people (each false where none is granted), and `mayWrite`, whether `by` governs the room and so writes such rights; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none |
 | `PUT /rooms/{roomId}/accounts/{account}/grants` | `by`, the account granting; `right`, `let-in` or `take-out` | the member's rights as they now stand, `letIn` and `takeOut`; the same rights where it holds the right already; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
 | `DELETE /rooms/{roomId}/accounts/{account}/grants` | `by`, the account taking back; `right`, `let-in` or `take-out` | 204; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
+| `GET /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account asking | `muted`, whether the account's words wake no agent in the room, and `mayWrite`, whether `by` governs the room and so writes mutes there; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none |
+| `PUT /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account muting | `muted`, true; the same where the account is muted already; `owner-not-muted` (403) for the owner's account, `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) |
+| `DELETE /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account lifting it | `muted`, false; the same where the account was not muted; refused as the `PUT` is |
+| `GET /rooms/{roomId}/members/{person}/mutes` | `by`, the account asking | `muted` and `mayWrite`, as for an account, of the person the room's lines carry under that number; refused as for an account |
+| `PUT /rooms/{roomId}/members/{person}/mutes` | `by`, the account muting | `muted`, true; refused as for an account, `owner-not-muted` (403) for the owner's number |
+| `DELETE /rooms/{roomId}/members/{person}/mutes` | `by`, the account lifting it | `muted`, false; refused as the `PUT` is |
 | `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand |
 | `GET /accounts/{account}/rooms` | | `rooms`, the numbers of the rooms the account is a member of in the console, its private rooms among them |
 | `GET /accounts/{account}/removal` | `Owner-Key` (the administrator) | `counts`, what the account's removal would take now, by kind; nothing written |
@@ -326,6 +332,19 @@ placeholder that never moves; the package is never taken from a registry, and no
   governs a room」). Anyone else is
   refused 403 `not-room-leader`; the room is no one's private room, the guard every write in a room meets among them.
   These roads stand outside the published client, the console asking them on the receiver's address.
+- **A member's mute** is the one `docs/rooms.md` 「Mute」 states, read and written over HTTP by either of the two
+  numbers a room's member stands under. `/rooms/{roomId}/accounts/{account}/mutes` reaches an account the console
+  let in by its record identity, the same number `PUT /accounts/{account}/identity` answers, which a `PUT` makes
+  where it does not stand; a read or a `DELETE` of an account with none answers it unmuted and makes none.
+  `/rooms/{roomId}/members/{person}/mutes` reaches a person a chat service lists by the number the room's lines
+  carry them under, the `person` of `GET /rooms/{roomId}/members`. Every call carries `by`, the asking account, in
+  the query of a `GET` and a `DELETE` and in the body of a `PUT`. A `GET` answers `muted` and `mayWrite`, whether
+  `by` governs the room, read from `by` alone and never from the member asked about. A `PUT` mutes and a `DELETE`
+  lifts the mute, each answering `muted` as it now stands, and the same answer where it stood so already. The
+  owner is muted nowhere: a write naming the owner's account or the owner's number is refused 403
+  `owner-not-muted` before anything else is asked of `by`; any other write by an account that does not govern the
+  room is refused 403 `not-room-leader`, on the same standing the grants are written with. These roads stand
+  outside the published client too.
 - **A room's removal** asks the record what it would take, each declared holder and the agency, and is the
   administrator's in a room he governs (`by` names who removes it by his account's number; `docs/receiver.md`,
   「Who governs a room」). In another account's private room or a sealed one every caller is refused 403

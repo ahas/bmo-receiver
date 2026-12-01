@@ -1793,6 +1793,18 @@
         ],
         "type": "object"
       },
+      "MemberMute": {
+        "description": "A member's mute as it stands after a write.",
+        "properties": {
+          "muted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "muted"
+        ],
+        "type": "object"
+      },
       "MemberRight": {
         "description": "One of a room member's rights over the room's people, named as a grant route words it.",
         "enum": [
@@ -2040,6 +2052,19 @@
         },
         "required": [
           "metadata"
+        ],
+        "type": "object"
+      },
+      "MuteMember": {
+        "description": "A mute's write: the account writing it.",
+        "properties": {
+          "by": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "by"
         ],
         "type": "object"
       },
@@ -3536,6 +3561,22 @@
           "account",
           "letIn",
           "takeOut",
+          "mayWrite"
+        ],
+        "type": "object"
+      },
+      "RoomMemberMute": {
+        "description": "`GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one\nmember is muted in the room, and whether the asking account may write mutes there.",
+        "properties": {
+          "mayWrite": {
+            "type": "boolean"
+          },
+          "muted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "muted",
           "mayWrite"
         ],
         "type": "object"
@@ -7639,6 +7680,208 @@
         ]
       }
     },
+    "/rooms/{roomId}/accounts/{account}/mutes": {
+      "delete": {
+        "operationId": "unmuteRoomAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberMute"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed"
+          }
+        },
+        "summary": "The mute of an account the console let in in the room lifted by an account that governs it, the mute as it now stands.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "private-room",
+          "owner-not-muted",
+          "not-room-leader",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "get": {
+        "operationId": "roomAccountMute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMemberMute"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed"
+          }
+        },
+        "summary": "Whether an account the console let in is muted in the room, its words waking no agent there, and whether the asking account may write mutes there.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "muteRoomAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberMute"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed"
+          }
+        },
+        "summary": "An account the console let in muted in the room by an account that governs it, the mute as it now stands; the owner is muted nowhere.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "private-room",
+          "owner-not-muted",
+          "not-room-leader",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/answerers": {
       "get": {
         "operationId": "roomAnswerers",
@@ -8245,6 +8488,208 @@
           "record-only-room",
           "members-unlisted",
           "members-unheld",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/members/{person}/mutes": {
+      "delete": {
+        "operationId": "unmuteRoomPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "person",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberMute"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed"
+          }
+        },
+        "summary": "The mute of a person the room's chat service lists in the room lifted by an account that governs it, the mute as it now stands.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "private-room",
+          "owner-not-muted",
+          "not-room-leader",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "get": {
+        "operationId": "roomPersonMute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "person",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMemberMute"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed"
+          }
+        },
+        "summary": "Whether a person the room's chat service lists is muted in the room, its words waking no agent there, and whether the asking account may write mutes there.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "muteRoomPerson",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "person",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteMember"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberMute"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, owner-not-muted, not-room-leader, upstream-failed, failed"
+          }
+        },
+        "summary": "A person the room's chat service lists muted in the room by an account that governs it, the mute as it now stands; the owner is muted nowhere.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "private-room",
+          "owner-not-muted",
+          "not-room-leader",
           "upstream-failed",
           "failed"
         ]

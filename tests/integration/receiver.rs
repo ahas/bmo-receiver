@@ -34,6 +34,7 @@ mod room_figures;
 mod room_grants;
 mod room_keeping;
 mod room_members;
+mod room_mutes;
 mod room_pictures;
 mod room_providers;
 mod room_titles;

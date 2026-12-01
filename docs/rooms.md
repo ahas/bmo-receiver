@@ -43,9 +43,16 @@ command also has a plain form that is the same in every language, given below.
 - **The owner silences a member inside a chat** with `member:mute` and lifts it with `member:unmute` (or the
   mute words of the policy), naming the target either by replying to one of that member's messages or by putting
   the member's numeric user id in the text.
+- **Whoever governs the room mutes a member from the console** over HTTP (`docs/api.md`, 「Rooms」): its leader, a
+  head of a unit that leads it, or the administrator in a room no account or unit leads (`docs/receiver.md`, 「Who
+  governs a room」). An account the console let in is muted by its record identity, a person a chat service lists
+  by the number the room's lines carry them under.
+- **The owner is muted nowhere.** The chat command naming him changes nothing, and the HTTP write naming his
+  account or his number is refused.
 - **A muted member's messages are still archived** but never wake an agent or join a conversation, so they cost
   nothing.
-- **The mute is stored per chat and per user in the receiver's database.**
+- **The mute is stored per chat and per sender in the receiver's database,** the number a member's words go
+  under, whichever way it was written.
 
 ## Operating notices and pictures
 

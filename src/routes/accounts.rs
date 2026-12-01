@@ -37,7 +37,7 @@ pub struct Words {
   reply_to: Option<Value>,
 }
 
-fn reached(why: NotReceived) -> Refusal {
+pub(super) fn reached(why: NotReceived) -> Refusal {
   match why {
     NotReceived::Store(why) => store(why),
     why => refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()),

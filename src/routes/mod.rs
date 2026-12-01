@@ -20,6 +20,7 @@ mod instructions;
 mod lines;
 mod message_acts;
 mod message_files;
+mod mutes;
 mod notice_switches;
 mod openings;
 mod owner_words;
@@ -357,6 +358,12 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/rooms/{roomId}/accounts/{account}/grants", get(grants::read_grants)),
     ("PUT", "/rooms/{roomId}/accounts/{account}/grants", put(grants::grant_right)),
     ("DELETE", "/rooms/{roomId}/accounts/{account}/grants", delete(grants::take_back)),
+    ("GET", "/rooms/{roomId}/accounts/{account}/mutes", get(mutes::read_account_mute)),
+    ("PUT", "/rooms/{roomId}/accounts/{account}/mutes", put(mutes::mute_account)),
+    ("DELETE", "/rooms/{roomId}/accounts/{account}/mutes", delete(mutes::unmute_account)),
+    ("GET", "/rooms/{roomId}/members/{person}/mutes", get(mutes::read_person_mute)),
+    ("PUT", "/rooms/{roomId}/members/{person}/mutes", put(mutes::mute_person)),
+    ("DELETE", "/rooms/{roomId}/members/{person}/mutes", delete(mutes::unmute_person)),
     ("PUT", "/accounts/{account}/identity", put(accounts::identity)),
     ("GET", "/accounts/{account}/rooms", get(accounts::rooms)),
     ("GET", "/accounts/{account}/removal", get(account_removal::counted)),
