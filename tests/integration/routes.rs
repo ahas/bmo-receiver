@@ -24,9 +24,10 @@ use crate::integration::common::units::OWNER;
 use bmo_receiver::routes::{Bearers, routes, served};
 
 // The routes the base library's own router serves, mounted under `/chat` beside the receiver's table.
-const HANDOVERS: [&str; 9] = [
+const HANDOVERS: [&str; 10] = [
   "GET /chat/rooms",
   "GET /chat/rooms/{room_id}",
+  "GET /chat/accounts",
   "PUT /chat/rooms/{room_id}/messages/{message_id}",
   "PATCH /chat/rooms/{room_id}/messages/{message_id}",
   "POST /chat/avatar-changes",

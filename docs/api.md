@@ -1085,6 +1085,7 @@ states it; it is repeated here only so one document holds every route the receiv
 | `PATCH /chat/rooms/{roomId}/messages/{messageId}` | hands over the files a gathering message promised |
 | `GET /chat/rooms/{roomId}` | asks the room as the receiver holds it; `read` is true for a room added on the asking provider and still on its list, and false for every other room (`docs/receiver.md`, 「A read-only room」); `listened` is the room's own, as a `Room` answers it (「Rooms」); the answer is read off what the receiver holds, and no chat service is asked for it (`docs/receiver.md`, 「What is kept for a moment」) |
 | `GET /chat/rooms` | asks the rooms whose past it may read back |
+| `GET /chat/accounts` | asks the person messenger accounts whose rooms it is to read; the receiver asks for none, so the answer is always an empty page, and every line a provider hands over is its own account's, the account a hand-over's query may name not read |
 | `POST /chat/avatar-changes` | tells of kept profile pictures that changed; the receiver takes each subject named from the provider's avatar routes before it answers (`docs/pictures.md`, 「Profile pictures」) |
 | `POST /chat/reaction-changes` | tells one message's reactions as the platform shows them now |
 | `POST /chat/deletions` | tells of messages of one room deleted on the platform |
