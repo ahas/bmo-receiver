@@ -324,7 +324,7 @@ impl HttpWeb {
   pub fn new(peer: &Peer) -> Self {
     Self {
       caller: Caller::new(peer),
-      chain: Chain::new(&peer.base, &peer.token, ASKED_BY, CHAIN_WAIT),
+      chain: Chain::new(&peer.base, &peer.token, ASKED_BY, CHAIN_WAIT).with_road(bmo_app_transport::apply),
     }
   }
 }

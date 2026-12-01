@@ -228,6 +228,7 @@ impl ChatServices {
           };
           let chat: Arc<dyn Chat> = Arc::new(
             ChatProviderClient::new(peer.base.clone(), peer.token.clone())
+              .with_road(bmo_app_transport::apply)
               .with_patience(patience)
               .with_spool(spool),
           );
