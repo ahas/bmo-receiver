@@ -60,6 +60,22 @@ fn a_marker_standing_as_text_goes_and_a_quoted_one_stays() {
 }
 
 #[test]
+fn a_line_of_markers_alone_leaves_no_gap_where_it_stood() {
+  // Answers of a round joined into one message, a keep between two appends, close up to one blank line.
+  assert_eq!(
+    without_control_markers("<<APPEND>>\nFirst part.\n\n<<KEEP>>\n\n<<APPEND>>\nSecond part.\n"),
+    "First part.\n\nSecond part.",
+  );
+  // A blank line the answer wrote itself, with no marker beside it, stands.
+  assert_eq!(without_control_markers("One.\n\n\nTwo."), "One.\n\n\nTwo.");
+  // A fence keeps every line it holds.
+  assert_eq!(
+    without_control_markers("```\n<<KEEP>>\n\n\n```\nafter"),
+    "```\n<<KEEP>>\n\n\n```\nafter",
+  );
+}
+
+#[test]
 fn a_round_mark_counts_outside_code_and_never_reaches_the_room() {
   use bmo_receiver::chat::sentinels::{Mark, round_marks, without_round_marks};
 

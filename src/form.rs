@@ -160,32 +160,50 @@ fn outside_code_spans(line: &str) -> String {
 /// quoted and stays.
 pub fn without_control_markers(text: &str) -> String {
   let mut fence: Option<String> = None;
-  let lines: Vec<String> = text
-    .split('\n')
-    .map(|line| {
-      let found = FENCE_LINE.captures(line).map(|found| found[1].to_owned());
+  let mut lines: Vec<String> = Vec::new();
+  // Whether a line of markers alone was taken out since the last line holding words, so the blank lines that stood
+  // on either side of it close up into one rather than standing as a gap the markers left.
+  let mut closing = false;
 
-      if let Some(open) = &fence {
-        if let Some(run) = &found
-          && run.chars().next() == open.chars().next()
-          && run.chars().count() >= open.chars().count()
-          && js::trim(line) == run
-        {
-          fence = None;
-        }
+  for line in text.split('\n') {
+    let found = FENCE_LINE.captures(line).map(|found| found[1].to_owned());
 
-        return line.to_owned();
+    if let Some(open) = &fence {
+      if let Some(run) = &found
+        && run.chars().next() == open.chars().next()
+        && run.chars().count() >= open.chars().count()
+        && js::trim(line) == run
+      {
+        fence = None;
       }
 
-      if found.is_some() {
-        fence = found;
+      lines.push(line.to_owned());
+      closing = false;
+      continue;
+    }
 
-        return line.to_owned();
-      }
+    if found.is_some() {
+      fence = found;
+      lines.push(line.to_owned());
+      closing = false;
+      continue;
+    }
 
-      outside_code_spans(line)
-    })
-    .collect();
+    let kept = outside_code_spans(line);
+    let blank = js::trim(&kept).is_empty();
+
+    if blank && !js::trim(line).is_empty() {
+      closing = true;
+      continue;
+    }
+
+    if blank && closing && lines.last().is_some_and(|last| js::trim(last).is_empty()) {
+      continue;
+    }
+
+    closing = closing && blank;
+    lines.push(kept);
+  }
 
   js::trim(&lines.join("\n")).to_owned()
 }
