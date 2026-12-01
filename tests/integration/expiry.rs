@@ -98,10 +98,6 @@ impl Rooms for Recorded {
     false
   }
 
-  fn standing(&self, _agent: &str) -> bool {
-    true
-  }
-
   fn road_rests(&self, _agent: &str) -> BoxFuture<'_, bool> {
     Box::pin(async { false })
   }

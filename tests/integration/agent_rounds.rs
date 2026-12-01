@@ -360,3 +360,54 @@ async fn every_event_of_another_supervisors_round_names_it_under_its_own_number(
     }
   }
 }
+
+// A quiet instruction for a supervisor the receiver has not woken since it started is handed all the same: its row
+// makes the supervisor's conversations, never let go for their lack (docs/bmo-window.md, 「Quiet instruction」).
+#[tokio::test]
+async fn a_quiet_instruction_for_a_supervisor_not_woken_yet_is_handed() {
+  const IDLE: &str = "agent-d";
+  const ROOM_OF_IDLE: i64 = -177;
+  let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER)).await;
+  let receiver = rounds.standing.receiver.clone();
+  let mut added = registration(ADDED, "Agent C", vec!["agent-c"], None);
+
+  added.row.insert("turnShape".to_owned(), json!("pieces"));
+  rounds.standing.agency.registering(vec![
+    registration(AGENT, "Agent A", vec![ADDRESS], None),
+    added,
+    registration(IDLE, "Agent D", vec![IDLE], None),
+  ]);
+
+  assert!(rounds.runner.standing(IDLE).is_none(), "nothing woke the supervisor yet");
+  rounds
+    ._scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![ROOM_OF_IDLE.into(), IDLE.into()],
+    )
+    .await;
+
+  let queued = Queued::default();
+  let id = queue(receiver.db(), IDLE, ROOM_OF_IDLE, "a job ended", &queued).await.unwrap();
+  let mut last = 0;
+
+  bmo_receiver::chat::instructions::deliver_pending(&receiver, &rounds.runner, &mut last, now_ms(), 0)
+    .await
+    .unwrap();
+
+  let row = one(
+    receiver.db(),
+    r#"SELECT "handed_at", "let_go" FROM "instructions" WHERE "id" = $1"#,
+    vec![id.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(row.try_get::<Option<String>>("", "let_go").unwrap(), None);
+  assert!(row.try_get::<Option<i64>>("", "handed_at").unwrap().is_some(), "the row was handed");
+  assert!(
+    rounds.runner.standing(AGENT).is_some(),
+    "handing it made the supervisor's conversations"
+  );
+}

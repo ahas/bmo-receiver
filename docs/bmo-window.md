@@ -182,7 +182,10 @@ that session without the room hearing it.
   of the receiver, a round that ended before any turn carried the row. A row that is not to be carried is let go: kept
   on the table, settled with the reason it went (`let_go`) and no round — a newer row of its kind replaced it,
   its producer withdrew it, no turn could ever take it, a stop asked of its round ended it, a reset cut its agent
-  off, or its failures reached the limit.
+  off, or its failures reached the limit. No turn could ever take a row whose agent the agency registers no
+  supervisor of, whose room its agent does not answer, whose room is read-only or archived, or whose agent's account
+  has left. An agent the receiver has not woken since it started holds no conversations yet, and that is no reason:
+  its row makes them and is handed as any other.
 - **A row carries its cause:** a room reply, which answers something a room or the owner asked and opens its
   turn on a session past its cache lifetime too, or housekeeping, a record for the agent alone that waits there
   for a round something else opens (`docs/wake.md`, 「Quiet instructions」). The producer names it on the row; a

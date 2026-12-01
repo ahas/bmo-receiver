@@ -42,9 +42,6 @@ pub trait Rooms: Send + Sync {
   /// Whether the agent's conversation already stands in the room, so a row for it wakes nothing cold.
   fn is_active(&self, agent: &str, chat_id: i64) -> bool;
 
-  /// Whether the agent's conversations stand at all, so a row of its own is not written for nothing.
-  fn standing(&self, agent: &str) -> bool;
-
   /// Whether the rest closes the agent's own road, so no round of its could take a row in any room until it lifts.
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool>;
 
@@ -70,10 +67,6 @@ impl Rooms for Runner {
 
   fn is_active(&self, agent: &str, chat_id: i64) -> bool {
     self.of(agent).is_active(chat_id)
-  }
-
-  fn standing(&self, agent: &str) -> bool {
-    self.standing(agent).is_some()
   }
 
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool> {
@@ -600,9 +593,10 @@ fn said_again(row: &Row) {
 }
 
 // A row no turn could ever take is let go rather than left waiting: one for a room its agent does not answer or a
-// read-only room, or of an agent that holds no conversation. Any other row waits for a turn to take it, however
-// long that is; a row whose news a newer state replaces is replaced by that state's row of the same kind.
-async fn deliverable(receiver: &Receiver, rooms: &dyn Rooms, row: &Row) -> Result<bool, Fault> {
+// read-only room, or of an agent the agency registers no supervisor of. An agent not woken since the receiver
+// started holds no conversation yet, and its row makes one as it is handed. Any other row waits for a turn to take
+// it, however long that is; a row whose news a newer state replaces is replaced by that state's row of the same kind.
+async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
   let kind = row.sort.as_deref().unwrap_or("no sort");
 
   // A row a restart or a failed round cut off is delivered again; it is said so where it is handed, not on every
@@ -611,14 +605,19 @@ async fn deliverable(receiver: &Receiver, rooms: &dyn Rooms, row: &Row) -> Resul
     return Ok(true);
   }
 
-  if !rooms.standing(&row.agent) {
-    println!(
-      "instruction {} of {} for chat {} ({kind}) has no conversation to take it, letting it go",
-      row.id, row.agent, row.chat_id
-    );
-    discard(receiver.db(), row.id).await?;
+  // Whether the agency registers the agent is read afresh; while it cannot be read the row waits.
+  match wake::agents::registered(receiver, &row.agent).await {
+    Ok(Some(_)) => {}
+    Ok(None) => {
+      println!(
+        "instruction {} of {} for chat {} ({kind}): the agency registers no such supervisor, letting it go",
+        row.id, row.agent, row.chat_id
+      );
+      discard(receiver.db(), row.id).await?;
 
-    return Ok(false);
+      return Ok(false);
+    }
+    Err(_) => return Ok(false),
   }
 
   if providers::read_only(receiver.db(), receiver.roads(), row.chat_id).await? {
@@ -641,11 +640,9 @@ async fn deliverable(receiver: &Receiver, rooms: &dyn Rooms, row: &Row) -> Resul
     return Ok(false);
   }
 
-  // An instruction for an agent of an account whose machine is gone stays queued until the machine is attached
-  // again; one for an agent of an account that left is let go (docs/wake.md, 「Who reaches the session」).
+  // An instruction for an agent of an account that left is let go (docs/wake.md, 「Who reaches the session」).
   match wake::agents::account_of(receiver, &row.agent).await {
     wake::agents::Account::Stands => {}
-    wake::agents::Account::Away => return Ok(false),
     wake::agents::Account::Left => {
       println!(
         "instruction {} for {}, whose account left, is never taken, letting it go",
@@ -709,7 +706,7 @@ pub async fn deliver_pending(
   let mut held = false;
 
   for row in pending(db).await? {
-    if !deliverable(receiver, rooms, &row).await? || !row.opens_turn(now_ms) {
+    if !deliverable(receiver, &row).await? || !row.opens_turn(now_ms) {
       continue;
     }
 
@@ -772,7 +769,7 @@ pub async fn deliver_riders(
       }
     };
 
-    if !rideable || !deliverable(receiver, rooms, &row).await? {
+    if !rideable || !deliverable(receiver, &row).await? {
       continue;
     }
 
@@ -1112,10 +1109,6 @@ impl Rooms for Holding<'_> {
 
   fn is_active(&self, agent: &str, chat_id: i64) -> bool {
     self.rooms.is_active(agent, chat_id)
-  }
-
-  fn standing(&self, agent: &str) -> bool {
-    self.rooms.standing(agent)
   }
 
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool> {

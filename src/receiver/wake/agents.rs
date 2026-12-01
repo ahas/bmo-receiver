@@ -233,16 +233,15 @@ pub async fn awake(receiver: &Receiver) -> Result<Vec<Designated>, NotReceived> 
 /// How an agent's owner account stands (docs/wake.md, 「Who reaches the session」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Account {
-  /// No account, the administrator's, or one bound to no machine or to an attached one: the agent is woken.
+  /// No account, or one that has not left: the agent is woken, whatever machine the account is bound to.
   Stands,
-  /// The account's machine is gone: nothing wakes the agent until it is attached again.
-  Away,
   /// The account has left: nothing wakes the agent again.
   Left,
 }
 
-/// How an agent's owner account stands. The administrator's account runs on this machine whatever machine it is
-/// bound to, so it stands; a web unit that cannot be asked leaves any account standing.
+/// How an agent's owner account stands. Every supervisor's session stands on this machine, so the machine an account
+/// is bound to decides nothing; only an account that has left stops it. A web unit that cannot be asked leaves the
+/// account standing.
 pub async fn account_of(receiver: &Receiver, agent: &str) -> Account {
   let account = match registered(receiver, agent).await {
     Ok(Some(designated)) => designated.owner_account,
@@ -250,16 +249,11 @@ pub async fn account_of(receiver: &Receiver, agent: &str) -> Account {
   };
   let Some(account) = account else { return Account::Stands };
 
-  if receiver.roads().administrator_account().await.ok().flatten() == Some(account) {
-    return Account::Stands;
-  }
-
   match receiver.units.web.node_of(&account.to_string()).await {
     Ok(node) if node.left => Account::Left,
-    Ok(node) if node.stands() => Account::Stands,
-    Ok(_) => Account::Away,
+    Ok(_) => Account::Stands,
     Err(why) => {
-      eprintln!("the machine of account {account} could not be read, so {agent} stands: {why}");
+      eprintln!("whether account {account} has left could not be read, so {agent} stands: {why}");
       Account::Stands
     }
   }

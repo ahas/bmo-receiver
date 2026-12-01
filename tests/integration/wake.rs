@@ -1132,8 +1132,11 @@ async fn a_supervisor_that_could_only_answer_in_an_owners_account_the_room_does_
   assert_eq!(woken[0].agent, AGENT);
 }
 
+// Every supervisor's session stands on this machine, so the machine its account is bound to decides nothing: the
+// supervisor is woken while that machine is not attached, the administrator's and any other account's alike, and only
+// an account that has left is woken nowhere (docs/wake.md, 「Who reaches the session」).
 #[tokio::test]
-async fn a_supervisor_of_an_account_whose_machine_is_gone_is_woken_nowhere() {
+async fn a_supervisor_is_woken_whatever_its_account_s_machine_and_nowhere_once_the_account_left() {
   let (scratch, _data, standing) = stood(&[-162]).await;
   let member = 9412;
 
@@ -1146,27 +1149,28 @@ async fn a_supervisor_of_an_account_whose_machine_is_gone_is_woken_nowhere() {
     .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), own]);
   everyone_heard(&scratch).await;
 
-  // Bound to a machine the hub does not have attached, the account's supervisor is woken nowhere.
+  // Bound to a machine the hub does not have attached, the account's supervisor is woken all the same.
   standing.web.binding("82", false);
   standing
     .receiver
     .message(&inbound(-162, 1, member, "agent-c, sum this up"), &Context::default(), room())
     .await
     .unwrap();
-  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
 
-  // Attached again, the same call reaches it.
-  standing.web.binding("82", true);
+  let woken = standing.taken.handed();
+
+  assert_eq!(woken.len(), 1, "{woken:?}");
+  assert_eq!((woken[0].agent.as_str(), woken[0].message_id), ("agent-c", 1));
+
+  // The administrator's account, its machine not attached, is woken the same way.
+  standing.web.administering("82");
   standing
     .receiver
     .message(&inbound(-162, 2, member, "agent-c, sum this up"), &Context::default(), room())
     .await
     .unwrap();
+  assert_eq!(standing.taken.handed().len(), 2);
 
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].message_id, 2);
   // Left, the account's supervisor is woken nowhere again, attached or not.
   standing.web.nodes.lock().unwrap().insert(
     "82".to_owned(),
@@ -1181,37 +1185,7 @@ async fn a_supervisor_of_an_account_whose_machine_is_gone_is_woken_nowhere() {
     .message(&inbound(-162, 3, member, "agent-c, sum this up"), &Context::default(), room())
     .await
     .unwrap();
-  assert_eq!(standing.taken.handed().len(), 1);
-}
-
-// The administrator's account runs on this machine whatever machine it is bound to, so its supervisor is woken while
-// that machine is not attached.
-#[tokio::test]
-async fn the_administrators_supervisor_is_woken_while_its_bound_machine_is_not_attached() {
-  let (scratch, _data, standing) = stood(&[-162]).await;
-  let member = 9412;
-
-  standing.web.linking(member, "82".to_owned());
-  standing.web.administering("82");
-
-  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
-  own.row.insert("ownerAccount".to_owned(), json!(82));
-  standing
-    .agency
-    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), own]);
-  everyone_heard(&scratch).await;
-
-  standing.web.binding("82", false);
-  standing
-    .receiver
-    .message(&inbound(-162, 1, member, "agent-c, sum this up"), &Context::default(), room())
-    .await
-    .unwrap();
-
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].agent, "agent-c");
+  assert_eq!(standing.taken.handed().len(), 2);
 }
 
 #[test]

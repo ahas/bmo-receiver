@@ -541,9 +541,9 @@ pub async fn hand(
     return Err("no conversations stand to take it");
   };
 
-  // An agent of an account whose machine is gone is woken nowhere (docs/wake.md, 「Who reaches the session」).
+  // An agent of an account that has left is woken nowhere (docs/wake.md, 「Who reaches the session」).
   if !agents::account_stands(receiver, agent).await {
-    return Err("its account has no machine attached or has left");
+    return Err("its account has left");
   }
 
   // An agent that could only answer in the owner's account where that account cannot answer is woken nowhere there

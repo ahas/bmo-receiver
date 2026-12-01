@@ -91,13 +91,12 @@ its rounds.
   answer in the owner's private chat among them, wake an agent on the three grounds below and not because the chat
   is private, so two agents answering one private chat do not wake each other on every answer.
 - **A room that names supervisors never reaches the default answerer** unless it names it among them.
-- **A supervisor of an account whose machine is gone is woken nowhere.** A supervisor whose row names an owner
-  account answers only while that account stands: bound to no machine, or bound to one the hub has attached, as
-  the web unit answers (`docs/boundary-api.md`, 「The web unit」). The administrator's account always stands: its
-  supervisors run on this machine whatever machine the account is bound to (the agency's `docs/person-nodes.md`,
-  「Which node is a person's」), so a PC of the owner's that is off or held by another agent never silences BMO. While the machine is gone, words that would wake
-  it are kept and wake nothing, and a quiet instruction for it stays queued, delivered once the machine is attached
-  again. A web unit that cannot be asked leaves the supervisor standing, since that says nothing of the machine.
+- **A supervisor of an account that has left is woken nowhere; its machine decides nothing.** Every supervisor's
+  session stands on this machine, the administrator's in his own user and every other account's in its isolation
+  node here, and a person's PC is only a resource its programs reach (the agency's `docs/account-isolation.md`,
+  「The scope」), so whether the PC bound to an account is attached never keeps its supervisor from being woken or
+  its quiet instructions from being handed. An account the web unit says has left is woken nowhere again, and its
+  quiet instructions are let go; a web unit that cannot be asked leaves the supervisor standing.
 - **A supervisor that could only answer in an owner's account the room does not take is woken nowhere there.** A
   supervisor with no account of its own in a chat service's room answers it in the owner's account
   (`docs/receiver.md`, 「A room's chat providers」); where a service on the room's list does not take that account,
@@ -142,7 +141,7 @@ its rounds.
   but the secret marker, a room not listened to, archived or read-only, a message at or
   before the room's read position, a muted sender. Where the room was weighed agent by agent, it names each
   designated agent with what kept it out: no call, no reply to its words and its window closed, its road closed
-  by the rest, its account's machine gone or left, no conversations standing. A message an agent filed, or one
+  by the rest, its account left, no conversations standing. A message an agent filed, or one
   standing under a designated agent's own number, is no word owed an answer and says nothing; the owner's
   answer to a job's question, handed to bmo-job, says nothing either.
 - **A conversation that took a person's words and lets them go unanswered says so the same way**, once with
