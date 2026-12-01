@@ -705,30 +705,36 @@ pub struct Acting {
 }
 
 /// `GET /acting-account`: the account the agent verbs of a supervisor act as (docs/verbs.md, 「Who may act」): the
-/// account the agency registers as its owner, else the platform administrator the web unit names, as for a call
-/// naming no supervisor; and whether that account is the administrator, the web unit's answer.
+/// account the agency registers as the named supervisor's owner and never another's, and for a call naming no
+/// supervisor the platform administrator the web unit names, the deployment's own hand; and whether that account is
+/// the administrator's, the web unit's answer.
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = query::<Acting>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
   let supervisor = asked.supervisor.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
-  let owner = match &supervisor {
+  let account = match &supervisor {
+    // A named supervisor acts as its own owner account alone. The agency files a supervisor under an organisation
+    // unit or no owner instead of an account, and such a supervisor stands for no account, never the platform's.
     Some(name) => {
       let designated = agents::Designated::of(&registered(&receiver, name).await?, "");
 
-      // A supervisor filed under a unit is that unit's, never the platform's, so it stands as no account at all.
-      if let (None, Some(unit)) = (designated.owner_account, designated.owner_unit) {
-        return Err(code(&SupervisorRefusal::UnitsSupervisor {
-          supervisor: name.clone(),
-          unit,
-        }));
+      match (designated.owner_account, designated.owner_unit) {
+        (Some(account), _) => account,
+        (None, Some(unit)) => {
+          return Err(code(&SupervisorRefusal::UnitsSupervisor {
+            supervisor: name.clone(),
+            unit,
+          }));
+        }
+        (None, None) => {
+          return Err(code(&SupervisorRefusal::NoOwnerAccount {
+            supervisor: name.clone(),
+          }));
+        }
       }
-
-      designated.owner_account
     }
-    None => None,
-  };
-  let account = match owner {
-    Some(account) => account,
+    // A call naming no supervisor is the deployment's own command line, the owner's hand, which acts as the
+    // administrator the web unit names.
     None => {
       let named = receiver.units().web.administrator().await.map_err(unit)?;
 

@@ -98,6 +98,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 |---|---|
 | `GET /owner` | `senderId`, the owner as a sender, and `room`, the owner's private room: the configuration's `owner_room` where it names one, else the room numbered as the owner's own number |
 
+- **`GET /owner` names the owner's sender and room to reach them there,** where a unit posts a line for the owner;
+  it is not an identity a caller acts as. Whose account a supervisor's verbs act as is `GET /acting-account`
+  (「Supervisors」), never read off the owner.
+
 ## Rooms
 
 | Route | Body or query | Answers |
@@ -996,7 +1000,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
-| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, and `administrator`, whether the web unit answers that account as the platform administrator; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409) |
+| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, and `administrator`, whether the web unit answers that account as the platform administrator; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
@@ -1017,13 +1021,16 @@ placeholder that never moves; the package is never taken from a registry, and no
   call of their own supervisor reaches no supervisor outside the list, and an empty list is that setting left
   unset (`docs/wake.md`, 「Who reaches the session」).
 - **The account an agent's verbs act as** (`GET /acting-account`) is the account the agency registers as the
-  named supervisor's owner, its `ownerAccount`; for a supervisor of no account, and for a call naming none, it is
-  the platform administrator the web unit names (`GET /accounts/administrator`), a web unit naming none refused
-  409 `no-administrator`. `administrator` is the web unit's answer for that account (`GET /users/{user}`), never a
-  header the caller sets. A supervisor the agency does not register is refused 404 `unknown-supervisor`, and one
-  it files under an organisation unit and no account 409 `units-supervisor`: it is its unit's, which no account
-  stands for, and never the platform's. The
-  agent verbs act as this account on every route they ask (`docs/verbs.md`).
+  named supervisor's owner, its `ownerAccount`, and never another's: a supervisor the agency registers with no owner
+  account is refused, not handed some other account to act as. One it files under an organisation unit and no
+  account is refused 409 `units-supervisor` (it is its unit's, which no account stands for, and never the
+  platform's), and one it registers with neither an owner account nor a unit 409 `no-owner-account`. Only a call
+  naming no supervisor acts as the platform administrator the web unit names (`GET /accounts/administrator`), the
+  deployment's own hand, a web unit naming none refused 409 `no-administrator`. `administrator` is the web unit's
+  answer for that
+  account (`GET /users/{user}`), never a header the caller sets. A supervisor the agency does not register is
+  refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
+  (`docs/verbs.md`).
 - **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
   moves: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it

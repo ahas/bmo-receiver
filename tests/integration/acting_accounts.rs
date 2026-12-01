@@ -1,6 +1,7 @@
 //! The two reads the agent verbs stand on (docs/verbs.md, 「Who may act」): the account a supervisor's verbs act as,
-//! its registered owner account, else the platform administrator the web unit names; and the web unit's entry check
-//! relayed for a room, as the console asks it before letting a person in or taking one out.
+//! the account the agency registers as its own owner and never another's, the platform administrator's alone for a
+//! call naming none; and the web unit's entry check relayed for a room, as the console asks it before letting a
+//! person in or taking one out.
 
 use axum::http::StatusCode;
 use serde_json::json;
@@ -31,7 +32,7 @@ fn agent(name: &str, owner: Option<i64>) -> Agent {
 }
 
 #[tokio::test]
-async fn a_supervisor_acts_as_its_owner_account_and_one_of_no_account_as_the_administrator() {
+async fn a_named_supervisor_acts_as_its_own_owner_account_alone() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -43,14 +44,38 @@ async fn a_supervisor_acts_as_its_owner_account_and_one_of_no_account_as_the_adm
 
   assert_eq!(status, StatusCode::OK, "{owned}");
   assert_eq!(owned, json!({ "supervisor": OWNED, "account": 88, "administrator": false }));
+}
 
-  let (_, ownerless) = get(&front, &format!("/acting-account?supervisor={AGENT}")).await;
+#[tokio::test]
+async fn a_call_naming_no_supervisor_is_the_deployment_s_own_hand_and_acts_as_the_administrator() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
 
-  assert_eq!(ownerless, json!({ "supervisor": AGENT, "account": 1, "administrator": true }));
+  front.standing.agency.registering(vec![agent(AGENT, None)]);
+  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
 
-  let (_, deployment) = get(&front, "/acting-account").await;
+  let (status, deployment) = get(&front, "/acting-account").await;
 
+  assert_eq!(status, StatusCode::OK, "{deployment}");
   assert_eq!(deployment, json!({ "supervisor": null, "account": 1, "administrator": true }));
+}
+
+#[tokio::test]
+async fn a_supervisor_with_no_owner_account_is_refused_rather_than_acting_as_the_administrator() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  // The supervisor owns no account, so it is never handed the administrator standing behind the web unit.
+  front.standing.agency.registering(vec![agent(AGENT, None)]);
+  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
+
+  let (status, ownerless) = get(&front, &format!("/acting-account?supervisor={AGENT}")).await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{ownerless}");
+  assert_eq!(ownerless["code"], "no-owner-account");
+  assert!(ownerless["error"].as_str().is_some_and(|why| why.contains(AGENT)), "{ownerless}");
 }
 
 #[tokio::test]
@@ -65,7 +90,8 @@ async fn an_unknown_supervisor_and_a_web_unit_naming_no_administrator_are_refuse
   assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
   assert_eq!(unknown["code"], "unknown-supervisor");
 
-  let (status, none) = get(&front, &format!("/acting-account?supervisor={AGENT}")).await;
+  // Only a call naming no supervisor reaches for the administrator; with none standing the call is refused.
+  let (status, none) = get(&front, "/acting-account").await;
 
   assert_eq!(status, StatusCode::CONFLICT, "{none}");
   assert_eq!(none["code"], "no-administrator");

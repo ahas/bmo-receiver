@@ -173,8 +173,9 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `running` | 409 | `label` | a supervisor a turn holds now asked to be removed without `force` |
 | `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, by a caller who does not head that account's unit |
 | `action` | 400 | | an action the route does not take |
-| `no-administrator` | 409 | | the account a supervisor of no account acts as asked, and the web unit names no platform administrator |
-| `units-supervisor` | 409 | `supervisor`, `unit` | the account a supervisor acts as asked, and the agency files it under an organisation unit and no account |
+| `no-administrator` | 409 | | the deployment's own hand asked the account a call naming no supervisor acts as, and the web unit names no platform administrator |
+| `units-supervisor` | 409 | `supervisor`, `unit` | the account a named supervisor acts as asked, and the agency files it under an organisation unit and no account, so it stands for no account |
+| `no-owner-account` | 409 | `supervisor` | the account a named supervisor acts as asked, and the agency registers it with neither an `ownerAccount` nor an `ownerUnit`, so it stands for no account |
 
 ## Facts
 

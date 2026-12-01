@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The account the agent verbs of a supervisor act as: its registered owner account, else the platform administrator's, as for a call naming no supervisor; and whether that account is the administrator's. */
+        /** The account the agent verbs of a supervisor act as: the named supervisor's own owner account alone, or the platform administrator's for a call naming no supervisor; and whether that account is the administrator's. */
         get: operations["actingAccount"];
         put?: never;
         post?: never;
@@ -1959,12 +1959,13 @@ export interface components {
         ActingAccount: {
             /**
              * Format: int64
-             * @description The account its owner registration names, else the platform administrator's.
+             * @description The account it acts as: the named supervisor's own owner account, or the platform administrator's for a call
+             *     naming none.
              */
             account: number;
             /** @description Whether the web unit answers the account as the platform administrator. */
             administrator: boolean;
-            /** @description The supervisor asked for; null for a call naming none, which acts as the administrator's account. */
+            /** @description The supervisor asked for; null for a call naming none, the deployment's own hand. */
             supervisor: string | null;
         };
         /**

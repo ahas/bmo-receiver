@@ -112,8 +112,9 @@ pub trait Web: Send + Sync {
     Box::pin(async { Ok(None) })
   }
 
-  /// The account the agent verbs of an agent of no account act as: the platform administrator the web unit's
-  /// account move made; none where none stands, which is also all a web unit that keeps no administrator answers.
+  /// The account the agent verbs of a call naming no supervisor act as as the deployment's own hand: the platform
+  /// administrator the web unit's account move made; none where none stands, which is also all a web unit that
+  /// keeps no administrator answers.
   fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
     Box::pin(async { Ok(None) })
   }

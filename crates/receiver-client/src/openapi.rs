@@ -1993,7 +1993,7 @@ pub fn openapi() -> Value {
     "/acting-account",
     "actingAccount",
     "Supervisors",
-    "The account the agent verbs of a supervisor act as: its registered owner account, else the platform administrator's, as for a call naming no supervisor; and whether that account is the administrator's.",
+    "The account the agent verbs of a supervisor act as: the named supervisor's own owner account alone, or the platform administrator's for a call naming no supervisor; and whether that account is the administrator's.",
     vec![parameter("supervisor", "string", false)],
     None,
     vec![(200, json_answer::<ActingAccount>(&mut generator))],

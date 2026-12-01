@@ -40,14 +40,15 @@ either.
 ## Who may act
 
 - **A call acts as one account, never as the deployment.** The receiver answers whose account a supervisor's verbs
-  act as (`GET /acting-account`, `docs/api.md`, 「Supervisors」): the account the agency registers as the
-  supervisor's owner, and for a supervisor of no account the platform administrator the web unit names, as an agent
-  of no account acts as that account toward every unit. A supervisor filed under an organisation unit and no
-  account is its unit's, which no account stands for, so its calls are refused `units-supervisor`. The tool acts
-  only inside an agent's turn and refuses a call standing in none; the command acts as the shell's agent where it
-  stands in an agent's turn, and as the administrator's account otherwise, the deployment's own hand. Whether the account is the administrator's is the
-  web unit's answer, never a header the call sets. A web unit naming no administrator refuses the call
-  `no-administrator` before anything is asked.
+  act as (`GET /acting-account`, `docs/api.md`, 「Supervisors」): the account the agency registers as that
+  supervisor's owner and never another's. A supervisor the agency registers with no owner account is refused rather
+  than handed the platform administrator to act as: one filed under an organisation unit is its unit's, which no
+  account stands for, so its calls are refused `units-supervisor`, and one with neither a unit nor an owner account
+  is refused `no-owner-account`. Only a call naming no supervisor acts as the administrator. The tool acts only
+  inside an agent's turn and refuses a call standing in none; the command acts as the shell's agent where it stands
+  in an agent's turn, and as the administrator's account otherwise, the deployment's own hand.
+  Whether the account is the administrator's is the web unit's answer, never a header the call sets. A web unit
+  naming no administrator refuses a call naming no supervisor `no-administrator` before anything is asked.
 - **Every step names that account to the route that reads who acts:** `by`, `account` and `Owner-Key` as the
   console names the signed-in person, so the receiver's own judgements stand: the private room guard, who governs a
   room for its lock, its removal, a member's rights, a picture and a message's delete.

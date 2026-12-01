@@ -40,7 +40,7 @@ pub enum SupervisorRefusal {
   #[error("a supervisor is added for account {account} by that account or a head of its unit alone")]
   NotOwnersAccount { account: i64 },
   #[error(
-    "the web unit names no platform administrator, so an agent of no account acts as no account; the \
+    "the web unit names no platform administrator, so a call naming no supervisor acts as no account; the \
      administrator is made by the web unit's account move"
   )]
   NoAdministrator,
@@ -49,6 +49,11 @@ pub enum SupervisorRefusal {
      of the unit acts in the console"
   )]
   UnitsSupervisor { supervisor: String, unit: i64 },
+  #[error(
+    "the agency registers {supervisor} with no owner account, so its verbs act as no account; the administrator or \
+     the account it is to belong to registers its owner in the console"
+  )]
+  NoOwnerAccount { supervisor: String },
 }
 
 impl SupervisorRefusal {
@@ -61,7 +66,8 @@ impl SupervisorRefusal {
       | Self::DefaultAnswerer { .. }
       | Self::Running { .. }
       | Self::NoAdministrator
-      | Self::UnitsSupervisor { .. } => StatusCode::CONFLICT,
+      | Self::UnitsSupervisor { .. }
+      | Self::NoOwnerAccount { .. } => StatusCode::CONFLICT,
       Self::Name
       | Self::Label
       | Self::Provider { .. }

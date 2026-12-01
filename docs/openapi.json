@@ -219,7 +219,7 @@
         "description": "`GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform\nadministrator's.",
         "properties": {
           "account": {
-            "description": "The account its owner registration names, else the platform administrator's.",
+            "description": "The account it acts as: the named supervisor's own owner account, or the platform administrator's for a call\nnaming none.",
             "format": "int64",
             "type": "integer"
           },
@@ -228,7 +228,7 @@
             "type": "boolean"
           },
           "supervisor": {
-            "description": "The supervisor asked for; null for a call naming none, which acts as the administrator's account.",
+            "description": "The supervisor asked for; null for a call naming none, the deployment's own hand.",
             "type": [
               "string",
               "null"
@@ -4739,7 +4739,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "The account the agent verbs of a supervisor act as: its registered owner account, else the platform administrator's, as for a call naming no supervisor; and whether that account is the administrator's.",
+        "summary": "The account the agent verbs of a supervisor act as: the named supervisor's own owner account alone, or the platform administrator's for a call naming no supervisor; and whether that account is the administrator's.",
         "tags": [
           "Supervisors"
         ],

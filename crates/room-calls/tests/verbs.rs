@@ -181,7 +181,10 @@ async fn no_administrator_standing_refuses_with_who_acts_and_the_next_step() {
   let refusal = stood(&book).await.actor(None).await.unwrap_err();
 
   assert!(refusal.why.contains("409 no-administrator"), "{refusal}");
-  assert!(refusal.to_string().contains("Who may: an agent registered to an account"), "{refusal}");
+  assert!(
+    refusal.to_string().contains("Who may: a supervisor acts as its own owner account"),
+    "{refusal}"
+  );
   assert_eq!(book.taken()[0].query, "");
 }
 

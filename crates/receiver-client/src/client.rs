@@ -858,7 +858,7 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["supervisors", name, "rooms"])).await
   }
 
-  /// `GET /acting-account`, for the supervisor named, or for none.
+  /// `GET /acting-account`: the named supervisor's own owner account, or the administrator's for a call naming none.
   pub async fn acting_account(&self, supervisor: Option<&str>) -> Answer<ActingAccount> {
     let query: Vec<(&str, String)> =
       supervisor.map(|name| ("supervisor", name.to_owned())).into_iter().collect();

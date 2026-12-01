@@ -640,7 +640,7 @@ export function receiverClient(options: ReceiverOptions) {
       );
     },
 
-    /** `GET /acting-account`: the account a supervisor's agent verbs act as, or the administrator's for none. */
+    /** `GET /acting-account`: the named supervisor's own owner account, or the administrator's for a call naming none. */
     async actingAccount(supervisor?: string): Promise<ActingAccount> {
       return answered(await client.GET("/acting-account", { params: { query: { supervisor } } }));
     },

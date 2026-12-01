@@ -405,8 +405,8 @@ read again at every connection. Where no socket can be named, nothing is heard o
 Its `docs/boundary.md` and `docs/openapi.json`, in the common format: the account model, a sender's user, a user
 and its senders, whether a user is the administrator (`GET /users/{user}`, read for `administrator`, the one place
 the receiver learns that standing, asked for the account a call names), which account is the platform
-administrator the agent verbs of a supervisor of no account act as (`GET /accounts/administrator`, read for its
-`user`, 404 where none stands), whether the entry check lets one user let another into a room or take them out
+administrator the agent verbs of a call naming no supervisor act as as the deployment's own hand
+(`GET /accounts/administrator`, read for its `user`, 404 where none stands), whether the entry check lets one user let another into a room or take them out
 (`POST /checks/entry` with `room`, `actor`, `user` and `act`, read for `allowed`, relayed by
 `GET /rooms/{roomId}/accounts/{account}/entry`), a fixed line's
 words, the machine a user's account is bound to,

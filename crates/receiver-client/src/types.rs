@@ -1470,9 +1470,10 @@ pub struct DefaultAnswerer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActingAccount {
-  /// The supervisor asked for; null for a call naming none, which acts as the administrator's account.
+  /// The supervisor asked for; null for a call naming none, the deployment's own hand.
   pub supervisor: Option<String>,
-  /// The account its owner registration names, else the platform administrator's.
+  /// The account it acts as: the named supervisor's own owner account, or the platform administrator's for a call
+  /// naming none.
   pub account: i64,
   /// Whether the web unit answers the account as the platform administrator.
   pub administrator: bool,

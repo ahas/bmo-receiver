@@ -85,5 +85,6 @@ it and where.
 | `the receiver refused <route> (<status> <code>): ...` | Read `Who may:` and `Next:`; correct the room, key or field, or tell the owner. |
 | `... no-administrator ...` | The deployment has no administrator yet. Say so; do not retry. |
 | `... units-supervisor ...` | You are filed under an organisation unit and no account, so these steps are not yours. Tell the owner a head of the unit acts in the console. |
+| `... no-owner-account ...` | Your registration names no owner account, so these steps are not yours. Tell the owner to have your owner account registered in the console. |
 | `... this call stands in no agent's turn ...` | Call it from your own turn. |
 | `the receiver did not answer ...` | The receiver is down. Say so; do not retry in a loop. |
