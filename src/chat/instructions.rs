@@ -656,7 +656,7 @@ async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
 
   if !wake::agents::answers(receiver, &row.agent, row.chat_id).await.unwrap_or(false) {
     println!(
-      "instruction {} of {} for chat {} ({kind}) has no conversation to take it, letting it go",
+      "instruction {} of {} for chat {} ({kind}): its agent does not answer that room, letting it go",
       row.id, row.agent, row.chat_id
     );
     discard(receiver.db(), row.id).await?;
