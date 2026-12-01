@@ -150,12 +150,14 @@ flowchart TD
   - **An agent answers in its own bot account where that account is in the room, and in the owner's account
     where it is not;** no agent's words go out in another agent's account. One rule decides it for every send an
     agent speaks, an answer of its round, a line its tools put in the room and its typing mark alike:
-    - an agent holding an account on the service that stands among the room's members (`docs/wake.md`, 「Who
-      reaches the session」) speaks through it, the send naming the agent as its `speaker`;
     - the default answerer's own account is the service's, so it speaks in the service's own voice where that
       account is in the room: where the service's answer for the room states modes, they hold `bot-account` or
       `own-account`, an account of the service's own, which the service answers in where it stands in the room, and
       where it states none, the service's declaration holds one of them active;
+    - another agent holding an account on the service, as the agency registers it, that stands among the room's
+      members (`docs/wake.md`, 「Who reaches the session」) speaks through it, the send naming the agent as its
+      `speaker`; a send the service refuses in that account, the account turned down there, goes again in the
+      owner's account below and is kept naming that voice, so the archive says the account it went out in;
     - every other send an agent speaks goes in `human-avatar`, the owner's account, behind the agent's name tag.
       A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes without
       it, refuses that send with its reason, and nothing goes out in another account instead. Such an agent cannot
@@ -177,10 +179,6 @@ flowchart TD
     with several and a send that speaks as none of theirs, names no account, and the service sends in its own.
     The leaders are read as the agency's list of agents is kept (「What is kept for a moment」); where that list
     cannot be read, the send names no account.
-  - A send an agent other than the default answerer speaks, an answer of its round or a line its tools put in the
-    room, names that agent as its `speaker` where the chat service declares `speakers`, so a service holding an
-    account of that agent's own to send through speaks through it; the default answerer's sends, and
-    every send to a service declaring none, name no speaker.
   - Every send an agent makes, an answer of its round or a line its tools put in the room, hands the chat service
     the agent's name tag as its `prefix`, a space after it: the tag its registration names, else the policy's
     default made of its label (`roads.toml`, `[name_tag]`), `🤖 <label>`. A service puts it before the words only

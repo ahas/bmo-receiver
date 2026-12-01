@@ -630,7 +630,8 @@ async fn a_room_on_a_service_with_several_modes_active_names_no_voice() {
 }
 
 #[tokio::test]
-async fn an_answer_names_its_agent_as_speaker_where_the_service_takes_one_and_the_default_answerer_never() {
+async fn an_agent_with_no_account_registered_answers_in_the_owners_account_and_the_default_answerer_in_the_services()
+ {
   use bmo_receiver::chat::reply::{OutgoingReply, send_reply};
 
   let scratch = Scratch::new().await;
@@ -648,9 +649,12 @@ async fn an_answer_names_its_agent_as_speaker_where_the_service_takes_one_and_th
   assert!(send_reply(&receiver, &answer(Some("agent-b".to_owned()))).await.is_ok());
   assert!(send_reply(&receiver, &answer(Some(receiver.default_answerer()))).await.is_ok());
 
-  let speakers: Vec<Option<String>> = road.sent().iter().map(|held| held.speaker.clone()).collect();
+  // A service holding a speaker's identity is no account the agency registers, so the receiver names no speaker:
+  // the agent's words go in the owner's account, and the default answerer's in the service's own.
+  let sent: Vec<(Option<String>, Option<ChatVoice>)> =
+    road.sent().iter().map(|held| (held.speaker.clone(), held.mode)).collect();
 
-  assert_eq!(speakers, [Some("agent-b".to_owned()), None]);
+  assert_eq!(sent, [(None, Some(ChatVoice::HumanAvatar)), (None, None)]);
 }
 
 #[tokio::test]

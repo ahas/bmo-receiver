@@ -427,7 +427,7 @@
             "type": "boolean"
           },
           "voice": {
-            "description": "The account its words go out in there: `own-account` or `owner-account`.",
+            "description": "The account its words go out in there: `own-account`, `owner-account`, or `record` in a room on the record\nalone, where they stand under the agent's own number.",
             "type": "string"
           }
         },

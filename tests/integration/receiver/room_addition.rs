@@ -329,6 +329,29 @@ async fn an_agent_answers_in_its_own_account_where_it_is_in_the_room_and_in_the_
   assert_eq!(spoken_as(&front, &default).await, (None, None));
 }
 
+// An agent's own account the service turns down gives way to the owner's account, never another agent's, and the
+// request is left naming the voice it went out in, which the archive keeps.
+#[tokio::test]
+async fn a_send_an_agents_own_account_is_refused_goes_again_in_the_owners_account() {
+  let scratch = Scratch::new().await;
+  let service = Arc::new(StandInChat::new("road-a").holding(&[-100]).speaking_for(&[]));
+
+  service.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let front = stood_on(&scratch, OWNER, vec![service.clone()]).await;
+  let mut request = ChatSendRequest::new(-100, ChatSend::Typing { on: true });
+
+  request.speaker = Some("agent-c".to_owned());
+  front.receiver().speech().act_as_agent("road-a", &mut request).await.unwrap();
+
+  assert_eq!((request.mode, request.speaker), (Some(ChatVoice::HumanAvatar), None));
+  assert_eq!(
+    service.sent().iter().map(|sent| (sent.mode, sent.speaker.clone())).collect::<Vec<_>>(),
+    [(Some(ChatVoice::HumanAvatar), None)],
+    "the refused send in the agent's own account carried nothing"
+  );
+}
+
 #[tokio::test]
 async fn a_room_the_receiver_holds_is_marked_held_whether_or_not_it_was_added() {
   let scratch = Scratch::new().await;

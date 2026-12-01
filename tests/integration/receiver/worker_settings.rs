@@ -129,7 +129,7 @@ async fn a_rooms_answerers_are_read_as_the_wake_judges_them() {
           "named": true,
           "byAccount": false,
           "on": true,
-          "voice": "own-account",
+          "voice": "record",
         }],
         "more": false,
         "ownerVoice": null,

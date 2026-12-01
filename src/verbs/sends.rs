@@ -47,6 +47,8 @@ pub struct Speaker {
 pub struct Sent {
   pub message_id: Option<i64>,
   pub missed: Vec<MissedPicture>,
+  /// The voice a chat service's send went out in, as the receiver named it; none where it named none.
+  pub voice: Option<ChatVoice>,
 }
 
 /// Why a send did not go: the road's own refusal in one sentence, or the road failing while it sent.
@@ -186,10 +188,9 @@ impl Sends {
       .as_ref()
       .map(|speaker| speaker.agent.clone())
       .unwrap_or_else(|| self.receiver.default_answerer());
-    let voice = match (request.mode, &request.speaker) {
-      (Some(mode), _) => Some(mode),
-      (None, Some(_)) => Some(ChatVoice::BotAccount),
-      (None, None) => added::voice_in(self.receiver.roads(), key, chat_id).await,
+    let voice = match sent.voice {
+      Some(voice) => Some(voice),
+      None => added::voice_in(self.receiver.roads(), key, chat_id).await,
     };
     let text = kept_line(&request.send);
     let line = KeptLine {
@@ -350,6 +351,7 @@ impl Sends {
       return Ok(Sent {
         message_id: Some(message_id),
         missed: vec![],
+        voice: None,
       });
     }
 
@@ -416,6 +418,7 @@ impl Sends {
     Ok(Sent {
       message_id: Some(message_id),
       missed: vec![],
+      voice: None,
     })
   }
 
@@ -472,10 +475,37 @@ impl Sends {
     }
 
     let service = self.receiver.roads().chats().road(key).ok_or_else(|| NotSent::Failed(unlisted(key)))?;
-    let result = self.receiver.roads().send(service.as_ref(), &request).await;
+    let mut result = self.receiver.roads().send(service.as_ref(), &request).await;
+
+    // An agent's own account that the service refuses gives way to the owner's account, never another's
+    // (docs/receiver.md, 「A room's chat providers」).
+    if request.speaker.is_some()
+      && matches!(
+        result,
+        Err(ClientFailure::Answered {
+          answer: Some(_),
+          ..
+        })
+      )
+    {
+      request.speaker = None;
+      request.mode = Some(ChatVoice::HumanAvatar);
+      result = self.receiver.roads().send(service.as_ref(), &request).await;
+    }
+
+    // The voice it went out in: the one named, an own account's where a speaker was named, else none.
+    let voice = match (request.mode, &request.speaker) {
+      (Some(mode), _) => Some(mode),
+      (None, Some(_)) => Some(ChatVoice::BotAccount),
+      (None, None) => None,
+    };
 
     match result {
-      Ok(ChatSent { message_id, missed }) => Ok(Sent { message_id, missed }),
+      Ok(ChatSent { message_id, missed }) => Ok(Sent {
+        message_id,
+        missed,
+        voice,
+      }),
       Err(ClientFailure::Answered {
         answer: Some(answer),
         ..

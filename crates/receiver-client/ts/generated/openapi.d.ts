@@ -1953,7 +1953,10 @@ export interface components {
             named: boolean;
             /** @description Whether it answers there, or the room turned it off. */
             on: boolean;
-            /** @description The account its words go out in there: `own-account` or `owner-account`. */
+            /**
+             * @description The account its words go out in there: `own-account`, `owner-account`, or `record` in a room on the record
+             *     alone, where they stand under the agent's own number.
+             */
             voice: string;
         };
         /**

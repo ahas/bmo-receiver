@@ -222,7 +222,7 @@ async fn carry(
       .await
       .map(|kept| (kept, kept))
       .map_err(|why| Unsent::nothing_went(why.to_string())),
-    Road::Service(key) => match receiver.speech().act(&key, &request).await {
+    Road::Service(key) => match receiver.speech().act_as_agent(&key, &mut request).await {
       // A service's road sends through that service; the room's own store keeps a copy beside it, which
       // the console and every other reader of the room's conversation read, and which goes on to the room's
       // providers but that road. The copy is the answer as the room holds it: the round's judgements, its
@@ -350,9 +350,6 @@ impl crate::chat::conversation::Sending for Sender {
 pub enum Speaking {
   /// Its own account, standing among the room's members, named as the send's speaker.
   Own,
-  /// An agent no account of which is registered, named as the speaker to a service that takes one, which sends
-  /// through an account it holds of that agent's own, and in the owner's account where it holds none.
-  Speaker,
   /// The default answerer, whose own account is the service's: the voice the service answers the room by.
   Service(Option<ChatVoice>),
   /// The owner's account, behind the agent's name tag.
@@ -366,22 +363,17 @@ impl Speaking {
   }
 }
 
-/// How an agent speaks in a room on the service under `key`: its own account where one stands in the room, the
-/// service's own where it is the default answerer, and the owner's account for every other agent, never another
-/// agent's.
+/// How an agent speaks in a room on the service under `key`: the service's own where it is the default answerer,
+/// whose account that is; its own account where one the agency registers stands among the room's members; and the
+/// owner's account for every other agent, never another agent's.
 pub async fn speaking(receiver: &Receiver, key: &str, agent: &str, chat_id: i64) -> Speaking {
-  let in_room = crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await;
+  if agent == receiver.default_answerer() {
+    return Speaking::Service(added::voice_in(receiver.roads(), key, chat_id).await);
+  }
 
-  if in_room == Some(true) {
-    Speaking::Own
-  } else if agent == receiver.default_answerer() {
-    Speaking::Service(added::voice_in(receiver.roads(), key, chat_id).await)
-  } else if in_room.is_none()
-    && receiver.roads().declaration(key).await.is_some_and(|declared| declared.speakers)
-  {
-    Speaking::Speaker
-  } else {
-    Speaking::Owner
+  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await {
+    Some(true) => Speaking::Own,
+    _ => Speaking::Owner,
   }
 }
 
@@ -396,7 +388,7 @@ pub async fn voice_of(
   let Road::Service(key) = road else { return };
 
   match speaking(receiver, key, agent, chat_id).await {
-    Speaking::Own | Speaking::Speaker => {
+    Speaking::Own => {
       request.speaker = Some(agent.to_owned());
       request.mode = None;
     }

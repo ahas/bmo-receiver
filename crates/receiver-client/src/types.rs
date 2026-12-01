@@ -163,7 +163,8 @@ pub struct Answerer {
   pub by_account: bool,
   /// Whether it answers there, or the room turned it off.
   pub on: bool,
-  /// The account its words go out in there: `own-account` or `owner-account`.
+  /// The account its words go out in there: `own-account`, `owner-account`, or `record` in a room on the record
+  /// alone, where they stand under the agent's own number.
   pub voice: String,
 }
 

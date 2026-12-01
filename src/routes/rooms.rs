@@ -102,7 +102,7 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
   let off = agents::turned_off(receiver.db(), room).await.map_err(reached)?;
   let owner_voice = added::owner_voice(receiver.db(), receiver.roads(), room).await.map_err(store)?;
   // The account each one's words go out in, by the one rule a send reads (docs/receiver.md, 「A room's chat
-  // providers」); on the record every agent's words stand under its own number.
+  // providers」); on the record alone no chat account carries them: each agent's words stand under its own number.
   let service = match receiver.roads().own(room).await {
     Some(Road::Service(key)) => Some(key),
     _ => None,
@@ -119,9 +119,12 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
 
   for agent in &standing {
     let by_account = accounted.iter().any(|one| one.name == agent.name);
-    let own = match &service {
-      Some(key) => crate::chat::reply::speaking(receiver, key, &agent.name, room).await.own_account(),
-      None => true,
+    let voice = match &service {
+      Some(key) if crate::chat::reply::speaking(receiver, key, &agent.name, room).await.own_account() => {
+        "own-account"
+      }
+      Some(_) => "owner-account",
+      None => "record",
     };
 
     listed.push(json!({
@@ -130,7 +133,7 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
       "named": named.iter().any(|one| one.name == agent.name),
       "byAccount": by_account,
       "on": !off.contains(&agent.name),
-      "voice": if own { "own-account" } else { "owner-account" },
+      "voice": voice,
     }));
   }
 
