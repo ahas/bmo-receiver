@@ -125,6 +125,24 @@ pub struct AccountRoom {
   /// Whether the receiver added the room.
   #[serde(default)]
   pub added: bool,
+  /// The room's own keeping choice; null where it follows its service's (docs/receiver.md, 「Keeping a room never
+  /// added」).
+  #[serde(default)]
+  pub keep: Option<bool>,
+}
+
+/// Whether a chat service's rooms that stand on no list are kept (docs/receiver.md, 「Keeping a room never added」).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceKeeping {
+  pub keep: bool,
+}
+
+/// A room's own keeping choice over its service's: null where it follows its service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomKeeping {
+  pub keep: Option<bool>,
 }
 
 /// A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one

@@ -1,7 +1,8 @@
 //! Whether the receiver listens to a room (docs/wake.md, 「Who reaches the session」; docs/store.md,
 //! `allowed_chats` and `denied_chats`): the rooms the console's room list holds less the ones the owner denied, the
-//! owner's private room always among them. A room the receiver does not listen to is kept all the same, and wakes
-//! nobody.
+//! owner's private room always among them. A room the receiver does not listen to wakes nobody, and is kept unless
+//! it stands on no list and the owner chose not to keep such a room (docs/receiver.md, 「Keeping a room never
+//! added」).
 
 use sea_orm::DatabaseConnection;
 
@@ -30,6 +31,12 @@ impl Standing {
   /// unless the owner denied it.
   pub fn listened(self) -> bool {
     self.owner_room || (!self.denied && (self.allowed || self.added || self.supervised || self.pinned))
+  }
+
+  /// Whether anything of the record holds the room: the owner's private room, or a room allowed, denied, added,
+  /// naming its supervisors or pinned. A room nothing holds is kept only as the owner's keeping choice says.
+  pub fn held(self) -> bool {
+    self.owner_room || self.allowed || self.denied || self.added || self.supervised || self.pinned
   }
 
   /// What the record says of one room, `owner_room` being the deployment's private room.

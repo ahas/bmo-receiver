@@ -7,6 +7,7 @@
 pub mod added;
 pub mod archived;
 pub mod declared;
+pub mod keeping;
 pub mod providers;
 pub mod record;
 

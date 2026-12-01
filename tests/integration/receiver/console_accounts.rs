@@ -1261,7 +1261,7 @@ async fn a_forward_stands_under_the_account_that_forwards_it() {
 // The routes that change something and act for no account but a unit's own under the receiver's token, or for the
 // administrator alone by his standing, each with why no account's private room is judged there; every other write
 // names its room and is judged by the write guard.
-const UNIT_WRITES: [(&str, &str); 34] = [
+const UNIT_WRITES: [(&str, &str); 35] = [
   ("POST /rooms", "a room added is no one's yet"),
   ("POST /sends", "an agent's own act through its tools"),
   ("POST /instructions", "a unit's instruction"),
@@ -1301,6 +1301,7 @@ const UNIT_WRITES: [(&str, &str); 34] = [
   ),
   ("POST /supervisors/{supervisorName}/resets", "an agent's reset"),
   ("PUT /default-answerer", "the deployment's setting"),
+  ("PUT /providers/{key}/keeping", "the deployment's setting for a chat service"),
   ("PUT /chat/rooms/{room_id}/messages/{message_id}", "a chat service's hand-over"),
   ("PATCH /chat/rooms/{room_id}/messages/{message_id}", "a chat service's hand-over"),
   ("POST /chat/avatar-changes", "a chat service's hand-over"),

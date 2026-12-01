@@ -125,7 +125,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms/{roomId}/situation` | | `text`, the room's situation note as it stands, and `updatedAt`, when it last changed in epoch milliseconds, both null where the room has none |
 | `GET /rooms/{roomId}/window` | | `openForMs`, the default answerer's window left, and `closesAt` in epoch milliseconds, or null |
 | `GET /providers` | | a page of `Provider` (`key`, `label`, `can`, `listsRooms`, `listsContacts`, `startsChats`, `startsGroups`, `fileBytes`, `registration`, the app registration a person's own account needs on it as it declares one, `url` and `fields`, or null, and `nodeProbe`, how a person's node is asked whether it holds what the provider reads an account through there, or null): every chat provider a room may be on |
-| `GET /providers/{key}/rooms` | `after` (a room number), `limit` | a page of `AccountRoom` (`id`, `title`, `kind`, `privateTo`, `held`, `added`): the rooms the provider's account is in |
+| `GET /providers/{key}/rooms` | `after` (a room number), `limit` | a page of `AccountRoom` (`id`, `title`, `kind`, `privateTo`, `held`, `added`, and `keep`, the room's own keeping choice or null where it follows its service): the rooms the provider's account is in |
+| `GET /providers/{key}/keeping` | | `keep`, whether the service's rooms that stand on no list are kept (`docs/receiver.md`, 「Keeping a room never added」) |
+| `PUT /providers/{key}/keeping` | `keep` | `keep`, as it now stands |
+| `PUT /rooms/{roomId}/keeping` | `keep`, true, false or null to follow its service | `keep`, the room's own choice as it now stands |
 | `GET /providers/{key}/contacts` | `after` (a contact number), `limit`, `accountId` (the account whose contacts are listed) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`): the contacts of the provider's account, or of the account `accountId` names |
 | `GET /rooms/{roomId}/providers` | | `providers`, the keys of the room's chat providers in order, `chosen`, whether the list was set, and `fileLimit`, the largest file the room takes |
 | `PUT /rooms/{roomId}/providers` | `providers`, the whole list | `providers`, `chosen` and `fileLimit`, as the list now stands |

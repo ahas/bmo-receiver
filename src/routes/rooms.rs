@@ -25,8 +25,8 @@ use crate::Fault;
 use crate::accounts;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
-use crate::roads::added;
 use crate::roads::{Road, providers};
+use crate::roads::{added, keeping};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
 
@@ -300,6 +300,7 @@ pub async fn account_rooms(
     Err(why) => return Err(unanswered(&key, why)),
   };
   let added = added::every(receiver.db()).await.map_err(store)?;
+  let choices = keeping::room_choices(receiver.db()).await.map_err(store)?;
   let mut items: Vec<Value> = Vec::with_capacity(page.items.len());
 
   for room in &page.items {
@@ -313,6 +314,7 @@ pub async fn account_rooms(
       "privateTo": room.private_to,
       "held": holds(&receiver, room.id, &added).await?,
       "added": added.contains(&room.id),
+      "keep": choices.get(&room.id),
     }));
   }
 
@@ -918,4 +920,68 @@ pub async fn change_room_title(State(served): State<Served>, writable: WritableR
   rows::set_chat_title(receiver.db(), room, title).await.map_err(store)?;
 
   answered(json!({ "title": title }))
+}
+
+/// A keeping choice as a write carries it.
+#[derive(Deserialize)]
+struct ServiceKeepingBody {
+  keep: bool,
+}
+
+/// A room's keeping choice as a write carries it: null takes it away, so the room follows its service.
+#[derive(Deserialize)]
+struct RoomKeepingBody {
+  keep: Option<bool>,
+}
+
+/// Whether a chat service's rooms that stand on no list are kept (docs/receiver.md, 「Keeping a room never
+/// added」); refused where no chat service stands under the key.
+pub async fn service_keeping(State(served): State<Served>, Path(key): Path<String>) -> Answered {
+  let receiver: Receiver = (*served.receiver).clone();
+
+  keeping_service(&receiver, &key)?;
+
+  let keep = keeping::service_keeps(receiver.db(), &key).await.map_err(store)?;
+
+  answered(json!({ "keep": keep }))
+}
+
+/// Sets whether a chat service's rooms that stand on no list are kept.
+pub async fn set_service_keeping(
+  State(served): State<Served>,
+  Path(key): Path<String>,
+  body: Bytes,
+) -> Answered {
+  let asked = read::<ServiceKeepingBody>(&body)?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  keeping_service(&receiver, &key)?;
+  keeping::set_service(receiver.db(), &key, asked.keep).await.map_err(store)?;
+
+  answered(json!({ "keep": asked.keep }))
+}
+
+/// Sets one room's keeping choice over its service's, or takes it away.
+pub async fn set_room_keeping(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+  let asked = read::<RoomKeepingBody>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  keeping::set_room(receiver.db(), room, asked.keep).await.map_err(store)?;
+
+  answered(json!({ "keep": asked.keep }))
+}
+
+// A key a keeping choice may name: a chat service the configuration lists, never the record's own road, which
+// keeps everything.
+fn keeping_service(receiver: &Receiver, key: &str) -> Result<(), Refusal> {
+  if receiver.roads().chats().road(key).is_none() {
+    return Err(refused(
+      StatusCode::NOT_FOUND,
+      "not-found",
+      &format!("No chat service stands under {key}."),
+    ));
+  }
+
+  Ok(())
 }

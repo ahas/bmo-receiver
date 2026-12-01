@@ -1013,6 +1013,35 @@ impl Receiver {
     listening::listens(&self.db, self.owner_room(), chat_id).await
   }
 
+  /// Whether what a chat service hands over for a room is not kept (docs/receiver.md, 「Keeping a room never
+  /// added」): a room nothing of the record holds, not the owner's private chat and no supervisor's own one-to-one, on a service road, whose keeping choice says not to keep it. The record's own road
+  /// keeps everything.
+  pub async fn unkept(&self, chat_id: i64, via: &str, room: Room) -> Result<bool, Fault> {
+    let crate::roads::Road::Service(service) = crate::roads::Road::of(via) else {
+      return Ok(false);
+    };
+
+    if room.owner_room {
+      return Ok(false);
+    }
+
+    if listening::Standing::of(&self.db, self.owner_room(), chat_id).await?.held()
+      || crate::roads::keeping::keeps(&self.db, &service, chat_id).await?
+    {
+      return Ok(false);
+    }
+
+    Ok(!wake::own_one_to_one(self, chat_id).await)
+  }
+
+  /// Whether words handed over are one of the owner's commands, which a room whose messages are not kept still
+  /// takes (docs/receiver.md, 「Keeping a room never added」).
+  pub fn owner_command(&self, inbound: &Inbound, carries_file: bool) -> bool {
+    inbound.sender_id == Some(self.owner_id())
+      && !carries_file
+      && parse_owner_command(&inbound.text, &self.deployment.addresses).is_some()
+  }
+
   /// Words that arrived in a room: kept, and the agents they call for woken.
   pub async fn message(&self, inbound: &Inbound, context: &Context, room: Room) -> Result<(), NotReceived> {
     if self.message_kept(inbound, context, room).await? {

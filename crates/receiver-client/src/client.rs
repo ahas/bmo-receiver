@@ -364,6 +364,21 @@ impl ReceiverClient {
     Self::answered(self.get(&["providers", key, "rooms"], &given)).await
   }
 
+  /// `GET /providers/{key}/keeping`.
+  pub async fn service_keeping(&self, key: &str) -> Answer<ServiceKeeping> {
+    Self::answered(self.request(Method::GET, &["providers", key, "keeping"])).await
+  }
+
+  /// `PUT /providers/{key}/keeping`.
+  pub async fn set_service_keeping(&self, key: &str, keeping: &ServiceKeeping) -> Answer<ServiceKeeping> {
+    Self::answered(self.send(Method::PUT, &["providers", key, "keeping"], keeping)).await
+  }
+
+  /// `PUT /rooms/{roomId}/keeping`.
+  pub async fn set_room_keeping(&self, room_id: i64, keeping: &RoomKeeping) -> Answer<RoomKeeping> {
+    Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "keeping"], keeping)).await
+  }
+
   /// `GET /providers/{key}/contacts`: the contacts of the service's own account, or of the account `account_id`
   /// names.
   pub async fn account_contacts(

@@ -93,7 +93,7 @@ async fn the_rooms_of_an_account_are_relayed_page_by_page_and_refused_where_the_
     page,
     json!({
       "items": [{ "id": -200, "title": "Second Room", "kind": "group", "privateTo": null, "held": false,
-        "added": false }],
+        "added": false, "keep": null }],
       "more": true,
     })
   );

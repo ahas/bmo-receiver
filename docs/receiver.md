@@ -331,6 +331,31 @@ flowchart TD
   「Rooms」) and its refusals are the receiver's own.
 - **A room never added** stands as the roads that handed it messages make it.
 
+## Keeping a room never added
+
+- **A room off the console's room list is kept or not by the owner's choice:** a chat service carries every room
+  its account is in, and whether what it hands over for a room that stands on no list is kept is set for each
+  chat service, and for one room over its service's setting. Nothing set keeps it, as every room's messages were
+  always kept, so nothing changes until the owner chooses.
+- **The rooms it rules are those nothing else holds:** a room handed over by a chat service that is not the
+  owner's private chat, not on the listen list, not denied there, not added, naming no supervisor, not pinned,
+  and no person's one-to-one with a supervisor's own account (`docs/wake.md`, 「Who reaches the session」). Every
+  other room is kept whatever is set, since an agent may read or answer it, and a denied room is kept because
+  denying it was the owner's word to keep it unanswered.
+- **A room the choice does not keep takes nothing it is handed:** its words, files, edits and past read back are
+  not kept, its title and its metadata are not written, it wakes nobody and nothing of it is carried to another
+  chat service, and the journal says so once for the room and the service. The owner's own allow and deny
+  commands said in it are still taken, so allowing the room keeps it from then on. Adding it, or anything else
+  that stands it on the room list, keeps it from then on too; the service still lists it among the rooms its
+  account is in, so it may be added at any time.
+- **Choosing never removes what was kept:** a room switched to not kept keeps every message kept before, and one
+  switched back is kept again from then on.
+- **The choices are the owner's,** read and set through `GET` and `PUT /providers/{key}/keeping` for a service and
+  `PUT /rooms/{roomId}/keeping` for one room, whose `keep` of null takes the room's own choice away so it follows
+  its service again; the rooms a service lists answer each room's own choice beside it (`docs/api.md`,
+  「Rooms」). The console sets them on the owner's messenger account for the service, since the chat services the
+  receiver carries read the owner's accounts.
+
 ## Reading a room's registration
 
 - **The administrator reads the registration of a room he governs** (「Who governs a room」) through

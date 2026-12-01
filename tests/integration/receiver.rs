@@ -32,6 +32,7 @@ mod room_addition;
 mod room_archive;
 mod room_figures;
 mod room_grants;
+mod room_keeping;
 mod room_members;
 mod room_pictures;
 mod room_providers;

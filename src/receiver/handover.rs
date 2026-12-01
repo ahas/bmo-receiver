@@ -179,6 +179,24 @@ fn untaken(room_id: i64, via: &str) {
   }
 }
 
+// The rooms and roads whose hand-over the owner's keeping choice left untaken, so the journal says it once for
+// each.
+static UNKEPT: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<(i64, String)>>> =
+  std::sync::LazyLock::new(Default::default);
+
+fn unkept_room(room_id: i64, via: &str) {
+  let told = UNKEPT
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+    .insert((room_id, via.to_owned()));
+
+  if told {
+    println!(
+      "bmo-receiver: room {room_id} stands on no list and the owner chose not to keep such a room, so what {via} hands over for it is not taken"
+    );
+  }
+}
+
 fn failed(why: NotReceived) -> WireError {
   WireError::new(ErrorCode::Failed, format!("The hand-over was not taken: {why}."))
 }
@@ -216,8 +234,29 @@ impl ChatReceiver for Receiver {
       });
     }
 
-    let held = rows_holds(self, room_id, message_id, &message.via).await.map_err(failed)?;
+    // A room nothing holds is taken only as the owner's keeping choice says, his own commands in it always
+    // (docs/receiver.md, 「Keeping a room never added」).
     let room = self.room_of(room_id, message.room).await;
+    let unkept = self
+      .unkept(room_id, &message.via, room)
+      .await
+      .map_err(|why| failed(NotReceived::Store(why)))?;
+    let command = matches!(message.origin, MessageOrigin::Live)
+      && self.owner_command(
+        &inbound(room_id, message_id, &message),
+        message.gathering || !message.files.is_empty(),
+      );
+
+    if unkept && !command {
+      unkept_room(room_id, &message.via);
+
+      return Ok(HeldMessage {
+        created: false,
+        message,
+      });
+    }
+
+    let held = rows_holds(self, room_id, message_id, &message.via).await.map_err(failed)?;
     let said = answering_the_kept(self, inbound(room_id, message_id, &message)).await.map_err(failed)?;
     let mut seen = context(&message.context);
     seen.gathering = message.gathering;

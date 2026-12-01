@@ -361,9 +361,9 @@ pub async fn wakes(
   Ok(matches!(weighed, Weighed::Woken(_)))
 }
 
-// Whether a room is a person's one-to-one with a supervisor's own account: starting it called that supervisor, so
-// it is listened to as the room list's rooms are (docs/wake.md, 「Who reaches the session」).
-async fn own_one_to_one(receiver: &Receiver, chat_id: i64) -> bool {
+/// Whether a room is a person's one-to-one with a supervisor's own account: starting it called that supervisor, so
+/// it is listened to as the room list's rooms are (docs/wake.md, 「Who reaches the session」).
+pub async fn own_one_to_one(receiver: &Receiver, chat_id: i64) -> bool {
   if !receiver.roads().room_facts(chat_id).await.one_to_one() {
     return false;
   }

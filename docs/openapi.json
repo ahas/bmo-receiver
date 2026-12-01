@@ -132,6 +132,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "keep": {
+            "default": null,
+            "description": "The room's own keeping choice; null where it follows its service's (docs/receiver.md, 「Keeping a room never\nadded」).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "kind": {
             "description": "`owner` or `group`.",
             "type": "string"
@@ -157,7 +165,8 @@
           "kind",
           "privateTo",
           "held",
-          "added"
+          "added",
+          "keep"
         ],
         "type": "object"
       },
@@ -3430,6 +3439,21 @@
         ],
         "type": "object"
       },
+      "RoomKeeping": {
+        "description": "A room's own keeping choice over its service's: null where it follows its service.",
+        "properties": {
+          "keep": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "type": "object"
+      },
       "RoomLeaders": {
         "description": "`GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it.",
         "properties": {
@@ -3935,6 +3959,18 @@
         },
         "required": [
           "owner"
+        ],
+        "type": "object"
+      },
+      "ServiceKeeping": {
+        "description": "Whether a chat service's rooms that stand on no list are kept (docs/receiver.md, 「Keeping a room never added」).",
+        "properties": {
+          "keep": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "keep"
         ],
         "type": "object"
       },
@@ -6629,6 +6665,107 @@
         ]
       }
     },
+    "/providers/{key}/keeping": {
+      "get": {
+        "operationId": "serviceKeeping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceKeeping"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, not-found, failed"
+          }
+        },
+        "summary": "Whether a chat service's rooms that stand on no list are kept.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "not-found",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "setServiceKeeping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceKeeping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceKeeping"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, failed"
+          }
+        },
+        "summary": "Sets whether a chat service's rooms that stand on no list are kept.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "failed"
+        ]
+      }
+    },
     "/providers/{key}/rooms": {
       "get": {
         "operationId": "accountRooms",
@@ -7945,6 +8082,72 @@
           "room-files-filling",
           "private-room",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/keeping": {
+      "put": {
+        "operationId": "setRoomKeeping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomKeeping"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomKeeping"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
+          }
+        },
+        "summary": "Sets one room's keeping choice over its service's, or takes it away with null.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "private-room",
           "failed"
         ]
       }

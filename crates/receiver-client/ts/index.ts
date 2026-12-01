@@ -16,6 +16,8 @@ export type RemovalTaken = Schemas["RemovalTaken"];
 export type Room = Schemas["Room"];
 export type AddRoom = Schemas["AddRoom"];
 export type AccountRoom = Schemas["AccountRoom"];
+export type ServiceKeeping = Schemas["ServiceKeeping"];
+export type RoomKeeping = Schemas["RoomKeeping"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
 export type Message = Schemas["Message"];
@@ -368,6 +370,21 @@ export function receiverClient(options: ReceiverOptions) {
       query: NonNullable<paths["/providers/{key}/rooms"]["get"]["parameters"]["query"]> = {},
     ): Promise<Page<AccountRoom>> {
       return answered(await client.GET("/providers/{key}/rooms", { params: { path: { key }, query } }));
+    },
+
+    /** `GET /providers/{key}/keeping`. */
+    async serviceKeeping(key: string): Promise<ServiceKeeping> {
+      return answered(await client.GET("/providers/{key}/keeping", { params: { path: { key } } }));
+    },
+
+    /** `PUT /providers/{key}/keeping`. */
+    async setServiceKeeping(key: string, body: ServiceKeeping): Promise<ServiceKeeping> {
+      return answered(await client.PUT("/providers/{key}/keeping", { params: { path: { key } }, body }));
+    },
+
+    /** `PUT /rooms/{roomId}/keeping`. */
+    async setRoomKeeping(roomId: number, body: RoomKeeping): Promise<RoomKeeping> {
+      return answered(await client.PUT("/rooms/{roomId}/keeping", { params: { path: { roomId } }, body }));
     },
 
     /** `GET /rooms/{roomId}/providers`. */

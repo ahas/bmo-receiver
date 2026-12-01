@@ -657,6 +657,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/{key}/keeping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a chat service's rooms that stand on no list are kept. */
+        get: operations["serviceKeeping"];
+        /** Sets whether a chat service's rooms that stand on no list are kept. */
+        put: operations["setServiceKeeping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers/{key}/rooms": {
         parameters: {
             query?: never;
@@ -930,6 +948,23 @@ export interface paths {
         put?: never;
         /** A bounded pass over a room's placeholder rows that kept no file, asking its chat service for their files again, each row asked once. */
         post: operations["fillFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/keeping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets one room's keeping choice over its service's, or takes it away with null. */
+        put: operations["setRoomKeeping"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1849,6 +1884,12 @@ export interface components {
             held: boolean;
             /** Format: int64 */
             id: number;
+            /**
+             * @description The room's own keeping choice; null where it follows its service's (docs/receiver.md, 「Keeping a room never
+             *     added」).
+             * @default null
+             */
+            keep: boolean | null;
             /** @description `owner` or `group`. */
             kind: string;
             /**
@@ -3124,6 +3165,10 @@ export interface components {
             /** @default [] */
             holdings: components["schemas"]["Holding"][];
         };
+        /** @description A room's own keeping choice over its service's: null where it follows its service. */
+        RoomKeeping: {
+            keep: boolean | null;
+        };
         /** @description `GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it. */
         RoomLeaders: {
             /** @description The accounts that own a supervisor answering the room, each once, in order. */
@@ -3317,6 +3362,10 @@ export interface components {
         /** @description Whether a message's sender is the owner in that room. */
         SenderOwner: {
             owner: boolean;
+        };
+        /** @description Whether a chat service's rooms that stand on no list are kept (docs/receiver.md, 「Keeping a room never added」). */
+        ServiceKeeping: {
+            keep: boolean;
         };
         /** @description A room's situation note as one round read it: its text and whether that round wrote it afresh. */
         Situation: {
@@ -4940,6 +4989,72 @@ export interface operations {
             };
         };
     };
+    serviceKeeping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceKeeping"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, not-found, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setServiceKeeping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceKeeping"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceKeeping"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     accountRooms: {
         parameters: {
             query?: {
@@ -5696,6 +5811,43 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, room-fetches-no-files, room-files-filling, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setRoomKeeping: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomKeeping"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomKeeping"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

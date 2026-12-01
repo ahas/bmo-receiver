@@ -654,6 +654,39 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/providers/{key}/keeping",
+    "serviceKeeping",
+    "Rooms",
+    "Whether a chat service's rooms that stand on no list are kept.",
+    vec![name_parameter("key")],
+    None,
+    vec![(200, json_answer::<ServiceKeeping>(&mut generator))],
+    vec!["unauthorized", "not-found", "failed"]
+  );
+  add!(
+    "PUT",
+    "/providers/{key}/keeping",
+    "setServiceKeeping",
+    "Rooms",
+    "Sets whether a chat service's rooms that stand on no list are kept.",
+    vec![name_parameter("key")],
+    Some(generator.subschema_for::<ServiceKeeping>()),
+    vec![(200, json_answer::<ServiceKeeping>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "failed"]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/keeping",
+    "setRoomKeeping",
+    "Rooms",
+    "Sets one room's keeping choice over its service's, or takes it away with null.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<RoomKeeping>()),
+    vec![(200, json_answer::<RoomKeeping>(&mut generator))],
+    vec!["unauthorized", "bad-request", "private-room", "failed"]
+  );
+  add!(
+    "GET",
     "/providers/{key}/contacts",
     "accountContacts",
     "Rooms",
