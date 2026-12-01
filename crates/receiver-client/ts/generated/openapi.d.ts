@@ -664,9 +664,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether a chat service's rooms that stand on no list are kept. */
+        /** Whether a chat service's rooms that stand on no list are kept, or, where `account` names a person, the rooms their messenger account reads there. */
         get: operations["serviceKeeping"];
-        /** Sets whether a chat service's rooms that stand on no list are kept. */
+        /** Sets whether a chat service's rooms that stand on no list are kept, or, where `account` names a person, their own choice for the rooms their messenger account reads there. */
         put: operations["setServiceKeeping"];
         post?: never;
         delete?: never;
@@ -682,7 +682,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and whether it added it. */
+        /** The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it. */
         get: operations["accountRooms"];
         put?: never;
         post?: never;
@@ -981,7 +981,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets one room's keeping choice over its service's, or takes it away with null. */
+        /** Sets one room's keeping choice over its readers' and its service's, or takes it away with null. */
         put: operations["setRoomKeeping"];
         post?: never;
         delete?: never;
@@ -1972,6 +1972,11 @@ export interface components {
          *     named.
          */
         AddRoom: {
+            /**
+             * Format: int64
+             * @description The person's account the room is added through, whose messenger account's room it is.
+             */
+            accountId?: number | null;
             provider: string;
             /** Format: int64 */
             roomId: number;
@@ -5054,7 +5059,9 @@ export interface operations {
     };
     serviceKeeping: {
         parameters: {
-            query?: never;
+            query?: {
+                account?: number;
+            };
             header?: never;
             path: {
                 key: string;
@@ -5085,7 +5092,9 @@ export interface operations {
     };
     setServiceKeeping: {
         parameters: {
-            query?: never;
+            query?: {
+                account?: number;
+            };
             header?: never;
             path: {
                 key: string;
@@ -5123,6 +5132,7 @@ export interface operations {
             query?: {
                 after?: number;
                 limit?: number;
+                accountId?: number;
             };
             header?: never;
             path: {
