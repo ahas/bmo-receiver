@@ -21,6 +21,7 @@ use sea_orm::DatabaseConnection;
 
 use crate::Fault;
 use crate::receiver::speech::KeptLine;
+use crate::receiver::wake::agents::{begins_with_tag, untagged};
 use crate::receiver::{Receiver, files, rows, speech, wake};
 use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
 use crate::roads::{Road, added, record};
@@ -200,7 +201,7 @@ impl Sends {
       Some(voice) => Some(voice),
       None => added::voice_in(self.receiver.roads(), key, chat_id).await,
     };
-    let text = kept_line(&request.send);
+    let text = kept_words(request);
     let line = KeptLine {
       chat_id,
       text: &text,
@@ -363,7 +364,7 @@ impl Sends {
       });
     }
 
-    let text = kept_line(&request.send);
+    let text = kept_words(request);
     let name = match &going.speaker {
       Some(speaker) => speaker.name.clone(),
       None => self.receiver.deployment().sender_name.clone(),
@@ -629,6 +630,17 @@ pub async fn keep_sent_files(
   };
 
   files::keep(db, receiver.data_root(), &kept, &files).await
+}
+
+/// A send's words as the room's record keeps them, without the name tag its prefix carries where the words the agent
+/// wrote already begin with it (docs/messages.md, 「The archive」).
+pub fn kept_words(request: &ChatSendRequest) -> String {
+  let words = kept_line(&request.send);
+
+  match request.prefix.as_deref().map(str::trim_end) {
+    Some(tag) if begins_with_tag(tag, &words) => untagged(tag, &words).to_owned(),
+    _ => words,
+  }
 }
 
 /// What a send's words are, as the room's record keeps them: a line as it stands, a picture or an album under

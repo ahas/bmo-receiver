@@ -664,10 +664,11 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
   let receiver = front.receiver();
+  // The agent wrote its own tag before its words, as the service would put it.
   let answer = OutgoingReply {
     agent: Some("agent-b".to_owned()),
     chat_id: ROOM,
-    text: "hello".to_owned(),
+    text: "\u{1F916} agent-b hello".to_owned(),
     via: Some("road-a".to_owned()),
     ..OutgoingReply::default()
   };
@@ -678,4 +679,13 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
   let prefixes: Vec<Option<String>> = road.sent().iter().map(|held| held.prefix.clone()).collect();
 
   assert_eq!(prefixes, [Some("\u{1F916} agent-b ".to_owned())]);
+  // The record keeps the words alone, the tag being the service's mark (docs/messages.md, 「The archive」).
+  assert_eq!(
+    scratch
+      .texts(&format!(
+        r#"SELECT "text" FROM "messages" WHERE "chat_id" = {ROOM} AND "agent_name" = 'agent-b'"#
+      ))
+      .await,
+    ["hello"]
+  );
 }

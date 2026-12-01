@@ -183,7 +183,9 @@ flowchart TD
     the agent's name tag as its `prefix`, a space after it: the tag its registration names, else the policy's
     default made of its label (`roads.toml`, `[name_tag]`), `🤖 <label>`. A service puts it before the words only
     where they go out in the owner's own account (bmo-chat's `docs/contract.md`, 「Sends」), so a reader of the room
-    tells the agent's words from his; a tool send naming its own prefix keeps it.
+    tells the agent's words from his; a send naming its own prefix keeps it. Every chat service marks the owner's
+    account's words this one way, from the send's `prefix` alone, and hands a line it reads back with the tag on;
+    the record keeps the words without it and names the agent by it (`docs/messages.md`, 「The archive」).
   - Each send carries a `tag`, and the number the provider gave it is kept beside the message. A message a
     provider hands over that is the echo of such a send, by its tag or by that number, is the message already
     kept: it is answered as held, kept no second time and wakes nobody.

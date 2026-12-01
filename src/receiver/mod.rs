@@ -967,9 +967,10 @@ impl Receiver {
     if Self::is_agents_own(inbound, room) {
       // A line under the room's own number is the agent's whose words the road's own voice carries, kept as its
       // send would be kept, whatever name the platform shows that number by (docs/messages.md, 「The archive」).
-      let agent = self.default_answerer();
+      let (agent, text) = self.agents_line(inbound, context).await?;
       let line = Inbound {
         sender_name: self.speech.name_of(&agent).await,
+        text,
         ..inbound.clone()
       };
 
@@ -988,6 +989,26 @@ impl Receiver {
     self.told_kept(inbound);
 
     Ok(())
+  }
+
+  // Whose a line under the room's own number is, and its words as the record keeps them: the agent whose name tag
+  // its typed words begin with, the tag taken off them and off the message's words, else the agent the room keeps
+  // under that number, else the default answerer, the words as they stand (docs/messages.md, 「The archive」).
+  async fn agents_line(
+    &self,
+    inbound: &Inbound,
+    context: &Context,
+  ) -> Result<(String, String), NotReceived> {
+    let tags = wake::agents::name_tags(self).await;
+    let typed = context.spoken_text.as_deref().unwrap_or(&inbound.text);
+
+    if let Some((agent, tag)) = wake::agents::tag_beginning(&tags, typed) {
+      return Ok((agent.clone(), wake::agents::words_untagged(tag, typed, &inbound.text)));
+    }
+
+    let kept = rows::kept_agent(&self.db, inbound.chat_id, inbound.message_id).await?;
+
+    Ok((kept.unwrap_or_else(|| self.default_answerer()), inbound.text.clone()))
   }
 
   /// The room's screen told of a message kept or written again.

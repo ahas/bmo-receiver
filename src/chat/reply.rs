@@ -19,7 +19,7 @@ use crate::receiver::speech::KeptLine;
 use crate::receiver::{Receiver, rows};
 use crate::roads::providers::Carried;
 use crate::roads::{Road, added};
-use crate::verbs::sends::{keep_sent_files, kept_line};
+use crate::verbs::sends::{keep_sent_files, kept_words};
 
 /// An answer bound for a room: the agent whose answer it is, its words, the message it answers, the road its words
 /// came in on, when the round that wrote it began and its name, and when the room said the earliest thing it
@@ -201,7 +201,7 @@ async fn carry(
   request.prefix = Some(crate::receiver::wake::agents::prefix_of(receiver, &agent).await);
 
   voice_of(receiver, &road, &agent, chat_id, &mut request).await;
-  let kept_text = kept_line(&send);
+  let kept_text = kept_words(&request);
   let road_key = road.key().to_owned();
   // The answer as the room keeps it, which goes on to the room's other providers as the same send, its fold
   // with it.

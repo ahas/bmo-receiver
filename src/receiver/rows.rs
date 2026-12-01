@@ -261,6 +261,22 @@ fn inbound_of(row: &QueryResult, via: &str) -> Result<Inbound, DbErr> {
   })
 }
 
+/// The agent whose words the room keeps under a number, where it keeps a line of an agent's there.
+pub async fn kept_agent(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+) -> Result<Option<String>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?;
+
+  Ok(row.map(|row| row.try_get::<Option<String>>("", "agent_name")).transpose()?.flatten())
+}
+
 /// One kept message, or nothing where the room holds no message under that number.
 pub async fn message(
   db: &DatabaseConnection,

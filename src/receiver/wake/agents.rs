@@ -49,6 +49,57 @@ pub fn default_name_tag(name: &str) -> String {
   receiver_policy::fill_marks(&receiver_policy::roads::ROADS.name_tag.default, &[("name", name)])
 }
 
+/// The name tag a line's words begin with among `tags`, each an agent's name and its tag, compared as written: the
+/// longest that stands alone, followed by a space or by nothing, with the agent it names (docs/messages.md, 「The
+/// archive」).
+pub fn tag_beginning<'a>(tags: &'a [(String, String)], words: &str) -> Option<&'a (String, String)> {
+  tags
+    .iter()
+    .filter(|(_, tag)| begins_with_tag(tag, words))
+    .max_by_key(|(_, tag)| tag.len())
+}
+
+/// Whether `words` begin with the name tag `tag` standing alone, followed by a space or by nothing.
+pub fn begins_with_tag(tag: &str, words: &str) -> bool {
+  !tag.is_empty()
+    && words
+      .strip_prefix(tag)
+      .is_some_and(|rest| rest.chars().next().is_none_or(char::is_whitespace))
+}
+
+/// `words` without the name tag `tag` they begin with and the one space after it.
+pub fn untagged<'a>(tag: &str, words: &'a str) -> &'a str {
+  let rest = words.strip_prefix(tag).unwrap_or(words);
+  let mut after = rest.chars();
+
+  match after.next() {
+    Some(space) if space.is_whitespace() => after.as_str(),
+    _ => rest,
+  }
+}
+
+/// A message's words without the name tag `tag` its typed words `typed` begin with: taken off the front where the
+/// words begin with it, else off the typed words where a placeholder the service wrote stands before them.
+pub fn words_untagged(tag: &str, typed: &str, words: &str) -> String {
+  if words.starts_with(tag) {
+    return untagged(tag, words).to_owned();
+  }
+
+  match words.strip_suffix(typed) {
+    Some(before) => format!("{before}{}", untagged(tag, typed)),
+    None => words.to_owned(),
+  }
+}
+
+/// Every registered agent's name tag, each with the agent's name, as the agency's list of agents is kept; none where
+/// that list cannot be read.
+pub async fn name_tags(receiver: &Receiver) -> Vec<(String, String)> {
+  listed_designated(receiver)
+    .await
+    .map(|named| named.into_iter().map(|designated| (designated.name, designated.name_tag)).collect())
+    .unwrap_or_default()
+}
+
 /// What an agent's words carry before them in the owner's own account, a space after it: its registration's name
 /// tag, else the default made of its name where the agency cannot be read (docs/receiver.md, 「A room's chat
 /// providers」).

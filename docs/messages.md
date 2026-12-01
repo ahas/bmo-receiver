@@ -10,11 +10,25 @@ and when a room sees it typing.
   sender.
 - **A line a provider hands over under the room's own number is the agent's:** the number the room route's
   `identity` names (`docs/receiver.md`, 「Identity, and reaching the owner」), which the room's own voice speaks
-  under. It is kept as the default answerer's words, under the name the agent's sends stand under (the deployment's
-  sender name for the configured agent, every other agent's label) and in the voice the provider handed it over
-  in, never under the name the platform shows that number by. So a read of the agent's own send that the provider
-  did not take for its echo still stands as the agent's line, and like every word of the agent's own it wakes
-  nobody.
+  under. It is kept as the words of the agent whose name tag they begin with, the tag taken off, else as the words
+  of the agent the room already keeps under that number, else as the default answerer's; under the name the agent's
+  sends stand under (the deployment's sender name for the configured agent, every other agent's label) and in the
+  voice the provider handed it over in, never under the name the platform shows that number by. So a read of the
+  agent's own send that the provider did not take for its echo still stands as the agent's line, and like every
+  word of the agent's own it wakes nobody.
+- **A name tag is the chat service's mark, never the record's words.** An agent's words that go out in the owner's
+  own account carry its name tag before them (`docs/receiver.md`, 「A room's chat providers」), so a reader of the
+  room tells them from the owner's; the record keeps the words alone and the speaking agent beside them, and the
+  console draws the agent's name and picture from that.
+  - A send is kept with the words alone: where the words the agent wrote already begin with the tag its send
+    carries, the tag is taken off them in the record, as the chat service sends them unprefixed.
+  - A line handed back under the room's own number is read against every registered agent's name tag, compared as
+    written, its emoji included: the longest one the line's typed words begin with, followed by a space or by
+    nothing, names the agent, and it is taken off with the one space after it, from the typed words and from the
+    message's words alike, a placeholder the service writes before the typed words left as it stands. A line
+    beginning with no tag is taken as it stands, so a service that took the tag off itself is read the same way.
+  - The tags read are the registrations' as they stand at the hand-over: the agency's own name tag, else the
+    policy's default made of the agent's label.
 - **A line kept under the wrong speaker is filed again on the record alone** (`PUT
   /rooms/{roomId}/messages/{messageId}/speaker`, `docs/api.md`, 「Messages」): where the message stands under the
   named agent's own number in its room on the road it came by, the number `GET /rooms/{roomId}/own-number` reads
@@ -34,8 +48,8 @@ and when a room sees it typing.
     keeps the record's words.
   - **Whose words it holds stays where the hand-over names nobody:** a kept agent's line, the receiver's own send
     or one filed as the agent's, keeps its agent, the name its sends stand under and its voice, whatever the
-    provider calls its sender. A hand-over under the room's own number names the default answerer and files it as
-    the agent's line, as above.
+    provider calls its sender. A hand-over under the room's own number files it as the agent's line, the agent
+    named as above: by its name tag, else the kept one, else the default answerer.
   - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by
     and its album.
 - **An agent can scan the whole archive,** newest to oldest, with its `archive_scan` tool (`bmo archive scan` under
