@@ -93,7 +93,9 @@ its rounds.
 - **A room that names supervisors never reaches the default answerer** unless it names it among them.
 - **A supervisor of an account whose machine is gone is woken nowhere.** A supervisor whose row names an owner
   account answers only while that account stands: bound to no machine, or bound to one the hub has attached, as
-  the web unit answers (`docs/boundary-api.md`, 「The web unit」). While the machine is gone, words that would wake
+  the web unit answers (`docs/boundary-api.md`, 「The web unit」). The administrator's account always stands: its
+  supervisors run on this machine whatever machine the account is bound to (the agency's `docs/person-nodes.md`,
+  「Which node is a person's」), so a PC of the owner's that is off or held by another agent never silences BMO. While the machine is gone, words that would wake
   it are kept and wake nothing, and a quiet instruction for it stays queued, delivered once the machine is attached
   again. A web unit that cannot be asked leaves the supervisor standing, since that says nothing of the machine.
 - **A supervisor that could only answer in an owner's account the room does not take is woken nowhere there.** A

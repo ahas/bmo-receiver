@@ -233,7 +233,7 @@ pub async fn awake(receiver: &Receiver) -> Result<Vec<Designated>, NotReceived> 
 /// How an agent's owner account stands (docs/wake.md, 「Who reaches the session」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Account {
-  /// No account, or one bound to no machine or to an attached one: the agent is woken.
+  /// No account, the administrator's, or one bound to no machine or to an attached one: the agent is woken.
   Stands,
   /// The account's machine is gone: nothing wakes the agent until it is attached again.
   Away,
@@ -241,13 +241,18 @@ pub enum Account {
   Left,
 }
 
-/// How an agent's owner account stands. A web unit that cannot be asked leaves it standing.
+/// How an agent's owner account stands. The administrator's account runs on this machine whatever machine it is
+/// bound to, so it stands; a web unit that cannot be asked leaves any account standing.
 pub async fn account_of(receiver: &Receiver, agent: &str) -> Account {
   let account = match registered(receiver, agent).await {
     Ok(Some(designated)) => designated.owner_account,
     _ => None,
   };
   let Some(account) = account else { return Account::Stands };
+
+  if receiver.roads().administrator_account().await.ok().flatten() == Some(account) {
+    return Account::Stands;
+  }
 
   match receiver.units.web.node_of(&account.to_string()).await {
     Ok(node) if node.left => Account::Left,

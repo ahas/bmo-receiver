@@ -1184,6 +1184,36 @@ async fn a_supervisor_of_an_account_whose_machine_is_gone_is_woken_nowhere() {
   assert_eq!(standing.taken.handed().len(), 1);
 }
 
+// The administrator's account runs on this machine whatever machine it is bound to, so its supervisor is woken while
+// that machine is not attached.
+#[tokio::test]
+async fn the_administrators_supervisor_is_woken_while_its_bound_machine_is_not_attached() {
+  let (scratch, _data, standing) = stood(&[-162]).await;
+  let member = 9412;
+
+  standing.web.linking(member, "82".to_owned());
+  standing.web.administering("82");
+
+  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
+  own.row.insert("ownerAccount".to_owned(), json!(82));
+  standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), own]);
+  everyone_heard(&scratch).await;
+
+  standing.web.binding("82", false);
+  standing
+    .receiver
+    .message(&inbound(-162, 1, member, "agent-c, sum this up"), &Context::default(), room())
+    .await
+    .unwrap();
+
+  let woken = standing.taken.handed();
+
+  assert_eq!(woken.len(), 1, "{woken:?}");
+  assert_eq!(woken[0].agent, "agent-c");
+}
+
 #[test]
 fn a_supervisor_stands_in_a_room_where_one_of_its_accounts_on_that_service_is_a_member() {
   let agent = agents::Designated {
