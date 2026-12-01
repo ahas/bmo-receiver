@@ -57,11 +57,11 @@ async fn bmo_jobs_calls_answer_as_its_document_states_them() {
       .map(|(key, _)| key.to_owned())
       .collect::<Vec<String>>(),
     [
+      "added",
       "id",
       "lastMessageAt",
       "listened",
       "messageCount",
-      "mode",
       "ownerRoom",
       "pinned",
       "privateOf",
@@ -82,7 +82,7 @@ async fn bmo_jobs_calls_answer_as_its_document_states_them() {
       .iter()
       .map(|(key, _)| key.to_owned())
       .collect::<Vec<String>>(),
-    ["default", "items", "more", "voice"],
+    ["default", "items", "more", "ownerVoice", "voice"],
   );
   assert_eq!(
     get(&front, "/owner")

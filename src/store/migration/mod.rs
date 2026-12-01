@@ -24,6 +24,7 @@ pub const ROOM_GRANTS: &str = m20261125_000061_room_grants::NAME;
 /// The migration that drops the room tone layer's table.
 pub const NO_ROOM_TONES: &str = m20261127_000062_no_room_tones::NAME;
 pub const ROOM_SUPERVISORS_OFF: &str = m20261128_000063_room_supervisors_off::NAME;
+pub const ADDED_ROOMS: &str = m20261201_000064_added_rooms::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.

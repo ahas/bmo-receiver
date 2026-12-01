@@ -3,7 +3,8 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  BASELINE, BEFORE, Migrator, NO_ROOM_TONES, RECORD_TABLE, ROOM_GRANTS, ROOM_SUPERVISORS_OFF, migrate,
+  ADDED_ROOMS, BASELINE, BEFORE, Migrator, NO_ROOM_TONES, RECORD_TABLE, ROOM_GRANTS, ROOM_SUPERVISORS_OFF,
+  migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -85,7 +86,7 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
   assert_eq!(migrate(db).await.unwrap(), 0, "a migrated database has nothing left to run");
   assert_eq!(
     database.texts(RECORDED).await,
-    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF]
+    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF, ADDED_ROOMS]
   );
 
   Migrator::down(db, None).await.unwrap();
@@ -93,6 +94,36 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
 
   Migrator::up(db, None).await.unwrap();
   assert_eq!(database.texts(SCHEMA_TABLES).await, MADE);
+}
+
+// A room added for the user alone is kept denied on the listen list once the mode goes, and one answered as the user
+// stays listened to as every added room is; neither keeps a mode (docs/wake.md, 「Who reaches the session」).
+#[tokio::test]
+async fn a_room_added_record_only_is_denied_once_rooms_carry_no_mode() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before = Migrator::migrations().len() as u32 - 1;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  database
+    .run(
+      r#"INSERT INTO "room_modes" ("chat_id", "mode", "added_at") VALUES (-1, 'record-only', 1), (-2, 'avatar', 1)"#,
+      vec![],
+    )
+    .await;
+  database
+    .run(r#"INSERT INTO "allowed_chats" ("chat_id") VALUES (-1), (-2)"#, vec![])
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(database.texts(r#"SELECT "chat_id"::text FROM "denied_chats""#).await, ["-1"]);
+  assert_eq!(database.texts(r#"SELECT "chat_id"::text FROM "allowed_chats""#).await, ["-2"]);
+  assert_eq!(
+    database
+      .texts(r#"SELECT "chat_id"::text FROM "added_rooms" ORDER BY "added_rooms"."chat_id""#)
+      .await,
+    ["-2", "-1"]
+  );
 }
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -141,10 +172,10 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 3);
+  assert_eq!(migrate(db).await.unwrap(), 4);
   assert_eq!(
     database.texts(RECORDED).await,
-    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF]
+    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF, ADDED_ROOMS]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -153,7 +184,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   assert_eq!(migrate(db).await.unwrap(), 0);
   assert_eq!(
     database.texts(RECORDED).await,
-    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF]
+    [BASELINE, ROOM_GRANTS, NO_ROOM_TONES, ROOM_SUPERVISORS_OFF, ADDED_ROOMS]
   );
 }
 
@@ -176,6 +207,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/room_grants.sql"),
     include_str!("../../src/store/migration/no_room_tones.sql"),
     include_str!("../../src/store/migration/room_supervisors_off.sql"),
+    include_str!("../../src/store/migration/added_rooms.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

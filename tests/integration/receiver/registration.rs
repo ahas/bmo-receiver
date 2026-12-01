@@ -84,7 +84,7 @@ async fn a_registration_reads_the_addition_the_providers_the_answerers_and_why_t
     "not-administrator"
   );
   assert_eq!(get(&front, &registration_path(-999)).await.1["code"], "not-found");
-  assert_eq!(put(&front, &registration_path(ROOM), json!({ "mode": "avatar" })).await.0.as_u16(), 405);
+  assert_eq!(put(&front, &registration_path(ROOM), json!({ "mode": "avatar" })).await.0.as_u16(), 404);
 }
 
 #[tokio::test]

@@ -39,7 +39,7 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "registered": true,
         "listened": false,
         "workRoom": 7,
-        "mode": null,
+        "added": false,
         "privateOf": null,
         "sealed": false,
       })
@@ -61,7 +61,7 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "registered": false,
         "listened": false,
         "workRoom": OWNER,
-        "mode": null,
+        "added": false,
         "privateOf": null,
         "sealed": false,
       })
@@ -129,9 +129,10 @@ async fn a_rooms_answerers_are_read_as_the_wake_judges_them() {
           "named": true,
           "byAccount": false,
           "on": true,
-          "voice": "owner-account",
+          "voice": "own-account",
         }],
         "more": false,
+        "ownerVoice": null,
       }),
     ),
   );
