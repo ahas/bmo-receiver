@@ -141,6 +141,14 @@ impl Failure {
       | Failure::Cut { why, .. } => why.clone(),
     }
   }
+
+  /// The failure as a person reading the journal or the round's record is told it: what the turn's line says,
+  /// and where a turn ended with no reason named, the round log's own words for that, `none given`.
+  pub fn said(&self) -> String {
+    let said = self.reason();
+
+    if said.trim().is_empty() { super::stages::log::NO_REASON.to_owned() } else { said }
+  }
 }
 
 /// A turn's answer as the round reads it: its words, the mode it answered in, the session it went out on, what
@@ -1812,6 +1820,9 @@ impl Conversations {
     let stopped = matches!(&ended, Err(Failure::Stopped));
     let failed = ended.is_err() && !stopped;
     let counted = matches!(&ended, Err(failure) if failure.counted());
+    // What a round that failed says of itself: the journal says it with the rows the round gives back, and the
+    // round log keeps it on the turn whose run failed. A round that ended has nothing to say.
+    let why = ended.as_ref().err().map(Failure::said).unwrap_or_default();
 
     if let Err(failure) = ended {
       if failed {
@@ -1857,7 +1868,7 @@ impl Conversations {
         .await
         .map(|()| vec![])
     } else if failed {
-      super::instructions::give_back(db, &round, &settling, counted).await
+      super::instructions::give_back(db, &round, &settling, counted, &why).await
     } else {
       super::instructions::settle(db, &round, &settling).await
     };
@@ -2289,9 +2300,23 @@ impl Conversations {
       pushed = carried.into_shown();
     }
 
-    // A turn whose run failed showed nothing: what was pushed into it goes back to wait.
-    if asked.is_err() {
+    // A turn whose run failed showed nothing: what was pushed into it goes back to wait, and the round log keeps
+    // the turn's row with why the run failed, as every later turn of the round's row does.
+    if let Err(failure) = &asked {
       self.give_back_words(chat_id, std::mem::take(&mut pushed));
+      let why = failure.said();
+      let mut log = super::stages::log::Log::new(self, round, chat_id, self.agent());
+
+      log
+        .turn(
+          super::stages::log::Kind::Turn,
+          super::stages::log::MESSAGE,
+          None,
+          super::stages::log::Answered::Failed,
+          Some(&why),
+          super::stages::log::Timed::of(now_ms() - started, &[]),
+        )
+        .await;
     }
 
     let reply = asked?;

@@ -562,9 +562,13 @@ impl Run<'_> {
       Err(failure) => {
         // A turn whose run failed showed nothing: what was pushed into it goes back to wait.
         self.conversations.give_back_words(chat, pushed);
+        // The row of the round log keeps why the run failed, so the reason stands with the round and is not
+        // told on the event stream alone.
+        let why = failure.said();
+
         self
           .log
-          .turn(kind, name, None, Answered::Failed, None, log::Timed::of(now_ms() - started, &[]))
+          .turn(kind, name, None, Answered::Failed, Some(&why), log::Timed::of(now_ms() - started, &[]))
           .await;
 
         return Err(failure);

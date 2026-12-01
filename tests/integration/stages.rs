@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::instructions::{Queued, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::stages::audit;
 use bmo_receiver::chat::stages::table::set_text;
@@ -20,9 +21,10 @@ use receiver_policy::fill_marks;
 use receiver_policy::instruction::INSTRUCTION;
 use receiver_ports::agency::Load;
 use receiver_ports::brain::Known;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
+use crate::integration::common::alone::said_alone;
 use crate::integration::common::session::{StandInSession, set_chain};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
@@ -33,6 +35,11 @@ const SESSION: &str = "agent-a@room";
 const ASKED: &str = "is the build green";
 const WRITTEN: &str = "The build is green, tester.";
 const REVISED: &str = "Yes, tester: the build is green and deployed.";
+
+// What a quiet instruction handed to a round says, once for the round the test means to fail on a run the agency
+// answered with a reason, and once for the round it means to fail on one that named none.
+const BROKEN: &str = "the supply is out";
+const SILENT: &str = "the second notice is in";
 
 // The two stages the tests chain, each with the words the console set for the supervisor.
 const NAMES: (&str, &str) = ("names", "Does the message address every person by the term the brain keeps?");
@@ -185,6 +192,46 @@ impl Staged {
       .await
   }
 
+  // The round log's rows that failed, each its kind, its name and what its detail says of the failure.
+  async fn failures(&self) -> Vec<String> {
+    self
+      .scratch
+      .texts(
+        r#"SELECT "kind" || ' ' || "question" || ' ' || COALESCE("detail", '<nothing said>')
+             FROM "instruction_rounds" WHERE "outcome" = 'failed' ORDER BY "id""#,
+      )
+      .await
+  }
+
+  // A quiet instruction handed to the room's conversation and the round it opens, run to its end: the row's id.
+  async fn instructing(&self, text: &str) -> i64 {
+    let before = self.session.prompts().len();
+    let id = queue(self.standing.receiver.db(), AGENT, OWNER, text, &Queued::default())
+      .await
+      .unwrap();
+
+    self.runner.of(AGENT).instruct(OWNER, text.to_owned(), Some(id), None, vec![]).await;
+    until("the instruction round's end", || {
+      self.runner.idle() && !self.session.working() && self.session.prompts().len() > before
+    })
+    .await;
+
+    id
+  }
+
+  // Whether the row stands pending again with one failure counted on it, which is what a failed round leaves.
+  async fn given_back(&self, id: i64) -> bool {
+    self
+      .scratch
+      .count(
+        r#"SELECT count(*) FROM "instructions"
+            WHERE "id" = $1 AND "handed_at" IS NULL AND "delivered_at" IS NULL AND "failures" = 1"#,
+        vec![id.into()],
+      )
+      .await
+      == 1
+  }
+
   // Each turn the stream told starting, as its name and what reached the agent on it.
   fn started(&self) -> Vec<(String, String)> {
     let text = |event: &Value, key: &str| event[key].as_str().unwrap_or_default().to_owned();
@@ -301,6 +348,66 @@ async fn a_stage_whose_run_failed_sends_nothing() {
     round.sent()
   );
   assert!(round.log().await.contains(&"stage facts failed".to_owned()), "{:?}", round.log().await);
+  assert_eq!(
+    round.failures().await,
+    ["stage facts the program died"],
+    "the row of the turn whose run failed keeps why it failed"
+  );
+}
+
+// A turn that ended failed with nothing said of why leaves the round log saying that none was given.
+#[tokio::test]
+async fn a_turn_that_failed_naming_no_reason_records_none_given() {
+  let round = Staged::stand(StandInSession::new(SESSION, "unused"), &[]).await;
+
+  round.session.end_as(Some(json!({ "outcome": "failed" })));
+  round.say(1, ASKED).await;
+
+  assert!(round.sent().is_empty(), "a round that failed sends nothing: {:?}", round.sent());
+  assert_eq!(round.failures().await, ["turn message none given"]);
+}
+
+// What the journal says of a round that failed while it held quiet instructions: the rows it gave back, the
+// round that took them, and why it failed (docs/bmo-window.md, 「Quiet instruction」). The round runs alone in a
+// process of its own so its lines can be read.
+#[tokio::test]
+async fn a_failed_round_says_why_it_failed_with_the_rows_it_gave_back() {
+  let Some(said) =
+    said_alone(module_path!(), "a_failed_round_says_why_it_failed_with_the_rows_it_gave_back", async {
+      // The first round fails on a run the agency answered with a reason; the second, on one that named none.
+      let session = StandInSession::new(SESSION, "unused").failing(BROKEN);
+      let round = Staged::stand(session, &[]).await;
+      let named = round.instructing(BROKEN).await;
+
+      assert!(round.given_back(named).await, "the row the round took stands pending again");
+
+      round.session.end_as(Some(json!({ "outcome": "failed" })));
+
+      let silent = round.instructing(SILENT).await;
+
+      assert!(round.given_back(silent).await, "and so does the second round's row");
+    })
+    .await
+  else {
+    return;
+  };
+
+  let said_round = |why: &str| {
+    said.iter().any(|line| {
+      line.starts_with("instructions ")
+        && line.contains(" were taken by round ")
+        && line.contains(&format!("which failed ({why}), and are pending again"))
+    })
+  };
+
+  assert!(said_round("the program died"), "the reason the agency gave: {said:#?}");
+  assert!(said_round("none given"), "and the round that named none says so: {said:#?}");
+  let broken = format!("{AGENT}'s round failed: the program died");
+
+  assert!(
+    said.iter().any(|line| line.contains(&broken)),
+    "the round's own line says it too: {said:#?}"
+  );
 }
 
 // The audit's marker line, naming its stage.

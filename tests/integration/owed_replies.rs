@@ -113,7 +113,12 @@ async fn a_failed_round_gives_back_every_row_and_counts_only_a_failure_the_agenc
 
   // A failure where the agency was unreachable counts nothing, however often it comes.
   for _ in 0..CHAT_ROUND.instructions.failure_limit + 1 {
-    assert_eq!(give_back(scratch.db(), "round-a", &rows, false).await.unwrap(), rows);
+    assert_eq!(
+      give_back(scratch.db(), "round-a", &rows, false, "the agency did not answer")
+        .await
+        .unwrap(),
+      rows
+    );
 
     for id in rows {
       handed(&scratch, id).await;
@@ -133,14 +138,17 @@ async fn a_failed_round_gives_back_every_row_and_counts_only_a_failure_the_agenc
 
   // A failure the agency answered is counted, and the last the limit allows lets the rows go, kept as failed.
   for _ in 1..CHAT_ROUND.instructions.failure_limit {
-    assert_eq!(give_back(scratch.db(), "round-b", &rows, true).await.unwrap(), rows);
+    assert_eq!(give_back(scratch.db(), "round-b", &rows, true, "the program died").await.unwrap(), rows);
 
     for id in rows {
       handed(&scratch, id).await;
     }
   }
 
-  assert_eq!(give_back(scratch.db(), "round-c", &rows, true).await.unwrap(), Vec::<i64>::new());
+  assert_eq!(
+    give_back(scratch.db(), "round-c", &rows, true, "the program died").await.unwrap(),
+    Vec::<i64>::new()
+  );
 
   let limit = CHAT_ROUND.instructions.failure_limit;
 
@@ -169,7 +177,7 @@ async fn a_notice_repeated_is_queued_once_and_one_let_go_as_failed_is_not_queued
 
   // Let go as failed, its like is still not queued again within the policy's while.
   for _ in 0..CHAT_ROUND.instructions.failure_limit {
-    give_back(scratch.db(), "round-a", &[first], true).await.unwrap();
+    give_back(scratch.db(), "round-a", &[first], true, "the program died").await.unwrap();
     handed(&scratch, first).await;
   }
 

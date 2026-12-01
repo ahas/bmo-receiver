@@ -55,6 +55,11 @@
   marked by capability, with one line naming what that service cannot do. A section stands where the road performs
   its verb, and the one on folding where the road's dialect folds. The sending entries are not named in the block:
   the tool shows them in every room, and the road judges each send itself.
+- **The two documents the block is built with stand under the data root:** `prompts/chat/owner.md`, the line the
+  owner's own chat carries, and `prompts/chat/capabilities.md`, read whole on every turn and sectioned by the
+  verb each heading names. Each is required: a turn whose document does not stand fails with the path and what
+  the file system said, named on the journal and in the round's record (`docs/instruction.md`, 「The round
+  log」). The install places the folder from the agency's release, so the documents move with every release.
 - **The room-switch block is the receiver's,** handed to the agency as the turn's `room` (`chatId`, `text`,
   `mark`):
   - When the room changes in the actual run order, the room's context stands at the very front of the request

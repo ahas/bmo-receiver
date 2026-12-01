@@ -389,7 +389,11 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 - **The kinds are `supervisor`, `turn`, `arrived`, `audit`, `stage` and `end`;** the closing check is a turn of kind `arrived`, the audit one of kind `audit` named `audit`, and a stage's turn one of kind `stage`. A turn's row ends `answered`,
   `send` where its answer opened on `<<SEND>>` and became the message, `no-verdict` where it wrote nothing or skipped naming no reason and the same turn was asked once over, `skip` or `failed`,
   and the closing check's row ends `pass` where it kept the message, with the keep mark, nothing or nothing but marks; a stage's
-  row and the audit's carry the agent's answer and end `pass` where the message went on unchanged, `revised` where the answer took its place, or `failed`, and its detail keeps the reason a skip named.
+  row and the audit's carry the agent's answer and end `pass` where the message went on unchanged, `revised` where the answer took its place, or `failed`.
+- **A row's detail says why it ended as it did:** the reason a skip named, or `none given` where the skip named none; on a turn whose run failed, what the
+  failure said of itself, or `none given` where it said nothing. The round's own turn leaves its row whether it answered or its run failed, so a round that failed on that turn keeps the reason in the log;
+  one that failed on a step that writes no row, the composing of the turn or the agent's own judgement before it among them, keeps the reason in the journal alone, said with the quiet instructions the round
+  gave back (`docs/bmo-window.md`, 「Quiet instruction」).
 - **The round's end is a row of its own,** of kind `end`: `message` where a text goes to the send, `skip` where nothing does, and in its detail the supervisor whose chain the round read and,
   where the round skipped, the reason (`; skipped: ` then the reason, or `none given`).
 - **The end row names what the round read,** its `reads`, each a `path`, what the piece holds (`holds`), the brain memory it is (`memoryId`) and how it was read (`how`), and the session

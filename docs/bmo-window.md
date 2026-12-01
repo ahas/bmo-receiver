@@ -195,6 +195,11 @@ that session without the room hearing it.
   as `failed` with the round that failed last, whose failure order still stands. A failure where the agency was
   unreachable, cut the turn's connection or holds no record of the turn counts nothing: no row and no word is
   ever let go for it, and the instruction pass holds the agent's rows until the agency answers again.
+- **The journal says why a round failed with the rows it gives back.** It names those rows, or the rows it lets go
+  once the failures reached the limit, with the round that took them and the reason the failure gave, or
+  `none given` where it gave none; the round log keeps the same words on the row of the turn whose run failed
+  (`docs/instruction.md`, 「The round log」), and the event stream tells the round's end with the failure's own
+  words (`docs/api.md`, 「Events and the live board」).
 - **A round whose turn was cut is continued, never ordered.** A turn is cut, not broken, where the agency went
   away under it — the agency unreachable past the re-attachment's while, holding no record of the turn or no end
   of it, or the turn's connection or stream cut while it worked and the turn then ending failed, as a restart or a

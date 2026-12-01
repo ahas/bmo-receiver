@@ -109,7 +109,8 @@ impl Kind {
   }
 }
 
-/// What the round log records as the reason of a round that skipped with no reason named, twice over.
+/// What the round log and the journal record where an ending names no reason: of a round that skipped with none
+/// named, and of a run that failed with nothing said of why.
 pub const NO_REASON: &str = "none given";
 
 /// How a turn of the round ended: answered, answered with the message now by the send marker, skipped, no verdict
@@ -223,8 +224,7 @@ impl Log {
   }
 
   /// A turn of the round written down: its kind, its question, its answer where it gave one, how it ended, what
-  /// the row says beside that ending (the reason a round sent nothing, where it ended in a skip) and how long it
-  /// took.
+  /// the row says beside that ending (the reason a skip named, or why a run failed) and how long it took.
   pub async fn turn(
     &mut self,
     kind: Kind,

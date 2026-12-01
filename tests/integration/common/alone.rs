@@ -2,6 +2,7 @@
 //! run alone in a process of its own: this binary started again on that one test, while every other
 //! test of the binary shares the process the harness started.
 
+use std::future::Future;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -20,15 +21,15 @@ impl Drop for AloneRun {
   }
 }
 
-/// The test named `test` in `module` (its `module_path!()`), alone in a process of its own. In that
-/// process this hands back the guard the test keeps to its end; in the one the harness started it
-/// runs that process, asserts the test ran and passed there, and hands back nothing, so the test
-/// returns.
-pub fn alone(module: &str, test: &str) -> Option<AloneRun> {
-  if let Some(mark) = std::env::var_os(MARK) {
-    return Some(AloneRun(mark.into()));
-  }
+/// Whether this process is the one started for a single test, with the mark its run leaves once it passed.
+fn standing_alone() -> Option<AloneRun> {
+  std::env::var_os(MARK).map(|mark| AloneRun(mark.into()))
+}
 
+// The test named `test` in `module` (its `module_path!()`) run alone in a process of this binary's own, and
+// everything that process wrote, its output and its error output together. It is asserted here to have run and
+// to have passed: the mark the run leaves on passing is gone once it left it.
+fn ran_alone(module: &str, test: &str) -> String {
   // The harness names a test by its path under the crate, which `module_path!()` begins with.
   let under = module.split_once("::").map_or(module, |(_, rest)| rest);
   let name = format!("{under}::{test}");
@@ -51,5 +52,37 @@ pub fn alone(module: &str, test: &str) -> Option<AloneRun> {
     "{name} did not run in a process of its own:\n{said}"
   );
 
+  said
+}
+
+/// The test named `test` in `module` (its `module_path!()`), alone in a process of its own. In that
+/// process this hands back the guard the test keeps to its end; in the one the harness started it
+/// runs that process, asserts the test ran and passed there, and hands back nothing, so the test
+/// returns.
+pub fn alone(module: &str, test: &str) -> Option<AloneRun> {
+  if let Some(run) = standing_alone() {
+    return Some(run);
+  }
+
+  ran_alone(module, test);
+
   None
+}
+
+/// The test named `test` run alone in a process of its own, for a test about what the service writes in its
+/// journal. `only_there` is the body that does the thing the lines are read from: it runs in that process alone,
+/// where this hands back nothing and the test returns. In the one the harness started, where the assertions on
+/// the lines stand, this hands back every line that other process wrote, its output and its error output
+/// together.
+pub async fn said_alone<F>(module: &str, test: &str, only_there: F) -> Option<Vec<String>>
+where
+  F: Future<Output = ()>,
+{
+  if let Some(_run) = standing_alone() {
+    only_there.await;
+
+    return None;
+  }
+
+  Some(ran_alone(module, test).lines().map(str::to_owned).collect())
 }

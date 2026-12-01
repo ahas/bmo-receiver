@@ -787,12 +787,14 @@ pub async fn deliver_riders(
 /// Every row of a round that failed given back to pending, whatever its cause (docs/bmo-window.md, 「Quiet
 /// instruction」): where the agency answered the failure (`counted`), it is counted on each row, and a row counted
 /// the policy's `failure_limit` times is let go as failed under the round instead. A failure where the agency was
-/// unreachable counts nothing. The rows given back.
+/// unreachable counts nothing. `why` is what the round's failure says of itself, as `Failure::said` words it, and
+/// stands in the journal beside the rows either way; the rows given back.
 pub async fn give_back(
   db: &DatabaseConnection,
   round: &str,
   ids: &[i64],
   counted: bool,
+  why: &str,
 ) -> Result<Vec<i64>, Fault> {
   if ids.is_empty() {
     return Ok(vec![]);
@@ -830,7 +832,7 @@ pub async fn give_back(
       let named: Vec<String> = spent.iter().map(i64::to_string).collect();
 
       eprintln!(
-        "instructions {} failed in {} rounds the agency answered and are let go with round {round}",
+        "instructions {} failed in {} rounds the agency answered and are let go with round {round}: {why}",
         named.join(", "),
         CHAT_ROUND.instructions.failure_limit
       );
@@ -844,7 +846,7 @@ pub async fn give_back(
     let named: Vec<String> = given.iter().map(i64::to_string).collect();
 
     println!(
-      "instructions {} were taken by round {round}, which failed, and are pending again",
+      "instructions {} were taken by round {round}, which failed ({why}), and are pending again",
       named.join(", ")
     );
   }
