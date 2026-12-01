@@ -24,6 +24,12 @@ Beside its own listen address, its token and its database it names, for each uni
 address and the token that unit takes. A chat service's base address names the receiver's `/chat` prefix, where
 the protocol's receiving-side routes stand.
 
+The address is one of the two roads the receiver answers. The other is the machine's Unix socket standing beside
+that address's port (`bmo-app-transport`, whose document is the base's `docs/transport.md`), and that is the road
+a caller within the machine takes; a caller on another machine finds no socket beside the address and is answered
+on the address itself. Routes, tokens, answers and refusals are the same on either road, and where the machine
+leaves the unit no socket folder to enter, the address is all it answers.
+
 The console relay's own credential stands under `[console]` as `token`: a token apart from the receiver's own,
 which the web unit's console holds as the receiver's token in its own settings and no other unit or shell is
 given. It reaches every route, and it alone reaches the routes that file a person's words (`docs/api.md`,
@@ -203,6 +209,12 @@ call that may have started work at a listener (`POST`, `PATCH`) is never offered
 that made it decides: a round's turn is re-attached to (`docs/bmo-window.md`, 「Quiet instruction」). No request timeout cuts a call
 short: it ends with its answer, a broken connection, or the peer gone, which the connection's TCP keep-alive
 tells.
+
+Each call takes the road the base's transport gives it (`docs/transport.md` of bmo-app-sdk): the unit's socket
+where one answers beside the port of its configured address on this machine, the address itself everywhere else,
+the unit on another machine included. The request carries the same URL, method, headers and body down either road,
+so the unit called is told nothing of the road it came by. The tool host is called on its own control socket,
+named by the configuration, as it was before this road existed.
 
 ### The agency
 

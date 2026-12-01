@@ -157,11 +157,12 @@ impl Caller {
   /// own, so no proxy is taken from it. Its connections carry TCP keep-alive, which tells a peer gone from a
   /// connection held open; nothing bounds how long a live peer takes to answer.
   pub fn new(peer: &Peer) -> Self {
-    let client = Client::builder()
-      .no_proxy()
-      .tcp_keepalive(KEEP_ALIVE)
-      .build()
-      .expect("a client with no TLS and no proxy always builds");
+    // The road is the base's: the unit's socket where one answers beside the port of its address on
+    // this machine, the address itself everywhere else. The URL the calls carry does not change.
+    let client =
+      bmo_app_transport::apply(Client::builder().no_proxy().tcp_keepalive(KEEP_ALIVE), &peer.base)
+        .build()
+        .expect("a client with no TLS and no proxy always builds");
 
     Self {
       base: peer.base.clone(),

@@ -14,6 +14,8 @@ autotests = false
 bmo-chat-client.workspace = true
 # The delegation chain, asked at the web unit's address.
 bmo-chain.workspace = true
+# The road a call takes within one machine: the socket beside the unit's port where one answers.
+bmo-app-transport.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 serde.workspace = true

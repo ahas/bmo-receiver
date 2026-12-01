@@ -282,6 +282,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bmo-app-transport"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "tokio",
+]
+
+[[package]]
 name = "bmo-chain"
 version = "0.0.0"
 dependencies = [
@@ -313,6 +322,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
+ "bmo-app-transport",
  "bmo-chat-client",
  "bmo-secret-shapes",
  "chrono",
@@ -2327,6 +2337,7 @@ name = "receiver-ports"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "bmo-app-transport",
  "bmo-chain",
  "bmo-chat-client",
  "futures-util",

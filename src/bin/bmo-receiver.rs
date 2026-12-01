@@ -279,7 +279,8 @@ async fn serve(config: &Config) -> Result<(), String> {
     stopping.stop_told();
     news.stopping().await;
   };
-  let served = axum::serve(listener, app)
+  // Both roads answer this router: the address configured, and the machine's socket beside its port.
+  let served = bmo_app_transport::serving(listener, app)
     .with_graceful_shutdown(told)
     .await
     .map_err(|why| why.to_string());
