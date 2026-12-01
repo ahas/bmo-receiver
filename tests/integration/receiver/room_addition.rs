@@ -1,13 +1,14 @@
-//! A room added on a chat service in a mode (docs/receiver.md, 「Adding a room」; docs/api.md, 「Rooms」): what each
-//! provider offers read off its declaration, the rooms of its account relayed page by page, a room kept with its
-//! mode, its title and its providers, every refusal where the service does not declare what the choice needs, and
-//! a room answered as the user sending in the account of the person the service reads.
+//! A room added on a chat service (docs/receiver.md, 「Adding a room」 and 「A room's chat providers」; docs/api.md,
+//! 「Rooms」): what each provider offers read off its declaration, the rooms of its account relayed page by page, a
+//! room kept with its title and its providers, every refusal where the service does not declare what the choice
+//! needs, and each agent's words going out in its own account where it is in the room and in the owner's where it
+//! is not, never in another agent's.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bmo_chat_client::{ChatCapability, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice};
-use bmo_receiver::roads::Facts;
+use bmo_chat_client::{ChatCapability, ChatMember, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice};
+use bmo_receiver::roads::{Facts, Road};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
@@ -40,14 +41,14 @@ async fn front(scratch: &Scratch) -> (Front, Arc<StandInChat>, Arc<StandInChat>)
   (front, listing, plain)
 }
 
-fn adding(provider: &str, room: i64, mode: &str) -> Value {
-  json!({ "provider": provider, "roomId": room, "mode": mode })
+fn adding(provider: &str, room: i64) -> Value {
+  json!({ "provider": provider, "roomId": room })
 }
 
 #[tokio::test]
 async fn each_provider_offers_what_it_declares_and_the_record_offers_nothing() {
   let scratch = Scratch::new().await;
-  let (front, listing, _plain) = front(&scratch).await;
+  let (front, _listing, _plain) = front(&scratch).await;
 
   let (status, every) = get(&front, "/providers").await;
   let can = |at: usize| -> BTreeSet<String> {
@@ -69,20 +70,15 @@ async fn each_provider_offers_what_it_declares_and_the_record_offers_nothing() {
     json!([
       { "key": "record", "label": every["items"][0]["label"], "can": every["items"][0]["can"],
         "listsRooms": false, "listsContacts": false,
-        "startsChats": false, "startsGroups": false, "roomModes": [], "fileBytes": null, "registration": null, "nodeProbe": null },
+        "startsChats": false, "startsGroups": false, "fileBytes": null, "registration": null, "nodeProbe": null },
       { "key": "road-a", "label": "the road-a road", "can": every["items"][1]["can"],
         "listsRooms": true, "listsContacts": true,
-        "startsChats": true, "startsGroups": true, "roomModes": ["avatar", "record-only"], "fileBytes": null, "registration": null, "nodeProbe": null },
+        "startsChats": true, "startsGroups": true, "fileBytes": null, "registration": null, "nodeProbe": null },
       { "key": "road-b", "label": "the road-b road", "can": every["items"][2]["can"],
         "listsRooms": false, "listsContacts": false,
-        "startsChats": false, "startsGroups": false, "roomModes": ["record-only"], "fileBytes": null, "registration": null, "nodeProbe": null },
+        "startsChats": false, "startsGroups": false, "fileBytes": null, "registration": null, "nodeProbe": null },
     ])
   );
-
-  // A mode's standing moves while the service runs, and what is offered follows it.
-  listing.moding(ChatVoice::HumanAvatar, ChatModeStanding::Unsupported);
-
-  assert_eq!(get(&front, "/providers").await.1["items"][1]["roomModes"], json!(["record-only"]));
 }
 
 #[tokio::test]
@@ -97,7 +93,7 @@ async fn the_rooms_of_an_account_are_relayed_page_by_page_and_refused_where_the_
     page,
     json!({
       "items": [{ "id": -200, "title": "Second Room", "kind": "group", "privateTo": null, "held": false,
-        "mode": null }],
+        "added": false }],
       "more": true,
     })
   );
@@ -132,14 +128,14 @@ async fn a_service_that_cannot_be_reached_is_answered_upstream_failed_on_its_lis
 }
 
 #[tokio::test]
-async fn a_room_added_is_kept_with_its_mode_its_title_and_its_service_beside_the_record() {
+async fn a_room_added_is_kept_with_its_title_and_its_service_beside_the_record() {
   let scratch = Scratch::new().await;
   let (front, _listing, _plain) = front(&scratch).await;
 
-  let (status, room) = post(&front, "/rooms", adding("road-a", -200, "record-only")).await;
+  let (status, room) = post(&front, "/rooms", adding("road-a", -200)).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
-  assert_eq!((room["id"].as_i64(), room["mode"].as_str()), (Some(-200), Some("record-only")));
+  assert_eq!((room["id"].as_i64(), room["added"].as_bool()), (Some(-200), Some(true)));
   assert_eq!(room["title"], "Second Room", "the service's title stands where none is given");
   assert_eq!(room["registered"], true);
   assert_eq!(
@@ -147,27 +143,24 @@ async fn a_room_added_is_kept_with_its_mode_its_title_and_its_service_beside_the
     json!({ "providers": ["road-a", "record"], "chosen": true, "fileLimit": null })
   );
 
-  // The room stands in the room list before anything is said there, and the account's list shows its mode.
+  // The room stands in the room list before anything is said there, and the account's list shows it added.
   let listed = get(&front, "/rooms").await.1;
   let shown = listed["items"].as_array().unwrap().iter().find(|one| one["id"] == -200).cloned();
 
-  assert_eq!(shown.map(|one| one["mode"].clone()), Some(json!("record-only")), "{listed}");
+  assert_eq!(shown.map(|one| one["added"].clone()), Some(json!(true)), "{listed}");
   assert_eq!(
-    get(&front, "/providers/road-a/rooms?after=-300&limit=1").await.1["items"][0]["mode"],
-    "record-only"
+    get(&front, "/providers/road-a/rooms?after=-300&limit=1").await.1["items"][0]["added"],
+    true
   );
 
   // A title the caller names stands over the service's.
-  let mut named = adding("road-a", -100, "avatar");
+  let mut named = adding("road-a", -100);
 
   named["title"] = json!("Named Room");
 
   let (status, room) = post(&front, "/rooms", named).await;
 
-  assert_eq!(
-    (status.as_u16(), room["title"].as_str(), room["mode"].as_str()),
-    (201, Some("Named Room"), Some("avatar"))
-  );
+  assert_eq!((status.as_u16(), room["title"].as_str()), (201, Some("Named Room")));
 }
 
 #[tokio::test]
@@ -175,7 +168,7 @@ async fn an_added_rooms_chat_service_is_fixed_and_a_change_of_its_providers_is_r
   let scratch = Scratch::new().await;
   let (front, _listing, _plain) = front(&scratch).await;
 
-  post(&front, "/rooms", adding("road-a", -200, "record-only")).await;
+  post(&front, "/rooms", adding("road-a", -200)).await;
 
   for providers in [json!(["record"]), json!(["road-b", "record"]), json!(["road-a", "road-b", "record"])] {
     let (status, refused) = put(&front, "/rooms/-200/providers", json!({ "providers": providers })).await;
@@ -193,40 +186,26 @@ async fn an_added_rooms_chat_service_is_fixed_and_a_change_of_its_providers_is_r
 #[tokio::test]
 async fn an_addition_the_service_does_not_declare_or_a_room_added_before_is_refused_and_writes_nothing() {
   let scratch = Scratch::new().await;
-  let (front, listing, _plain) = front(&scratch).await;
+  let (front, _listing, _plain) = front(&scratch).await;
 
-  post(&front, "/rooms", adding("road-a", -300, "record-only")).await;
+  post(&front, "/rooms", adding("road-a", -300)).await;
 
   for (body, status, code) in [
-    (adding("road-b", -400, "avatar"), 409, "avatar-unsupported"),
-    (adding("road-a", -999, "record-only"), 409, "room-unknown"),
-    (adding("road-a", -300, "avatar"), 409, "room-added"),
-    (adding("record", -500, "record-only"), 400, "bad-request"),
-    (adding("road-z", -500, "record-only"), 400, "bad-request"),
-    (adding("road-a", -100, "silent"), 400, "bad-request"),
-    (json!({ "provider": "road-a", "mode": "avatar" }), 400, "bad-request"),
+    (adding("road-a", -999), 409, "room-unknown"),
+    (adding("road-a", -300), 409, "room-added"),
+    (adding("record", -500), 400, "bad-request"),
+    (adding("road-z", -500), 400, "bad-request"),
+    (json!({ "provider": "road-a", "roomId": -100, "mode": "avatar" }), 400, "bad-request"),
+    (json!({ "provider": "road-a" }), 400, "bad-request"),
   ] {
     let (answered, refused) = post(&front, "/rooms", body.clone()).await;
 
     assert_eq!((answered.as_u16(), refused["code"].as_str()), (status, Some(code)), "{body}: {refused}");
   }
 
-  // A service whose avatar mode stopped standing active offers the user alone.
-  listing.moding(ChatVoice::HumanAvatar, ChatModeStanding::Inactive);
+  let kept = scratch.texts(r#"SELECT "chat_id"::text FROM "added_rooms" ORDER BY "chat_id""#).await;
 
-  let (answered, refused) = post(&front, "/rooms", adding("road-a", -100, "avatar")).await;
-
-  assert_eq!(
-    (answered.as_u16(), refused["code"].as_str()),
-    (409, Some("avatar-unsupported")),
-    "{refused}"
-  );
-
-  let kept = scratch
-    .texts(r#"SELECT "chat_id"::text || ' ' || "mode" FROM "room_modes" ORDER BY "chat_id""#)
-    .await;
-
-  assert_eq!(kept, ["-300 record-only"], "nothing refused was written");
+  assert_eq!(kept, ["-300"], "nothing refused was written");
   assert_eq!(
     scratch.texts(r#"SELECT DISTINCT "chat_id"::text FROM "room_providers""#).await,
     ["-300"],
@@ -235,13 +214,13 @@ async fn an_addition_the_service_does_not_declare_or_a_room_added_before_is_refu
 }
 
 #[tokio::test]
-async fn a_room_answered_as_the_user_sends_in_the_account_of_the_person_the_service_reads() {
+async fn a_line_of_the_room_goes_in_its_own_voice_under_its_leaders_account() {
   let scratch = Scratch::new().await;
   let (front, listing, _plain) = front(&scratch).await;
   let receiver = front.receiver();
 
-  post(&front, "/rooms", adding("road-a", -100, "avatar")).await;
-  post(&front, "/rooms", adding("road-a", -200, "record-only")).await;
+  post(&front, "/rooms", adding("road-a", -100)).await;
+  post(&front, "/rooms", adding("road-a", -200)).await;
 
   // Room -100 is led by the account that owns the supervisor it names; room -200 names none.
   let mut leader = registration("agent-b", "Agent B", vec!["agent-b"], None);
@@ -255,7 +234,8 @@ async fn a_room_answered_as_the_user_sends_in_the_account_of_the_person_the_serv
     )
     .await;
 
-  // A line the record keeps goes on to the service, and a send on the service's road goes out the same way.
+  // A line the record keeps goes on to the service, and a send on the service's road goes out the same way: in the
+  // voice the service answers the room by, which names none for a service with several voices standing.
   receiver.speech().kept(-100, "kept in the record", None, None, None).await.unwrap();
   receiver
     .speech()
@@ -263,12 +243,12 @@ async fn a_room_answered_as_the_user_sends_in_the_account_of_the_person_the_serv
     .await
     .unwrap();
 
-  // The owner's own words keep the owner's voice, and a room for the user alone keeps the service's.
+  // The owner's own words keep the owner's voice.
   let mut owners = ChatSendRequest::new(-100, ChatSend::Typing { on: true });
 
   owners.mode = Some(ChatVoice::HumanReader);
   receiver.speech().act("road-a", &owners).await.unwrap();
-  receiver.speech().kept(-200, "for the user alone", None, None, None).await.unwrap();
+  receiver.speech().kept(-200, "led by no one", None, None, None).await.unwrap();
 
   // Each send into the led room goes out in its leader's account, and one into a room led by no one names none.
   let voices: Vec<(i64, Option<ChatVoice>, Option<i64>)> = listing
@@ -280,12 +260,73 @@ async fn a_room_answered_as_the_user_sends_in_the_account_of_the_person_the_serv
   assert_eq!(
     voices,
     [
-      (-100, Some(ChatVoice::HumanAvatar), Some(77)),
-      (-100, Some(ChatVoice::HumanAvatar), Some(77)),
+      (-100, None, Some(77)),
+      (-100, None, Some(77)),
       (-100, Some(ChatVoice::HumanReader), Some(77)),
       (-200, None, None),
     ]
   );
+}
+
+// The voice and the speaker an agent's send to room -100 on road-a is given.
+async fn spoken_as(front: &Front, agent: &str) -> (Option<ChatVoice>, Option<String>) {
+  let receiver = front.receiver();
+  let mut request = ChatSendRequest::new(-100, ChatSend::Typing { on: true });
+
+  bmo_receiver::chat::reply::voice_of(
+    &receiver,
+    &Road::Service("road-a".to_owned()),
+    agent,
+    -100,
+    &mut request,
+  )
+  .await;
+
+  (request.mode, request.speaker)
+}
+
+#[tokio::test]
+async fn an_agent_answers_in_its_own_account_where_it_is_in_the_room_and_in_the_owners_where_it_is_not() {
+  let scratch = Scratch::new().await;
+  let service = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[-100])
+      .canning(&[ChatCapability::MemberList])
+      .membering(
+        -100,
+        vec![ChatMember {
+          person: Some(4_242),
+          name: "Agent C's bot".to_owned(),
+          status_message: None,
+        }],
+      ),
+  );
+
+  service.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
+  service.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let front = stood_on(&scratch, OWNER, vec![service]).await;
+  let account = |number: &str| json!([{ "service": "road-a", "number": number, "secret": "a-bot" }]);
+  let mut accounted = registration("agent-c", "Agent C", vec!["agent-c"], None);
+  let mut elsewhere = registration("agent-d", "Agent D", vec!["agent-d"], None);
+
+  accounted.row.insert("accounts".to_owned(), account("4242"));
+  elsewhere.row.insert("accounts".to_owned(), account("5353"));
+  front.standing.agency.registering(vec![
+    registration("agent-b", "Agent B", vec!["agent-b"], None),
+    accounted,
+    elsewhere,
+  ]);
+
+  // An agent whose own account is in the room speaks through it, naming no voice.
+  assert_eq!(spoken_as(&front, "agent-c").await, (None, Some("agent-c".to_owned())));
+  // An agent whose account is elsewhere, and one holding none, go in the owner's account, never in the service's.
+  assert_eq!(spoken_as(&front, "agent-d").await, (Some(ChatVoice::HumanAvatar), None));
+  assert_eq!(spoken_as(&front, "agent-b").await, (Some(ChatVoice::HumanAvatar), None));
+  // The default answerer's own account is the service's: the room's own voice, which names none here.
+  let default = front.receiver().default_answerer();
+
+  assert_eq!(spoken_as(&front, &default).await, (None, None));
 }
 
 #[tokio::test]
@@ -296,24 +337,20 @@ async fn a_room_the_receiver_holds_is_marked_held_whether_or_not_it_was_added() 
   scratch
     .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-300, 'Kept before')"#, vec![])
     .await;
-  post(&front, "/rooms", adding("road-a", -100, "record-only")).await;
+  post(&front, "/rooms", adding("road-a", -100)).await;
 
   let (status, page) = get(&front, "/providers/road-a/rooms").await;
   let marks: Vec<(i64, bool, Value)> = page["items"]
     .as_array()
     .unwrap()
     .iter()
-    .map(|room| (room["id"].as_i64().unwrap(), room["held"].as_bool().unwrap(), room["mode"].clone()))
+    .map(|room| (room["id"].as_i64().unwrap(), room["held"].as_bool().unwrap(), room["added"].clone()))
     .collect();
 
   assert_eq!(status.as_u16(), 200, "{page}");
   assert_eq!(
     marks,
-    [
-      (-300, true, Value::Null),
-      (-200, false, Value::Null),
-      (-100, true, json!("record-only"))
-    ]
+    [(-300, true, json!(false)), (-200, false, json!(false)), (-100, true, json!(true))]
   );
 }
 
@@ -322,7 +359,7 @@ async fn the_contacts_of_an_account_are_relayed_with_their_room_held_or_not() {
   let scratch = Scratch::new().await;
   let (front, listing, _plain) = front(&scratch).await;
 
-  post(&front, "/rooms", adding("road-a", -100, "record-only")).await;
+  post(&front, "/rooms", adding("road-a", -100)).await;
 
   let (status, page) = get(&front, "/providers/road-a/contacts?limit=2").await;
 
@@ -331,8 +368,8 @@ async fn the_contacts_of_an_account_are_relayed_with_their_room_held_or_not() {
     page,
     json!({
       "items": [
-        { "id": 51, "name": "Contact One", "kind": "person", "roomId": -100, "held": true, "mode": "record-only" },
-        { "id": 52, "name": "Contact Two", "kind": "person", "roomId": null, "held": false, "mode": null },
+        { "id": 51, "name": "Contact One", "kind": "person", "roomId": -100, "held": true, "added": true },
+        { "id": 52, "name": "Contact Two", "kind": "person", "roomId": null, "held": false, "added": false },
       ],
       "more": true,
     })
@@ -366,17 +403,12 @@ async fn a_conversation_started_on_the_service_is_added_as_the_room_it_comes_to(
   let scratch = Scratch::new().await;
   let (front, listing, _plain) = front(&scratch).await;
 
-  let (status, room) = post(
-    &front,
-    "/rooms",
-    json!({ "provider": "road-a", "contactId": 52, "mode": "record-only" }),
-  )
-  .await;
+  let (status, room) = post(&front, "/rooms", json!({ "provider": "road-a", "contactId": 52 })).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(
-    (room["id"].as_i64(), room["title"].as_str(), room["mode"].as_str()),
-    (Some(52), Some("Contact Two"), Some("record-only"))
+    (room["id"].as_i64(), room["title"].as_str(), room["added"].as_bool()),
+    (Some(52), Some("Contact Two"), Some(true))
   );
   assert_eq!(
     get(&front, "/rooms/52/providers").await.1,
@@ -384,14 +416,14 @@ async fn a_conversation_started_on_the_service_is_added_as_the_room_it_comes_to(
   );
 
   let group = json!({
-    "provider": "road-a", "contactIds": [51, 53], "title": "Plans", "mode": "avatar", "accountId": 77,
+    "provider": "road-a", "contactIds": [51, 53], "title": "Plans", "accountId": 77,
   });
   let (status, room) = post(&front, "/rooms", group).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(
-    (room["id"].as_i64(), room["title"].as_str(), room["mode"].as_str()),
-    (Some(-700), Some("Plans"), Some("avatar"))
+    (room["id"].as_i64(), room["title"].as_str(), room["added"].as_bool()),
+    (Some(-700), Some("Plans"), Some(true))
   );
 
   // The account a start names is the one the service is asked to start it in; a start naming none names none.
@@ -412,41 +444,16 @@ async fn a_start_the_service_does_not_declare_know_or_make_is_refused_and_writes
   };
 
   for (body, status, code) in [
-    (
-      start(json!({ "provider": "road-b", "contactId": 52, "mode": "record-only" })),
-      409,
-      "chats-unstarted",
-    ),
-    (start(json!({ "contactId": 99, "mode": "record-only" })), 409, "contact-unknown"),
-    (
-      start(json!({ "contactIds": [52], "title": "Refused", "mode": "record-only" })),
-      409,
-      "start-refused",
-    ),
-    (start(json!({ "contactId": 52, "mode": "avatar" })), 409, "avatar-unsupported"),
-    (start(json!({ "contactId": 51, "mode": "record-only" })), 201, ""),
-    (start(json!({ "contactId": 51, "mode": "record-only" })), 409, "room-added"),
-    (start(json!({ "contactIds": [52], "mode": "record-only" })), 400, "bad-request"),
-    (
-      start(json!({ "contactIds": [52], "title": " ", "mode": "record-only" })),
-      400,
-      "bad-request",
-    ),
-    (
-      start(json!({ "contactId": 52, "roomId": -200, "mode": "record-only" })),
-      400,
-      "bad-request",
-    ),
-    (
-      start(json!({ "roomId": -200, "accountId": 77, "mode": "record-only" })),
-      400,
-      "bad-request",
-    ),
-    (
-      start(json!({ "contactId": 52, "accountId": "seven", "mode": "record-only" })),
-      400,
-      "bad-request",
-    ),
+    (start(json!({ "provider": "road-b", "contactId": 52 })), 409, "chats-unstarted"),
+    (start(json!({ "contactId": 99 })), 409, "contact-unknown"),
+    (start(json!({ "contactIds": [52], "title": "Refused" })), 409, "start-refused"),
+    (start(json!({ "contactId": 51 })), 201, ""),
+    (start(json!({ "contactId": 51 })), 409, "room-added"),
+    (start(json!({ "contactIds": [52] })), 400, "bad-request"),
+    (start(json!({ "contactIds": [52], "title": " " })), 400, "bad-request"),
+    (start(json!({ "contactId": 52, "roomId": -200 })), 400, "bad-request"),
+    (start(json!({ "roomId": -200, "accountId": 77 })), 400, "bad-request"),
+    (start(json!({ "contactId": 52, "accountId": "seven" })), 400, "bad-request"),
   ] {
     let (answered, refused) = post(&front, "/rooms", body.clone()).await;
 
@@ -457,14 +464,6 @@ async fn a_start_the_service_does_not_declare_know_or_make_is_refused_and_writes
     }
   }
 
-  // A read-only one-to-one takes no avatar mode, and nothing was started for a mode the service does not offer.
-  listing.moding(ChatVoice::HumanAvatar, ChatModeStanding::Inactive);
-
-  let (answered, refused) =
-    post(&front, "/rooms", json!({ "provider": "road-a", "contactId": 53, "mode": "avatar" })).await;
-
-  assert_eq!((answered.as_u16(), refused["code"].as_str()), (409, Some("avatar-unsupported")));
-
   let asked: Vec<String> = listing.started().iter().map(|start| format!("{:?}", start.start)).collect();
 
   assert_eq!(
@@ -472,15 +471,12 @@ async fn a_start_the_service_does_not_declare_know_or_make_is_refused_and_writes
     [
       "OneToOne { contact_id: 99 }",
       "Group { title: \"Refused\", contact_ids: [52] }",
-      "OneToOne { contact_id: 52 }",
       "OneToOne { contact_id: 51 }",
       "OneToOne { contact_id: 51 }",
     ]
   );
 
-  let kept = scratch
-    .texts(r#"SELECT "chat_id"::text || ' ' || "mode" FROM "room_modes" ORDER BY "chat_id""#)
-    .await;
+  let kept = scratch.texts(r#"SELECT "chat_id"::text FROM "added_rooms" ORDER BY "chat_id""#).await;
 
-  assert_eq!(kept, ["-100 record-only"]);
+  assert_eq!(kept, ["-100"]);
 }

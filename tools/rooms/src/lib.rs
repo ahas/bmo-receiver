@@ -1,6 +1,6 @@
 //! The rooms an agent opens, reads and names its answerers for (docs/chat-mcp.md): an agent room on the
 //! record alone, its supervisors added and taken off one at a time, the rooms a supervisor answers, and a
-//! chat-service room added in record-only mode on the owner's word. Every call asks the running receiver for
+//! chat-service room added on the owner's word. Every call asks the running receiver for
 //! the room, as the `bmo` commands doing the same asks ask it.
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
@@ -73,7 +73,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   entry(
     "room_add",
-    "Add a chat-service room in record-only mode, or list a provider's rooms and contacts.",
+    "Add a chat-service room, or list a provider's rooms and contacts.",
     "add.json",
     input_schema::<AddInput>,
     REACHES_OUT,

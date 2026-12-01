@@ -186,9 +186,10 @@ impl Sends {
       .as_ref()
       .map(|speaker| speaker.agent.clone())
       .unwrap_or_else(|| self.receiver.default_answerer());
-    let voice = match request.mode {
-      Some(mode) => Some(mode),
-      None => added::voice_in(self.receiver.db(), self.receiver.roads(), key, chat_id).await,
+    let voice = match (request.mode, &request.speaker) {
+      (Some(mode), _) => Some(mode),
+      (None, Some(_)) => Some(ChatVoice::BotAccount),
+      (None, None) => added::voice_in(self.receiver.roads(), key, chat_id).await,
     };
     let text = kept_line(&request.send);
     let line = KeptLine {
@@ -421,7 +422,7 @@ impl Sends {
   async fn carried(&self, key: &str, going: &Going, asked: &ChatSendRequest) -> Result<Sent, NotSent> {
     let mode = match asked.mode {
       Some(mode) => Some(mode),
-      None => added::voice_in(self.receiver.db(), self.receiver.roads(), key, asked.room_id).await,
+      None => added::voice_in(self.receiver.roads(), key, asked.room_id).await,
     };
 
     if mode != Some(ChatVoice::HumanReader) && self.receiver.roads().reads_only(key, asked.room_id).await {
@@ -454,9 +455,12 @@ impl Sends {
       reply_to_message_id: asked.reply_to_message_id,
       account_id: asked.account_id,
     };
-    // An agent's send goes in the voice its answers go in there: its own account where one stands in the room, else
-    // the owner's or the service's as its answers do (docs/wake.md, 「Who reaches the session」).
-    if let Some(speaker) = &going.speaker {
+    // An agent's send that names no voice goes in the one its answers go in there: its own account where one stands
+    // in the room, else the owner's, the default answerer's being the service's own (docs/receiver.md, 「A room's
+    // chat providers」).
+    if let Some(speaker) = &going.speaker
+      && asked.mode.is_none()
+    {
       crate::chat::reply::voice_of(
         &self.receiver,
         &going.road,

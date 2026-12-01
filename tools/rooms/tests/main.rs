@@ -1,5 +1,5 @@
 //! The rooms tool: its entries and the schemas its manifest names, one supervisor added to a room or taken off
-//! it, the room added on the owner's word in the one mode the road sets, the receiver's own refusals passed back,
+//! it, the room added on the owner's word through the receiver's own route, the receiver's own refusals passed back,
 //! and the rooms and contacts listed by name so the owner picks.
 
 use std::collections::BTreeMap;
@@ -41,7 +41,7 @@ fn room() -> Value {
     "registered": true,
     "listened": false,
     "workRoom": ROOM,
-    "mode": "record-only",
+    "added": true,
     "privateOf": null,
     "sealed": false,
   })
@@ -169,7 +169,7 @@ async fn a_call_that_is_not_the_owners_word_is_refused_before_any_room_is_asked(
 }
 
 #[tokio::test]
-async fn the_only_mode_the_road_sets_is_record_only() {
+async fn the_room_named_is_added_through_the_receivers_own_route() {
   let book = Book::default();
   let base = stood(book.clone()).await;
   let data = tempdir().unwrap();
@@ -183,13 +183,7 @@ async fn the_only_mode_the_road_sets_is_record_only() {
 
   assert_eq!(asked.len(), 1, "{asked:?}");
   assert_eq!(asked[0].0, "/rooms");
-  assert_eq!(asked[0].1, json!({ "provider": "telegram", "roomId": 5, "mode": "record-only" }));
-
-  let avatar =
-    call(&session, "room_add", json!({ "provider": "telegram", "roomId": 5, "mode": "avatar" })).await;
-
-  assert!(avatar.is_error, "avatar mode was taken: {}", avatar.plain());
-  assert_eq!(taken(&book), asked, "a call naming a mode was asked of the receiver");
+  assert_eq!(asked[0].1, json!({ "provider": "telegram", "roomId": 5 }));
 }
 
 #[tokio::test]
@@ -228,7 +222,6 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
             "listsContacts": true,
             "startsChats": true,
             "startsGroups": true,
-            "roomModes": ["record-only", "avatar"],
           }],
           "more": false,
         }),
@@ -245,7 +238,7 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
             "kind": "owner",
             "privateTo": null,
             "held": false,
-            "mode": null,
+            "added": false,
           }],
           "more": false,
         }),
@@ -262,7 +255,7 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
             "kind": "bot",
             "roomId": 1,
             "held": false,
-            "mode": null,
+            "added": false,
           }],
           "more": false,
         }),

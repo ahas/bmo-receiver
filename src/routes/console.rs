@@ -142,8 +142,9 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     .chain(shown.iter().filter(|room| !standing.contains(&room.chat_id)))
     .cloned()
     .collect();
-  let modes = crate::roads::added::modes(db).await.map_err(store)?;
+  let added = crate::roads::added::every(db).await.map_err(store)?;
   let listen_list = rows::listen_list(db).await.map_err(store)?;
+  let denied = rows::denied(db).await.map_err(store)?;
   let private = private_rooms(&receiver).await.map_err(store)?;
   let mut items: Vec<Value> = vec![];
 
@@ -167,7 +168,8 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let standing = Standing {
       owner_room: owner_room || room.chat_id == receiver.owner_room(),
       allowed: listen_list.contains(&room.chat_id),
-      added: modes.contains_key(&room.chat_id),
+      denied: denied.contains(&room.chat_id),
+      added: added.contains(&room.chat_id),
       supervised: !supervisors.is_empty(),
       pinned: pinned.contains(&room.chat_id),
     };
@@ -183,7 +185,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "registered": registered,
       "listened": standing.listened(),
       "workRoom": work.chat_id,
-      "mode": modes.get(&room.chat_id).map(|mode| mode.as_str()),
+      "added": added.contains(&room.chat_id),
       "privateOf": privacy.account(),
       "sealed": privacy.sealed(),
     }));

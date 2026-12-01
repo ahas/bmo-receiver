@@ -16,13 +16,12 @@ use receiver_policy::roads::ROADS;
 use receiver_ports::chat::Chat;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
-use super::added::{self, RoomMode};
+use super::added;
 use super::{Facts, Road, Roads};
 use crate::{Fault, all, now_ms, one, run};
 
 /// A provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms and the
-/// contacts of its account and starts a one-to-one or a group, the modes a room added on it may take (docs/receiver.md,
-/// 「Adding a room」), and the largest file it takes, where it declares one (docs/api.md, 「Sends」).
+/// contacts of its account and starts a one-to-one or a group (docs/receiver.md, 「Adding a room」), and the largest file it takes, where it declares one (docs/api.md, 「Sends」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Provider {
   pub key: String,
@@ -32,7 +31,6 @@ pub struct Provider {
   pub lists_contacts: bool,
   pub starts_chats: bool,
   pub starts_groups: bool,
-  pub room_modes: Vec<RoomMode>,
   pub file_bytes: Option<u64>,
   /// The app registration a person's own account needs on it, as it declares one.
   pub registration: Option<bmo_chat_client::ChatRegistration>,
@@ -52,7 +50,6 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
     lists_contacts: false,
     starts_chats: false,
     starts_groups: false,
-    room_modes: vec![],
     file_bytes: record.file_bytes,
     registration: None,
     node_probe: None,
@@ -75,7 +72,6 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
       starts_groups: declared
         .as_ref()
         .is_some_and(|declared| added::can(declared, ChatCapability::StartGroup)),
-      room_modes: declared.as_ref().map(added::offered).unwrap_or_default(),
       file_bytes: declared.as_ref().and_then(|declared| declared.dialect.limits.file_bytes),
       registration: declared.as_ref().and_then(|declared| declared.registration.clone()),
       node_probe: declared.as_ref().and_then(|declared| declared.node_probe.clone()),
@@ -229,7 +225,7 @@ pub async fn read_asked(
   chat_id: i64,
   key: &str,
 ) -> Result<bool, Fault> {
-  if added::mode_of(db, chat_id).await?.is_none() {
+  if !added::is_added(db, chat_id).await? {
     return Ok(false);
   }
 
@@ -697,7 +693,7 @@ pub async fn carry_act(
         continue;
       }
     };
-    let own = added::voice_in(db, roads, &key, chat_id).await;
+    let own = added::voice_in(roads, &key, chat_id).await;
 
     if voice.is_none() || own == voice || roads.reads_only(&key, chat_id).await {
       name(&key, Carriage::Refused(refused.to_string()));
@@ -758,7 +754,7 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
       continue;
     }
 
-    let Some(going) = going(db, roads, &key, delivery).await else { continue };
+    let Some(going) = going(roads, &key, delivery).await else { continue };
     let refused = carry(db, roads, service.as_ref(), &key, delivery, &going).await;
 
     // A provider that refuses the account as a speaker is handed the words again in its own voice with the
@@ -788,13 +784,7 @@ struct Voiced {
   account: Option<i64>,
 }
 
-async fn voiced(
-  db: &DatabaseConnection,
-  roads: &Roads,
-  key: &str,
-  chat_id: i64,
-  said_by: &SaidBy,
-) -> Option<Voiced> {
+async fn voiced(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Option<Voiced> {
   match said_by {
     SaidBy::Owner => Some(Voiced {
       voice: Some(ChatVoice::HumanReader),
@@ -802,7 +792,7 @@ async fn voiced(
       account: None,
     }),
     SaidBy::Room => Some(Voiced {
-      voice: added::voice_in(db, roads, key, chat_id).await,
+      voice: added::voice_in(roads, key, chat_id).await,
       speaker: None,
       account: None,
     }),
@@ -821,8 +811,8 @@ async fn voiced(
 
 // How a kept message goes to one chat service: in the voice `voiced` gives, another account's words with the
 // account's name before them where the provider takes no speaker, and not at all where it has no voice of its own.
-async fn going(db: &DatabaseConnection, roads: &Roads, key: &str, delivery: &Delivery) -> Option<Going> {
-  let Some(voiced) = voiced(db, roads, key, delivery.chat_id, &delivery.said_by).await else {
+async fn going(roads: &Roads, key: &str, delivery: &Delivery) -> Option<Going> {
+  let Some(voiced) = voiced(roads, key, delivery.chat_id, &delivery.said_by).await else {
     println!(
       "chat {}: message {} is not carried to {key}, which has no voice of its own to say another account's words in",
       delivery.chat_id, delivery.message_id
@@ -862,7 +852,7 @@ pub async fn typing(db: &DatabaseConnection, roads: &Roads, chat_id: i64, said_b
       continue;
     }
 
-    let Some(voiced) = voiced(db, roads, &key, chat_id, said_by).await else { continue };
+    let Some(voiced) = voiced(roads, &key, chat_id, said_by).await else { continue };
     let mut request = ChatSendRequest::new(chat_id, ChatSend::Typing { on });
 
     request.mode = voiced.voice;

@@ -53,9 +53,9 @@ A room's supervisors carry no order; no entry writes the whole list at once.
 
 ## bmo/room_add
 
-Add a chat-service room in `record-only` mode: its messages are kept and carried as any room's, and no agent is
-woken there. It is served only for the owner's own words in the turn. It never sets the mode `avatar` and never
-changes an existing room's mode.
+Add a chat-service room: its messages are kept and carried as any room's, and its agents answer it as every
+added room's do, each in its own account where that is in the room and in the owner's account where it is not.
+It is served only for the owner's own words in the turn.
 
 - `provider` (required): the chat service's key.
 - One of `roomId`, the room as that service numbers it; `contactId`, a contact to start a one-to-one with; or

@@ -14,7 +14,6 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::receiver::{Context, Inbound, Room};
-use bmo_receiver::roads::added::{self, RoomMode};
 use receiver_policy::commands::COMMANDS;
 use receiver_ports::agency::{Rest, RestKind};
 use receiver_ports::job::{Chosen, Moved, OpenQuestion, Talked};
@@ -940,53 +939,6 @@ async fn the_rest_silences_a_room_only_for_an_agent_whose_own_road_it_closes() {
 }
 
 #[tokio::test]
-async fn a_room_added_for_the_user_alone_wakes_no_agent_even_where_one_is_called() {
-  let (scratch, _data, standing) = stood(&[-131, -132]).await;
-
-  named(&scratch, &[-131, -132]).await;
-
-  standing
-    .agency
-    .registering([registration(AGENT, "Agent A", vec![ADDRESS], None)].to_vec());
-
-  for (chat_id, mode) in [(-131, RoomMode::RecordOnly), (-132, RoomMode::Avatar)] {
-    assert!(added::add(scratch.db(), chat_id, "road-a", mode, None).await.unwrap());
-  }
-
-  // The owner calls the agent by name in both rooms: the room for the user alone keeps the words and wakes
-  // nobody, and the room answered as the user wakes the agent by the one rule.
-  for chat_id in [-131, -132] {
-    standing
-      .receiver
-      .message(
-        &inbound(chat_id, 1, OWNER, &format!("{ADDRESS}, are you there?")),
-        &Context::default(),
-        room(),
-      )
-      .await
-      .unwrap();
-  }
-
-  let woken: Vec<i64> = standing.taken.handed().iter().map(|handed| handed.chat_id).collect();
-
-  assert_eq!(woken, [-132]);
-  assert_eq!(
-    scratch.count(r#"SELECT COUNT(*) FROM "messages" WHERE "chat_id" = -131"#, vec![]).await,
-    1
-  );
-  assert!(
-    !bmo_receiver::receiver::wake::wakes(
-      &standing.receiver,
-      AGENT,
-      &inbound(-131, 2, OWNER, ADDRESS),
-      room()
-    )
-    .await
-    .unwrap()
-  );
-}
-
-#[tokio::test]
 async fn a_chat_service_member_with_an_account_calls_their_own_supervisor_into_a_group_room_by_name() {
   let (scratch, _data, standing) = stood(&[-161]).await;
   let member = 9411;
@@ -1048,122 +1000,7 @@ async fn one_who_is_no_member_of_the_room_calls_no_supervisor_into_it() {
 }
 
 #[tokio::test]
-async fn an_avatar_room_naming_supervisors_calls_no_supervisor_outside_them() {
-  let (scratch, _data, standing) = stood(&[-164]).await;
-  let member = 9414;
-
-  standing.web.linking(member, "84".to_owned());
-
-  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
-  own.row.insert("ownerAccount".to_owned(), json!(84));
-  standing.agency.registering(vec![
-    registration(AGENT, "Agent A", vec![ADDRESS], None),
-    registration("agent-b", "Agent B", vec!["agent-b"], None),
-    own,
-  ]);
-  everyone_heard(&scratch).await;
-
-  assert!(added::add(scratch.db(), -164, "road-a", RoomMode::Avatar, None).await.unwrap());
-  scratch
-    .run(
-      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES (-164, 'agent-b')"#,
-      vec![],
-    )
-    .await;
-
-  // The member calls their own supervisor, which the avatar room does not name: the named list is the whole of
-  // who the room may call, so membership wakes nothing outside it. The named agent, the one the room answers
-  // with, takes the words as its own rule gives.
-  standing
-    .receiver
-    .message(&inbound(-164, 1, member, "agent-c, sum this up"), &Context::default(), room())
-    .await
-    .unwrap();
-
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].agent, "agent-b");
-  assert_eq!(woken[0].message_id, 1);
-
-  // Words that call the named agent by name reach it on the call ground, as any designated agent's do.
-  standing
-    .receiver
-    .message(&inbound(-164, 2, member, "agent-b, sum this up"), &Context::default(), room())
-    .await
-    .unwrap();
-
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 2, "{woken:?}");
-  assert_eq!(woken[1].agent, "agent-b");
-  assert_eq!(woken[1].message_id, 2);
-
-  // A receiver started again over the same database finds the room's mode and its named list standing: the
-  // call of the off-list supervisor is gated there exactly as it was.
-  let data = tempfile::tempdir().unwrap();
-  let chat = Arc::new(StandInChat::new("road-a").holding(&[-164]));
-  let again = crate::integration::common::units::woken(crate::integration::common::units::standing(
-    scratch.db(),
-    DataRoot::new(data.path()),
-    vec![chat],
-  ));
-
-  again.web.linking(member, "84".to_owned());
-
-  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
-  own.row.insert("ownerAccount".to_owned(), json!(84));
-  again.agency.registering(vec![
-    registration(AGENT, "Agent A", vec![ADDRESS], None),
-    registration("agent-b", "Agent B", vec!["agent-b"], None),
-    own,
-  ]);
-
-  again
-    .receiver
-    .message(&inbound(-164, 3, member, "agent-c, sum this up"), &Context::default(), room())
-    .await
-    .unwrap();
-
-  let woken = again.taken.handed();
-
-  assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].agent, "agent-b");
-  assert_eq!(woken[0].message_id, 3);
-}
-
-#[tokio::test]
-async fn an_avatar_room_naming_no_supervisor_keeps_the_call_of_a_members_own() {
-  let (scratch, _data, standing) = stood(&[-165]).await;
-  let member = 9415;
-
-  standing.web.linking(member, "85".to_owned());
-
-  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
-  own.row.insert("ownerAccount".to_owned(), json!(85));
-  standing
-    .agency
-    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), own]);
-  everyone_heard(&scratch).await;
-
-  assert!(added::add(scratch.db(), -165, "road-a", RoomMode::Avatar, None).await.unwrap());
-
-  // The avatar room names none, which is the setting left unset: the member's own supervisor is still called
-  // into it, as into any room naming none.
-  standing
-    .receiver
-    .message(&inbound(-165, 1, member, "agent-c, sum this up"), &Context::default(), room())
-    .await
-    .unwrap();
-
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 1, "{woken:?}");
-  assert_eq!(woken[0].agent, "agent-c");
-}
-
-#[tokio::test]
-async fn a_room_never_added_keeps_membership_as_the_call_right_though_it_names_supervisors() {
+async fn a_room_keeps_membership_as_the_call_right_though_it_names_supervisors() {
   let (scratch, _data, standing) = stood(&[-166]).await;
   let member = 9416;
 
@@ -1185,8 +1022,8 @@ async fn a_room_never_added_keeps_membership_as_the_call_right_though_it_names_s
     )
     .await;
 
-  // The room names agent-b and stands never added, so it takes no avatar mode: membership stays the call
-  // right, and the member's own off-list supervisor is woken by the call beside the named one.
+  // The room names agent-b: membership stays the call right in every room, and the member's own off-list
+  // supervisor is woken by the call beside the named one.
   standing
     .receiver
     .message(&inbound(-166, 1, member, "agent-c, sum this up"), &Context::default(), room())

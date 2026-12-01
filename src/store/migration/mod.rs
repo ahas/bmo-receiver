@@ -11,6 +11,7 @@ pub mod m20261124_000060_baseline;
 pub mod m20261125_000061_room_grants;
 pub mod m20261127_000062_no_room_tones;
 pub mod m20261128_000063_room_supervisors_off;
+pub mod m20261201_000064_added_rooms;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -98,6 +99,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261125_000061_room_grants::Migration),
       Box::new(m20261127_000062_no_room_tones::Migration),
       Box::new(m20261128_000063_room_supervisors_off::Migration),
+      Box::new(m20261201_000064_added_rooms::Migration),
     ]
   }
 }

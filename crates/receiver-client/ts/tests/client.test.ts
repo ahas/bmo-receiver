@@ -46,13 +46,13 @@ beforeAll(() => {
 
       if (path === "/providers/road-a/rooms") {
         return Response.json({
-          items: [{ id: -100, title: "A room", kind: "group", privateTo: null, mode: null }],
+          items: [{ id: -100, title: "A room", kind: "group", privateTo: null, held: true, added: false }],
           more: true,
         });
       }
 
       if (path === "/rooms" && request.method === "POST") {
-        return Response.json({ code: "avatar-unsupported", error: "It cannot." }, { status: 409 });
+        return Response.json({ code: "room-added", error: "It was added already." }, { status: 409 });
       }
 
       return Response.json({ code: "not-found", error: "Nothing stands under that." }, { status: 404 });
@@ -103,15 +103,15 @@ test("the rooms of a provider's account are read as a page, and a refused additi
 
   expect(page.more).toBe(true);
   expect(page.items[0]?.id).toBe(-100);
-  expect(page.items[0]?.mode).toBeNull();
+  expect(page.items[0]?.added).toBe(false);
   expect(asked.at(-1)?.url).toBe(`${baseUrl}/providers/road-a/rooms?after=-200&limit=1`);
 
-  const outcome = await receiver.addRoom({ provider: "road-a", roomId: -100, mode: "avatar" }).then(
+  const outcome = await receiver.addRoom({ provider: "road-a", roomId: -100 }).then(
     (): null => null,
     (failure: Error) => failure,
   );
   const refusal = outcome instanceof ReceiverError ? outcome : undefined;
 
   expect(refusal?.status).toBe(409);
-  expect(refusal?.code).toBe("avatar-unsupported");
+  expect(refusal?.code).toBe("room-added");
 });

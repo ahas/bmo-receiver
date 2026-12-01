@@ -14,10 +14,10 @@ export type Owner = Schemas["Owner"];
 export type RemovalCounts = Schemas["RemovalCounts"];
 export type RemovalTaken = Schemas["RemovalTaken"];
 export type Room = Schemas["Room"];
-export type RoomMode = Schemas["RoomMode"];
 export type AddRoom = Schemas["AddRoom"];
 export type AccountRoom = Schemas["AccountRoom"];
 export type Answerers = Schemas["Answerers"];
+export type OwnerVoice = Schemas["OwnerVoice"];
 export type Message = Schemas["Message"];
 export type ChangeSpeaker = Schemas["ChangeSpeaker"];
 export type Pictures = Schemas["Pictures"];
@@ -50,7 +50,6 @@ export type AccountPresence = Schemas["AccountPresence"];
 export type AccountTyping = Schemas["AccountTyping"];
 export type ChooseProviders = Schemas["ChooseProviders"];
 export type RoomRegistration = Schemas["RoomRegistration"];
-export type ChangeRoomMode = Schemas["ChangeRoomMode"];
 export type RoomArchive = Schemas["RoomArchive"];
 export type RoomLeaders = Schemas["RoomLeaders"];
 export type ChangeRoomArchive = Schemas["ChangeRoomArchive"];
@@ -185,16 +184,6 @@ export function receiverClient(options: ReceiverOptions) {
       return answered(
         await client.GET("/rooms/{roomId}/registration", {
           params: { path: { roomId }, query: { by } },
-        }),
-      );
-    },
-
-    /** `PUT /rooms/{roomId}/registration`, as the administrator the console names. */
-    async changeRoomMode(roomId: number, by: string, body: ChangeRoomMode): Promise<RoomRegistration> {
-      return answered(
-        await client.PUT("/rooms/{roomId}/registration", {
-          params: { path: { roomId }, query: { by } },
-          body,
         }),
       );
     },

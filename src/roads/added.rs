@@ -1,41 +1,15 @@
-//! A room added on a chat service in a mode (docs/receiver.md, 「Adding a room」): the modes a service offers, read
-//! off what it declares and never off its name, and the room kept with its mode, its title and its list of
-//! providers, the service it was chosen on and the room's record.
+//! A room added on a chat service (docs/receiver.md, 「Adding a room」): what a service offers for it, read off what
+//! it declares and never off its name, and the room kept with its title and its list of providers, the service it
+//! was chosen on and the room's record; and the voice a service answers a room by (「A room's chat providers」).
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
-use bmo_chat_client::{ChatCapability, ChatDeclaration, ChatModeStanding, ChatVoice, ProviderRoom};
+use bmo_chat_client::{ChatCapability, ChatDeclaration, ChatModeStanding, ChatVoice};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
-use serde::{Deserialize, Serialize};
 
 use super::{Road, Roads, providers};
 use crate::receiver::rows;
 use crate::{Fault, all, now_ms, one, run};
-
-/// What a room added is to the agents: the user alone, or answered as the user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum RoomMode {
-  /// The room's designated agents answer it, every send the receiver makes there in the account of the person the
-  /// service reads.
-  Avatar,
-  /// The user alone: the room is kept and carried, and no agent is woken in it.
-  RecordOnly,
-}
-
-impl RoomMode {
-  /// The mode as the store and the wire name it.
-  pub fn as_str(self) -> &'static str {
-    match self {
-      Self::Avatar => "avatar",
-      Self::RecordOnly => "record-only",
-    }
-  }
-
-  fn read(text: &str) -> Option<Self> {
-    [Self::Avatar, Self::RecordOnly].into_iter().find(|mode| mode.as_str() == text)
-  }
-}
 
 /// Whether a service lists the rooms its account is in, as it declares.
 pub fn lists_rooms(declared: &ChatDeclaration) -> bool {
@@ -47,59 +21,26 @@ pub fn can(declared: &ChatDeclaration, capability: ChatCapability) -> bool {
   declared.can.contains(&capability)
 }
 
-/// The modes a room added on a service may take: the user alone on every service, and answered as the user where
-/// the service's `human-avatar` mode stands active.
-pub fn offered(declared: &ChatDeclaration) -> Vec<RoomMode> {
-  let answers_as_the_user = declared
-    .modes
-    .iter()
-    .any(|mode| mode.voice == ChatVoice::HumanAvatar && mode.standing == ChatModeStanding::Active);
-
-  if answers_as_the_user {
-    vec![RoomMode::Avatar, RoomMode::RecordOnly]
-  } else {
-    vec![RoomMode::RecordOnly]
-  }
-}
-
-/// Whether a room takes a mode, as the service's answer for it states its modes: the user alone in every room, and
-/// answered as the user only where the room's modes, when stated, hold `human-avatar`. A read-only room is never
-/// answered in.
-pub fn takes(room: &ProviderRoom, mode: RoomMode) -> bool {
-  match (mode, &room.modes) {
-    (RoomMode::Avatar, Some(modes)) => modes.contains(&ChatVoice::HumanAvatar),
-    _ => true,
-  }
-}
-
-/// The mode a room was added in; none for a room never added.
-pub async fn mode_of<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<Option<RoomMode>, Fault> {
-  let row =
-    one(db, r#"SELECT "mode" FROM "room_modes" WHERE "chat_id" = $1"#, vec![chat_id.into()]).await?;
-
+/// Whether a room was added from a chat service.
+pub async fn is_added<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<bool, Fault> {
   Ok(
-    row
-      .map(|row| row.try_get::<String>("", "mode"))
-      .transpose()?
-      .as_deref()
-      .and_then(RoomMode::read),
+    one(
+      db,
+      r#"SELECT 1 AS "held" FROM "added_rooms" WHERE "chat_id" = $1"#,
+      vec![chat_id.into()],
+    )
+    .await?
+    .is_some(),
   )
 }
 
-/// Every room added, with its mode.
-pub async fn modes(db: &DatabaseConnection) -> Result<BTreeMap<i64, RoomMode>, Fault> {
-  let rows = all(db, r#"SELECT "chat_id", "mode" FROM "room_modes""#, vec![]).await?;
-  let mut modes = BTreeMap::new();
-
-  for row in rows {
-    let mode = row.try_get::<String>("", "mode")?;
-
-    if let Some(mode) = RoomMode::read(&mode) {
-      modes.insert(row.try_get::<i64>("", "chat_id")?, mode);
-    }
-  }
-
-  Ok(modes)
+/// Every room added from a chat service.
+pub async fn every(db: &DatabaseConnection) -> Result<BTreeSet<i64>, Fault> {
+  all(db, r#"SELECT "chat_id" FROM "added_rooms""#, vec![])
+    .await?
+    .iter()
+    .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+    .collect()
 }
 
 /// The key a voice is kept by, as the chat protocol names it (`human-avatar`, `bot-account`, and the rest).
@@ -118,56 +59,92 @@ pub fn sole_voice(declared: &ChatDeclaration) -> Option<ChatVoice> {
   }
 }
 
-/// The voice the service under `key` answers a room by, the one a send the receiver makes there goes in where it
-/// names none of its own (docs/receiver.md, 「A room's chat providers」): the account of the person the service
-/// reads in a room added `avatar`, the one voice the service stands on in a room never added, and none otherwise,
-/// the service answering in its own. A room whose mode cannot be read is said in the journal and names none.
-pub async fn voice_in<C: ConnectionTrait>(
-  db: &C,
-  roads: &Roads,
-  key: &str,
-  chat_id: i64,
-) -> Option<ChatVoice> {
-  match mode_of(db, chat_id).await {
-    Ok(Some(RoomMode::Avatar)) => Some(ChatVoice::HumanAvatar),
-    Ok(Some(RoomMode::RecordOnly)) => None,
-    Ok(None) => roads.declaration(key).await.as_ref().and_then(sole_voice),
-    Err(why) => {
-      eprintln!("chat {chat_id}: the room's mode could not be read: {}", why.detail);
-
-      None
-    }
+/// The voice the service under `key` answers a room by, the one a send that names none of its own goes in there
+/// (docs/receiver.md, 「A room's chat providers」): the default answerer's, which is the service's own account where
+/// that is in the room and the owner's where it is not. Where the service's answer for the room states modes, they
+/// decide it: none where they hold `bot-account`, the service answering in its own, else `human-avatar` where they
+/// hold it. Where it states none, the one voice the service stands on, else none.
+pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
+  match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
+    Some(modes) if modes.contains(&ChatVoice::BotAccount) => None,
+    Some(modes) => modes.contains(&ChatVoice::HumanAvatar).then_some(ChatVoice::HumanAvatar),
+    None => roads.declaration(key).await.as_ref().and_then(sole_voice),
   }
 }
 
-/// A room's mode changed on its registration, leaving its title, its list of providers and its messages as they
-/// stand. Whether a registration stood to change.
-pub async fn set_mode<C: ConnectionTrait>(db: &C, chat_id: i64, mode: RoomMode) -> Result<bool, Fault> {
-  let changed = run(
-    db,
-    r#"UPDATE "room_modes" SET "mode" = $1 WHERE "chat_id" = $2"#,
-    vec![mode.as_str().into(), chat_id.into()],
-  )
-  .await?;
-
-  Ok(changed > 0)
+/// Why an agent with no account of its own in a room cannot answer it in the owner's account on one of its chat
+/// services (docs/api.md, 「Rooms」, `ownerVoice`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnerVoiceBlocked {
+  /// `owner-voice-inactive` or `room-read-only`.
+  pub code: &'static str,
+  /// The chat service's key.
+  pub provider: String,
+  /// The chat service's label.
+  pub label: String,
+  /// The service's own reason, where it gave one.
+  pub reason: Option<String>,
 }
 
-/// A room added on the service under `key` in `mode`: its mode, its title where one is given, and its list of
-/// providers set to that service and the record, in one write. Whether it was added; a room added before is not,
+/// Whether the owner's account answers a room on each chat service of its list: none where every one of them
+/// takes it, else the first that does not, and why.
+pub async fn owner_voice(
+  db: &DatabaseConnection,
+  roads: &Roads,
+  chat_id: i64,
+) -> Result<Option<OwnerVoiceBlocked>, Fault> {
+  for key in providers::listed(db, roads, chat_id).await?.providers {
+    if roads.chats().road(&key).is_none() {
+      continue;
+    }
+
+    let declared = roads.declaration(&key).await;
+    let label = declared.as_ref().map_or_else(|| key.clone(), |declared| declared.label.clone());
+    let avatar = declared.as_ref().and_then(|declared| {
+      declared.modes.iter().find(|mode| mode.voice == ChatVoice::HumanAvatar).cloned()
+    });
+
+    match avatar {
+      Some(mode) if mode.standing == ChatModeStanding::Active => {}
+      mode => {
+        return Ok(Some(OwnerVoiceBlocked {
+          code: "owner-voice-inactive",
+          provider: key,
+          label,
+          reason: mode.and_then(|mode| mode.reason),
+        }));
+      }
+    }
+
+    let stated = roads.room_of(&key, chat_id).await.flatten().and_then(|room| room.modes);
+
+    if stated.is_some_and(|modes| !modes.contains(&ChatVoice::HumanAvatar)) {
+      return Ok(Some(OwnerVoiceBlocked {
+        code: "room-read-only",
+        provider: key,
+        label,
+        reason: None,
+      }));
+    }
+  }
+
+  Ok(None)
+}
+
+/// A room added on the service under `key`: its title where one is given, and its list of providers set to that
+/// service and the record, in one write. Whether it was added; a room added before is not,
 /// and nothing is written.
 pub async fn add(
   db: &DatabaseConnection,
   chat_id: i64,
   key: &str,
-  mode: RoomMode,
   title: Option<&str>,
 ) -> Result<bool, Fault> {
   let transaction = db.begin().await.map_err(Fault::from)?;
   let added = run(
     &transaction,
-    r#"INSERT INTO "room_modes" ("chat_id", "mode", "added_at") VALUES ($1, $2, $3) ON CONFLICT DO NOTHING"#,
-    vec![chat_id.into(), mode.as_str().into(), now_ms().into()],
+    r#"INSERT INTO "added_rooms" ("chat_id", "added_at") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
+    vec![chat_id.into(), now_ms().into()],
   )
   .await?;
 

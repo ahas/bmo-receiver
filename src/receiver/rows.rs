@@ -41,7 +41,7 @@ pub async fn is_registered<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<b
       r#"SELECT 1 AS "one" WHERE EXISTS (SELECT 1 FROM "provider_rooms" WHERE "chat_id" = $1)
            OR EXISTS (SELECT 1 FROM "chat_titles" WHERE "chat_id" = $1)
            OR EXISTS (SELECT 1 FROM "messages" WHERE "chat_id" = $1)
-           OR EXISTS (SELECT 1 FROM "room_modes" WHERE "chat_id" = $1)"#,
+           OR EXISTS (SELECT 1 FROM "added_rooms" WHERE "chat_id" = $1)"#,
       vec![chat_id.into()],
     )
     .await?
@@ -82,7 +82,9 @@ impl KeptWorkRoom {
   }
 }
 
+/// A room put on the listen list with the owner's allow command, and any denial of it let go.
 pub async fn allow_chat(db: &DatabaseConnection, chat_id: i64) -> Result<(), Fault> {
+  run(db, r#"DELETE FROM "denied_chats" WHERE "chat_id" = $1"#, vec![chat_id.into()]).await?;
   run(
     db,
     r#"INSERT INTO "allowed_chats" ("chat_id") VALUES ($1) ON CONFLICT DO NOTHING"#,
@@ -92,10 +94,26 @@ pub async fn allow_chat(db: &DatabaseConnection, chat_id: i64) -> Result<(), Fau
   .map(drop)
 }
 
+/// A room taken off the listen list with the owner's deny command and denied, so nothing else that stands it on the
+/// console's room list makes it listened to (docs/wake.md, 「Who reaches the session」).
 pub async fn deny_chat(db: &DatabaseConnection, chat_id: i64) -> Result<(), Fault> {
-  run(db, r#"DELETE FROM "allowed_chats" WHERE "chat_id" = $1"#, vec![chat_id.into()])
-    .await
-    .map(drop)
+  run(db, r#"DELETE FROM "allowed_chats" WHERE "chat_id" = $1"#, vec![chat_id.into()]).await?;
+  run(
+    db,
+    r#"INSERT INTO "denied_chats" ("chat_id") VALUES ($1) ON CONFLICT DO NOTHING"#,
+    vec![chat_id.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// The rooms the owner denied and has not allowed since.
+pub async fn denied<C: ConnectionTrait>(db: &C) -> Result<BTreeSet<i64>, Fault> {
+  all(db, r#"SELECT "chat_id" FROM "denied_chats""#, vec![])
+    .await?
+    .iter()
+    .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+    .collect()
 }
 
 /// The listen list: the rooms the owner allowed with his allow command and has not denied since (docs/store.md,

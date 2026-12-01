@@ -1,5 +1,6 @@
-//! Which rooms the receiver listens to (docs/wake.md, 「Who reaches the session」; docs/store.md, `allowed_chats`):
-//! the rooms the console's room list holds, the owner's private room always among them. A room it listens to wakes
+//! Which rooms the receiver listens to (docs/wake.md, 「Who reaches the session」; docs/store.md, `allowed_chats`
+//! and `denied_chats`): the rooms the console's room list holds less the ones the owner denied, the owner's private
+//! room always among them. A room it listens to wakes
 //! its agents and is answered to a chat service as listened; every other room is kept, wakes nobody and is
 //! answered as not listened.
 
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use bmo_chat_client::{ChatReceiver, RoomQuery};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, pinned, rows};
-use bmo_receiver::roads::added::{self, RoomMode};
+use bmo_receiver::roads::added;
 
 use super::{inbound, room};
 use crate::integration::common::Scratch;
@@ -54,7 +55,7 @@ async fn a_room_the_console_lists_wakes_and_is_answered_as_listened() {
   let db = scratch.db();
 
   rows::allow_chat(db, ALLOWED).await.unwrap();
-  added::add(db, ADDED, "road-a", RoomMode::Avatar, None).await.unwrap();
+  added::add(db, ADDED, "road-a", None).await.unwrap();
   scratch
     .run(
       r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2), ($3, $2), ($4, $2), ($5, $2)"#,
@@ -82,6 +83,40 @@ async fn a_room_the_console_lists_wakes_and_is_answered_as_listened() {
     assert!(standing.receiver.listens(chat_id).await.unwrap(), "{chat_id}");
   }
   assert_eq!(told(&standing, ALLOWED).await, Some(true));
+}
+
+#[tokio::test]
+async fn a_room_the_owner_denied_is_kept_and_wakes_nobody_whatever_lists_it_until_he_allows_it_again() {
+  let (scratch, _data, standing) = stood().await;
+  let db = scratch.db();
+
+  added::add(db, ADDED, "road-a", None).await.unwrap();
+  rows::deny_chat(db, ADDED).await.unwrap();
+
+  standing
+    .receiver
+    .message(
+      &inbound(ADDED, 1, 9501, &format!("{ADDRESS}, sum this up")),
+      &Context::default(),
+      room(),
+    )
+    .await
+    .unwrap();
+
+  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
+  assert!(!standing.receiver.listens(ADDED).await.unwrap());
+  assert_eq!(
+    scratch
+      .texts(&format!(r#"SELECT "text" FROM "messages" WHERE "chat_id" = {ADDED}"#))
+      .await
+      .len(),
+    1,
+    "the room's words are kept all the same"
+  );
+
+  rows::allow_chat(db, ADDED).await.unwrap();
+
+  assert!(standing.receiver.listens(ADDED).await.unwrap());
 }
 
 #[tokio::test]

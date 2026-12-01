@@ -103,16 +103,15 @@ placeholder that never moves; the package is never taken from a registry, and no
 | Route | Body or query | Answers |
 |---|---|---|
 | `GET /rooms` | | a page of `Room`, the pinned ones first |
-| `POST /rooms` | `provider`, a chat service's key; `mode`, `avatar` or `record-only`; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional with `contactId` or `contactIds`, the account the conversation is started in. With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, and `openedBy`, optional, the account that opens it and is its first member | 201, the `Room` added |
+| `POST /rooms` | `provider`, a chat service's key; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional with `contactId` or `contactIds`, the account the conversation is started in. With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, and `openedBy`, optional, the account that opens it and is its first member | 201, the `Room` added |
 | `GET /rooms/{roomId}` | | one `Room` |
-| `GET /rooms/{roomId}/registration` | `by` (the administrator, in a room he governs) | the room's registration: `mode`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
-| `PUT /rooms/{roomId}/registration` | `by` (the administrator, in a room he governs); `mode`, `avatar` or `record-only` | the registration as it now stands |
+| `GET /rooms/{roomId}/registration` | `by` (the administrator, in a room he governs) | the room's registration: `added`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
 | `GET /rooms/{roomId}/leaders` | | `room`, `leaders`, the accounts that own a supervisor answering the room, and `units`, the organisation units one is filed under, each once, in order; the supervisors are those governing reads (`docs/receiver.md`, 「Who governs a room」): the ones the room names and the ones present through their chat account, less the ones the room turned off |
 | `GET /rooms/{roomId}/archive` | | `room`, `archivedAt` and `archivedBy`, both null for a room that is not archived |
 | `PUT /rooms/{roomId}/archive` | `by` (an account that governs the room: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads); `archived` | the archive as it now stands; `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold |
 | `GET /rooms/{roomId}/title` | | `title`, or null |
 | `PUT /rooms/{roomId}/title` | `title`, the name the room is to stand under | the `title` it now stands under; `bad-request` (400) for an empty one, `not-found` (404) for a room the receiver does not hold, `titled-by-service` (409) for a room a chat service carries, whose title is its service's |
-| `GET /rooms/{roomId}/answerers` | | `default`, `voice`, and a page of `Answerer`, every supervisor standing in the room, named or by its account there, the ones turned off among them: `agentName`, `defaultAnswerer` (whether it is the supervisor the receiver's default answerer setting names), `named` (the room names it), `byAccount` (one of its accounts is a member of the room), `on` (it answers there) and `voice` (`own-account` where its words go out through its account, `owner-account` where they go in the owner's) |
+| `GET /rooms/{roomId}/answerers` | | `default`, `voice`, and a page of `Answerer`, every supervisor standing in the room, named or by its account there, the ones turned off among them: `agentName`, `defaultAnswerer` (whether it is the supervisor the receiver's default answerer setting names), `named` (the room names it), `byAccount` (one of its accounts is a member of the room), `on` (it answers there) and `voice` (`own-account` where its words go out through its own account in the room, the default answerer's being the service's own, `owner-account` where they go in the owner's); and `ownerVoice`, whether an agent with no account of its own in the room can answer it in the owner's account: null where it can, else why not, `code` and the chat service's `provider`, `label` and `reason` (below) |
 | `PUT /rooms/{roomId}/supervisors/{supervisorName}/answering` | `on` | `agentName`, `on`; `unknown-supervisor` (404) for a name the agency does not register |
 | `POST /rooms/{roomId}/supervisors` | `supervisor`, one supervisor's name, named beside those the room names already | `supervisors`, the list as it now stands, and `runningWork` (below); `unknown-supervisor` (404) for a name the agency does not register |
 | `DELETE /rooms/{roomId}/supervisors/{supervisorName}` | | `supervisors`, the list as it now stands, the others the room names left as they were, and `runningWork` (below) |
@@ -125,9 +124,9 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms/{roomId}/owner-spoke` | `person`, `before`, `windowMs` | `owner` and `spoke`: whether the person is the owner, and whether the owner spoke in the span |
 | `GET /rooms/{roomId}/situation` | | `text`, the room's situation note as it stands, and `updatedAt`, when it last changed in epoch milliseconds, both null where the room has none |
 | `GET /rooms/{roomId}/window` | | `openForMs`, the default answerer's window left, and `closesAt` in epoch milliseconds, or null |
-| `GET /providers` | | a page of `Provider` (`key`, `label`, `can`, `listsRooms`, `listsContacts`, `startsChats`, `startsGroups`, `roomModes`, `fileBytes`, `registration`, the app registration a person's own account needs on it as it declares one, `url` and `fields`, or null, and `nodeProbe`, how a person's node is asked whether it holds what the provider reads an account through there, or null): every chat provider a room may be on |
-| `GET /providers/{key}/rooms` | `after` (a room number), `limit` | a page of `AccountRoom` (`id`, `title`, `kind`, `privateTo`, `held`, `mode`): the rooms the provider's account is in |
-| `GET /providers/{key}/contacts` | `after` (a contact number), `limit`, `accountId` (the account whose contacts are listed) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `mode`): the contacts of the provider's account, or of the account `accountId` names |
+| `GET /providers` | | a page of `Provider` (`key`, `label`, `can`, `listsRooms`, `listsContacts`, `startsChats`, `startsGroups`, `fileBytes`, `registration`, the app registration a person's own account needs on it as it declares one, `url` and `fields`, or null, and `nodeProbe`, how a person's node is asked whether it holds what the provider reads an account through there, or null): every chat provider a room may be on |
+| `GET /providers/{key}/rooms` | `after` (a room number), `limit` | a page of `AccountRoom` (`id`, `title`, `kind`, `privateTo`, `held`, `added`): the rooms the provider's account is in |
+| `GET /providers/{key}/contacts` | `after` (a contact number), `limit`, `accountId` (the account whose contacts are listed) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`): the contacts of the provider's account, or of the account `accountId` names |
 | `GET /rooms/{roomId}/providers` | | `providers`, the keys of the room's chat providers in order, `chosen`, whether the list was set, and `fileLimit`, the largest file the room takes |
 | `PUT /rooms/{roomId}/providers` | `providers`, the whole list | `providers`, `chosen` and `fileLimit`, as the list now stands |
 | `GET /rooms/{roomId}/members` | | `members`, the people in the room as its own chat service lists them, each `person` (the sender number the room's messages carry, or null where the service gave the person none), `name` and `statusMessage` (or null) |
@@ -162,22 +161,16 @@ placeholder that never moves; the package is never taken from a registry, and no
 - **A `Room`** is `id`, `title` (or null), `messageCount`, `lastMessageAt` (or null), `pinned`, `senders`, the
   people that have stood as a sender, `supervisors`, the names of the supervisors the room names to answer it, in
   name order, empty where it names none, `ownerRoom`, `privateOf`, `registered`, `listened`, whether the receiver
-  listens to the room: it stands on the console's room list, being the owner's private room, a room added in a mode,
-  a room naming supervisors, a pinned room, or a room on the listen list (`allowed_chats`, `docs/store.md`), one the
-  owner allowed with his allow command and has not denied since. Every room's messages are kept whether it is
+  listens to the room: it stands on the console's room list, being the owner's private room, an added room, a room
+  naming supervisors, a pinned room, or a room on the listen list (`allowed_chats`, `docs/store.md`), one the owner
+  allowed with his allow command and has not denied since, and the owner has not denied it (`denied_chats`), his
+  private room excepted. Every room's messages are kept whether it is
   listened to or not; a room that is not wakes no agent and starts no session (`docs/wake.md`, 「Who reaches the
   session」), and a chat service asking about it is answered that it is not listened to; `workRoom`, where the news,
-  questions and answers of work filed from it are told, and `mode`, the mode it was added in:
-  - `record-only`: the user alone. The room is kept and its messages carried to its providers as any room's, and
-    no agent is woken in it.
-  - `avatar`: the room's designated agents answer it as any room's do, and where it names supervisors they are
-    the only agents its words can wake there (`docs/wake.md`, 「Who reaches the session」); every line the
-    receiver sends there that names no voice of its own goes in the provider's `human-avatar` voice, the account
-    of the person the provider reads.
-  - null for a room never added: it stands as the roads that handed it messages make it, and every line the
-    receiver sends there that names no voice of its own goes in the provider's `human-avatar` voice where
-    that is the one mode the provider declares active, and names none otherwise (`docs/receiver.md`, 「A room's
-    chat providers」).
+  questions and answers of work filed from it are told, and `added`, whether it was added from a chat service
+  (`docs/receiver.md`, 「Adding a room」). Every room is answered by the one rule, added or not: each agent in its
+  own account where that is in the room, and in the owner's account where it is not (`docs/receiver.md`, 「A room's
+  chat providers」).
 - **`privateOf`** is the key of the account whose private room the room is, or null for every other room: a BMO's
   own room on the record is its supervisor's owner account's, and the owner's private room the owner's account's,
   the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
@@ -200,17 +193,22 @@ placeholder that never moves; the package is never taken from a registry, and no
   through. A sealed private room, `privateOf` null though it is one (the owner's private room while no account is linked
   to his sender), refuses every account's write, the room's removal among them. The whole pinned order is a write in each room it pins or unpins. A write naming no account is a unit
   acting as itself and is refused nowhere.
-- **A room's registration is read and its mode changed by the administrator alone,** `by` naming him by his
-  account's number, and only in a room he governs (`docs/receiver.md`, 「Who governs a room」). `GET /rooms/{roomId}/registration` answers `room`, `mode`, `providers`, `chosen`,
-  `answerers`, `readOnly`, whether every chat service on the list reads the room in the owner's account alone,
-  and `readOnlyBy`, those services. `PUT /rooms/{roomId}/registration` sets `mode` between `record-only` and
-  `avatar` and answers the registration as it now stands, leaving the room's record, title, providers and
-  messages as they stand. A room never added is refused 409 `room-not-added`; `avatar` for a room on no chat
-  service 409 `no-chat-service`, for a chat service that does not offer it 409 `avatar-unoffered`, and for one
-  whose answer for the room is never answered in 409 `room-takes-no-avatar`; a room the receiver does not hold
-  404 `not-found`; anyone but the administrator 403 `not-administrator`; and a read or a change by the
-  administrator in a room he does not govern 403 `not-room-leader`. A read-only room is never answered
-  in, so no mode makes it answer; what does is its chat service's own account standing in it.
+- **A room's registration is read by the administrator alone,** `by` naming him by his account's number, and
+  only in a room he governs (`docs/receiver.md`, 「Who governs a room」). `GET /rooms/{roomId}/registration` answers
+  `room`, `added`, `providers`, `chosen`, `answerers`, `readOnly`, whether every chat service on the list reads
+  the room in the owner's account alone,
+  and `readOnlyBy`, those services. A room the receiver does not hold is 404 `not-found`; anyone but the
+  administrator 403 `not-administrator`; and a read by the administrator in a room he does not govern 403
+  `not-room-leader`. Nothing on a registration is written: who answers a room is the supervisors standing in it,
+  and whether its words wake anyone is the listen list's.
+- **A room's `ownerVoice` says who may be called into it** (`docs/receiver.md`, 「A room's chat providers」): an agent
+  whose own account is not in the room answers it in the owner's account, so where that cannot go out the agent
+  cannot be called there, and a screen shows why rather than offering it. It is null for a room on the record
+  alone and for a room every chat service on its list answers in the owner's account; else it names the first
+  chat service on the list that does not: `code` `owner-voice-inactive` where the service's `human-avatar` mode
+  does not stand active, with the service's own `reason` for it, or `room-read-only` where its answer for the room
+  states modes without `human-avatar`, the room read in the owner's account alone or never answered in that
+  account; `provider` is the service's key and `label` its label.
 - **Any chat reads as a room.** One never registered reads as one whose registration is gone, and work filed from
   it reaches the owner's private room instead.
 - **The answerers** listed are the awake agents the room names; `default` is the default answerer setting, and
@@ -231,37 +229,34 @@ placeholder that never moves; the package is never taken from a registry, and no
 - **Adding a room** is three choices made in turn, each offered by what the chat service declares and never by
   its name (`docs/receiver.md`, 「Adding a room」): a provider, a room among those `GET /providers/{key}/rooms`
   relays from that service's own list or a conversation started with contacts among those
-  `GET /providers/{key}/contacts` relays, and a mode among its `roomModes`.
+  `GET /providers/{key}/contacts` relays.
   - A `Provider`'s `listsRooms` is whether it declares `roomList` (bmo-chat's `docs/contract.md`, 「The rooms of
     the account」), `listsContacts` whether it declares `contactList`, `startsChats` whether it declares
-    `startChat` and `startsGroups` whether it declares `startGroup` (「Starting a conversation」 there), and its
-    `roomModes` holds `record-only` for every chat service and `avatar` beside it where the service's
-    `human-avatar` mode stands active. The record lists nothing, starts nothing and takes no mode.
+    `startChat` and `startsGroups` whether it declares `startGroup` (「Starting a conversation」 there). The record
+    lists nothing and starts nothing.
   - A `Provider`'s `can` is every chat verb it declares it performs, by bmo-chat's names for them (its
     `docs/contract.md`, 「Capabilities」), the record's own verbs for the record and none for a chat service that
     does not answer its declaration. It is the one read of what a provider performs, whatever room it is asked
     for, so a screen tells two providers of one room apart by it.
   - An `AccountRoom` is the room as the service answers it, `id`, `title` (or null), `kind` (`owner` or
     `group`) and `privateTo` (or null), with `held`, whether the receiver already holds the room (its own, one it
-    keeps a title or a message of, or one added), and `mode`, the mode the receiver added it in, or null. A room
-    held and never added is `held` with a null `mode`. The page and its `more` are the service's; `after` and
+    keeps a title or a message of, or one added), and `added`, whether the receiver added it. A room held and never
+    added is `held` and not `added`. The page and its `more` are the service's; `after` and
     `limit` are handed to it as they came.
   - An `AccountContact` is the contact as the service answers it, `id`, `name`, `kind` (`person` or `bot`) and
-    `roomId`, the one-to-one the service's account already has with it (or null), with `held` and `mode` of that
-    room as an `AccountRoom` carries them, false and null where it has none. The page is the service's, as above,
+    `roomId`, the one-to-one the service's account already has with it (or null), with `held` and `added` of that
+    room as an `AccountRoom` carries them, both false where it has none. The page is the service's, as above,
     and `accountId` is handed to it as it came (bmo-chat's `docs/contract.md`, 「The account a call is for」).
-  - `POST /rooms` with `roomId` keeps the room under the service's number: its mode, its title (the one given,
-    else the one the service gives, else none) and its list of providers set to that service and the record, so
-    every mode's messages stand in the archive. With `contactId` or with `contactIds` and `title` it first asks
+  - `POST /rooms` with `roomId` keeps the room under the service's number: its title (the one given, else the one
+    the service gives, else none) and its list of providers set to that service and the record, so its messages
+    stand in the archive. With `contactId` or with `contactIds` and `title` it first asks
     the service to start the conversation, in the account `accountId` names where it names one, and keeps the
     room it comes to the same way; a one-to-one the account
     already has comes to that room. It answers 201 with the room as `GET /rooms/{roomId}` reads it.
   - `GET /providers/{key}/rooms` and `GET /providers/{key}/contacts` for a key no provider stands under are
     refused 404 `not-found`; the first for one that does not declare `roomList` 409 `rooms-unlisted`, the second
     for one that does not declare `contactList` 409 `contacts-unlisted`. `POST /rooms` with a body not of one of
-    its three shapes or a key no chat service stands under is refused 400 `bad-request`; `avatar` where the
-    service's `human-avatar` mode does not stand active, or the room's `modes` leave it out, 409
-    `avatar-unsupported`, asked before any conversation is started; a start of a shape the service does not
+    its three shapes or a key no chat service stands under is refused 400 `bad-request`; a start of a shape the service does not
     declare 409 `chats-unstarted`; a contact the service does not know 409 `contact-unknown`; a start the service
     refuses 409 `start-refused` with its sentence; a room the service does not say is its own 409 `room-unknown`;
     and a room already added 409 `room-added`. A service that does not answer is 502 `upstream-failed` on each
@@ -1063,7 +1058,7 @@ states it; it is repeated here only so one document holds every route the receiv
 |---|---|
 | `PUT /chat/rooms/{roomId}/messages/{messageId}` | hands over a message, live, edited or read back; one handed over with a `line` (bmo-chat's `docs/contract.md`, 「Lines」), live or read back, is kept as kind `fixed-line` with the line's `code` and `fields` as they came, beside its words (「Messages」) |
 | `PATCH /chat/rooms/{roomId}/messages/{messageId}` | hands over the files a gathering message promised |
-| `GET /chat/rooms/{roomId}` | asks the room as the receiver holds it; `read` is true for a room added on the asking provider and still on its list, whatever its mode, and false for every other room (`docs/receiver.md`, 「A read-only room」); `listened` is the room's own, as a `Room` answers it (「Rooms」); the answer is read off what the receiver holds, and no chat service is asked for it (`docs/receiver.md`, 「What is kept for a moment」) |
+| `GET /chat/rooms/{roomId}` | asks the room as the receiver holds it; `read` is true for a room added on the asking provider and still on its list, and false for every other room (`docs/receiver.md`, 「A read-only room」); `listened` is the room's own, as a `Room` answers it (「Rooms」); the answer is read off what the receiver holds, and no chat service is asked for it (`docs/receiver.md`, 「What is kept for a moment」) |
 | `GET /chat/rooms` | asks the rooms whose past it may read back |
 | `POST /chat/avatar-changes` | tells of kept profile pictures that changed; the receiver takes each subject named from the provider's avatar routes before it answers (`docs/pictures.md`, 「Profile pictures」) |
 | `POST /chat/reaction-changes` | tells one message's reactions as the platform shows them now |

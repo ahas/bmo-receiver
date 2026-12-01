@@ -287,7 +287,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("POST", "/rooms", post(rooms::add_room)),
     ("GET", "/rooms/{roomId}", get(rooms::room)),
     ("GET", "/rooms/{roomId}/registration", get(rooms::room_registration)),
-    ("PUT", "/rooms/{roomId}/registration", put(rooms::change_room_mode)),
     ("GET", "/rooms/{roomId}/archive", get(rooms::room_archive)),
     ("GET", "/rooms/{roomId}/leaders", get(rooms::room_leaders)),
     ("PUT", "/rooms/{roomId}/archive", put(rooms::change_room_archive)),

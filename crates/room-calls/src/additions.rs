@@ -1,18 +1,15 @@
-//! A chat-service room added in `record-only` mode on the owner's word in the turn (docs/api.md, 「Rooms」;
+//! A chat-service room added on the owner's word in the turn (docs/api.md, 「Rooms」;
 //! docs/chat-mcp.md, 「The rooms tool」): the receiver's own `POST /rooms`, its rooms and contacts listed by name
-//! where the room is not named exactly, and the one mode this road never sets.
+//! where the room is not named exactly.
 
 use std::collections::BTreeMap;
 
 use receiver_client::{
-  AccountContact, AccountRoom, AddRoom, ClientFailure, Provider, ReceiverClient, Room, RoomMode, StartRoom,
+  AccountContact, AccountRoom, AddRoom, ClientFailure, Provider, ReceiverClient, Room, StartRoom,
 };
 
 /// The turn variable the receiver marks every new message of the turn the owner's by.
 pub const PRIVILEGED_VARIABLE: &str = "BMO_TURN_PRIVILEGED";
-
-/// The one mode a room added by this road takes.
-pub const MODE: RoomMode = RoomMode::RecordOnly;
 
 /// What a call made outside the owner's word answers with: no grant names adding a room.
 pub const NOT_OWNER: &str = "A room is added on the owner's word in the turn alone: this turn is not the owner's, and no grant in force names it.";
@@ -63,7 +60,7 @@ pub fn chosen(
   }
 }
 
-/// The room added through the receiver's own `POST /rooms`, in the one mode this road sets; its answer is the room
+/// The room added through the receiver's own `POST /rooms`; its answer is the room
 /// as the receiver now holds it, and its refusals are the receiver's own sentences.
 pub async fn add(
   client: &ReceiverClient,
@@ -79,7 +76,6 @@ pub async fn add(
         .add_room(&AddRoom {
           provider: provider.to_owned(),
           room_id: *room_id,
-          mode: MODE,
           title,
         })
         .await
@@ -88,7 +84,6 @@ pub async fn add(
       client
         .start_room(&StartRoom {
           provider: provider.to_owned(),
-          mode: MODE,
           contact_id: Some(*contact_id),
           contact_ids: None,
           title,
@@ -103,7 +98,6 @@ pub async fn add(
       client
         .start_room(&StartRoom {
           provider: provider.to_owned(),
-          mode: MODE,
           contact_id: None,
           contact_ids: Some(contact_ids.clone()),
           title: Some(group.clone()),
@@ -180,7 +174,7 @@ pub async fn candidates(client: &ReceiverClient, key: &str) -> Result<Candidates
 }
 
 /// The candidates as the lines an agent reads to the owner: each room and contact by the name the provider gives it,
-/// with whether the receiver already holds it and the mode it was added in.
+/// with whether the receiver already holds it and whether it added it.
 pub fn lines(candidates: &Candidates) -> Vec<String> {
   let provider = &candidates.provider;
   let mut lines = vec![format!("{} ({}):", provider.key, provider.label)];
@@ -198,7 +192,7 @@ pub fn lines(candidates: &Candidates) -> Vec<String> {
         None => "(no title)".to_owned(),
       };
 
-      lines.push(format!("- {} {title}, {}, {}", room.id, room.kind, addition(room.held, room.mode)));
+      lines.push(format!("- {} {title}, {}, {}", room.id, room.kind, addition(room.held, room.added)));
     }
   } else {
     lines.push("rooms: not listed by this chat service".to_owned());
@@ -222,7 +216,7 @@ pub fn lines(candidates: &Candidates) -> Vec<String> {
         contact.id,
         contact.name,
         contact.kind,
-        addition(contact.held, contact.mode)
+        addition(contact.held, contact.added)
       ));
     }
   } else {
@@ -232,11 +226,11 @@ pub fn lines(candidates: &Candidates) -> Vec<String> {
   lines
 }
 
-// Whether the receiver already holds a room, and the mode it was added in.
-fn addition(held: bool, mode: Option<RoomMode>) -> String {
-  match mode {
-    Some(mode) => format!("added already in {}", mode.as_str()),
-    None if held => "held, never added".to_owned(),
-    None => "not added".to_owned(),
+// Whether the receiver already holds a room, and whether it added it.
+fn addition(held: bool, added: bool) -> String {
+  match (held, added) {
+    (_, true) => "added already".to_owned(),
+    (true, false) => "held, never added".to_owned(),
+    (false, false) => "not added".to_owned(),
   }
 }

@@ -239,7 +239,7 @@ pub fn openapi() -> Value {
     "/rooms",
     "addRoom",
     "Rooms",
-    "A room added on a chat service in a mode, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record.",
+    "A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record.",
     vec![],
     Some(generator.subschema_for::<RoomAddition>()),
     vec![(201, json_answer::<Room>(&mut generator))],
@@ -261,7 +261,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/registration",
     "roomRegistration",
     "Rooms",
-    "What the receiver holds of a room's registration, read by the administrator in a room he governs: its mode, its providers, its answerers, and whether it is read-only and by which chat services.",
+    "What the receiver holds of a room's registration, read by the administrator in a room he governs: whether it was added, its providers, its answerers, and whether it is read-only and by which chat services.",
     vec![path_parameter("roomId"), parameter("by", "string", true)],
     None,
     vec![(200, json_answer::<RoomRegistration>(&mut generator))],
@@ -271,35 +271,6 @@ pub fn openapi() -> Value {
       "not-administrator",
       "not-room-leader",
       "not-found",
-      "upstream-failed",
-      "failed"
-    ]
-  );
-  add!(
-    "PUT",
-    "/rooms/{roomId}/registration",
-    "changeRoomMode",
-    "Rooms",
-    "A room's mode changed between record-only and avatar by the administrator in a room he governs, its record, providers and messages untouched.",
-    vec![
-      path_parameter("roomId"),
-      parameter("by", "string", true),
-      parameter("account", "integer", false)
-    ],
-    Some(generator.subschema_for::<ChangeRoomMode>()),
-    vec![(200, json_answer::<RoomRegistration>(&mut generator))],
-    vec![
-      "unauthorized",
-      "bad-request",
-      "not-administrator",
-      "not-room-leader",
-      "not-found",
-      "room-not-added",
-      "no-chat-service",
-      "avatar-unoffered",
-      "room-takes-no-avatar",
-      "room-unknown",
-      "private-room",
       "upstream-failed",
       "failed"
     ]
@@ -671,7 +642,7 @@ pub fn openapi() -> Value {
     "/providers/{key}/rooms",
     "accountRooms",
     "Rooms",
-    "The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and the mode it was added in.",
+    "The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and whether it added it.",
     vec![
       name_parameter("key"),
       parameter("after", "integer", false),
@@ -686,7 +657,7 @@ pub fn openapi() -> Value {
     "/providers/{key}/contacts",
     "accountContacts",
     "Rooms",
-    "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and the mode it was added in.",
+    "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it.",
     vec![
       name_parameter("key"),
       parameter("after", "integer", false),

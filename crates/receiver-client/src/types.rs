@@ -47,8 +47,9 @@ pub struct Room {
   pub listened: bool,
   /// The room where work filed from this one is told.
   pub work_room: i64,
-  /// The mode the room was added in; null for a room never added.
-  pub mode: Option<RoomMode>,
+  /// Whether the room was added from a chat service.
+  #[serde(default)]
+  pub added: bool,
   /// The account whose private room this is: a BMO's own room on the record, or the owner's private room; null for
   /// every other room, a group room every other member has left among them.
   pub private_of: Option<i64>,
@@ -57,45 +58,23 @@ pub struct Room {
   pub sealed: bool,
 }
 
-/// What a room added is to the agents: answered as the user, or the user alone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum RoomMode {
-  /// The room's agents answer it, in the account of the person the provider reads.
-  Avatar,
-  /// The user alone: the room is kept and no agent is woken in it.
-  RecordOnly,
-}
-
-impl RoomMode {
-  /// The mode as the wire names it.
-  pub fn as_str(&self) -> &'static str {
-    match self {
-      Self::Avatar => "avatar",
-      Self::RecordOnly => "record-only",
-    }
-  }
-}
-
-/// `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, in a mode, under a title
-/// where one is named.
+/// `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is
+/// named.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddRoom {
   pub provider: String,
   pub room_id: i64,
-  pub mode: RoomMode,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub title: Option<String>,
 }
 
 /// `POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of
-/// `contact_ids` under `title`, in the account `account_id` names, added in a mode as the room it comes to.
+/// `contact_ids` under `title`, in the account `account_id` names, added as the room it comes to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StartRoom {
   pub provider: String,
-  pub mode: RoomMode,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub contact_id: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -129,8 +108,8 @@ pub enum RoomAddition {
   Agent(AgentRoom),
 }
 
-/// A room a provider's account is in, as the provider answers it, with whether the receiver holds it and the mode
-/// the receiver added it in.
+/// A room a provider's account is in, as the provider answers it, with whether the receiver holds it and whether it
+/// added it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRoom {
@@ -143,12 +122,13 @@ pub struct AccountRoom {
   /// Whether the receiver holds the room: its own, one it keeps a title or a message of, or one added.
   #[serde(default)]
   pub held: bool,
-  /// The mode the room was added in; null for a room not added.
-  pub mode: Option<RoomMode>,
+  /// Whether the receiver added the room.
+  #[serde(default)]
+  pub added: bool,
 }
 
 /// A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one
-/// the account has with it and the mode that room was added in.
+/// the account has with it and whether it added that room.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountContact {
@@ -159,7 +139,8 @@ pub struct AccountContact {
   /// The one-to-one the account already has with the contact.
   pub room_id: Option<i64>,
   pub held: bool,
-  pub mode: Option<RoomMode>,
+  #[serde(default)]
+  pub added: bool,
 }
 
 /// A room's name alone.
@@ -186,7 +167,24 @@ pub struct Answerer {
   pub voice: String,
 }
 
-/// `GET /rooms/{roomId}/answerers`: the room's default answerer, its voice, and every agent answering it.
+/// Why an agent with no account of its own in a room cannot answer it in the owner's account there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerVoice {
+  /// `owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its
+  /// answer for the room states modes without it.
+  pub code: String,
+  /// The chat service's key.
+  pub provider: String,
+  /// The chat service's label.
+  pub label: String,
+  /// The service's own reason, where it gave one.
+  #[serde(default)]
+  pub reason: Option<String>,
+}
+
+/// `GET /rooms/{roomId}/answerers`: the room's default answerer, its voice, every agent answering it, and whether an
+/// agent with no account of its own in the room can answer it in the owner's account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Answerers {
@@ -194,6 +192,9 @@ pub struct Answerers {
   pub voice: String,
   pub items: Vec<Answerer>,
   pub more: bool,
+  /// Null where such an agent answers in the owner's account, else why it cannot.
+  #[serde(default)]
+  pub owner_voice: Option<OwnerVoice>,
 }
 
 /// Every room with its agents answering it.
@@ -623,7 +624,7 @@ pub struct Window {
 }
 
 /// A chat provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms
-/// of its account, and the modes a room added on it may take, as it declares.
+/// of its account, as it declares.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Provider {
@@ -641,7 +642,6 @@ pub struct Provider {
   /// Whether it starts a group of contacts under a title.
   #[serde(default)]
   pub starts_groups: bool,
-  pub room_modes: Vec<RoomMode>,
   /// The largest file it takes, in bytes, as it declares; null where it declares none.
   #[serde(default)]
   pub file_bytes: Option<u64>,
@@ -884,8 +884,9 @@ pub struct ChooseProviders {
 #[serde(rename_all = "camelCase")]
 pub struct RoomRegistration {
   pub room: i64,
-  /// The mode the room was added in; null for a room never added.
-  pub mode: Option<RoomMode>,
+  /// Whether the room was added from a chat service.
+  #[serde(default)]
+  pub added: bool,
   /// The chat providers the room is on, in order.
   pub providers: Vec<String>,
   /// Whether the list was set rather than read off what the room holds.
@@ -932,13 +933,6 @@ pub struct ChangeRoomArchive {
 #[serde(rename_all = "camelCase")]
 pub struct ChangeRoomTitle {
   pub title: String,
-}
-
-/// `PUT /rooms/{roomId}/registration`: the mode a room's registration is to stand in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangeRoomMode {
-  pub mode: RoomMode,
 }
 
 /// A room's road.

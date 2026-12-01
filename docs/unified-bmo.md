@@ -458,8 +458,10 @@ at those moments and tells the brain of a fold it asks of the session itself.
   tool opt-in command.
 - **The receiver listens to the rooms the console's room list holds.** The owner's allow command puts a room on
   the receiver's listen list and his deny command takes it off; the list is the rooms he allowed and has not
-  denied since, and it is one of the ways a room stands on the console's room list, beside his private room, a
-  room added in a mode, a room naming supervisors and a pinned room. Only those rooms wake an agent
+  denied since, and it is one of the ways a room stands on the console's room list, beside his private room, an
+  added room, a room naming supervisors and a pinned room. A room he denied is listened to by none of them, his
+  private room alone excepted: it stays on the console's room list, kept and carried, and wakes no agent until
+  he allows it again. Only the rooms listened to wake an agent
   (`docs/wake.md`, 「Who reaches the session」); a room's `listened` says whether it is one (`docs/api.md`,
   「Rooms」).
 - **No friend registration:** every participant is treated warmly without one.

@@ -8,9 +8,7 @@
 use std::io::Read;
 
 use clap::{Args, Subcommand};
-use receiver_client::{
-  FileFill, FileFills, FillOutcome, HandoverAsked, ReceiverClient, RoomMode, RoomRegistration,
-};
+use receiver_client::{FileFill, FileFills, FillOutcome, HandoverAsked, ReceiverClient, RoomRegistration};
 use room_calls::additions;
 use room_calls::sends::{
   Act, PhotoInput, Picture, PinInput, RandomDrawInput, ReactInput, SayInput, StickerInput,
@@ -95,16 +93,12 @@ pub struct SayArgs {
   pub text: Option<String>,
 }
 
-/// The words of `room registration`: one room's registration as the administrator named, and its mode changed
-/// where one is named.
+/// The words of `room registration`: one room's registration as the administrator named.
 #[derive(Args, Debug)]
 pub struct RegistrationArgs {
   /// The room.
   #[arg(long)]
   pub room: i64,
-  /// The mode: `record-only` or `avatar`; the registration is only read where none is named.
-  #[arg(long, value_parser = ["record-only", "avatar"])]
-  pub mode: Option<String>,
   /// The administrator's name, as the web unit knows it.
   #[arg(long)]
   pub by: String,
@@ -124,7 +118,7 @@ pub struct FillArgs {
   pub dry_run: bool,
 }
 
-/// The words of `room add`: a chat-service room added in record-only mode on the owner's word in the turn, or the
+/// The words of `room add`: a chat-service room added on the owner's word in the turn, or the
 /// rooms and contacts the provider lists where the room is not named exactly.
 #[derive(Args, Debug)]
 pub struct AddArgs {
@@ -306,14 +300,9 @@ fn client(config: &Config) -> Result<ReceiverClient, VerbError> {
   Ok(client.with_http(http))
 }
 
-// A room's registration as the verb prints it: its mode, its providers, whether it is read-only and why, and its
+// A room's registration as the verb prints it: whether it was added, its providers, whether it is read-only and why, and its
 // answerers.
 fn registration_lines(registration: &RoomRegistration) -> Vec<String> {
-  let mode = match registration.mode {
-    Some(RoomMode::Avatar) => "avatar",
-    Some(RoomMode::RecordOnly) => "record-only",
-    None => "none",
-  };
   let providers = if registration.providers.is_empty() {
     "none".to_owned()
   } else {
@@ -321,7 +310,7 @@ fn registration_lines(registration: &RoomRegistration) -> Vec<String> {
   };
   let mut lines = vec![
     format!("room {}", registration.room),
-    format!("mode {mode}"),
+    format!("added {}", if registration.added { "yes" } else { "no" }),
     format!(
       "providers {providers} ({})",
       if registration.chosen { "chosen" } else { "read off the room" }
@@ -359,19 +348,13 @@ fn registration_lines(registration: &RoomRegistration) -> Vec<String> {
   lines
 }
 
-/// `room registration`: a room's registration read through `GET /rooms/{roomId}/registration`, or its mode
-/// changed through `PUT` on the same route where one is named.
+/// `room registration`: a room's registration read through `GET /rooms/{roomId}/registration`.
 pub async fn room_registration(config: &Config, args: RegistrationArgs) -> Result<Vec<String>, VerbError> {
   let client = client(config)?;
-  let registration = match args.mode.as_deref() {
-    None => client.room_registration(args.room, args.by.trim()).await,
-    Some("avatar") => client.change_room_mode(args.room, args.by.trim(), RoomMode::Avatar).await,
-    Some("record-only") => client.change_room_mode(args.room, args.by.trim(), RoomMode::RecordOnly).await,
-    Some(other) => {
-      return Err(VerbError::Refused(format!("--mode names {other}, not record-only or avatar")));
-    }
-  }
-  .map_err(|why| VerbError::Refused(why.to_string()))?;
+  let registration = client
+    .room_registration(args.room, args.by.trim())
+    .await
+    .map_err(|why| VerbError::Refused(why.to_string()))?;
 
   Ok(registration_lines(&registration))
 }
@@ -453,7 +436,7 @@ pub async fn room_add(config: &Config, args: AddArgs) -> Result<Vec<String>, Ver
           None => String::new(),
         };
 
-        vec![format!("room {} added in record-only mode{title}", room.id)]
+        vec![format!("room {} added{title}", room.id)]
       })
       .map_err(|why| VerbError::Refused(why.to_string())),
   }

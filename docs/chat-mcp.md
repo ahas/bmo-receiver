@@ -122,7 +122,7 @@ tool call failed it hands the words to the room's supervisor, who writes them as
   the same ask ask it. The first four open an agent room on the record alone, read the rooms a supervisor
   answers, and name one more supervisor to answer a room or take one off, each leaving the other names as they
   are (`docs/api.md`, 「Supervisors」). No entry writes a room's whole list of supervisors: that is the console's.
-- **`room_add` adds a chat-service room in `record-only` mode on the owner's word in the turn.** It answers where
+- **`room_add` adds a chat-service room on the owner's word in the turn.** It answers where
   the receiver marked every new message of the turn the owner's, and refuses any other turn with one sentence,
   since adding a room is the owner's alone. It takes the provider's key and one of `roomId`, `contactId` or
   `contactIds` under `title`; a call naming none answers the provider's rooms and contacts, each by its name and
@@ -134,5 +134,5 @@ tool call failed it hands the words to the room's supervisor, who writes them as
   a step the agent road cannot judge is refused with who may do it and the next step. They share one schema,
   `verb.json`, and one manual, `verbs.md`.
 - **The addition is the receiver's own `POST /rooms`** (`docs/api.md`, 「Rooms」), and its refusals are the
-  receiver's own sentences. The road never sets `avatar` and changes no existing room's mode: the console's
-  registration screen alone changes a mode. `bmo room add` carries the same call for a shell.
+  receiver's own sentences. The room added is answered as every added room is (`docs/receiver.md`, 「Adding a
+  room」); `bmo room add` carries the same call for a shell.

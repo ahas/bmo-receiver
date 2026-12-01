@@ -647,7 +647,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and the mode it was added in. */
+        /** The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it. */
         get: operations["accountContacts"];
         put?: never;
         post?: never;
@@ -664,7 +664,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and the mode it was added in. */
+        /** The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and whether it added it. */
         get: operations["accountRooms"];
         put?: never;
         post?: never;
@@ -718,7 +718,7 @@ export interface paths {
         /** Every room the record shows, the pinned ones first. */
         get: operations["rooms"];
         put?: never;
-        /** A room added on a chat service in a mode, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record. */
+        /** A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record. */
         post: operations["addRoom"];
         delete?: never;
         options?: never;
@@ -1324,10 +1324,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the receiver holds of a room's registration, read by the administrator in a room he governs: its mode, its providers, its answerers, and whether it is read-only and by which chat services. */
+        /** What the receiver holds of a room's registration, read by the administrator in a room he governs: whether it was added, its providers, its answerers, and whether it is read-only and by which chat services. */
         get: operations["roomRegistration"];
-        /** A room's mode changed between record-only and avatar by the administrator in a room he governs, its record, providers and messages untouched. */
-        put: operations["changeRoomMode"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1786,15 +1785,16 @@ export interface components {
     schemas: {
         /**
          * @description A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one
-         *     the account has with it and the mode that room was added in.
+         *     the account has with it and whether it added that room.
          */
         AccountContact: {
+            /** @default false */
+            added: boolean;
             held: boolean;
             /** Format: int64 */
             id: number;
             /** @description `person` or `bot`. */
             kind: string;
-            mode: components["schemas"]["RoomMode"] | null;
             name: string;
             /**
              * Format: int64
@@ -1833,10 +1833,15 @@ export interface components {
             state: components["schemas"]["PresenceState"] | null;
         };
         /**
-         * @description A room a provider's account is in, as the provider answers it, with whether the receiver holds it and the mode
-         *     the receiver added it in.
+         * @description A room a provider's account is in, as the provider answers it, with whether the receiver holds it and whether it
+         *     added it.
          */
         AccountRoom: {
+            /**
+             * @description Whether the receiver added the room.
+             * @default false
+             */
+            added: boolean;
             /**
              * @description Whether the receiver holds the room: its own, one it keeps a title or a message of, or one added.
              * @default false
@@ -1846,8 +1851,6 @@ export interface components {
             id: number;
             /** @description `owner` or `group`. */
             kind: string;
-            /** @description The mode the room was added in; null for a room not added. */
-            mode: components["schemas"]["RoomMode"] | null;
             /**
              * Format: int64
              * @description The one person of a one-to-one with the account.
@@ -1886,11 +1889,10 @@ export interface components {
             supervisor: string | null;
         };
         /**
-         * @description `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, in a mode, under a title
-         *     where one is named.
+         * @description `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is
+         *     named.
          */
         AddRoom: {
-            mode: components["schemas"]["RoomMode"];
             provider: string;
             /** Format: int64 */
             roomId: number;
@@ -1954,11 +1956,19 @@ export interface components {
             /** @description The account its words go out in there: `own-account` or `owner-account`. */
             voice: string;
         };
-        /** @description `GET /rooms/{roomId}/answerers`: the room's default answerer, its voice, and every agent answering it. */
+        /**
+         * @description `GET /rooms/{roomId}/answerers`: the room's default answerer, its voice, every agent answering it, and whether an
+         *     agent with no account of its own in the room can answer it in the owner's account.
+         */
         Answerers: {
             default: string;
             items: components["schemas"]["Answerer"][];
             more: boolean;
+            /**
+             * @description Null where such an agent answers in the owner's account, else why it cannot.
+             * @default null
+             */
+            ownerVoice: components["schemas"]["OwnerVoice"] | null;
             voice: string;
         };
         /** @description Whether a supervisor standing in a room answers there. */
@@ -2020,10 +2030,6 @@ export interface components {
         /** @description `PUT /rooms/{roomId}/archive`: whether a room is to stand archived. */
         ChangeRoomArchive: {
             archived: boolean;
-        };
-        /** @description `PUT /rooms/{roomId}/registration`: the mode a room's registration is to stand in. */
-        ChangeRoomMode: {
-            mode: components["schemas"]["RoomMode"];
         };
         /** @description `PUT /rooms/{roomId}/title`: the name a room on the record alone is to stand under. */
         ChangeRoomTitle: {
@@ -2659,6 +2665,23 @@ export interface components {
             owner: boolean;
             spoke: boolean;
         };
+        /** @description Why an agent with no account of its own in a room cannot answer it in the owner's account there. */
+        OwnerVoice: {
+            /**
+             * @description `owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its
+             *     answer for the room states modes without it.
+             */
+            code: string;
+            /** @description The chat service's label. */
+            label: string;
+            /** @description The chat service's key. */
+            provider: string;
+            /**
+             * @description The service's own reason, where it gave one.
+             * @default null
+             */
+            reason: string | null;
+        };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page: {
             items: components["schemas"]["Room"][];
@@ -2885,7 +2908,7 @@ export interface components {
         };
         /**
          * @description A chat provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms
-         *     of its account, and the modes a room added on it may take, as it declares.
+         *     of its account, as it declares.
          */
         Provider: {
             /**
@@ -2904,7 +2927,6 @@ export interface components {
             /** @default false */
             listsContacts: boolean;
             listsRooms: boolean;
-            roomModes: components["schemas"]["RoomMode"][];
             /**
              * @description Whether it starts a one-to-one with a contact.
              * @default false
@@ -2989,6 +3011,11 @@ export interface components {
         };
         /** @description One room, as the room list and one room's read answer it. */
         Room: {
+            /**
+             * @description Whether the room was added from a chat service.
+             * @default false
+             */
+            added: boolean;
             /** Format: int64 */
             id: number;
             /**
@@ -3003,8 +3030,6 @@ export interface components {
             listened: boolean;
             /** Format: int64 */
             messageCount: number;
-            /** @description The mode the room was added in; null for a room never added. */
-            mode: components["schemas"]["RoomMode"] | null;
             ownerRoom: boolean;
             pinned: boolean;
             /**
@@ -3132,8 +3157,6 @@ export interface components {
         RoomMembers: {
             members: components["schemas"]["RoomMember"][];
         };
-        /** @description What a room added is to the agents: answered as the user, or the user alone. */
-        RoomMode: "avatar" | "record-only";
         /**
          * @description The chat providers a room is on, by key in order, whether its list was set rather than read off what the room
          *     holds, and the largest file the room takes.
@@ -3157,12 +3180,15 @@ export interface components {
         };
         /** @description `GET /rooms/{roomId}/registration`: what the receiver holds of a room's registration. */
         RoomRegistration: {
+            /**
+             * @description Whether the room was added from a chat service.
+             * @default false
+             */
+            added: boolean;
             /** @description The agents answering the room. */
             answerers: components["schemas"]["Answerers"];
             /** @description Whether the list was set rather than read off what the room holds. */
             chosen: boolean;
-            /** @description The mode the room was added in; null for a room never added. */
-            mode: components["schemas"]["RoomMode"] | null;
             /** @description The chat providers the room is on, in order. */
             providers: string[];
             /** @description Whether every chat service on the room's list reads it in the owner's account alone. */
@@ -3306,7 +3332,7 @@ export interface components {
         };
         /**
          * @description `POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of
-         *     `contact_ids` under `title`, in the account `account_id` names, added in a mode as the room it comes to.
+         *     `contact_ids` under `title`, in the account `account_id` names, added as the room it comes to.
          */
         StartRoom: {
             /**
@@ -3317,7 +3343,6 @@ export interface components {
             /** Format: int64 */
             contactId?: number | null;
             contactIds?: number[] | null;
-            mode: components["schemas"]["RoomMode"];
             provider: string;
             /** @description The room's title; a group's, which a group needs. */
             title?: string | null;
@@ -6712,44 +6737,6 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, upstream-failed, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    changeRoomMode: {
-        parameters: {
-            query: {
-                by: string;
-                account?: number;
-            };
-            header?: never;
-            path: {
-                roomId: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangeRoomMode"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RoomRegistration"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, room-not-added, no-chat-service, avatar-unoffered, room-takes-no-avatar, room-unknown, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

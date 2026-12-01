@@ -231,7 +231,11 @@ async fn carry(
       // carried the line and gave it no number leaves it in the room all the same, kept under the number the
       // record gives it.
       Ok(id) => {
-        let voice = added::voice_in(receiver.db(), receiver.roads(), &key, chat_id).await;
+        let voice = match (request.mode, &request.speaker) {
+          (Some(mode), _) => Some(mode),
+          (None, Some(_)) => Some(bmo_chat_client::ChatVoice::BotAccount),
+          (None, None) => added::voice_in(receiver.roads(), &key, chat_id).await,
+        };
         let line = KeptLine {
           sent: Some((&key, id)),
           voice,
@@ -340,10 +344,12 @@ impl crate::chat::conversation::Sending for Sender {
   }
 }
 
-/// The voice an agent's send to a room goes in, its typing mark among them: an agent holding accounts speaks through
-/// the one standing in the room, and in the owner's own account where none does (docs/wake.md, 「Who reaches the
-/// session」); else an agent other than the default answerer speaks as itself where the service takes a speaker, so a
-/// service holding a voice of that agent's own speaks through it (docs/receiver.md, 「A room's chat providers」).
+/// The voice an agent's send to a room goes in, its typing mark among them (docs/receiver.md, 「A room's chat
+/// providers」): its own account where one stands in the room; the service's own where the agent is the default
+/// answerer, whose account that is, as the room's voice says; and the owner's account for every other agent, never
+/// another agent's. An agent no account of which is registered speaks as itself where the service takes a speaker,
+/// so a service holding an account of that agent's own sends through it, and in the owner's account where that
+/// account cannot.
 pub async fn voice_of(
   receiver: &Receiver,
   road: &Road,
@@ -352,16 +358,19 @@ pub async fn voice_of(
   request: &mut ChatSendRequest,
 ) {
   let Road::Service(key) = road else { return };
+  let in_room = crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await;
 
-  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await {
-    Some(true) => request.speaker = Some(agent.to_owned()),
-    Some(false) => request.mode = Some(bmo_chat_client::ChatVoice::HumanAvatar),
-    None => {
-      if agent != receiver.default_answerer()
-        && receiver.roads().declaration(key).await.is_some_and(|declared| declared.speakers)
-      {
-        request.speaker = Some(agent.to_owned());
-      }
-    }
+  if in_room == Some(true) {
+    request.speaker = Some(agent.to_owned());
+    request.mode = None;
+  } else if agent == receiver.default_answerer() {
+    request.mode = added::voice_in(receiver.roads(), key, chat_id).await;
+  } else if in_room.is_none()
+    && receiver.roads().declaration(key).await.is_some_and(|declared| declared.speakers)
+  {
+    request.speaker = Some(agent.to_owned());
+    request.mode = None;
+  } else {
+    request.mode = Some(bmo_chat_client::ChatVoice::HumanAvatar);
   }
 }

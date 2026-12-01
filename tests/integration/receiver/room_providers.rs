@@ -582,24 +582,29 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
 }
 
 #[tokio::test]
-async fn a_rooms_mode_stands_above_the_one_voice_its_service_stands_on() {
+async fn a_rooms_stated_modes_say_whether_the_services_own_account_or_the_owners_answers_it() {
   let scratch = Scratch::new().await;
-  let (front, road) = declaring(&scratch, &[(ChatVoice::HumanAvatar, ChatModeStanding::Active)]).await;
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM, -200])
+      .owners(OWNER)
+      .room_moding(ROOM, &[ChatVoice::BotAccount, ChatVoice::HumanReader, ChatVoice::HumanAvatar])
+      .room_moding(-200, &[ChatVoice::HumanReader, ChatVoice::HumanAvatar]),
+  );
 
-  scratch
-    .run(
-      r#"INSERT INTO "room_modes" ("chat_id", "mode", "added_at") VALUES (-100, 'record-only', 0)"#,
-      vec![],
-    )
-    .await;
-  front
-    .receiver()
-    .speech()
-    .kept(ROOM, "kept for the user alone", None, None, None)
-    .await
-    .unwrap();
+  road.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
+  road.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
 
-  assert_eq!(voices(&road), vec![None], "a record-only room names no voice, as it always has");
+  let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
+  let receiver = front.receiver();
+  let speech = receiver.speech();
+
+  // The service's own account is in the first room, so it answers there in its own voice; it is not in the second,
+  // so the owner's account answers there.
+  speech.kept(ROOM, "the service's own account", None, None, None).await.unwrap();
+  speech.kept(-200, "the owner's account", None, None, None).await.unwrap();
+
+  assert_eq!(voices(&road), vec![None, Some(ChatVoice::HumanAvatar)]);
 }
 
 #[tokio::test]

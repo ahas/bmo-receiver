@@ -408,7 +408,7 @@ impl Roads {
   /// hold the room, and nothing where it is not listed or did not answer, which is kept not at all. A room the
   /// record holds alone is held by no service, and no service is asked of it; the roads reading what is kept alone
   /// read nothing where nothing is kept.
-  async fn room_of(&self, key: &str, chat_id: i64) -> Option<Option<ProviderRoom>> {
+  pub async fn room_of(&self, key: &str, chat_id: i64) -> Option<Option<ProviderRoom>> {
     if self.record_alone(chat_id).await {
       return Some(None);
     }
@@ -574,17 +574,6 @@ impl Roads {
     }
 
     matches!(room, Some(Some(room)) if room.identity.is_none())
-  }
-
-  /// Whether a chat service's answer for a room takes the avatar mode: none where it does not hold the room or did
-  /// not answer, else whether the room's modes, where stated, hold `human-avatar`. A room that states modes
-  /// without it is never answered in.
-  pub async fn takes_avatar(&self, key: &str, chat_id: i64) -> Option<bool> {
-    self
-      .room_of(key, chat_id)
-      .await
-      .flatten()
-      .map(|room| room.modes.as_ref().is_none_or(|modes| modes.contains(&ChatVoice::HumanAvatar)))
   }
 
   /// Whether a room is the owner's private chat, as the road it is on says.

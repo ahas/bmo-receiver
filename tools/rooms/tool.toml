@@ -51,7 +51,7 @@ capabilities = ["room.tools"]
 [[entry]]
 namespace = "bmo"
 name = "room_add"
-description = "Add a chat-service room in record-only mode, or list a provider's rooms and contacts."
+description = "Add a chat-service room, or list a provider's rooms and contacts."
 manual = "manual.md"
 input = "add.json"
 hints = { open_world = true }

@@ -27,8 +27,7 @@ async fn front(scratch: &Scratch) -> Front {
 
   front.standing.web.admin(ADMIN.to_string());
 
-  let (status, room) =
-    post(&front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM, "mode": "record-only" })).await;
+  let (status, room) = post(&front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM })).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   scratch

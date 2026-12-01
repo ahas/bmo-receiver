@@ -150,10 +150,10 @@ enum Command {
 enum RoomWord {
   /// A line said in a room, without waiting for it.
   Say(SayArgs),
-  /// A room's registration: its mode, its providers, its answerers, and whether it is read-only and why; with a
-  /// mode named, its mode changed between record-only and avatar.
+  /// A room's registration: whether it was added, its providers, its answerers, and whether it is read-only and
+  /// why.
   Registration(RegistrationArgs),
-  /// A chat-service room added in record-only mode on the owner's word, or the rooms and contacts a provider
+  /// A chat-service room added on the owner's word, or the rooms and contacts a provider
   /// lists where the room is not named exactly.
   Add(AddArgs),
   /// A bounded pass over a room's placeholder rows, asking its chat service for their files again.

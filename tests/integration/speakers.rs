@@ -4,6 +4,7 @@
 //! not register and a message the room does not hold are refused.
 
 use axum::http::StatusCode;
+use bmo_chat_client::ChatVoice;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -17,18 +18,16 @@ const MEMBER: i64 = 77;
 #[tokio::test]
 async fn a_line_under_the_agents_own_number_is_filed_as_its_own_and_no_other_is() {
   let scratch = Scratch::new().await;
-  let road = std::sync::Arc::new(StandInChat::new("road-a").holding(&[ROOM]).agent_in(ROOM, AGENT_NUMBER));
+  // The room is read through a person's account, so its road answers it in the human-avatar voice.
+  let road = std::sync::Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM])
+      .agent_in(ROOM, AGENT_NUMBER)
+      .room_moding(ROOM, &[ChatVoice::HumanReader, ChatVoice::HumanAvatar]),
+  );
   let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
 
   front.standing.agency.registering(vec![registration(AGENT, SENDER, vec![], None)]);
-  // The room is read through a person's account, so its road answers it in the human-avatar voice.
-  scratch
-    .run(
-      r#"INSERT INTO "room_modes" ("chat_id", "mode", "added_at") VALUES (-100, 'avatar', 1)"#,
-      vec![],
-    )
-    .await;
-
   // The agent's line read back under the name the platform shows its number by, and a member's line.
   for (message, sender) in [(1, AGENT_NUMBER), (2, MEMBER)] {
     scratch

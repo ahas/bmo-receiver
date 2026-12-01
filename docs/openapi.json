@@ -2,8 +2,12 @@
   "components": {
     "schemas": {
       "AccountContact": {
-        "description": "A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one\nthe account has with it and the mode that room was added in.",
+        "description": "A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one\nthe account has with it and whether it added that room.",
         "properties": {
+          "added": {
+            "default": false,
+            "type": "boolean"
+          },
           "held": {
             "type": "boolean"
           },
@@ -14,16 +18,6 @@
           "kind": {
             "description": "`person` or `bot`.",
             "type": "string"
-          },
-          "mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoomMode"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "name": {
             "type": "string"
@@ -43,7 +37,7 @@
           "kind",
           "roomId",
           "held",
-          "mode"
+          "added"
         ],
         "type": "object"
       },
@@ -122,8 +116,13 @@
         "type": "object"
       },
       "AccountRoom": {
-        "description": "A room a provider's account is in, as the provider answers it, with whether the receiver holds it and the mode\nthe receiver added it in.",
+        "description": "A room a provider's account is in, as the provider answers it, with whether the receiver holds it and whether it\nadded it.",
         "properties": {
+          "added": {
+            "default": false,
+            "description": "Whether the receiver added the room.",
+            "type": "boolean"
+          },
           "held": {
             "default": false,
             "description": "Whether the receiver holds the room: its own, one it keeps a title or a message of, or one added.",
@@ -136,17 +135,6 @@
           "kind": {
             "description": "`owner` or `group`.",
             "type": "string"
-          },
-          "mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoomMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The mode the room was added in; null for a room not added."
           },
           "privateTo": {
             "description": "The one person of a one-to-one with the account.",
@@ -169,7 +157,7 @@
           "kind",
           "privateTo",
           "held",
-          "mode"
+          "added"
         ],
         "type": "object"
       },
@@ -246,11 +234,8 @@
         "type": "object"
       },
       "AddRoom": {
-        "description": "`POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, in a mode, under a title\nwhere one is named.",
+        "description": "`POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is\nnamed.",
         "properties": {
-          "mode": {
-            "$ref": "#/components/schemas/RoomMode"
-          },
           "provider": {
             "type": "string"
           },
@@ -267,8 +252,7 @@
         },
         "required": [
           "provider",
-          "roomId",
-          "mode"
+          "roomId"
         ],
         "type": "object"
       },
@@ -458,7 +442,7 @@
         "type": "object"
       },
       "Answerers": {
-        "description": "`GET /rooms/{roomId}/answerers`: the room's default answerer, its voice, and every agent answering it.",
+        "description": "`GET /rooms/{roomId}/answerers`: the room's default answerer, its voice, every agent answering it, and whether an\nagent with no account of its own in the room can answer it in the owner's account.",
         "properties": {
           "default": {
             "type": "string"
@@ -472,6 +456,18 @@
           "more": {
             "type": "boolean"
           },
+          "ownerVoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerVoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Null where such an agent answers in the owner's account, else why it cannot."
+          },
           "voice": {
             "type": "string"
           }
@@ -480,7 +476,8 @@
           "default",
           "voice",
           "items",
-          "more"
+          "more",
+          "ownerVoice"
         ],
         "type": "object"
       },
@@ -633,18 +630,6 @@
         },
         "required": [
           "archived"
-        ],
-        "type": "object"
-      },
-      "ChangeRoomMode": {
-        "description": "`PUT /rooms/{roomId}/registration`: the mode a room's registration is to stand in.",
-        "properties": {
-          "mode": {
-            "$ref": "#/components/schemas/RoomMode"
-          }
-        },
-        "required": [
-          "mode"
         ],
         "type": "object"
       },
@@ -2276,6 +2261,38 @@
         ],
         "type": "object"
       },
+      "OwnerVoice": {
+        "description": "Why an agent with no account of its own in a room cannot answer it in the owner's account there.",
+        "properties": {
+          "code": {
+            "description": "`owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its\nanswer for the room states modes without it.",
+            "type": "string"
+          },
+          "label": {
+            "description": "The chat service's label.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The chat service's key.",
+            "type": "string"
+          },
+          "reason": {
+            "default": null,
+            "description": "The service's own reason, where it gave one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "provider",
+          "label",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Page": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
@@ -2924,7 +2941,7 @@
         "type": "object"
       },
       "Provider": {
-        "description": "A chat provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms\nof its account, and the modes a room added on it may take, as it declares.",
+        "description": "A chat provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms\nof its account, as it declares.",
         "properties": {
           "can": {
             "default": [],
@@ -2957,12 +2974,6 @@
           "listsRooms": {
             "type": "boolean"
           },
-          "roomModes": {
-            "items": {
-              "$ref": "#/components/schemas/RoomMode"
-            },
-            "type": "array"
-          },
           "startsChats": {
             "default": false,
             "description": "Whether it starts a one-to-one with a contact.",
@@ -2982,7 +2993,6 @@
           "listsContacts",
           "startsChats",
           "startsGroups",
-          "roomModes",
           "fileBytes"
         ],
         "type": "object"
@@ -3149,6 +3159,11 @@
       "Room": {
         "description": "One room, as the room list and one room's read answer it.",
         "properties": {
+          "added": {
+            "default": false,
+            "description": "Whether the room was added from a chat service.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -3168,17 +3183,6 @@
           "messageCount": {
             "format": "int64",
             "type": "integer"
-          },
-          "mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoomMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The mode the room was added in; null for a room never added."
           },
           "ownerRoom": {
             "type": "boolean"
@@ -3240,7 +3244,7 @@
           "registered",
           "listened",
           "workRoom",
-          "mode",
+          "added",
           "privateOf",
           "sealed"
         ],
@@ -3527,21 +3531,6 @@
         ],
         "type": "object"
       },
-      "RoomMode": {
-        "description": "What a room added is to the agents: answered as the user, or the user alone.",
-        "oneOf": [
-          {
-            "const": "avatar",
-            "description": "The room's agents answer it, in the account of the person the provider reads.",
-            "type": "string"
-          },
-          {
-            "const": "record-only",
-            "description": "The user alone: the room is kept and no agent is woken in it.",
-            "type": "string"
-          }
-        ]
-      },
       "RoomProviders": {
         "description": "The chat providers a room is on, by key in order, whether its list was set rather than read off what the room\nholds, and the largest file the room takes.",
         "properties": {
@@ -3595,6 +3584,11 @@
       "RoomRegistration": {
         "description": "`GET /rooms/{roomId}/registration`: what the receiver holds of a room's registration.",
         "properties": {
+          "added": {
+            "default": false,
+            "description": "Whether the room was added from a chat service.",
+            "type": "boolean"
+          },
           "answerers": {
             "$ref": "#/components/schemas/Answerers",
             "description": "The agents answering the room."
@@ -3602,17 +3596,6 @@
           "chosen": {
             "description": "Whether the list was set rather than read off what the room holds.",
             "type": "boolean"
-          },
-          "mode": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoomMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The mode the room was added in; null for a room never added."
           },
           "providers": {
             "description": "The chat providers the room is on, in order.",
@@ -3639,7 +3622,7 @@
         },
         "required": [
           "room",
-          "mode",
+          "added",
           "providers",
           "chosen",
           "answerers",
@@ -4001,7 +3984,7 @@
         "type": "object"
       },
       "StartRoom": {
-        "description": "`POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of\n`contact_ids` under `title`, in the account `account_id` names, added in a mode as the room it comes to.",
+        "description": "`POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of\n`contact_ids` under `title`, in the account `account_id` names, added as the room it comes to.",
         "properties": {
           "accountId": {
             "description": "The account the conversation is started in; unnamed, the service's own.",
@@ -4028,9 +4011,6 @@
               "null"
             ]
           },
-          "mode": {
-            "$ref": "#/components/schemas/RoomMode"
-          },
           "provider": {
             "type": "string"
           },
@@ -4043,8 +4023,7 @@
           }
         },
         "required": [
-          "provider",
-          "mode"
+          "provider"
         ],
         "type": "object"
       },
@@ -6636,7 +6615,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and the mode it was added in.",
+        "summary": "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it.",
         "tags": [
           "Rooms"
         ],
@@ -6701,7 +6680,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and the mode it was added in.",
+        "summary": "The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and whether it added it.",
         "tags": [
           "Rooms"
         ],
@@ -6879,7 +6858,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, conflict, upstream-failed, failed"
           }
         },
-        "summary": "A room added on a chat service in a mode, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record.",
+        "summary": "A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record.",
         "tags": [
           "Rooms"
         ],
@@ -9943,7 +9922,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, upstream-failed, failed"
           }
         },
-        "summary": "What the receiver holds of a room's registration, read by the administrator in a room he governs: its mode, its providers, its answerers, and whether it is read-only and by which chat services.",
+        "summary": "What the receiver holds of a room's registration, read by the administrator in a room he governs: whether it was added, its providers, its answerers, and whether it is read-only and by which chat services.",
         "tags": [
           "Rooms"
         ],
@@ -9953,87 +9932,6 @@
           "not-administrator",
           "not-room-leader",
           "not-found",
-          "upstream-failed",
-          "failed"
-        ]
-      },
-      "put": {
-        "operationId": "changeRoomMode",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "roomId",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "by",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangeRoomMode"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RoomRegistration"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, bad-request, not-administrator, not-room-leader, not-found, room-not-added, no-chat-service, avatar-unoffered, room-takes-no-avatar, room-unknown, private-room, upstream-failed, failed"
-          }
-        },
-        "summary": "A room's mode changed between record-only and avatar by the administrator in a room he governs, its record, providers and messages untouched.",
-        "tags": [
-          "Rooms"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "not-administrator",
-          "not-room-leader",
-          "not-found",
-          "room-not-added",
-          "no-chat-service",
-          "avatar-unoffered",
-          "room-takes-no-avatar",
-          "room-unknown",
-          "private-room",
           "upstream-failed",
           "failed"
         ]

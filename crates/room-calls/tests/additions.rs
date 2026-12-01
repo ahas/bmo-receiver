@@ -1,9 +1,9 @@
-//! A chat-service room added on the owner's word: the one mode the road sets and the one choice a call names
+//! A chat-service room added on the owner's word: who admits it and the one choice a call names
 //! (docs/chat-mcp.md, 「The rooms tool」).
 
 use std::collections::BTreeMap;
 
-use room_calls::additions::{self, Chosen, MODE, NOT_OWNER};
+use room_calls::additions::{self, Chosen, NOT_OWNER};
 
 #[test]
 fn only_the_owner_mark_admits_a_room() {
@@ -13,12 +13,6 @@ fn only_the_owner_mark_admits_a_room() {
   assert_eq!(additions::admitted(&owner), Ok(()));
   assert_eq!(additions::admitted(&member), Err(NOT_OWNER.to_owned()));
   assert_eq!(additions::admitted(&BTreeMap::new()), Err(NOT_OWNER.to_owned()));
-}
-
-#[test]
-fn the_road_sets_record_only_and_no_other_mode() {
-  assert_eq!(MODE.as_str(), "record-only");
-  assert!(additions::NOT_OWNER.contains("no grant in force names it"));
 }
 
 #[test]

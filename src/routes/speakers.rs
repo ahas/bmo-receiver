@@ -81,9 +81,7 @@ pub async fn change_speaker(
   }
 
   let name = receiver.speech().name_of(agent).await;
-  let voice = added::voice_in(receiver.db(), receiver.roads(), &kept.via, room)
-    .await
-    .and_then(added::voice_key);
+  let voice = added::voice_in(receiver.roads(), &kept.via, room).await.and_then(added::voice_key);
 
   rows::set_speaker(receiver.db(), room, message, &name, agent, voice.as_deref())
     .await

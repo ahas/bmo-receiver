@@ -1,7 +1,7 @@
 //! A read-only room's modes and its read request (docs/receiver.md, 「A read-only room」 and 「Adding a room」): a
 //! room's stated modes decide whether its service reads it in the owner's account alone before the marker of no
 //! identity does; the receiver asks a service to read the people's words of a room only where the room was added
-//! on that service and is still on its list, whatever its mode; and a read-only room takes no mode that answers.
+//! on that service and is still on its list.
 
 use std::sync::Arc;
 
@@ -62,8 +62,8 @@ async fn front(scratch: &Scratch) -> (Front, Arc<StandInChat>) {
   (front, road)
 }
 
-fn adding(room: i64, mode: &str) -> Value {
-  json!({ "provider": "road-a", "roomId": room, "mode": mode })
+fn adding(room: i64) -> Value {
+  json!({ "provider": "road-a", "roomId": room })
 }
 
 // Whether the receiver asks the service under `via` to read the room, as the protocol's receiving side answers
@@ -115,13 +115,13 @@ async fn a_room_is_asked_to_be_read_only_once_added_on_the_asking_service_and_wh
 
   assert!(!read(&front, READER_ROOM, "road-a").await, "a room never added is not asked for");
 
-  let (status, added) = post(&front, "/rooms", adding(READER_ROOM, "record-only")).await;
+  let (status, added) = post(&front, "/rooms", adding(READER_ROOM)).await;
 
   assert_eq!(status.as_u16(), 201, "{added}");
   assert!(read(&front, READER_ROOM, "road-a").await);
   assert!(!read(&front, READER_ROOM, "road-b").await, "another service was not asked");
 
-  let (status, added) = post(&front, "/rooms", adding(BOT_ROOM, "record-only")).await;
+  let (status, added) = post(&front, "/rooms", adding(BOT_ROOM)).await;
 
   assert_eq!(status.as_u16(), 201, "{added}");
   assert!(
@@ -138,22 +138,7 @@ async fn a_room_is_asked_to_be_read_only_once_added_on_the_asking_service_and_wh
 }
 
 #[tokio::test]
-async fn a_read_only_room_takes_no_mode_that_answers_though_its_service_offers_one() {
-  let scratch = Scratch::new().await;
-  let (front, _road) = front(&scratch).await;
-
-  let (status, refused) = post(&front, "/rooms", adding(READER_ROOM, "avatar")).await;
-
-  assert_eq!(
-    (status.as_u16(), refused["code"].as_str()),
-    (409, Some("avatar-unsupported")),
-    "{refused}"
-  );
-  assert_eq!(post(&front, "/rooms", adding(BOT_ROOM, "avatar")).await.0.as_u16(), 201);
-}
-
-#[tokio::test]
-async fn a_room_added_avatar_in_the_owners_account_is_asked_to_be_read_as_a_record_only_room_is() {
+async fn a_room_its_agents_answer_in_the_owners_account_is_asked_to_be_read_once_added() {
   let scratch = Scratch::new().await;
   let (front, _road) = front(&scratch).await;
   let roads = front.standing.receiver.roads();
@@ -164,7 +149,7 @@ async fn a_room_added_avatar_in_the_owners_account_is_asked_to_be_read_as_a_reco
   );
   assert!(!read(&front, ACCOUNT_ROOM, "road-a").await, "a room never added is not asked for");
 
-  let (status, added) = post(&front, "/rooms", adding(ACCOUNT_ROOM, "avatar")).await;
+  let (status, added) = post(&front, "/rooms", adding(ACCOUNT_ROOM)).await;
 
   assert_eq!(status.as_u16(), 201, "{added}");
   assert!(

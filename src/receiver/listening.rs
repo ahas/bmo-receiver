@@ -1,6 +1,7 @@
 //! Whether the receiver listens to a room (docs/wake.md, 「Who reaches the session」; docs/store.md,
-//! `allowed_chats`): the rooms the console's room list holds, the owner's private room always among them. A room
-//! the receiver does not listen to is kept all the same, and wakes nobody.
+//! `allowed_chats` and `denied_chats`): the rooms the console's room list holds less the ones the owner denied, the
+//! owner's private room always among them. A room the receiver does not listen to is kept all the same, and wakes
+//! nobody.
 
 use sea_orm::DatabaseConnection;
 
@@ -14,7 +15,9 @@ pub struct Standing {
   pub owner_room: bool,
   /// On the listen list: the owner allowed it with his allow command and has not denied it since.
   pub allowed: bool,
-  /// Added in a mode.
+  /// Denied with the owner's deny command and not allowed since: kept, carried and never answered.
+  pub denied: bool,
+  /// Added from a chat service.
   pub added: bool,
   /// Naming the supervisors that answer it.
   pub supervised: bool,
@@ -23,9 +26,10 @@ pub struct Standing {
 }
 
 impl Standing {
-  /// Whether the room stands on the console's room list, and so is listened to.
+  /// Whether the room is listened to: the owner's private room always, and a room the console's room list holds
+  /// unless the owner denied it.
   pub fn listened(self) -> bool {
-    self.owner_room || self.allowed || self.added || self.supervised || self.pinned
+    self.owner_room || (!self.denied && (self.allowed || self.added || self.supervised || self.pinned))
   }
 
   /// What the record says of one room, `owner_room` being the deployment's private room.
@@ -45,7 +49,8 @@ impl Standing {
     Ok(Self {
       owner_room: chat_id == owner_room,
       allowed: held("allowed_chats").await?,
-      added: held("room_modes").await?,
+      denied: held("denied_chats").await?,
+      added: held("added_rooms").await?,
       supervised: held("room_supervisors").await?,
       pinned: pinned::pinned(db).await?.contains(&chat_id),
     })

@@ -46,7 +46,6 @@ pub mod owner_sends;
 pub mod room_accounts;
 pub mod room_addition;
 pub mod room_members;
-pub mod room_mode;
 pub mod room_reads;
 pub mod room_removal;
 pub mod sends;
@@ -66,7 +65,6 @@ pub use owner_sends::{FileUnsent, OwnerSendRefusal};
 pub use room_accounts::RoomAccountRefusal;
 pub use room_addition::RoomAdditionRefusal;
 pub use room_members::RoomMembersRefusal;
-pub use room_mode::RoomModeRefusal;
 pub use room_reads::RoomReadRefusal;
 pub use room_removal::{RemovalLeft, RoomRemovalRefusal, RoomRemovalWarning};
 pub use sends::SendRefusal;
@@ -101,8 +99,6 @@ pub enum ReceiverError {
   #[error(transparent)]
   RoomMembers(#[from] RoomMembersRefusal),
   #[error(transparent)]
-  RoomMode(#[from] RoomModeRefusal),
-  #[error(transparent)]
   RoomRead(#[from] RoomReadRefusal),
   #[error(transparent)]
   RoomRemoval(#[from] RoomRemovalRefusal),
@@ -123,7 +119,6 @@ impl ReceiverError {
       Self::RoomAccount(refusal) => refusal,
       Self::RoomAddition(refusal) => refusal,
       Self::RoomMembers(refusal) => refusal,
-      Self::RoomMode(refusal) => refusal,
       Self::RoomRead(refusal) => refusal,
       Self::RoomRemoval(refusal) => refusal,
       Self::Send(refusal) => refusal,

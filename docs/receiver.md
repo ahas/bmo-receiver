@@ -147,16 +147,27 @@ flowchart TD
   - A message the owner said goes in the owner's own voice, `human-reader`, as the chat protocol names a send in
     the owner's own words; words another account said in the console go as 「An account's words on a messenger」
     below says; any other goes in the voice the provider answers the room by.
-  - The voice a provider answers a room by is the one every send the receiver makes there goes in where the
-    send names none of its own, an agent's answer, a line, a typing indicator or a message carried, and the
-    one an act refused in the voice named is tried again in: `human-avatar` in a room added `avatar`
-    (「Adding a room」); in a room never added, `human-avatar` where the service's declaration holds exactly
-    one mode active and that mode is `human-avatar`, the one voice the service stands on; and none otherwise,
-    the send naming no voice and the service answering in its own. A room in `record-only`, and a room on a
-    service that declares several modes active or none, keep naming none. A voice the send names, the
-    owner's own among them, stands above it. The owner's own voice, `human-reader`, is never the voice a room
-    is answered by, even where it is the one mode a service has active: it goes on the owner's words alone, and
-    a send in it is the one a read-only room takes (「A read-only room」).
+  - **An agent answers in its own bot account where that account is in the room, and in the owner's account
+    where it is not;** no agent's words go out in another agent's account. One rule decides it for every send an
+    agent speaks, an answer of its round, a line its tools put in the room and its typing mark alike:
+    - an agent holding an account on the service that stands among the room's members (`docs/wake.md`, 「Who
+      reaches the session」) speaks through it, the send naming the agent as its `speaker`;
+    - the default answerer's own account is the service's, so it speaks in the service's own voice where that
+      account is in the room: where the service's answer for the room states modes, they hold `bot-account`, and
+      where it states none, the service's declaration holds `bot-account` active;
+    - every other send an agent speaks goes in `human-avatar`, the owner's account, behind the agent's name tag.
+      A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes without
+      it, refuses that send with its reason, and nothing goes out in another account instead. Such an agent cannot
+      be called into the room, which the room's answerers say (`docs/api.md`, 「Rooms」, `ownerVoice`).
+  - The voice a provider answers a room by is the one a send speaking as no agent goes in, a line the receiver
+    says itself, a typing indicator or a message carried, and the one an act refused in the voice named is tried
+    again in: the default answerer's, by the rule above, where the service's answer for the room states modes;
+    where it states none, `human-avatar` where the service's declaration holds exactly one mode active and that
+    mode is `human-avatar`, the one voice the service stands on; and none otherwise, the send naming no voice
+    and the service answering in its own. A voice the send names, the owner's own among them, stands above it.
+    The owner's own voice, `human-reader`, is never the voice a room is answered by, even where it is the one mode
+    a service has active: it goes on the owner's words alone, and a send in it is the one a read-only room takes
+    (「A read-only room」).
   - Every send the receiver makes to a chat service names the account it goes out in, as `accountId` (bmo-chat's
     `docs/contract.md`, 「The account a call is for」), from the room's leaders, the accounts that own a supervisor
     the room names (`docs/api.md`, 「Rooms」): the account of the supervisor the send speaks as where that
@@ -222,10 +233,9 @@ flowchart TD
 - **The people's words in a room of the owner's account are read only where the room was added.** A chat
   service reading a room through the owner's account asks the receiver for the room (`docs/api.md`, 「The chat
   services」), and the answer's `read` is true for a room added on that service (「Adding a room」) that is still
-  on its list of providers, whatever its mode; for every other room it is false. So a room of the owner's account
-  that was never added hands over the owner's own words alone, and one added hands over everyone's: a room added
-  `avatar`, which is not read-only once its service answers there as the person, is read as a room added
-  `record-only` is, so the words its agents answer reach it. A service that reads a room through an account of its
+  on its list of providers; for every other room it is false. So a room of the owner's account that was never
+  added hands over the owner's own words alone, and one added hands over everyone's, which is what makes it a room
+  its agents answer in the owner's account (「A room's chat providers」). A service that reads a room through an account of its
   own reads it whether asked or not, and a `read` there asks it nothing more.
 - **The agents never answer in it:** no message wakes an agent there, whether it calls one by name, replies to
   one's words, falls in an open window or carries a picture (`docs/wake.md`, 「Who reaches the session」); a quiet
@@ -260,9 +270,9 @@ flowchart TD
   does not answer either question is a call that did not reach, refused 502 `upstream-failed`.
 - **What governing a room grants:** locking and opening it (「An archived room」), writing a member's rights in it
   (「Console rooms and accounts」), deleting another person's message in it and setting or letting go its picture
-  (`docs/pictures.md`, 「Profile pictures」). The administrator's own acts on a room, reading its registration and
-  changing its mode (「Reading and changing a room's mode」) and removing its registration (「Removing a room's
-  registration」), are his only in a room he governs.
+  (`docs/pictures.md`, 「Profile pictures」). The administrator's own acts on a room, reading its registration
+  (「Reading a room's registration」) and removing it (「Removing a room's registration」), are his only in a room
+  he governs.
 - **What an account or a unit owns is governed the same way:** by that account and by a head of its unit, or by a
   head of the unit, and, where neither an account nor a unit owns it, by the administrator. An agent is its owner
   account's or its owner unit's, as its registration names; a person is the account the web unit links the
@@ -272,7 +282,7 @@ flowchart TD
   is refused 400 `bad-request` before anything is read, so a call never stands as the deployment by a name it
   misspells. It is the deployment acting as itself (「Console rooms and accounts」, a unit acting as itself). The
   guard on another account's private room refuses it nowhere, a supervisor it adds may be for any account, and a
-  picture it sets or lets go is judged by no one's standing. The acts that name who asks them, `by` for a lock, a mode, a
+  picture it sets or lets go is judged by no one's standing. The acts that name who asks them, `by` for a lock, a
   removal or a member's rights, and a message's delete, which a person makes, are not its.
 
 ## An archived room
@@ -288,10 +298,9 @@ flowchart TD
 
 ## Adding a room
 
-- **A room is added by choosing a chat service, one of the rooms its account is in or a conversation started
-  with its contacts, and a mode,** and the receiver owns the room and its mode from then on (`docs/api.md`,
-  「Rooms」). Each choice is offered by what the service declares, asked afresh each time since a mode's standing
-  moves while the service runs:
+- **A room is added by choosing a chat service and one of the rooms its account is in or a conversation started
+  with its contacts,** and the receiver holds the room from then on (`docs/api.md`, 「Rooms」). Each choice is
+  offered by what the service declares, asked afresh each time:
   - the rooms offered are the list of a service that declares `roomList`, relayed page by page as it answers it,
     each marked `held` where the receiver already holds it: its own, one it keeps a title or a message of, or one
     added. Whether a room is held is the receiver's own record, never the service's (bmo-chat's
@@ -300,60 +309,41 @@ flowchart TD
     the one-to-one the service's account already has with it, marked held as a room is. A one-to-one is started
     with one contact where the service declares `startChat`, and a group with several under a title where it
     declares `startGroup`; the service starts it, and the room it comes to is added as a room chosen from the
-    list is. What the started room is, read-only or answered, is the service's answer for it;
-  - `record-only` is offered on every chat service, and `avatar` only where the service's `human-avatar` mode
-    stands active. A platform whose terms forbid automating a person's account declares that mode `unsupported`,
-    so it is never offered there. A room whose answer states `modes` without `human-avatar` takes no `avatar`
-    either: a read-only room is never answered in.
-- **Adding keeps the room on the service and the record:** the room's mode, its title and its list of providers
-  set to the service it was chosen on and the room's record (「A room's chat providers」 above), so whatever mode
-  it is in, every message said in it stands in the archive. A room the service does not say is its own, a mode
-  the service does not offer or the room does not take, and a room already added are refused, and nothing is
-  written. A mode the service does not offer is refused before a conversation is started, so nothing is made on
-  the platform for an addition that cannot stand.
-- **The mode is what the room is to the agents:**
-  - `record-only` is the user alone: the room's messages are kept and carried as any room's, and no agent is
-    woken by them (`docs/wake.md`, 「Who reaches the session」);
-  - `avatar` is a room answered as the user: the supervisors the room names are the whole of who its words can
-    wake there, each of them woken by the one rule and no supervisor outside the list
-    (`docs/wake.md`, 「Who reaches the session」), and every send the receiver makes there that names no voice of
-    its own, an answer, a line or a typing indicator, goes in the `human-avatar` voice, the account of the
-    person the service reads. A room naming none is the setting left unset and wakes as any room naming none.
+    list is. What the started room is, read-only or answered, is the service's answer for it.
+- **Adding keeps the room on the service and the record:** the room's title and its list of providers set to the
+  service it was chosen on and the room's record (「A room's chat providers」 above), so every message said in it
+  stands in the archive. A room the service does not say is its own, and a room already added, are refused, and
+  nothing is written.
+- **An added room is answered by the one rule every room is:** it stands on the console's room list, so its words
+  wake its agents on the grounds `docs/wake.md` gives, and each agent answers in its own account where that is in
+  the room and in the owner's account where it is not (「A room's chat providers」). A room that is to be kept
+  and never answered is taken off the listen list (`docs/wake.md`, 「Who reaches the session」): its messages are
+  kept and carried as any room's, and no agent is woken by them.
 - **A group room names its leader's BMO where it names one,** one of the supervisors of the person who made the
   room and no other member's; a group naming none carries none, and the default answerer answers it
   (`docs/wake.md`, 「Who reaches the session」). A member's own supervisor reads the room's messages without
   answering it (`docs/api.md`, 「Messages」).
-- **A supervisor adds a chat-service room only on the owner's word and only in `record-only` mode,** through the
-  `rooms` tool's `room_add` entry or `bmo room add` (`docs/chat-mcp.md`, 「The rooms tool」): it answers on the
-  turn the receiver marked the owner's, and refuses a turn that is not, since adding a room is the owner's alone.
-  A call naming no room, a contact or the contacts of a group answers the provider's rooms and contacts by
-  name, each with whether the receiver holds it, so the owner picks; the addition is the receiver's own
-  `POST /rooms` (`docs/api.md`, 「Rooms」) and its refusals are the receiver's own. Avatar mode and an existing
-  room's mode are not this road's: the console's registration screen alone changes a mode.
-- **A room never added has no mode** and stands as the roads that handed it messages make it. A send there that
-  names no voice of its own goes in `human-avatar` where that is the one mode its service declares active
-  (「A room's chat providers」).
+- **A supervisor adds a chat-service room only on the owner's word,** through the `rooms` tool's `room_add` entry
+  or `bmo room add` (`docs/chat-mcp.md`, 「The rooms tool」): it answers on the turn the receiver marked the
+  owner's, and refuses a turn that is not, since adding a room is the owner's alone. A call naming no room, a
+  contact or the contacts of a group answers the provider's rooms and contacts by name, each with whether the
+  receiver holds it, so the owner picks; the addition is the receiver's own `POST /rooms` (`docs/api.md`,
+  「Rooms」) and its refusals are the receiver's own.
+- **A room never added** stands as the roads that handed it messages make it.
 
-## Reading and changing a room's mode
+## Reading a room's registration
 
 - **The administrator reads the registration of a room he governs** (「Who governs a room」) through
-  `GET /rooms/{roomId}/registration`, `by` naming him by his account's number: its mode, its list of providers
-  and whether that list was chosen, the agents answering it, and whether it is read-only. Another account's room is
-  refused him `not-room-leader`, and anyone but the administrator `not-administrator`. It is read-only where every
-  chat service on its list reads it in the owner's account alone (「A read-only room」 above), and `readOnlyBy`
-  names those services.
-- **The administrator changes the mode between `record-only` and `avatar`** of a room he governs (「Who governs a
-  room」) through `PUT /rooms/{roomId}/registration`, and the room's record, its title, its list of providers and
-  its messages stay as they stand. Another account's room is refused him `not-room-leader`, and anyone but the
-  administrator `not-administrator`. A room never added has no mode and is refused `room-not-added`.
-- **`avatar` is refused where it cannot be answered in.** Every chat service on the room's list must declare its
-  `human-avatar` mode active, else `avatar-unoffered`; its answer for the room, where it states modes, must hold
-  `human-avatar`, else `room-takes-no-avatar`; and a room on no chat service is refused `no-chat-service`, since
-  no account there stands to answer as the person. Nothing is written by a refused change.
-- **A mode does not make a read-only room answer.** A room its chat service reads in the owner's account alone
-  stays read-only in every mode: `record-only` only says no agent is woken, which the read-only room already
-  holds, and `avatar` is refused. What would make it answer is the service's own account standing in the room,
-  which the room's platform gives and this route does not; the route changes a mode and nothing else.
+  `GET /rooms/{roomId}/registration`, `by` naming him by his account's number: whether it was added, its list of
+  providers and whether that list was chosen, the agents answering it, and whether it is read-only. Another
+  account's room is refused him `not-room-leader`, and anyone but the administrator `not-administrator`. It is
+  read-only where every chat service on its list reads it in the owner's account alone (「A read-only room」
+  above), and `readOnlyBy` names those services.
+- **Nothing on a registration turns a room's answering on or off.** Who answers a room is the supervisors standing
+  in it, each in the account the rule above gives; whether its words wake anyone at all is the listen list's. A
+  read-only room stays read-only: what would make it answer is an account of the service's own standing in the
+  room, or the room added so the service reads it through the owner's account, which the room's platform and the
+  addition give.
 
 ## The owner's words
 
@@ -488,7 +478,7 @@ flowchart TD
   files, every act on a message, a sticker, a forward out of the room or into it (a forward shares what was said in
   the one and writes in the other), a line's reading aloud (a turn of the line's agent in the room and a briefing
   the voice engine keeps for it), the room pinned or unpinned in the console's pinned order, the room's picture,
-  its providers, its mode, its archive, the supervisors it names, a unit's notice into it, an agent's read marks in
+  its providers, its archive, the supervisors it names, a unit's notice into it, an agent's read marks in
   it, its files filled, and its removal. No write reaches a private room past the guard, the administrator's
   among them. A member let in or taken out of a private room is refused for every account, its
   own among them.

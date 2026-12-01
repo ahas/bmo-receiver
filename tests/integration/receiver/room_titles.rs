@@ -136,8 +136,7 @@ async fn a_room_on_the_record_alone_takes_a_new_title_and_a_carried_one_keeps_it
   assert_eq!(get(&front, &path).await.1, json!({ "title": "Person D" }));
 
   // A room a chat service carries keeps its service's title, and a room nobody holds is not found.
-  let (status, carried) =
-    post(&front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM, "mode": "record-only" })).await;
+  let (status, carried) = post(&front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM })).await;
 
   assert_eq!(status.as_u16(), 201, "{carried}");
 
