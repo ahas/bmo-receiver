@@ -111,15 +111,19 @@ async fn a_users_company_is_the_company_its_unit_names_and_none_for_a_user_place
 }
 
 #[tokio::test]
-async fn the_chat_services_an_account_may_use_are_its_chain_resolution_and_nothing_narrows_an_undeclared_kind()
- {
+async fn the_chat_services_an_account_may_use_are_what_its_chain_s_links_narrowed_and_nothing_else_narrows()
+{
   let unit = StandIn::start().await;
   let web = HttpWeb::new(&unit.peer("t"));
 
+  // A unit's link narrowed the setting: the list it resolved to stands.
   unit.answer(
     "GET /chain/kinds/chat.services/resolve",
     200,
-    json!({ "kind": "chat.services", "subject": "person:7", "value": ["telegram"], "layers": [], "path": [] }),
+    json!({
+      "kind": "chat.services", "subject": "person:7", "value": ["telegram"],
+      "layers": [{ "link": "unit:3", "value": ["telegram"] }], "path": ["platform", "unit:3", "person:7"],
+    }),
   );
 
   assert_eq!(web.chat_services_of(7).await.unwrap(), Offered::Keys(vec!["telegram".to_owned()]));
@@ -127,6 +131,22 @@ async fn the_chat_services_an_account_may_use_are_its_chain_resolution_and_nothi
   let asked = unit.calls().pop().unwrap();
 
   assert_eq!((asked.query.as_str(), asked.authorization.as_deref()), ("person=7", Some("Bearer t")));
+
+  // No link said a word: the setting's default, the list it was declared with, narrows nothing.
+  unit.answer(
+    "GET /chain/kinds/chat.services/resolve",
+    200,
+    json!({
+      "kind": "chat.services", "subject": "person:7", "value": ["telegram"], "layers": [],
+      "path": ["platform", "unit:3", "person:7"],
+    }),
+  );
+
+  assert_eq!(
+    web.chat_services_of(7).await.unwrap(),
+    Offered::Unnarrowed,
+    "the declared default alone"
+  );
 
   unit.answer(
     "GET /chain/kinds/chat.services/resolve",

@@ -1660,6 +1660,14 @@ impl Conversations {
     self.0.health.silenced(&self.0.receiver, self.agent(), chat_id).await
   }
 
+  /// Why the delegation chain keeps this agent's answer from the chat service the room is answered on, so the round
+  /// ends as a silent one does (docs/wake.md, 「Who reaches the session」); none where nothing keeps it.
+  async fn withheld(&self, receiver: &Receiver, chat_id: i64, via: &str) -> Option<String> {
+    let road = receiver.roads().answering(chat_id, Some(via)).await?;
+
+    crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await
+  }
+
   /// Whether the rest closes this agent's own road, in every room alike: no round on it could be taken now.
   pub async fn road_rests(&self) -> bool {
     self.0.health.road_rests(&self.0.receiver, self.agent()).await
@@ -2472,6 +2480,10 @@ impl Conversations {
     // message no try put into the room fails the round before its read mark is written, and every word it read
     // waits for the next.
     let sent = if self.silenced(chat_id).await {
+      None
+    } else if let Some(why) = self.withheld(&receiver, chat_id, &via).await {
+      println!("chat {chat_id}: the answer of {} is withheld: {why}", self.agent());
+
       None
     } else {
       let road = ReplyRoad {

@@ -135,7 +135,8 @@ pub const CHAT_SERVICES: &str = "chat.services";
 /// What the delegation chain lets an account use of a setting that lists keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Offered {
-  /// Nothing narrows it: the chain declares no such setting, does not hold the account, or says no value.
+  /// Nothing narrows it: the chain declares no such setting, does not hold the account, or no link of the account's
+  /// chain says a word of it.
   Unnarrowed,
   /// The keys the chain's links leave the account.
   Keys(Vec<String>),
@@ -150,15 +151,18 @@ impl Offered {
     }
   }
 
-  /// What a resolution of a setting of keys says: the list it resolved to, else nothing narrowing.
+  /// What a resolution of a setting of keys says: the list it resolved to where a link of the account's chain said
+  /// a word, else nothing narrowing. With no link's word the chain answers the setting's default, the list it was
+  /// declared with, which narrows nothing and may predate a key listed since.
   fn of(resolution: Resolution) -> Self {
     let Resolution::Resolved(answer) = resolution else {
       return Self::Unnarrowed;
     };
+    let said = answer.get("layers").and_then(Value::as_array).is_some_and(|layers| !layers.is_empty());
 
     match answer.get("value").and_then(Value::as_array) {
-      Some(keys) => Self::Keys(keys.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
-      None => Self::Unnarrowed,
+      Some(keys) if said => Self::Keys(keys.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
+      _ => Self::Unnarrowed,
     }
   }
 }

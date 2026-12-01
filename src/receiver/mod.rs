@@ -5,6 +5,7 @@
 
 pub mod agent_pictures;
 pub mod avatars;
+pub mod chain;
 pub mod commands;
 pub mod default_answerer;
 pub mod figures;

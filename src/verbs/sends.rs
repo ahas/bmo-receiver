@@ -109,6 +109,14 @@ impl Sends {
       return Err(VerbError::Refused(no_road(chat_id)));
     };
 
+    // The delegation chain keeps a supervisor's sends off a chat service its account may not use, as it keeps its
+    // words (docs/wake.md, 「Who reaches the session」).
+    if let Some(agent) = self.turn_agent()
+      && let Some(why) = crate::receiver::chain::bars_agent(&self.receiver, agent, &road).await
+    {
+      return Err(VerbError::Refused(format!("Nothing was sent to chat {chat_id}: {why}.")));
+    }
+
     Ok(Going {
       road,
       speaker: self.sender(chat_id).await?,

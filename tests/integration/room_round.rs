@@ -239,6 +239,26 @@ async fn words_said_while_the_turn_works_wait_and_the_closing_check_shows_them()
   assert!(sent[0].contains(ANSWER), "the closing check's answer is what goes back to the room");
 }
 
+// An answer the delegation chain keeps from the chat service its room is answered on is not sent, whatever opened
+// its turn: the round ends as a silent one does (docs/wake.md, 「Who reaches the session」).
+#[tokio::test]
+async fn an_answer_the_chain_keeps_from_its_chat_service_is_not_sent_and_the_round_ends() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+  let mut owned = registration(AGENT, "Agent A", vec![ADDRESS], None);
+
+  owned.row.insert("ownerAccount".to_owned(), json!(91));
+  round.standing.agency.registering(vec![owned]);
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+
+  // The account's chain narrows its chat services while the turn works.
+  round.standing.web.narrowing(91, Some(&["road-b"]));
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
+
+  assert!(round.sent().is_empty(), "{:?}", round.sent());
+}
+
 #[tokio::test]
 async fn a_closing_check_that_writes_nothing_sends_the_message_that_stands() {
   let standing = "The message written first.";

@@ -429,21 +429,10 @@ async fn weigh(
   Ok(weighed)
 }
 
-/// Why the delegation chain keeps an agent from words a chat service handed over: the account its registration
-/// names may not use that service, or the chain could not be read. None for an agent of no account, for words on
-/// the record alone, and where the chain lets the account use the service (docs/wake.md, 「Who reaches the
+/// Why the delegation chain keeps an agent from words a chat service handed over (docs/wake.md, 「Who reaches the
 /// session」).
 async fn barred(receiver: &Receiver, agent: &Designated, inbound: &Inbound) -> Option<String> {
-  let account = agent.owner_account?;
-  let Road::Service(service) = Road::of(&inbound.via) else {
-    return None;
-  };
-
-  match receiver.units.web.chat_services_of(account).await {
-    Ok(offered) if offered.holds(&service) => None,
-    Ok(_) => Some(format!("the delegation chain does not let account {account} use {service}")),
-    Err(why) => Some(format!("the delegation chain could not be read for account {account}: {why}")),
-  }
+  super::chain::bars(receiver, agent.owner_account, &Road::of(&inbound.via)).await
 }
 
 // Whether a ground holds for a message to wake one agent of its room. One rule for every agent, whoever wrote the

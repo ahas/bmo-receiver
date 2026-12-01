@@ -158,3 +158,26 @@ async fn a_line_in_a_room_on_the_record_alone_is_kept_under_the_records_own_numb
     ["-1 agent-c record"]
   );
 }
+
+// A supervisor's send through a chat service its account may not use is refused, and nothing goes out
+// (docs/wake.md, 「Who reaches the session」).
+#[tokio::test]
+async fn a_send_through_a_chat_service_the_chain_does_not_let_its_account_use_is_refused() {
+  let (_scratch, _data, road, standing) = two_answerers().await;
+  let mut other = registration("agent-c", "Agent C", vec!["see"], None);
+
+  other.row.insert("role".to_owned(), serde_json::json!("chat"));
+  other.row.insert("ownerAccount".to_owned(), serde_json::json!(92));
+  standing
+    .agency
+    .registering([registration(AGENT, "Agent A", vec![ADDRESS], None), other].to_vec());
+  standing.web.narrowing(92, Some(&["road-b"]));
+
+  let sends = Sends::new(standing.receiver.clone(), Some("agent-c".to_owned()), None);
+  let Err(refused) = sends.road(ROOM, "voice").await else {
+    panic!("a send the chain bars went")
+  };
+
+  assert!(format!("{refused:?}").contains("does not let account 92 use road-a"), "{refused:?}");
+  assert!(road.sent().is_empty());
+}
