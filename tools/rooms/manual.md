@@ -62,7 +62,8 @@ It is served only for the owner's own words in the turn.
   `contactIds`, the contacts to start a group with.
 - `title`: the room's title; required with `contactIds`; default: none.
 
-Call it with `provider` alone to list the provider's rooms and contacts, each with its id and whether the receiver
+Call it with `provider` alone to list the rooms and contacts of your account's own messenger account on that service
+(the room is added through it), each with its id and whether the receiver
 already holds it (`added already in <mode>`, `held, never added`, `not added`). Let the owner pick one, then call
 again with its id.
 

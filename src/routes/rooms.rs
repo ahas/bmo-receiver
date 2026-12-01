@@ -239,8 +239,9 @@ async fn holds(receiver: &Receiver, room: i64, added: &BTreeSet<i64>) -> Result<
   Ok(added.contains(&room) || known(receiver, room).await?)
 }
 
-/// The rooms a provider's account is in, relayed from its own list page by page, each with whether the receiver
-/// holds it and whether the receiver added it. Refused where no provider stands under the key, and where the
+/// The rooms a provider's account is in, or the account the query names through the messenger account its person
+/// set, relayed from its own list page by page, each with whether the receiver holds it and whether the receiver
+/// added it. Refused where no provider stands under the key, and where the
 /// provider does not declare that it lists them.
 pub async fn account_rooms(
   State(served): State<Served>,
@@ -267,6 +268,9 @@ pub async fn account_rooms(
     }));
   }
 
+  // The messenger account the listing goes through is the one its person set, never one the caller names.
+  let messenger = messenger_of(&receiver, asked.account_id, &key).await?;
+  let asked = asked.through(messenger.as_ref());
   let page = match service.account_rooms(&asked).await {
     Ok(page) => page,
     Err(failure) if failure.code() == Some(ErrorCode::UnsupportedCapability) => {
@@ -375,7 +379,8 @@ struct Adding {
   contact_ids: Option<Vec<i64>>,
   #[serde(default)]
   title: Option<String>,
-  /// The account a conversation to start is started in.
+  /// The person's account the room is added through: a room of their messenger account, or a conversation started
+  /// in it.
   #[serde(default)]
   account_id: Option<i64>,
   /// The supervisors an agent room answers: a room created on the record alone, with no chat service.
@@ -406,9 +411,6 @@ impl Adding {
     };
 
     match (self.room_id, self.contact_id, &self.contact_ids) {
-      (Some(_), None, None) if self.account_id.is_some() => Err(bad(
-        "A room of the account is added under no accountId; only a conversation to start names one.",
-      )),
       (Some(room), None, None) => Ok(Chosen::Room(room)),
       (None, Some(contact_id), None) => Ok(start(ChatStart::OneToOne { contact_id })),
       (None, None, Some(contact_ids)) => match self.title.as_deref().map(str::trim) {
@@ -524,7 +526,9 @@ pub async fn add_room(State(served): State<Served>, body: Bytes) -> Accepted {
   }
 
   let title = asked.title.filter(|title| !title.trim().is_empty()).or(held.title);
-  let made = added::add(receiver.db(), room, key, title.as_deref()).await.map_err(store)?;
+  let made = added::add(receiver.db(), room, key, title.as_deref(), asked.account_id)
+    .await
+    .map_err(store)?;
 
   if !made {
     return Err(code(&RoomAdditionRefusal::RoomAdded { room }));
@@ -920,29 +924,52 @@ struct RoomKeepingBody {
   keep: Option<bool>,
 }
 
+/// The person a keeping choice is read or set for, where it is one person's own rather than the service's.
+#[derive(Deserialize)]
+struct KeepingFor {
+  account: Option<i64>,
+}
+
 /// Whether a chat service's rooms that stand on no list are kept (docs/receiver.md, 「Keeping a room never
-/// added」); refused where no chat service stands under the key.
-pub async fn service_keeping(State(served): State<Served>, Path(key): Path<String>) -> Answered {
+/// added」): the service's choice, or, where `account` names a person, the one the rooms their messenger account
+/// reads there follow, their own else the service's; refused where no chat service stands under the key.
+pub async fn service_keeping(
+  State(served): State<Served>,
+  Path(key): Path<String>,
+  raw: RawQuery,
+) -> Answered {
+  let asked = query::<KeepingFor>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
 
   keeping_service(&receiver, &key)?;
 
-  let keep = keeping::service_keeps(receiver.db(), &key).await.map_err(store)?;
+  let keep = match asked.account {
+    Some(account) => keeping::account_keeps(receiver.db(), account, &key).await,
+    None => keeping::service_keeps(receiver.db(), &key).await,
+  }
+  .map_err(store)?;
 
   answered(json!({ "keep": keep }))
 }
 
-/// Sets whether a chat service's rooms that stand on no list are kept.
+/// Sets whether a chat service's rooms that stand on no list are kept: the service's choice, or the person's own
+/// where `account` names one.
 pub async fn set_service_keeping(
   State(served): State<Served>,
   Path(key): Path<String>,
+  raw: RawQuery,
   body: Bytes,
 ) -> Answered {
+  let whose = query::<KeepingFor>(raw)?;
   let asked = read::<ServiceKeepingBody>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
 
   keeping_service(&receiver, &key)?;
-  keeping::set_service(receiver.db(), &key, asked.keep).await.map_err(store)?;
+  match whose.account {
+    Some(account) => keeping::set_account(receiver.db(), account, &key, asked.keep).await,
+    None => keeping::set_service(receiver.db(), &key, asked.keep).await,
+  }
+  .map_err(store)?;
 
   answered(json!({ "keep": asked.keep }))
 }

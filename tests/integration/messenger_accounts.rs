@@ -1,7 +1,7 @@
 //! A person's messenger account (`docs/receiver.md`, 「A person's messenger account」): a call that acts in a
 //! person's own account carries the account they set on that chat service, every other call carries none, a
-//! setting that cannot be read stops the call, and the administrator's own account hands none; and the sender that
-//! account attaches as on the service is linked to the person beside the call, once a span.
+//! setting that cannot be read stops the call, and the administrator's own account hands his as anyone's does; and
+//! the sender that account attaches as on the service is linked to the person beside the call, once a span.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,7 +80,18 @@ async fn a_send_in_a_persons_own_voice_carries_their_messenger_account_and_no_ot
   let carried: Vec<Option<ChatMessengerAccount>> =
     chat.sent().into_iter().map(|sent| sent.messenger_account).collect();
 
-  assert_eq!(carried, [Some(on_node("node-a")), Some(on_node("node-a")), None, None, None, None]);
+  assert_eq!(
+    carried,
+    [
+      Some(on_node("node-a")),
+      Some(on_node("node-a")),
+      None,
+      None,
+      None,
+      Some(on_node("node-b"))
+    ],
+    "the administrator's own voice goes through the account he set, as anyone's does"
+  );
   // A send for a person who set nothing goes out exactly as it was handed.
   assert_eq!(chat.sent()[4], sends[4]);
 }
@@ -156,8 +167,8 @@ async fn the_sender_a_persons_messenger_account_attaches_as_is_linked_to_them_on
   tokio::time::timeout(Duration::from_secs(10), web.link_heard.notified())
     .await
     .expect("the link is made");
-  // Within the span neither the same person's next call, the administrator's nor one for a person who set none
-  // asks again.
+  // Within the span neither the same person's next call nor one for a person who set none asks again; the
+  // administrator's account is linked as anyone's is.
   roads
     .send(ROAD, chat.as_ref(), &said(Some(7), Some(ChatVoice::HumanAvatar), None))
     .await
@@ -171,9 +182,24 @@ async fn the_sender_a_persons_messenger_account_attaches_as_is_linked_to_them_on
     .await
     .unwrap();
 
-  assert_eq!(*chat.attached_asked.lock().unwrap(), [AttachedQuery::of(Some(7), &on_node("node-a"))]);
+  while web.linked.lock().unwrap().len() < 2 {
+    tokio::time::timeout(Duration::from_secs(10), web.link_heard.notified())
+      .await
+      .expect("the administrator's link is made");
+  }
+
+  assert_eq!(
+    *chat.attached_asked.lock().unwrap(),
+    [
+      AttachedQuery::of(Some(7), &on_node("node-a")),
+      AttachedQuery::of(Some(ADMINISTRATOR), &on_node("node-b"))
+    ]
+  );
   assert_eq!(
     *web.linked.lock().unwrap(),
-    [("7".to_owned(), 8_000_000_000_042, ADMINISTRATOR.to_string())]
+    [
+      ("7".to_owned(), 8_000_000_000_042, ADMINISTRATOR.to_string()),
+      (ADMINISTRATOR.to_string(), 8_000_000_000_042, ADMINISTRATOR.to_string())
+    ]
   );
 }

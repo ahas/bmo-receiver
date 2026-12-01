@@ -142,6 +142,12 @@ pub trait Web: Send + Sync {
     Box::pin(async { Ok(()) })
   }
 
+  /// Every user the web unit holds, by the id each is keyed by, asked as the platform administrator
+  /// `administrator`, whose list it is; none from a web unit that keeps no users.
+  fn users<'a>(&'a self, _administrator: &'a str) -> BoxFuture<'a, Answer<Vec<String>>> {
+    Box::pin(async { Ok(Vec::new()) })
+  }
+
   /// The messenger account a person set on a chat service, their setting `chat.<service>.account` resolved for the
   /// account (`docs/boundary-api.md`, 「The web unit」); none where they set none, and none from a web unit that keeps
   /// no chain.
@@ -290,6 +296,20 @@ pub struct HttpWeb {
 
 /// The header naming the user a web unit call is made as.
 const OWNER_KEY: &str = "Owner-Key";
+
+/// The header naming the role a web unit call is made in, and the role a platform administrator's call names.
+const OWNER_ROLE: &str = "Owner-Role";
+const ADMINISTRATOR_ROLE: &str = "administrator";
+
+#[derive(Deserialize)]
+struct UserList {
+  users: Vec<UserSummary>,
+}
+
+#[derive(Deserialize)]
+struct UserSummary {
+  user: String,
+}
 
 /// The name the receiver asks the delegation chain under.
 const ASKED_BY: &str = "receiver";
@@ -447,6 +467,15 @@ impl Web for HttpWeb {
         })?;
 
       Ok(Offered::of(resolution))
+    })
+  }
+
+  fn users<'a>(&'a self, administrator: &'a str) -> BoxFuture<'a, Answer<Vec<String>>> {
+    Box::pin(async move {
+      let headers = [(OWNER_KEY, administrator.to_owned()), (OWNER_ROLE, ADMINISTRATOR_ROLE.to_owned())];
+      let listed: UserList = self.caller.get_headed(&["users"], &headers).await?;
+
+      Ok(listed.users.into_iter().map(|user| user.user).collect())
     })
   }
 

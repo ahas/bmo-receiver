@@ -14,6 +14,7 @@ pub mod m20261128_000063_room_supervisors_off;
 pub mod m20261201_000064_added_rooms;
 pub mod m20261201_000065_room_keeping;
 pub mod m20261201_000066_message_reader;
+pub mod m20261201_000067_person_accounts;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -27,10 +28,12 @@ pub const ROOM_GRANTS: &str = m20261125_000061_room_grants::NAME;
 pub const NO_ROOM_TONES: &str = m20261127_000062_no_room_tones::NAME;
 pub const ROOM_SUPERVISORS_OFF: &str = m20261128_000063_room_supervisors_off::NAME;
 pub const ADDED_ROOMS: &str = m20261201_000064_added_rooms::NAME;
-/// The migration that keeps the owner's choice whether a room on no list is kept.
+/// The migration that keeps each chat service's and each room's choice whether a room on no list is kept.
 pub const ROOM_KEEPING: &str = m20261201_000065_room_keeping::NAME;
 /// The migration that keeps whose messenger account read a message in.
 pub const MESSAGE_READER: &str = m20261201_000066_message_reader::NAME;
+/// The migration that keeps each person's own keeping choice and the account each room was added through.
+pub const PERSON_ACCOUNTS: &str = m20261201_000067_person_accounts::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -109,6 +112,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261201_000064_added_rooms::Migration),
       Box::new(m20261201_000065_room_keeping::Migration),
       Box::new(m20261201_000066_message_reader::Migration),
+      Box::new(m20261201_000067_person_accounts::Migration),
     ]
   }
 }

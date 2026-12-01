@@ -232,23 +232,22 @@ flowchart TD
   that cannot be read stops the call, which fails saying why, so no call meant for a person's own account goes out
   in another. A listing or a start a caller asks for carries the setting the person set, never one the caller
   names.
-- **The platform administrator's account hands none.** It is the deployment's own on every chat service, the one
-  each holds and reads its rooms through as the service is set up, so a setting of his moves nothing.
+- **Everyone's account is read the one same way,** the platform administrator's among them: no account is handed,
+  read or kept another way because of whose it is.
 - **What a chat service does with it is the service's:** one that attaches people's accounts acts through it, and
   one that holds its own account alone refuses the call, through the base, rather than make it in that account.
-- **A chat service that reads a person's chats asks, of each account it can reach, whether it is to read it**
-  over the protocol's `GET /accounts/{accountId}` (bmo-chat's `docs/protocol.md`). The receiver answers an account
-  that set one on that service with the way the person set it and the rooms of theirs it asks to be read, and
-  refuses `not-found` for every account it asks nothing of, which is what a service reads as nothing to read. The
-  platform administrator's account is refused, as on every call, and so is a person who set none, so no service is
-  asked to read an account that was never set. The receiver keeps no list of accounts to hand out: an account's
-  own number is what it is asked with, and the people whose chats a service could read are the ones that service
-  already reaches.
-- **The rooms it asks of such an account are the rooms it holds words of read through that account on that
-  service, and no others.** Reading a person's account is never a way into a room the receiver reads another way:
-  a group room it holds is read through the account that has always carried it, and a person's account is asked
-  only for rooms of their own. What a new room of a person's account is judged by is 「A room read through a
-  person's account」 below says.
+- **The receiver tells each chat service whose accounts it is to read** over the protocol's `GET /accounts`
+  (bmo-chat's `docs/protocol.md`): every person who set an account on that service, each with the way they set it,
+  which for a node is the one node they chose to read it on, and the rooms of theirs it holds. The people are read
+  from the web unit as the platform administrator (`docs/boundary-api.md`, 「The web unit」), and each one's
+  setting afresh, so a person who sets an account, takes it off or chooses another node is told from the next
+  list. `GET /accounts/{accountId}` answers one account the same way, and refuses `not-found` for a person who set
+  none, which is what a service reads as nothing to read. A service is told only of the accounts set on it.
+- **The rooms told with an account** are the rooms the receiver holds words of read through that account on that
+  service, and every room added on that service (「Adding a room」), each `read` true where it was added there, so
+  the people's words of an added room are read through the accounts in it. Everything else of the account is the
+  service's to read without being named: its one-to-ones whole, and the account's own words in its other rooms.
+  What becomes of what it hands over is 「A room read through a person's account」 below.
 - **The sender that account stands under on the service is linked to the person.** Beside a call that hands a
   person's messenger account, never holding it up, the receiver asks the chat service whose account it attaches as
   (bmo-chat's `GET /attached-person`) and links the person number it answers to the person at the web unit
@@ -271,13 +270,13 @@ flowchart TD
   on the record alone is answered in the console as any room is.
 - **A read-only room is listed, read and kept like any other,** and its messages stand in the archive, where the
   agents read them as archived messages from their turns elsewhere.
-- **The people's words in a room of the owner's account are read only where the room was added.** A chat
-  service reading a room through the owner's account asks the receiver for the room (`docs/api.md`, 「The chat
-  services」), and the answer's `read` is true for a room added on that service (「Adding a room」) that is still
-  on its list of providers; for every other room it is false. So a room of the owner's account that was never
-  added hands over the owner's own words alone, and one added hands over everyone's, which is what makes it a room
-  its agents answer in the owner's account (「A room's chat providers」). A service that reads a room through an account of its
-  own reads it whether asked or not, and a `read` there asks it nothing more.
+- **The people's words in a room read through a person's account are read only where the room was added.** A
+  chat service reading a person's account is told the rooms of it with each one's `read` (「A person's messenger
+  account」), true for a room added on that service (「Adding a room」) that is still on its list of providers; for
+  every other room it is false. So a room of a person's account that was never added hands over that person's own
+  words alone, a one-to-one of theirs excepted, which is read whole, and one added hands over everyone's, which is
+  what makes it a room its agents answer in (「A room's chat providers」). A service that reads a room through an
+  account of its own reads it whether asked or not, and a `read` there asks it nothing more.
 - **The agents never answer in it:** no message wakes an agent there, whether it calls one by name, replies to
   one's words, falls in an open window or carries a picture (`docs/wake.md`, 「Who reaches the session」); a quiet
   instruction queued for it is let go undelivered; a send an agent asks into it is refused `read-only-room`
@@ -295,13 +294,13 @@ flowchart TD
   `docs/protocol.md`) is kept as that person's: the message keeps the account that heard it beside the road it
   came in on, and the room it stands in is that account's room on that service, which is what the receiver asks
   that account to keep reading (`docs/api.md`, 「The chat services」).
-- **Such a hand-over is taken** where the receiver holds words of the room read through that account already, or
-  where it holds nothing of the room and the hand-over says the room is a one-to-one of that account (its `room`
-  facts name the one person private to it). Any other line handed over through a person's account is kept nowhere,
-  wakes nobody, is carried nowhere and is answered as not held, and the journal says so once for the room, the
-  account and the service. The setting the person holds on that service is read for a room the receiver has never
-  held, and where they set no account there the line is not taken. A chain that cannot be read refuses the
-  hand-over, so the service hands the line again rather than lose it.
+- **Such a hand-over is taken in any room of that account** where the receiver holds words of the room read
+  through it already, or where the person set an account on that service, read afresh from their setting; then the
+  keeping choice judges it as any line of a room on no list (「Keeping a room never added」), the person's own
+  choice first. A line handed over through an account whose person set none on the service is kept nowhere, wakes
+  nobody, is carried nowhere and is answered as not held, and the journal says so once for the room, the account
+  and the service. A chain that cannot be read refuses the hand-over, so the service hands the line again rather
+  than lose it.
 - **The room stands on its chat service and the record** as any room a service hands over does: its provider list
   is the service that handed it and the record, its own road is that service, and a line read through a person's
   account already stands on that road, so nothing of it is carried back out. Its words are archived, and the
@@ -374,6 +373,12 @@ flowchart TD
     with one contact where the service declares `startChat`, and a group with several under a title where it
     declares `startGroup`; the service starts it, and the room it comes to is added as a room chosen from the
     list is. What the started room is, read-only or answered, is the service's answer for it.
+- **A room is added through the person's account it is chosen from,** the account the addition names: the rooms
+  and the contacts offered are that person's messenger account's on the service, listed through the account they
+  set there (「A person's messenger account」), and the room is kept as added through that account, whose messenger
+  account then reads its people's words (「A read-only room」). A room added before the account was recorded stands
+  as added through the platform administrator's, the one account rooms were added through until then. An addition
+  naming no account is the service's own account's.
 - **Adding keeps the room on the service and the record:** the room's title and its list of providers set to the
   service it was chosen on and the room's record (「A room's chat providers」 above), so every message said in it
   stands in the archive. A room the service does not say is its own, and a room already added, are refused, and
@@ -390,17 +395,20 @@ flowchart TD
 - **A supervisor adds a chat-service room only on the owner's word,** through the `rooms` tool's `room_add` entry
   or `bmo room add` (`docs/chat-mcp.md`, 「The rooms tool」): it answers on the turn the receiver marked the
   owner's, and refuses a turn that is not, since adding a room is the owner's alone. A call naming no room, a
-  contact or the contacts of a group answers the provider's rooms and contacts by name, each with whether the
-  receiver holds it, so the owner picks; the addition is the receiver's own `POST /rooms` (`docs/api.md`,
+  contact or the contacts of a group answers the rooms and contacts of the acting account's own messenger account on
+  the provider by name, each with whether the receiver holds it, so the owner picks; the addition, made through that
+  account, is the receiver's own `POST /rooms` (`docs/api.md`,
   「Rooms」) and its refusals are the receiver's own.
 - **A room never added** stands as the roads that handed it messages make it.
 
 ## Keeping a room never added
 
-- **A room off the console's room list is kept or not by the owner's choice:** a chat service carries every room
-  its account is in, and whether what it hands over for a room that stands on no list is kept is set for each
-  chat service, and for one room over its service's setting. Nothing set keeps it, as every room's messages were
-  always kept, so nothing changes until the owner chooses.
+- **A room off the console's room list is kept or not by a choice:** a chat service carries every room its
+  account is in, and every room of each person's account it reads, and whether what it hands over for a room that
+  stands on no list is kept is set for each chat service, by each person for the rooms their own messenger account
+  reads there, and for one room over both. A line read through a person's account follows the room's choice, else
+  that person's, else the service's; any other line the room's, else the service's. Nothing set keeps it, so
+  nothing changes until somebody chooses.
 - **The rooms it rules are those nothing else holds:** a room handed over by a chat service that is not the
   owner's private chat, not on the listen list, not denied there, not added, naming no supervisor, not pinned,
   and no person's one-to-one with a supervisor's own account (`docs/wake.md`, 「Who reaches the session」). Every
@@ -414,11 +422,11 @@ flowchart TD
   account is in, so it may be added at any time.
 - **Choosing never removes what was kept:** a room switched to not kept keeps every message kept before, and one
   switched back is kept again from then on.
-- **The choices are the owner's,** read and set through `GET` and `PUT /providers/{key}/keeping` for a service and
-  `PUT /rooms/{roomId}/keeping` for one room, whose `keep` of null takes the room's own choice away so it follows
-  its service again; the rooms a service lists answer each room's own choice beside it (`docs/api.md`,
-  「Rooms」). The console sets them on the owner's messenger account for the service, since the chat services the
-  receiver carries read the owner's accounts.
+- **Each person sets their own,** read and set through `GET` and `PUT /providers/{key}/keeping` with `account`
+  naming them, the service's own choice through the same routes naming no account, and `PUT /rooms/{roomId}/keeping`
+  for one room, whose `keep` of null takes the room's own choice away so it follows the person's and the service's
+  again; the rooms a service lists, for a person's account or its own, answer each room's own choice beside it
+  (`docs/api.md`, 「Rooms」). The console sets a person's on their messenger account for the service.
 
 ## Reading a room's registration
 

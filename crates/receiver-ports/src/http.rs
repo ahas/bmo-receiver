@@ -289,6 +289,17 @@ impl Caller {
     decoded(url, answer).await
   }
 
+  /// A GET with `headers` beside the token, its successful answer decoded as the call's.
+  pub async fn get_headed<T: DeserializeOwned>(
+    &self,
+    segments: &[&str],
+    headers: &[(&'static str, String)],
+  ) -> Answer<T> {
+    let (url, answer) = self.sent_as::<()>(Method::GET, segments, None, &[], headers, false).await?;
+
+    decoded(url, answer).await
+  }
+
   /// A GET with the query's fields asking the answer as JSON, for a route that answers a stream otherwise, its
   /// successful answer decoded as the call's.
   pub async fn get_json<T: DeserializeOwned>(

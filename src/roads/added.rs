@@ -34,6 +34,26 @@ pub async fn is_added<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<bool, 
   )
 }
 
+/// Every room added through the person's account `account`; a room recorded with no account stands as added through
+/// the platform administrator's, `administrator`, the one account rooms were added through before the account was
+/// recorded (docs/receiver.md, 「Adding a room」).
+pub async fn through(
+  db: &DatabaseConnection,
+  account: i64,
+  administrator: Option<i64>,
+) -> Result<BTreeSet<i64>, Fault> {
+  all(
+    db,
+    r#"SELECT "chat_id" FROM "added_rooms"
+       WHERE "added_through" = $1 OR ("added_through" IS NULL AND $1 = $2)"#,
+    vec![account.into(), administrator.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+  .collect()
+}
+
 /// Every room added from a chat service.
 pub async fn every(db: &DatabaseConnection) -> Result<BTreeSet<i64>, Fault> {
   all(db, r#"SELECT "chat_id" FROM "added_rooms""#, vec![])
@@ -131,20 +151,22 @@ pub async fn owner_voice(
   Ok(None)
 }
 
-/// A room added on the service under `key`: its title where one is given, and its list of providers set to that
-/// service and the record, in one write. Whether it was added; a room added before is not,
-/// and nothing is written.
+/// A room added on the service under `key`, through the person's account `through` where one is named: its title
+/// where one is given, and its list of providers set to that service and the record, in one write. Whether it was
+/// added; a room added before is not, and nothing is written.
 pub async fn add(
   db: &DatabaseConnection,
   chat_id: i64,
   key: &str,
   title: Option<&str>,
+  through: Option<i64>,
 ) -> Result<bool, Fault> {
   let transaction = db.begin().await.map_err(Fault::from)?;
   let added = run(
     &transaction,
-    r#"INSERT INTO "added_rooms" ("chat_id", "added_at") VALUES ($1, $2) ON CONFLICT DO NOTHING"#,
-    vec![chat_id.into(), now_ms().into()],
+    r#"INSERT INTO "added_rooms" ("chat_id", "added_at", "added_through") VALUES ($1, $2, $3)
+       ON CONFLICT DO NOTHING"#,
+    vec![chat_id.into(), now_ms().into(), through.into()],
   )
   .await?;
 

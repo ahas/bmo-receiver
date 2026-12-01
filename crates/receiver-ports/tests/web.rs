@@ -261,3 +261,27 @@ async fn a_sender_is_linked_to_a_user_as_the_administrator_and_one_another_user_
 
   assert_eq!(linked, [made(42), made(43)]);
 }
+
+#[tokio::test]
+async fn the_people_are_read_as_the_administrator_in_his_role() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+
+  unit.answer(
+    "GET /users",
+    200,
+    json!({ "users": [
+      { "user": "1", "name": "admin", "fullName": "", "administrator": true },
+      { "user": "7", "name": "tester", "fullName": "", "administrator": false },
+    ] }),
+  );
+
+  assert_eq!(web.users("1").await.unwrap(), ["1", "7"]);
+
+  let asked = unit.calls().pop().unwrap();
+
+  assert_eq!(
+    (asked.route.as_str(), asked.owner_key.as_deref(), asked.owner_role.as_deref()),
+    ("GET /users", Some("1"), Some("administrator"))
+  );
+}

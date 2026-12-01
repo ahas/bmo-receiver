@@ -55,7 +55,7 @@ async fn a_room_the_console_lists_wakes_and_is_answered_as_listened() {
   let db = scratch.db();
 
   rows::allow_chat(db, ALLOWED).await.unwrap();
-  added::add(db, ADDED, "road-a", None).await.unwrap();
+  added::add(db, ADDED, "road-a", None, None).await.unwrap();
   scratch
     .run(
       r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2), ($3, $2), ($4, $2), ($5, $2)"#,
@@ -90,7 +90,7 @@ async fn a_room_the_owner_denied_is_kept_and_wakes_nobody_whatever_lists_it_unti
   let (scratch, _data, standing) = stood().await;
   let db = scratch.db();
 
-  added::add(db, ADDED, "road-a", None).await.unwrap();
+  added::add(db, ADDED, "road-a", None, None).await.unwrap();
   rows::deny_chat(db, ADDED).await.unwrap();
 
   standing

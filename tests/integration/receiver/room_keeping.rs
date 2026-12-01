@@ -118,7 +118,7 @@ async fn a_room_the_record_holds_is_kept_whatever_is_chosen() {
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
 
-  added::add(scratch.db(), ROOM, "road-a", None).await.unwrap();
+  added::add(scratch.db(), ROOM, "road-a", None, None).await.unwrap();
   put(&front, "/providers/road-a/keeping", json!({ "keep": false })).await;
   put(&front, &format!("/rooms/{ROOM}/keeping"), json!({ "keep": false })).await;
 

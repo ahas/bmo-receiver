@@ -53,7 +53,14 @@ async fn stood(book: Book) -> String {
     let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
 
     book.taken.lock().unwrap().push((path.clone(), said));
-    let (status, answer) = book.answers.lock().unwrap().get(&path).cloned().unwrap_or((201, room()));
+    let (status, answer) = book.answers.lock().unwrap().get(&path).cloned().unwrap_or_else(|| {
+      // The account a call acts as, where the test names none: the administrator's.
+      if path == "/acting-account" {
+        (200, json!({ "supervisor": null, "account": 1, "administrator": true }))
+      } else {
+        (201, room())
+      }
+    });
 
     (StatusCode::from_u16(status).unwrap(), Json(answer))
   }
@@ -181,9 +188,14 @@ async fn the_room_named_is_added_through_the_receivers_own_route() {
   assert!(!answered.is_error, "{}", answered.plain());
   let asked = taken(&book);
 
-  assert_eq!(asked.len(), 1, "{asked:?}");
-  assert_eq!(asked[0].0, "/rooms");
-  assert_eq!(asked[0].1, json!({ "provider": "telegram", "roomId": 5 }));
+  assert_eq!(asked.len(), 2, "{asked:?}");
+  assert_eq!(asked[0].0, "/acting-account", "the account the call acts as is read first");
+  assert_eq!(asked[1].0, "/rooms");
+  assert_eq!(
+    asked[1].1,
+    json!({ "provider": "telegram", "roomId": 5, "accountId": 1 }),
+    "the room is added through the acting account"
+  );
 }
 
 #[tokio::test]

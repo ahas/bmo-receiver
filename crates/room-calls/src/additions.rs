@@ -67,6 +67,7 @@ pub async fn add(
   provider: &str,
   chosen: &Chosen,
   title: Option<&str>,
+  account: Option<i64>,
 ) -> Result<Room, ClientFailure> {
   let title = title.map(str::trim).filter(|title| !title.is_empty()).map(str::to_owned);
 
@@ -77,6 +78,7 @@ pub async fn add(
           provider: provider.to_owned(),
           room_id: *room_id,
           title,
+          account_id: account,
         })
         .await
     }
@@ -87,7 +89,7 @@ pub async fn add(
           contact_id: Some(*contact_id),
           contact_ids: None,
           title,
-          account_id: None,
+          account_id: account,
         })
         .await
     }
@@ -101,7 +103,7 @@ pub async fn add(
           contact_id: None,
           contact_ids: Some(contact_ids.clone()),
           title: Some(group.clone()),
-          account_id: None,
+          account_id: account,
         })
         .await
     }
@@ -116,10 +118,14 @@ pub struct Candidates {
   pub contacts: Vec<AccountContact>,
 }
 
-/// Every room and contact the provider lists for its account, page by page; a provider that lists neither answers
-/// with both lists empty. A key no chat service stands under is refused in the receiver's own sentence, since
-/// `POST /rooms` would refuse it the same way.
-pub async fn candidates(client: &ReceiverClient, key: &str) -> Result<Candidates, String> {
+/// Every room and contact the provider lists for the person's account `account` names, or for its own where none
+/// is named, page by page; a provider that lists neither answers with both lists empty. A key no chat service
+/// stands under is refused in the receiver's own sentence, since `POST /rooms` would refuse it the same way.
+pub async fn candidates(
+  client: &ReceiverClient,
+  key: &str,
+  account: Option<i64>,
+) -> Result<Candidates, String> {
   let providers = client.providers().await.map_err(|why| why.to_string())?;
   let provider = providers
     .items
@@ -133,7 +139,10 @@ pub async fn candidates(client: &ReceiverClient, key: &str) -> Result<Candidates
     let mut after = None;
 
     loop {
-      let page = client.account_rooms(key, after, Some(PAGE)).await.map_err(|why| why.to_string())?;
+      let page = client
+        .account_rooms(key, after, Some(PAGE), account)
+        .await
+        .map_err(|why| why.to_string())?;
       let last = page.items.last().map(|room| room.id);
 
       rooms.extend(page.items);
@@ -152,7 +161,7 @@ pub async fn candidates(client: &ReceiverClient, key: &str) -> Result<Candidates
 
     loop {
       let page = client
-        .account_contacts(key, after, Some(PAGE), None)
+        .account_contacts(key, after, Some(PAGE), account)
         .await
         .map_err(|why| why.to_string())?;
       let last = page.items.last().map(|contact| contact.id);

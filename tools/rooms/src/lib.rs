@@ -311,13 +311,28 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
         Err(answer) => return answer,
       };
 
+      // The rooms and contacts are the acting account's own, and the room is added through it (docs/receiver.md,
+      // 「Adding a room」).
+      let account = match client.acting_account(turn.agent.as_deref()).await {
+        Ok(acting) => acting.account,
+        Err(why) => return Answer::failure(why.to_string()),
+      };
+
       match chosen {
-        None => match additions::candidates(&client, input.provider.trim()).await {
+        None => match additions::candidates(&client, input.provider.trim(), Some(account)).await {
           Ok(candidates) => Answer::text(additions::lines(&candidates).join("\n")),
           Err(why) => Answer::failure(why),
         },
         Some(chosen) => {
-          match additions::add(&client, input.provider.trim(), &chosen, input.title.as_deref()).await {
+          match additions::add(
+            &client,
+            input.provider.trim(),
+            &chosen,
+            input.title.as_deref(),
+            Some(account),
+          )
+          .await
+          {
             Ok(room) => Answer::text(serde_json::to_string_pretty(&room).unwrap_or_default()),
             Err(why) => Answer::failure(why.to_string()),
           }

@@ -67,6 +67,9 @@ pub struct AddRoom {
   pub room_id: i64,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub title: Option<String>,
+  /// The person's account the room is added through, whose messenger account's room it is.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account_id: Option<i64>,
 }
 
 /// `POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of

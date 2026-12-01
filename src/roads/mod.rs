@@ -116,6 +116,13 @@ pub trait MessengerAccounts: Send + Sync {
   /// The sender `sender`, the person number a messenger account the person `account` set attaches as on a chat
   /// service, linked to the person; why where it was not.
   fn link(&self, account: i64, sender: i64) -> BoxFuture<'_, Result<(), String>>;
+
+  /// Every person who could set a messenger account, by account, in ascending order; why where they could not be
+  /// read.
+  fn people(&self) -> BoxFuture<'_, Result<Vec<i64>, String>>;
+
+  /// The platform administrator's account, where one stands; why where it could not be read.
+  fn administrator_account(&self) -> BoxFuture<'_, Result<Option<i64>, String>>;
 }
 
 /// The person whose own account a send acts in: the account it names where it speaks in a person's voice and names
@@ -309,6 +316,24 @@ impl Roads {
     }
 
     Ok(read)
+  }
+
+  /// Every person who could set a messenger account, in ascending order of account: none where the roads were given
+  /// no reading of them, and why where they could not be read.
+  pub async fn people(&self) -> Result<Vec<i64>, String> {
+    let messengers = self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let Some(messengers) = messengers else { return Ok(Vec::new()) };
+
+    messengers.people().await
+  }
+
+  /// The platform administrator's account: none where none stands or the roads were given no reading of it, and why
+  /// where it could not be read.
+  pub async fn administrator_account(&self) -> Result<Option<i64>, String> {
+    let messengers = self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let Some(messengers) = messengers else { return Ok(None) };
+
+    messengers.administrator_account().await
   }
 
   // The sender the messenger account `messenger` attaches as on the chat service `road`, asked of the service and

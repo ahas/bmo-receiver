@@ -16,9 +16,9 @@ use super::wake::agents::registered;
 use crate::kept::Kept;
 use crate::roads::{MessengerAccounts, Road};
 
-/// A person's messenger accounts as the web unit's chain keeps them, the platform administrator's left out: his
-/// account is the deployment's own on every chat service, the one each holds and reads its rooms through as the
-/// service is set up, so no setting of his moves it. Who the administrator is, is kept for a span.
+/// A person's messenger accounts as the web unit's chain keeps them, everyone's alike, the platform administrator's
+/// among them, and the people who could set one, read from the web unit as the platform administrator, whose list
+/// it is. Who the administrator is, is kept for a span.
 pub struct Messengers {
   web: Arc<dyn Web>,
   administrator: Kept<(), Option<String>>,
@@ -59,11 +59,6 @@ impl MessengerAccounts for Messengers {
       let failed = |why: String| {
         format!("the messenger account of account {account} on {road} could not be read: {why}")
       };
-      let administrator = self.administrator().await.map_err(failed)?;
-
-      if administrator.is_some_and(|administrator| administrator == account.to_string()) {
-        return Ok(None);
-      }
 
       self
         .web
@@ -71,6 +66,31 @@ impl MessengerAccounts for Messengers {
         .await
         .map_err(|why| failed(why.to_string()))
     })
+  }
+
+  // Read as the platform administrator, whose list it is; a user the web unit keys by no number is no account.
+  fn people(&self) -> BoxFuture<'_, Result<Vec<i64>, String>> {
+    Box::pin(async move {
+      let Some(administrator) = self.administrator().await? else {
+        return Err("no platform administrator stands to read the people as".to_owned());
+      };
+      let users = self
+        .web
+        .users(&administrator)
+        .await
+        .map_err(|why| format!("the people could not be read: {why}"))?;
+      let mut people: Vec<i64> = users.iter().filter_map(|user| user.parse().ok()).collect();
+
+      people.sort_unstable();
+      people.dedup();
+      Ok(people)
+    })
+  }
+
+  fn administrator_account(&self) -> BoxFuture<'_, Result<Option<i64>, String>> {
+    Box::pin(
+      async move { Ok(self.administrator().await?.and_then(|administrator| administrator.parse().ok())) },
+    )
   }
 
   // Linked at the web unit as the platform administrator, the one its links are made as.

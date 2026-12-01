@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bmo_chat_client::{
-  AccountQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch, HandedMessage,
-  HeldMessage, InboundChatContext, MessageLine, MessageOrigin, PresenceChange, ReactionChange,
-  ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomQuery, RoomsQuery, TypingMark, WireError,
-  receiver_router,
+  AccountQuery, AccountsQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch,
+  HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, PresenceChange,
+  ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomQuery, RoomsQuery, TypingMark,
+  WireError, receiver_router,
 };
 use serde_json::{Value, json};
 
@@ -200,7 +200,7 @@ fn unheld_through(room_id: i64, via: &str, account: i64) {
 
   if told {
     println!(
-      "bmo-receiver: room {room_id} is not read through account {account} on {via} and is no one-to-one of it, so what {via} hands over for it through that account is not taken"
+      "bmo-receiver: account {account} set no messenger account on {via}, so what {via} hands over for room {room_id} through that account is not taken"
     );
   }
 }
@@ -213,7 +213,7 @@ fn unkept_room(room_id: i64, via: &str) {
 
   if told {
     println!(
-      "bmo-receiver: room {room_id} stands on no list and the owner chose not to keep such a room, so what {via} hands over for it is not taken"
+      "bmo-receiver: room {room_id} stands on no list and its keeping choice is not to keep such a room, so what {via} hands over for it is not taken"
     );
   }
 }
@@ -256,20 +256,15 @@ impl ChatReceiver for Receiver {
       });
     }
 
-    // A line read through a person's own messenger account is taken for a room of that account and for no
-    // other: one the receiver already reads through it, or a one-to-one of it the receiver holds nothing of
-    // yet, whose person set an account on this service (docs/receiver.md, 「A room read through a person's
-    // account」).
+    // A line read through a person's own messenger account is taken where the receiver reads that account: one
+    // it already holds words of read through it, or one whose person set an account on this service
+    // (docs/receiver.md, 「A room read through a person's account」). What of it is kept is then the person's
+    // keeping choice, as for any room.
     if let Some(account) = account_id
       && !super::readers::holds_through(self, room_id, &message.via, account)
         .await
         .map_err(|why| failed(NotReceived::Store(why)))?
     {
-      let new_one_to_one = message.room.private_to.is_some()
-        && reads::oldest(self.db(), room_id)
-          .await
-          .map_err(|why| failed(NotReceived::Store(why)))?
-          .is_none();
       let set_here = match self.roads().messenger_of(account, &message.via).await {
         Ok(set) => set.is_some(),
         // A chain that cannot be read refuses the hand-over, so the service hands the line again rather than
@@ -277,7 +272,7 @@ impl ChatReceiver for Receiver {
         Err(why) => return Err(failed(why)),
       };
 
-      if !(new_one_to_one && set_here) {
+      if !set_here {
         unheld_through(room_id, &message.via, account);
 
         return Ok(HeldMessage {
@@ -287,11 +282,11 @@ impl ChatReceiver for Receiver {
       }
     }
 
-    // A room nothing holds is taken only as the owner's keeping choice says, his own commands in it always
-    // (docs/receiver.md, 「Keeping a room never added」).
+    // A room nothing holds is taken only as the keeping choice of the person whose account read it says, else the
+    // service's, the owner's own commands in it always (docs/receiver.md, 「Keeping a room never added」).
     let room = self.room_of(room_id, message.room).await;
     let unkept = self
-      .unkept(room_id, &message.via, room)
+      .unkept(room_id, &message.via, account_id, room)
       .await
       .map_err(|why| failed(NotReceived::Store(why)))?;
     let command = matches!(message.origin, MessageOrigin::Live)
@@ -578,6 +573,12 @@ impl ChatReceiver for Receiver {
     }
 
     Ok(answered)
+  }
+
+  async fn accounts(&self, query: AccountsQuery) -> Result<Vec<ReceiverAccount>, WireError> {
+    super::readers::every(self, &query.via, query.after, query.limit)
+      .await
+      .map_err(|why| WireError::new(ErrorCode::Failed, format!("The accounts could not be read: {why}.")))
   }
 
   async fn account(

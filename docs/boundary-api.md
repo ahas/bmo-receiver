@@ -432,7 +432,10 @@ read for its `value`, `mode` with `handle` or `node`, where its `layers` hold a 
 account」 says. The sender a chat service answers that account attaches as is linked to the person with
 `PUT /users/{user}/senders/{sender}` and no body, its `Owner-Key` the platform administrator's user as
 `GET /accounts/administrator` names him: 204 where the link stands, 409 `sender-linked` where another user holds the
-sender, which links nothing.
+sender, which links nothing. The people who could set a messenger account are read with `GET /users`, its
+`Owner-Key` the platform administrator's user and its `Owner-Role` `administrator`, whose list it is, read for
+each of its `users`' `user`, an account's key as decimal text, to tell each chat service whose accounts it is to
+read (`docs/receiver.md`, 「A person's messenger account」).
 
 ### The voice engine
 

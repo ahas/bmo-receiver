@@ -245,6 +245,14 @@
       "AddRoom": {
         "description": "`POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is\nnamed.",
         "properties": {
+          "accountId": {
+            "description": "The person's account the room is added through, whose messenger account's room it is.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "provider": {
             "type": "string"
           },
@@ -6727,6 +6735,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -6751,7 +6767,7 @@
             "description": "A refusal or failure: unauthorized, not-found, failed"
           }
         },
-        "summary": "Whether a chat service's rooms that stand on no list are kept.",
+        "summary": "Whether a chat service's rooms that stand on no list are kept, or, where `account` names a person, the rooms their messenger account reads there.",
         "tags": [
           "Rooms"
         ],
@@ -6770,6 +6786,14 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
             }
           }
         ],
@@ -6805,7 +6829,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, failed"
           }
         },
-        "summary": "Sets whether a chat service's rooms that stand on no list are kept.",
+        "summary": "Sets whether a chat service's rooms that stand on no list are kept, or, where `account` names a person, their own choice for the rooms their messenger account reads there.",
         "tags": [
           "Rooms"
         ],
@@ -6844,6 +6868,14 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "accountId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -6868,7 +6900,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and whether it added it.",
+        "summary": "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it.",
         "tags": [
           "Rooms"
         ],
@@ -8393,7 +8425,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
           }
         },
-        "summary": "Sets one room's keeping choice over its service's, or takes it away with null.",
+        "summary": "Sets one room's keeping choice over its readers' and its service's, or takes it away with null.",
         "tags": [
           "Rooms"
         ],

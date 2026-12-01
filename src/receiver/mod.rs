@@ -1045,9 +1045,16 @@ impl Receiver {
   }
 
   /// Whether what a chat service hands over for a room is not kept (docs/receiver.md, 「Keeping a room never
-  /// added」): a room nothing of the record holds, not the owner's private chat and no supervisor's own one-to-one, on a service road, whose keeping choice says not to keep it. The record's own road
-  /// keeps everything.
-  pub async fn unkept(&self, chat_id: i64, via: &str, room: Room) -> Result<bool, Fault> {
+  /// added」): a room nothing of the record holds, not the owner's private chat and no supervisor's own one-to-one,
+  /// on a service road, whose keeping choice says not to keep it: the room's own, else the choice of the person
+  /// whose account `reader` read it through, else the service's. The record's own road keeps everything.
+  pub async fn unkept(
+    &self,
+    chat_id: i64,
+    via: &str,
+    reader: Option<i64>,
+    room: Room,
+  ) -> Result<bool, Fault> {
     let crate::roads::Road::Service(service) = crate::roads::Road::of(via) else {
       return Ok(false);
     };
@@ -1057,7 +1064,7 @@ impl Receiver {
     }
 
     if listening::Standing::of(&self.db, self.owner_room(), chat_id).await?.held()
-      || crate::roads::keeping::keeps(&self.db, &service, chat_id).await?
+      || crate::roads::keeping::keeps(&self.db, &service, reader, chat_id).await?
     {
       return Ok(false);
     }

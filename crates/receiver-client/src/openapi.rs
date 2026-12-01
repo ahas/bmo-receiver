@@ -642,11 +642,12 @@ pub fn openapi() -> Value {
     "/providers/{key}/rooms",
     "accountRooms",
     "Rooms",
-    "The rooms a provider's account is in, relayed from its own list, each with whether the receiver holds it and whether it added it.",
+    "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it.",
     vec![
       name_parameter("key"),
       parameter("after", "integer", false),
-      parameter("limit", "integer", false)
+      parameter("limit", "integer", false),
+      parameter("accountId", "integer", false)
     ],
     None,
     vec![(200, json_answer::<Page<AccountRoom>>(&mut generator))],
@@ -657,8 +658,8 @@ pub fn openapi() -> Value {
     "/providers/{key}/keeping",
     "serviceKeeping",
     "Rooms",
-    "Whether a chat service's rooms that stand on no list are kept.",
-    vec![name_parameter("key")],
+    "Whether a chat service's rooms that stand on no list are kept, or, where `account` names a person, the rooms their messenger account reads there.",
+    vec![name_parameter("key"), parameter("account", "integer", false)],
     None,
     vec![(200, json_answer::<ServiceKeeping>(&mut generator))],
     vec!["unauthorized", "not-found", "failed"]
@@ -668,8 +669,8 @@ pub fn openapi() -> Value {
     "/providers/{key}/keeping",
     "setServiceKeeping",
     "Rooms",
-    "Sets whether a chat service's rooms that stand on no list are kept.",
-    vec![name_parameter("key")],
+    "Sets whether a chat service's rooms that stand on no list are kept, or, where `account` names a person, their own choice for the rooms their messenger account reads there.",
+    vec![name_parameter("key"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<ServiceKeeping>()),
     vec![(200, json_answer::<ServiceKeeping>(&mut generator))],
     vec!["unauthorized", "bad-request", "not-found", "failed"]
@@ -679,7 +680,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/keeping",
     "setRoomKeeping",
     "Rooms",
-    "Sets one room's keeping choice over its service's, or takes it away with null.",
+    "Sets one room's keeping choice over its readers' and its service's, or takes it away with null.",
     vec![path_parameter("roomId"), parameter("account", "integer", false)],
     Some(generator.subschema_for::<RoomKeeping>()),
     vec![(200, json_answer::<RoomKeeping>(&mut generator))],

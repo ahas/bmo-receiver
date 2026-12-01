@@ -75,9 +75,10 @@ takes it outright: the table holds no default agent.
 | `provider_private_rooms` | a room a chat service says is one person's one-to-one with the agent | chat service and room |
 | `provider_owner_users` | a user id of a chat service that is the owner in a room | chat service, room and user id |
 | `message_number_marks` | the lowest number the room's own record has handed out, to a message no road numbered, so a number whose message left the record is never handed out again (`docs/unified-bmo.md`, 「The cases」) | room |
-| `added_rooms` | a room added from a chat service, and when it was added; a room never added has none (`docs/receiver.md`, 「Adding a room」) | room |
-| `service_keeping` | the owner's choice whether a chat service's rooms that stand on no list are kept; a service with none keeps them (`docs/receiver.md`, 「Keeping a room never added」) | chat service |
-| `room_keeping` | the owner's choice whether one room that stands on no list is kept, over its service's; a room with none follows its service | room |
+| `added_rooms` | a room added from a chat service, when it was added, and the person's account it was added through, none for a room added before that was recorded (`docs/receiver.md`, 「Adding a room」) | room |
+| `service_keeping` | the choice whether a chat service's rooms that stand on no list are kept, which every person with no choice of their own follows; a service with none keeps them (`docs/receiver.md`, 「Keeping a room never added」) | chat service |
+| `account_keeping` | a person's own choice whether the rooms a chat service reads through their messenger account, standing on no list, are kept, over the service's | person's account and chat service |
+| `room_keeping` | the choice whether one room that stands on no list is kept, over its readers' and its service's; a room with none follows them | room |
 | `room_providers` | a chat provider a room is on, by its key, and its place in the room's list; a room with none stands on its default (`docs/receiver.md`, 「A room's chat providers」) | room and provider |
 | `room_deliveries` | a kept message carried to one of the room's providers, or standing on the road a send of the receiver's went out on: the provider, the number it gave its copy once it answers, and when it went; its number is the send's tag | its number |
 | `news_briefs` | a room's morning news edition: the time it is sent, how long before it the writing starts, how long its link lives, whether it is on and the day it last started | its number |

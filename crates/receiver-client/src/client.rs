@@ -356,8 +356,9 @@ impl ReceiverClient {
     key: &str,
     after: Option<i64>,
     limit: Option<i64>,
+    account_id: Option<i64>,
   ) -> Answer<Page<AccountRoom>> {
-    let query = [("after", after), ("limit", limit)];
+    let query = [("after", after), ("limit", limit), ("accountId", account_id)];
     let given: Vec<(&str, i64)> =
       query.iter().filter_map(|(name, value)| value.map(|value| (*name, value))).collect();
 
@@ -365,13 +366,22 @@ impl ReceiverClient {
   }
 
   /// `GET /providers/{key}/keeping`.
-  pub async fn service_keeping(&self, key: &str) -> Answer<ServiceKeeping> {
-    Self::answered(self.request(Method::GET, &["providers", key, "keeping"])).await
+  pub async fn service_keeping(&self, key: &str, account: Option<i64>) -> Answer<ServiceKeeping> {
+    let given: Vec<(&str, i64)> = account.map(|account| ("account", account)).into_iter().collect();
+
+    Self::answered(self.get(&["providers", key, "keeping"], &given)).await
   }
 
-  /// `PUT /providers/{key}/keeping`.
-  pub async fn set_service_keeping(&self, key: &str, keeping: &ServiceKeeping) -> Answer<ServiceKeeping> {
-    Self::answered(self.send(Method::PUT, &["providers", key, "keeping"], keeping)).await
+  /// `PUT /providers/{key}/keeping`: the service's choice, or the person's own where `account` names one.
+  pub async fn set_service_keeping(
+    &self,
+    key: &str,
+    account: Option<i64>,
+    keeping: &ServiceKeeping,
+  ) -> Answer<ServiceKeeping> {
+    let given: Vec<(&str, i64)> = account.map(|account| ("account", account)).into_iter().collect();
+
+    Self::answered(self.send(Method::PUT, &["providers", key, "keeping"], keeping).query(&given)).await
   }
 
   /// `PUT /rooms/{roomId}/keeping`.

@@ -1249,6 +1249,20 @@ impl Web for StandInWeb {
     Box::pin(async { Ok(()) })
   }
 
+  // Every account it knows: the administrator, each account a messenger account is set for and each user it holds.
+  fn users<'a>(&'a self, _administrator: &'a str) -> BoxFuture<'a, Answer<Vec<String>>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("users")) });
+    }
+
+    let mut users: BTreeSet<String> = self.administrator.lock().unwrap().iter().cloned().collect();
+
+    users.extend(self.messenger_accounts.lock().unwrap().keys().map(|(account, _)| account.to_string()));
+    users.extend(self.users.lock().unwrap().keys().map(i64::to_string));
+
+    Box::pin(async move { Ok(users.into_iter().collect()) })
+  }
+
   fn messenger_account_of<'a>(
     &'a self,
     account: i64,

@@ -1,8 +1,8 @@
 //! A room read through a person's own messenger account (docs/receiver.md, 「A room read through a person's
-//! account」): a line handed over naming the account is kept as that person's where the room is a one-to-one of
-//! theirs the receiver holds nothing of, and is taken for no other room; a service asking whether it is to read an
-//! account is answered with the rooms of it it asks read, or refused where it is asked for nothing, which is what
-//! an account that set none and the platform administrator's account are.
+//! account」): a line handed over naming the account is kept as that person's in any room of theirs where they set
+//! an account on the service, the platform administrator's alike, and is taken nowhere for one who set none, and
+//! what of it is kept is that person's keeping choice; a service is told every account it is to read, and asking of
+//! one is answered with the rooms of it it asks read, or refused where it is asked for nothing.
 
 use std::sync::Arc;
 
@@ -10,18 +10,19 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
 use bmo_receiver::receiver::handover::routes;
+use bmo_receiver::roads::added;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, stood_on};
+use crate::integration::common::queue::{Front, get, put, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
 
 /// The chat service these tests stand on.
 const ROAD: &str = "road-a";
 /// The bearer the protocol's receiving-side routes take here.
 const CHAT_TOKEN: &str = "the-chat-token";
-/// The platform administrator, whose own account is the deployment's on every chat service.
+/// The platform administrator, whose own account is read as anyone's is.
 const ADMINISTRATOR: i64 = 1;
 /// A person who set their account on the service, and one who set none.
 const PERSON: i64 = 7;
@@ -141,19 +142,20 @@ async fn a_line_read_through_a_persons_account_is_kept_as_theirs_in_a_one_to_one
 }
 
 #[tokio::test]
-async fn a_line_read_through_a_persons_account_is_not_taken_for_a_room_it_does_not_read() {
+async fn a_line_read_through_an_account_set_on_the_service_is_taken_in_any_room_and_none_set_takes_nothing()
+{
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
 
   let status = handed(&front, GROUP, 1, Some(PERSON), line("a group the person is in", None)).await;
 
-  assert_eq!(status, 200, "nothing was kept");
-  assert_eq!(
-    kept(&scratch, GROUP).await,
-    Vec::new(),
-    "a group is no way in through a person's account"
+  assert_eq!(status, 201, "a group of the person's account is read as their one-to-ones are");
+  assert_eq!(kept(&scratch, GROUP).await, vec![Some(PERSON)]);
+  assert!(
+    front.standing.taken.handed().is_empty(),
+    "a room nobody added answers no one: {:?}",
+    front.standing.taken.handed()
   );
-  assert!(front.standing.waking.woken().is_empty());
 
   // A person who set no account on the service is read nowhere, one-to-one included. The web unit is simply
   // asked and answers nothing.
@@ -162,11 +164,92 @@ async fn a_line_read_through_a_persons_account_is_not_taken_for_a_room_it_does_n
   assert_eq!(blank, 200, "the account was never set, so nothing is taken");
   assert_eq!(kept(&scratch, -702).await, Vec::new());
 
-  // The platform administrator's account is the deployment's own, so a line handed under it is kept nowhere too.
+  // The platform administrator's account is read the same one way as anyone's.
   let owner = handed(&front, -703, 1, Some(ADMINISTRATOR), line("his own chat", Some(FRIEND))).await;
 
-  assert_eq!(owner, 200);
-  assert_eq!(kept(&scratch, -703).await, Vec::new());
+  assert_eq!(owner, 201);
+  assert_eq!(kept(&scratch, -703).await, vec![Some(ADMINISTRATOR)]);
+}
+
+#[tokio::test]
+async fn a_persons_own_keeping_choice_rules_the_rooms_their_account_reads() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  let (status, _) =
+    put(&front, &format!("/providers/{ROAD}/keeping?account={PERSON}"), json!({ "keep": false })).await;
+  assert_eq!(status, 200);
+  assert_eq!(
+    get(&front, &format!("/providers/{ROAD}/keeping?account={PERSON}")).await.1,
+    json!({ "keep": false })
+  );
+  assert_eq!(
+    get(&front, &format!("/providers/{ROAD}/keeping?account={ADMINISTRATOR}")).await.1,
+    json!({ "keep": true }),
+    "a person with no choice of their own follows the service's"
+  );
+  assert_eq!(get(&front, &format!("/providers/{ROAD}/keeping")).await.1, json!({ "keep": true }));
+
+  let status = handed(&front, GROUP, 1, Some(PERSON), line("not to be kept", None)).await;
+
+  assert_eq!(status, 200, "the person chose not to keep the rooms their account reads");
+  assert_eq!(kept(&scratch, GROUP).await, Vec::new());
+
+  let status = handed(&front, -705, 1, Some(ADMINISTRATOR), line("kept as he chose nothing", None)).await;
+
+  assert_eq!(status, 201, "another person's choice moves nothing of theirs");
+  assert_eq!(kept(&scratch, -705).await, vec![Some(ADMINISTRATOR)]);
+}
+
+#[tokio::test]
+async fn a_service_is_told_every_account_it_is_to_read() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  // Someone the web unit holds who set nothing on the service is no account to read.
+  front.standing.web.setting_messenger(BLANK, "road-b", Some(on_node("node-c")));
+  let chat = routes(front.standing.receiver.clone(), CHAT_TOKEN);
+  let listed = |query: &str| {
+    Request::get(format!("/chat/accounts?via={ROAD}{query}"))
+      .header("authorization", format!("Bearer {CHAT_TOKEN}"))
+      .body(Body::empty())
+      .unwrap()
+  };
+  let read = |answer: axum::response::Response| async move {
+    let status = answer.status().as_u16();
+    let body: Value =
+      serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap();
+    let accounts: Vec<(i64, String)> = body["items"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|account| {
+        (
+          account["accountId"].as_i64().unwrap(),
+          account["node"].as_str().unwrap_or_default().to_owned(),
+        )
+      })
+      .collect();
+
+    (status, accounts, body["more"].clone())
+  };
+
+  assert_eq!(
+    read(chat.clone().oneshot(listed("")).await.unwrap()).await,
+    (
+      200,
+      vec![(ADMINISTRATOR, "node-b".to_owned()), (PERSON, "node-a".to_owned())],
+      json!(false)
+    ),
+    "everyone who set an account on the service, on the node each chose, the administrator alike"
+  );
+  assert_eq!(
+    read(chat.clone().oneshot(listed("&limit=1")).await.unwrap()).await,
+    (200, vec![(ADMINISTRATOR, "node-b".to_owned())], json!(true))
+  );
+  assert_eq!(
+    read(chat.oneshot(listed(&format!("&after={ADMINISTRATOR}"))).await.unwrap()).await,
+    (200, vec![(PERSON, "node-a".to_owned())], json!(false))
+  );
 }
 
 #[tokio::test]
@@ -204,13 +287,13 @@ async fn an_account_a_service_asks_to_read_is_answered_with_the_rooms_of_it() {
         "rooms": [{
           "id": DIRECT,
           "listened": false,
-          "read": true,
+          "read": false,
           "oldestMessageId": 1,
           "oldestSentAt": 1_760_000_000_000_i64
         }]
       })
     ),
-    "the rooms of an account are the rooms of it the receiver holds words of"
+    "the rooms of an account are the rooms of it the receiver holds words of, a one-to-one read whole as it is"
   );
 
   // Nothing is asked of an account that set none, nor of an account the receiver has never heard of.
@@ -221,8 +304,11 @@ async fn an_account_a_service_asks_to_read_is_answered_with_the_rooms_of_it() {
   );
   assert_eq!(asked(&front, 9_999).await.0, 404, "no one stands behind the number");
 
-  // The deployment's own account is asked for nothing, whatever a person of that number set on the service.
-  assert_eq!(asked(&front, ADMINISTRATOR).await.0, 404);
+  // The administrator's account is asked of as anyone's is.
+  assert_eq!(
+    asked(&front, ADMINISTRATOR).await,
+    (200, json!({ "accountId": ADMINISTRATOR, "mode": "node", "node": "node-b" }))
+  );
 }
 
 #[tokio::test]
@@ -240,4 +326,28 @@ async fn a_room_read_through_a_persons_account_says_so_on_the_message() {
     "the archive says whose account heard the line: {messages}"
   );
   assert_eq!(messages["items"][0]["via"].as_str(), Some(ROAD));
+}
+
+#[tokio::test]
+async fn an_added_room_is_told_with_the_account_it_was_added_through_alone() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let rooms = |answer: &Value| -> Vec<(i64, bool)> {
+    answer["rooms"]
+      .as_array()
+      .map(|rooms| {
+        rooms
+          .iter()
+          .map(|room| (room["id"].as_i64().unwrap(), room["read"].as_bool().unwrap()))
+          .collect()
+      })
+      .unwrap_or_default()
+  };
+
+  added::add(scratch.db(), -710, ROAD, None, Some(PERSON)).await.unwrap();
+  // A room recorded with no account stands as added through the administrator's.
+  added::add(scratch.db(), -711, ROAD, None, None).await.unwrap();
+
+  assert_eq!(rooms(&asked(&front, PERSON).await.1), vec![(-710, true)]);
+  assert_eq!(rooms(&asked(&front, ADMINISTRATOR).await.1), vec![(-711, true)]);
 }
