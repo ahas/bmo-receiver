@@ -551,13 +551,17 @@ pub async fn room_designated(
       );
     }
 
-    // A room answers alone where it names one supervisor and nobody else answers it, and a one-to-one answers
-    // its one answerer alone, as a one-to-one with a supervisor's own account does; a supervisor its account called into a
-    // group is called by name as the default answerer of a group room is, so it never makes a group its own.
+    // A one-to-one answers its one answerer alone, as a one-to-one with a supervisor's own account does, and a room on
+    // the record alone answers alone where it names one supervisor and nobody else answers it. A chat service's group
+    // room is never answered alone, whoever it names: words there wake on a call, a reply or an open window
+    // (docs/wake.md, 「Who reaches the session」), and a supervisor its account called into a group is called by name
+    // as the default answerer of a group room is.
     let off = turned_off(receiver.db(), chat_id).await?;
     let named = named_among(receiver.db(), chat_id, &awake(receiver).await?).await?;
+    let service_group = group_room(room) && on_chat_service(receiver, chat_id).await;
     let alone = answerers.len() == 1
-      && (room.one_to_one() || named.iter().filter(|agent| !off.contains(&agent.name)).count() == 1);
+      && (room.one_to_one()
+        || (!service_group && named.iter().filter(|agent| !off.contains(&agent.name)).count() == 1));
 
     return Ok((answerers, alone));
   }

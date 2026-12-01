@@ -51,6 +51,10 @@ its rounds.
   and the journal saying why, and a send its tools ask there is refused with the same reason. A supervisor whose
   registration cannot be read is kept out of both as the chain would keep it. A supervisor of no account is the
   platform's own and is not judged, and words on the record alone come through no chat service.
+- **A chat service's group room is never answered alone.** Whoever it names, one supervisor or several, a person's
+  words there wake on the three grounds below alone: a call, a reply to the agent's own words, or the room's open
+  window. A room on the record alone that names one supervisor, and that no other agent answers, is answered by it
+  alone as a private chat is, every person's words reaching its session with no name.
 - **A group room is answered by its leader's BMO where it names one.** The console makes a group room naming the
   supervisor of the person who made it, so that supervisor alone answers the room and no other member's does; a
   group room naming none carries none, and the default answerer answers it. The journal says once for a group

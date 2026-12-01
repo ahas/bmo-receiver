@@ -213,7 +213,13 @@ async fn the_owners_words_in_a_group_room_naming_a_supervisor_start_its_round_wh
   let rested = Rested::new().await;
 
   rested.held_in_the_owners_chat().await;
-  rested.say(said(GROUP, 2, OWNER, "what is planned for today"), room(false, None)).await;
+  // A chat service's group room is never answered alone, so the owner's words call the supervisor by name.
+  rested
+    .say(
+      said(GROUP, 2, OWNER, &format!("{SUPERVISOR}, what is planned for today")),
+      room(false, None),
+    )
+    .await;
 
   until("the supervisor's turn in the group room", || rested.turned_in(GROUP)).await;
 }

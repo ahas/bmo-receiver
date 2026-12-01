@@ -27,6 +27,8 @@ use crate::integration::common::units::{
 
 /// The agent's number in the rooms of these tests.
 const AGENT_NUMBER: i64 = 7;
+/// A person of a group room who is not the owner.
+const MEMBER: i64 = 4242;
 
 fn room() -> Room {
   Room {
@@ -611,7 +613,52 @@ async fn a_group_room_is_answered_by_the_supervisor_its_leader_names() {
   let (answerers, alone) = agents::room_designated(&standing.receiver, -151, room()).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["agent-b"]);
-  assert!(alone);
+  assert!(!alone, "a chat service's group room is never answered alone, whoever it names");
+}
+
+#[tokio::test]
+async fn a_chat_service_group_room_naming_one_supervisor_wakes_it_on_a_call_and_not_on_every_word() {
+  let (scratch, _data, standing) = stood(&[-153]).await;
+
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  named(&scratch, &[-153]).await;
+
+  standing
+    .receiver
+    .message(&inbound(-153, 1, MEMBER, "what a day it was"), &Context::default(), room())
+    .await
+    .unwrap();
+
+  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
+
+  standing
+    .receiver
+    .message(
+      &inbound(-153, 2, MEMBER, &format!("{ADDRESS}, sum this up")),
+      &Context::default(),
+      room(),
+    )
+    .await
+    .unwrap();
+
+  let woken = standing.taken.handed();
+
+  assert_eq!(woken.len(), 1, "{woken:?}");
+  assert_eq!(woken[0].agent, AGENT);
+}
+
+#[tokio::test]
+async fn a_room_on_the_record_alone_naming_one_supervisor_is_answered_by_it_alone() {
+  let (scratch, _data, standing) = stood(&[]).await;
+
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  rows::allow_chat(scratch.db(), -154).await.unwrap();
+  named(&scratch, &[-154]).await;
+
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -154, room()).await.unwrap();
+
+  assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), [AGENT]);
+  assert!(alone, "a room on the record alone naming one supervisor is answered by it alone");
 }
 
 #[test]
@@ -1025,8 +1072,8 @@ async fn a_room_keeps_membership_as_the_call_right_though_it_names_supervisors()
     )
     .await;
 
-  // The room names agent-b: membership stays the call right in every room, and the member's own off-list
-  // supervisor is woken by the call beside the named one.
+  // The room names agent-b: membership stays the call right in every room, so the member's own off-list
+  // supervisor is woken by the call, and agent-b, which the words do not call, is not.
   standing
     .receiver
     .message(&inbound(-166, 1, member, "agent-c, sum this up"), &Context::default(), room())
@@ -1035,9 +1082,8 @@ async fn a_room_keeps_membership_as_the_call_right_though_it_names_supervisors()
 
   let woken = standing.taken.handed();
 
-  assert_eq!(woken.len(), 2, "{woken:?}");
-  assert_eq!(woken[0].agent, "agent-b");
-  assert_eq!(woken[1].agent, "agent-c");
+  assert_eq!(woken.len(), 1, "{woken:?}");
+  assert_eq!(woken[0].agent, "agent-c");
 }
 
 // A supervisor with no account of its own in a room answers only in the owner's account, so where the room's
@@ -1212,7 +1258,10 @@ async fn a_supervisor_turned_off_in_a_room_answers_nothing_there_until_it_is_on_
   let (answerers, alone) = agents::room_designated(&standing.receiver, -170, room()).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), [AGENT]);
-  assert!(alone, "the one supervisor on in a room naming it answers alone");
+  assert!(
+    !alone,
+    "a chat service's group room is never answered alone, its one supervisor on included"
+  );
 
   agents::turn(scratch.db(), -170, AGENT, false).await.unwrap();
 
