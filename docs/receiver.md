@@ -487,8 +487,8 @@ flowchart TD
 ```
 
 - **The console's road is not the owner's road.** What is granted to the owner hangs on his sender, which the web
-  unit links to his account, and never on words having come through the console: his commands, a room rule saved on
-  his message, his wake in his private chat, the owner's directive a round owes an answer to, the turn marked his
+  unit links to his account, and never on words having come through the console: his commands, his wake in his
+  private chat, the owner's directive a round owes an answer to, the turn marked his
   that files work as asked by the owner, his answer to a job's open question, `sender-is-owner` and `owner-spoke`,
   and his own voice on a messenger. `POST /owner/messages`, `POST /owner/message-files` and
   `POST /owner/instructions` are the owner's road; the console uses them for the owner's account alone.

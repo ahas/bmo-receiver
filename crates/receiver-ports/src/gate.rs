@@ -93,7 +93,6 @@ pub struct Envelope {
 pub enum Source {
   Document,
   Person,
-  Rule,
   Situation,
   Knowledge,
   Memory,

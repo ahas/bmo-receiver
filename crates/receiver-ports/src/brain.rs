@@ -1,5 +1,5 @@
 //! The brain's port: whether a consolidation is due for an agent, a session's fold reported to the agent's brain,
-//! what the brain holds of a person, whom a set of memories is about and the owner's room rules for a room
+//! what the brain holds of a person and whom a set of memories is about
 //! (`docs/boundary-api.md`, 「The brain」; the brain's `docs/boundary-api.md`). Bodies are camelCase, behind
 //! the bearer token the configuration holds for it. Every call is offered once: a refused connection ends it.
 //! The agent's brain is kept by the agent's name once a lookup found it, and let go where the brain answers a

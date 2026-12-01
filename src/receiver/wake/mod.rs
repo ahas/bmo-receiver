@@ -306,8 +306,7 @@ async fn member(receiver: &Receiver, inbound: &Inbound, user: &str) -> Result<bo
 }
 
 /// A message carrying a file, once its file is gathered, woken on by the same rule as words, read off its
-/// caption: a room rule naming the sender is no ground by itself, so a picture with no caption in a group whose
-/// window is closed wakes nobody.
+/// caption, whoever sent it: a picture with no caption in a group whose window is closed wakes nobody.
 pub async fn wake_file(
   receiver: &Receiver,
   inbound: &Inbound,

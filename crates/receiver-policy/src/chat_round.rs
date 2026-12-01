@@ -471,7 +471,7 @@ pub struct Index {
   /// The line the block gains where the turn's agent's brain says a consolidation is due.
   pub due: String,
   pub system_documents: String,
-  pub room_rules: String,
+  pub situation_rules: String,
   pub knowledge: String,
   pub people: String,
   pub room_memories: String,

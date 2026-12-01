@@ -3,7 +3,7 @@
 # receiver
 
 The chat receiver, `bmo-receiver`: what becomes of a message whichever chat service hands it over. It keeps
-the rooms and their messages, each room's rules, rights and windows, and the queue of words and quiet
+the rooms and their messages, each room's rights and windows, and the queue of words and quiet
 instructions a room's agents answer. It builds the envelope a turn goes out in, hands the turn to the
 agency's sessions, sends what an agent answers back into the room, and wakes the agents a room's words, a
 quiet instruction or a job's end calls for. Every chat service is reached the same way, through the base

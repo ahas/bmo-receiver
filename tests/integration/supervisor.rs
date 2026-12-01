@@ -313,7 +313,7 @@ async fn the_turn_carries_the_gates_core_whole_beside_the_brains_index() {
         entries: vec![],
       },
       IndexGroup {
-        group: "room-rules".to_owned(),
+        group: "situation-rules".to_owned(),
         unread: 0,
         hint: None,
         entries: vec![],
@@ -441,7 +441,7 @@ async fn the_turns_index_is_the_gates_with_its_hint_and_the_sessions_reads_count
     ROOM,
     vec![
       group("system-documents", 0, None),
-      group("room-rules", 4, Some("2 entries changed in the last three days.")),
+      group("situation-rules", 4, Some("2 entries changed in the last three days.")),
       group("knowledge", 7, None),
       group("people", 1, None),
       group("room-memories", 3, None),
@@ -459,7 +459,7 @@ async fn the_turns_index_is_the_gates_with_its_hint_and_the_sessions_reads_count
   let index = &CHAT_ROUND.index;
 
   assert!(
-    block.contains(&format!("{} 4 (2 entries changed in the last three days)", index.room_rules)),
+    block.contains(&format!("{} 4 (2 entries changed in the last three days)", index.situation_rules)),
     "{block}"
   );
   assert!(block.contains(&format!("{} 7", index.knowledge)), "{block}");

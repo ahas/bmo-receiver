@@ -68,7 +68,7 @@ pub struct Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Group {
   SystemDocuments,
-  RoomRules,
+  SituationRules,
   Knowledge,
   People,
   RoomMemories,
@@ -79,7 +79,7 @@ impl Group {
   /// Every group, in the order a turn names them.
   pub const ALL: [Group; 6] = [
     Self::SystemDocuments,
-    Self::RoomRules,
+    Self::SituationRules,
     Self::Knowledge,
     Self::People,
     Self::RoomMemories,
@@ -90,7 +90,7 @@ impl Group {
   pub fn of(source: Source) -> Self {
     match source {
       Source::Document => Self::SystemDocuments,
-      Source::Rule | Source::Situation => Self::RoomRules,
+      Source::Situation => Self::SituationRules,
       Source::Knowledge => Self::Knowledge,
       Source::Person => Self::People,
       Source::Memory | Source::Room | Source::Archive => Self::RoomMemories,
@@ -101,7 +101,7 @@ impl Group {
   pub fn named(word: &str) -> Option<Self> {
     match word {
       "system-documents" => Some(Self::SystemDocuments),
-      "room-rules" => Some(Self::RoomRules),
+      "situation-rules" => Some(Self::SituationRules),
       "knowledge" => Some(Self::Knowledge),
       "people" => Some(Self::People),
       "room-memories" => Some(Self::RoomMemories),
@@ -116,7 +116,7 @@ impl Group {
 
     match self {
       Self::SystemDocuments => &said.system_documents,
-      Self::RoomRules => &said.room_rules,
+      Self::SituationRules => &said.situation_rules,
       Self::Knowledge => &said.knowledge,
       Self::People => &said.people,
       Self::RoomMemories => &said.room_memories,

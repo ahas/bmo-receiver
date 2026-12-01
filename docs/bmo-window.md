@@ -363,7 +363,7 @@ which of the brain's material that is, is the gate's decision alone (the gate's 
   answers what attaches without a pick — the head of the standing sheet of each person who spoke, the org sheet of
   the person the agent serves, the sheet of the rows the services of the deployment left standing in the agent's
   brain (the brain's `docs/design.md`, 「What a holder leaves」), the room's due memories, the errands whose event
-  has come, at most three, and the rows the turn's events wake. The room's rules, its other memories and the
+  has come, at most three, and the rows the turn's events wake. The room's situation rules, its other memories and the
   brain's references are no turn's to be handed, and neither is any sheet, the holders' among them: those come
   only as the gate's answer, never from the room's block. The agent reads what else it needs through the index.
   A turn with no line at all still carries what attaches.
@@ -381,7 +381,7 @@ own thread.
 The brain's index is not carried by a turn. It rides the room's block, the session's system prompt, when the
 block goes in full — the session's opening on that room — and the agent reads anything more it needs itself:
 
-- **One line, once** — the system documents, the room's rules, knowledge, the people the brain knows, the
+- **One line, once** — the system documents, the room's situation rules, knowledge, the people the brain knows, the
   room's memories and the organisation's, the memories of the units the agent's owner stands in beyond the org
   sheet a turn carries, each with how many entries of it the session had not read when it opened and, where the
   gate gives one, what changed in it lately (`chat-round.toml`, `[index]`). An entry the session holds at its

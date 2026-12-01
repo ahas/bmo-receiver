@@ -49,7 +49,7 @@
   only its mark, its own words and the material it reads. The turn carries
   only what changes from turn to turn: the room and its facts, the words themselves, the round's mark and the
   material the gate attaches.
-- **Kept out of the system prompt:** the group-room rules, the private chat's
+- **Kept out of the system prompt:** the private chat's
   instructions and agent list, and the capability document's sections for what the answering road performs (an
   answer aimed at a message, a folded answer), which the room's chat service declares and which reach the turn
   marked by capability, with one line naming what that service cannot do. A section stands where the road performs
@@ -70,8 +70,9 @@
     room's context given since no longer applies. So the room a turn is in is never left to be inferred from what
     came before it.
   - **What a version is:** the whole block as composed for the turn (the owner's chat's names of the agents and its
-    roster, the road it answers on; a group room carries no document of rules, since whose words wake the
-    supervisor is settled before the turn). Any change to any of them is
+    roster, the road it answers on). Whose words wake a supervisor is settled before the turn, by the room's place
+    on the listen list and each member's do-not-wake setting (`docs/wake.md`, 「Who reaches the session」), so a
+    room's own guidance reaches a turn as the brain's rows about it. Any change to any of them is
     a new version and goes in full.
   - **After a new session, a session fold, a new generation the agency opens under the session** or anything
     that changes the block, it goes in full again; a fold, a new generation and a new session empty the record

@@ -1,9 +1,8 @@
 //! The room's block a turn of BMO's chat carries ahead of its prompt (docs/unified-bmo.md, 「The system prompt
 //! and the room switch」): which room this is and what it is called, the chat's document for its kind with the
 //! roster in the owner's own chat, what the road the turn answers on does with marks, shows and sends, and
-//! what is in force in it — and the one line that restates it to a session holding this
-//! version from earlier. Variable room instructions belong to a turn, never to the cached prefix, so the
-//! prefix every room shares stays one.
+//! the one line that restates it to a session holding this version from earlier. What differs from room to
+//! room rides the turn, never the cached prefix, so the prefix every room shares stays one.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -190,10 +189,6 @@ pub fn capability_context(trees: &Trees, road: &Facts, home: Option<&Facts>) -> 
   Ok(joined(parts, "\n\n"))
 }
 
-/// What is in force in a room: the owner's room rules, every live `rule` memory of the agent's brain about the room,
-/// one JSON row each (docs/unified-bmo.md, 「Delegations」). The block is complete, so an agent or a deployment
-/// keeping no brain carries it empty, and a brain that does not answer carries the line saying nothing is
-/// delegated until it does.
 // Every name one agent answers to, the owner's own word for it first.
 pub fn names_of(name: &str, label: Option<&str>, aliases: Option<&str>) -> String {
   let aliases: Vec<&str> = aliases
@@ -393,7 +388,7 @@ pub async fn room_context(
     said.voice.clone(),
   ]);
 
-  // A group's block carries no rules of its own: whose words wake the supervisor is settled before the turn.
+  // The owner's own chat's block carries his document and the roster of his agents; no other room's does.
   if kind != "group" {
     parts.push(read_required(&trees.agent_dir("chat").join(&said.owner_document))?);
     parts.push(roster(receiver).await?);

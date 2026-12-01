@@ -128,9 +128,6 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   read as its words: a caption that calls the agent by name, a reply to a message of the agent's own, the room's
   open window, or a private chat that needs no name, the owner's file in the owner's own chat among them. What
   passes is routed once the file is kept, and the session is never woken ahead of the bytes.
-  - A person an active room rule names is no ground by itself: their file with no calling caption in a group
-    whose window is closed wakes nobody, like anyone's. Their text is text like anyone's too. The room's rules
-    are `rule` memories in the agent's brain, applied by the gate within a turn the grounds opened.
 - **A file that woke nobody rides the request that follows it.** When somebody other than the owner posts a file
   and then, within two minutes of it (the wake policy's `file_lead_seconds`, looked for among the room's latest
   `file_lead_messages`), says something of their own that wakes the agent (a call, a reply to the agent, or
@@ -146,9 +143,6 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   it stands after the file is kept and heard, never from the hand-over that came before either, so a path or a
   transcript is always the one the room holds. A message that truly carried nothing stays as it is, with no note
   invented for it.
-- **What a room rule asks to be done with the file** is the session's to carry out with a tool: the rule is free
-  text the owner can revoke, and a revoked rule stops the action with it.
-
 ## Files filled in later
 
 A chat service may hand a message over with only the words it writes for a file it did not carry, and come to
