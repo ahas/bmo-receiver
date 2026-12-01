@@ -207,6 +207,9 @@ impl ChatReceiver for Receiver {
     &self,
     room_id: i64,
     message_id: i64,
+    // The receiver asks no chat service to read a person's own account, so every line it takes is the
+    // service's own account's and the account a hand-over names is not read.
+    _account_id: Option<i64>,
     message: HandedMessage,
   ) -> Result<HeldMessage, WireError> {
     let message = without_secrets(room_id, message_id, message);
