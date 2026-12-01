@@ -227,6 +227,7 @@ async fn carried(
     message_id: kept.message_id,
     reply_to: kept.reply_to_message_id,
     said_by,
+    prefix: None,
     standing: vec![kept.via.clone()],
     carried,
   };
@@ -771,6 +772,7 @@ pub async fn forward(
     message_id: copy,
     reply_to: None,
     said_by,
+    prefix: None,
     standing: vec![Road::Record.key().to_owned()],
     carried: match picture {
       Some(file) => Carried::Files {

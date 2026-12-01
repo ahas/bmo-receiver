@@ -102,6 +102,11 @@ async fn a_line_read_back_is_filed_as_the_agent_its_tag_names_without_the_tag() 
   // The other agent's line kept with no tag, then handed back again with none, as from a service that took it off
   // itself: the kept agent stands.
   receiver.message(&line(1, "on my way"), &Context::default(), room()).await.unwrap();
+  // An edit of the agent's line read back with its tag on is kept without it.
+  receiver
+    .edited(&line(2, &format!("{default_tag} here, edited")), &Context::default(), room())
+    .await
+    .unwrap();
 
   let kept = scratch
     .texts(&format!(
@@ -114,7 +119,7 @@ async fn a_line_read_back_is_filed_as_the_agent_its_tag_names_without_the_tag() 
     kept,
     [
       "1|agent-b|Agent B|on my way",
-      &format!("2|{AGENT}|{SENDER}|here"),
+      &format!("2|{AGENT}|{SENDER}|here, edited"),
       "3|agent-b|Agent B|[Attachment 9] under a file",
       &format!("4|{AGENT}|{SENDER}|no tag at all"),
     ]

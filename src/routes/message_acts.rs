@@ -128,6 +128,8 @@ async fn acted(
   let mut held_back: Vec<Value> = vec![];
 
   if let Some(voice) = by.voice() {
+    let tags = crate::receiver::wake::agents::name_tags(receiver).await;
+
     held_back = providers::carry_act(
       receiver.db(),
       receiver.roads(),
@@ -136,6 +138,7 @@ async fn acted(
       &send,
       Some(voice),
       &receiver.default_answerer(),
+      |agent| crate::receiver::wake::agents::prefix_in(&tags, agent),
     )
     .await
     .into_iter()
@@ -389,6 +392,7 @@ pub async fn sticker(
       message_id: message,
       reply_to: None,
       said_by: SaidBy::Owner,
+      prefix: None,
       standing: vec![Road::Record.key().to_owned()],
       carried: Carried::Send(ChatSend::Sticker(ChatSticker::Emoji {
         emoji: emoji.clone(),

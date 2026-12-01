@@ -516,8 +516,14 @@ async fn an_edit_writes_the_words_over_a_kept_message_and_nothing_else() {
   let receiver = &standing.receiver;
 
   scratch.message(-107, 1, 55).await;
-  receiver.edited(&inbound(-107, 1, 55, "fixed")).await.unwrap();
-  receiver.edited(&inbound(-107, 9, 55, "never said")).await.unwrap();
+  receiver
+    .edited(&inbound(-107, 1, 55, "fixed"), &Context::default(), room())
+    .await
+    .unwrap();
+  receiver
+    .edited(&inbound(-107, 9, 55, "never said"), &Context::default(), room())
+    .await
+    .unwrap();
 
   assert_eq!(standing.heard.told(), [(-107, 1)]);
   assert!(standing.waking.woken().is_empty());

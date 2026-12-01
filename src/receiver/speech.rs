@@ -333,6 +333,9 @@ impl Speech {
       None => None,
     };
     let name = self.name_of(speaker).await;
+    // The speaker's name tag, which its words carry where a room's other service sends them in the owner's account.
+    let listed = self.units.agency.supervisors().await.ok();
+    let prefix = super::wake::agents::prefix_among(listed.as_ref(), speaker);
     let voice = voice.and_then(added::voice_key);
     // The one number the message stands under: the road's, where the road it went out on gave one.
     let (number, via) = match sent {
@@ -365,6 +368,7 @@ impl Speech {
       message_id,
       reply_to,
       said_by: SaidBy::Room,
+      prefix: Some(prefix),
       standing,
       carried,
     };

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use axum::{Router, body::Body, extract::Request, http::StatusCode};
 use bmo_chat_client::{ChatModeStanding, ChatSend, ChatVoice};
+use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Road;
 use bmo_receiver::roads::providers::{self, Carried, Delivery, SaidBy};
 use serde_json::{Value, json};
@@ -566,19 +567,26 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
   let line = receiver.speech().kept(ROOM, "answered as the person", None, None, None).await.unwrap();
 
   assert_eq!(voices(&road), vec![Some(ChatVoice::HumanAvatar)]);
+  // In the owner's account the words carry the speaking agent's name tag, the service putting it before them.
+  assert_eq!(
+    road.sent()[0].prefix,
+    Some(agents::prefix_of(&receiver, &receiver.default_answerer()).await)
+  );
 
-  // The owner's own words still go in his own voice, above the one the service stands on.
+  // The owner's own words still go in his own voice, above the one the service stands on, and carry no tag.
   let delivery = Delivery {
     chat_id: ROOM,
     message_id: line,
     reply_to: None,
     said_by: SaidBy::Owner,
+    prefix: None,
     standing: vec![Road::Record.key().to_owned()],
     carried: Carried::words("said by the owner"),
   };
 
   providers::deliver(receiver.db(), receiver.roads(), &delivery).await;
   assert_eq!(voices(&road), vec![Some(ChatVoice::HumanAvatar), Some(ChatVoice::HumanReader)]);
+  assert_eq!(road.sent()[1].prefix, None);
 }
 
 #[tokio::test]

@@ -349,6 +349,9 @@ pub struct Delivery {
   pub said_by: SaidBy,
   pub standing: Vec<String>,
   pub carried: Carried,
+  /// The speaking agent's name tag with its space, which its words carry where they go out in the owner's own
+  /// account; none for a person's words.
+  pub prefix: Option<String>,
 }
 
 /// How a kept message goes to one chat service: the voice, the speaker and the account its sends name, and what
@@ -618,6 +621,7 @@ pub async fn carry_act(
   act: &ChatSend,
   voice: Option<ChatVoice>,
   default_answerer: &str,
+  prefix_of: impl Fn(&str) -> String,
 ) -> Vec<ActCarriage> {
   let Ok(listed) = listed(db, roads, chat_id).await else {
     eprintln!(
@@ -678,6 +682,7 @@ pub async fn carry_act(
     let mut request = ChatSendRequest::new(chat_id, send);
 
     request.mode = voice;
+    request.prefix = sender_agent.as_deref().map(&prefix_of);
 
     // A message an agent sent is changed or taken down by the account that sent it, which alone may: the agent's own
     // account where it holds one, else the service's (docs/receiver.md, 「Acts on a message」).
@@ -918,6 +923,7 @@ async fn carry(
     request.mode = going.voice;
     request.speaker = going.speaker.clone();
     request.account_id = going.account;
+    request.prefix = delivery.prefix.clone();
     request.tag = Some(tag.to_string());
     request.reply_to_message_id = if at == 0 { reply } else { None };
 

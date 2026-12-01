@@ -346,6 +346,7 @@ impl Sends {
         .news()
         .publish(&crate::events::message_changed(request.room_id, message_id));
       // What each provider took the act is said in the log there; the send itself went, since the record kept it.
+      let tags = wake::agents::name_tags(&self.receiver).await;
       let _ = providers::carry_act(
         db,
         self.receiver.roads(),
@@ -354,6 +355,7 @@ impl Sends {
         &request.send,
         None,
         &self.receiver.default_answerer(),
+        |agent| wake::agents::prefix_in(&tags, agent),
       )
       .await;
 
@@ -418,6 +420,7 @@ impl Sends {
       message_id,
       reply_to: request.reply_to_message_id,
       said_by: SaidBy::Room,
+      prefix: request.prefix.clone(),
       standing: vec![Road::Record.key().to_owned()],
       carried: Carried::Send(request.send.clone()),
     };

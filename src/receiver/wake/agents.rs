@@ -112,6 +112,25 @@ pub async fn prefix_of(receiver: &Receiver, agent: &str) -> String {
   format!("{tag} ")
 }
 
+/// The same prefix read off the name tags `name_tags` gives, each an agent's name and its tag.
+pub fn prefix_in(tags: &[(String, String)], agent: &str) -> String {
+  let tag = tags
+    .iter()
+    .find(|(name, _)| name == agent)
+    .map_or_else(|| default_name_tag(agent), |(_, tag)| tag.clone());
+
+  format!("{tag} ")
+}
+
+/// The same prefix read off the agency's list of agents as it was answered, for what holds no receiver.
+pub fn prefix_among(listed: Option<&Agents>, agent: &str) -> String {
+  let tag = listed
+    .and_then(|listed| listed.agents.iter().find(|one| one.name == agent))
+    .map_or_else(|| default_name_tag(agent), |one| Designated::of(one, "").name_tag);
+
+  format!("{tag} ")
+}
+
 impl Designated {
   /// The agent as its registration gives it: its label and the words its row names, held as one line
   /// separated by commas; `default` is the name the default answerer setting holds.

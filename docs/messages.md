@@ -21,7 +21,12 @@ and when a room sees it typing.
   room tells them from the owner's; the record keeps the words alone and the speaking agent beside them, and the
   console draws the agent's name and picture from that.
   - A send is kept with the words alone: where the words the agent wrote already begin with the tag its send
-    carries, the tag is taken off them in the record, as the chat service sends them unprefixed.
+    carries, the tag is taken off them in the record, as the chat service puts it there once and never twice.
+  - What goes on to the room's other chat services carries the speaking agent's tag as its `prefix` too: its words
+    copied to another service and an act on its message carried there, so a service sending them in the owner's
+    account marks them the same way.
+  - An edit handed back under the room's own number is read the same way, so the record's words stay without the
+    tag.
   - A line handed back under the room's own number is read against every registered agent's name tag, compared as
     written, its emoji included: the longest one the line's typed words begin with, followed by a space or by
     nothing, names the agent, and it is taken off with the one space after it, from the typed words and from the

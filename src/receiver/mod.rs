@@ -1327,10 +1327,23 @@ impl Receiver {
     self.wake.words(self, &filed, room, owner, How::Filed).await
   }
 
-  /// A message already kept, said again with other words. It wakes nobody; a screen showing the room reads the row
-  /// again.
-  pub async fn edited(&self, inbound: &Inbound) -> Result<(), NotReceived> {
-    if rows::update_message_text(&self.db, inbound.chat_id, inbound.message_id, &inbound.text).await? {
+  /// A message already kept, said again with other words: an agent's line under the room's own number without the
+  /// name tag it begins with, as it was kept (docs/messages.md, 「The archive」). It wakes nobody; a screen showing
+  /// the room reads the row again.
+  pub async fn edited(&self, inbound: &Inbound, context: &Context, room: Room) -> Result<(), NotReceived> {
+    let text = if Self::is_agents_own(inbound, room) {
+      let tags = wake::agents::name_tags(self).await;
+      let typed = context.spoken_text.as_deref().unwrap_or(&inbound.text);
+
+      match wake::agents::tag_beginning(&tags, typed) {
+        Some((_, tag)) => wake::agents::words_untagged(tag, typed, &inbound.text),
+        None => inbound.text.clone(),
+      }
+    } else {
+      inbound.text.clone()
+    };
+
+    if rows::update_message_text(&self.db, inbound.chat_id, inbound.message_id, &text).await? {
       self.told_kept(inbound);
     }
 

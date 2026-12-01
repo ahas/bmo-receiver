@@ -267,7 +267,7 @@ impl ChatReceiver for Receiver {
         Receiver::history(self, &said, &seen, room).await.map_err(failed)?;
       }
       MessageOrigin::Edit => {
-        Receiver::edited(self, &said).await.map_err(failed)?;
+        Receiver::edited(self, &said, &seen, room).await.map_err(failed)?;
       }
       MessageOrigin::Live if message.gathering || !message.files.is_empty() => {
         Receiver::attachment(self, &said, &seen, room, &message.files).await.map_err(failed)?;
@@ -304,6 +304,7 @@ impl ChatReceiver for Receiver {
           message_id,
           reply_to: said.reply_to_message_id,
           said_by: SaidBy::owner_or_room(said.sender_id == Some(self.owner_id())),
+          prefix: None,
           standing: vec![said.via.clone()],
           carried,
         };
@@ -341,6 +342,7 @@ impl ChatReceiver for Receiver {
         message_id,
         reply_to: inbound.reply_to_message_id,
         said_by: SaidBy::owner_or_room(inbound.sender_id == Some(self.owner_id())),
+        prefix: None,
         standing: vec![inbound.via.clone()],
         carried: Carried::Files {
           files: patch.files.iter().map(file_item).collect(),
