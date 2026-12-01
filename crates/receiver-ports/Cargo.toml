@@ -12,6 +12,8 @@ autotests = false
 [dependencies]
 # The chat services' provider routes, and the client the receiver reaches each one through.
 bmo-chat-client.workspace = true
+# The delegation chain, asked at the web unit's address.
+bmo-chain.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 serde.workspace = true

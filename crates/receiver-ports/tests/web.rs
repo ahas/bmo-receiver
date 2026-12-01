@@ -1,7 +1,7 @@
 //! The web unit's port against a stand-in of the routes the receiver states for it (`docs/boundary-api.md`,
 //! 「The web unit」).
 
-use receiver_ports::web::{HttpWeb, OrganisationUnit, Render, User, Web};
+use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Render, User, Web};
 use serde_json::{Map, json};
 
 use crate::stand_in::{StandIn, call};
@@ -108,4 +108,39 @@ async fn a_users_company_is_the_company_its_unit_names_and_none_for_a_user_place
 
   assert_eq!(web.company_of("7").await.unwrap(), Some(1));
   assert_eq!(web.company_of("8").await.unwrap(), None, "a user placed in no unit");
+}
+
+#[tokio::test]
+async fn the_chat_services_an_account_may_use_are_its_chain_resolution_and_nothing_narrows_an_undeclared_kind()
+ {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+
+  unit.answer(
+    "GET /chain/kinds/chat.services/resolve",
+    200,
+    json!({ "kind": "chat.services", "subject": "person:7", "value": ["telegram"], "layers": [], "path": [] }),
+  );
+
+  assert_eq!(web.chat_services_of(7).await.unwrap(), Offered::Keys(vec!["telegram".to_owned()]));
+
+  let asked = unit.calls().pop().unwrap();
+
+  assert_eq!((asked.query.as_str(), asked.authorization.as_deref()), ("person=7", Some("Bearer t")));
+
+  unit.answer(
+    "GET /chain/kinds/chat.services/resolve",
+    404,
+    json!({ "code": "no-such-kind", "error": "No such kind." }),
+  );
+
+  assert_eq!(web.chat_services_of(7).await.unwrap(), Offered::Unnarrowed, "a kind no unit declared");
+
+  unit.answer(
+    "GET /chain/kinds/chat.services/resolve",
+    503,
+    json!({ "code": "down", "error": "Down." }),
+  );
+
+  assert!(web.chat_services_of(7).await.is_err(), "a chain that cannot be read is no answer");
 }

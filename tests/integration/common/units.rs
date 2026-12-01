@@ -37,7 +37,7 @@ use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding, Talked};
 use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
-use receiver_ports::web::{EntryCheck, OrganisationUnit, Render, User, UserNode, Web};
+use receiver_ports::web::{EntryCheck, Offered, OrganisationUnit, Render, User, UserNode, Web};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -949,6 +949,9 @@ pub struct StandInWeb {
   pub administrator: Mutex<Option<String>>,
   // Each entry its entry check lets through.
   pub entries: Mutex<Vec<EntryCheck>>,
+  // The chat services the delegation chain leaves each account a link narrows them for; none for an account whose
+  // chain it cannot read.
+  pub chat_services: Mutex<BTreeMap<i64, Option<Vec<String>>>>,
 }
 
 impl StandInWeb {
@@ -967,7 +970,15 @@ impl StandInWeb {
       companies: Mutex::default(),
       administrator: Mutex::default(),
       entries: Mutex::default(),
+      chat_services: Mutex::default(),
     }
+  }
+
+  /// The chat services the delegation chain leaves an account from now on, or none where its chain cannot be read.
+  pub fn narrowing(&self, account: i64, services: Option<&[&str]>) {
+    let services = services.map(|keys| keys.iter().map(|key| (*key).to_owned()).collect());
+
+    self.chat_services.lock().unwrap().insert(account, services);
   }
 
   /// The account the web unit names its administrator from now on.
@@ -1180,6 +1191,16 @@ impl Web for StandInWeb {
     let allowed = self.entries.lock().unwrap().contains(entry);
 
     Box::pin(async move { Ok(allowed) })
+  }
+
+  fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {
+    let answer = match self.chat_services.lock().unwrap().get(&account).cloned() {
+      None => Ok(Offered::Unnarrowed),
+      Some(Some(keys)) => Ok(Offered::Keys(keys)),
+      Some(None) => Err(unanswered("chain/kinds/chat.services/resolve")),
+    };
+
+    Box::pin(async move { answer })
   }
 }
 

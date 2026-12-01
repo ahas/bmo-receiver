@@ -1,11 +1,16 @@
-//! The web unit's port: the account model, a sender's user, a user, an organisation unit's people, and the words of a fixed line (`docs/boundary-api.md`, 「The web unit」). The web unit's `docs/boundary.md` states these
-//! routes in the common wire format, so every body here is camelCase.
+//! The web unit's port: the account model, a sender's user, a user, an organisation unit's people, the chat services
+//! the delegation chain lets an account use, and the words of a fixed line (`docs/boundary-api.md`, 「The web
+//! unit」). The web unit's `docs/boundary.md` states these routes in the common wire format, so every body here is
+//! camelCase.
 
+use std::time::Duration;
+
+use bmo_chain::{Chain, Resolution, Subject};
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::http::{Answer, Caller, Peer};
+use crate::http::{Answer, Caller, Peer, PortFailure};
 
 /// A user, and whether it is the deployment's administrator.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +121,46 @@ pub trait Web: Send + Sync {
   fn entry_allowed<'a>(&'a self, _entry: &'a EntryCheck) -> BoxFuture<'a, Answer<bool>> {
     Box::pin(async { Ok(false) })
   }
+
+  /// The chat services the delegation chain lets an account use, its setting `chat.services` resolved for the
+  /// account (`docs/wake.md`, 「Who reaches the session」); a web unit that keeps no chain narrows nothing.
+  fn chat_services_of(&self, _account: i64) -> BoxFuture<'_, Answer<Offered>> {
+    Box::pin(async { Ok(Offered::Unnarrowed) })
+  }
+}
+
+/// The chain's setting that names the chat services an account may use.
+pub const CHAT_SERVICES: &str = "chat.services";
+
+/// What the delegation chain lets an account use of a setting that lists keys.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Offered {
+  /// Nothing narrows it: the chain declares no such setting, does not hold the account, or says no value.
+  Unnarrowed,
+  /// The keys the chain's links leave the account.
+  Keys(Vec<String>),
+}
+
+impl Offered {
+  /// Whether `key` is left to the account.
+  pub fn holds(&self, key: &str) -> bool {
+    match self {
+      Self::Unnarrowed => true,
+      Self::Keys(keys) => keys.iter().any(|one| one == key),
+    }
+  }
+
+  /// What a resolution of a setting of keys says: the list it resolved to, else nothing narrowing.
+  fn of(resolution: Resolution) -> Self {
+    let Resolution::Resolved(answer) = resolution else {
+      return Self::Unnarrowed;
+    };
+
+    match answer.get("value").and_then(Value::as_array) {
+      Some(keys) => Self::Keys(keys.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
+      None => Self::Unnarrowed,
+    }
+  }
 }
 
 /// One entry asked of the web unit's entry check: who acts, on whom, in which room, letting in or taking out.
@@ -189,15 +234,23 @@ impl UserNode {
 #[derive(Debug, Clone)]
 pub struct HttpWeb {
   caller: Caller,
+  chain: Chain,
 }
 
-impl HttpWeb {
-  pub fn new(peer: &Peer) -> Self {
-    Self::with_caller(Caller::new(peer))
-  }
+/// The name the receiver asks the delegation chain under.
+const ASKED_BY: &str = "receiver";
 
-  pub fn with_caller(caller: Caller) -> Self {
-    Self { caller }
+/// How long one question to the delegation chain waits.
+const CHAIN_WAIT: Duration = Duration::from_secs(10);
+
+impl HttpWeb {
+  /// The web unit at the peer's address, its delegation chain asked at the same address and token through the
+  /// chain's client (bmo-chat's `docs/chain.md`).
+  pub fn new(peer: &Peer) -> Self {
+    Self {
+      caller: Caller::new(peer),
+      chain: Chain::new(&peer.base, &peer.token, ASKED_BY, CHAIN_WAIT),
+    }
   }
 }
 
@@ -326,6 +379,20 @@ impl Web for HttpWeb {
       let checked: UnitAllowed = self.caller.post(&["checks", "entry"], entry).await?;
 
       Ok(checked.allowed)
+    })
+  }
+
+  fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {
+    Box::pin(async move {
+      let resolution =
+        self.chain.resolve(CHAT_SERVICES, Subject::Person(account)).await.map_err(|why| {
+          PortFailure::Transport {
+            url: format!("chain/kinds/{CHAT_SERVICES}/resolve?person={account}"),
+            why,
+          }
+        })?;
+
+      Ok(Offered::of(resolution))
     })
   }
 }

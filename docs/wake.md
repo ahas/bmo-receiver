@@ -35,6 +35,17 @@ its rounds.
   the default answerer in their place. The supervisors that answer a room are those standing in it that are on.
 - **A user's own private chat whose person owns no awake supervisor falls back to the default answerer,** and
   the journal says once for the room that the fallback was taken.
+- **A supervisor answers through a chat service only where the delegation chain lets its account use it.** Words a
+  chat service handed over wake a supervisor whose registration names an account, its `ownerAccount`, only where
+  the web unit's delegation chain resolves the setting `chat.services` for that account to a list holding the
+  service's key (the web unit's `docs/accounts.md`, 「A person's messenger accounts」; bmo-chat's `docs/chain.md`).
+  The chain is asked as the words are weighed and nothing of its answer is kept. Until a link narrows the setting
+  every chat service stands for everyone, and a chain that declares no such setting, or on which the account does
+  not stand, narrows nothing, so no room changes until a value is set. A chain that cannot be read keeps the
+  supervisor out as a narrowing would. The rule holds however the supervisor would be woken: named by the room,
+  through its account standing there, as a one-to-one's own supervisor or by a member's call, and the journal
+  names why a supervisor was kept out beside the room's other reasons. A supervisor of no
+  account is the platform's own and is not judged, and words on the record alone come through no chat service.
 - **A group room is answered by its leader's BMO where it names one.** The console makes a group room naming the
   supervisor of the person who made it, so that supervisor alone answers the room and no other member's does; a
   group room naming none carries none, and the default answerer answers it. The journal says once for a group

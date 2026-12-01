@@ -282,6 +282,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bmo-chain"
+version = "0.0.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+]
+
+[[package]]
 name = "bmo-chat-client"
 version = "0.0.0"
 dependencies = [
@@ -2319,6 +2327,7 @@ name = "receiver-ports"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "bmo-chain",
  "bmo-chat-client",
  "futures-util",
  "reqwest",

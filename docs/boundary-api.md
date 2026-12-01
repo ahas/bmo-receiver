@@ -420,7 +420,11 @@ another's unit (`GET /users/{user}/unit`, then `POST /checks/unit`) or an organi
 user an account's key as decimal text, its `members` still holding an account that has left, so letting a unit in
 reads each person's `GET /users/{user}/node` for its `left`), and the rooms the console has open:
 `GET /watching` answers `rooms` and the moment the console last reported, which the restart's backlog reads before
-it serves an open room. The port reads the model as `inForce`.
+it serves an open room. The port reads the model as `inForce`. The delegation chain's setting `chat.services` is resolved for the account a
+supervisor's registration names through bmo-chat's `bmo-chain` client, at the same address and token
+(`GET /chain/kinds/chat.services/resolve?person=`, read for its `value`, a list of chat service keys; 404
+`no-such-kind` and a person the chain does not hold narrow nothing), as `docs/wake.md`, 「Who reaches the session」
+says.
 
 ### The voice engine
 

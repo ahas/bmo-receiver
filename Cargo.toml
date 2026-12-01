@@ -17,6 +17,8 @@ axum = { version = "0.8.9", features = ["macros", "multipart", "ws"] }
 chrono = "0.4.45"
 # The base library the receiver reaches every chat service through.
 bmo-chat-client = { path = "../../base/chat/client" }
+# The base library the web unit's delegation chain is asked through.
+bmo-chain = { path = "../../base/chat/chain" }
 # The base library a message's words are read for secret-shaped runs through.
 bmo-secret-shapes = { path = "../../base/chat/secret-shapes" }
 # The binary's command line.

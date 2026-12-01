@@ -461,6 +461,73 @@ async fn a_private_room_is_answered_by_the_supervisor_its_person_owns() {
 }
 
 #[tokio::test]
+async fn a_supervisor_answers_through_a_chat_service_only_where_the_chain_lets_its_account_use_it() {
+  let (scratch, _data, standing) = stood(&[-142]).await;
+  let person = 9407;
+
+  standing.web.linking(person, "78".to_owned());
+
+  let mut owner = registration("agent-b", "Agent B", vec!["agent-b"], None);
+  owner.row.insert("ownerAccount".to_owned(), json!(78));
+  standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), owner]);
+  everyone_heard(&scratch).await;
+
+  let room = Room {
+    private_to: Some(person),
+    ..room()
+  };
+  let say = |message_id: i64| inbound(-142, message_id, person, "what is on today");
+
+  // Nothing narrows the account's chat services yet, so its supervisor answers its one-to-one.
+  standing.receiver.message(&say(1), &Context::default(), room).await.unwrap();
+  assert_eq!(standing.taken.handed().len(), 1);
+
+  // A link that leaves the account another service keeps its supervisor from words the road carried.
+  standing.web.narrowing(78, Some(&["road-b"]));
+  standing.receiver.message(&say(2), &Context::default(), room).await.unwrap();
+  assert_eq!(standing.taken.handed().len(), 1, "a service the chain does not leave the account");
+
+  // A chain that cannot be read keeps it out as a narrowing would.
+  standing.web.narrowing(78, None);
+  standing.receiver.message(&say(3), &Context::default(), room).await.unwrap();
+  assert_eq!(standing.taken.handed().len(), 1, "an unread chain");
+
+  standing.web.narrowing(78, Some(&["road-a", "road-b"]));
+  standing.receiver.message(&say(4), &Context::default(), room).await.unwrap();
+
+  let handed = standing.taken.handed();
+
+  assert_eq!(handed.len(), 2);
+  assert_eq!(handed[1].message_id, 4);
+}
+
+#[tokio::test]
+async fn a_member_calls_no_supervisor_through_a_chat_service_the_chain_does_not_let_its_account_use() {
+  let (scratch, _data, standing) = stood(&[-162]).await;
+  let member = 9412;
+
+  standing.web.linking(member, "87".to_owned());
+  standing.web.narrowing(87, Some(&["road-b"]));
+
+  let mut own = registration("agent-c", "Agent C", vec!["agent-c"], None);
+  own.row.insert("ownerAccount".to_owned(), json!(87));
+  standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), own]);
+  everyone_heard(&scratch).await;
+
+  standing
+    .receiver
+    .message(&inbound(-162, 1, member, "agent-c, sum this up"), &Context::default(), room())
+    .await
+    .unwrap();
+
+  assert!(standing.taken.handed().is_empty());
+}
+
+#[tokio::test]
 async fn a_private_room_whose_person_owns_no_supervisor_falls_back_to_the_default_answerer() {
   let (_scratch, _data, standing) = stood(&[-142]).await;
   let person = 9407;

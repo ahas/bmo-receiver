@@ -169,6 +169,10 @@ pub async fn woken_on(
         kept_out.say(&agent.name, "no call, no reply to its words and its window closed");
         continue;
       }
+      Weighed::Barred(why) => {
+        kept_out.say(&agent.name, &why);
+        continue;
+      }
     };
     let files = if !owner && !basis.by_agent {
       files_leading_up(receiver, inbound, &agents).await?
@@ -193,9 +197,13 @@ pub async fn woken_on(
   }
 
   if let Some(own) = called_own(receiver, inbound, room, &agents, basis).await? {
-    let handed = hand(receiver, &own.name, inbound, &[], true, false, room, rest_gated).await;
+    if let Some(why) = barred(receiver, &own, inbound).await {
+      kept_out.say(&own.name, &why);
+    } else {
+      let handed = hand(receiver, &own.name, inbound, &[], true, false, room, rest_gated).await;
 
-    kept_out.handed(&own.name, handed);
+      kept_out.handed(&own.name, handed);
+    }
   }
 
   if owed && let Some(why) = kept_out.why() {
@@ -412,11 +420,53 @@ enum Weighed {
   Own,
   /// No ground holds for it.
   Unwoken,
+  /// A ground holds, and the delegation chain keeps the agent from the chat service the words came through, for
+  /// this reason.
+  Barred(String),
 }
 
-// Why a message wakes one agent of its room, or why it does not. One rule for every agent, whoever wrote the
-// message: its own words never wake it.
+// Why a message wakes one agent of its room, or why it does not: a ground for it, which the delegation chain may
+// still bar.
 async fn weigh(
+  receiver: &Receiver,
+  agent: &Designated,
+  inbound: &Inbound,
+  room: Room,
+  alone: bool,
+  basis: &Basis<'_>,
+  now: i64,
+) -> Result<Weighed, NotReceived> {
+  let weighed = grounded(receiver, agent, inbound, room, alone, basis, now).await?;
+
+  if matches!(weighed, Weighed::Woken(_))
+    && let Some(why) = barred(receiver, agent, inbound).await
+  {
+    return Ok(Weighed::Barred(why));
+  }
+
+  Ok(weighed)
+}
+
+/// Why the delegation chain keeps an agent from words a chat service handed over: the account its registration
+/// names may not use that service, or the chain could not be read. None for an agent of no account, for words on
+/// the record alone, and where the chain lets the account use the service (docs/wake.md, 「Who reaches the
+/// session」).
+async fn barred(receiver: &Receiver, agent: &Designated, inbound: &Inbound) -> Option<String> {
+  let account = agent.owner_account?;
+  let Road::Service(service) = Road::of(&inbound.via) else {
+    return None;
+  };
+
+  match receiver.units.web.chat_services_of(account).await {
+    Ok(offered) if offered.holds(&service) => None,
+    Ok(_) => Some(format!("the delegation chain does not let account {account} use {service}")),
+    Err(why) => Some(format!("the delegation chain could not be read for account {account}: {why}")),
+  }
+}
+
+// Whether a ground holds for a message to wake one agent of its room. One rule for every agent, whoever wrote the
+// message: its own words never wake it.
+async fn grounded(
   receiver: &Receiver,
   agent: &Designated,
   inbound: &Inbound,
