@@ -666,8 +666,7 @@ impl Run<'_> {
   // The audit of the people the message answers (docs/instruction.md, 「The audit before the stages」): asked where the
   // session read nothing from the brain about one of them, naming each such person with what the agent is to do,
   // and skipped where it read something of every one, where the brain does not reach the supervisor's turns or the
-  // agent has no brain. The people it has the message ask how they want to be called are kept as asked, so none is
-  // asked twice.
+  // agent has no brain. The people it names as holding no form of address are kept, so none is named twice.
   async fn audit(&mut self, message: Reply) -> Result<Reply, Failure> {
     let receiver = self.stager.receiver.clone();
     let Some(brain) = receiver.units().brain.clone() else {

@@ -1,6 +1,6 @@
 //! The audit of the people a message answers (docs/instruction.md, 「The audit before the stages」): what the agent is
 //! asked to do for a person its session read nothing of, a person's sheet told by its path, and the people already
-//! asked how they want to be called, kept per agent so none is asked twice.
+//! named as holding no form of address, kept per agent so none is named twice.
 
 use receiver_policy::instruction::Audit;
 use receiver_ports::brain::Known;
@@ -11,13 +11,14 @@ use crate::store::{Fault, settings};
 /// What the audit asks of the agent for one person the session read nothing of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
-  /// Nothing: the brain holds nothing of them, and they were asked already.
+  /// Nothing: the brain holds nothing of them, and they were named already.
   Nothing,
-  /// Read their records, which hold a name for them or ask none any more.
+  /// Read their records, which hold a name for them or name none any more.
   Read,
-  /// Read their records and have the message ask how they want to be called: none of them is a name.
+  /// Read their records and address them as the persona says for a person with no form of address held: none of
+  /// them is a name.
   ReadAndAsk,
-  /// Have the message ask how they want to be called: the brain holds nothing of them.
+  /// Address them as the persona says for a person with no form of address held: the brain holds nothing of them.
   Ask,
 }
 
@@ -32,14 +33,14 @@ impl Owed {
     }
   }
 
-  /// Whether the line has the message ask the person how they want to be called.
+  /// Whether the line names the person as holding no form of address.
   pub fn asks(self) -> bool {
     matches!(self, Self::ReadAndAsk | Self::Ask)
   }
 }
 
 /// What is owed for a person the session read nothing of, by what the brain holds of them and whether they were
-/// asked how they want to be called before.
+/// named as holding no form of address before.
 pub fn owed(known: Known, asked: bool) -> Owed {
   match (known.held, known.named || asked) {
     (true, true) => Owed::Read,
@@ -60,12 +61,13 @@ pub fn sheet_of(path: &str) -> Option<String> {
   (!key.is_empty() && segments.next().is_some()).then(|| key.to_owned())
 }
 
-/// The setting the people an agent's audit asked how they want to be called stand under (`docs/store.md`).
+/// The setting the people an agent's audit named as holding no form of address stand under (`docs/store.md`).
 pub fn asked_key(agent: &str) -> String {
   format!("{agent}_names_asked")
 }
 
-/// The people an agent's audit has asked how they want to be called, by key; none where the setting cannot be read.
+/// The people an agent's audit has named as holding no form of address, by key; none where the setting cannot be
+/// read.
 pub async fn asked<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<String> {
   settings::get(db, &asked_key(agent))
     .await

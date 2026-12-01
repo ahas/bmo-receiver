@@ -384,10 +384,19 @@ block goes in full — the session's opening on that room — and the agent read
   gate gives one, what changed in it lately (`chat-round.toml`, `[index]`). An entry the session holds at its
   version, by the agency's record of the session's loads (`GET /session-loads/{sessionId}`), is read and counted
   out.
-- **Then one hint, never an order:** look one up only when the answer needs it, and otherwise just
-  answer. It closes the index the opening block carries. Whether the agent reads is its own choice, and nothing
-  counts or holds it to having read. The only hard rule stands in the instruction pipeline's `facts` question: nothing
-  unread is spoken of as fact.
+- **Then one hint:** recall what the brain holds before answering a request, unless the session already did. It
+  closes the index the opening block carries. The block's standing rule for the brain says the same as guidance
+  rather than a procedure (`chat-round.toml`, `[index]`, `rule`): the brain is the agent's own memory, so before it
+  answers anything but plain chatter it recalls what the brain holds of the situation, unless it already did in this
+  session, and lets that shape what it does; the brain finds things by meaning, so it is asked in whatever words
+  fit, and its lessons come up with the rest. Before it speaks about someone or to someone, even a person only
+  mentioned, it looks them up in its people book, since a turn's sheet carries only the head of a speaker's record
+  and nothing of a person mentioned. Nothing counts or holds it to having recalled; the hard rule stands in the
+  instruction pipeline's `facts` question: nothing unread is spoken of as fact.
+- **A correction becomes a lesson in the same round.** Where someone corrects the agent, because it misread what
+  they asked, did the wrong thing or they say how it should have been, the same rule has it write the lesson into
+  its brain then, as what to do next time and the situation it is for, sharpening a lesson it already holds rather
+  than writing a second, so it finds the lesson when the situation comes again.
 - **Then the due line, where the brain said a consolidation was due at that opening.** The receiver asks the
   agent's brain whether one is (`docs/boundary-api.md`, 「The brain」), and where it answers `consolidationDue`
   true the line stands after the hint (`chat-round.toml`, `[index]`, `due`). The room's block also carries the

@@ -50,8 +50,8 @@ chain = ["review"]
 name = "audit"
 text = "This session has read nothing from the brain about the people below whom the message answers. Read their brain records with your tools, how each is to be addressed and their traits, and answer with the message revised to fit them, or <<KEEP>> where it already fits."
 read = "- {name} (id {id}): read their records."
-ask = "- {name} (id {id}): the brain holds nothing about them. Have the message ask them once how they want to be called, and when they answer, record it with your brain tool as a memory of type name about them."
-read_ask = "- {name} (id {id}): read their records; the brain holds no name for them. Have the message ask them once how they want to be called, and when they answer, record it with your brain tool as a memory of type name about them."
+ask = "- {name} (id {id}): the brain holds nothing about them. Address them as your persona says for a person whose form of address is not held, and never ask them how they want to be called."
+read_ask = "- {name} (id {id}): read their records; the brain holds no form of address for them, so address them as your persona says for such a person, and never ask them how they want to be called."
 
 # The words of each instruction, by its stage's name, last of the file so the table holds nothing but them: the
 # words the deployment set, which the console sets over per supervisor in the person's own words.

@@ -340,11 +340,12 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   (「The brain」 of `docs/boundary-api.md`): their records and whether one of them is a name. The audit names each such
   person on a line of its own (`read`, `ask` or `read_ask`): where the brain holds records, the agent is to read them,
   the form of address and the traits; where none of them is a name, or the brain holds nothing of them, the agent is to
-  have the message ask them once how they want to be called, and to record the answer as a `name` memory about them
-  with its brain tool once they answer.
-- **A person is asked once.** The people the audit had the message ask stand per agent under `<agent>_names_asked`
-  (`docs/store.md`), so a later round in any room never asks the same person again, the answer standing in the brain once
-  given. A person asked before whom the brain still holds nothing of is passed over.
+  address them as its persona says for a person whose form of address is not held, and never to ask them how they want
+  to be called: whom a supervisor calls what, and in which speech, is its persona's and its brain's, never this
+  deployment's.
+- **A person is named once.** The people the audit named as holding no form of address stand per agent under
+  `<agent>_names_asked` (`docs/store.md`), so a later round in any room does not name the same person again. A person
+  named before whom the brain still holds nothing of is passed over.
 - **The audit is one system instruction,** asked as a stage is (「The stages before the send」 below): its marker names
   the stage `audit`, its words are the policy's `text` and the people's lines, and it is answered with the message
   reprinted whole or with nothing where it already fits. Where no person is owed a line, where the brain does not reach the supervisor's turns

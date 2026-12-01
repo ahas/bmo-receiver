@@ -394,14 +394,14 @@ name = "supervisor"
 [index]
 # The brain's standing rule, said in the room's block. The counts and the due line ride the room block of the
 # session's opening turn only; a turn carries no index line.
-rule = "THE BRAIN — it holds documents, rules, knowledge, people, memories and your organisation's memories. Open its index or search it with your tools when an answer needs it, and never speak of what you have not read as fact. When the brain has unconsolidated episodes, the memory round consolidates them as that question says."
+rule = "THE BRAIN — it is your own memory: documents, rules, knowledge, the people you know, memories, the lessons you have learned and your organisation's memories. Before you answer a request, recall what it holds about the situation, unless you already did in this session, and let that shape what you do; it finds things by meaning, so ask it in whatever words fit. Before you speak about someone or to someone, even a person only mentioned, look them up in your people book, so you speak of them as you know them. Never speak of what you have not read as fact. When someone corrects you, take it as a lesson: write it into the brain in the same round, as what to do next time and the situation it is for, so that you find it when that situation comes again, sharpening the lesson you already hold rather than writing a second. When the brain has unconsolidated episodes, the memory round consolidates them as that question says."
 # The memories rule, said in the room's block: how the entry a turn carries is read, and how an item is checked off
 # or a state moved. The entry itself carries only its head, its rows and their data.
 memories = "THE MEMORIES A TURN CARRIES — they are your own quiet memory: do not recite them, and do not bring an item up unless someone asks about it; act on them when their time comes. Once an item is kept, or dropped by the person it was for, check it off: memory_done with chat {chat}, memory <id> and text '<how it ended>'. A state goes on from where it stands: as it moves, rewrite it with memory_update, memory <id> and action '<where it stands now>'; once it ends, is called off or has plainly stopped, release it with memory_done."
 head = "BRAIN — entries this session has not read:"
 group = "{group} {count}"
 group_hint = "{group} {count} ({hint})"
-hint = "Look one up only when your answer needs it."
+hint = "Recall what it holds before you answer a request, unless you already did in this session."
 due = "The brain says consolidation is due."
 system_documents = "documents"
 room_rules = "rules"
