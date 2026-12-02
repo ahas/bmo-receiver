@@ -395,4 +395,18 @@ pub async fn voice_of(
     Speaking::Service(voice) => request.mode = voice,
     Speaking::Owner => request.mode = Some(ChatVoice::HumanAvatar),
   }
+
+  in_its_owners_account(receiver, agent, request).await;
+}
+
+/// An agent's send in a person's voice names the account that owns the agent, where it names none of its own
+/// (docs/receiver.md, 「A room's chat providers」); every other send is left as it is.
+pub async fn in_its_owners_account(receiver: &Receiver, agent: &str, request: &mut ChatSendRequest) {
+  if request.mode == Some(ChatVoice::HumanAvatar)
+    && request.speaker.is_none()
+    && request.account_id.is_none()
+  {
+    request.account_id =
+      crate::receiver::wake::agents::owner_among(receiver.agents().await.ok().as_ref(), agent);
+  }
 }

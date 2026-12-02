@@ -131,6 +131,14 @@ pub fn prefix_among(listed: Option<&Agents>, agent: &str) -> String {
   format!("{tag} ")
 }
 
+/// The account that owns an agent, as the agency's list registers it: the one its words go out in where they go in a
+/// person's account (docs/receiver.md, 「A room's chat providers」); none where the list cannot be read or names none.
+pub fn owner_among(listed: Option<&Agents>, agent: &str) -> Option<i64> {
+  let one = listed?.agents.iter().find(|one| one.name == agent)?;
+
+  Designated::of(one, "").owner_account
+}
+
 impl Designated {
   /// The agent as its registration gives it: its label and the words its row names, held as one line
   /// separated by commas; `default` is the name the default answerer setting holds.

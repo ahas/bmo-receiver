@@ -304,7 +304,7 @@ async fn the_consoles_typing_is_told_and_handed_to_the_room_in_the_writers_own_v
 
   assert_eq!(
     handed,
-    [(Some(ChatVoice::HumanReader), None), (Some(ChatVoice::BotAccount), Some(BEA))],
+    [(Some(ChatVoice::HumanReader), Some(OWNERS)), (Some(ChatVoice::BotAccount), Some(BEA))],
     "the owner's in his own voice, another account's in the service's own voice naming it"
   );
 

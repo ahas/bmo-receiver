@@ -144,9 +144,12 @@ flowchart TD
   - Every other provider on the list is handed the message through its own `POST /sends`, as the words or the
     files the message carried, the caption with the first file, answering the message it answers where that
     message stands on that provider under a number of the provider's own.
-  - A message the owner said goes in the owner's own voice, `human-reader`, as the chat protocol names a send in
-    the owner's own words; words another account said in the console go as 「An account's words on a messenger」
-    below says; any other goes in the voice the provider answers the room by.
+  - **A person's own words go out in the account of the person who said them,** whatever supervisors the room
+    names: in `human-reader`, the chat protocol's voice for a person's own words, naming their account, never one
+    read from the room's leaders. Words said in the console go as 「An account's words on a messenger」 below says.
+    Words a chat service handed over go the same way where the web unit links their sender to an account: the
+    owner's always, and another person's on a provider they set a messenger account on (「A person's messenger
+    account」). Any other message goes in the voice the provider answers the room by.
   - **An agent answers in its own bot account where that account is in the room, and in the owner's account
     where it is not;** no agent's words go out in another agent's account. One rule decides it for every send an
     agent speaks, an answer of its round, a line its tools put in the room and its typing mark alike:
@@ -158,9 +161,11 @@ flowchart TD
       members (`docs/wake.md`, 「Who reaches the session」) speaks through it, the send naming the agent as its
       `speaker`; a send the service refuses in that account, the account turned down there, goes again in the
       owner's account below and is kept naming that voice, so the archive says the account it went out in;
-    - every other send an agent speaks goes in `human-avatar`, the owner's account, behind the agent's name tag.
-      A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes without
-      it, refuses that send with its reason, and nothing goes out in another account instead. Such an agent cannot
+    - every other send an agent speaks goes in `human-avatar`, the owner's account, behind the agent's name tag,
+      naming the account the agency registers as the agent's owner (`ownerAccount`), whatever supervisors the room
+      names. A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes
+      without it, refuses that send with its reason, and nothing goes out in another account instead. Such an agent
+      cannot
       be called into the room: its words wake it nowhere there (`docs/wake.md`, 「Who reaches the session」), and
       the room's answerers say why (`docs/api.md`, 「Rooms」, `ownerVoice`).
   - The voice a provider answers a room by is the one a send speaking as no agent goes in, a line the receiver
@@ -170,10 +175,12 @@ flowchart TD
     mode is `human-avatar`, the one voice the service stands on; and none otherwise, the send naming no voice
     and the service answering in its own. A voice the send names, the owner's own among them, stands above it.
     The owner's own voice, `human-reader`, is never the voice a room is answered by, even where it is the one mode
-    a service has active: it goes on the owner's words alone, and a send in it is the one a read-only room takes
+    a service has active: it goes on a person's own words alone, and a send in it is the one a read-only room takes
     (「A read-only room」).
   - Every send the receiver makes to a chat service names the account it goes out in, as `accountId` (bmo-chat's
-    `docs/contract.md`, 「The account a call is for」), from the room's leaders, the accounts that own a supervisor
+    `docs/contract.md`, 「The account a call is for」). A person's own words and acts name that person's account, and
+    an agent's send in `human-avatar` its owner's, as above; a `human-reader` send whose person's account is not
+    known names none. Every other send takes it from the room's leaders, the accounts that own a supervisor
     the room names (`docs/api.md`, 「Rooms」): the account of the supervisor the send speaks as where that
     supervisor is one of them, else the one leader of a room that has exactly one; a room with no leader, or
     with several and a send that speaks as none of theirs, names no account, and the service sends in its own.
@@ -284,9 +291,10 @@ flowchart TD
 - **The owner's own words still go out:** words the owner typed into the room from the console are kept and
   carried to its chat services in the owner's own voice, `human-reader` (「A room's chat providers」), as in any
   room.
-- **A chat service that reads a room in the owner's account alone is handed the owner's words alone,** in any room
-  whose list carries it: every other message kept there is not carried to it, and nothing else is sent to it in
-  that room.
+- **A chat service that reads a room in the owner's account alone is handed people's own words alone,** in any room
+  whose list carries it: the owner's, and those of a person who set a messenger account on that service, each in
+  `human-reader` in their own account. Every other message kept there is not carried to it, and nothing else is
+  sent to it in that room.
 
 ## A room read through a person's account
 
@@ -610,14 +618,19 @@ flowchart TD
   forward naming no account is the owner's.
 - **An account's words on a messenger.** The room's chat services are handed the words as every kept message is
   (「A room's chat providers」), each provider deciding by what it declares how the speaker reaches its room:
-  - the owner's words go in his own voice, `human-reader`, the account his reader on that service is;
-  - another account's words go in the provider's own voice, a `bot-account` or `own-account` mode it declares
+  - an account's words go in `human-reader`, naming that account, where its person set a messenger account on that
+    service (「A person's messenger account」) and the service declares the mode. The setting is read the one same way
+    for everyone; where it cannot be read, the words are not carried there and the journal says why;
+  - the owner's words go in `human-reader`, naming his account, where he set none as well: a service that holds one
+    person's account alone holds his;
+  - another account's words, where its person set none there or the service refuses them in that person's account,
+    go in the provider's own voice, a `bot-account` or `own-account` mode it declares
     active, and name that account as the one they go out in (`accountId`), never the room's leader's, so a
     provider that holds an account for each person sends them in that person's own or refuses them. A provider
     that declares `speakers` is handed the account as the speaker, `account:<account>`, and speaks as the identity
     it links to that account where it holds one; where it refuses that speaker, or declares no `speakers`, the
     words go in its own voice with the speaker's shown name before them, as the policy's `[relay]` form writes it
-    (`roads.toml`);
+    (`roads.toml`). A sticker has no words to put a name before, so it does not go that way;
   - a provider with no voice of its own active is handed nothing of another account's words, and the journal says
     so, so no account's words go out in another person's account.
 
@@ -877,11 +890,12 @@ flowchart TD
   stream as any mark.
 - **The mark goes to the room's chat services as a `typing` send in the writer's own voice,** as an account's words
   would (「Console rooms and accounts」), to each provider on the room's list that declares the `typing` verb: the
-  owner's in his own voice, `human-reader`; another account's in the service's own voice naming that account as
-  `accountId`, and as `speaker` `account:<account>` where the service declares `speakers`, never in another
-  person's account. A service with no voice of its own, or one that reads the room in the owner's account alone, is
-  handed no other account's mark. A service that refuses lets it go: the receiver says nothing of it and the mark
-  goes nowhere else. Off is handed once, as the console tells it.
+  owner's, and that of a person who set a messenger account there, in `human-reader`, naming the writer's account
+  as `accountId`; another account's in the service's own voice naming that account, and as `speaker`
+  `account:<account>` where the service declares `speakers`, never in another person's account. A service with no
+  voice of its own, or one that reads the room in the owner's account alone, is handed no mark in its own voice. A
+  service that refuses lets it go: the receiver says nothing of it and the mark goes nowhere else. Off is handed
+  once, as the console tells it.
 
 ### A read made unseen
 

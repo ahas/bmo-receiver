@@ -22,9 +22,23 @@ use serde_json::{Value, json};
 
 use super::{Context, Inbound, NotReceived, Receiver, Room, metadata};
 use crate::all;
+use crate::presence::taken::linked;
 use crate::receiver::reads;
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 use crate::secrets;
+
+// Who said a message a chat service handed over, as it goes on to the room's other providers: the owner, another
+// person the web unit links to an account, or anyone else.
+async fn said_by(receiver: &Receiver, sender: Option<i64>) -> SaidBy {
+  let Some(sender) = sender else { return SaidBy::Room };
+  let account = linked(receiver, sender).await;
+
+  if sender == receiver.owner_id() {
+    return SaidBy::Owner { account };
+  }
+
+  account.map_or(SaidBy::Room, |account| SaidBy::Person { account })
+}
 
 /// The message as the receiver keeps it, its moment in epoch milliseconds as the record keeps it.
 pub fn inbound(room_id: i64, message_id: i64, account_id: Option<i64>, message: &HandedMessage) -> Inbound {
@@ -353,7 +367,7 @@ impl ChatReceiver for Receiver {
           chat_id: room_id,
           message_id,
           reply_to: said.reply_to_message_id,
-          said_by: SaidBy::owner_or_room(said.sender_id == Some(self.owner_id())),
+          said_by: said_by(self, said.sender_id).await,
           prefix: None,
           standing: vec![said.via.clone()],
           carried,
@@ -391,7 +405,7 @@ impl ChatReceiver for Receiver {
         chat_id: room_id,
         message_id,
         reply_to: inbound.reply_to_message_id,
-        said_by: SaidBy::owner_or_room(inbound.sender_id == Some(self.owner_id())),
+        said_by: said_by(self, inbound.sender_id).await,
         prefix: None,
         standing: vec![inbound.via.clone()],
         carried: Carried::Files {

@@ -266,7 +266,7 @@ impl Roads {
 
   /// One send handed to the chat service `road` (docs/receiver.md, 「A room's chat providers」): a send that names no
   /// account of its own names the one the room's leaders give it, and none where the roads were given no reading of
-  /// them; one that acts in a person's own account carries the messenger account they set there, and is not made
+  /// them, except a person's own words and acts, which never go out in an account read from the leaders; one that acts in a person's own account carries the messenger account they set there, and is not made
   /// where that could not be read (「A person's messenger account」).
   pub async fn send(
     &self,
@@ -278,6 +278,7 @@ impl Roads {
     let mut request = request.clone();
 
     if request.account_id.is_none()
+      && request.mode != Some(ChatVoice::HumanReader)
       && let Some(accounts) = accounts
     {
       request.account_id = accounts.of(request.room_id, request.speaker.as_deref()).await;

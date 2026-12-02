@@ -253,7 +253,8 @@ async fn a_line_of_the_room_goes_in_its_own_voice_under_its_leaders_account() {
   receiver.speech().act("road-a", &owners).await.unwrap();
   receiver.speech().kept(-200, "led by no one", None, None, None).await.unwrap();
 
-  // Each send into the led room goes out in its leader's account, and one into a room led by no one names none.
+  // Each send into the led room goes out in its leader's account but a person's own words, which never do, and one
+  // into a room led by no one names none.
   let voices: Vec<(i64, Option<ChatVoice>, Option<i64>)> = listing
     .sent()
     .iter()
@@ -265,7 +266,7 @@ async fn a_line_of_the_room_goes_in_its_own_voice_under_its_leaders_account() {
     [
       (-100, None, Some(77)),
       (-100, None, Some(77)),
-      (-100, Some(ChatVoice::HumanReader), Some(77)),
+      (-100, Some(ChatVoice::HumanReader), None),
       (-200, None, None),
     ]
   );
@@ -342,15 +343,22 @@ async fn a_send_an_agents_own_account_is_refused_goes_again_in_the_owners_accoun
   service.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
 
   let front = stood_on(&scratch, OWNER, vec![service.clone()]).await;
+  let mut owned = registration("agent-c", "Agent C", vec!["agent-c"], None);
   let mut request = ChatSendRequest::new(-100, ChatSend::Typing { on: true });
 
+  owned.row.insert("ownerAccount".to_owned(), json!(88));
+  front.standing.agency.registering(vec![owned]);
   request.speaker = Some("agent-c".to_owned());
   front.receiver().speech().act_as_agent("road-a", &mut request).await.unwrap();
 
   assert_eq!((request.mode, request.speaker), (Some(ChatVoice::HumanAvatar), None));
   assert_eq!(
-    service.sent().iter().map(|sent| (sent.mode, sent.speaker.clone())).collect::<Vec<_>>(),
-    [(Some(ChatVoice::HumanAvatar), None)],
+    service
+      .sent()
+      .iter()
+      .map(|sent| (sent.mode, sent.speaker.clone(), sent.account_id))
+      .collect::<Vec<_>>(),
+    [(Some(ChatVoice::HumanAvatar), None, Some(88))],
     "the refused send in the agent's own account carried nothing"
   );
 }

@@ -367,7 +367,10 @@ impl Speech {
       chat_id,
       message_id,
       reply_to,
-      said_by: SaidBy::Room,
+      // A line no agent said is the room's own.
+      said_by: agent.map_or(SaidBy::Room, |agent| SaidBy::Agent {
+        account: super::wake::agents::owner_among(listed.as_ref(), agent),
+      }),
       prefix: Some(prefix),
       standing,
       carried,
@@ -442,7 +445,10 @@ impl Speech {
           request.room_id,
           request.speaker.as_deref().unwrap_or_default()
         );
-        request.speaker = None;
+        let listed = self.units.agency.supervisors().await.ok();
+        let agent = request.speaker.take().unwrap_or_default();
+
+        request.account_id = super::wake::agents::owner_among(listed.as_ref(), &agent);
         request.mode = Some(ChatVoice::HumanAvatar);
 
         self.act(key, request).await

@@ -19,6 +19,7 @@ use super::writable::{WritableRoom, Writer};
 use super::{Answered, Refusal, Served, answered, code, read, refused, store};
 use crate::data_root::{DataRoot, room_path};
 use crate::now_ms;
+use crate::presence::taken::linked;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::{Arriving, Incoming};
 use crate::receiver::speech::NotSaid;
@@ -108,12 +109,14 @@ pub(super) struct Speaking {
 }
 
 impl Speaking {
-  /// The owner, under his number and the name the room shows him by.
+  /// The owner, under his number and the name the room shows him by, in the account linked to him.
   pub async fn owner(receiver: &Receiver, chat_id: i64) -> Self {
     Self {
       sender_id: receiver.owner_id(),
       name: receiver.owner_name(chat_id).await,
-      said_by: SaidBy::Owner,
+      said_by: SaidBy::Owner {
+        account: linked(receiver, receiver.owner_id()).await,
+      },
     }
   }
 }
@@ -644,7 +647,7 @@ async fn forwarder(
   let given = name.map(str::trim).filter(|name| !name.is_empty());
   let speaking = speaker(receiver, room, account, given.unwrap_or_default()).await?;
 
-  if given.is_some() || speaking.said_by == SaidBy::Owner {
+  if given.is_some() || matches!(speaking.said_by, SaidBy::Owner { .. }) {
     return Ok(speaking);
   }
 

@@ -12,7 +12,7 @@ use axum::{
   extract::{Path, State},
   http::{HeaderMap, StatusCode},
 };
-use bmo_chat_client::{ChatSend, ChatSticker, ChatVoice};
+use bmo_chat_client::{ChatSend, ChatSticker};
 use receiver_codes::MessageActRefusal;
 use receiver_policy::roads::ROADS;
 use serde::Deserialize;
@@ -42,10 +42,19 @@ impl Caller {
     kept.sender_id.is_some_and(|sender| self.senders.contains(&sender))
   }
 
-  // The voice the caller's act goes on in to the room's other providers: the owner's own, and none for a member,
-  // whose act stands on the record alone.
-  fn voice(&self) -> Option<ChatVoice> {
-    self.owner.then_some(ChatVoice::HumanReader)
+  // Who the caller is as the room's other providers are handed their words and acts, under the name they are shown
+  // by; none for a user the web unit keys by no number, who is no account.
+  fn said_by(&self, name: &str) -> Option<SaidBy> {
+    let account = self.user.parse::<i64>().ok();
+
+    if self.owner {
+      return Some(SaidBy::Owner { account });
+    }
+
+    account.map(|account| SaidBy::Account {
+      account,
+      name: name.to_owned(),
+    })
   }
 }
 
@@ -127,7 +136,7 @@ async fn acted(
   receiver.news().publish(&crate::events::message_changed(room, message));
   let mut held_back: Vec<Value> = vec![];
 
-  if let Some(voice) = by.voice() {
+  if let Some(by) = by.said_by("") {
     let tags = crate::receiver::wake::agents::name_tags(receiver).await;
 
     held_back = providers::carry_act(
@@ -135,7 +144,7 @@ async fn acted(
       receiver.roads(),
       (room, message),
       &send,
-      Some(voice),
+      Some(&by),
       &receiver.default_answerer(),
       |agent| crate::receiver::wake::agents::prefix_in(&tags, agent),
     )
@@ -341,8 +350,7 @@ pub async fn stickers() -> Answered {
   answered(json!({ "items": items }))
 }
 
-/// A sticker of the record's set sent as the caller: a message of their own, carried in the owner's voice where the
-/// caller is the owner and kept on the record alone otherwise.
+/// A sticker of the record's set sent as the caller: a message of their own, carried as their words are.
 pub async fn sticker(
   State(served): State<Served>,
   asked: HeaderMap,
@@ -359,8 +367,7 @@ pub async fn sticker(
     return Err(code(&MessageActRefusal::UnknownSticker { emoji }));
   }
 
-  let owner = by.owner;
-  let name = if owner {
+  let name = if by.owner {
     receiver.owner_name(room).await
   } else {
     let shown = rows::shown_name(receiver.db(), room, by.number, Road::Record.key())
@@ -385,12 +392,12 @@ pub async fn sticker(
 
   record::mark_sticker(receiver.db(), room, message).await.map_err(store)?;
 
-  if owner {
+  if let Some(said_by) = by.said_by(&name) {
     let delivery = Delivery {
       chat_id: room,
       message_id: message,
       reply_to: None,
-      said_by: SaidBy::Owner,
+      said_by,
       prefix: None,
       standing: vec![Road::Record.key().to_owned()],
       carried: Carried::Send(ChatSend::Sticker(ChatSticker::Emoji {

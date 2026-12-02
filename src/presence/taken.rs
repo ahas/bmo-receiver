@@ -190,7 +190,9 @@ pub async fn console_typing(receiver: &Receiver, room: i64, account: i64, on: bo
   );
 
   let said_by = match accounts::speaker(receiver, account).await {
-    Ok(Speaker::Owner) => SaidBy::Owner,
+    Ok(Speaker::Owner) => SaidBy::Owner {
+      account: Some(account),
+    },
     Ok(Speaker::Account { .. }) => SaidBy::Account {
       account,
       name: String::new(),

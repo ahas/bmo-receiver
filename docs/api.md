@@ -703,21 +703,23 @@ placeholder that never moves; the package is never taken from a registry, and no
   among them. The
   caller's senders are those the web unit links to the user, and the caller acts under the one of them the room
   already holds, else the first. The record keeps each act as the agent-side acts are kept (`docs/messages.md`,
-  「What an agent can send back」) under that number and tells `message.changed`. Where the caller is the owner, the
-  act goes on in his own voice to the room's other providers wherever the message stands under a number of theirs,
-  and a provider that refuses the act in his own voice is handed it again in the voice it answers the room by,
-  unless it reads the room in the owner's account alone, so a reaction or its removal reaches the room's chat
-  service even where the owner's account sends only words and files; a member's act stands on the record alone,
-  since no road speaks in a member's account. Where the act was carried, every provider that did not take it is
-  named in the answer under `notCarried` and said in the service's log, and the act stands on the record all the
-  same: the answer is still the message as it now stands, and the screen reads that row as it does for any act. A
-  reaction is the caller's own, one to a reactor; a pin anyone signed in sets or takes off; an edit is the caller's
-  on a message one of their senders said, and a delete the same, or on any message of a room the caller governs
-  (`docs/receiver.md`, 「Who governs a room」); a sticker is a
-  message of the caller's own, its kind `sticker`, carried as the owner's words are where the caller is the owner. A
-  caller the relay names no user for, or whose user holds no sender, is refused 403 `no-caller`; a message the room
-  does not keep 404 `message-unknown`; a deleted one 409 `message-deleted`; another person's message to edit, or
-  to delete in a room the caller does not govern, 403 `message-forbidden`; an emoji the record's set does not hold
+  「What an agent can send back」) under that number and tells `message.changed`. The act goes on in the caller's own
+  voice, `human-reader` naming the caller's account, to the room's other providers wherever the message stands
+  under a number of theirs: the owner's to each, and another caller's to each they set a messenger account on
+  (`docs/receiver.md`, 「A person's messenger account」). The account is the caller's, whatever supervisors the room
+  names. A provider that refuses the act in that voice is handed it again in the voice it answers the room by,
+  still naming the caller's account, unless it reads the room in the owner's account alone, so a reaction or its
+  removal reaches the room's chat service even where a person's account sends only words and files. On every other
+  provider a member's act stands on the record alone. Where the act was carried, every provider that did not take
+  it is named in the answer under `notCarried` and said in the service's log, and the act stands on the record all
+  the same: the answer is still the message as it now stands, and the screen reads that row as it does for any act.
+  A reaction is the caller's own, one to a reactor; a pin anyone signed in sets or takes off; an edit is the
+  caller's on a message one of their senders said, and a delete the same, or on any message of a room the caller
+  governs (`docs/receiver.md`, 「Who governs a room」); a sticker is a message of the caller's own, its kind
+  `sticker`, carried as the caller's words are (`docs/receiver.md`, 「Console rooms and accounts」). A caller the
+  relay names no user for, or whose user holds no sender, is refused 403 `no-caller`; a message the room does not
+  keep 404 `message-unknown`; a deleted one 409 `message-deleted`; another person's message to edit, or to delete
+  in a room the caller does not govern, 403 `message-forbidden`; an emoji the record's set does not hold
   400 `unknown-sticker`; a reaction with no emoji or an edit with no words 400 `bad-request`. The record's set is the policy's (`roads.toml`, `[record]`,
   `stickers`), and a road the sticker goes on picks its own sticker for the emoji.
 - **A room's pinned messages** are the ones whose pin stands on the record, a deleted message none of them, newest

@@ -500,21 +500,23 @@ the answer states none, off the service's declared modes and the answer's `ident
 「A read-only room」).
 
 A message kept in a room goes to each other chat service on the room's list of providers as a `POST /sends` of
-its words or its files (`docs/receiver.md`, 「A room's chat providers」): `mode` `human-reader` where the owner said
-it; where another account said it in the console, the service's own `bot-account` or `own-account` mode with
-`accountId` naming that account, and `speaker` `account:<account>` where the service declares `speakers`, else the
-words with the account's shown name before them (`docs/receiver.md`, 「Console rooms and accounts」); and otherwise
-the voice that service answers the room by, read off the room's mode and the service's declared modes, none
-where that names none; each with a `tag` naming the delivery, and `replyToMessageId` only where the
-message it answers stands on that service under the service's own number. A hand-over whose `context.tag` names a delivery to that service,
-or whose number is the one that service gave a delivery, is answered as held and kept no second time.
+its words or its files (`docs/receiver.md`, 「A room's chat providers」): `mode` `human-reader` with `accountId`
+naming the account of the person who said it, where that is the owner or a person who set a messenger account on
+that service; where another account said it in the console, the service's own `bot-account` or `own-account` mode
+with `accountId` naming that account, and `speaker` `account:<account>` where the service declares `speakers`, else
+the words with the account's shown name before them (`docs/receiver.md`, 「Console rooms and accounts」); and
+otherwise the voice that service answers the room by, read off the room's mode and the service's declared modes,
+none where that names none; each with a `tag` naming the delivery, and `replyToMessageId` only where the message it
+answers stands on that service under the service's own number. A hand-over whose `context.tag` names a delivery to
+that service, or whose number is the one that service gave a delivery, is answered as held and kept no second time.
 
 An account's typing in the console goes to each chat service on the room's list that declares the `typing` verb
-as a `POST /sends` of kind `typing` with `on`, in the voice its words would go in: `human-reader` for the owner's
-account, and for another account the service's own `bot-account` or `own-account` mode with `accountId` naming it
-and `speaker` `account:<account>` where the service declares `speakers`; a refusal is let go (`docs/receiver.md`,
-「Typing and presence」). While a typing mark or a presence a service told stands, the service's `GET /health` is
-asked once every look of `presence.toml`, and an answer that is not ready, or none, ends what it told.
+as a `POST /sends` of kind `typing` with `on`, in the voice its words would go in: `human-reader` with `accountId`
+naming the writer for the owner's account and for a person who set a messenger account there, and for another
+account the service's own `bot-account` or `own-account` mode with `accountId` naming it and `speaker`
+`account:<account>` where the service declares `speakers`; a refusal is let go (`docs/receiver.md`, 「Typing and
+presence」). While a typing mark or a presence a service told stands, the service's `GET /health` is asked once
+every look of `presence.toml`, and an answer that is not ready, or none, ends what it told.
 
 ## Contract gaps
 

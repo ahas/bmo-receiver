@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use axum::{Router, body::Body, extract::Request, http::StatusCode};
-use bmo_chat_client::{ChatModeStanding, ChatSend, ChatVoice};
+use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatVoice};
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Road;
 use bmo_receiver::roads::providers::{self, Carried, Delivery, SaidBy};
@@ -578,7 +578,7 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
     chat_id: ROOM,
     message_id: line,
     reply_to: None,
-    said_by: SaidBy::Owner,
+    said_by: SaidBy::Owner { account: None },
     prefix: None,
     standing: vec![Road::Record.key().to_owned()],
     carried: Carried::words("said by the owner"),
@@ -695,5 +695,57 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
       ))
       .await,
     ["hello"]
+  );
+}
+
+#[tokio::test]
+async fn words_a_service_hands_over_go_on_in_the_account_of_the_person_who_said_them() {
+  const MEMBER: i64 = 55;
+
+  let scratch = Scratch::new().await;
+  let roads =
+    ["road-a", "road-b"].map(|key| Arc::new(StandInChat::new(key).holding(&[ROOM]).agent_in(ROOM, 900)));
+
+  for voice in [ChatVoice::BotAccount, ChatVoice::HumanReader] {
+    roads[1].moding(voice, ChatModeStanding::Active);
+  }
+
+  let front = stood_on(&scratch, OWNER, roads.to_vec()).await;
+  let web = &front.standing.web;
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+  put(&front, "/rooms/-100/providers", json!({ "providers": ["road-a", "road-b", "record"] })).await;
+  web.linking(OWNER, "1".to_owned());
+  web.linking(MEMBER, "6".to_owned());
+  web.setting_messenger(
+    6,
+    "road-b",
+    Some(ChatMessengerAccount {
+      mode: ChatAccountWay::Node,
+      handle: None,
+      node: Some("node-a".to_owned()),
+    }),
+  );
+
+  for (message, sender) in [(1, OWNER), (2, MEMBER), (3, 56)] {
+    let mut said = handed("hello", None);
+
+    said["senderId"] = json!(sender);
+    assert_eq!(hand(&handovers(&front), message, said).await, StatusCode::CREATED);
+  }
+
+  let carried: Vec<(Option<ChatVoice>, Option<i64>)> =
+    roads[1].sent().iter().map(|sent| (sent.mode, sent.account_id)).collect();
+
+  assert_eq!(
+    carried,
+    [
+      (Some(ChatVoice::HumanReader), Some(1)),
+      (Some(ChatVoice::HumanReader), Some(6)),
+      (None, None)
+    ],
+    "the owner's and the member's in their own accounts, a person linked to none in the room's voice"
   );
 }

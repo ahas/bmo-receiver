@@ -418,7 +418,9 @@ impl Sends {
       chat_id: request.room_id,
       message_id,
       reply_to: request.reply_to_message_id,
-      said_by: SaidBy::Room,
+      said_by: SaidBy::Agent {
+        account: wake::agents::owner_among(self.receiver.agents().await.ok().as_ref(), &agent),
+      },
       prefix: request.prefix.clone(),
       standing: vec![Road::Record.key().to_owned()],
       carried: Carried::Send(request.send.clone()),
@@ -448,6 +450,11 @@ impl Sends {
       ));
     }
 
+    let agent = going
+      .speaker
+      .as_ref()
+      .map(|speaker| speaker.agent.clone())
+      .unwrap_or_else(|| self.receiver.default_answerer());
     let mut request = ChatSendRequest {
       room_id: asked.room_id,
       send: asked.send.clone(),
@@ -456,15 +463,7 @@ impl Sends {
       tag: asked.tag.clone(),
       prefix: match &asked.prefix {
         Some(prefix) => Some(prefix.clone()),
-        None => {
-          let agent = going
-            .speaker
-            .as_ref()
-            .map(|speaker| speaker.agent.clone())
-            .unwrap_or_else(|| self.receiver.default_answerer());
-
-          Some(crate::receiver::wake::agents::prefix_of(&self.receiver, &agent).await)
-        }
+        None => Some(crate::receiver::wake::agents::prefix_of(&self.receiver, &agent).await),
       },
       reply_to_message_id: asked.reply_to_message_id,
       account_id: asked.account_id,
@@ -486,6 +485,8 @@ impl Sends {
       .await;
     }
 
+    crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request).await;
+
     let service = self.receiver.roads().chats().road(key).ok_or_else(|| NotSent::Failed(unlisted(key)))?;
     let mut result = self.receiver.roads().send(key, service.as_ref(), &request).await;
 
@@ -502,6 +503,8 @@ impl Sends {
     {
       request.speaker = None;
       request.mode = Some(ChatVoice::HumanAvatar);
+      request.account_id = asked.account_id;
+      crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request).await;
       result = self.receiver.roads().send(key, service.as_ref(), &request).await;
     }
 

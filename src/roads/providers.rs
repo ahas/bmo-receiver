@@ -318,25 +318,27 @@ impl Carried {
       },
     }
   }
+
+  // Whether `named` has words to put a name before.
+  fn nameable(&self) -> bool {
+    matches!(self, Self::Send(ChatSend::Text { .. }) | Self::Files { .. } | Self::Voice { .. })
+  }
 }
 
 /// Who said a kept message, as its carriage to a chat service reads it (docs/receiver.md, 「A room's chat
 /// providers」, 「Console rooms and accounts」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaidBy {
-  /// The owner, whose words go in his own voice.
-  Owner,
+  /// The owner, with the account linked to him; none where it is not known.
+  Owner { account: Option<i64> },
   /// An account other than the owner's, in the console: its key and the name it is shown by.
   Account { account: i64, name: String },
-  /// Anyone else: a person a chat service handed over, an agent, a line of the receiver's own.
+  /// Another person a chat service handed over, linked to the account.
+  Person { account: i64 },
+  /// An agent, with the account that owns it; none where its registration names none.
+  Agent { account: Option<i64> },
+  /// Anyone else: a person linked to no account, a line of the receiver's own.
   Room,
-}
-
-impl SaidBy {
-  /// The owner where `owner` says the owner said it, and the room's voice otherwise.
-  pub fn owner_or_room(owner: bool) -> Self {
-    if owner { Self::Owner } else { Self::Room }
-  }
 }
 
 /// One kept message on its way to the room's providers: the room, the number it is kept under, the message it
@@ -354,13 +356,65 @@ pub struct Delivery {
   pub prefix: Option<String>,
 }
 
-/// How a kept message goes to one chat service: the voice, the speaker and the account its sends name, and what
-/// they carry.
-struct Going {
+/// One way a kept message goes to a chat service: the voice, the speaker and the account its sends name, and what has
+/// the next way taken in its place.
+struct Way {
   voice: Option<ChatVoice>,
   speaker: Option<String>,
   account: Option<i64>,
-  carried: Carried,
+  /// The name put before the words, where nothing else of the send says whose they are.
+  named: Option<String>,
+  yields: Yields,
+}
+
+/// The refusal of a way's first send that hands the message on to the next way.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Yields {
+  /// None: what is refused stays refused.
+  Never,
+  /// The speaker it names not taken.
+  ToSpeaker,
+  /// Any refusal the service answers.
+  ToAny,
+}
+
+impl Yields {
+  fn to(self, failure: &ClientFailure) -> bool {
+    match self {
+      Self::Never => false,
+      Self::ToSpeaker => {
+        matches!(failure.code(), Some(ErrorCode::SpeakerNotAllowed | ErrorCode::SpeakerUnnumbered))
+      }
+      Self::ToAny => matches!(
+        failure,
+        ClientFailure::Answered {
+          answer: Some(_),
+          ..
+        }
+      ),
+    }
+  }
+}
+
+impl Way {
+  /// A person's own words in their own account.
+  fn persons(account: Option<i64>) -> Self {
+    Self {
+      account,
+      ..Self::voiced(Some(ChatVoice::HumanReader))
+    }
+  }
+
+  /// The voice given and nothing else.
+  fn voiced(voice: Option<ChatVoice>) -> Self {
+    Self {
+      voice,
+      speaker: None,
+      account: None,
+      named: None,
+      yields: Yields::Never,
+    }
+  }
 }
 
 /// The voice a provider speaks in as itself: a `bot-account` or `own-account` mode it declares active, never a
@@ -594,12 +648,6 @@ pub struct ActCarriage {
   pub took: Carriage,
 }
 
-/// An act on a kept message carried to each of the room's other providers where the message stands under a
-/// number of the provider's own (docs/messages.md, 「What an agent can send back」): the act sent with that number,
-/// in the voice named, the room's own where none is. A provider that refuses the act in the voice named is handed
-/// it again in the voice it answers the room by, where that is another voice and the provider does not read the
-/// room in the owner's account alone. Every provider the act was taken to, and every one that did not take it, is
-/// answered, each provider that did not take it said in the log as not carried.
 // The agent whose words a kept message is, none for a person's or a message the record does not hold.
 async fn message_agent(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Option<String> {
   let rows = crate::all(
@@ -613,12 +661,20 @@ async fn message_agent(db: &DatabaseConnection, chat_id: i64, message_id: i64) -
   rows.first()?.try_get::<String>("", "agent_name").ok()
 }
 
+/// An act on a kept message carried to each of the room's other providers where the message stands under a number
+/// of the provider's own (docs/messages.md, 「What an agent can send back」): the act sent with that number, in the
+/// own voice and account of the person `by` names, and in the room's own voice for an agent's act, which names none.
+/// A person other than the owner acts only on a provider they set a messenger account on. A provider that refuses a
+/// person's act in their own voice is handed it again in the voice it answers the room by, where that is another
+/// voice and the provider does not read the room in the owner's account alone. Every provider the act was taken to,
+/// and every one that did not take it, is answered, each provider that did not take it said in the log as not
+/// carried.
 pub async fn carry_act(
   db: &DatabaseConnection,
   roads: &Roads,
   (chat_id, message_id): (i64, i64),
   act: &ChatSend,
-  voice: Option<ChatVoice>,
+  by: Option<&SaidBy>,
   default_answerer: &str,
   prefix_of: impl Fn(&str) -> String,
 ) -> Vec<ActCarriage> {
@@ -649,6 +705,20 @@ pub async fn carry_act(
     if key == Road::Record.key() {
       continue;
     }
+
+    let persons = match by {
+      Some(by) => match persons_way(roads, &key, by).await {
+        Ok(Some(way)) => Some(way),
+        Ok(None) => continue,
+        Err(why) => {
+          name(&key, Carriage::Refused(why));
+
+          continue;
+        }
+      },
+      None => None,
+    };
+    let voice = persons.as_ref().and_then(|way| way.voice);
 
     let Some(service) = roads.chats().road(&key) else {
       name(&key, Carriage::NoService);
@@ -681,6 +751,7 @@ pub async fn carry_act(
     let mut request = ChatSendRequest::new(chat_id, send);
 
     request.mode = voice;
+    request.account_id = persons.and_then(|way| way.account);
     request.prefix = sender_agent.as_deref().map(&prefix_of);
 
     // A message an agent sent is changed or taken down by the account that sent it, which alone may: the agent's own
@@ -689,6 +760,7 @@ pub async fn carry_act(
       && matches!(request.send, ChatSend::Edit { .. } | ChatSend::Delete { .. })
     {
       request.mode = None;
+      request.account_id = None;
       request.speaker = (agent != default_answerer).then(|| agent.clone());
     }
 
@@ -734,11 +806,9 @@ pub async fn carry_act(
 }
 
 /// A kept message carried to each provider of its room it does not already stand on. The record holds it by being
-/// the archive; each chat service is handed it through its own sends, in the owner's own voice where the owner
-/// said it, as another account's words go where an account said it in the console, and in the voice that service
-/// answers the room by otherwise, each send tagged and the number its copy went out as kept. A service that reads
-/// the room in the owner's account alone is handed the owner's words alone. A provider that refuses or does not
-/// answer is said in the journal and leaves the message as it was kept.
+/// the archive; each chat service is handed it through its own sends, the way `ways` gives for who said it, each send
+/// tagged and the number its copy went out as kept. A provider that refuses or does not answer is said in the journal
+/// and leaves the message as it was kept.
 pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery) {
   let chat_id = delivery.chat_id;
   let listed = match listed(db, roads, chat_id).await {
@@ -756,99 +826,125 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
     }
 
     let Some(service) = roads.chats().road(&key) else { continue };
+    let ways = match ways(roads, &key, chat_id, &delivery.said_by).await {
+      Ok(ways) => ways,
+      Err(why) => {
+        println!("chat {chat_id}: message {} is not carried to {key}: {why}", delivery.message_id);
 
-    if delivery.said_by != SaidBy::Owner && roads.reads_only(&key, chat_id).await {
-      println!(
-        "chat {chat_id}: message {} is not carried to {key}, which reads the room in the owner's account alone",
-        delivery.message_id
-      );
+        continue;
+      }
+    };
 
-      continue;
-    }
+    for way in ways {
+      if way.named.is_some() && !delivery.carried.nameable() {
+        println!(
+          "chat {chat_id}: message {} is not carried to {key}, since it has no words to name its speaker by",
+          delivery.message_id
+        );
 
-    let Some(going) = going(roads, &key, delivery).await else { continue };
-    let refused = carry(db, roads, service.as_ref(), &key, delivery, &going).await;
+        break;
+      }
 
-    // A provider that refuses the account as a speaker is handed the words again in its own voice with the
-    // account's name before them.
-    if refused
-      && let SaidBy::Account { name, .. } = &delivery.said_by
-      && going.speaker.is_some()
-    {
-      let named = Going {
-        speaker: None,
-        carried: delivery.carried.named(name),
-        ..going
-      };
-
-      carry(db, roads, service.as_ref(), &key, delivery, &named).await;
+      if !carry(db, roads, service.as_ref(), &key, delivery, &way).await {
+        break;
+      }
     }
   }
 }
 
-// The voice, the speaker and the account one chat service is handed what someone said in: the owner's own voice
-// for the owner; for another account, the provider's own voice and that account, never the room's leader's, naming
-// the account as the speaker where the provider takes speakers, and nothing where it has no voice of its own; and
-// the voice the service answers the room by for everyone else.
-struct Voiced {
-  voice: Option<ChatVoice>,
-  speaker: Option<String>,
-  account: Option<i64>,
+// The way a person's own words and acts go out in their own account (docs/receiver.md, 「A person's messenger
+// account」): always the owner's, and another person's where they set a messenger account on a service that declares
+// the voice; none for everyone else, and why where the person's setting could not be read.
+async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Option<Way>, String> {
+  let account = match said_by {
+    SaidBy::Owner { account } => return Ok(Some(Way::persons(*account))),
+    SaidBy::Account { account, .. } | SaidBy::Person { account } => *account,
+    SaidBy::Agent { .. } | SaidBy::Room => return Ok(None),
+  };
+  let speaks = roads
+    .declaration(key)
+    .await
+    .is_some_and(|declared| declared.modes.iter().any(|mode| mode.voice == ChatVoice::HumanReader));
+
+  if !speaks || roads.messenger_of(account, key).await?.is_none() {
+    return Ok(None);
+  }
+
+  Ok(Some(Way {
+    yields: Yields::ToAny,
+    ..Way::persons(Some(account))
+  }))
 }
 
-async fn voiced(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Option<Voiced> {
+// The ways one chat service is handed what someone said, each taken where the one before it yields, or why there is
+// none: a person's own account first, as `persons_way` gives it, the owner's words going no other way; then, for an
+// account in the console, the provider's own voice and that account, naming the account as the speaker where the
+// provider takes speakers and its shown name before the words otherwise; and for everyone else the voice the service
+// answers the room by, in the account of the person or of the agent's owner where that voice is a person's. A
+// service that reads the room in the owner's account alone is handed people's own accounts alone.
+async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, String> {
+  let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
+
+  if matches!(said_by, SaidBy::Owner { .. }) {
+    return Ok(ways);
+  }
+
+  if roads.reads_only(key, chat_id).await {
+    return some_way(ways, "it reads the room in the owner's account alone");
+  }
+
   match said_by {
-    SaidBy::Owner => Some(Voiced {
-      voice: Some(ChatVoice::HumanReader),
-      speaker: None,
-      account: None,
-    }),
-    SaidBy::Room => Some(Voiced {
-      voice: added::voice_in(roads, key, chat_id).await,
-      speaker: None,
-      account: None,
-    }),
-    SaidBy::Account { account, .. } => {
-      let declared = roads.declaration(key).await?;
-      let voice = own_voice(&declared)?;
+    SaidBy::Account { account, name } => {
+      let declared = roads.declaration(key).await;
 
-      Some(Voiced {
-        voice: Some(voice),
-        speaker: declared.speakers.then(|| crate::accounts::identity_key(*account)),
-        account: Some(*account),
-      })
+      if let Some((declared, voice)) = declared.and_then(|it| own_voice(&it).map(|voice| (it, voice))) {
+        let own = || Way {
+          account: Some(*account),
+          ..Way::voiced(Some(voice))
+        };
+
+        if declared.speakers {
+          ways.push(Way {
+            speaker: Some(crate::accounts::identity_key(*account)),
+            yields: Yields::ToSpeaker,
+            ..own()
+          });
+        }
+
+        ways.push(Way {
+          named: Some(name.clone()),
+          ..own()
+        });
+      }
+    }
+    SaidBy::Person { .. } | SaidBy::Agent { .. } => {
+      let account = match said_by {
+        SaidBy::Person { account } => Some(*account),
+        SaidBy::Agent { account } => *account,
+        _ => None,
+      };
+      let voice = added::voice_in(roads, key, chat_id).await;
+
+      ways.push(Way {
+        account: account.filter(|_| voice == Some(ChatVoice::HumanAvatar)),
+        ..Way::voiced(voice)
+      });
+    }
+    SaidBy::Owner { .. } | SaidBy::Room => {
+      ways.push(Way::voiced(added::voice_in(roads, key, chat_id).await));
     }
   }
+
+  some_way(ways, "it has no voice of its own to say another account's words in")
 }
 
-// How a kept message goes to one chat service: in the voice `voiced` gives, another account's words with the
-// account's name before them where the provider takes no speaker, and not at all where it has no voice of its own.
-async fn going(roads: &Roads, key: &str, delivery: &Delivery) -> Option<Going> {
-  let Some(voiced) = voiced(roads, key, delivery.chat_id, &delivery.said_by).await else {
-    println!(
-      "chat {}: message {} is not carried to {key}, which has no voice of its own to say another account's words in",
-      delivery.chat_id, delivery.message_id
-    );
-
-    return None;
-  };
-  let carried = match &delivery.said_by {
-    SaidBy::Account { name, .. } if voiced.speaker.is_none() => delivery.carried.named(name),
-    _ => delivery.carried.clone(),
-  };
-
-  Some(Going {
-    voice: voiced.voice,
-    speaker: voiced.speaker,
-    account: voiced.account,
-    carried,
-  })
+// The ways found, or why there is none.
+fn some_way(ways: Vec<Way>, why: &str) -> Result<Vec<Way>, String> {
+  if ways.is_empty() { Err(why.to_owned()) } else { Ok(ways) }
 }
 
-/// A typing mark of someone writing in the console handed to each chat service of the room that shows typing, in
-/// the voice their words would go in (docs/receiver.md, 「Typing and presence」): the owner's own, or another
-/// account's in the service's own voice naming that account; a service with no voice of its own, or one reading the
-/// room in the owner's account alone, is handed no other account's mark. A refusal is let go.
+/// A typing mark of someone writing in the console handed to each chat service of the room that shows typing, the
+/// first way their words would go in (docs/receiver.md, 「Typing and presence」). A refusal is let go.
 pub async fn typing(db: &DatabaseConnection, roads: &Roads, chat_id: i64, said_by: &SaidBy, on: bool) {
   let Ok(listed) = listed(db, roads, chat_id).await else { return };
 
@@ -858,39 +954,45 @@ pub async fn typing(db: &DatabaseConnection, roads: &Roads, chat_id: i64, said_b
     }
 
     let Some(service) = roads.chats().road(&key) else { continue };
-    let shows = roads.facts(&Road::Service(key.clone())).await.can.iter().any(|verb| verb == "typing");
 
-    if !shows || (*said_by != SaidBy::Owner && roads.reads_only(&key, chat_id).await) {
+    if !roads.facts(&Road::Service(key.clone())).await.can.iter().any(|verb| verb == "typing") {
       continue;
     }
 
-    let Some(voiced) = voiced(roads, &key, chat_id, said_by).await else { continue };
+    let Some(way) = ways(roads, &key, chat_id, said_by).await.ok().and_then(|ways| ways.into_iter().next())
+    else {
+      continue;
+    };
     let mut request = ChatSendRequest::new(chat_id, ChatSend::Typing { on });
 
-    request.mode = voiced.voice;
-    request.speaker = voiced.speaker;
-    request.account_id = voiced.account;
+    request.mode = way.voice;
+    request.speaker = way.speaker;
+    request.account_id = way.account;
 
     let _ = roads.send(&key, service.as_ref(), &request).await;
   }
 }
 
 // The sends one kept message makes on one chat service, each tagged and the number its copy went out as kept:
-// whether the service refused the speaker the first send named, so nothing of it went.
+// whether the service refused the first send with a refusal the way yields to, so nothing of it went.
 async fn carry(
   db: &DatabaseConnection,
   roads: &Roads,
   service: &dyn Chat,
   key: &str,
   delivery: &Delivery,
-  going: &Going,
+  way: &Way,
 ) -> bool {
   let chat_id = delivery.chat_id;
   let reply = match delivery.reply_to {
     Some(target) => number_on(db, chat_id, target, key).await,
     None => None,
   };
-  let sends = match &going.carried {
+  let carried = match &way.named {
+    Some(name) => &delivery.carried.named(name),
+    None => &delivery.carried,
+  };
+  let sends = match carried {
     Carried::Send(send) => vec![send.clone()],
     Carried::Files { files, caption } => {
       let limit = roads.declaration(key).await.and_then(|declared| declared.dialect.limits.caption);
@@ -919,9 +1021,9 @@ async fn carry(
     };
     let mut request = ChatSendRequest::new(chat_id, send);
 
-    request.mode = going.voice;
-    request.speaker = going.speaker.clone();
-    request.account_id = going.account;
+    request.mode = way.voice;
+    request.speaker = way.speaker.clone();
+    request.account_id = way.account;
     request.prefix = delivery.prefix.clone();
     request.tag = Some(tag.to_string());
     request.reply_to_message_id = if at == 0 { reply } else { None };
@@ -939,16 +1041,9 @@ async fn carry(
           eprintln!("chat {chat_id}: the number {key} gave its copy was not kept: {}", why.detail);
         }
       }
-      Err(failure)
-        if at == 0
-          && going.speaker.is_some()
-          && matches!(
-            failure.code(),
-            Some(ErrorCode::SpeakerNotAllowed | ErrorCode::SpeakerUnnumbered)
-          ) =>
-      {
+      Err(failure) if at == 0 && way.yields.to(&failure) => {
         println!(
-          "chat {chat_id}: {key} took no speaker for message {}, so it goes named in its own voice",
+          "chat {chat_id}: {key} did not take message {} this way, so it goes the next one it has: {failure}",
           delivery.message_id
         );
 
