@@ -403,18 +403,17 @@ pub struct NotCarried {
   pub files: Vec<UnsentFile>,
 }
 
-/// One file of a message that a chat service did not take: the name the person wrote for it, the file's `bytes`
-/// where the receiver has them, and the `largest_bytes` it stands past where the reason is a bound the receiver
-/// knows — a bound a service keeps to itself is named in `code` and left out here, since the receiver was not told
-/// it. A screen words these in its own language; the numbers stand as they are.
+/// One file of a message that a chat service did not take: the name the person wrote for it and the file's
+/// `bytes` where the receiver has them. A bound a service keeps to itself is never stood here, since no service
+/// tells the receiver what it holds a file to: where the reason is a size, the refusal's `code` says so and the
+/// screen says the file and what it measured. A screen words these in its own language; the numbers stand as
+/// they are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UnsentFile {
   pub name: String,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub bytes: Option<u64>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub largest_bytes: Option<u64>,
 }
 
 /// A room's situation note as one round read it: its text and whether that round wrote it afresh.

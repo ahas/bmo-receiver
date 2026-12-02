@@ -4,7 +4,6 @@
 //! each chat service on the list is handed the message through its own `POST /sends`, tagged, and the number it
 //! gave its copy is kept, so its echo is known for the message already kept. Nothing here names a provider.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use bmo_chat_client::{
@@ -494,11 +493,29 @@ impl Takes {
   }
 }
 
-/// One send of files and the names of the files it carries, so a refusal of one of several says which did not go.
+/// One send of files and the files it carries, each named and measured, so a refusal of one of several says
+/// which did not go and how large each one was. The size stands with the file rather than under its name: a
+/// message can carry two files of one name, and each keeps the number it was measured at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileSend {
   pub send: ChatSend,
-  pub names: Vec<String>,
+  pub files: Vec<UnsentFile>,
+}
+
+/// One file of a message with the size the receiver measured for it before the sends were stood.
+#[derive(Clone, Debug)]
+pub struct Weighed {
+  pub item: FileItem,
+  pub bytes: Option<u64>,
+}
+
+impl Weighed {
+  fn unsent(&self) -> UnsentFile {
+    UnsentFile {
+      name: self.item.name.clone(),
+      bytes: self.bytes,
+    }
+  }
 }
 
 /// Whether a send of this shape carries words of its own, which is where the caption may stand.
@@ -518,15 +535,13 @@ fn put_caption(held: &mut ChatSend, caption: &str) {
 }
 
 // Several files as one album.
-fn album(files: Vec<FileItem>) -> FileSend {
-  let names = files.iter().map(|file| file.name.clone()).collect();
-
+fn album(files: Vec<Weighed>) -> FileSend {
   FileSend {
     send: ChatSend::Album {
-      items: files.into_iter().map(AlbumItem::File).collect(),
+      items: files.iter().map(|one| AlbumItem::File(one.item.clone())).collect(),
       caption: None,
     },
-    names,
+    files: files.iter().map(Weighed::unsent).collect(),
   }
 }
 
@@ -534,31 +549,35 @@ fn album(files: Vec<FileItem>) -> FileSend {
 // where the service has one; every other file takes the document send where it has that; a service that holds
 // neither is offered the file as an album of one, so what the person is told is the service's own refusal naming
 // the verb it lacks, and no file is dropped for want of a shape.
-fn one_file(file: FileItem, takes: Takes) -> FileSend {
-  let names = vec![file.name.clone()];
-  let send = if kind_of(&file.name, &file.mime) == Kind::Sound && takes.audio {
+fn one_file(file: Weighed, takes: Takes) -> FileSend {
+  let unsent = file.unsent();
+  let name = file.item.name.clone();
+  let send = if kind_of(&name, &file.item.mime) == Kind::Sound && takes.audio {
     ChatSend::Audio {
-      audio: file.bytes,
-      file_name: file.name,
+      audio: file.item.bytes,
+      file_name: name,
     }
   } else if takes.document {
     ChatSend::Document {
-      bytes: file.bytes,
-      file_name: file.name,
+      bytes: file.item.bytes,
+      file_name: name,
     }
   } else {
     ChatSend::Album {
-      items: vec![AlbumItem::File(file)],
+      items: vec![AlbumItem::File(file.item)],
       caption: None,
     }
   };
 
-  FileSend { send, names }
+  FileSend {
+    send,
+    files: vec![unsent],
+  }
 }
 
 // An album's files, divided into parts no larger than `most`, in their order; whole where no number is given or
 // one part holds them all.
-fn parts(files: Vec<FileItem>, most: Option<u64>) -> Vec<Vec<FileItem>> {
+fn parts(files: Vec<Weighed>, most: Option<u64>) -> Vec<Vec<Weighed>> {
   let Ok(most) = most.map(usize::try_from).transpose() else {
     return vec![files];
   };
@@ -569,24 +588,25 @@ fn parts(files: Vec<FileItem>, most: Option<u64>) -> Vec<Vec<FileItem>> {
   }
 }
 
-/// The sends the files a message carried go as, each with the names it holds (docs/receiver.md, 「The owner's
-/// words」). Where the service takes an album they stand the way a phone sends several at once: pictures and
-/// videos as one album, sounds as another and each document on its own, an album no larger than the number the
-/// room's dialect gives one and divided into several past it. Where it takes no album, each file goes on its own
-/// as the verb of that service standing under its kind. The caption stands once, on the first send that takes a
-/// caption and fits under `limit`; otherwise it goes ahead of the files as words.
-pub fn file_sends(files: &[FileItem], caption: &str, limit: Option<u64>, takes: Takes) -> Vec<FileSend> {
+/// The sends the files a message carried go as, each with the files it holds, named and measured as they were
+/// weighed (docs/receiver.md, 「The owner's words」). Where the service takes an album they stand the way a phone
+/// sends several at once: pictures and videos as one album, sounds as another and each document on its own, an
+/// album no larger than the number the room's dialect gives one and divided into several past it. Where it takes
+/// no album, each file goes on its own as the verb of that service standing under its kind. The caption stands
+/// once, on the first send that takes a caption and fits under `limit`; otherwise it goes ahead of the files as
+/// words.
+pub fn file_sends(files: &[Weighed], caption: &str, limit: Option<u64>, takes: Takes) -> Vec<FileSend> {
   // What stands together, in the order each group was first met: an album's files from the first of them, and a
   // file that goes on its own in the place it was given.
   enum Standing {
-    Album(u8, Vec<FileItem>),
-    Single(FileItem),
+    Album(u8, Vec<Weighed>),
+    Single(Weighed),
   }
 
   let mut stood: Vec<Standing> = vec![];
 
   for file in files {
-    let group = takes.album.then(|| album_of(kind_of(&file.name, &file.mime))).flatten();
+    let group = takes.album.then(|| album_of(kind_of(&file.item.name, &file.item.mime))).flatten();
     let joined = group.and_then(|wanted| {
       stood
         .iter()
@@ -630,7 +650,7 @@ pub fn file_sends(files: &[FileItem], caption: &str, limit: Option<u64>, takes: 
           silent: false,
           fold: false,
         },
-        names: vec![],
+        files: vec![],
       },
     ),
   }
@@ -1277,27 +1297,26 @@ async fn carry(
     Some(name) => &delivery.carried.named(name),
     None => &delivery.carried,
   };
-  // What the message's files measured, by the name each went out under, so a refusal says which did not go and how
-  // large it was. A file whose bytes cannot be read is named without a size.
-  let mut measures: HashMap<String, u64> = HashMap::new();
-
-  if let Carried::Files { files, .. } = carried {
-    for file in files {
-      if let Ok(bytes) = file.bytes.size().await {
-        measures.insert(file.name.clone(), bytes);
-      }
-    }
-  }
-
   let sends: Vec<FileSend> = match carried {
     Carried::Send(send) => vec![FileSend {
       send: send.clone(),
-      names: vec![],
+      files: vec![],
     }],
     Carried::Files { files, caption } => {
       let road = roads.facts(&Road::of(key)).await;
+      // What each file measures, weighed before the sends are stood and carried along within them: a refusal
+      // says which files did not go and how large each was, and two files of one name keep their own numbers.
+      // A file whose bytes cannot be read is named without a size.
+      let mut weighed: Vec<Weighed> = vec![];
 
-      file_sends(files, caption, road.caption, Takes::of(&road))
+      for file in files {
+        weighed.push(Weighed {
+          item: file.clone(),
+          bytes: file.bytes.size().await.ok(),
+        });
+      }
+
+      file_sends(&weighed, caption, road.caption, Takes::of(&road))
     }
     Carried::Voice { audio, caption } => vec![FileSend {
       send: ChatSend::Voice {
@@ -1306,7 +1325,7 @@ async fn carry(
         caption: (!caption.trim().is_empty()).then(|| caption.clone()),
         transcript: None,
       },
-      names: vec![],
+      files: vec![],
     }],
   };
 
@@ -1317,15 +1336,10 @@ async fn carry(
   let mut left_behind: Vec<UnsentFile> = vec![];
 
   for (at, held) in sends.into_iter().enumerate() {
-    let FileSend { send, names } = held;
-    let carried: Vec<UnsentFile> = names
-      .iter()
-      .map(|name| UnsentFile {
-        name: name.clone(),
-        bytes: measures.get(name).copied(),
-        largest_bytes: None,
-      })
-      .collect();
+    let FileSend {
+      send,
+      files: carried,
+    } = held;
     let tag = match stood(db, chat_id, delivery.message_id, key, None).await {
       Ok(tag) => tag,
       Err(why) => {
@@ -1365,11 +1379,13 @@ async fn carry(
         // A service that took the send but not every file of it says which; each is named once, with what was known
         // of its size, and none of them is sent again behind the message that already stands in the room.
         for miss in sent.missed {
-          left_out.push(UnsentFile {
-            name: miss.address.clone(),
-            bytes: carried.iter().find(|one| one.name == miss.address).and_then(|one| one.bytes),
-            largest_bytes: None,
-          });
+          match carried.iter().find(|one| one.name == miss.address) {
+            Some(one) => left_out.push(one.clone()),
+            None => left_out.push(UnsentFile {
+              name: miss.address.clone(),
+              bytes: None,
+            }),
+          }
         }
       }
       Err(failure) if at == 0 && way.yields.to(&failure) => {

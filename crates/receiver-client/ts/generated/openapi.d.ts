@@ -3797,16 +3797,15 @@ export interface components {
             text: string;
         };
         /**
-         * @description One file of a message that a chat service did not take: the name the person wrote for it, the file's `bytes`
-         *     where the receiver has them, and the `largest_bytes` it stands past where the reason is a bound the receiver
-         *     knows — a bound a service keeps to itself is named in `code` and left out here, since the receiver was not told
-         *     it. A screen words these in its own language; the numbers stand as they are.
+         * @description One file of a message that a chat service did not take: the name the person wrote for it and the file's
+         *     `bytes` where the receiver has them. A bound a service keeps to itself is never stood here, since no service
+         *     tells the receiver what it holds a file to: where the reason is a size, the refusal's `code` says so and the
+         *     screen says the file and what it measured. A screen words these in its own language; the numbers stand as
+         *     they are.
          */
         UnsentFile: {
             /** Format: uint64 */
             bytes?: number | null;
-            /** Format: uint64 */
-            largestBytes?: number | null;
             name: string;
         };
         /** @description The voice briefing's two switches: the whole briefing, and whether a summary plays by itself. */

@@ -502,10 +502,11 @@ flowchart TD
     and measured, so a provider that took a message while leaving some of what it carried out answers with which ones
     it left, and a provider that turned a send down is refused for the files of that one send alone — a second file
     refused behind a first is named with it, not lost behind it. Both are kept on the message's undelivered row as
-    data of their own: each file's name, its size where it was measured, and the bound it stands past where the
-    receiver holds one (`docs/api.md`, 「Messages」, `docs/store.md`). The code says why — `partly` where the message
-    went without some of them, the service's own code where it took nothing — and the service's sentence is kept for
-    the log beside them, never shown. A screen words the names and sizes in its own language. A send that failed
+    data of their own: each file's name and its size where it was measured, each size standing with its own file
+    rather than under the name the two of them might share (`docs/api.md`, 「Messages」, `docs/store.md`). The code
+    says why — `partly` where the message went without some of them, the service's own code where it took nothing —
+    and the service's sentence is kept for the log beside them, never shown. A screen words the names and sizes in
+    its own language. A send that failed
     among several is never made again behind the answer it was given: what went stands, and only the refusal is
     written.
   - A voice note is the same form with `voice`: one sound file, kept as a message under the voice word and the

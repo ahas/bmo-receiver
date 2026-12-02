@@ -4747,17 +4747,9 @@
         "type": "object"
       },
       "UnsentFile": {
-        "description": "One file of a message that a chat service did not take: the name the person wrote for it, the file's `bytes`\nwhere the receiver has them, and the `largest_bytes` it stands past where the reason is a bound the receiver\nknows — a bound a service keeps to itself is named in `code` and left out here, since the receiver was not told\nit. A screen words these in its own language; the numbers stand as they are.",
+        "description": "One file of a message that a chat service did not take: the name the person wrote for it and the file's\n`bytes` where the receiver has them. A bound a service keeps to itself is never stood here, since no service\ntells the receiver what it holds a file to: where the reason is a size, the refusal's `code` says so and the\nscreen says the file and what it measured. A screen words these in its own language; the numbers stand as\nthey are.",
         "properties": {
           "bytes": {
-            "format": "uint64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "largestBytes": {
             "format": "uint64",
             "minimum": 0,
             "type": [

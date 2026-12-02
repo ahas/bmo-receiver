@@ -479,10 +479,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the refusal's `code` — one of the chat protocol's codes, `unreached` where the service did not answer, or `partly`
   where it took the message but left some of what it carries out — or null where none was given; the sentence that
   says why, `detail`, which is for the log and never for a screen, or null; and the `files` it did not take, empty
-  where the message carried none or none was named. Each is an `UnsentFile`: its `name`, as its writer called it;
-  its `bytes`, where the receiver measured the file; and its `largestBytes`, where the reason is a bound the receiver
-  itself holds — a bound a service keeps to itself is not stated here, and the code is what says a size was the
-  reason. Whoever shows these words them in its own language; no service's sentence reaches a screen. `notCarried` stands on the answer of an act on a message alone, and only where one of the
+  where the message carried none or none was named. Each is an `UnsentFile`: its `name`, as its writer called it,
+  and its `bytes`, where the receiver measured the file. No bound of the service's stands here, since no service
+  tells the receiver what it holds a file to; the code is what says a size was the reason. Whoever shows these
+  words them in its own language; no service's sentence reaches a screen. `notCarried` stands on the answer of an act on a message alone, and only where one of the
   room's chat services did not take that act: each entry its `provider` key, its `reason` (`no-copy` where the service holds no number
   for the message, `refused` where the service turned the act down in the voice named and in the room's own voice where that was tried,
   `no-service` where the room's list names a provider no chat service stands under, `no-voice` where it has no voice to act in), the
