@@ -366,7 +366,7 @@ async fn words_in_a_room_no_road_carries_say_so() {
   assert_eq!(road.sent().len(), 0);
   assert_eq!(
     line["items"][0]["undelivered"],
-    json!([{ "provider": "", "reason": "no-road", "code": null, "detail": null }])
+    json!([{ "provider": "", "reason": "no-road", "code": null, "detail": null, "files": [] }])
   );
 }
 
@@ -479,6 +479,76 @@ async fn files_the_owner_put_in_a_room_go_as_the_albums_the_road_takes_with_the_
       },
     ]
     .to_vec(),
+  );
+}
+
+#[tokio::test]
+async fn a_message_whose_files_the_road_turned_down_keeps_which_ones_and_how_large_each_was() {
+  let data = tempdir().unwrap();
+  // The road takes an album and turns every album down: the two pictures go together and neither went, the paper
+  // goes on its own and did.
+  let (scratch, standing, road) = standing_on(
+    StandInChat::new("road-a")
+      .holding(&[ROOM])
+      .owners(OWNER)
+      .canning(TAKES_FILES)
+      .refusing_in(ChatVoice::HumanReader, &[ChatVerb::Album]),
+    data.path(),
+  )
+  .await;
+  let port = routes(standing.receiver.clone(), as_console(TOKEN));
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+
+  let body = form(
+    &[("chatId".to_owned(), "-100".to_owned())],
+    &[
+      ("image/jpeg".to_owned(), "one.jpg".to_owned(), "jpeg".to_owned()),
+      ("image/png".to_owned(), "two.png".to_owned(), "png".to_owned()),
+      ("application/pdf".to_owned(), "paper.pdf".to_owned(), "pdf".to_owned()),
+    ],
+  );
+  let (status, answer) = form_asked(&port, "/owner/message-files", body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  // The road keeps what it took, not what it turned down: the paper went on its own, and no picture went with it or
+  // after it, so nothing the room was shown twice.
+  let went = road.sent();
+  let [one] = went.as_slice() else {
+    panic!("the paper alone went out, not the pictures: {} sends reached the road", went.len());
+  };
+
+  assert!(
+    matches!(&one.send, ChatSend::Document { file_name, .. } if file_name == "paper.pdf"),
+    "the send that went out is the paper: {one:?}"
+  );
+
+  let (_, line) = read(&port, "/rooms/-100/messages").await;
+  let kept = &line["items"][0];
+  let why = &kept["undelivered"][0];
+
+  assert_eq!(
+    (why["provider"].clone(), why["reason"].clone()),
+    (json!("road-a"), json!("refused")),
+    "{kept}"
+  );
+  // Each file that did not go stands in the record as data of its own, named and measured: no screen reads a
+  // sentence to find out what did not go (docs/api.md, 「Messages」).
+  assert_eq!(
+    why["files"],
+    json!([
+      { "name": "one.jpg", "bytes": 4 },
+      { "name": "two.png", "bytes": 3 }
+    ]),
+    "{kept}"
+  );
+  assert!(
+    why["detail"]
+      .as_str()
+      .is_some_and(|detail| detail.contains("one.jpg") && detail.contains("two.png")),
+    "{kept}"
   );
 }
 

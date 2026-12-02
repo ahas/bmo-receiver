@@ -387,8 +387,9 @@ pub struct KeptFixedLine {
 /// words, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`
 /// where the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to
 /// say the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every
-/// voice it has for the room), the refusal's `code`, one of the chat protocol's or `unreached` where the service did
-/// not answer, and its own `detail` sentence where it gave one.
+/// voice it has for the room), the refusal's `code`, one of the chat protocol's, `unreached` where the service did
+/// not answer or `partly` where it took the message and left files of it out, its own `detail` sentence where it gave
+/// one — which is for the log and never shown — and the `files` it did not take, each named and measured.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotCarried {
@@ -398,6 +399,22 @@ pub struct NotCarried {
   pub code: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub detail: Option<String>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub files: Vec<UnsentFile>,
+}
+
+/// One file of a message that a chat service did not take: the name the person wrote for it, the file's `bytes`
+/// where the receiver has them, and the `largest_bytes` it stands past where the reason is a bound the receiver
+/// knows — a bound a service keeps to itself is named in `code` and left out here, since the receiver was not told
+/// it. A screen words these in its own language; the numbers stand as they are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnsentFile {
+  pub name: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub bytes: Option<u64>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub largest_bytes: Option<u64>,
 }
 
 /// A room's situation note as one round read it: its text and whether that round wrote it afresh.

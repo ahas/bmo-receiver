@@ -297,18 +297,30 @@ pub async fn undelivered(
 ) -> Result<Vec<Value>, Fault> {
   all(
     db,
-    r#"SELECT "provider", "reason", "code", "detail" FROM "message_undelivered"
+    r#"SELECT "provider", "reason", "code", "detail", "files" FROM "message_undelivered"
        WHERE "chat_id" = $1 AND "message_id" = $2 ORDER BY "provider""#,
     vec![chat_id.into(), message_id.into()],
   )
   .await?
   .iter()
   .map(|row| {
+    // The column is written only as the list's own JSON, so anything else here is a row this service did not write;
+    // the record is read as naming no file, and the row is said out loud rather than passed over.
+    let files: Vec<Value> = match serde_json::from_str(&row.try_get::<String>("", "files")?) {
+      Ok(files) => files,
+      Err(why) => {
+        eprintln!("chat {chat_id}: message {message_id} kept unreadable file records: {why}");
+
+        Vec::new()
+      }
+    };
+
     Ok(json!({
       "provider": row.try_get::<String>("", "provider")?,
       "reason": row.try_get::<String>("", "reason")?,
       "code": row.try_get::<Option<String>>("", "code")?,
       "detail": row.try_get::<Option<String>>("", "detail")?,
+      "files": files,
     }))
   })
   .collect()

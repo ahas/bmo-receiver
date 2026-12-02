@@ -498,11 +498,16 @@ flowchart TD
     file a room takes is the smallest any chat service on its list declares, and a room none of whose services
     declares one takes any size (`docs/api.md`, 「Sends」). A file past it is turned away with its name and the
     limit, and a call none of whose files stood answers as one refusal, 413.
-  - What did not go is told, and nothing that went is sent again. Each send carries the names of the files standing
-    in it, so a provider that took a message while leaving some of what it carried out answers with which ones it
-    left. That is recorded as its own undelivered refusal under the code `partly` (`docs/api.md`, 「Messages」)
-    naming them, and the line the room sees says which did not go. A send that failed among several is never made
-    again behind the answer it was given: what went stands, and only the refusal is written.
+  - What did not go is told, and nothing that went is sent again. Each send carries the files standing in it, named
+    and measured, so a provider that took a message while leaving some of what it carried out answers with which ones
+    it left, and a provider that turned a send down is refused for the files of that one send alone — a second file
+    refused behind a first is named with it, not lost behind it. Both are kept on the message's undelivered row as
+    data of their own: each file's name, its size where it was measured, and the bound it stands past where the
+    receiver holds one (`docs/api.md`, 「Messages」, `docs/store.md`). The code says why — `partly` where the message
+    went without some of them, the service's own code where it took nothing — and the service's sentence is kept for
+    the log beside them, never shown. A screen words the names and sizes in its own language. A send that failed
+    among several is never made again behind the answer it was given: what went stands, and only the refusal is
+    written.
   - A voice note is the same form with `voice`: one sound file, kept as a message under the voice word and the
     caption beside it, and handed to the room's other providers as a voice message with that caption. The
     console records it; no reading of it is made, so what it says stands only in the recording. A call with

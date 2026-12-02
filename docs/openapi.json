@@ -2287,7 +2287,7 @@
         "type": "object"
       },
       "NotCarried": {
-        "description": "One chat service that did not carry a message or an act on one: its key, empty where no road of the room carries\nwords, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`\nwhere the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to\nsay the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every\nvoice it has for the room), the refusal's `code`, one of the chat protocol's or `unreached` where the service did\nnot answer, and its own `detail` sentence where it gave one.",
+        "description": "One chat service that did not carry a message or an act on one: its key, empty where no road of the room carries\nwords, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`\nwhere the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to\nsay the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every\nvoice it has for the room), the refusal's `code`, one of the chat protocol's, `unreached` where the service did\nnot answer or `partly` where it took the message and left files of it out, its own `detail` sentence where it gave\none — which is for the log and never shown — and the `files` it did not take, each named and measured.",
         "properties": {
           "code": {
             "type": [
@@ -2300,6 +2300,12 @@
               "string",
               "null"
             ]
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/UnsentFile"
+            },
+            "type": "array"
           },
           "provider": {
             "type": "string"
@@ -4737,6 +4743,34 @@
         "required": [
           "owner",
           "text"
+        ],
+        "type": "object"
+      },
+      "UnsentFile": {
+        "description": "One file of a message that a chat service did not take: the name the person wrote for it, the file's `bytes`\nwhere the receiver has them, and the `largest_bytes` it stands past where the reason is a bound the receiver\nknows — a bound a service keeps to itself is named in `code` and left out here, since the receiver was not told\nit. A screen words these in its own language; the numbers stand as they are.",
+        "properties": {
+          "bytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "largestBytes": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },

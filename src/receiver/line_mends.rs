@@ -322,7 +322,6 @@ async fn fetch_files(
   Ok((files, Some(Answer::of(FillOutcome::Filled, None))))
 }
 
-/// What one ask of a copy the room's road holds came to.
 // One row's file asked of the room's road by the number its delivery there was answered under, kept and heard, and
 // recorded as asked: what came back, and what the road answered. The record of the ask is the mending's own, so a
 // row an earlier ask left empty carries what this one fetched.

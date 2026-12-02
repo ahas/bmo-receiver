@@ -5,7 +5,7 @@
 use bmo_receiver::store::migration::{
   ADDED_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS,
   RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_SUPERVISORS_OFF, UNDELIVERED,
-  migrate,
+  UNDELIVERED_FILES, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -107,7 +107,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       ROOM_MOVES,
       UNDELIVERED,
       ROOM_MOVES_BARE,
-      LISTINGS
+      LISTINGS,
+      UNDELIVERED_FILES
     ]
   );
 
@@ -196,7 +197,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 11);
+  assert_eq!(migrate(db).await.unwrap(), 12);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -211,7 +212,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ROOM_MOVES,
       UNDELIVERED,
       ROOM_MOVES_BARE,
-      LISTINGS
+      LISTINGS,
+      UNDELIVERED_FILES
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -233,7 +235,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ROOM_MOVES,
       UNDELIVERED,
       ROOM_MOVES_BARE,
-      LISTINGS
+      LISTINGS,
+      UNDELIVERED_FILES
     ]
   );
 }
@@ -265,6 +268,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/undelivered.sql"),
     include_str!("../../src/store/migration/room_moves_bare.sql"),
     include_str!("../../src/store/migration/listings.sql"),
+    include_str!("../../src/store/migration/undelivered_files.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

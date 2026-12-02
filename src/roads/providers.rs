@@ -4,12 +4,14 @@
 //! each chat service on the list is handed the message through its own `POST /sends`, tagged, and the number it
 //! gave its copy is kept, so its echo is known for the message already kept. Nothing here names a provider.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use bmo_chat_client::{
   AlbumItem, ChatCapability, ChatDeclaration, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice,
   ClientFailure, ErrorCode, FileBody, FileItem,
 };
+use receiver_client::UnsentFile;
 use receiver_codes::OwnerSendRefusal;
 use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
@@ -754,8 +756,13 @@ pub enum Carriage {
   /// No road of the room carries words at all; named under no provider.
   NoRoad,
   /// The provider turned it down, in the voice named and in the room's own where that was tried: `code` is the
-  /// refusal's, or the policy's for a service that did not answer, and `why` the provider's own sentence.
-  Refused { code: String, why: String },
+  /// refusal's, or the policy's for a service that did not answer, `why` the provider's own sentence for the log,
+  /// and `files` the files of the send that did not go, each named and measured, empty where it carried none.
+  Refused {
+    code: String,
+    why: String,
+    files: Vec<UnsentFile>,
+  },
 }
 
 impl Carriage {
@@ -775,17 +782,23 @@ impl Carriage {
     Self::Refused {
       code: code.unwrap_or_else(|| UNREACHED.to_owned()),
       why,
+      files: vec![],
     }
   }
 
-  /// The files a send carried named after the sentence, so a person is told which of several did not go.
-  fn without(mut self, names: &[String]) -> Self {
-    if names.is_empty() {
+  /// The files a send carried named after the sentence, so a person is told which of several did not go, and held
+  /// beside it as data of their own, so a screen can say each one in its own words.
+  fn without(mut self, carried: &[UnsentFile]) -> Self {
+    if carried.is_empty() {
       return self;
     }
 
-    if let Self::Refused { why, .. } = &mut self {
-      *why = format!("{why} Did not go: {}.", names.join(", "));
+    if let Self::Refused { why, files, .. } = &mut self {
+      *why = format!(
+        "{why} Did not go: {}.",
+        carried.iter().map(|one| one.name.clone()).collect::<Vec<_>>().join(", ")
+      );
+      *files = carried.to_vec();
     }
 
     self
@@ -816,6 +829,15 @@ impl Carriage {
     match self {
       Self::NoVoice(why) | Self::Refused { why, .. } => Some(why),
       _ => None,
+    }
+  }
+
+  /// The files of the send that did not go, each named and measured; none where the message carried none or the
+  /// refusal named none.
+  pub fn files(&self) -> &[UnsentFile] {
+    match self {
+      Self::Refused { files, .. } => files,
+      _ => &[],
     }
   }
 
@@ -1083,12 +1105,14 @@ pub async fn keep_undelivered(
   for one in held_back {
     let Some(reason) = one.took.reason() else { continue };
 
+    let files = serde_json::to_string(one.took.files()).unwrap_or_else(|_| "[]".to_owned());
+
     run(
       db,
-      r#"INSERT INTO "message_undelivered" ("chat_id", "message_id", "provider", "reason", "code", "detail", "at")
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+      r#"INSERT INTO "message_undelivered" ("chat_id", "message_id", "provider", "reason", "code", "detail", "files", "at")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT ("chat_id", "message_id", "provider") DO UPDATE SET "reason" = excluded."reason",
-           "code" = excluded."code", "detail" = excluded."detail", "at" = excluded."at""#,
+           "code" = excluded."code", "detail" = excluded."detail", "files" = excluded."files", "at" = excluded."at""#,
       vec![
         chat_id.into(),
         message_id.into(),
@@ -1096,6 +1120,7 @@ pub async fn keep_undelivered(
         reason.into(),
         one.took.code().map(str::to_owned).into(),
         one.took.detail().map(str::to_owned).into(),
+        files.into(),
         now_ms().into(),
       ],
     )
@@ -1252,6 +1277,18 @@ async fn carry(
     Some(name) => &delivery.carried.named(name),
     None => &delivery.carried,
   };
+  // What the message's files measured, by the name each went out under, so a refusal says which did not go and how
+  // large it was. A file whose bytes cannot be read is named without a size.
+  let mut measures: HashMap<String, u64> = HashMap::new();
+
+  if let Carried::Files { files, .. } = carried {
+    for file in files {
+      if let Ok(bytes) = file.bytes.size().await {
+        measures.insert(file.name.clone(), bytes);
+      }
+    }
+  }
+
   let sends: Vec<FileSend> = match carried {
     Carried::Send(send) => vec![FileSend {
       send: send.clone(),
@@ -1274,17 +1311,31 @@ async fn carry(
   };
 
   let mut took = Carriage::Carried;
-  let mut left_out: Vec<String> = vec![];
+  let mut left_out: Vec<UnsentFile> = vec![];
+  // The files of the sends this service turned down, gathered across them: a second file that did not go behind a
+  // first refusal is named with the first, not lost behind it.
+  let mut left_behind: Vec<UnsentFile> = vec![];
 
   for (at, held) in sends.into_iter().enumerate() {
     let FileSend { send, names } = held;
+    let carried: Vec<UnsentFile> = names
+      .iter()
+      .map(|name| UnsentFile {
+        name: name.clone(),
+        bytes: measures.get(name).copied(),
+        largest_bytes: None,
+      })
+      .collect();
     let tag = match stood(db, chat_id, delivery.message_id, key, None).await {
       Ok(tag) => tag,
       Err(why) => {
         took = Carriage::Refused {
           code: UNREACHED.to_owned(),
           why: why.detail,
+          files: vec![],
         };
+
+        left_behind.extend(carried);
 
         break;
       }
@@ -1311,10 +1362,14 @@ async fn carry(
           eprintln!("chat {chat_id}: the number {key} gave its copy was not kept: {}", why.detail);
         }
 
-        // A service that took the send but not every file of it says which; each is named once, and none of them
-        // is sent again behind the message that already stands in the room.
+        // A service that took the send but not every file of it says which; each is named once, with what was known
+        // of its size, and none of them is sent again behind the message that already stands in the room.
         for miss in sent.missed {
-          left_out.push(format!("{}: {}", miss.address, miss.reason));
+          left_out.push(UnsentFile {
+            name: miss.address.clone(),
+            bytes: carried.iter().find(|one| one.name == miss.address).and_then(|one| one.bytes),
+            largest_bytes: None,
+          });
         }
       }
       Err(failure) if at == 0 && way.yields.to(&failure) => {
@@ -1327,16 +1382,26 @@ async fn carry(
       }
       Err(why) => {
         if took == Carriage::Carried {
-          took = Carriage::refused(&why).without(&names);
+          took = Carriage::refused(&why);
         }
+
+        left_behind.extend(carried);
       }
     }
+  }
+
+  if !left_behind.is_empty() {
+    took = took.without(&left_behind);
   }
 
   if took == Carriage::Carried && !left_out.is_empty() {
     took = Carriage::Refused {
       code: PARTLY.to_owned(),
-      why: format!("{key} took the message without: {}.", left_out.join("; ")),
+      why: format!(
+        "{key} took the message without: {}.",
+        left_out.iter().map(|one| one.name.clone()).collect::<Vec<_>>().join(", ")
+      ),
+      files: left_out,
     };
   }
 

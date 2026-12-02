@@ -2844,12 +2844,14 @@ export interface components {
          *     words, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`
          *     where the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to
          *     say the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every
-         *     voice it has for the room), the refusal's `code`, one of the chat protocol's or `unreached` where the service did
-         *     not answer, and its own `detail` sentence where it gave one.
+         *     voice it has for the room), the refusal's `code`, one of the chat protocol's, `unreached` where the service did
+         *     not answer or `partly` where it took the message and left files of it out, its own `detail` sentence where it gave
+         *     one — which is for the log and never shown — and the `files` it did not take, each named and measured.
          */
         NotCarried: {
             code?: string | null;
             detail?: string | null;
+            files?: components["schemas"]["UnsentFile"][];
             provider: string;
             reason: string;
         };
@@ -3793,6 +3795,19 @@ export interface components {
         TalkTurn: {
             owner: boolean;
             text: string;
+        };
+        /**
+         * @description One file of a message that a chat service did not take: the name the person wrote for it, the file's `bytes`
+         *     where the receiver has them, and the `largest_bytes` it stands past where the reason is a bound the receiver
+         *     knows — a bound a service keeps to itself is named in `code` and left out here, since the receiver was not told
+         *     it. A screen words these in its own language; the numbers stand as they are.
+         */
+        UnsentFile: {
+            /** Format: uint64 */
+            bytes?: number | null;
+            /** Format: uint64 */
+            largestBytes?: number | null;
+            name: string;
         };
         /** @description The voice briefing's two switches: the whole briefing, and whether a summary plays by itself. */
         VoiceBriefing: {
