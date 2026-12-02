@@ -436,6 +436,34 @@ fn numbered(from: usize, ids: &[i64]) -> String {
   (1..=ids.len()).map(|at| format!("${}", at + from)).collect::<Vec<_>>().join(", ")
 }
 
+/// Whether any of the rows `ids` is an answer relayed out of another room (`RELAY_SORT`): words that came across
+/// from another room, which a round never answers as one person's own (docs/api.md, 「Supervisors」). A row that
+/// cannot be read counts as one, since what the answer stands for is whether to open a person's own data.
+pub async fn relayed(db: &DatabaseConnection, ids: &[i64]) -> bool {
+  if ids.is_empty() {
+    return false;
+  }
+
+  let mut values = vec![super::relays::RELAY_SORT.into()];
+
+  values.extend(ids.iter().map(|id| Value::from(*id)));
+
+  match one(
+    db,
+    &format!(
+      r#"SELECT "id" FROM "instructions" WHERE "sort" = $1 AND "id" IN ({}) LIMIT 1"#,
+      numbered(1, ids)
+    ),
+    values,
+  )
+  .await
+  {
+    Ok(Some(_)) => true,
+    Ok(None) => false,
+    Err(_) => true,
+  }
+}
+
 /// Rows let go: kept on the table and settled with the reason they went and the round that let them go, where one
 /// did; never deleted (docs/bmo-window.md, 「Quiet instruction」).
 pub async fn let_go(

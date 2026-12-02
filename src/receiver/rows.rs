@@ -412,21 +412,21 @@ pub async fn messages_after(
   Ok(rows.iter().map(|row| inbound_of(row, via)).collect::<Result<_, _>>()?)
 }
 
-/// Which of `messages` in a room the record keeps as an agent's line: the row names its agent, set there by
-/// the one decision that settles whose a line is (`docs/messages.md`, 「The archive」). A sender's number
-/// settles nothing of it: in a room read through a person's account the person's lines and the agent's share
-/// one number.
-pub async fn agent_message_ids(
+/// Which of `messages` in a room the record keeps as an agent's line, each under the name of the agent it keeps
+/// that line for: the row names its agent, set there by the one decision that settles whose a line is
+/// (`docs/messages.md`, 「The archive」). A sender's number settles nothing of it: in a room read through a
+/// person's account the person's lines and the agent's share one number.
+pub async fn agent_lines(
   db: &DatabaseConnection,
   chat_id: i64,
   messages: &[Inbound],
-) -> Result<std::collections::HashSet<i64>, Fault> {
+) -> Result<std::collections::HashMap<i64, String>, Fault> {
   let Some(first) = messages.iter().map(|message| message.message_id).min() else {
     return Ok(Default::default());
   };
   let rows = all(
     db,
-    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL AND "message_id" >= $2"#,
+    r#"SELECT "message_id", "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL AND "message_id" >= $2"#,
     vec![chat_id.into(), first.into()],
   )
   .await?;
@@ -435,10 +435,26 @@ pub async fn agent_message_ids(
   Ok(
     rows
       .iter()
-      .filter_map(|row| row.try_get::<i64>("", "message_id").ok())
-      .filter(|id| named.contains(id))
+      .filter_map(|row| {
+        let id = row.try_get::<i64>("", "message_id").ok()?;
+
+        if !named.contains(&id) {
+          return None;
+        }
+
+        Some((id, row.try_get::<String>("", "agent_name").ok()?))
+      })
       .collect(),
   )
+}
+
+/// Which of `messages` in a room the record keeps as an agent's line.
+pub async fn agent_message_ids(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[Inbound],
+) -> Result<std::collections::HashSet<i64>, Fault> {
+  Ok(agent_lines(db, chat_id, messages).await?.into_keys().collect())
 }
 
 /// The name a room's own service last showed a sender by there: their latest row that came in on any road but

@@ -142,6 +142,10 @@ impl crate::receiver::Runner for Runner {
     self.standing(agent).is_some_and(|conversations| conversations.in_round(chat_id))
   }
 
+  fn answering(&self, agent: &str) -> Option<super::conversation::Answering> {
+    self.standing(agent).and_then(|conversations| conversations.answering())
+  }
+
   fn in_briefing(&self, agent: &str, chat_id: i64) -> bool {
     self.standing(agent).is_some_and(|conversations| conversations.in_briefing(chat_id))
   }

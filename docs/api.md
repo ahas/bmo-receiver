@@ -1048,7 +1048,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
-| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, and `administrator`, whether the web unit answers that account as the platform administrator; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, `administrator`, whether the web unit answers that account as the platform administrator, and for a call naming a supervisor `personalTurn`, whether the turn that supervisor carries now answers that account's own words and nobody else's; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
@@ -1079,6 +1079,27 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   account (`GET /users/{user}`), never a header the caller sets. A supervisor the agency does not register is
   refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
   (`docs/verbs.md`).
+- **`personalTurn` says whether the turn a supervisor carries now answers one person's own words,** the ground a
+  tool of that person's own data acts on. It is read off the turn the receiver is carrying for the named supervisor
+  at the moment it answers. The round's `privileged` mark is no ground of it, for that mark names the platform's
+  owner alone (`docs/unified-bmo.md`, 「The run-privilege mark」).
+  - Where the turn holds people's words, it is that account's own only where every one of them is of that person, by
+    whichever of his sender numbers the web unit links to the account, in a private room and in a group alike. A
+    speaker the web unit links to no account is somebody else, and a web unit answering nothing links nothing.
+  - Where it holds no person's words, a notice, a quiet instruction or an agent's line, it is his own only where the
+    room is his own private room.
+  - A turn holding an answer relayed out of another room, or a line the record keeps under another agent's name, is
+    nobody's own in any room, for its words came across from somewhere else.
+  - Words taken into the turn while it works join it from then on, and nothing leaves the record before the turn
+    ends, so a turn that once held another's words is nobody's own to its end.
+  - A console talk is one person's own words in his own room, and is carried as his turn.
+- **A turn the receiver does not carry answers false:** a handoff, a consolidation, the warmer's touch, a voice
+  briefing, a situation note written on its own, a line read aloud, and a line typed into the program, whose turn
+  the program runs and the receiver never carries. A supervisor carrying no turn now answers false, and so does the
+  same supervisor to another receiver process than the one carrying the turn, which holds no record of it.
+- **A call naming no supervisor is answered without the field,** being the deployment's own hand, standing in no
+  turn. **A caller that finds no `personalTurn` takes it as false.** Every supervisor is judged the same way for the
+  account it acts as, and nothing here is the platform administrator's alone.
 - **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
   moves: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it

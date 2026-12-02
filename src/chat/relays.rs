@@ -18,6 +18,10 @@ const RELAY_CAP_WINDOW_MS: i64 = 10 * 60_000;
 // The first line of what was handed is named by at most this many characters.
 const OPENING_WIDTH: usize = 60;
 
+/// The kind an answer relayed out of one room is queued under in the room that asked for it. A turn holding such a
+/// row holds another room's words, not its own room's (docs/api.md, 「Supervisors」).
+pub const RELAY_SORT: &str = "relay";
+
 /// Whether an answer asked for will be brought back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Relay {

@@ -49,6 +49,9 @@ either.
   in an agent's turn, and as the administrator's account otherwise, the deployment's own hand.
   Whether the account is the administrator's is the web unit's answer, never a header the call sets. A web unit
   naming no administrator refuses a call naming no supervisor `no-administrator` before anything is asked.
+- **A verb of a person's own data acts only where the turn is his own.** The same answer carries `personalTurn` for
+  a call naming a supervisor: whether the turn the receiver is carrying for it answers that account's own words and
+  nobody else's (`docs/api.md`, 「Supervisors」). A caller finding no field takes it as false.
 - **Every step names that account to the route that reads who acts:** `by`, `account` and `Owner-Key` as the
   console names the signed-in person, so the receiver's own judgements stand: the private room guard, who governs a
   room for its lock, its removal, a member's rights, a picture and a message's delete.
