@@ -341,7 +341,7 @@ pub async fn account_rooms(
         // shown the rooms the old account stood on.
         through: messenger.as_ref(),
         room: None,
-        asked: crate::listings::Asked::By(ROOM_PAGES),
+        asked: crate::listings::Asked::Screen(ROOM_PAGES),
         span: spans.pages,
         wait: spans.wait,
       },
@@ -423,7 +423,7 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
         // The page stands per the messenger account it was read through, as the rooms of an account do.
         through: messenger.as_ref(),
         room: None,
-        asked: crate::listings::Asked::By(CONTACT_PAGES),
+        asked: crate::listings::Asked::Screen(CONTACT_PAGES),
         span: spans.pages,
         wait: spans.wait,
       },
@@ -855,7 +855,7 @@ pub async fn room_members(State(served): State<Served>, Path(room): Path<i64>) -
   let Some((key, listed)) = agents::members_of(
     &receiver,
     room,
-    crate::listings::Asked::By(MEMBERS),
+    crate::listings::Asked::Screen(MEMBERS),
     receiver.listings().spans().wait,
   )
   .await

@@ -215,6 +215,12 @@ impl StandInChat {
     *self.members_denied.lock().unwrap() = Some((status, code, error));
   }
 
+  /// From now on it lists a room's members again, as a service whose account was let back into the room does after
+  /// it refused to list them.
+  pub fn listing_members_again(&self) {
+    *self.members_denied.lock().unwrap() = None;
+  }
+
   /// Every listing of a room's members waits `span` before it answers, as a road reading a room through a busy
   /// node does.
   pub fn listing_members_after(&self, span: Duration) {

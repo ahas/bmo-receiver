@@ -36,7 +36,8 @@ pub struct Spans {
   pub first: Duration,
   /// How long a listing that failed is kept as failed before it is asked again.
   pub failed: Duration,
-  /// How old a kept listing may be before it answers nothing at all.
+  /// How long a chat service may go quiet on a listing before what it last listed answers nothing at all. The
+  /// quiet is counted from the first ask that brought nothing after that listing, not from the listing itself.
   pub stale: Duration,
 }
 
@@ -63,9 +64,12 @@ pub enum Asked {
   /// Anything else of the receiver's own work, said as its caller words it: a route by its path, a check by
   /// what it decides.
   By(&'static str),
+  /// A reading that shows the list itself to whoever asked for it — a room's members, an account's rooms or
+  /// contacts — named in the journal line by the route that reads it.
+  Screen(&'static str),
   /// The wake judging whom a message in the room reaches.
   Wake,
-  /// A round reading the room for the turn it answers.
+  /// A round reading a room, other than its own, for the turn it answers.
   Turn,
   /// A room's audience, read for a turn's window.
   Audience,
@@ -88,12 +92,17 @@ impl Asked {
   pub fn holds(&self) -> Holds {
     match self {
       // Whom a message reaches is judged even in a room whose members were never listed, so its first message is
-      // not lost.
-      Self::Wake | Self::Turn => Holds::Record,
+      // not lost, and the send that carries an answer back out judges itself by that same evidence, so a
+      // supervisor the wake called in by its account answers there in its own account and not the owner's.
+      Self::Wake | Self::Send => Holds::Record,
       // Who hears a turn, and who governs the room, are not judged off a list that has passed its span.
       Self::Audience | Self::Governing => Holds::Current,
-      // Every other reading answers what stands kept and calls nobody in beyond it.
-      Self::By(_) | Self::Send | Self::Start | Self::Notice | Self::Instruction | Self::Matching => {
+      // A screen shows the list itself, so it is given the ask's own end rather than a list it does not have.
+      Self::Screen(_) => Holds::Screen,
+      // Every other reading answers what stands kept and calls nobody in beyond it. A round reading another room
+      // for the turn it answers decides whose words are handed into it, which is a reading and not a placing of
+      // words before the room.
+      Self::By(_) | Self::Turn | Self::Start | Self::Notice | Self::Instruction | Self::Matching => {
         Holds::Kept
       }
     }
@@ -105,13 +114,18 @@ impl Asked {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holds {
   /// The people the room's own record keeps words of on that road answer a room never listed, so a first message
-  /// in it is not lost. Only a reading that places a message before the room holds this: what the record names
-  /// leads no room, governs none and reads none, and answers nothing once a listing has stood and grown too old to
-  /// answer with.
+  /// in it is not lost. Only a reading that carries words into the room holds this, the wake and the send: what the
+  /// record names leads no room, governs none and reads none, and it answers nothing of a room whose listing has
+  /// stood and whose road has since gone quiet past the bound the policy names.
   Record,
   /// What stands kept answers, up to the bound past which no listing answers at all, and nobody answers where none
   /// stands.
   Kept,
+  /// The list itself answers, with the moment it was listed, up to the same bound. Where nothing usable stands the
+  /// reading waits its own bound for the ask rather than answering without the list it was asked for, and is then
+  /// told the list is being read. A reading that carries the chat service's own list to whoever asked for it holds
+  /// this; a reading that judges something off the list holds `Kept` and waits on nothing after the first of them.
+  Screen,
   /// Only a listing within its span answers: a newer one is waited for within the bound the reading gives, and
   /// where none comes nobody answers. A reading that decides whose audience a turn is said before, or who governs
   /// a room, holds this.
@@ -121,7 +135,7 @@ pub enum Holds {
 impl fmt::Display for Asked {
   fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
     match self {
-      Self::By(whose) => out.write_str(whose),
+      Self::By(whose) | Self::Screen(whose) => out.write_str(whose),
       Self::Wake => out.write_str("a wake"),
       Self::Turn => out.write_str("a turn"),
       Self::Audience => out.write_str("the audience"),
@@ -246,8 +260,8 @@ pub enum Read<T> {
   /// No list answers this reading and no ask has failed since: the listing is being read now, by this reading or
   /// by the one before it.
   Pending,
-  /// A list stands kept and is too old to answer with, and the ask of a new one has brought nothing: what stands
-  /// kept lets no one read a room, lead one, answer one or sit in one's audience, and no screen shows it
+  /// A list stands kept and its road has gone quiet on it past the bound the policy names: what stands kept lets no
+  /// one read a room, lead one, answer one or sit in one's audience, and no screen shows it
   /// (`docs/receiver.md`, 「A listing is read beside the call」).
   Aged,
 }
@@ -267,11 +281,12 @@ impl<T> Read<T> {
   }
 }
 
-/// A store row: what was listed, when, and the last ask that brought nothing.
+/// A store row: what was listed, when, the last ask that brought nothing, and the first of them since that list.
 struct Row {
   answer: Option<String>,
   listed_at: i64,
   failed_at: i64,
+  silent_since: i64,
   status: Option<i64>,
   code: Option<String>,
   said: Option<String>,
@@ -283,9 +298,14 @@ impl Row {
     self.answer.clone().map(|answer| (answer, self.listed_at))
   }
 
+  /// Whether this row was ever listed at all.
+  fn ever_listed(&self) -> bool {
+    self.listed().is_some()
+  }
+
   /// What the last ask left behind where it brought no list. An answer written after the ask took it back, so a
-  /// listing that came in ends the failure it stood in; until one does the refusal stands, however long ago it
-  /// was answered.
+  /// listing that came in ends the failure it stood in; until one does the refusal stands as the answer, however
+  /// long ago it was answered, and however often the listing is asked about again.
   fn refusal(&self) -> Option<Denial> {
     let said = self.said.as_ref()?;
 
@@ -300,6 +320,14 @@ impl Row {
   /// nothing.
   fn denial(&self, kept_for: Duration) -> Option<Denial> {
     self.refusal().filter(|_| now_ms() - self.failed_at < whole(kept_for))
+  }
+
+  /// Whether the road has gone quiet on this listing for `bound` or longer: `silent_since` stands at the first ask
+  /// that brought nothing after the last list, so a road that has answered since is quiet on nothing, and a room
+  /// that was never listed at all has no list to be taken back. A list nobody has asked for is only old, and an old
+  /// one answers.
+  fn quiet(&self, bound: Duration) -> bool {
+    self.listed_at > 0 && self.silent_since > self.listed_at && now_ms() - self.silent_since >= whole(bound)
   }
 }
 
@@ -373,17 +401,6 @@ impl Listings {
     });
 
     let row = self.row(&key).await;
-
-    // A refusal the service means takes its own list away with it, and stands doing so until a listing comes
-    // after it: whatever was kept of a road that will not list the room answers nobody, however lately it was
-    // read. A refusal that says only that it cannot answer right now is read as the service answering nothing at
-    // all, and the bound on a kept listing's age closes it in its own time (`docs/receiver.md`, 「A listing is
-    // read beside the call」).
-    if let Some(denial) = row.as_ref().and_then(Row::refusal).filter(|denial| denial.lasting()) {
-      return Read::Failed(denial);
-    }
-
-    let ever_listed = row.as_ref().is_some_and(|row| row.listed().is_some());
     let answer = self.answer_of::<T>(&asking, row.as_ref());
 
     match &answer {
@@ -391,25 +408,37 @@ impl Listings {
       Read::Listed(_, listed_at) if now_ms() - listed_at >= whole(asking.span) => {
         self.beside(&asking, Duration::ZERO, key, service, ask).await;
       }
-      Read::Listed(..) | Read::Failed(..) => {}
-      // Nothing usable stands kept, so the ask goes out beside this reading. It waits for one where it cannot
-      // answer without it: the first listing a room ever had, or a new one where the reading answers off a listing
-      // of its own span alone. Every other takes the narrow answer at once and lets the ask finish beside it.
-      Read::Pending | Read::Aged => {
-        let waits = asking.holds() == Holds::Current || !ever_listed;
+      // A listing within its span answers, and nothing is asked for.
+      Read::Listed(..) => {}
+      // Nothing usable answers this reading: the list is being read, or its road has gone quiet past its bound, or
+      // the last ask brought a refusal. The ask goes out beside the reading all the same, kept as failed for a span
+      // before the listing is asked again: a road that refused a listing in earnest is asked about once that span
+      // has gone by, so a service that takes listing up again is asked, and the room answers off its list again
+      // rather than standing refused for good
+      // (`docs/receiver.md`, 「A listing is read beside the call」).
+      Read::Failed(_) | Read::Pending | Read::Aged => {
+        // The reading waits where it cannot answer without the list: a screen with nothing usable to show, a
+        // reading that answers off a listing of its own span alone, or the wake of a room whose members were never
+        // listed at all, waiting for the first listing it ever had. It waits on nothing where a refusal the road
+        // means stands, since that refusal is itself the narrow answer the reading gives meanwhile.
+        let means = row.as_ref().and_then(Row::refusal).is_some_and(|denial| denial.lasting());
+        let waits = !means
+          && match asking.holds() {
+            // A room that has been listed once answers a reading that carries words into it, or judges anything
+            // off its members, off what stands kept however long ago that was: only the first listing the room ever
+            // had is waited for, and a road slow to re-list holds up no wake, no leader and no turn.
+            Holds::Record | Holds::Kept => !row.as_ref().is_some_and(Row::ever_listed),
+            // A screen was asked for the list itself and has nothing to show, and a reading that answers off a
+            // listing of its own span alone has no answer at all: both wait the bound they name.
+            Holds::Screen | Holds::Current => true,
+          };
         let wait = if waits { asking.wait } else { Duration::ZERO };
 
         self.beside(&asking, wait, key.clone(), service, ask).await;
 
-        if !wait.is_zero() {
-          let row = self.row(&key).await;
-
-          // What the ask this reading waited on brought back is the answer, refusal and all.
-          if let Some(denial) = row.as_ref().and_then(Row::refusal).filter(|denial| denial.lasting()) {
-            return Read::Failed(denial);
-          }
-
-          return self.answer_of::<T>(&asking, row.as_ref());
+        // What the ask this reading waited on brought back is the answer, refusal and all.
+        if waits {
+          return self.answer_of::<T>(&asking, self.row(&key).await.as_ref());
         }
       }
     }
@@ -417,38 +446,44 @@ impl Listings {
     answer
   }
 
-  /// What a reading answers of a listing's row as it stands: the list where one may answer for this reading, and
-  /// where none does, the ask that brought nothing, that the listing is being read, or that what stands kept has
-  /// passed the bound no listing answers with. A refusal the road means is answered ahead of all of these.
+  /// What a reading answers of a listing's row as it stands: the refusal the road means ahead of everything, since
+  /// it takes whatever list the road left behind out of the answer; the list where one may answer for this reading;
+  /// and where none does, that the road has gone quiet on the listing past the bound no listing answers with, that
+  /// the last ask brought nothing, or that the listing is being read.
   fn answer_of<T: DeserializeOwned>(&self, asking: &Asking<'_>, row: Option<&Row>) -> Read<T> {
-    if let Some((answer, listed_at)) =
-      row.and_then(Row::listed).filter(|(_, listed_at)| self.answers(asking, *listed_at))
-    {
+    if let Some(denial) = row.and_then(Row::refusal).filter(|denial| denial.lasting()) {
+      return Read::Failed(denial);
+    }
+
+    if let Some((answer, listed_at)) = row.and_then(|row| self.listed_for(asking, row)) {
       return read_of(answer, listed_at);
     }
 
-    // No list answers this reading. Where one stands past the bound the policy names, it answers nothing at all,
-    // however the road has been behaving: that bound is what takes a list back. Otherwise what the last ask left
-    // behind is the answer, and where none did, the listing is being read.
-    if row
-      .and_then(Row::listed)
-      .is_some_and(|(_, listed_at)| now_ms() - listed_at >= whole(self.spans.stale))
-    {
-      return Read::Aged;
-    }
-
-    match row.and_then(|row| row.denial(self.spans.failed)) {
-      Some(denial) => Read::Failed(denial),
+    // No list answers this reading. Where its road has been quiet on the listing for as long as the bound the
+    // policy names, what stands kept answers nothing at all: that bound is what takes a list back. Otherwise what
+    // the last ask left behind is the answer, and where none did, the listing is being read.
+    match row {
+      Some(row) if row.quiet(self.spans.stale) => Read::Aged,
+      Some(row) => match row.denial(self.spans.failed) {
+        Some(denial) => Read::Failed(denial),
+        None => Read::Pending,
+      },
       None => Read::Pending,
     }
   }
 
-  /// Whether the listing stood at `listed_at` answers this reading: within the bound past which no listing answers
-  /// at all, and within its own span where the reading answers off a listing of its span alone.
-  fn answers(&self, asking: &Asking<'_>, listed_at: i64) -> bool {
-    let age = now_ms() - listed_at;
+  /// The list standing in `row`, where it answers this reading.
+  fn listed_for(&self, asking: &Asking<'_>, row: &Row) -> Option<(String, i64)> {
+    let (answer, listed_at) = row.listed()?;
 
-    age < whole(self.spans.stale) && (asking.holds() != Holds::Current || age < whole(asking.span))
+    self.answers(asking, row, listed_at).then_some((answer, listed_at))
+  }
+
+  /// Whether the listing stood at `listed_at` answers this reading: where its road has not gone quiet on it past the
+  /// bound, and within its own span where the reading answers off a listing of its span alone.
+  fn answers(&self, asking: &Asking<'_>, row: &Row, listed_at: i64) -> bool {
+    !row.quiet(self.spans.stale)
+      && (asking.holds() != Holds::Current || now_ms() - listed_at < whole(asking.span))
   }
 
   /// The ask's answer written for a listing, with the room it was read of where it was read of one.
@@ -456,11 +491,11 @@ impl Listings {
     if let Err(why) = run(
       &self.db,
       r#"INSERT INTO "chat_listings"
-           ("listing", "road", "chat_id", "answer", "listed_at", "failed_at", "ask_status", "ask_code", "ask_said")
-         VALUES ($1, $2, $3, $4, $5, 0, NULL, NULL, NULL)
+           ("listing", "road", "chat_id", "answer", "listed_at", "failed_at", "silent_since", "ask_status", "ask_code", "ask_said")
+         VALUES ($1, $2, $3, $4, $5, 0, 0, NULL, NULL, NULL)
          ON CONFLICT ("listing") DO UPDATE SET
            "road" = $2, "chat_id" = $3, "answer" = $4, "listed_at" = $5,
-           "failed_at" = 0, "ask_status" = NULL, "ask_code" = NULL, "ask_said" = NULL"#,
+           "failed_at" = 0, "silent_since" = 0, "ask_status" = NULL, "ask_code" = NULL, "ask_said" = NULL"#,
       vec![key.into(), road.into(), room.into(), answer.to_string().into(), now_ms().into()],
     )
     .await
@@ -471,17 +506,22 @@ impl Listings {
 
   /// An ask that brought no list, kept a while before the listing is asked again. What stands kept of the list
   /// itself is left where it stands, so a room that answered once is read off that answer while its service is
-  /// out of reach.
+  /// out of reach. The first such ask after a list is the moment the service went quiet on the listing, and it
+  /// stands till a list comes: a list nobody asked for is only old, and one no ask brought back for the bound the
+  /// policy names is taken back.
   async fn failed(&self, key: &str, road: &str, room: Option<i64>, denial: &Denial) {
     eprintln!("bmo-receiver: the {key} listing brought no list: {}", denial.said);
 
     if let Err(why) = run(
       &self.db,
       r#"INSERT INTO "chat_listings"
-           ("listing", "road", "chat_id", "answer", "listed_at", "failed_at", "ask_status", "ask_code", "ask_said")
-         VALUES ($1, $2, $3, NULL, 0, $4, $5, $6, $7)
+           ("listing", "road", "chat_id", "answer", "listed_at", "failed_at", "silent_since", "ask_status", "ask_code", "ask_said")
+         VALUES ($1, $2, $3, NULL, 0, $4, $4, $5, $6, $7)
          ON CONFLICT ("listing") DO UPDATE SET
-           "road" = $2, "failed_at" = $4, "ask_status" = $5, "ask_code" = $6, "ask_said" = $7"#,
+           "road" = $2, "failed_at" = $4, "ask_status" = $5, "ask_code" = $6, "ask_said" = $7,
+           "silent_since" = CASE
+             WHEN "chat_listings"."silent_since" > "chat_listings"."listed_at" THEN "chat_listings"."silent_since"
+             ELSE $4 END"#,
       vec![
         key.into(),
         road.into(),
@@ -511,7 +551,8 @@ impl Listings {
     ask: Ask,
   ) {
     // An ask that brought nothing is kept as failed for a span before the listing is asked again, so a road that
-    // fails fast is asked once that span and not once a reading, whatever the age of the list that stands.
+    // fails fast, or refuses in earnest, is asked once that span and not once a reading, whatever the age of the
+    // list that stands beside it.
     if self.row(&key).await.as_ref().and_then(|row| row.denial(self.spans.failed)).is_some() {
       return;
     }
@@ -578,11 +619,12 @@ impl Listings {
       .retain(|claimed, _| claimed != key);
   }
 
-  /// The listing's row: what stands kept of it, when it was listed, and what the last ask left behind.
+  /// The listing's row: what stands kept of it, when it was listed, what the last ask left behind, and when the
+  /// road went quiet on it.
   async fn row(&self, key: &str) -> Option<Row> {
     one(
       &self.db,
-      r#"SELECT "answer", "listed_at", "failed_at", "ask_status", "ask_code", "ask_said"
+      r#"SELECT "answer", "listed_at", "failed_at", "silent_since", "ask_status", "ask_code", "ask_said"
          FROM "chat_listings" WHERE "listing" = $1"#,
       vec![key.into()],
     )
@@ -593,6 +635,7 @@ impl Listings {
       answer: text(&row, "answer"),
       listed_at: number(&row, "listed_at"),
       failed_at: number(&row, "failed_at"),
+      silent_since: number(&row, "silent_since"),
       status: row.try_get::<Option<i64>>("", "ask_status").ok().flatten(),
       code: text(&row, "ask_code"),
       said: text(&row, "ask_said"),

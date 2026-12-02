@@ -986,9 +986,9 @@ pub async fn senders(db: &DatabaseConnection, chat_id: i64) -> Result<Vec<i64>, 
 
 /// The sender numbers the room's record keeps words of on one road, each once, in order: who the receiver knows
 /// handed words over in the room there. It is a wider set than the members that road lists, since one who left the
-/// room stands in it, so it answers the wake of a room whose members were never listed and nothing else: it gives
-/// nobody the leading, the governing or the reading of a room (`docs/receiver.md`, 「A listing is read beside the
-/// call」).
+/// room stands in it, so it answers only a reading that carries words into a room whose members were never listed,
+/// the wake and the send answering it. It gives nobody the leading, the governing or the reading of a room
+/// (`docs/receiver.md`, 「A listing is read beside the call」).
 pub async fn senders_on(db: &DatabaseConnection, chat_id: i64, road: &str) -> Result<Vec<i64>, Fault> {
   let rows = all(
     db,
