@@ -426,7 +426,7 @@ impl Sends {
       carried: Carried::Send(request.send.clone()),
     };
 
-    providers::deliver(self.receiver.db(), self.receiver.roads(), &delivery).await;
+    self.receiver.speech().deliver(&delivery).await;
 
     Ok(Sent {
       message_id: Some(message_id),

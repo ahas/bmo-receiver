@@ -2690,6 +2690,11 @@ export interface components {
              * @default null
              */
             transcript: string | null;
+            /**
+             * @description The chat services a message said on this side did not go to, each with why; empty on any other message.
+             * @default []
+             */
+            undelivered: components["schemas"]["NotCarried"][];
             via: string | null;
             /**
              * @description The voice the send went out in (`bot-account`, `human-avatar`, `human-reader`), set beside `agentName` and
@@ -2718,12 +2723,15 @@ export interface components {
             by: number;
         };
         /**
-         * @description One chat service that did not carry an act on a message: its key, the `reason` the act did not go there
-         *     (`no-copy` where it holds no number for the message, `no-service` where the room's list names a provider no
-         *     chat service stands under, `refused` where it turned the act down in every voice it has for the room), and the
-         *     service's own `detail` sentence where it gave one.
+         * @description One chat service that did not carry a message or an act on one: its key, empty where no road of the room carries
+         *     words, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`
+         *     where the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to
+         *     say the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every
+         *     voice it has for the room), the refusal's `code`, one of the chat protocol's or `unreached` where the service did
+         *     not answer, and its own `detail` sentence where it gave one.
          */
         NotCarried: {
+            code?: string | null;
             detail?: string | null;
             provider: string;
             reason: string;

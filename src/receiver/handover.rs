@@ -379,7 +379,7 @@ impl ChatReceiver for Receiver {
           carried,
         };
 
-        providers::deliver(self.db(), self.roads(), &delivery).await;
+        self.speech().deliver(&delivery).await;
       }
     }
 
@@ -420,7 +420,7 @@ impl ChatReceiver for Receiver {
         },
       };
 
-      providers::deliver(self.db(), self.roads(), &delivery).await;
+      self.speech().deliver(&delivery).await;
     }
     let room = self.roads().room_facts(room_id).await;
 

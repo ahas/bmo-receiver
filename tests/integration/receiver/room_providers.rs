@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use axum::{Router, body::Body, extract::Request, http::StatusCode};
-use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatVoice};
+use bmo_chat_client::{
+  ChatAccountWay, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSent, ChatVoice,
+};
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Road;
 use bmo_receiver::roads::providers::{self, Carried, Delivery, SaidBy};
@@ -205,6 +207,35 @@ async fn a_providers_echo_of_a_carried_message_is_the_message_already_kept() {
       .all(|woken| !format!("{woken:?}").contains("message_id: 900")
         && !format!("{woken:?}").contains("message_id: 901")),
     "an echo wakes nobody",
+  );
+}
+
+#[tokio::test]
+async fn a_message_sent_under_no_number_stands_under_the_one_its_echo_tells() {
+  let scratch = Scratch::new().await;
+  let (front, road) = front(&scratch).await;
+
+  *road.answer.lock().unwrap() = Some(ChatSent {
+    message_id: None,
+    missed: vec![],
+  });
+
+  let (status, said) =
+    post(&front, "/owner/messages", json!({ "chatId": ROOM, "text": "From the console." })).await;
+
+  assert_eq!(status.as_u16(), 200, "{said}");
+
+  let tag = road.sent()[0].tag.clone().unwrap();
+
+  assert_eq!(
+    hand(&handovers(&front), 900, handed("From the console.", Some(&tag))).await,
+    StatusCode::OK
+  );
+  assert_eq!(
+    scratch
+      .texts(r#"SELECT "provider_message_id"::text FROM "room_deliveries" WHERE "chat_id" = -100"#)
+      .await,
+    ["900"],
   );
 }
 

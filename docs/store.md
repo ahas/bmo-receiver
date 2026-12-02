@@ -84,6 +84,7 @@ takes it outright: the table holds no default agent.
 | `room_moves` | a room given another number (`docs/receiver.md`, 「A room given another number」): the old and the new number, the chat service that told it, how its message numbers read in the new room, when it was told, moved and put back, the units told of it since and what stops it | the old number |
 | `room_move_messages` | the number a message of a moved room took in the new one | old number and message |
 | `room_move_rows` | a row of either room as it stood before the move, by its table, which an undoing puts back | its number |
+| `message_undelivered` | why a message said on this side did not go to a chat service of its room: the reason, the refusal's code and sentence, and when (`docs/receiver.md`, 「A room's chat providers」) | room, message and the service, empty where no road of the room carries words |
 | `news_briefs` | a room's morning news edition: the time it is sent, how long before it the writing starts, how long its link lives, whether it is on and the day it last started | its number |
 | `holidays` | a day off, so no morning news edition goes out on it | its day |
 | `instruction_stages` | a supervisor's chain of instruction stages, which the console set and which stands for that supervisor over the policy's (`docs/instruction.md`, 「The stage chain and its texts」): the stage names it runs, in the order asked once its message stands, and when it was set | the supervisor's name |

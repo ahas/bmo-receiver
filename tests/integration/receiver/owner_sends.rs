@@ -16,7 +16,7 @@ use axum::{
   extract::Request,
   http::StatusCode,
 };
-use bmo_chat_client::{AlbumItem, ChatSend, ChatVoice, FileItem};
+use bmo_chat_client::{AlbumItem, ChatSend, ChatVerb, ChatVoice, FileItem};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -299,6 +299,65 @@ async fn a_line_the_owner_typed_in_another_room_is_kept_as_his_and_carried_to_it
       .await
       .0,
     StatusCode::BAD_REQUEST
+  );
+}
+
+#[tokio::test]
+async fn words_the_rooms_chat_service_refuses_are_kept_with_why_and_the_screens_are_told() {
+  let data = tempdir().unwrap();
+  let refusing = StandInChat::new("road-a")
+    .holding(&[ROOM])
+    .owners(OWNER)
+    .refusing_in(ChatVoice::HumanReader, &[ChatVerb::Text]);
+  let (scratch, standing, _) = standing_on(refusing, data.path()).await;
+  let port = routes(standing.receiver.clone(), as_console(TOKEN));
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+
+  let (status, _) = asked(
+    &port,
+    "/owner/messages",
+    TOKEN,
+    json_post(json!({ "chatId": ROOM, "text": "The game begins." })),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::OK, "the room keeps the words all the same");
+
+  let (_, line) = read(&port, "/rooms/-100/messages").await;
+  let kept = &line["items"][0];
+  let why = &kept["undelivered"][0];
+
+  assert_eq!(kept["text"], json!("The game begins."));
+  assert_eq!(
+    (why["provider"].clone(), why["reason"].clone(), why["code"].clone()),
+    (json!("road-a"), json!("refused"), json!("platform")),
+    "{kept}"
+  );
+  assert!(why["detail"].as_str().is_some_and(|detail| !detail.is_empty()), "{kept}");
+  assert_eq!(
+    standing.heard.events("message-changed"),
+    [json!({ "type": "message-changed", "chatId": ROOM, "messageId": kept["id"] })]
+  );
+}
+
+#[tokio::test]
+async fn words_in_a_room_no_road_carries_say_so() {
+  let (scratch, port, road) = stood(&[]).await;
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+  asked(&port, "/owner/messages", TOKEN, json_post(json!({ "chatId": ROOM, "text": "Anyone?" }))).await;
+
+  let (_, line) = read(&port, "/rooms/-100/messages").await;
+
+  assert_eq!(road.sent().len(), 0);
+  assert_eq!(
+    line["items"][0]["undelivered"],
+    json!([{ "provider": "", "reason": "no-road", "code": null, "detail": null }])
   );
 }
 

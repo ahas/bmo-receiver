@@ -376,9 +376,28 @@ impl Speech {
       carried,
     };
 
-    providers::deliver(&self.db, roads, &delivery).await;
+    self.deliver(&delivery).await;
 
     Ok(message_id)
+  }
+
+  /// A kept message carried to its room's chat services. Where it was said on this side, each that did not take it is
+  /// kept beside it and the room's screens are told, so whoever wrote it reads why (docs/receiver.md, 「A room's chat
+  /// providers」).
+  pub async fn deliver(&self, delivery: &Delivery) {
+    let held_back = providers::deliver(&self.db, &self.units.roads, delivery).await;
+    let said_here = delivery.standing.iter().all(|key| key == Road::Record.key());
+
+    if held_back.is_empty() || !said_here {
+      return;
+    }
+
+    let at = (delivery.chat_id, delivery.message_id);
+
+    match providers::keep_undelivered(&self.db, at, &held_back).await {
+      Ok(()) => self.news.publish(&crate::events::message_changed(at.0, at.1)),
+      Err(why) => eprintln!("chat {}: why message {} did not go was not kept: {}", at.0, at.1, why.detail),
+    }
   }
 
   /// The name an agent's words stand under in a room's record, whichever way they came to it: the label its own

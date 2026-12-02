@@ -236,7 +236,7 @@ async fn carried(
     carried,
   };
 
-  providers::deliver(receiver.db(), receiver.roads(), &delivery).await;
+  receiver.speech().deliver(&delivery).await;
 
   Ok(())
 }
@@ -794,7 +794,7 @@ pub async fn forward(
     },
   };
 
-  providers::deliver(receiver.db(), receiver.roads(), &delivery).await;
+  receiver.speech().deliver(&delivery).await;
 
   Ok((StatusCode::CREATED, Json(json!({ "room": asked.to, "id": copy }))))
 }

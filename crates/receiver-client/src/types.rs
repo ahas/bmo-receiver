@@ -366,6 +366,9 @@ pub struct Message {
   #[serde(default)]
   pub voice_state: Option<String>,
   pub files: Vec<KeptFile>,
+  /// The chat services a message said on this side did not go to, each with why; empty on any other message.
+  #[serde(default)]
+  pub undelivered: Vec<NotCarried>,
   /// The chat services that did not carry an act on this message, each a `NotCarried`: it stands on the answer of
   /// an act alone, and where there is nothing to name the field is left out.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -380,15 +383,19 @@ pub struct KeptFixedLine {
   pub fields: serde_json::Map<String, Value>,
 }
 
-/// One chat service that did not carry an act on a message: its key, the `reason` the act did not go there
-/// (`no-copy` where it holds no number for the message, `no-service` where the room's list names a provider no
-/// chat service stands under, `refused` where it turned the act down in every voice it has for the room), and the
-/// service's own `detail` sentence where it gave one.
+/// One chat service that did not carry a message or an act on one: its key, empty where no road of the room carries
+/// words, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`
+/// where the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to
+/// say the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every
+/// voice it has for the room), the refusal's `code`, one of the chat protocol's or `unreached` where the service did
+/// not answer, and its own `detail` sentence where it gave one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NotCarried {
   pub provider: String,
   pub reason: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub code: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub detail: Option<String>,
 }

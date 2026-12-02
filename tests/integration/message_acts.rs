@@ -443,6 +443,7 @@ async fn an_act_a_provider_holds_no_copy_of_or_refuses_is_named_as_not_carried_a
     "the road that refused is the one named"
   );
   assert_eq!(named_back(&reacted)[0]["reason"], json!("refused"));
+  assert_eq!(named_back(&reacted)[0]["code"], json!("platform"));
   assert!(
     named_back(&reacted)[0]["detail"]
       .as_str()

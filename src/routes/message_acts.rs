@@ -23,7 +23,7 @@ use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, store};
 use crate::all;
 use crate::receiver::{Receiver, reads, rows};
-use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, SaidBy};
+use crate::roads::providers::{self, ActCarriage, Carried, Delivery, SaidBy};
 use crate::roads::{Road, record};
 use crate::secrets;
 
@@ -108,16 +108,12 @@ async fn standing(receiver: &Receiver, room: i64, message: i64) -> Result<reads:
 
 // One provider the act did not go to, as the answer names it (docs/api.md, 「Messages」); nothing where it went.
 fn not_carried(taken: ActCarriage) -> Option<Value> {
-  let (reason, detail) = match taken.took {
-    Carriage::Carried => return None,
-    Carriage::NoCopy => ("no-copy", None),
-    Carriage::NoService => ("no-service", None),
-    Carriage::Refused(why) => ("refused", Some(why)),
-  };
-  let mut named = json!({ "provider": taken.provider, "reason": reason });
+  let mut named = json!({ "provider": taken.provider, "reason": taken.took.reason()? });
 
-  if let Some(detail) = detail {
-    named["detail"] = Value::String(detail);
+  for (field, held) in [("code", taken.took.code()), ("detail", taken.took.detail())] {
+    if let Some(held) = held {
+      named[field] = Value::String(held.to_owned());
+    }
   }
 
   Some(named)
@@ -405,7 +401,7 @@ pub async fn sticker(
       })),
     };
 
-    providers::deliver(receiver.db(), receiver.roads(), &delivery).await;
+    receiver.speech().deliver(&delivery).await;
   }
 
   let shaped = message_shape(&receiver, room, message).await.map_err(store)?;

@@ -572,6 +572,7 @@ pub(super) async fn message_shape(
     "reactions": reads::reactions(receiver.db(), room, page.message_id).await?,
     "forwardedFrom": forwarded_from(&page.forwarded),
     "situation": situation_json(page.situation.as_ref()),
+    "undelivered": reads::undelivered(receiver.db(), room, page.message_id).await?,
     "files": files,
   }))
 }

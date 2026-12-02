@@ -583,7 +583,8 @@ pub async fn copied(
 }
 
 /// Whether a message a provider hands over is its copy of a message the room already keeps: one whose tag names a
-/// send carried to that provider in that room, or one under the number that provider gave such a send.
+/// send carried to that provider in that room, or one under the number that provider gave such a send. A send the
+/// provider answered no number for stands from then on under the number its echo carries.
 pub async fn echo(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -594,8 +595,9 @@ pub async fn echo(
   if let Some(tag) = tag.and_then(|tag| tag.trim().parse::<i64>().ok())
     && one(
       db,
-      r#"SELECT 1 AS "one" FROM "room_deliveries" WHERE "id" = $1 AND "chat_id" = $2 AND "provider" = $3"#,
-      vec![tag.into(), chat_id.into(), key.into()],
+      r#"UPDATE "room_deliveries" SET "provider_message_id" = COALESCE("provider_message_id", $4)
+         WHERE "id" = $1 AND "chat_id" = $2 AND "provider" = $3 RETURNING 1 AS "one""#,
+      vec![tag.into(), chat_id.into(), key.into(), message_id.into()],
     )
     .await?
     .is_some()
@@ -615,33 +617,89 @@ pub async fn echo(
   )
 }
 
-/// How one of a room's providers took an act carried to it (docs/messages.md, 「What an agent can send back」).
+/// How one of a room's providers took a message or an act carried to it (docs/receiver.md, 「A room's chat providers」;
+/// docs/messages.md, 「What an agent can send back」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Carriage {
-  /// The act went there.
+  /// It went there.
   Carried,
   /// The provider holds no number for the message, so it has no copy of the message to act on.
   NoCopy,
   /// The room's list names the provider, but no chat service stands under that key.
   NoService,
-  /// The provider turned the act down, in the voice named and in the room's own where that was tried: `why` is
-  /// the provider's own sentence.
-  Refused(String),
+  /// The provider has no voice to say these words in, and why.
+  NoVoice(String),
+  /// No road of the room carries words at all; named under no provider.
+  NoRoad,
+  /// The provider turned it down, in the voice named and in the room's own where that was tried: `code` is the
+  /// refusal's, or the policy's for a service that did not answer, and `why` the provider's own sentence.
+  Refused { code: String, why: String },
 }
 
 impl Carriage {
-  /// Why the act did not go, in the receiver's own words; nothing where it went.
+  /// What a call on a provider that did not go came to.
+  fn refused(failure: &ClientFailure) -> Self {
+    let (code, why) = match failure {
+      ClientFailure::Answered {
+        answer: Some(answer),
+        ..
+      } => (
+        serde_json::to_value(answer.code).ok().and_then(|code| code.as_str().map(str::to_owned)),
+        answer.error.clone(),
+      ),
+      other => (None, other.to_string()),
+    };
+
+    Self::Refused {
+      code: code.unwrap_or_else(|| UNREACHED.to_owned()),
+      why,
+    }
+  }
+
+  /// The way it did not go, as a caller matches on it; nothing where it went.
+  pub fn reason(&self) -> Option<&'static str> {
+    match self {
+      Self::Carried => None,
+      Self::NoCopy => Some("no-copy"),
+      Self::NoService => Some("no-service"),
+      Self::NoVoice(_) => Some("no-voice"),
+      Self::NoRoad => Some("no-road"),
+      Self::Refused { .. } => Some("refused"),
+    }
+  }
+
+  /// The refusal's code, where a provider turned it down.
+  pub fn code(&self) -> Option<&str> {
+    match self {
+      Self::Refused { code, .. } => Some(code),
+      _ => None,
+    }
+  }
+
+  /// The sentence that says why, where the provider or the service has one.
+  pub fn detail(&self) -> Option<&str> {
+    match self {
+      Self::NoVoice(why) | Self::Refused { why, .. } => Some(why),
+      _ => None,
+    }
+  }
+
+  /// Why it did not go, in the receiver's own words; nothing where it went.
   fn why_not_carried(&self) -> Option<String> {
     match self {
       Self::Carried => None,
       Self::NoCopy => Some("the service holds no copy of that message".to_owned()),
       Self::NoService => Some("no chat service stands under that provider".to_owned()),
-      Self::Refused(why) => Some(why.clone()),
+      Self::NoRoad => Some("no road of the room carries words".to_owned()),
+      Self::NoVoice(why) | Self::Refused { why, .. } => Some(why.clone()),
     }
   }
 }
 
-/// One of a room's providers and how it took an act carried to it.
+/// The code of a refusal no service gave: the service did not answer.
+const UNREACHED: &str = "unreached";
+
+/// One of a room's providers and how it took what was carried to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActCarriage {
   pub provider: String,
@@ -711,7 +769,7 @@ pub async fn carry_act(
         Ok(Some(way)) => Some(way),
         Ok(None) => continue,
         Err(why) => {
-          name(&key, Carriage::Refused(why));
+          name(&key, Carriage::NoVoice(why));
 
           continue;
         }
@@ -772,7 +830,7 @@ pub async fn carry_act(
       }
       Err(why @ ClientFailure::Answered { .. }) => why,
       Err(why) => {
-        name(&key, Carriage::Refused(why.to_string()));
+        name(&key, Carriage::refused(&why));
 
         continue;
       }
@@ -780,7 +838,7 @@ pub async fn carry_act(
     let own = added::voice_in(roads, &key, chat_id).await;
 
     if voice.is_none() || own == voice || roads.reads_only(&key, chat_id).await {
-      name(&key, Carriage::Refused(refused.to_string()));
+      name(&key, Carriage::refused(&refused));
 
       continue;
     }
@@ -797,7 +855,7 @@ pub async fn carry_act(
       &key,
       match went {
         Ok(_) => Carriage::Carried,
-        Err(why) => Carriage::Refused(why.to_string()),
+        Err(why) => Carriage::refused(&why),
       },
     );
   }
@@ -808,28 +866,50 @@ pub async fn carry_act(
 /// A kept message carried to each provider of its room it does not already stand on. The record holds it by being
 /// the archive; each chat service is handed it through its own sends, the way `ways` gives for who said it, each send
 /// tagged and the number its copy went out as kept. A provider that refuses or does not answer is said in the journal
-/// and leaves the message as it was kept.
-pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery) {
+/// and leaves the message as it was kept; every one that did not take it is answered, and so is a room no road of
+/// which carries words.
+pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery) -> Vec<ActCarriage> {
   let chat_id = delivery.chat_id;
   let listed = match listed(db, roads, chat_id).await {
     Ok(listed) => listed,
     Err(why) => {
       eprintln!("chat {chat_id}: the room's providers could not be read: {}", why.detail);
 
-      return;
+      return vec![];
     }
   };
+  let mut held_back = vec![];
+  let mut name = |provider: &str, took: Carriage| {
+    if let Some(why) = took.why_not_carried() {
+      eprintln!("chat {chat_id}: message {} was not carried to {provider}: {why}", delivery.message_id);
+      held_back.push(ActCarriage {
+        provider: provider.to_owned(),
+        took,
+      });
+    }
+  };
+
+  if !listed.chosen
+    && listed.providers.iter().all(|key| key == Road::Record.key())
+    && !roads.record_alone(chat_id).await
+  {
+    name("", Carriage::NoRoad);
+  }
 
   for key in listed.providers {
     if key == Road::Record.key() || delivery.standing.contains(&key) {
       continue;
     }
 
-    let Some(service) = roads.chats().road(&key) else { continue };
+    let Some(service) = roads.chats().road(&key) else {
+      name(&key, Carriage::NoService);
+
+      continue;
+    };
     let ways = match ways(roads, &key, chat_id, &delivery.said_by).await {
       Ok(ways) => ways,
       Err(why) => {
-        println!("chat {chat_id}: message {} is not carried to {key}: {why}", delivery.message_id);
+        name(&key, Carriage::NoVoice(why));
 
         continue;
       }
@@ -837,19 +917,54 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
 
     for way in ways {
       if way.named.is_some() && !delivery.carried.nameable() {
-        println!(
-          "chat {chat_id}: message {} is not carried to {key}, since it has no words to name its speaker by",
-          delivery.message_id
-        );
+        name(&key, Carriage::NoVoice("it has no words to name its speaker by".to_owned()));
 
         break;
       }
 
-      if !carry(db, roads, service.as_ref(), &key, delivery, &way).await {
-        break;
+      match carry(db, roads, service.as_ref(), &key, delivery, &way).await {
+        Went::NextWay => {}
+        Went::As(took) => {
+          name(&key, took);
+
+          break;
+        }
       }
     }
   }
+
+  held_back
+}
+
+/// Why each of the room's chat services did not take a message, kept beside it for whoever wrote it.
+pub async fn keep_undelivered(
+  db: &DatabaseConnection,
+  (chat_id, message_id): (i64, i64),
+  held_back: &[ActCarriage],
+) -> Result<(), Fault> {
+  for one in held_back {
+    let Some(reason) = one.took.reason() else { continue };
+
+    run(
+      db,
+      r#"INSERT INTO "message_undelivered" ("chat_id", "message_id", "provider", "reason", "code", "detail", "at")
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT ("chat_id", "message_id", "provider") DO UPDATE SET "reason" = excluded."reason",
+           "code" = excluded."code", "detail" = excluded."detail", "at" = excluded."at""#,
+      vec![
+        chat_id.into(),
+        message_id.into(),
+        one.provider.clone().into(),
+        reason.into(),
+        one.took.code().map(str::to_owned).into(),
+        one.took.detail().map(str::to_owned).into(),
+        now_ms().into(),
+      ],
+    )
+    .await?;
+  }
+
+  Ok(())
 }
 
 // The way a person's own words and acts go out in their own account (docs/receiver.md, 「A person's messenger
@@ -973,8 +1088,15 @@ pub async fn typing(db: &DatabaseConnection, roads: &Roads, chat_id: i64, said_b
   }
 }
 
-// The sends one kept message makes on one chat service, each tagged and the number its copy went out as kept:
-// whether the service refused the first send with a refusal the way yields to, so nothing of it went.
+// What one way came to: how the service took the message, or that it refused the first send with a refusal the way
+// yields to, so nothing of it went and the next way is taken.
+enum Went {
+  NextWay,
+  As(Carriage),
+}
+
+// The sends one kept message makes on one chat service, each tagged and the number its copy went out as kept. A
+// message of several sends of which one did not go is told as that one's refusal.
 async fn carry(
   db: &DatabaseConnection,
   roads: &Roads,
@@ -982,7 +1104,7 @@ async fn carry(
   key: &str,
   delivery: &Delivery,
   way: &Way,
-) -> bool {
+) -> Went {
   let chat_id = delivery.chat_id;
   let reply = match delivery.reply_to {
     Some(target) => number_on(db, chat_id, target, key).await,
@@ -1007,14 +1129,16 @@ async fn carry(
     }],
   };
 
+  let mut took = Carriage::Carried;
+
   for (at, send) in sends.into_iter().enumerate() {
     let tag = match stood(db, chat_id, delivery.message_id, key, None).await {
       Ok(tag) => tag,
       Err(why) => {
-        eprintln!(
-          "chat {chat_id}: message {} was not carried to {key}: {}",
-          delivery.message_id, why.detail
-        );
+        took = Carriage::Refused {
+          code: UNREACHED.to_owned(),
+          why: why.detail,
+        };
 
         break;
       }
@@ -1047,15 +1171,15 @@ async fn carry(
           delivery.message_id
         );
 
-        return true;
+        return Went::NextWay;
       }
-      Err(ClientFailure::Answered {
-        answer: Some(answer),
-        ..
-      }) => eprintln!("chat {chat_id}: {key} refused message {}: {}", delivery.message_id, answer.error),
-      Err(why) => eprintln!("chat {chat_id}: {key} did not take message {}: {why}", delivery.message_id),
+      Err(why) => {
+        if took == Carriage::Carried {
+          took = Carriage::refused(&why);
+        }
+      }
     }
   }
 
-  false
+  Went::As(took)
 }

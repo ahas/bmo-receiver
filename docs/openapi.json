@@ -2001,6 +2001,14 @@
               "null"
             ]
           },
+          "undelivered": {
+            "default": [],
+            "description": "The chat services a message said on this side did not go to, each with why; empty on any other message.",
+            "items": {
+              "$ref": "#/components/schemas/NotCarried"
+            },
+            "type": "array"
+          },
           "via": {
             "type": [
               "string",
@@ -2059,7 +2067,8 @@
           "transcript",
           "voiceSeconds",
           "voiceState",
-          "files"
+          "files",
+          "undelivered"
         ],
         "type": "object"
       },
@@ -2087,8 +2096,14 @@
         "type": "object"
       },
       "NotCarried": {
-        "description": "One chat service that did not carry an act on a message: its key, the `reason` the act did not go there\n(`no-copy` where it holds no number for the message, `no-service` where the room's list names a provider no\nchat service stands under, `refused` where it turned the act down in every voice it has for the room), and the\nservice's own `detail` sentence where it gave one.",
+        "description": "One chat service that did not carry a message or an act on one: its key, empty where no road of the room carries\nwords, the `reason` it did not go there (`no-copy` where the service holds no number for the message, `no-service`\nwhere the room's list names a provider no chat service stands under, `no-voice` where the service has no voice to\nsay the words in, `no-road` where no road carries the room, `refused` where the service turned it down in every\nvoice it has for the room), the refusal's `code`, one of the chat protocol's or `unreached` where the service did\nnot answer, and its own `detail` sentence where it gave one.",
         "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "detail": {
             "type": [
               "string",

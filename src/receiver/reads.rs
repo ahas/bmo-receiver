@@ -9,7 +9,7 @@ use receiver_policy::roads::ROADS;
 use sea_orm::{DatabaseConnection, DbErr, QueryResult};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::Fault;
 use crate::now_ms;
@@ -287,6 +287,31 @@ pub async fn read_messages(
     .map(Message::of)
     .collect::<Result<_, _>>()?,
   )
+}
+
+/// The chat services a message said on this side did not go to, each with why (docs/api.md, 「Messages」).
+pub async fn undelivered(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+) -> Result<Vec<Value>, Fault> {
+  all(
+    db,
+    r#"SELECT "provider", "reason", "code", "detail" FROM "message_undelivered"
+       WHERE "chat_id" = $1 AND "message_id" = $2 ORDER BY "provider""#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| {
+    Ok(json!({
+      "provider": row.try_get::<String>("", "provider")?,
+      "reason": row.try_get::<String>("", "reason")?,
+      "code": row.try_get::<Option<String>>("", "code")?,
+      "detail": row.try_get::<Option<String>>("", "detail")?,
+    }))
+  })
+  .collect()
 }
 
 /// How many of a room's messages an agent has marked, of the ones that still stand.

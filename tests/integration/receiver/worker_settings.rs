@@ -173,6 +173,7 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "editedAt": null,
         "deletedAt": null,
         "pinnedAt": null,
+        "undelivered": [],
         "reactions": [],
         "forwardedFrom": null,
         "situation": null,

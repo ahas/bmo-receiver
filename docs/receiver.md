@@ -195,11 +195,18 @@ flowchart TD
     the record keeps the words without it and names the agent by it (`docs/messages.md`, 「The archive」).
   - Each send carries a `tag`, and the number the provider gave it is kept beside the message. A message a
     provider hands over that is the echo of such a send, by its tag or by that number, is the message already
-    kept: it is answered as held, kept no second time and wakes nobody.
+    kept: it is answered as held, kept no second time and wakes nobody. A send the provider answered no number for
+    stands from its tagged echo on under the number the echo carries, so an edit, a deletion, a pin or a reaction of
+    that message reaches it there.
   - A message a provider hands over that answers its copy of a message kept under another number, by the number
     the provider gave the copy, answers the kept message: it is kept naming the number the room keeps that message
     under, and is read, woken on and carried on as a reply to it.
-  - A provider that refuses or does not answer is said in the journal and leaves the message kept as it is.
+  - A provider that refuses or does not answer leaves the message kept as it is. Where the message was said on this
+    side, why each service did not take it is kept beside it (`message_undelivered`), the room's screens are told with
+    `message-changed`, and the message is answered with it (`docs/api.md`, 「Messages」), so whoever wrote it reads
+    that it did not go and why. So is a message of a room no road of which carries words. A message a chat service
+    handed over went where its writer wrote it, so a further service that does not take it is said in the journal
+    alone.
 - **A chosen list rules both directions.** A message a chat service hands over for a room whose chosen list does
   not name that service is not taken: it is not kept, wakes nobody and is not answered, and the journal says so
   once for the room and the service. Nothing of the room goes out on a chat service the list does not name: no

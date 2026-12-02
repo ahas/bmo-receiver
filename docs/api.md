@@ -467,11 +467,16 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `situation` (the room's situation note as it stood when the round that judged this message opened — its `text`,
   and `changed`, which is false since no round writes the note, the owner's private chat's messages included — or
   null on a message no round judged under a note; `docs/instruction.md`, 「The situation note」), and `files`, each a `KeptFile` (`kind`, `source`,
-  `storedPath`, `summary`, `collectedAt`). `notCarried` stands on the answer of an act on a message alone, and only where one of the
+  `storedPath`, `summary`, `collectedAt`). `undelivered` is the chat services a message said on this side did not go
+  to, empty on any other message: each entry its `provider` key, empty where no road of the room carries words; its
+  `reason` (`refused` where the service turned it down or did not answer, `no-voice` where it has no voice to say the
+  words in, `no-service` where no chat service stands under that provider, `no-road` where no road carries the room);
+  the refusal's `code`, one of the chat protocol's codes or `unreached` where the service did not answer, else null;
+  and the sentence that says why, `detail`, or null. `notCarried` stands on the answer of an act on a message alone, and only where one of the
   room's chat services did not take that act: each entry its `provider` key, its `reason` (`no-copy` where the service holds no number
   for the message, `refused` where the service turned the act down in the voice named and in the room's own voice where that was tried,
-  `no-service` where the room's list names a provider no chat service stands under) and the service's own `detail` sentence where it
-  gave one. The record keeps the act all the same, and where every provider it was carried to took it, the answer names no `notCarried`.
+  `no-service` where the room's list names a provider no chat service stands under, `no-voice` where it has no voice to act in), the
+  refusal's `code` as in `undelivered`, and the service's own `detail` sentence where it gave one. The record keeps the act all the same, and where every provider it was carried to took it, the answer names no `notCarried`.
 - **An `Avatar`** is `kind` (`room` or `person`), `id` and `takenAt` (epoch milliseconds); the page is walked by
   `after`, a `takenAt`, and `limit`. The bytes routes answer 404 `not-found` where no picture is kept for the number
   or its file is gone (`docs/pictures.md`, 「Profile pictures」). A picture set or let go is refused 403 `picture-forbidden`
