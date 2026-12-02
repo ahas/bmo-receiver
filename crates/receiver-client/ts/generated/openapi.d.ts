@@ -1042,6 +1042,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/line-mends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A pass over the room's lines the record misfiled as an agent's: each loses its agent and takes its person's name, and a mended row that kept no file is asked of its chat service by the number its delivery there was answered under. */
+        post: operations["mendLines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/members": {
         parameters: {
             query?: never;
@@ -2560,6 +2577,35 @@ export interface components {
             unitName: string;
         };
         /**
+         * @description `POST /rooms/{roomId}/line-mends`: a pass over the room's lines the record misfiled as an agent's, taken
+         *     back from the record alone (`docs/messages.md`, 「The archive」).
+         */
+        LineMend: {
+            /**
+             * @description Print the list the pass would take and write nothing, files included.
+             * @default false
+             */
+            dryRun: boolean;
+            /**
+             * @description After the mending, ask each mended row that holds no file of the room's chat service, by the number its
+             *     delivery there was answered under.
+             * @default false
+             */
+            fetchFiles: boolean;
+        };
+        /** @description `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first. */
+        LineMends: {
+            dryRun: boolean;
+            /** Format: int64 */
+            room: number;
+            rows: components["schemas"]["MendedRow"][];
+            /**
+             * @description Why the room's road could not be reached while files were asked, where that ended the asking; null
+             *     otherwise.
+             */
+            unreached: string | null;
+        };
+        /**
          * @description A line's full reading: `making` while its script is written and the voice engine speaks it, `ready` once it
          *     can be heard, and the engine's briefing, whose sound the engine serves.
          */
@@ -2598,6 +2644,36 @@ export interface components {
          * @enum {string}
          */
         MemberRight: "let-in" | "take-out";
+        /** @description One misfiled line a pass reached. */
+        MendedRow: {
+            /** @description The agent taken off the row. */
+            agent: string;
+            /** @description Files kept for the row by `fetchFiles`, empty without it and on a dry run. */
+            files: components["schemas"]["FilledFile"][];
+            /** Format: int64 */
+            message: number;
+            /**
+             * @description The person's name the row takes: the name the room's record last showed that sender by, else the web
+             *     unit's user of it, else the number.
+             */
+            name: string;
+            /** @description What the road answered for the row's files; null where none were asked or the row needed none. */
+            outcome: components["schemas"]["FillOutcome"] | null;
+            /** @description The road's own sentence, where it gave one. */
+            reason: string | null;
+            /**
+             * Format: int64
+             * @description The person's number the line stands under.
+             */
+            sender: number | null;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            sentAt: number;
+            /** @description Whether the sender no longer stands as that agent's anywhere and the agent's picture came off the number. */
+            unworn: boolean;
+        };
         Message: {
             /**
              * @description The registration name of the agent whose words these are, set on a send the receiver archived itself and
@@ -6237,6 +6313,43 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    mendLines: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineMend"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineMends"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
