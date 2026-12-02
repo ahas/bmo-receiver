@@ -200,7 +200,7 @@ async fn carry(
   // any other voice leaves it off.
   request.prefix = Some(crate::receiver::wake::agents::prefix_of(receiver, &agent).await);
 
-  voice_of(receiver, &road, &agent, chat_id, &mut request).await;
+  voice_of(receiver, &road, &agent, chat_id, &mut request, crate::listings::Asked::Send).await;
   let kept_text = kept_words(&request);
   let road_key = road.key().to_owned();
   // The answer as the room keeps it, which goes on to the room's other providers as the same send, its fold
@@ -366,12 +366,18 @@ impl Speaking {
 /// How an agent speaks in a room on the service under `key`: the service's own where it is the default answerer,
 /// whose account that is; its own account where one the agency registers stands among the room's members; and the
 /// owner's account for every other agent, never another agent's.
-pub async fn speaking(receiver: &Receiver, key: &str, agent: &str, chat_id: i64) -> Speaking {
+pub async fn speaking(
+  receiver: &Receiver,
+  key: &str,
+  agent: &str,
+  chat_id: i64,
+  asked: crate::listings::Asked,
+) -> Speaking {
   if agent == receiver.default_answerer() {
     return Speaking::Service(added::voice_in(receiver.roads(), key, chat_id).await);
   }
 
-  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id).await {
+  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id, asked).await {
     Some(true) => Speaking::Own,
     _ => Speaking::Owner,
   }
@@ -384,10 +390,11 @@ pub async fn voice_of(
   agent: &str,
   chat_id: i64,
   request: &mut ChatSendRequest,
+  asked: crate::listings::Asked,
 ) {
   let Road::Service(key) = road else { return };
 
-  match speaking(receiver, key, agent, chat_id).await {
+  match speaking(receiver, key, agent, chat_id, asked).await {
     Speaking::Own => {
       request.speaker = Some(agent.to_owned());
       request.mode = None;

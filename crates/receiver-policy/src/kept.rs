@@ -18,6 +18,19 @@ pub struct Kept {
   pub link_seconds: u64,
   /// How long the sender a person's messenger account attaches as is taken as linked, in seconds.
   pub attached_seconds: u64,
+  /// How long a failed ask of a chat service — a listing or the sender an account attaches as — is kept before it
+  /// is asked again, in seconds.
+  pub failed_ask_seconds: u64,
+  /// How long a room's members as its own chat service lists them answer, in seconds.
+  pub members_seconds: u64,
+  /// How long a page of a chat service's rooms or contacts answers, in seconds.
+  pub pages_seconds: u64,
+  /// How long one listing of the receiver's own is allowed to run, in seconds.
+  pub listing_ask_seconds: u64,
+  /// How long a screen's listing is waited for where nothing is kept, in seconds.
+  pub listing_wait_seconds: u64,
+  /// How old a kept listing may be before it answers nothing at all, in seconds.
+  pub listing_stale_seconds: u64,
 }
 
 crate::part!(pub KEPT: Kept = "kept.toml");

@@ -21,6 +21,9 @@ use receiver_ports::web::UserNode;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
+
+// The reading every test below asks a room's answerers for: what a message weighs.
+const WAKE: bmo_receiver::listings::Asked = bmo_receiver::listings::Asked::Wake;
 use crate::integration::common::units::{
   ADDRESS, AGENT, Handed, OWNER, StandInChat, Standing, registration, standing, woken,
 };
@@ -458,7 +461,7 @@ async fn a_private_room_is_answered_by_the_supervisor_its_person_owns() {
     private_to: Some(person),
     ..room()
   };
-  let (answerers, alone) = agents::room_designated(&standing.receiver, -141, room).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -141, room, WAKE).await.unwrap();
 
   assert_eq!(answerers.len(), 1);
   assert_eq!(answerers[0].name, "agent-b");
@@ -550,7 +553,7 @@ async fn a_private_room_whose_person_owns_no_supervisor_falls_back_to_the_defaul
     private_to: Some(person),
     ..room()
   };
-  let (answerers, alone) = agents::room_designated(&standing.receiver, -142, room).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -142, room, WAKE).await.unwrap();
 
   assert_eq!(answerers.len(), 1);
   assert_eq!(answerers[0].name, AGENT);
@@ -612,7 +615,7 @@ async fn a_group_room_is_answered_by_the_supervisor_its_leader_names() {
     )
     .await;
 
-  let (answerers, alone) = agents::room_designated(&standing.receiver, -151, room()).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -151, room(), WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["agent-b"]);
   assert!(!alone, "a chat service's group room is never answered alone, whoever it names");
@@ -657,7 +660,7 @@ async fn a_room_on_the_record_alone_naming_one_supervisor_is_answered_by_it_alon
   rows::allow_chat(scratch.db(), -154).await.unwrap();
   named(&scratch, &[-154]).await;
 
-  let (answerers, alone) = agents::room_designated(&standing.receiver, -154, room()).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -154, room(), WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), [AGENT]);
   assert!(alone, "a room on the record alone naming one supervisor is answered by it alone");
@@ -721,7 +724,7 @@ async fn a_chat_service_group_room_naming_no_supervisor_is_answered_by_nobody() 
 
   standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
 
-  let (answerers, alone) = agents::room_designated(&standing.receiver, -152, room()).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -152, room(), WAKE).await.unwrap();
 
   assert!(
     answerers.is_empty(),
@@ -1241,7 +1244,8 @@ async fn a_supervisor_whose_account_stands_in_a_group_room_answers_it_when_calle
   standing.agency.registering(vec![agent]);
   rows::allow_chat(scratch.db(), room_id).await.unwrap();
 
-  let (answerers, alone) = agents::room_designated(&standing.receiver, room_id, room()).await.unwrap();
+  let (answerers, alone) =
+    agents::room_designated(&standing.receiver, room_id, room(), WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), [AGENT]);
   assert!(!alone, "a supervisor its account called in waits for its name");
@@ -1261,7 +1265,7 @@ async fn a_supervisor_turned_off_in_a_room_answers_nothing_there_until_it_is_on_
 
   agents::turn(scratch.db(), -170, "agent-b", false).await.unwrap();
 
-  let (answerers, alone) = agents::room_designated(&standing.receiver, -170, room()).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, -170, room(), WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), [AGENT]);
   assert!(
@@ -1271,13 +1275,13 @@ async fn a_supervisor_turned_off_in_a_room_answers_nothing_there_until_it_is_on_
 
   agents::turn(scratch.db(), -170, AGENT, false).await.unwrap();
 
-  let (answerers, _) = agents::room_designated(&standing.receiver, -170, room()).await.unwrap();
+  let (answerers, _) = agents::room_designated(&standing.receiver, -170, room(), WAKE).await.unwrap();
 
   assert!(answerers.is_empty(), "a room whose every supervisor is off is answered by nobody");
 
   agents::turn(scratch.db(), -170, "agent-b", true).await.unwrap();
 
-  let (answerers, _) = agents::room_designated(&standing.receiver, -170, room()).await.unwrap();
+  let (answerers, _) = agents::room_designated(&standing.receiver, -170, room(), WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["agent-b"]);
 }
@@ -1320,13 +1324,13 @@ async fn a_supervisors_own_account_answers_its_one_to_one_alone_and_the_default_
   standing.agency.registering(vec![default, other]);
 
   let facts = standing.receiver.roads().room_facts(own).await;
-  let (answerers, alone) = agents::room_designated(&standing.receiver, own, facts).await.unwrap();
+  let (answerers, alone) = agents::room_designated(&standing.receiver, own, facts, WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["agent-b"]);
   assert!(alone, "a supervisor's own one-to-one is its alone");
 
   let facts = standing.receiver.roads().room_facts(services).await;
-  let (answerers, _) = agents::room_designated(&standing.receiver, services, facts).await.unwrap();
+  let (answerers, _) = agents::room_designated(&standing.receiver, services, facts, WAKE).await.unwrap();
 
   assert!(answerers.iter().all(|one| one.name != "agent-b"), "{answerers:?}");
 

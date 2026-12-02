@@ -203,7 +203,8 @@ async fn listed_answerers(receiver: &Receiver, rooms: Vec<i64>) -> Result<Vec<Va
 /// The names of the agents answering a room, as the wake judges them: the awake agents it names, or the default
 /// answerer where it names none awake.
 async fn answering(receiver: &Receiver, room: i64) -> Result<Vec<String>, NotReceived> {
-  let named = agents::named_designated(receiver, room).await?;
+  let named =
+    agents::named_designated(receiver, room, crate::listings::Asked::By("the route /answerers")).await?;
 
   if named.is_empty() {
     return Ok(vec![agents::default_designated(receiver).await?.name]);

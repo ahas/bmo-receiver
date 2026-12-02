@@ -464,6 +464,7 @@ pub struct Receiver {
   default_answerer: default_answerer::DefaultAnswerer,
   units: Units,
   leaders: Arc<wake::agents::Leaders>,
+  listings: Arc<crate::listings::Listings>,
   speech: Speech,
   news: Arc<dyn News>,
   wake: Arc<dyn Wake>,
@@ -560,6 +561,7 @@ impl Receiver {
     )));
 
     let leaders = Self::leaders(&db, &units, Duration::from_secs(KEPT.agents_seconds));
+    let listings = Arc::new(crate::listings::Listings::new(db.clone()));
 
     Self {
       speech: Speech::new(
@@ -575,6 +577,7 @@ impl Receiver {
       default_answerer,
       units,
       leaders,
+      listings,
       news,
       wake: Arc::new(Nobody),
       pass: Arc::default(),
@@ -957,6 +960,18 @@ impl Receiver {
   pub fn keeping_agents_for(mut self, span: Duration) -> Self {
     self.leaders = Self::leaders(&self.db, &self.units, span);
     self
+  }
+
+  /// The receiver keeping what each chat service lists for `spans` rather than the spans the policy sets.
+  pub fn keeping_listings_for(mut self, spans: crate::listings::Spans) -> Self {
+    self.listings = Arc::new(crate::listings::Listings::keeping_for(self.db.clone(), spans));
+    self
+  }
+
+  /// What each chat service lists, kept in the store and read beside the call that needs it (docs/receiver.md,
+  /// 「A listing is read beside the call」).
+  pub fn listings(&self) -> &crate::listings::Listings {
+    &self.listings
   }
 
   // The agency's list of agents kept for `span`, which the roads read a room's leaders from as well, so the account

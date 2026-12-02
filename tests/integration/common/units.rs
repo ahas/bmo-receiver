@@ -72,7 +72,8 @@ pub struct StandInChat {
   pub rooms_asked: AtomicUsize,
   /// Whether nothing listens at its address, and how often it was offered a request while nothing did.
   pub down: bool,
-  /// Whether it takes a question of a room and never answers it, as a service that hangs does.
+  /// Whether it takes a question of a room, or a listing of members, rooms or contacts, and never answers it, as
+  /// a service that hangs does.
   pub silent: bool,
   pub refused: AtomicUsize,
   /// Whether it answers its health as not ready, as a service whose road stopped does.
@@ -99,6 +100,15 @@ pub struct StandInChat {
   pub contacts: Vec<ChatContact>,
   /// The members of each room it has read, by the room's number; a room not here holds none it has read.
   pub members: BTreeMap<i64, Vec<ChatMember>>,
+  /// Every room it was asked to list the members of, in the order it was asked.
+  pub members_asked: Mutex<Vec<i64>>,
+  /// The members of a room as they stand now, over what it was built with, for a test that moves a member.
+  pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
+  /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
+  pub hushed: std::sync::atomic::AtomicBool,
+  /// Whether it takes every listing it is asked for — a room's members, an account's rooms and contacts — and
+  /// answers none of them, while it still answers what it says of a room.
+  pub listings_hushed: bool,
   /// Whether it was built before the protocol carried the members route, so no route answers there.
   pub routeless_members: bool,
   pub contacts_asked: Mutex<Vec<ContactsQuery>>,
@@ -173,6 +183,33 @@ impl StandInChat {
   pub fn holding(mut self, rooms: &[i64]) -> Self {
     self.owns.extend(rooms);
     self
+  }
+
+  /// From now on it takes every question of a room, and every listing, and answers none of them.
+  pub fn hush(&self) {
+    self.hushed.store(true, Ordering::SeqCst);
+  }
+
+  /// The members of a room as it lists them now, over what it was built listing.
+  pub fn relisting(&self, room: i64, members: Vec<ChatMember>) {
+    self.listed.lock().unwrap().insert(room, members);
+  }
+
+  /// A service that takes every listing it is asked for and answers none of it.
+  pub fn listing_silent(mut self) -> Self {
+    self.listings_hushed = true;
+    self
+  }
+
+  // Whether this service answers nothing at all, from the start or from a test quieting it.
+  fn answers_nothing(&self) -> bool {
+    self.silent || self.hushed.load(Ordering::SeqCst)
+  }
+
+  // Whether it answers no listing: nothing at all, or nothing of a listing, from the start or from a test quieting
+  // it. A service that answers nothing answers no listing either.
+  fn hangs(&self) -> bool {
+    self.answers_nothing() || self.listings_hushed
   }
 
   /// A service that takes every question of a room and answers none of them.
@@ -619,7 +656,7 @@ impl Chat for StandInChat {
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
     self.rooms_asked.fetch_add(1, Ordering::SeqCst);
 
-    if self.silent {
+    if self.answers_nothing() {
       return Box::pin(std::future::pending());
     }
 
@@ -667,6 +704,10 @@ impl Chat for StandInChat {
     &'a self,
     query: &'a AccountRoomsQuery,
   ) -> BoxFuture<'a, ChatAnswer<Page<ProviderRoom>>> {
+    if self.hangs() {
+      return Box::pin(std::future::pending());
+    }
+
     Box::pin(async move {
       if !self.cans.lock().unwrap().contains(&ChatCapability::RoomList) {
         return Err(ClientFailure::Answered {
@@ -698,6 +739,12 @@ impl Chat for StandInChat {
   }
 
   fn members(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ChatMembers>> {
+    self.members_asked.lock().unwrap().push(chat_id);
+
+    if self.hangs() {
+      return Box::pin(std::future::pending());
+    }
+
     if let Some(refused) = self.refusing(&format!("rooms/{chat_id}/members")) {
       return refused;
     }
@@ -719,7 +766,7 @@ impl Chat for StandInChat {
         ));
       }
 
-      match self.members.get(&chat_id) {
+      match self.listed.lock().unwrap().get(&chat_id).or_else(|| self.members.get(&chat_id)) {
         Some(members) => Ok(ChatMembers {
           members: members.clone(),
         }),
@@ -741,6 +788,10 @@ impl Chat for StandInChat {
   }
 
   fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
+    if self.hangs() {
+      return Box::pin(std::future::pending());
+    }
+
     Box::pin(async move {
       self.contacts_asked.lock().unwrap().push(query.clone());
 

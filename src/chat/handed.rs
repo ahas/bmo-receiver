@@ -124,12 +124,13 @@ pub fn relay_dropped() -> String {
 /// otherwise.
 pub async fn supervisor(receiver: &Receiver, asker: &Asker, chat_id: i64) -> Result<String, NotReceived> {
   if let Some(agent) = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty())
-    && agents::answers(receiver, agent, chat_id).await?
+    && agents::answers(receiver, agent, chat_id, crate::listings::Asked::By("a line handed to the room"))
+      .await?
   {
     return Ok(agent.to_owned());
   }
 
-  agents::voice_of(receiver, chat_id).await
+  agents::voice_of(receiver, chat_id, crate::listings::Asked::By("a line handed to the room")).await
 }
 
 /// The words handed to `agent` as an order in the room they are for, which opens a turn there and never rides;

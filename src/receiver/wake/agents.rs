@@ -18,6 +18,7 @@ use tokio::task::JoinHandle;
 use super::asked;
 use crate::accounts::Privacy;
 use crate::kept::Kept;
+use crate::listings::{Asked, Read};
 use crate::receiver::{NotReceived, Receiver, Room};
 use crate::roads::{RecordPrivacy, RecordPrivate, SendingAccount};
 use crate::secrets;
@@ -455,12 +456,16 @@ impl SendingAccount for Leaders {
 }
 
 /// The awake agents a room records as its answerers; none where it names nobody.
-pub async fn named_designated(receiver: &Receiver, chat_id: i64) -> Result<Vec<Designated>, NotReceived> {
+pub async fn named_designated(
+  receiver: &Receiver,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<Vec<Designated>, NotReceived> {
   let awake = awake(receiver).await?;
   let mut answerers = named_among(receiver.db(), chat_id, &awake).await?;
 
   // A supervisor whose account stands in the room answers it beside the ones it names.
-  for agent in accounted_in(receiver, chat_id, &awake).await {
+  for agent in accounted_in(receiver, chat_id, &awake, asked).await {
     if !answerers.iter().any(|one| one.name == agent.name) {
       answerers.push(agent);
     }
@@ -535,63 +540,124 @@ pub async fn named_among(
   Ok(awake.iter().filter(|agent| named.contains(&agent.name)).cloned().collect())
 }
 
-// A room's members as its chat service lists them, by number, kept as long as a service's facts of a room are.
-// One room's members as last listed: when, on which service, and their numbers.
-type ListedMembers = (std::time::Instant, String, Vec<i64>);
+/// What the chat service under `road` lists of a room's members: the last listing kept in the store answers at
+/// once, and the listing itself is asked beside this call, once a span for the room and once at a time
+/// (docs/receiver.md, 「A listing is read beside the call」). None where the configuration lists no such road.
+pub async fn members_on(
+  receiver: &Receiver,
+  road: &str,
+  chat_id: i64,
+  asked: Asked,
+  wait: Duration,
+) -> Option<Read<bmo_chat_client::ChatMembers>> {
+  let service = receiver.roads().chats().road(road).cloned()?;
+  let subject = format!("room {chat_id}");
+  let spans = receiver.listings().spans().clone();
 
-static MEMBERS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, ListedMembers>>> =
-  std::sync::LazyLock::new(Default::default);
+  Some(
+    receiver
+      .listings()
+      .read(
+        crate::listings::Asking {
+          key: "members",
+          said: "the members of the room",
+          road,
+          subject: &subject,
+          room: Some(chat_id),
+          asked,
+          span: spans.members,
+          wait,
+        },
+        service,
+        move |service| Box::pin(async move { service.members(chat_id).await }),
+      )
+      .await,
+  )
+}
 
-/// The room's chat service and the numbers of the members it lists, none where the room stands on no service or
-/// its service cannot list them (docs/wake.md, 「Who reaches the session」).
-pub async fn room_members(receiver: &Receiver, chat_id: i64) -> Option<(String, Vec<i64>)> {
-  let fresh = std::time::Duration::from_secs(receiver_policy::kept::KEPT.room_seconds);
-
-  if let Some((at, key, members)) =
-    MEMBERS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&chat_id)
-    && at.elapsed() < fresh
-  {
-    return Some((key.clone(), members.clone()));
-  }
-
+/// The room's own road and what it lists of its members; none where the room stands on no chat service.
+pub async fn members_of(
+  receiver: &Receiver,
+  chat_id: i64,
+  asked: Asked,
+  wait: Duration,
+) -> Option<(String, Read<bmo_chat_client::ChatMembers>)> {
   let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await else {
     return None;
   };
-  let service = receiver.roads().chats().road(&key)?;
-  let listed = service.members(chat_id).await.ok()?;
-  let members: Vec<i64> = listed.members.iter().filter_map(|member| member.person).collect();
 
-  MEMBERS
-    .lock()
-    .unwrap_or_else(std::sync::PoisonError::into_inner)
-    .insert(chat_id, (std::time::Instant::now(), key.clone(), members.clone()));
+  Some((key.clone(), members_on(receiver, &key, chat_id, asked, wait).await?))
+}
 
-  Some((key, members))
+/// The room's chat service and the numbers of the members it lists, read off what it last listed. Where the room
+/// was never listed and its road answered nothing at all, the people the room's own record keeps words of on that
+/// road answer, which is no wider a set than the road's own list, every one of them having stood in the room;
+/// where the road refuses to list them, none answer, and where a listing has grown too old to answer with, none
+/// answer either (docs/wake.md, 「Who reaches the session」).
+pub async fn room_members(receiver: &Receiver, chat_id: i64, asked: Asked) -> Option<(String, Vec<i64>)> {
+  let (key, listed) = members_of(receiver, chat_id, asked, receiver.listings().spans().first).await?;
+
+  match listed {
+    Read::Listed(members, _) => Some((key, numbers_of(&members))),
+    // A road that will not list them, and a listing too old to answer with, call nobody in: only a room whose
+    // members were never listed at all is read off what the receiver knows of it.
+    Read::Failed(denial) if denial.refused() => None,
+    Read::Aged => None,
+    Read::Failed(_) | Read::Pending => {
+      let known =
+        crate::receiver::reads::senders_on(receiver.db(), chat_id, &key)
+          .await
+          .unwrap_or_else(|why| {
+            eprintln!(
+              "bmo-receiver: room {chat_id}: who its record names there was not read: {}",
+              why.detail
+            );
+
+            Vec::new()
+          });
+
+      Some((key, known))
+    }
+  }
+}
+
+/// The numbers of the people a road listed, each once, in order.
+pub fn numbers_of(members: &bmo_chat_client::ChatMembers) -> Vec<i64> {
+  let mut people: Vec<i64> = members.members.iter().filter_map(|member| member.person).collect();
+
+  people.sort_unstable();
+  people.dedup();
+  people
 }
 
 /// Whether an agent's own account stands in a room: none where the agent holds no account at all, so its words go
 /// as they always have; else whether one of its accounts is among the room's members (docs/wake.md, 「Who reaches
 /// the session」).
-pub async fn account_in_room(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<bool> {
+pub async fn account_in_room(receiver: &Receiver, agent: &str, chat_id: i64, asked: Asked) -> Option<bool> {
   let designated = registered(receiver, agent).await.ok().flatten()?;
 
   if designated.accounts.is_empty() {
     return None;
   }
 
-  let (service, members) = room_members(receiver, chat_id).await?;
+  let (service, members) = room_members(receiver, chat_id, asked).await?;
 
   Some(designated.stands_among(&service, &members))
 }
 
 /// Of the awake agents given, those with an account standing among a room's members on its chat service: inviting
 /// the account called the supervisor in (docs/wake.md, 「Who reaches the session」).
-pub async fn accounted_in(receiver: &Receiver, chat_id: i64, awake: &[Designated]) -> Vec<Designated> {
+pub async fn accounted_in(
+  receiver: &Receiver,
+  chat_id: i64,
+  awake: &[Designated],
+  asked: Asked,
+) -> Vec<Designated> {
   if !awake.iter().any(|agent| !agent.accounts.is_empty()) {
     return Vec::new();
   }
 
-  let Some((service, members)) = room_members(receiver, chat_id).await else {
+  let Some((service, members)) = room_members(receiver, chat_id, asked).await else {
     return Vec::new();
   };
   // In a one-to-one the default answerer's account is the service's own, which every person's private chat with
@@ -616,8 +682,9 @@ pub async fn room_designated(
   receiver: &Receiver,
   chat_id: i64,
   room: Room,
+  asked: Asked,
 ) -> Result<(Vec<Designated>, bool), NotReceived> {
-  let answerers = named_designated(receiver, chat_id).await?;
+  let answerers = named_designated(receiver, chat_id, asked).await?;
 
   if !answerers.is_empty() {
     if group_room(room) {
@@ -763,8 +830,13 @@ fn said_fallback(chat_id: i64, user: &str) {
 
 /// Whether an agent answers in a room: a room that names it among its awake answerers; for a room that names
 /// nobody, the supervisor its private person owns where one stands, and otherwise the default answerer.
-pub async fn answers(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<bool, NotReceived> {
-  let named = named_designated(receiver, chat_id).await?;
+pub async fn answers(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<bool, NotReceived> {
+  let named = named_designated(receiver, chat_id, asked).await?;
 
   if named.is_empty() {
     if let Some(owner) = private_answerer(receiver, chat_id).await? {
@@ -791,16 +863,25 @@ async fn unanswered_group(receiver: &Receiver, chat_id: i64) -> Result<bool, Not
 /// The first agent a room records as its answerer, where it records one; none where it records nobody. The
 /// instruction a job's status notice queues goes to this agent, then to the requester's private room, then to the
 /// default answerer (docs/api.md, 「Instructions」).
-pub async fn answerer(receiver: &Receiver, chat_id: i64) -> Result<Option<String>, NotReceived> {
-  Ok(named_designated(receiver, chat_id).await?.first().map(|agent| agent.name.clone()))
+pub async fn answerer(
+  receiver: &Receiver,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<Option<String>, NotReceived> {
+  Ok(
+    named_designated(receiver, chat_id, asked)
+      .await?
+      .first()
+      .map(|agent| agent.name.clone()),
+  )
 }
 
 /// The agent that says the system's own lines in a room (docs/voiced-notices.md, 「The rule」): the first
 /// supervisor the room names where it names none of the default answerer's, the supervisor a private room's
 /// person owns where one stands, and otherwise the default answerer.
-pub async fn voice_of(receiver: &Receiver, chat_id: i64) -> Result<String, NotReceived> {
+pub async fn voice_of(receiver: &Receiver, chat_id: i64, asked: Asked) -> Result<String, NotReceived> {
   let default = default_designated(receiver).await?;
-  let named: Vec<String> = named_designated(receiver, chat_id)
+  let named: Vec<String> = named_designated(receiver, chat_id, asked)
     .await?
     .iter()
     .map(|agent| agent.name.clone())

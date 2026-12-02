@@ -111,11 +111,27 @@ async fn seated(receiver: &Receiver, room: i64) -> Result<Option<Seated>, Unread
   let own = agent_numbers(db, &names).await?;
   let mut people = vec![];
 
-  // The record is no chat service and lists nobody: whoever reads a room through it is one of its accounts.
+  // The record is no chat service and lists nobody: whoever reads a room through it is one of its accounts. A
+  // road that lists nothing for the room now leaves the room read as one holding someone the receiver cannot
+  // name, which is the narrow reading of an audience (`docs/receiver.md`, 「A listing is read beside the call」).
   for key in providers::listed(db, roads, room).await?.providers {
-    let Some(service) = roads.chats().road(&key) else { continue };
+    if roads.chats().road(&key).is_none() {
+      continue;
+    }
 
-    for member in service.members(room).await?.members {
+    let Some(crate::listings::Read::Listed(members, _)) = agents::members_on(
+      receiver,
+      &key,
+      room,
+      crate::listings::Asked::Audience,
+      receiver.listings().spans().first,
+    )
+    .await
+    else {
+      return Ok(None);
+    };
+
+    for member in members.members {
       let Some(person) = member.person else { return Ok(None) };
 
       if !own.contains(&person) && !people.contains(&person) {

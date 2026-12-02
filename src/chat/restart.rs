@@ -401,7 +401,14 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
       continue;
     }
 
-    let agents = match wake::agents::room_designated(receiver, chat_id, room).await {
+    let agents = match wake::agents::room_designated(
+      receiver,
+      chat_id,
+      room,
+      crate::listings::Asked::By("a restart's backlog"),
+    )
+    .await
+    {
       Ok((agents, _)) => agents.into_iter().map(|agent| agent.name).collect::<Vec<_>>(),
       Err(why) => {
         eprintln!("restart: chat {chat_id}'s answerers were not read, so its backlog waits: {why}");

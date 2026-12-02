@@ -69,9 +69,10 @@ pub async fn instruct(State(served): State<Served>, writer: Writer) -> Accepted 
     ));
   }
 
-  let agent = wake::agents::voice_of(&receiver, asked.chat_id)
-    .await
-    .unwrap_or(receiver.default_answerer());
+  let agent =
+    wake::agents::voice_of(&receiver, asked.chat_id, crate::listings::Asked::By("the owner's own words"))
+      .await
+      .unwrap_or(receiver.default_answerer());
   let queued = Queued {
     sort: Some(&CHAT_ROUND.console.sort),
     summary: Some(text),

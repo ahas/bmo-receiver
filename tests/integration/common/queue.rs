@@ -99,9 +99,31 @@ pub async fn stood(scratch: &Scratch, owner: i64) -> Front {
 
 /// The same, on the chat services a test needs the rooms to stand on.
 pub async fn stood_on(scratch: &Scratch, _owner: i64, chats: Vec<Arc<StandInChat>>) -> Front {
+  stood_holding(scratch, chats, |receiver| receiver).await
+}
+
+/// The same front, with the listings of a chat service kept for `spans` rather than the spans the policy sets: a
+/// test of what is read beside the call (`docs/receiver.md`, 「A listing is read beside the call」).
+pub async fn stood_keeping_for(
+  scratch: &Scratch,
+  chats: Vec<Arc<StandInChat>>,
+  spans: bmo_receiver::listings::Spans,
+) -> Front {
+  stood_holding(scratch, chats, move |receiver| receiver.keeping_listings_for(spans.clone())).await
+}
+
+async fn stood_holding(
+  scratch: &Scratch,
+  chats: Vec<Arc<StandInChat>>,
+  holding: impl FnOnce(Receiver) -> Receiver,
+) -> Front {
   let data = tempdir().unwrap();
-  let standing = standing(scratch.db(), DataRoot::new(data.path()), chats);
-  let receiver = standing.receiver.clone();
+  let mut standing = standing(scratch.db(), DataRoot::new(data.path()), chats);
+  let receiver = holding(standing.receiver.clone());
+
+  // The receiver a test reaches through the front is the one the routes answer behind, spans and all.
+  standing.receiver = receiver.clone();
+
   let kicked = Arc::new(Kicked(Mutex::default()));
 
   receiver.hold_pass(kicked.clone());

@@ -217,7 +217,7 @@ async fn governs_owned(receiver: &Receiver, by: &str, owners: &Owners) -> Result
 async fn governs_room(receiver: &Receiver, by: &str, room: i64) -> Result<bool, Refusal> {
   use crate::receiver::wake::agents;
 
-  let named = agents::named_designated(receiver, room)
+  let named = agents::named_designated(receiver, room, crate::listings::Asked::By("the governing check"))
     .await
     .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
   let owners = Owners {

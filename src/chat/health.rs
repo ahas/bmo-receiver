@@ -55,7 +55,7 @@ pub async fn raise_order(
     .ok()
     .flatten()
     .unwrap_or(chat_id.to_string());
-  let answered = match agents::answers(receiver, answerer, chat_id).await {
+  let answered = match agents::answers(receiver, answerer, chat_id, crate::listings::Asked::Notice).await {
     Ok(answered) => answered,
     Err(why) => {
       eprintln!(

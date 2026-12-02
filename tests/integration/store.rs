@@ -3,8 +3,9 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_ROOMS, BASELINE, BEFORE, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, RECORD_TABLE,
-  ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_SUPERVISORS_OFF, UNDELIVERED, migrate,
+  ADDED_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS,
+  RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_SUPERVISORS_OFF, UNDELIVERED,
+  migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -22,7 +23,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 58] = [
+const MADE: [&str; 59] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -33,6 +34,7 @@ const MADE: [&str; 58] = [
   "bmo_rooms",
   "bmo_session_notes",
   "bmo_session_rooms",
+  "chat_listings",
   "chat_notices",
   "chat_reads",
   "chat_titles",
@@ -104,7 +106,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       PERSON_ACCOUNTS,
       ROOM_MOVES,
       UNDELIVERED,
-      ROOM_MOVES_BARE
+      ROOM_MOVES_BARE,
+      LISTINGS
     ]
   );
 
@@ -193,7 +196,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 10);
+  assert_eq!(migrate(db).await.unwrap(), 11);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -207,7 +210,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       PERSON_ACCOUNTS,
       ROOM_MOVES,
       UNDELIVERED,
-      ROOM_MOVES_BARE
+      ROOM_MOVES_BARE,
+      LISTINGS
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -228,7 +232,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       PERSON_ACCOUNTS,
       ROOM_MOVES,
       UNDELIVERED,
-      ROOM_MOVES_BARE
+      ROOM_MOVES_BARE,
+      LISTINGS
     ]
   );
 }
@@ -259,6 +264,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/room_moves.sql"),
     include_str!("../../src/store/migration/undelivered.sql"),
     include_str!("../../src/store/migration/room_moves_bare.sql"),
+    include_str!("../../src/store/migration/listings.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

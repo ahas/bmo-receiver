@@ -101,14 +101,25 @@ async fn moved(receiver: &Receiver, room: i64, from: i64, to: i64) -> Result<u64
 /// the room stands on no chat service, or its road lists no members, holds none of the room or does not answer.
 pub async fn matched(receiver: &Receiver, room: i64) -> Option<Matched> {
   let Some(Road::Service(key)) = receiver.roads().own(room).await else { return None };
-  let road = receiver.roads().chats().road(&key)?.clone();
-  let members = match road.members(room).await {
-    Ok(listed) => listed.members,
-    Err(why) => {
-      eprintln!("bmo-receiver: the {key} road did not list the members of room {room}: {why}");
+  // The members the room's own road last listed, kept in the store: the pass waits only for the first listing of
+  // a room and no longer than a chat service is waited for at all, so one road that cannot answer costs every
+  // room its span rather than the whole pass.
+  let listed = crate::receiver::wake::agents::members_on(
+    receiver,
+    &key,
+    room,
+    crate::listings::Asked::Matching,
+    receiver.listings().spans().first,
+  )
+  .await?;
+  let members = match listed {
+    crate::listings::Read::Listed(listed, _) => listed.members,
+    crate::listings::Read::Failed(why) => {
+      eprintln!("bmo-receiver: the {key} road did not list the members of room {room}: {}", why.said);
 
       return None;
     }
+    crate::listings::Read::Pending | crate::listings::Read::Aged => return None,
   };
   let senders = senders_of(receiver, room, &key).await.unwrap_or_else(|why| {
     eprintln!("bmo-receiver: the senders of room {room} were not read: {why}");

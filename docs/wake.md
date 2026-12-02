@@ -20,9 +20,12 @@ its rounds.
   「Its accounts on chat services」), matched by the service's key and the member's number, has that supervisor
   among its designated agents beside the ones it names: inviting the account is calling the supervisor in. Such a
   supervisor's words go out through its account; a named supervisor whose account stands nowhere in the room
-  answers in the owner's own account, behind its name tag (`docs/receiver.md`, 「A room's chat providers」). The member list is asked of the service as
-  a room's words are weighed and kept for a moment, as long as `kept.toml` keeps a service's facts of a room; a service that cannot list
-  its members adds no supervisor.
+  answers in the owner's own account, behind its name tag (`docs/receiver.md`, 「A room's chat providers」). The
+  member list is read off the last listing kept in the store, and the room is listed again beside the weighing of
+  a message rather than inside it: a wake waits on the first listing of a room no longer than
+  `road_answer_seconds` and on nothing after it (`docs/receiver.md`, 「A listing is read beside the call」). A
+  service that cannot list its members adds no supervisor, and where a room was never listed the people its own
+  record keeps words of there answer, a set no wider than any list of the room's members.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The

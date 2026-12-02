@@ -90,6 +90,7 @@ async fn a_members_supervisor_reads_a_group_rooms_messages_without_answering_it(
       private_to: None,
       sealed: false,
     },
+    bmo_receiver::listings::Asked::By("a room's membership"),
   )
   .await
   .unwrap();

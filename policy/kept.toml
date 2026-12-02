@@ -26,3 +26,28 @@ link_seconds = 60
 # How long the sender a person's messenger account attaches as on a chat service is taken as linked before it is
 # asked again, in seconds, for each person, service and setting. Asking runs a look on the person's node.
 attached_seconds = 3600
+
+# How long a failure to read that sender is kept before it is asked again, in seconds. The look runs on a person's
+# node, which may be down, and a failure kept is what stops the asking from starting over on every call. The same
+# span holds a listing that did not answer before it is asked again (「A listing is read beside the call」).
+failed_ask_seconds = 15
+
+# A room's members as its own chat service lists them, in seconds. A listing is read again beside the reading that
+# found it past this span, so a member who left the room keeps what the list gave them for no longer than it.
+members_seconds = 60
+
+# The rooms and the contacts of a chat service's account, page by page, in seconds.
+pages_seconds = 30
+
+# How long the receiver lets one listing of its own run before it reads the chat service as not answering, in
+# seconds. A listing asked beside a call has no reader waiting on it, so this is the ceiling on the ask alone.
+listing_ask_seconds = 15
+
+# How long a screen's listing is waited for where nothing is kept to answer it with, in seconds, before the screen
+# is told the list is being read.
+listing_wait_seconds = 8
+
+# How old a kept listing may be before it answers nothing at all, in seconds. Past it a room is read as one whose
+# members were never listed and a page as one never read, so no listing kept past its span lets anyone read a room,
+# lead one, answer one or sit in one's audience while its chat service stays out of reach.
+listing_stale_seconds = 900

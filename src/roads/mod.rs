@@ -174,6 +174,9 @@ pub struct Roads {
   messengers: Arc<Mutex<Option<Arc<dyn MessengerAccounts>>>>,
   // Each person, chat service and messenger account whose sender was linked or found untold within the span.
   attached: Kept<String, ()>,
+  // Each one whose sender could not be read, which is asked again only once this span has passed, so a person's
+  // node that is down is looked at once a span and not once a call.
+  unlinked: Kept<String, ()>,
   // Where whose private room a room on the record alone is, is read; given once the receiver stands, and the last
   // given stands.
   privacy: Arc<Mutex<Option<Arc<dyn RecordPrivacy>>>>,
@@ -208,6 +211,7 @@ impl Roads {
       accounts: Arc::default(),
       messengers: Arc::default(),
       attached: Kept::new(Duration::from_secs(KEPT.attached_seconds)),
+      unlinked: Kept::new(Duration::from_secs(KEPT.failed_ask_seconds)),
       privacy: Arc::default(),
       afresh: true,
     }
@@ -339,7 +343,8 @@ impl Roads {
 
   // The sender the messenger account `messenger` attaches as on the chat service `road`, asked of the service and
   // linked to the person `account` in a task of its own, so no call waits on it; once a span for each person,
-  // service and setting, asked again at once where it failed. What it comes to is said on the log.
+  // service and setting. Where it cannot be read the failure is kept a while before the look is asked again, so a
+  // node that is down is not looked at once a call. What it comes to is said on the log.
   fn link_attached(
     &self,
     messengers: Arc<dyn MessengerAccounts>,
@@ -350,13 +355,14 @@ impl Roads {
     let Some(service) = self.chats.road(road).cloned() else { return };
     let key = format!("{account} {road} {}", serde_json::to_string(messenger).unwrap_or_default());
 
-    if self.attached.get(&key).is_some() {
+    if self.attached.get(&key).is_some() || self.unlinked.get(&key).is_some() {
       return;
     }
 
     self.attached.keep(key.clone(), ());
 
     let attached = self.attached.clone();
+    let unlinked = self.unlinked.clone();
     let query = AttachedQuery::of(Some(account), messenger);
     let road = road.to_owned();
 
@@ -378,8 +384,9 @@ impl Roads {
         }
         Err(why) => {
           attached.forget(|kept| *kept == key);
+          unlinked.keep(key, ());
           eprintln!(
-            "bmo-receiver: the sender account {account} attaches as on {road} was not linked: {why}"
+            "bmo-receiver: the sender account {account} attaches as on {road} was not linked, so it is asked again in a while: {why}"
           );
         }
       }
@@ -510,13 +517,25 @@ impl Roads {
 
   /// What a chat service declares of itself now, asked afresh and kept in place of what was kept; none where it is
   /// not listed or does not answer. A mode's standing moves while the service runs, so a choice that turns on it
-  /// asks here. The roads reading what is kept alone read the kept declaration.
+  /// asks here, waited for no longer than any other answer about a room and read as what stands kept where none
+  /// comes. The roads reading what is kept alone read the kept declaration.
   pub async fn declaration_now(&self, key: &str) -> Option<ChatDeclaration> {
     if !self.afresh {
       return self.declaration(key).await;
     }
 
-    let declared = heard(key, "its declaration", self.service(key)?.declaration().await)?;
+    let service = self.service(key)?;
+    let declared = match tokio::time::timeout(self.answer_within, service.declaration()).await {
+      Ok(answer) => heard(key, "its declaration", answer)?,
+      Err(_) => {
+        eprintln!(
+          "bmo-receiver: the {key} road did not declare itself within {} s, so what it declared before stands",
+          self.answer_within.as_secs()
+        );
+
+        return self.declaration(key).await;
+      }
+    };
 
     self
       .declared

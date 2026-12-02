@@ -23,12 +23,20 @@ use serde_json::{Value, json};
 use super::{Accepted, Answered, Refusal, Served, answered, code, query, read, refused, store};
 use crate::Fault;
 use crate::accounts;
+use crate::listings::Read;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::{Road, providers};
 use crate::roads::{added, keeping};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
+
+// The routes whose readings of a room the journal names, so a listing asked for a screen says which screen asked.
+const ANSWERERS: &str = "the route /rooms/{roomId}/answerers";
+const LEADERS: &str = "the route /rooms/{roomId}/leaders";
+const MEMBERS: &str = "the route /rooms/{roomId}/members";
+const ROOM_PAGES: &str = "the route /providers/{key}/rooms";
+const CONTACT_PAGES: &str = "the route /providers/{key}/contacts";
 
 // A read of the room that could not be made because a unit it reaches did not answer.
 fn reached(why: NotReceived) -> Refusal {
@@ -93,12 +101,14 @@ pub async fn answerers(State(served): State<Served>, Path(room): Path<i64>) -> A
 // The answerers of a room, as `GET /rooms/{roomId}/answerers` and a room's registration answer them.
 async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let default = agents::default_designated(receiver).await.map_err(reached)?;
-  let voice = agents::voice_of(receiver, room).await.map_err(reached)?;
+  let voice = agents::voice_of(receiver, room, crate::listings::Asked::By(ANSWERERS))
+    .await
+    .map_err(reached)?;
   // Every supervisor standing in the room, named or by its account there, the ones turned off among them, each
   // with how it stands and the account its words go out in (docs/wake.md, 「Who reaches the session」).
   let awake = agents::awake(receiver).await.map_err(reached)?;
   let named = agents::named_among(receiver.db(), room, &awake).await.map_err(reached)?;
-  let accounted = agents::accounted_in(receiver, room, &awake).await;
+  let accounted = agents::accounted_in(receiver, room, &awake, crate::listings::Asked::By(ANSWERERS)).await;
   let off = agents::turned_off(receiver.db(), room).await.map_err(reached)?;
   let owner_voice = added::owner_voice(receiver.db(), receiver.roads(), room).await.map_err(store)?;
   // The account each one's words go out in, by the one rule a send reads (docs/receiver.md, 「A room's chat
@@ -120,7 +130,17 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
   for agent in &standing {
     let by_account = accounted.iter().any(|one| one.name == agent.name);
     let voice = match &service {
-      Some(key) if crate::chat::reply::speaking(receiver, key, &agent.name, room).await.own_account() => {
+      Some(key)
+        if crate::chat::reply::speaking(
+          receiver,
+          key,
+          &agent.name,
+          room,
+          crate::listings::Asked::By(ANSWERERS),
+        )
+        .await
+        .own_account() =>
+      {
         "own-account"
       }
       Some(_) => "owner-account",
@@ -239,6 +259,41 @@ async fn holds(receiver: &Receiver, room: i64, added: &BTreeSet<i64>) -> Result<
   Ok(added.contains(&room) || known(receiver, room).await?)
 }
 
+// A screen's list that stands kept nowhere and is being read now: the plain sentence that says so, while the
+// reading goes on beside the answer (`docs/receiver.md`, 「A listing is read beside the call」). The screen reads
+// it again once the list comes in.
+fn unread(key: &str, span: std::time::Duration) -> Refusal {
+  refused(
+    StatusCode::SERVICE_UNAVAILABLE,
+    "not-ready",
+    &format!(
+      "The {key} road is still reading the list: nothing has come within {} s. Read it again in a moment.",
+      span.as_secs()
+    ),
+  )
+}
+
+// What the road a room stands on calls itself, the chat service's own label.
+async fn road_label(receiver: &Receiver, key: &str) -> String {
+  receiver.roads().facts(&Road::Service(key.to_owned())).await.label
+}
+
+// The page of an account's list a screen asked for, as its listing is keyed and the journal names it.
+fn page_of(account: Option<i64>, after: Option<i64>, limit: Option<u32>) -> String {
+  let mut subject =
+    account.map_or_else(|| "its own account".to_owned(), |account| format!("account {account}"));
+
+  if let Some(after) = after {
+    subject.push_str(&format!(" after {after}"));
+  }
+
+  if let Some(limit) = limit {
+    subject.push_str(&format!(" of {limit}"));
+  }
+
+  subject
+}
+
 /// The rooms a provider's account is in, or the account the query names through the messenger account its person
 /// set, relayed from its own list page by page, each with whether the receiver holds it and whether the receiver
 /// added it. Refused where no provider stands under the key, and where the
@@ -271,14 +326,36 @@ pub async fn account_rooms(
   // The messenger account the listing goes through is the one its person set, never one the caller names.
   let messenger = messenger_of(&receiver, asked.account_id, &key).await?;
   let asked = asked.through(messenger.as_ref());
-  let page = match service.account_rooms(&asked).await {
-    Ok(page) => page,
-    Err(failure) if failure.code() == Some(ErrorCode::UnsupportedCapability) => {
+  let subject = page_of(asked.account_id, asked.after, asked.limit);
+  let spans = receiver.listings().spans().clone();
+  let listed = receiver
+    .listings()
+    .read(
+      crate::listings::Asking {
+        key: "rooms",
+        said: "the rooms of the account",
+        road: &key,
+        subject: &subject,
+        room: None,
+        asked: crate::listings::Asked::By(ROOM_PAGES),
+        span: spans.pages,
+        wait: spans.wait,
+      },
+      service.clone(),
+      move |service| Box::pin(async move { service.account_rooms(&asked).await }),
+    )
+    .await;
+  let (page, listed_at) = match listed {
+    Read::Listed(page, listed_at) => (page, listed_at),
+    Read::Failed(denial)
+      if matches!(denial.coded(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
+    {
       return Err(code(&RoomAdditionRefusal::RoomsUnlisted {
         label: declared.label,
       }));
     }
-    Err(why) => return Err(unanswered(&key, why)),
+    Read::Failed(denial) => return Err(unanswered(&key, &denial.said)),
+    Read::Pending | Read::Aged => return Err(unread(&key, receiver.listings().spans().wait)),
   };
   let added = added::every(receiver.db()).await.map_err(store)?;
   let choices = keeping::room_choices(receiver.db()).await.map_err(store)?;
@@ -299,7 +376,7 @@ pub async fn account_rooms(
     }));
   }
 
-  answered(json!({ "items": items, "more": page.more }))
+  answered(json!({ "items": items, "more": page.more, "listedAt": listed_at }))
 }
 
 /// The contacts of a provider's account, relayed from its own list page by page, each with the one-to-one the
@@ -329,14 +406,36 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
   // The messenger account the listing goes through is the one its person set, never one the caller names.
   let messenger = messenger_of(&receiver, asked.account_id, &key).await?;
   let asked = asked.through(messenger.as_ref());
-  let page = match service.contacts(&asked).await {
-    Ok(page) => page,
-    Err(failure) if failure.code() == Some(ErrorCode::UnsupportedCapability) => {
+  let subject = page_of(asked.account_id, asked.after, asked.limit);
+  let spans = receiver.listings().spans().clone();
+  let listed = receiver
+    .listings()
+    .read(
+      crate::listings::Asking {
+        key: "contacts",
+        said: "the contacts of the account",
+        road: &key,
+        subject: &subject,
+        room: None,
+        asked: crate::listings::Asked::By(CONTACT_PAGES),
+        span: spans.pages,
+        wait: spans.wait,
+      },
+      service.clone(),
+      move |service| Box::pin(async move { service.contacts(&asked).await }),
+    )
+    .await;
+  let (page, listed_at) = match listed {
+    Read::Listed(page, listed_at) => (page, listed_at),
+    Read::Failed(denial)
+      if matches!(denial.coded(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
+    {
       return Err(code(&RoomAdditionRefusal::ContactsUnlisted {
         label: declared.label,
       }));
     }
-    Err(why) => return Err(unanswered(&key, why)),
+    Read::Failed(denial) => return Err(unanswered(&key, &denial.said)),
+    Read::Pending | Read::Aged => return Err(unread(&key, receiver.listings().spans().wait)),
   };
   let added = added::every(receiver.db()).await.map_err(store)?;
   let mut items: Vec<Value> = Vec::with_capacity(page.items.len());
@@ -360,7 +459,7 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
     }));
   }
 
-  answered(json!({ "items": items, "more": page.more }))
+  answered(json!({ "items": items, "more": page.more, "listedAt": listed_at }))
 }
 
 /// A room to add: the chat service it is chosen on, and one of the room as that service numbers it, a
@@ -737,38 +836,48 @@ pub async fn room_providers(State(served): State<Served>, Path(room): Path<i64>)
   standing(&receiver, room).await
 }
 
-/// A room's members as its own chat service lists them (docs/api.md, 「Rooms」): asked of the room's own road, read
-/// only, and refused with the service's own sentence where it gives none.
+/// A room's members as its own chat service lists them (docs/api.md, 「Rooms」): what it last listed answers at
+/// once, beside the moment it was listed, and the list is read again beside the call. Refused with the service's
+/// own sentence where it gives one, and with the sentence that the list is being read where nothing stands kept.
 pub async fn room_members(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
+  use crate::receiver::wake::agents;
+
   let receiver: Receiver = (*served.receiver).clone();
 
   held(&receiver, room).await?;
 
-  let Some(Road::Service(key)) = receiver.roads().own(room).await else {
-    return Err(code(&RoomMembersRefusal::RecordOnlyRoom { room }));
-  };
-  let Some(service) = receiver.roads().chats().road(&key) else {
+  let Some((key, listed)) = agents::members_of(
+    &receiver,
+    room,
+    crate::listings::Asked::By(MEMBERS),
+    receiver.listings().spans().wait,
+  )
+  .await
+  else {
     return Err(code(&RoomMembersRefusal::RecordOnlyRoom { room }));
   };
 
-  match service.members(room).await {
-    Ok(listed) => answered(json!(listed)),
+  match listed {
+    Read::Listed(listed, listed_at) => {
+      answered(json!({ "members": listed.members, "listedAt": listed_at }))
+    }
     // A service built before the protocol carried the route answers that no route stands there, which says the
     // same as a service that does not declare the capability.
-    Err(failure)
-      if matches!(failure.code(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
+    Read::Failed(denial)
+      if matches!(denial.coded(), Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute)) =>
     {
-      let label = receiver.roads().facts(&Road::Service(key)).await.label;
-
-      Err(code(&RoomMembersRefusal::MembersUnlisted { label }))
+      Err(code(&RoomMembersRefusal::MembersUnlisted {
+        label: road_label(&receiver, &key).await,
+      }))
     }
-    Err(ClientFailure::Answered { status, answer, .. }) if status < 500 => {
-      let label = receiver.roads().facts(&Road::Service(key)).await.label;
-      let detail = answer.map_or_else(|| format!("it answered {status}"), |said| said.error);
-
-      Err(code(&RoomMembersRefusal::MembersUnheld { label, detail }))
+    Read::Failed(denial) if denial.status.is_some_and(|status| status < 500) => {
+      Err(code(&RoomMembersRefusal::MembersUnheld {
+        label: road_label(&receiver, &key).await,
+        detail: denial.said,
+      }))
     }
-    Err(why) => Err(unanswered(&key, why)),
+    Read::Failed(denial) => Err(unanswered(&key, &denial.said)),
+    Read::Pending | Read::Aged => Err(unread(&key, receiver.listings().spans().wait)),
   }
 }
 
@@ -840,7 +949,7 @@ pub async fn room_leaders(State(served): State<Served>, Path(room): Path<i64>) -
   use crate::receiver::wake::agents;
 
   let receiver: Receiver = (*served.receiver).clone();
-  let named = agents::named_designated(&receiver, room)
+  let named = agents::named_designated(&receiver, room, crate::listings::Asked::By(LEADERS))
     .await
     .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
 

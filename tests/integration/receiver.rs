@@ -12,6 +12,7 @@ mod console_rooms;
 mod file_fills;
 mod files;
 mod job_queue;
+mod kept_listings;
 mod line_mends;
 mod listening;
 mod message_files;

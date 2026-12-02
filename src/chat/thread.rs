@@ -221,7 +221,9 @@ struct Hearers {
 // one it shares with other agents, a call by name tells first, then whose line the message replies to.
 async fn hearers(receiver: &Receiver, room: i64, bmo: &str) -> Result<Option<Hearers>, Fault> {
   let db = receiver.db();
-  let named = wake::agents::named_designated(receiver, room).await.unwrap_or_default();
+  let named = wake::agents::named_designated(receiver, room, crate::listings::Asked::Turn)
+    .await
+    .unwrap_or_default();
   let (bmo, others): (Vec<Designated>, Vec<Designated>) =
     named.into_iter().partition(|agent| agent.name == bmo);
   let Some(bmo) = bmo.into_iter().next() else {
@@ -328,10 +330,14 @@ pub async fn thread_entry(receiver: &Receiver, chat_id: i64) -> Result<Option<Th
 
       // A room the agent does not answer is another agent's: what the user says there is said to it, not to the
       // agent. In a room it shares with one, what the user says to that agent stays out too.
-      let (answerers, _) =
-        wake::agents::room_designated(receiver, other, receiver.roads().room_facts(other).await)
-          .await
-          .unwrap_or_default();
+      let (answerers, _) = wake::agents::room_designated(
+        receiver,
+        other,
+        receiver.roads().room_facts(other).await,
+        crate::listings::Asked::Turn,
+      )
+      .await
+      .unwrap_or_default();
 
       if !answerers.iter().any(|agent| agent.name == bmo) {
         continue;

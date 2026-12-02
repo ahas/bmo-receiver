@@ -157,7 +157,7 @@ impl Briefings {
     };
     let owner = receiver.owner_room();
 
-    match agents::answers(receiver, agent, owner).await {
+    match agents::answers(receiver, agent, owner, crate::listings::Asked::Notice).await {
       Ok(true) => {}
       Ok(false) => return,
       Err(why) => {

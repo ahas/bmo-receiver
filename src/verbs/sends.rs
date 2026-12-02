@@ -287,7 +287,9 @@ impl Sends {
       .map(|designated| designated.name)
       .unwrap_or_else(|| self.receiver.default_answerer());
     let agent = self.turn_agent.clone().unwrap_or_else(|| default.clone());
-    let named = wake::agents::named_designated(&self.receiver, chat_id).await.ok();
+    let named = wake::agents::named_designated(&self.receiver, chat_id, crate::listings::Asked::Send)
+      .await
+      .ok();
     let answers = match named.as_deref() {
       Some([]) => {
         agent == default
@@ -481,6 +483,7 @@ impl Sends {
         &speaker.agent,
         asked.room_id,
         &mut request,
+        crate::listings::Asked::Send,
       )
       .await;
     }
@@ -560,7 +563,9 @@ impl Sends {
 /// nobody, the supervisor its private person owns where one stands, and otherwise the default answerer.
 pub async fn answers(receiver: &Receiver, agent: &str, chat_id: i64) -> bool {
   let default = wake::agents::default_designated(receiver).await.ok();
-  let named = wake::agents::named_designated(receiver, chat_id).await.ok();
+  let named = wake::agents::named_designated(receiver, chat_id, crate::listings::Asked::Send)
+    .await
+    .ok();
 
   match named.as_deref() {
     Some([]) => {

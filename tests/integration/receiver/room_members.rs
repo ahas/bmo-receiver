@@ -67,12 +67,16 @@ async fn a_rooms_members_are_answered_as_its_own_service_lists_them() {
 
   assert_eq!(status.as_u16(), 200, "{answer}");
   assert_eq!(
-    answer,
-    json!({ "members": [
+    answer["members"],
+    json!([
       { "person": 9_000_000_000_001_i64, "name": "Person One", "statusMessage": "Away" },
       { "person": null, "name": "Person Two", "statusMessage": null },
-    ] }),
+    ]),
     "the first provider the chosen list names answers, and a person it gave no number stands with none"
+  );
+  assert!(
+    answer["listedAt"].as_i64().is_some(),
+    "the answer carries the moment the room was listed: {answer}"
   );
   assert!(
     own.sends.lock().unwrap().is_empty() && other.sends.lock().unwrap().is_empty(),

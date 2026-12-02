@@ -32,7 +32,7 @@ pub fn instruction(notice: &Voiced) -> String {
 /// its row.
 pub async fn queue_notice(receiver: &Receiver, chat_id: i64, notice: &Voiced) -> Result<i64, NotReceived> {
   let now = now_ms();
-  let voice = voice_of(receiver, chat_id).await?;
+  let voice = voice_of(receiver, chat_id, crate::listings::Asked::Notice).await?;
   let text = instruction(notice);
   let queued = Queued {
     kind: notice.kind.as_deref(),

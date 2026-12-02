@@ -984,6 +984,22 @@ pub async fn senders(db: &DatabaseConnection, chat_id: i64) -> Result<Vec<i64>, 
   Ok(rows.iter().map(|row| row.try_get::<i64>("", "sender_id")).collect::<Result<_, _>>()?)
 }
 
+/// The sender numbers the room's record keeps words of on one road, each once, in order: who the receiver knows
+/// stood in the room there, which is no wider a set than the members that road lists, every one of them having
+/// handed words over in it (`docs/receiver.md`, 「A listing is read beside the call」).
+pub async fn senders_on(db: &DatabaseConnection, chat_id: i64, road: &str) -> Result<Vec<i64>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT DISTINCT "sender_id" FROM "messages"
+       WHERE "chat_id" = $1 AND "via" = $2 AND "sender_id" IS NOT NULL
+       ORDER BY "sender_id""#,
+    vec![chat_id.into(), road.into()],
+  )
+  .await?;
+
+  Ok(rows.iter().filter_map(|row| row.try_get::<i64>("", "sender_id").ok()).collect())
+}
+
 /// The people that have stood as a sender in a room, of those asked.
 pub async fn spoken_in(db: &DatabaseConnection, chat_id: i64, people: &[i64]) -> Result<Vec<i64>, Fault> {
   let stood = senders(db, chat_id).await?;

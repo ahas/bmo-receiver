@@ -654,7 +654,10 @@ async fn deliverable(receiver: &Receiver, row: &Row) -> Result<bool, Fault> {
     }
   }
 
-  if !wake::agents::answers(receiver, &row.agent, row.chat_id).await.unwrap_or(false) {
+  if !wake::agents::answers(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
+    .await
+    .unwrap_or(false)
+  {
     println!(
       "instruction {} of {} for chat {} ({kind}): its agent does not answer that room, letting it go",
       row.id, row.agent, row.chat_id

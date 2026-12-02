@@ -2730,7 +2730,7 @@
         "type": "object"
       },
       "Page6": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "description": "A page of a collection: its members, and whether anything stands past the last of them, beside the moment the service last listed them.",
         "properties": {
           "items": {
             "items": {
@@ -2738,24 +2738,10 @@
             },
             "type": "array"
           },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page7": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AccountContact"
-            },
-            "type": "array"
+          "listedAt": {
+            "description": "The moment the chat service last listed this, in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
           },
           "more": {
             "type": "boolean"
@@ -2763,6 +2749,32 @@
         },
         "required": [
           "items",
+          "listedAt",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page7": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them, beside the moment the service last listed them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountContact"
+            },
+            "type": "array"
+          },
+          "listedAt": {
+            "description": "The moment the chat service last listed this, in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "listedAt",
           "more"
         ],
         "type": "object"
@@ -3893,8 +3905,13 @@
         "type": "object"
       },
       "RoomMembers": {
-        "description": "The people in a room, as the room's own chat service lists them, whole.",
+        "description": "The people in a room, as the room's own chat service lists them, whole, beside the moment the service last listed them.",
         "properties": {
+          "listedAt": {
+            "description": "The moment the chat service last listed this, in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
           "members": {
             "items": {
               "$ref": "#/components/schemas/RoomMember"
@@ -3903,6 +3920,7 @@
           }
         },
         "required": [
+          "listedAt",
           "members"
         ],
         "type": "object"
@@ -7062,7 +7080,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, not-ready, failed"
           }
         },
         "summary": "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it.",
@@ -7075,6 +7093,7 @@
           "not-found",
           "conflict",
           "upstream-failed",
+          "not-ready",
           "failed"
         ]
       }
@@ -7252,7 +7271,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, not-ready, failed"
           }
         },
         "summary": "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it.",
@@ -7265,6 +7284,7 @@
           "not-found",
           "conflict",
           "upstream-failed",
+          "not-ready",
           "failed"
         ]
       }
@@ -9088,7 +9108,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, not-found, record-only-room, members-unlisted, members-unheld, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, not-found, record-only-room, members-unlisted, members-unheld, upstream-failed, not-ready, failed"
           }
         },
         "summary": "The people in a room as its own chat service lists them, each by the sender number the room's messages carry.",
@@ -9102,6 +9122,7 @@
           "members-unlisted",
           "members-unheld",
           "upstream-failed",
+          "not-ready",
           "failed"
         ]
       }

@@ -153,7 +153,7 @@ pub async fn woken_on(
   // The owner's private chat is gated like any room: his words wait for the rest to lift rather than going into a
   // turn that could only fail (docs/receiver.md, 「What it carries」).
   let rest_gated = resting(receiver).await?;
-  let (agents, alone) = room_designated(receiver, chat_id, room).await?;
+  let (agents, alone) = room_designated(receiver, chat_id, room, crate::listings::Asked::Wake).await?;
   let mut kept_out = KeptOut::default();
 
   for agent in &agents {
@@ -345,7 +345,8 @@ pub async fn wakes(
     return Ok(false);
   }
 
-  let (agents, alone) = room_designated(receiver, inbound.chat_id, room).await?;
+  let (agents, alone) =
+    room_designated(receiver, inbound.chat_id, room, crate::listings::Asked::Wake).await?;
   let Some(agent) = agents.iter().find(|one| one.name == agent) else {
     return Ok(false);
   };
@@ -375,7 +376,9 @@ pub async fn own_one_to_one(receiver: &Receiver, chat_id: i64) -> bool {
 
   let Ok(awake) = agents::awake(receiver).await else { return false };
 
-  !agents::accounted_in(receiver, chat_id, &awake).await.is_empty()
+  !agents::accounted_in(receiver, chat_id, &awake, crate::listings::Asked::Wake)
+    .await
+    .is_empty()
 }
 
 // Why the room wakes no agent at all, where it wakes none: one the receiver does not listen to, one added for the
@@ -584,7 +587,7 @@ async fn speaks_in(receiver: &Receiver, agent: &str, chat_id: i64) -> bool {
     return true;
   };
 
-  if crate::chat::reply::speaking(receiver, &key, agent, chat_id).await
+  if crate::chat::reply::speaking(receiver, &key, agent, chat_id, crate::listings::Asked::Wake).await
     != crate::chat::reply::Speaking::Owner
   {
     return true;

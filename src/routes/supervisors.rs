@@ -663,7 +663,10 @@ async fn membership(receiver: &Receiver, agent: &str, room: i64) -> Result<(), R
     return Err(code(&RoomReadRefusal::NotAGroup { room }));
   }
 
-  let (answerers, _) = agents::room_designated(receiver, room, facts).await.map_err(reached)?;
+  let (answerers, _) =
+    agents::room_designated(receiver, room, facts, crate::listings::Asked::By("a room's membership"))
+      .await
+      .map_err(reached)?;
 
   if answerers.iter().any(|one| one.name == agent) {
     return Ok(());

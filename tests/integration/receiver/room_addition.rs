@@ -93,13 +93,14 @@ async fn the_rooms_of_an_account_are_relayed_page_by_page_and_refused_where_the_
 
   assert_eq!(status.as_u16(), 200, "{page}");
   assert_eq!(
-    page,
+    json!({ "items": page["items"], "more": page["more"] }),
     json!({
       "items": [{ "id": -200, "title": "Second Room", "kind": "group", "privateTo": null, "held": false,
         "added": false, "keep": null }],
       "more": true,
     })
   );
+  assert!(page["listedAt"].as_i64().is_some(), "the page says when it was listed: {page}");
 
   for (path, status, code) in [
     ("/providers/road-b/rooms", 409, "rooms-unlisted"),
@@ -283,6 +284,7 @@ async fn spoken_as(front: &Front, agent: &str) -> (Option<ChatVoice>, Option<Str
     agent,
     -100,
     &mut request,
+    bmo_receiver::listings::Asked::Send,
   )
   .await;
 
@@ -399,7 +401,7 @@ async fn the_contacts_of_an_account_are_relayed_with_their_room_held_or_not() {
 
   assert_eq!(status.as_u16(), 200, "{page}");
   assert_eq!(
-    page,
+    json!({ "items": page["items"], "more": page["more"] }),
     json!({
       "items": [
         { "id": 51, "name": "Contact One", "kind": "person", "roomId": -100, "held": true, "added": true },

@@ -156,19 +156,23 @@ async fn destination(
   let said = room.chat_id;
 
   if let Some(agent) = asked
-    && agents::answers(receiver, agent, said).await?
+    && agents::answers(receiver, agent, said, crate::listings::Asked::Instruction).await?
   {
     return Ok((said, agent.to_owned()));
   }
 
-  if agents::answerer(receiver, said).await?.is_some() {
-    return Ok((said, agents::voice_of(receiver, said).await?));
+  if agents::answerer(receiver, said, crate::listings::Asked::Instruction).await?.is_some() {
+    return Ok((said, agents::voice_of(receiver, said, crate::listings::Asked::Instruction).await?));
   }
 
   let private = receiver.owner_room();
 
-  if private != said && agents::answerer(receiver, private).await?.is_some() {
-    return Ok((private, agents::voice_of(receiver, private).await?));
+  if private != said
+    && agents::answerer(receiver, private, crate::listings::Asked::Instruction)
+      .await?
+      .is_some()
+  {
+    return Ok((private, agents::voice_of(receiver, private, crate::listings::Asked::Instruction).await?));
   }
 
   Ok((private, receiver.default_answerer()))
@@ -220,11 +224,17 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   } else {
     let agent = match room.removed {
       None => match asked.agent_name.clone() {
-        None => agents::voice_of(&receiver, room.chat_id).await.map_err(reached)?,
-        Some(asker) if agents::answers(&receiver, &asker, room.chat_id).await.map_err(reached)? => asker,
-        Some(_) => agents::voice_of(&receiver, room.chat_id).await.map_err(reached)?,
+        None => voice(&receiver, room.chat_id).await.map_err(reached)?,
+        Some(asker)
+          if agents::answers(&receiver, &asker, room.chat_id, crate::listings::Asked::Instruction)
+            .await
+            .map_err(reached)? =>
+        {
+          asker
+        }
+        Some(_) => voice(&receiver, room.chat_id).await.map_err(reached)?,
       },
-      Some(_) => agents::voice_of(&receiver, room.chat_id).await.map_err(reached)?,
+      Some(_) => voice(&receiver, room.chat_id).await.map_err(reached)?,
     };
 
     (room.chat_id, agent)
@@ -328,12 +338,20 @@ pub async fn withdraw(State(served): State<Served>, Path(id): Path<i64>) -> Acce
   Ok((StatusCode::NO_CONTENT, axum::Json(json!({}))))
 }
 
+// The agent a queued instruction goes to: the room's voice, read as the notice the receiver says itself.
+async fn voice(
+  receiver: &crate::receiver::Receiver,
+  room: i64,
+) -> Result<String, crate::receiver::NotReceived> {
+  agents::voice_of(receiver, room, crate::listings::Asked::Notice).await
+}
+
 /// The notice queued for the room's voice, answered with the id of the instruction it was queued as.
 pub async fn notice(State(served): State<Served>, writable: WritableRoom) -> Accepted {
   let room = writable.room;
   let asked = read::<Notice>(writable.writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
-  let agent = agents::voice_of(&receiver, room).await.map_err(reached)?;
+  let agent = voice(&receiver, room).await.map_err(reached)?;
   let text = frame(
     &json!(asked.fact).to_string(),
     &asked.intent,

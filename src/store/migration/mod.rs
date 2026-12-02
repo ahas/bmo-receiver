@@ -18,6 +18,7 @@ pub mod m20261201_000067_person_accounts;
 pub mod m20261202_000068_room_moves;
 pub mod m20261202_000069_undelivered;
 pub mod m20261202_000070_room_moves_bare;
+pub mod m20261202_000071_listings;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -42,6 +43,9 @@ pub const ROOM_MOVES: &str = m20261202_000068_room_moves::NAME;
 /// The migration that keeps why a message did not go to one of its room's chat services.
 pub const UNDELIVERED: &str = m20261202_000069_undelivered::NAME;
 pub const ROOM_MOVES_BARE: &str = m20261202_000070_room_moves_bare::NAME;
+/// The migration that keeps what each chat service last listed, so a reading answers off it and the list is read
+/// again beside the reading.
+pub const LISTINGS: &str = m20261202_000071_listings::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -124,6 +128,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261202_000068_room_moves::Migration),
       Box::new(m20261202_000069_undelivered::Migration),
       Box::new(m20261202_000070_room_moves_bare::Migration),
+      Box::new(m20261202_000071_listings::Migration),
     ]
   }
 }

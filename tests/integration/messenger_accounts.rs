@@ -419,7 +419,15 @@ async fn an_agents_send_in_a_persons_voice_names_its_owner_whatever_supervisors_
   for room in ROOMS {
     let mut request = ChatSendRequest::new(room, ChatSend::Typing { on: true });
 
-    voice_of(&receiver, &Road::Service(ROAD.to_owned()), "agent-c", room, &mut request).await;
+    voice_of(
+      &receiver,
+      &Road::Service(ROAD.to_owned()),
+      "agent-c",
+      room,
+      &mut request,
+      bmo_receiver::listings::Asked::Send,
+    )
+    .await;
 
     assert_eq!((request.mode, request.account_id), (Some(ChatVoice::HumanAvatar), Some(88)));
   }
