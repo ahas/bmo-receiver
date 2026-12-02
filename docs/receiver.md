@@ -991,7 +991,8 @@ number, the same way whoever's room it is.
     below the lowest where the new room uses it.
   - **A message both rooms hold stands once.** It stands where and when the service has it, under the number, the
     moment and the reading account of the new room. A message of this side's own, an agent's or one typed in the
-    console, keeps its speaker, voice and words as they were said here; another keeps the service's. What only one of
+    console, keeps its speaker, voice and words as they were said here; another keeps the service's. Words either room
+    had a secret taken out of (`docs/messages.md`, 「Secrets taken out」) stand with it taken out. What only one of
     them knows, a picture, a hearing, a round, a note, stands with it. The further copies of a message carried in
     parts are that message, and a reply to one answers it.
   - **Everything else of the old room** is read off the schema, as a removal reads it: each row of a table with a
@@ -1003,6 +1004,10 @@ number, the same way whoever's room it is.
     and their silences do.
   - **A round keeps its name,** which opens on the number its room had then, so a room's rounds are found by every
     number it was under.
+- **A room that holds nothing but its title and picture is let go:** both are kept beside the move and taken away, the
+  new room is neither read nor written, whatever goes on in it, and the old number leads to it.
+- **A private room takes in no other room's words.** A room that holds more than its title is not moved to an account's
+  private room, the owner's among them: the move stops with a sentence, kept on it and said in the journal.
 - **Then every other unit that holds rows of the room is told** (`docs/boundary-api.md`, 「A room given another
   number」), one that does not take it being told again, and the event stream carries one `room-moved` event.
 - **The old number leads to the new room** for as long as no chat stands under it (`docs/api.md`, 「Rooms given another

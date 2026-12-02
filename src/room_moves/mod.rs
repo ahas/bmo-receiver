@@ -18,6 +18,7 @@ use receiver_ports::room_moves::{MovedMessage, MovedRoom};
 use sea_orm::QueryResult;
 use tokio::sync::{Mutex, RwLock};
 
+use crate::accounts::kept_private_rooms;
 use crate::receiver::Receiver;
 use crate::receiver::rows::is_registered;
 use crate::room_record::forget::forget;
@@ -55,6 +56,8 @@ pub struct Move {
   /// The units told of it as it stands, its undoing where it is undone.
   pub followed: Vec<String>,
   pub stopped: Option<String>,
+  /// Whether the old room held nothing but its title and picture, so nothing of the new one was written.
+  pub bare: bool,
 }
 
 impl Move {
@@ -75,6 +78,7 @@ impl Move {
       undone_at: row.try_get("", "undone_at")?,
       followed: serde_json::from_str(&row.try_get::<String>("", "followed")?).map_err(unread)?,
       stopped: row.try_get("", "stopped")?,
+      bare: row.try_get("", "bare")?,
     })
   }
 
@@ -259,15 +263,17 @@ async fn as_told(receiver: &Receiver, one: &Move) -> Result<MovedRoom, Fault> {
 }
 
 // The receiver's own rows and files moved, and whether they were: a room a round stands in, or one another unit's
-// store holds rows of, waits.
+// store holds rows of, waits. A bare room is let go with nothing of the new one touched, so it waits on no round there.
 async fn own(receiver: &Receiver, one: &Move) -> Result<bool, Fault> {
   let (from, to) = (one.told.from_room_id, one.told.to_room_id);
 
-  if receiver.runner().is_some_and(|runner| !runner.at_rest(from) || !runner.at_rest(to)) {
+  let bare = rows::bare(receiver.db(), from).await?;
+
+  if at_work(receiver, from) || (!bare && at_work(receiver, to)) {
     return Ok(false);
   }
 
-  if let Some(why) = stopping(receiver, from).await {
+  if let Some(why) = stopping(receiver, from, to, bare).await? {
     if one.stopped.as_ref() != Some(&why) {
       eprintln!("bmo-receiver: the room {from} is not moved to {to}: {why}");
     }
@@ -280,6 +286,15 @@ async fn own(receiver: &Receiver, one: &Move) -> Result<bool, Fault> {
     .await?;
 
     return Ok(false);
+  }
+
+  if bare {
+    rows::let_go(receiver.db(), from).await?;
+    settled(receiver, from, to).await;
+    receiver.news().room_moved(from, to);
+    println!("bmo-receiver: the room {from} is {to}: it held nothing but its title");
+
+    return Ok(true);
   }
 
   let root = receiver.data_root().clone();
@@ -309,11 +324,23 @@ async fn settled(receiver: &Receiver, from: i64, to: i64) {
   *receiver.moves().moved.write().await = None;
 }
 
-// Why the room is not to move: another unit's store names it, or could not be read.
-async fn stopping(receiver: &Receiver, from: i64) -> Option<String> {
+// Whether a round stands in the room.
+fn at_work(receiver: &Receiver, room: i64) -> bool {
+  receiver.runner().is_some_and(|runner| !runner.at_rest(room))
+}
+
+// Why the room is not to move: it holds words or settings and the new one is somebody's private room, which takes in no
+// other room's, or another unit's store names it or could not be read.
+async fn stopping(receiver: &Receiver, from: i64, to: i64, bare: bool) -> Result<Option<String>, Fault> {
+  if !bare && (to == receiver.owner_room() || kept_private_rooms(receiver.db()).await?.contains_key(&to)) {
+    return Ok(Some(
+      "it holds more than its title, and a private room takes in no other room's".to_owned(),
+    ));
+  }
+
   let held = match receiver.units().elsewhere.held(from).await {
     Ok(held) => held,
-    Err(why) => return Some(why),
+    Err(why) => return Ok(Some(why)),
   };
   let named: Vec<String> = held
     .iter()
@@ -321,7 +348,7 @@ async fn stopping(receiver: &Receiver, from: i64) -> Option<String> {
     .map(|store| format!("{} holds {} row(s) of it", store.unit, store.rows))
     .collect();
 
-  (!named.is_empty()).then(|| format!("{}, which no move carries", named.join(", ")))
+  Ok((!named.is_empty()).then(|| format!("{}, which no move carries", named.join(", "))))
 }
 
 async fn on_disk<T, F>(work: F) -> Result<T, Fault>
@@ -362,7 +389,7 @@ pub async fn undo(receiver: &Receiver, from: i64) -> Result<Move, NotUndone> {
     return Err(NotUndone::Absent);
   }
 
-  if receiver.runner().is_some_and(|runner| !runner.at_rest(from) || !runner.at_rest(to)) {
+  if at_work(receiver, from) || (!one.bare && at_work(receiver, to)) {
     return Err(NotUndone::AtWork);
   }
 
@@ -374,7 +401,12 @@ pub async fn undo(receiver: &Receiver, from: i64) -> Result<Move, NotUndone> {
   let untold = serde_json::to_string(&one.owed(&receiver.units().followers.units()))
     .unwrap_or_else(|_| "[]".to_owned());
 
-  rows::restore(receiver.db(), from, to, &untold).await?;
+  if one.bare {
+    rows::put_back(receiver.db(), from, &untold).await?;
+  } else {
+    rows::restore(receiver.db(), from, to, &untold).await?;
+  }
+
   settled(receiver, from, to).await;
   println!("bmo-receiver: the room {from} stands again beside {to}");
   drop(turn);

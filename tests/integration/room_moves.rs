@@ -18,7 +18,7 @@ use bmo_receiver::room_moves::elsewhere::HeldBy;
 use bmo_receiver::room_moves::rows::{
   KEPT, MERGED, MESSAGE_COLUMNS, PATH_COLUMNS, SESSION_COLUMNS, key_moved, tables,
 };
-use bmo_receiver::room_moves::{led, led_to, pass};
+use bmo_receiver::room_moves::{led, led_to, pass, undo};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::pool::all;
 
@@ -347,6 +347,107 @@ async fn a_move_stopped_or_refused_is_taken_up_again() {
     units.told.lock().unwrap().iter().map(|(unit, _)| unit.clone()).collect::<Vec<_>>(),
     ["unit-a", "unit-b"]
   );
+}
+
+// A secret was taken out of one copy of a message and not of the other.
+#[tokio::test]
+async fn words_either_room_had_a_secret_taken_out_of_stand_with_it_taken_out() {
+  let bench = bench().await;
+  let masked = "the word is <redacted-secret>";
+  let set = async |room: i64, number: i64| {
+    let sql =
+      format!("UPDATE messages SET text = '{masked}' WHERE chat_id = {room} AND message_id = {number}");
+
+    bench.db().execute_unprepared(&sql).await.unwrap();
+  };
+
+  set(OLD, -990).await;
+  set(NEW, 12).await;
+  bench.moves().await;
+
+  let messages = bench.messages(NEW).await;
+
+  assert_eq!((&messages[&10]["text"], &messages[&12]["text"]), (&json!(masked), &json!(masked)));
+
+  // A move made before words were masked so is put right by the migration, what it kept of both copies with it.
+  bench
+    .db()
+    .execute_unprepared(&format!(
+      "UPDATE messages SET text = 'the word is out' WHERE chat_id = {NEW} AND message_id = 10;
+       ALTER TABLE room_moves DROP COLUMN bare;"
+    ))
+    .await
+    .unwrap();
+  bench
+    .db()
+    .execute_unprepared(include_str!("../../src/store/migration/room_moves_bare.sql"))
+    .await
+    .unwrap();
+
+  assert_eq!(bench.messages(NEW).await[&10]["text"], json!(masked));
+  assert_eq!(bench.messages(NEW).await[&20]["text"], json!("only here"));
+
+  let (status, _) = bench.asked(Method::DELETE, &format!("/room-moves/{OLD}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(bench.messages(NEW).await[&10]["text"], json!(masked));
+}
+
+#[tokio::test]
+async fn a_room_that_holds_only_its_title_leads_to_a_private_room_left_as_it_is_and_one_that_holds_more_is_not_moved_there()
+ {
+  let bench = bench().await;
+  let bare = -8_200_000_000_023;
+  let sql =
+    format!("INSERT INTO chat_titles (chat_id, title) VALUES ({bare}, 'The bot'), ({OWNER}, 'Owner');
+     INSERT INTO settings (key, value) VALUES ('agent-a_transcript:{OTHER}', 'the room {bare} was spoken of')");
+  let tell = async |from: i64| {
+    let told = RoomMove {
+      from_room_id: from,
+      to_room_id: OWNER,
+      numbers: vec![],
+      ..told()
+    };
+
+    bench.standing.receiver.room_moved(told).await.unwrap();
+    pass(&bench.standing.receiver).await;
+  };
+
+  bench.db().execute_unprepared(&sql).await.unwrap();
+
+  let before = bench.whole().await;
+
+  tell(bare).await;
+
+  let after = bench.whole().await;
+
+  assert!(
+    !after["chat_titles"].join("").contains("The bot") && after["chat_titles"].join("").contains("Owner")
+  );
+  assert_eq!(after["messages"], before["messages"]);
+  assert_eq!(
+    bench.asked(Method::GET, &format!("/room-moves/{bare}")).await.1["toRoomId"],
+    json!(OWNER)
+  );
+
+  undo(&bench.standing.receiver, bare).await.unwrap();
+  assert_eq!(bench.whole().await, before);
+
+  tell(OLD).await;
+
+  let moves = bench.asked(Method::GET, "/room-moves").await.1;
+  let kept = moves["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|one| one["fromRoomId"] == json!(OLD))
+    .unwrap();
+
+  assert_eq!(
+    kept["stopped"],
+    "it holds more than its title, and a private room takes in no other room's"
+  );
+  assert_eq!(bench.whole().await, before);
 }
 
 #[tokio::test]

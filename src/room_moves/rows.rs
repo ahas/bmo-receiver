@@ -49,7 +49,8 @@ const OPPOSITES: [&str; 2] = ["allowed_chats", "denied_chats"];
 /// Every column of a kept message beside its room and number, with what a message both rooms hold takes: the old
 /// room's word or the new one's. `o` is the old room's row and `n` the new one's copy of it, and `own` is whether the
 /// message is this side's own (an agent's, or one typed in the console), whose sender and words the old row alone
-/// knows as they were said, the copy holding them as the platform shows them.
+/// knows as they were said, the copy holding them as the platform shows them. `{marker}` stands where a secret was taken
+/// out: words it was taken out of in either row stand so, whoever said them.
 pub const MERGED: &[(&str, &str)] = &[
   (
     "sender_id",
@@ -60,7 +61,11 @@ pub const MERGED: &[(&str, &str)] = &[
     "CASE WHEN {own} THEN o.sender_name ELSE COALESCE(n.sender_name, o.sender_name) END",
   ),
   ("sent_at", "COALESCE(n.sent_at, o.sent_at)"),
-  ("text", "CASE WHEN {own} THEN o.text ELSE COALESCE(n.text, o.text) END"),
+  (
+    "text",
+    "CASE WHEN STRPOS(o.text, '{marker}') > 0 THEN o.text WHEN STRPOS(n.text, '{marker}') > 0 THEN n.text
+       WHEN {own} THEN o.text ELSE COALESCE(n.text, o.text) END",
+  ),
   ("image_path", "COALESCE(o.image_path, n.image_path)"),
   (
     "image_state",
@@ -80,7 +85,10 @@ pub const MERGED: &[(&str, &str)] = &[
   ("forwarded_room", "COALESCE(o.forwarded_room, n.forwarded_room)"),
   ("forwarded_message", "COALESCE(o.forwarded_message, n.forwarded_message)"),
   ("forwarded_name", "COALESCE(o.forwarded_name, n.forwarded_name)"),
-  ("transcript", "COALESCE(o.transcript, n.transcript)"),
+  (
+    "transcript",
+    "CASE WHEN STRPOS(n.transcript, '{marker}') > 0 THEN n.transcript ELSE COALESCE(o.transcript, n.transcript) END",
+  ),
   ("voice_seconds", "COALESCE(o.voice_seconds, n.voice_seconds)"),
   ("voice_state", "COALESCE(o.voice_state, n.voice_state)"),
   ("situation", "COALESCE(o.situation, n.situation)"),
@@ -434,7 +442,10 @@ async fn messages<C: ConnectionTrait>(tx: &C, moved: &RoomMove) -> Result<(), Fa
   .await?;
 
   let own = "(o.agent_name IS NOT NULL OR o.via IS DISTINCT FROM $3)";
-  let merged: Vec<String> = MERGED.iter().map(|(_, said)| said.replace("{own}", own)).collect();
+  let merged: Vec<String> = MERGED
+    .iter()
+    .map(|(_, said)| said.replace("{own}", own).replace("{marker}", crate::secrets::marker()))
+    .collect();
   let names: Vec<String> = MERGED.iter().map(|(column, _)| format!(r#""{column}""#)).collect();
 
   // A reply is the new room's where the new room says one, and the old room's own numbered as the new one's otherwise.
@@ -708,6 +719,120 @@ async fn settings<C: ConnectionTrait>(tx: &C, from: i64, to: i64) -> Result<(), 
   Ok(())
 }
 
+// The tables a room that holds nothing else may have a row in: what it is called, and the picture it wears.
+const NAMED: [(&str, &str); 2] =
+  [("chat_titles", "t.chat_id = $1"), ("avatars", "t.kind = 'room' AND t.subject_id = $1")];
+
+/// Whether the receiver holds nothing of the room but what it is called and the picture it wears: no message, no word
+/// people set there and no setting naming it.
+pub async fn bare(db: &DatabaseConnection, room: i64) -> Result<bool, Fault> {
+  if set_for(db, room).await? {
+    return Ok(false);
+  }
+
+  let mut holds = vec![r#"EXISTS (SELECT 1 FROM "messages" WHERE "forwarded_room" = $1)"#.to_owned()];
+
+  for table in tables(db).await?.iter().filter(|table| table.of_a_room()) {
+    if NAMED.iter().all(|(name, _)| *name != table.name) {
+      holds.push(format!(r#"EXISTS (SELECT 1 FROM "{}" WHERE "chat_id" = $1)"#, table.name));
+    }
+  }
+
+  let sql = format!(
+    r#"SELECT 1 AS "one" FROM (SELECT CAST($1 AS bigint)) AS room WHERE {}"#,
+    holds.join(" OR ")
+  );
+
+  Ok(one(db, &sql, vec![room.into()]).await?.is_none())
+}
+
+// Whether a setting is the room's own, as `settings` moves them: by its key, by a session it names or by a list the room
+// stands in. A number that only stands in words a setting keeps names no setting of the room's.
+async fn set_for(db: &DatabaseConnection, room: i64) -> Result<bool, Fault> {
+  let held = all(
+    db,
+    r#"SELECT "key", "value" FROM "settings" WHERE "key" LIKE $1 OR "value" LIKE $1"#,
+    vec![format!("%{room}%").into()],
+  )
+  .await?;
+
+  for row in held {
+    let (key, value): (String, String) = (row.try_get("", "key")?, row.try_get("", "value")?);
+    let listed = setting::listed().any(|list| list.key == key) && RoomList::rooms(&value).contains(&room);
+
+    if listed || key_moved(&key, room, 0).is_some() || value.contains(&format!("@{room}\"")) {
+      return Ok(true);
+    }
+  }
+
+  Ok(false)
+}
+
+/// A bare room let go: what it was called is kept beside the move, and nothing of the new room is read or written.
+pub async fn let_go(db: &DatabaseConnection, from: i64) -> Result<(), Fault> {
+  let tx = db.begin().await.map_err(Fault::from)?;
+
+  run(&tx, r#"DELETE FROM "room_move_rows" WHERE "from_room" = $1"#, vec![from.into()]).await?;
+
+  for (table, condition) in NAMED {
+    back_up(&tx, table, condition, vec![from.into()]).await?;
+    run(&tx, &format!(r#"DELETE FROM "{table}" t WHERE {condition}"#), vec![from.into()]).await?;
+  }
+
+  run(
+    &tx,
+    r#"UPDATE "room_moves" SET "moved_at" = $2, "stopped" = NULL, "bare" = TRUE WHERE "from_room" = $1"#,
+    vec![from.into(), now_ms().into()],
+  )
+  .await?;
+  tx.commit().await.map_err(Fault::from)
+}
+
+/// A bare room put back beside the room it led to, which the move never wrote in. `followed` is as `restore` takes it.
+pub async fn put_back(db: &DatabaseConnection, from: i64, followed: &str) -> Result<(), Fault> {
+  let tx = db.begin().await.map_err(Fault::from)?;
+
+  for table in tables(&tx)
+    .await?
+    .iter()
+    .filter(|table| NAMED.iter().any(|(name, _)| *name == table.name))
+  {
+    back_in(&tx, table, from).await?;
+  }
+
+  undone(&tx, from, followed).await?;
+  tx.commit().await.map_err(Fault::from)
+}
+
+// The rows a move kept of one table put in again.
+async fn back_in<C: ConnectionTrait>(conn: &C, table: &Table, from: i64) -> Result<(), Fault> {
+  let (name, names) = (&table.name, table.listed());
+  let read: Vec<String> = table.columns.iter().map(|column| format!(r#"r."{column}""#)).collect();
+
+  run(
+    conn,
+    &format!(
+      r#"INSERT INTO "{name}" ({names}) OVERRIDING SYSTEM VALUE
+         SELECT {} FROM "room_move_rows" k, jsonb_populate_record(NULL::"{name}", k."held") r
+         WHERE k."from_room" = $1 AND k."of_table" = '{name}' ORDER BY k."id" ON CONFLICT DO NOTHING"#,
+      read.join(", ")
+    ),
+    vec![from.into()],
+  )
+  .await
+  .map(drop)
+}
+
+async fn undone<C: ConnectionTrait>(conn: &C, from: i64, followed: &str) -> Result<(), Fault> {
+  run(
+    conn,
+    r#"UPDATE "room_moves" SET "undone_at" = $2, "followed" = $3 WHERE "from_room" = $1"#,
+    vec![from.into(), now_ms().into(), followed.into()],
+  )
+  .await
+  .map(drop)
+}
+
 /// Both rooms' rows put back as they stood before the move. What was said in the new room since stays there: a row
 /// the move did not keep beside is nobody's to take back. `followed` is the units owed no word of the undoing, as the
 /// move keeps them.
@@ -717,7 +842,6 @@ pub async fn restore(db: &DatabaseConnection, from: i64, to: i64, followed: &str
 
   for table in tables {
     let name = &table.name;
-    let names = table.listed();
 
     if table.numbered {
       run(
@@ -750,30 +874,10 @@ pub async fn restore(db: &DatabaseConnection, from: i64, to: i64, followed: &str
       continue;
     }
 
-    run(
-      &tx,
-      &format!(
-        r#"INSERT INTO "{name}" ({names}) OVERRIDING SYSTEM VALUE
-           SELECT {} FROM "room_move_rows" k, jsonb_populate_record(NULL::"{name}", k."held") r
-           WHERE k."from_room" = $1 AND k."of_table" = '{name}' ORDER BY k."id" ON CONFLICT DO NOTHING"#,
-        table
-          .columns
-          .iter()
-          .map(|column| format!(r#"r."{column}""#))
-          .collect::<Vec<_>>()
-          .join(", ")
-      ),
-      vec![from.into()],
-    )
-    .await?;
+    back_in(&tx, &table, from).await?;
   }
 
-  run(
-    &tx,
-    r#"UPDATE "room_moves" SET "undone_at" = $2, "followed" = $3 WHERE "from_room" = $1"#,
-    vec![from.into(), now_ms().into(), followed.into()],
-  )
-  .await?;
+  undone(&tx, from, followed).await?;
   tx.commit().await.map_err(Fault::from)
 }
 
