@@ -416,6 +416,10 @@ pub async fn messages_after(
 /// that line for: the row names its agent, set there by the one decision that settles whose a line is
 /// (`docs/messages.md`, 「The archive」). A sender's number settles nothing of it: in a room read through a
 /// person's account the person's lines and the agent's share one number.
+///
+/// A row the record marks an agent's line and gives back no readable number or name is a failure of this read,
+/// never a person's line: the whose of that row is unsettled, and a reading that must not guess reads the whole
+/// read's failure as it reads one the database refused.
 pub async fn agent_lines(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -431,21 +435,25 @@ pub async fn agent_lines(
   )
   .await?;
   let named: std::collections::HashSet<i64> = messages.iter().map(|message| message.message_id).collect();
+  let mut lines = std::collections::HashMap::new();
 
-  Ok(
-    rows
-      .iter()
-      .filter_map(|row| {
-        let id = row.try_get::<i64>("", "message_id").ok()?;
+  for row in rows.iter() {
+    let id = row.try_get::<i64>("", "message_id").map_err(|why| {
+      Fault::new(format!("a line of room {chat_id} kept as an agent's gave back no number: {why}"))
+    })?;
 
-        if !named.contains(&id) {
-          return None;
-        }
+    if !named.contains(&id) {
+      continue;
+    }
 
-        Some((id, row.try_get::<String>("", "agent_name").ok()?))
-      })
-      .collect(),
-  )
+    let agent = row.try_get::<String>("", "agent_name").map_err(|why| {
+      Fault::new(format!("line {id} of room {chat_id} is kept as an agent's with no name: {why}"))
+    })?;
+
+    lines.insert(id, agent);
+  }
+
+  Ok(lines)
 }
 
 /// Which of `messages` in a room the record keeps as an agent's line.

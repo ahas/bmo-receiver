@@ -715,9 +715,10 @@ async fn personal_turn(receiver: &Receiver, supervisor: &str, account: i64) -> b
     return false;
   };
 
-  // Words brought across from another room, or kept under another agent's name, are somebody else's wherever they
-  // stand.
-  if answering.brought_in {
+  // A word brought across from another room, kept under another agent's name, or whose agent the record could not
+  // be read for is somebody else's wherever it stands. So is a people's word the record gives no sender to: its
+  // speaker links to no account, since it is no number's speaker at all.
+  if answering.brought_in || answering.unattributed {
     return false;
   }
 

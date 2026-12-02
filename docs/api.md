@@ -1085,11 +1085,17 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   owner alone (`docs/unified-bmo.md`, 「The run-privilege mark」).
   - Where the turn holds people's words, it is that account's own only where every one of them is of that person, by
     whichever of his sender numbers the web unit links to the account, in a private room and in a group alike. A
-    speaker the web unit links to no account is somebody else, and a web unit answering nothing links nothing.
+    speaker the web unit links to no account is somebody else, and a web unit answering nothing links nothing. A
+    people's word the record gives no sender number to names a speaker no account answers for, so it is somebody
+    else's too, and the turn is nobody's own whatever else it holds. The round's privilege reads such a line as it
+    has always read it, as nobody speaking (`docs/messages.md`, 「The archive」); only the account guard is closed
+    by it.
   - Where it holds no person's words, a notice, a quiet instruction or an agent's line, it is his own only where the
     room is his own private room.
   - A turn holding an answer relayed out of another room, or a line the record keeps under another agent's name, is
-    nobody's own in any room, for its words came across from somewhere else.
+    nobody's own in any room, for its words came across from somewhere else. So is a turn whose lines' agents the
+    record could not answer for, whether the answer never came or a row it keeps as an agent's line gave back no
+    name: whose each line is stays unsettled, and an unsettled turn is nobody's own rather than one person's.
   - Words taken into the turn while it works join it from then on, and nothing leaves the record before the turn
     ends, so a turn that once held another's words is nobody's own to its end.
   - A console talk is one person's own words in his own room, and is carried as his turn.

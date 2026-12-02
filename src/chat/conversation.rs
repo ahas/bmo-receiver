@@ -706,17 +706,19 @@ impl Drop for UnderWay {
 }
 
 /// The turn a supervisor carries now, as far as it is anyone's own: the room it answers in, the senders of the
-/// people's words it holds, and whether it holds words brought in from elsewhere — an answer relayed out of
-/// another room, or a line the record keeps under another agent's name. The one thing it is read for is the route
-/// naming the account an agent's verbs act as, which settles from these whether the turn is one person's own, so
-/// a tool of that person's own data acts for him and for nobody else (docs/api.md, 「Supervisors」). The round's
-/// privilege marks the platform's owner alone and is no ground here, nor are `in_round`, `busy`, `round_room` or
-/// what a turn of the round holds open.
+/// people's words it holds, whether it holds words brought in from elsewhere — an answer relayed out of another
+/// room, a line the record keeps under another agent's name, or a line whose agent that record could not be read
+/// for — and whether it holds a people's word the record gives no sender number to, which stands for nobody the
+/// receiver can ask about. The one thing it is read for is the route naming the account an agent's verbs act as,
+/// which settles from these whether the turn is one person's own, so a tool of that person's own data acts for him
+/// and for nobody else (docs/api.md, 「Supervisors」). The round's privilege marks the platform's owner alone and
+/// is no ground here, nor are `in_round`, `busy`, `round_room` or what a turn of the round holds open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answering {
   pub room: i64,
   pub peoples: HashSet<i64>,
   pub brought_in: bool,
+  pub unattributed: bool,
 }
 
 impl Answering {
@@ -726,6 +728,7 @@ impl Answering {
       room,
       peoples: HashSet::new(),
       brought_in: false,
+      unattributed: false,
     }
   }
 
@@ -736,9 +739,18 @@ impl Answering {
     self
   }
 
-  /// The same turn holding words brought in from another room or another agent, which are nobody's own anywhere.
+  /// The same turn holding words brought in from another room or another agent, or words whose agent the record
+  /// could not be read for, which are nobody's own anywhere.
   pub fn brought_in(mut self) -> Self {
     self.brought_in = true;
+
+    self
+  }
+
+  /// The same turn holding a people's word the record gives no sender number to, which is somebody else's: nobody
+  /// answers for it.
+  pub fn unattributed(mut self) -> Self {
+    self.unattributed = true;
 
     self
   }
@@ -756,11 +768,37 @@ impl Drop for AnsweringTurn {
   }
 }
 
-// Whose a set of messages is: the senders of its people's words, and whether it holds a line kept under another
-// agent's name.
-struct Lines {
-  peoples: Vec<i64>,
-  brought_in: bool,
+/// Whose a set of messages is: the senders of its people's words, whether it holds a people's word the record
+/// gives no sender number to, and whether it holds words brought in from elsewhere.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lines {
+  pub peoples: Vec<i64>,
+  pub unattributed: bool,
+  pub brought_in: bool,
+}
+
+impl Lines {
+  /// The lines of `batch`, judged from what the record answered about each line's agent. A line the record keeps
+  /// under another agent's name is one brought in, and a people's line it gives no sender number to is somebody
+  /// else's: its speaker answers for nobody, so the turn that holds it is not one person's own. Where the answer
+  /// could not be read at all, no line is known to be an agent's and every one has to stand for a person's — in a
+  /// room read through a person's own account the agent's words carry that person's number, so an unreadable read
+  /// would hand another agent's words to one person's guard. Such a read is held to have brought words in from
+  /// elsewhere, the way a relayed instruction is held to be one where its own row cannot be consulted. The round's
+  /// privilege is judged off `peoples` alone, as it has always been.
+  pub fn of(agent: &str, batch: &[Inbound], record: Result<HashMap<i64, String>, Fault>) -> Self {
+    let (kept, unreadable) = match record {
+      Ok(kept) => (kept, false),
+      Err(_) => (HashMap::new(), true),
+    };
+    let said: Vec<&Inbound> = batch.iter().filter(|line| !kept.contains_key(&line.message_id)).collect();
+
+    Lines {
+      peoples: said.iter().filter_map(|line| line.sender_id).collect(),
+      unattributed: said.iter().any(|line| line.sender_id.is_none()),
+      brought_in: unreadable || kept.values().any(|named| named.trim() != agent.trim()),
+    }
+  }
 }
 
 #[derive(Default)]
@@ -1713,15 +1751,16 @@ impl Conversations {
     self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight)
   }
 
-  /// Words taken into the turn that is being carried: the people whose words they are join its record, and it is
-  /// marked as holding words brought in from elsewhere where any of them are. Nothing leaves the record before its
-  /// turn ends, so a turn that once held another's words is nobody's own to its end.
-  pub fn join_answering(&self, chat_id: i64, peoples: &[i64], brought_in: bool) {
+  /// Words taken into the turn that is being carried join its record: their speakers, any word they give no
+  /// sender to, and any brought in from elsewhere. Nothing leaves the record before its turn ends, so a turn that
+  /// once held another's words is nobody's own to its end.
+  pub fn join_answering(&self, chat_id: i64, lines: &Lines, relayed: bool) {
     let mut state = self.state();
 
     if let Some(answering) = state.answering.as_mut().filter(|answering| answering.room == chat_id) {
-      answering.peoples.extend(peoples.iter().copied());
-      answering.brought_in |= brought_in;
+      answering.peoples.extend(lines.peoples.iter().copied());
+      answering.brought_in |= lines.brought_in || relayed;
+      answering.unattributed |= lines.unattributed;
     }
   }
 
@@ -2276,12 +2315,17 @@ impl Conversations {
     };
 
     // The turn this supervisor carries now, written down for whoever asks whose account its verbs act as
-    // (docs/api.md, 「Supervisors」). A word brought in from another room, or a line kept under another agent's
-    // name, is said here once for the whole turn, whether it came with the round or into its working turn.
+    // (docs/api.md, 「Supervisors」). A word brought in from another room, a line kept under another agent's name
+    // and a word the record gives no sender to are each said here once for the whole turn, whether they came with
+    // the round or into its working turn.
     let mut answering = Answering::of(chat_id).holding(lines.peoples.iter().copied());
 
     if lines.brought_in || super::instructions::relayed(receiver.db(), &ids).await {
       answering = answering.brought_in();
+    }
+
+    if lines.unattributed {
+      answering = answering.unattributed();
     }
 
     let _answering = self.begin_answering(answering);
@@ -3502,22 +3546,18 @@ impl Conversations {
     });
   }
 
-  // Whose the lines of a batch are: the senders of its people's words — every message but a line the record keeps
-  // under an agent's name (`docs/messages.md`, 「The archive」), which stands under no sender — and whether it
-  // holds a line kept under an agent other than this one, whose words came to the room from elsewhere. A sender
-  // number settles nothing of whose a line is: in a room read through a person's account the person's words and
-  // the agent's share one number.
+  // Whose the lines of a batch are, off the record's own read of the room's rows (`docs/messages.md`,
+  // 「The archive」). A sender number settles nothing of whose a line is: in a room read through a person's account
+  // the person's words and the agent's share one number. What the read says of each line is what the turn's record
+  // is judged from, and what it cannot say closes that turn rather than leaving it open (`Lines::of`).
   async fn lines_of(&self, chat_id: i64, batch: &[Inbound]) -> Lines {
-    let agents = rows::agent_lines(self.0.receiver.db(), chat_id, batch).await.unwrap_or_default();
+    let read = rows::agent_lines(self.0.receiver.db(), chat_id, batch).await;
 
-    Lines {
-      peoples: batch
-        .iter()
-        .filter(|message| !agents.contains_key(&message.message_id))
-        .filter_map(|message| message.sender_id)
-        .collect(),
-      brought_in: agents.values().any(|agent| agent.trim() != self.agent().trim()),
+    if let Err(why) = &read {
+      eprintln!("chat {chat_id}: whose each line of the turn is could not be read: {}", why.detail);
     }
+
+    Lines::of(self.agent(), batch, read)
   }
 
   /// The keepalive's touch of the quiet rooms' sessions, on the idle stretch the pass names where it shortens
@@ -3877,7 +3917,7 @@ impl Follower {
     let lines = conversations.lines_of(chat_id, &took).await;
     let relayed = super::instructions::relayed(conversations.0.receiver.db(), &ids).await;
 
-    conversations.join_answering(chat_id, &lines.peoples, lines.brought_in || relayed);
+    conversations.join_answering(chat_id, &lines, relayed);
 
     println!(
       "chat {chat_id}: {messages} message(s) and {pushed} instruction(s) went into the working turn"

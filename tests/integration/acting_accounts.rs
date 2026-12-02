@@ -205,6 +205,22 @@ async fn a_turn_holding_a_word_brought_in_from_elsewhere_is_nobody_s_own_in_any_
 }
 
 #[tokio::test]
+async fn a_turn_holding_a_word_no_sender_names_is_nobody_s_own_in_any_room() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  private_to(&scratch, PRIVATE, ACCOUNT).await;
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+
+  // The one speaker is his and the room is his own private one: a word the record gives no sender to answers for
+  // nobody, so the turn is nobody's own.
+  let answer = asked(&front, Some(Answering::of(PRIVATE).holding([HIS]).unattributed())).await;
+
+  assert_eq!(answer["personalTurn"], json!(false), "{answer}");
+}
+
+#[tokio::test]
 async fn a_web_unit_answering_nothing_links_no_speaker() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;

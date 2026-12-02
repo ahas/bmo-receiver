@@ -1,15 +1,17 @@
-//! The record of the turn a supervisor carries now (docs/api.md, 「Supervisors」): whose words its round answers and
-//! in which room, whether a word came across from another room or another agent, what its working turn took in
-//! since it began, and that nothing of the record stands once the turn has ended, however it ended. The route
-//! naming the account an agent's verbs act as reads this record; what it makes of it is
-//! `tests/integration/acting_accounts.rs`. A turn the receiver carries outside a round and outside a console talk
-//! writes no record at all, which is why a handoff, a consolidation, a touch, a briefing and a note answer false.
+//! The record of the turn a supervisor carries now (docs/api.md, 「Supervisors」): whose words its round answers
+//! and in which room, whether a word came across from another room or another agent or stands under no sender at
+//! all, what its working turn took in since it began, and that nothing of the record stands once the turn has
+//! ended, however it ended. The route naming the account an agent's verbs act as reads this record; what it makes
+//! of it is `tests/integration/acting_accounts.rs`. A turn the receiver carries outside a round and outside a
+//! console talk writes no record at all, which is why a handoff, a consolidation, a touch, a briefing and a note
+//! answer false.
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use bmo_receiver::Fault;
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::conversation::{Answering, Conversations, Timings};
+use bmo_receiver::chat::conversation::{Answering, Conversations, Lines, Timings};
 use bmo_receiver::chat::instructions::{Queued, queue};
 use bmo_receiver::chat::relays::RELAY_SORT;
 use bmo_receiver::chat::runner::Runner;
@@ -173,6 +175,17 @@ impl Turns {
       .await;
   }
 
+  /// A people's line the record gives no sender number to comes into a room.
+  async fn hear_no_sender(&self, room: i64, message_id: i64, text: &str) {
+    let room_record = if room == OWNER { owners_room() } else { group_room() };
+    let line = Inbound {
+      sender_id: None,
+      ..said(room, message_id, MEMBER, text)
+    };
+
+    self.added.enqueue(line, room_record, false, false).await;
+  }
+
   /// A line the record keeps under `agent`'s name: its row in the room, and the words handed to the round.
   async fn hear_an_agent(&self, room: i64, message_id: i64, agent: &str, text: &str) {
     self
@@ -320,6 +333,78 @@ async fn a_round_holding_its_own_agent_s_line_is_not_recorded_as_nobody_s_own() 
   assert_eq!(turns.answering(), Some(Answering::of(OWNER)));
 
   turns.session.let_go();
+}
+
+#[tokio::test]
+async fn a_round_holding_a_word_no_sender_names_is_recorded_as_somebody_elses() {
+  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+
+  // The queue is held so the owner's word and the line come to the round together, as one batch.
+  let gathering = turns.added.hold_queues().await;
+
+  turns.hear(GROUP, 1, OWNER, "the owner asks").await;
+  turns.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
+
+  drop(gathering);
+  turns.working().await;
+
+  assert_eq!(
+    turns.answering(),
+    Some(Answering::of(GROUP).holding([OWNER]).unattributed()),
+    "a word no sender is named on answers for nobody, beside the owner's own"
+  );
+
+  turns.session.let_go();
+  turns.settled().await;
+
+  let carried = turns.session.turns.lock().unwrap().clone();
+
+  assert_eq!(
+    carried[0].privileged,
+    Some(true),
+    "the round's privilege reads a line standing under no sender as nobody speaking, as it always did"
+  );
+}
+
+#[tokio::test]
+async fn a_word_taken_into_the_working_turn_with_no_sender_closes_the_record() {
+  let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
+
+  turns.pushes_are_taken();
+  turns.hear(GROUP, 1, OWNER, "the owner asks").await;
+  turns.working().await;
+
+  assert_eq!(turns.answering(), Some(Answering::of(GROUP).holding([OWNER])));
+
+  turns.hear_no_sender(GROUP, 2, "a line the service filed in its own room").await;
+  until("the push into the working turn", || {
+    !turns.standing.agency.pushes.lock().unwrap().is_empty()
+  })
+  .await;
+
+  assert_eq!(
+    turns.answering(),
+    Some(Answering::of(GROUP).holding([OWNER]).unattributed()),
+    "a word with no sender taken in while the turn works closes it, and nothing reopens it"
+  );
+
+  turns.session.let_go();
+}
+
+#[test]
+fn a_turn_whose_agent_lines_cannot_be_read_holds_words_brought_in() {
+  let batch = [said(GROUP, 1, OWNER, "the owner asks"), said(GROUP, 2, MEMBER, "a member adds")];
+  let lines = Lines::of(ADDED, &batch, Err(Fault::new("the record would not answer")));
+
+  assert!(
+    lines.brought_in,
+    "a read of whose each line is that could not be made leaves the turn holding words brought in from elsewhere"
+  );
+  assert_eq!(
+    lines.peoples,
+    vec![OWNER, MEMBER],
+    "the unreadable read is marked and nothing else about the batch is rejudged"
+  );
 }
 
 #[tokio::test]
