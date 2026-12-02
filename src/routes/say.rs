@@ -185,6 +185,7 @@ pub(super) async fn said(
     via: Road::Record.key().to_owned(),
     mode: None,
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   };
@@ -412,6 +413,7 @@ pub(super) async fn files_said(
       via: Road::Record.key().to_owned(),
       mode: None,
       via_reader: None,
+      agents_own: None,
       reader_account: None,
       album: None,
     };
@@ -590,6 +592,7 @@ async fn say_voice(
     via: Road::Record.key().to_owned(),
     mode: None,
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   };
@@ -750,6 +753,7 @@ pub async fn forward(
       via: Road::Record.key().to_owned(),
       mode: None,
       via_reader: None,
+      agents_own: None,
       reader_account: None,
       album: None,
     };

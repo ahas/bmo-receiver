@@ -9,7 +9,7 @@ use receiver_ports::http::PortFailure;
 use receiver_ports::job::{Chosen, Talked};
 
 use super::agents::holds_agents;
-use crate::receiver::{Inbound, NotReceived, Receiver, Room};
+use crate::receiver::{Inbound, NotReceived, Receiver};
 
 // A question that is gone, takes no talk or is settled already answers the talk with a refusal of its own.
 const NOT_TALKABLE: [&str; 3] = ["question_absent", "question_takes_no_talk", "question_talk_settled"];
@@ -17,12 +17,7 @@ const NOT_TALKABLE: [&str; 3] = ["question_absent", "question_takes_no_talk", "q
 /// Whether the owner's words answered the question open in his chat, or were written onto it as talk. The
 /// option is read from the row's words; the talk is the words he typed, taken only as a reply to an agent's words,
 /// so a line about something else leaves the question's clock running.
-pub async fn answered(
-  receiver: &Receiver,
-  inbound: &Inbound,
-  room: Room,
-  said: &str,
-) -> Result<bool, NotReceived> {
+pub async fn answered(receiver: &Receiver, inbound: &Inbound, said: &str) -> Result<bool, NotReceived> {
   // Where a chat somehow holds two, the one asked last is the one being waited on.
   let open = receiver.units.job.open_questions(inbound.chat_id).await.map_err(NotReceived::from)?;
   let Some(question) = open.first() else {
@@ -41,7 +36,7 @@ pub async fn answered(
   }
 
   // A file with nothing written beside it says nothing a job could answer.
-  if !question.talks || said.trim().is_empty() || !replies_to_agent(receiver, inbound, room).await? {
+  if !question.talks || said.trim().is_empty() || !replies_to_agent(receiver, inbound).await? {
     return Ok(false);
   }
 
@@ -57,14 +52,15 @@ pub async fn answered(
   }
 }
 
-// Whether the owner's line points at a message an agent wrote in the chat. The port names no message for a
-// question, so the agent's message that put it is told apart from none of the agent's others.
-async fn replies_to_agent(receiver: &Receiver, inbound: &Inbound, room: Room) -> Result<bool, NotReceived> {
+// Whether the owner's line points at a message an agent wrote in the chat: the row answered names its agent
+// (`docs/wake.md`, 「Who reaches the session」). The port names no message for a question, so the agent's message
+// that put it is told apart from none of the agent's others.
+async fn replies_to_agent(receiver: &Receiver, inbound: &Inbound) -> Result<bool, NotReceived> {
   let Some(replied) = inbound.reply_to_message_id else {
     return Ok(false);
   };
 
-  holds_agents(receiver.db(), inbound.chat_id, replied, room.identity).await
+  holds_agents(receiver.db(), inbound.chat_id, replied).await
 }
 
 // Whether a talk came back as the question's own refusal, rather than as the unit not answering.

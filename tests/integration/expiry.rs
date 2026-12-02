@@ -299,6 +299,7 @@ async fn a_real_message_after_expiry_resumes_the_session_as_it_stands() {
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   };

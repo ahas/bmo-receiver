@@ -8,14 +8,40 @@ and when a room sees it typing.
 
 - **Every message a chat service hands in, in every chat, is stored** in the receiver's database together with its
   sender.
-- **A line a provider hands over under the room's own number is the agent's:** the number the room route's
-  `identity` names (`docs/receiver.md`, 「Identity, and reaching the owner」), which the room's own voice speaks
-  under. It is kept as the words of the agent whose name tag they begin with, the tag taken off, else as the words
-  of the agent the room already keeps under that number, else as the default answerer's; under the name the agent's
-  sends stand under (the deployment's sender name for the configured agent, every other agent's label) and in the
-  voice the provider handed it over in, never under the name the platform shows that number by. So a read of the
-  agent's own send that the provider did not take for its echo still stands as the agent's line, and like every
-  word of the agent's own it wakes nobody.
+- **One decision settles whose every handed-over line is, by what is known of the line, never by the room's
+  `identity` alone.** A room read through a person's own messenger account files the agent's avatar lines and that
+  person's words under one and the same number (`docs/receiver.md`, 「A room read through a person's account」), so
+  the number says nothing on its own. The decision runs in this order, and the whole receiver asks it in one place:
+  - a line that came in on the record road — put in on the console, or by a program, for a person — is that
+    person's, whatever it begins with and whatever the room's `identity` is; the name tag is read on lines a chat
+    service hands over, never on these;
+  - a line a chat service read in the agent's avatar voice, `human-avatar`, is the agent's, whoever's account it
+    read it through;
+  - a line a chat service put in its own room, standing under no sender, is nobody's words;
+  - a line that stands under the room's `identity` — what the room's road answers as the number the agent's words
+    are filed under there, the service's own account where it reads the room with one (`docs/receiver.md`,
+    「Identity, and reaching the owner」) — is the agent's, except where the room is read through a person's own
+    messenger account and that `identity` is a number of that person's, which is what such a room answers as its
+    identity: there a line under it that carries neither the avatar voice nor a name tag is that person's. That a
+    number is one a person speaks under is one reading, the same the mending of misfiled rows asks: the
+    deployment's owner, an account's record identity, or a sender the web unit links to a user. A messenger number
+    none of these three names is no person's number to the receiver, which holds no route of its own for the
+    number an account it reads through stands under on that chat service;
+  - a line standing under any other number is the agent's where this chat service gave that number to one of the
+    platform's registered agents — a room with several answerers files each under the number its own account has
+    there, and only the voice the road itself speaks in stands under the room's `identity` — and otherwise a
+    person's, whoever's messenger numbered it. One number stands under one user of one chat service in the record,
+    so a person never wears an agent's number on a road they both speak in.
+- **A line the decision judges the agent's is kept as its own send would be kept:** as the words of the agent whose
+  name tag they begin with, the tag taken off, else of the agent the record already keeps on that line, else of the
+  agent this chat service files its words under the line's number, else of the default answerer; under the name the
+  agent's sends stand under (the deployment's sender name for the configured agent, every other agent's label) and
+  in the voice the provider handed it over in, never under the name the platform shows that number by. The kept row
+  carries its agent's name, and every reading that afterwards asks whose a kept line is reads that mark
+  (`docs/wake.md`, 「Who reaches the session」), never a sender's number. So a read of the agent's own send that the
+  provider did not take for its echo still stands as the agent's line, and like every word of the agent's own it
+  wakes nobody. The lines the receiver says itself in a room, asked by nobody or fixed, are kept with the agent that
+  says them: the default answerer's where a line names none.
 - **A name tag is the chat service's mark, never the record's words.** An agent's words that go out in the owner's
   own account carry its name tag before them (`docs/receiver.md`, 「A room's chat providers」), so a reader of the
   room tells them from the owner's; the record keeps the words alone and the speaking agent beside them, and the
@@ -25,13 +51,17 @@ and when a room sees it typing.
   - What goes on to the room's other chat services carries the speaking agent's tag as its `prefix` too: its words
     copied to another service and an act on its message carried there, so a service sending them in the owner's
     account marks them the same way.
-  - An edit handed back under the room's own number is read the same way, so the record's words stay without the
-    tag.
-  - A line handed back under the room's own number is read against every registered agent's name tag, compared as
+  - An edit handed back of a line the decision keeps as an agent's is read the same way, so the record's words
+    stay without the tag.
+  - A line standing under the room's `identity` is read against every registered agent's name tag, compared as
     written, its emoji included: the longest one the line's typed words begin with, followed by a space or by
     nothing, names the agent, and it is taken off with the one space after it, from the typed words and from the
     message's words alike, a placeholder the service writes before the typed words left as it stands. A line
     beginning with no tag is taken as it stands, so a service that took the tag off itself is read the same way.
+  - **The tag says which agent, never whether one:** it is read on a line standing under the number the agent's
+    words go under in that room, and on no other. A tag typed by a member of a group, or by a stranger to the
+    room, marks nothing and is kept as it was typed, and their line wakes on it as any other word does. A line
+    that came in on the record road is never read against the tags at all.
   - The tags read are the registrations' as they stand at the hand-over: the agency's own name tag, else the
     policy's default made of the agent's label.
 - **A line kept under the wrong speaker is filed again on the record alone** (`PUT
@@ -53,8 +83,26 @@ and when a room sees it typing.
     keeps the record's words.
   - **Whose words it holds stays where the hand-over names nobody:** a kept agent's line, the receiver's own send
     or one filed as the agent's, keeps its agent, the name its sends stand under and its voice, whatever the
-    provider calls its sender. A hand-over under the room's own number files it as the agent's line, the agent
-    named as above: by its name tag, else the kept one, else the default answerer.
+    provider calls its sender. A hand-over the one decision judges the agent's files it as the agent's line, the
+    agent named as above: by its name tag, else the kept one, else the agent this chat service numbers by the
+    line's sender, else the default answerer; one it judges a person's names no agent.
+- **Rows the record misfiled as an agent's are mended from the record alone** (`POST /rooms/{roomId}/line-mends`,
+  `docs/api.md`, 「Messages」; the unit command's `room mend-lines`, `docs/boundary-api.md`). The fault that made
+  them is a room read through a person's own account, where their number is the room's `identity`: their lines
+  were kept with an agent on it. A kept row is taken back where the one decision now reads it as a person's —
+  one kept in the voice a room is never answered by, `human-reader`, whoever wears the number, or a line the
+  record itself holds whose sender is one that person's number by the same reading the decision asks (never a
+  mere road: elsewhere a record line of an agent is real, and the receiver's own fixed lines stand among its
+  sends) — and it loses its agent and takes its person's name: the name the room's record last showed that
+  sender by on a line of nobody's agent, else the name it holds for that sender, else the name the web unit's
+  user of that sender carries. Every other row stands as it is, the avatar voice and the name tag among them, and
+  every row whose sender the record, the deployment and the web unit together make nobody a person — an agent's
+  own number among them. The pass says its whole list before it writes, `dryRun` writing nothing, and names the
+  rows it took and the rooms they stand in. A mended line that carries a file the fault never kept is asked of
+  the room's chat service by the number its delivery there was answered under, and what comes back is kept as a
+  late file is (`docs/room-files.md`, 「Files filled in later」) and heard where it is a voice note, when the
+  caller asks for files; the pass says what each row's road answered. A number that no longer stands as an
+  agent's anywhere loses the agent's picture it had been made to wear.
   - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by,
     the person's account whose messenger account heard it where the road read through one
     (`docs/receiver.md`, 「A room read through a person's account」), and its album.
@@ -346,8 +394,9 @@ that room's supervisor, whose round there writes them as its message, its stages
 ## Backlog
 
 - **On start-up the receiver reads the unread lines of every room it listens to:** the lines after the room's
-  read mark, leaving out those of the room's own answerers and of a muted sender. Which road reaches the room, and
-  what that road's screen shows, is no part of it.
+  read mark, leaving out those the record keeps as an agent's line — every answerer of the room's, whichever
+  number it stands under and whichever account carried it (`docs/messages.md`, 「The archive」) — and those of a
+  muted sender. Which road reaches the room, and what that road's screen shows, is no part of it.
 - **An agent is served from the first unread line that wakes it.** For each agent the room designates, the first
   of those lines that wakes it by the one rule a message is judged by (`docs/wake.md`), judged as the scan runs,
   and sent within the policy's while (`chat-round.toml`, `[backlog]`, `within_minutes`, six hours), opens its

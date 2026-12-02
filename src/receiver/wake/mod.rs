@@ -18,8 +18,7 @@ use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows};
 use crate::roads::{Road, providers};
 use crate::secrets;
 use agents::{
-  Designated, default_designated, group_room, holds_own, own_number, owned_by, room_designated,
-  window_until,
+  Designated, default_designated, group_room, holds_own, owned_by, room_designated, window_until,
 };
 use rest::{resting, road_answers};
 
@@ -113,11 +112,11 @@ pub async fn woken_on(
   let archive = receiver.db();
   let chat_id = inbound.chat_id;
   let now = crate::now_ms();
-  let owed = owed_an_answer(inbound, room, basis);
+  let owed = owed_an_answer(receiver, inbound, basis).await;
 
   // The console reads a job's questions beside the queue, so a question settled here is news of the same kind
   // as a moved row, and so is one whose clock a talk has stopped.
-  if owner && room.owner_room && question::answered(receiver, inbound, room, basis.text).await? {
+  if owner && room.owner_room && question::answered(receiver, inbound, basis.text).await? {
     asked("the queue's standing moved", receiver.units.job.queue_moved(None).await);
 
     return Ok(());
@@ -158,7 +157,7 @@ pub async fn woken_on(
   let mut kept_out = KeptOut::default();
 
   for agent in &agents {
-    let ground = match weigh(receiver, agent, inbound, room, alone, basis, now).await? {
+    let ground = match weigh(receiver, agent, inbound, alone, basis, now).await? {
       Weighed::Woken(ground) => ground,
       Weighed::Own => {
         kept_out.own = true;
@@ -212,10 +211,18 @@ pub async fn woken_on(
   Ok(())
 }
 
-/// Whether a message is a word owed an answer, so its waking nobody is said: not one an agent filed, nor one under
-/// the agent's number in the room.
-fn owed_an_answer(inbound: &Inbound, room: Room, basis: &Basis<'_>) -> bool {
-  !basis.by_agent && (room.identity.is_none() || inbound.sender_id != room.identity)
+/// Whether a message is a word owed an answer, so its waking nobody is said: not one an agent filed, nor
+/// one the room's record keeps as an agent's line (docs/wake.md, 「Who reaches the session」).
+async fn owed_an_answer(receiver: &Receiver, inbound: &Inbound, basis: &Basis<'_>) -> bool {
+  if basis.by_agent {
+    return false;
+  }
+
+  rows::kept_agent(receiver.db(), inbound.chat_id, inbound.message_id)
+    .await
+    .ok()
+    .flatten()
+    .is_none()
 }
 
 // The one journal line a kept message no agent takes is said in (docs/wake.md, 「Who reaches the session」).
@@ -347,7 +354,6 @@ pub async fn wakes(
     receiver,
     agent,
     inbound,
-    room,
     alone,
     &Basis {
       text: &inbound.text,
@@ -412,12 +418,11 @@ async fn weigh(
   receiver: &Receiver,
   agent: &Designated,
   inbound: &Inbound,
-  room: Room,
   alone: bool,
   basis: &Basis<'_>,
   now: i64,
 ) -> Result<Weighed, NotReceived> {
-  let weighed = grounded(receiver, agent, inbound, room, alone, basis, now).await?;
+  let weighed = grounded(receiver, agent, inbound, alone, basis, now).await?;
 
   if matches!(weighed, Weighed::Woken(_))
     && let Some(why) = barred(receiver, agent, inbound).await
@@ -435,23 +440,21 @@ async fn barred(receiver: &Receiver, agent: &Designated, inbound: &Inbound) -> O
 }
 
 // Whether a ground holds for a message to wake one agent of its room. One rule for every agent, whoever wrote the
-// message: its own words never wake it.
+// message: its own words never wake it, and whose words a line holds is read off the line, never its number.
 async fn grounded(
   receiver: &Receiver,
   agent: &Designated,
   inbound: &Inbound,
-  room: Room,
   alone: bool,
   basis: &Basis<'_>,
   now: i64,
 ) -> Result<Weighed, NotReceived> {
   let archive = receiver.db();
-  let own = own_number(receiver, agent, &inbound.via, room.identity).await?;
 
-  // Its own words are those filed under its number, and those the record keeps as its send.
-  if (inbound.sender_id.is_some() && inbound.sender_id == own)
-    || holds_own(archive, inbound.chat_id, inbound.message_id, &agent.name, None).await?
-  {
+  // Its own words are those the record keeps as its: whose a kept line is, the row's agent says, and in a room
+  // read through a person's account the person's words and the agent's stand under one and the same number
+  // (docs/wake.md, 「Who reaches the session」).
+  if holds_own(archive, inbound.chat_id, inbound.message_id, &agent.name).await? {
     return Ok(Weighed::Own);
   }
 
@@ -459,8 +462,9 @@ async fn grounded(
     return Ok(Weighed::Woken(Ground::Called));
   }
 
+  // A reply reaches the agent whose words the row it answers holds, never whoever its number says.
   if let Some(replied) = inbound.reply_to_message_id
-    && holds_own(archive, inbound.chat_id, replied, &agent.name, own).await?
+    && holds_own(archive, inbound.chat_id, replied, &agent.name).await?
   {
     return Ok(Weighed::Woken(Ground::Answered));
   }
@@ -553,8 +557,16 @@ pub async fn hand(
 
   let pinnable = receiver.roads().pinnable(&inbound.via, inbound.mode.as_deref()).await;
   let read_through = inbound.via_reader.unwrap_or(!pinnable);
+  // Whose every handed line the record keeps it as, read off the rows once and stamped onto the lines, so the
+  // round's readings never fall back on a sender number (docs/messages.md, 「The archive」).
+  let mut words = files.to_vec();
+  words.push(inbound.clone());
+  let agents = rows::agent_message_ids(receiver.db(), inbound.chat_id, &words)
+    .await
+    .unwrap_or_default();
   let carried = |message: &Inbound| Inbound {
     via_reader: Some(read_through),
+    agents_own: Some(agents.contains(&message.message_id)),
     ..message.clone()
   };
   let carried_files = files.iter().map(carried).collect::<Vec<Inbound>>();
@@ -612,6 +624,7 @@ pub async fn hand_owner_words(receiver: &Receiver, message: Inbound) -> Result<b
         &[],
         &Inbound {
           via_reader: Some(false),
+          agents_own: Some(false),
           ..message
         },
         room,

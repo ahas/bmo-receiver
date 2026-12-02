@@ -8,7 +8,9 @@
 use std::io::Read;
 
 use clap::{Args, Subcommand};
-use receiver_client::{FileFill, FileFills, FillOutcome, HandoverAsked, ReceiverClient, RoomRegistration};
+use receiver_client::{
+  FileFill, FileFills, FillOutcome, HandoverAsked, LineMend, LineMends, ReceiverClient, RoomRegistration,
+};
 use room_calls::additions;
 use room_calls::sends::{
   Act, PhotoInput, Picture, PinInput, RandomDrawInput, ReactInput, SayInput, StickerInput,
@@ -23,11 +25,12 @@ use room_calls::verbs::{self as noun_verbs, Noun, Request, Step};
 
 /// The nouns `bmo` dispatches to this command, each marked `home`: the receiver's rooms, the draws its store
 /// keeps and the sessions it hands over are the operations machine's.
-pub const NOUNS: [&str; 21] = [
+pub const NOUNS: [&str; 22] = [
   "room say\thome",
   "room registration\thome",
   "room add\thome",
   "room fill-files\thome",
+  "room mend-lines\thome",
   "room list\thome",
   "room show\thome",
   "room set\thome",
@@ -116,6 +119,22 @@ pub struct FillArgs {
   /// Print the rows the pass would ask, and ask nothing.
   #[arg(long = "dry-run")]
   pub dry_run: bool,
+}
+
+/// The words of `room mend-lines`: one room's lines the record misfiled as an agent's, taken back from the
+/// record, their files asked again where wanted.
+#[derive(Args, Debug)]
+#[command(allow_negative_numbers = true)]
+pub struct MendArgs {
+  /// The room.
+  #[arg(long)]
+  pub room: i64,
+  /// Print the list the pass would take and write nothing.
+  #[arg(long = "dry-run")]
+  pub dry_run: bool,
+  /// Ask each mended row that kept no file of the room's chat service again.
+  #[arg(long = "fetch-files")]
+  pub fetch_files: bool,
 }
 
 /// The words of `room add`: a chat-service room added on the owner's word in the turn, or the
@@ -411,6 +430,67 @@ pub async fn room_fill_files(config: &Config, args: FillArgs) -> Result<Vec<Stri
     .map_err(|why| VerbError::Refused(why.to_string()))?;
 
   Ok(fill_lines(&filled))
+}
+
+// A mending pass as the verb prints it: a line for each row it reached, then what it took and wrote, and
+// where the asking of files ended on a road it could not reach.
+fn mend_lines(mends: &LineMends) -> Vec<String> {
+  let mut lines: Vec<String> = mends
+    .rows
+    .iter()
+    .map(|row| {
+      let mut line =
+        format!("message {} sent {}: {} -> {name}", row.message, row.sent_at, row.agent, name = row.name);
+
+      if let Some(outcome) = &row.outcome {
+        line.push_str(&format!(": files {outcome}", outcome = outcome.as_str()));
+      }
+      if !row.files.is_empty() {
+        let files: Vec<String> =
+          row.files.iter().map(|file| format!("{} {} bytes", file.kind, file.bytes)).collect();
+
+        line.push_str(&format!(" ({})", files.join(", ")));
+      }
+      if let Some(reason) = &row.reason {
+        line.push_str(&format!(": {reason}"));
+      }
+      if row.unworn {
+        line.push_str(": the agent's picture came off the sender");
+      }
+
+      line
+    })
+    .collect();
+  let written = mends.rows.len();
+  let fetched: usize = mends.rows.iter().map(|row| row.files.len()).sum();
+  let bytes: u64 = mends.rows.iter().flat_map(|row| &row.files).map(|file| file.bytes).sum();
+
+  lines.push(format!(
+    "room {}: {} rows {}, {} names written, {fetched} files fetched, {bytes} bytes",
+    mends.room,
+    written,
+    if mends.dry_run { "to mend" } else { "mended" },
+    written
+  ));
+  if let Some(why) = &mends.unreached {
+    lines.push(format!("the asking of files ended on a road it could not reach: {why}"));
+  }
+
+  lines
+}
+
+/// `room mend-lines`: one room's misfiled lines taken back through `POST /rooms/{roomId}/line-mends`.
+pub async fn room_mend_lines(config: &Config, args: MendArgs) -> Result<Vec<String>, VerbError> {
+  let asked = LineMend {
+    dry_run: args.dry_run,
+    fetch_files: args.fetch_files,
+  };
+  let mends = client(config)?
+    .mend_lines(args.room, &asked)
+    .await
+    .map_err(|why| VerbError::Refused(why.to_string()))?;
+
+  Ok(mend_lines(&mends))
 }
 
 /// `room add`: a chat-service room added in record-only mode through the receiver's own `POST /rooms` on the

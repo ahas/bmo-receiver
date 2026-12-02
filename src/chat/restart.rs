@@ -4,7 +4,6 @@
 //! with the deployment's purpose, then the words a restart left unread handed to the rooms where they wake the
 //! agent.
 
-use std::collections::HashSet;
 use std::time::Duration;
 
 use receiver_codes::FixedLine;
@@ -313,19 +312,6 @@ pub async fn queue_back_notice(receiver: &Receiver) {
   kick(receiver);
 }
 
-/// The numbers the room's other answerers speak under there, as the room's own road gave them.
-async fn answerer_numbers(receiver: &Receiver, chat_id: i64, road: &str) -> HashSet<i64> {
-  let rows = all(
-    receiver.db(),
-    r#"SELECT "sender_id" FROM "room_supervisors" WHERE "chat_id" = $1 AND "road" = $2"#,
-    vec![chat_id.into(), road.into()],
-  )
-  .await
-  .unwrap_or_default();
-
-  HashSet::from_iter(rows.iter().filter_map(|row| row.try_get::<i64>("", "sender_id").ok()))
-}
-
 /// The lines an agent's backlog turn takes (docs/messages.md, 「Backlog」): from the first unread line sent since
 /// `since` that wakes it by the one rule, that line and every unread line after it, as a live round takes the words
 /// that came after the call that woke it; none where no such line wakes it.
@@ -376,8 +362,6 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
     }
 
     let road = rooms.room_road(chat_id).await.unwrap_or_default();
-    let bmo = rooms.identity_in(chat_id).await;
-    let others = answerer_numbers(receiver, chat_id, &road).await;
     let Some(last_read) = rows::last_read(db, chat_id).await.ok().flatten() else {
       if let Some(latest) = latest(db, chat_id).await {
         let _ = rows::set_last_read(db, chat_id, latest).await;
@@ -387,11 +371,16 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
     };
     let room = rooms.room_facts(chat_id).await;
     let mut unread: Vec<Inbound> = vec![];
+    let after = rows::messages_after(db, chat_id, last_read, &road).await.unwrap_or_default();
+    // Lines the record keeps as an agent's stand out of the unread: the row names whose it is, and a sender
+    // number says nothing where a person's account carries the agent's lines too (docs/messages.md,
+    // 「The archive」).
+    let agents = rows::agent_message_ids(db, chat_id, &after).await.unwrap_or_default();
 
-    for message in rows::messages_after(db, chat_id, last_read, &road).await.unwrap_or_default() {
+    for message in after {
       let sender = message.sender_id;
 
-      if sender.is_some_and(|sender| Some(sender) == bmo || others.contains(&sender)) {
+      if agents.contains(&message.message_id) {
         continue;
       }
 
@@ -403,6 +392,7 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
 
       unread.push(Inbound {
         via_reader: Some(false),
+        agents_own: None,
         ..message
       });
     }

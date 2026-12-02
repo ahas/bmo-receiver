@@ -346,7 +346,8 @@ impl Reading<'_> {
       let secret_taken =
         secrets::marked(&one.text) || one.transcript.as_deref().is_some_and(secrets::marked);
 
-      if !secret_noted && one.sender_id == Some(self.owner) && secret_taken {
+      if !secret_noted && one.sender_id == Some(self.owner) && one.agents_own != Some(true) && secret_taken
+      {
         notes.push(fill_marks(&shape.secret_taken, &[("marker", secrets::marker())]));
         secret_noted = true;
       }
@@ -411,7 +412,7 @@ impl Reading<'_> {
       sent_at: message.sent_at,
       message_id: message.message_id,
       sender_name: &message.sender_name,
-      owner: message.sender_id == Some(self.owner),
+      owner: message.sender_id == Some(self.owner) && message.agents_own != Some(true),
       text: &text,
       notes: &notes,
     }))

@@ -255,6 +255,11 @@ impl ReceiverClient {
     Self::answered(self.send(Method::POST, &["rooms", &room_id.to_string(), "file-fills"], fill)).await
   }
 
+  /// `POST /rooms/{roomId}/line-mends`.
+  pub async fn mend_lines(&self, room_id: i64, mend: &LineMend) -> Answer<LineMends> {
+    Self::answered(self.send(Method::POST, &["rooms", &room_id.to_string(), "line-mends"], mend)).await
+  }
+
   /// `GET /rooms/{roomId}/messages/{messageId}/files/{place}`.
   pub async fn message_file(
     &self,

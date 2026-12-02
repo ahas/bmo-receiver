@@ -31,6 +31,7 @@ fn line(message_id: i64, text: &str) -> Inbound {
     via: "road-a".into(),
     mode: Some("human-avatar".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   }

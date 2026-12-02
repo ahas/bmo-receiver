@@ -420,6 +420,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `GET /rooms/{roomId}/messages/{messageId}/files/{place}` | `download` | the file's bytes |
 | `GET /rooms/{roomId}/messages/{messageId}/picture` | | the picture's bytes |
 | `POST /rooms/{roomId}/file-fills` | `FileFill`: `rows`, `dryRun` | `FileFills` |
+| `POST /rooms/{roomId}/line-mends` | `LineMend`: `dryRun`, `fetchFiles` | `LineMends` |
 | `GET /rooms/{roomId}/day-start` | `from` (epoch milliseconds) | `messageId`, the first message a person said at or after it, or null |
 | `GET /rooms/{roomId}/pictures` | `at`, `before`, `after`, `limit` | a page of `Picture`, `before` and `total` |
 | `GET /avatars` | `after`, `limit` | a page of `Avatar`: the profile pictures kept, oldest taken first |
@@ -520,6 +521,16 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   run), `reason` (the road's own sentence, or null) and `files`, each `kind` (`image` for a picture, else the
   kind its `collected_items` row names) and `bytes` (what the store holds of it). A room whose road declares no
   `fetchMedia` is refused 409 `room-fetches-no-files`, and one where a pass already runs 409 `room-files-filling`.
+- **A line mend** takes back lines the record misfiled as an agent's, from the record alone
+  (`docs/messages.md`, 「The archive」). `LineMend` is `dryRun` (answer the list, write nothing) and `fetchFiles`
+  (after the mending, ask each mended row that holds no file of the room's chat service by the number its delivery
+  there was answered under). `LineMends` is `room`, `dryRun`, and `rows`, each a `MendedRow`: `message`, `sentAt`,
+  `sender`, `agent` (the agent taken off it), `name` (the person's name the row takes: the name the room's record
+  last showed that sender by on a line of nobody's agent, else the name it holds for them, else the web unit's
+  user of it, else its number), `files` and `outcome` as a
+  `FilledRow` has them, and `unworn` where the sender no longer stands as that agent's anywhere and the agent's
+  picture was taken off the number. A dry run writes nothing, files included, and answers each row with the name
+  it would take.
 - **The metadata is opaque:** it is kept and handed back unread, so what it holds is the chat service's to state;
   only its strings are read, each for secret-shaped runs as a message's words are (`docs/messages.md`, 「Secrets
   taken out」).

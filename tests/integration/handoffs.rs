@@ -342,6 +342,7 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   };
@@ -418,6 +419,7 @@ fn worded(message_id: i64, text: &str) -> Inbound {
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   }

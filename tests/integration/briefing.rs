@@ -564,6 +564,7 @@ async fn a_round_the_owner_spoke_in_a_notice_turn_with_the_switch_off_and_an_age
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   };
@@ -636,6 +637,7 @@ async fn a_notice_round_whose_new_messages_hold_only_the_services_own_line_is_su
     via: "record".into(),
     mode: None,
     via_reader: Some(false),
+    agents_own: None,
     reader_account: None,
     album: None,
   };

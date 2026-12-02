@@ -65,6 +65,7 @@ fn inbound(chat_id: i64, message_id: i64, sender_id: i64, text: &str) -> Inbound
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   }
@@ -359,8 +360,8 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_wi
   // wake her with her own words.
   scratch
     .run(
-      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
-         VALUES (-121, 2, 77, 'Agent C', 1760000001, 'agent-a, look at this', 'road-a')"#,
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES (-121, 2, 77, 'Agent C', 1760000001, 'agent-a, look at this', 'road-a', 'agent-c')"#,
       vec![],
     )
     .await;

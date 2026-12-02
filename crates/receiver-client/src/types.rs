@@ -481,6 +481,56 @@ pub struct FileFill {
   pub dry_run: bool,
 }
 
+/// `POST /rooms/{roomId}/line-mends`: a pass over the room's lines the record misfiled as an agent's, taken
+/// back from the record alone (`docs/messages.md`, 「The archive」).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LineMend {
+  /// Print the list the pass would take and write nothing, files included.
+  #[serde(default)]
+  pub dry_run: bool,
+  /// After the mending, ask each mended row that holds no file of the room's chat service, by the number its
+  /// delivery there was answered under.
+  #[serde(default)]
+  pub fetch_files: bool,
+}
+
+/// One misfiled line a pass reached.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MendedRow {
+  pub message: i64,
+  /// Epoch milliseconds.
+  pub sent_at: i64,
+  /// The person's number the line stands under.
+  pub sender: Option<i64>,
+  /// The agent taken off the row.
+  pub agent: String,
+  /// The person's name the row takes: the name the room's record last showed that sender by, else the web
+  /// unit's user of it, else the number.
+  pub name: String,
+  /// Files kept for the row by `fetchFiles`, empty without it and on a dry run.
+  pub files: Vec<FilledFile>,
+  /// What the road answered for the row's files; null where none were asked or the row needed none.
+  pub outcome: Option<FillOutcome>,
+  /// The road's own sentence, where it gave one.
+  pub reason: Option<String>,
+  /// Whether the sender no longer stands as that agent's anywhere and the agent's picture came off the number.
+  pub unworn: bool,
+}
+
+/// `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LineMends {
+  pub room: i64,
+  pub dry_run: bool,
+  pub rows: Vec<MendedRow>,
+  /// Why the room's road could not be reached while files were asked, where that ended the asking; null
+  /// otherwise.
+  pub unreached: Option<String>,
+}
+
 /// What the chat service answered for one row a pass asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]

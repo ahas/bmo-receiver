@@ -15,8 +15,8 @@ use std::time::Duration;
 use bmo_receiver::chat::instructions::{Rooms, deliver_pending};
 use bmo_receiver::chat::restart::say_stop;
 use bmo_receiver::command::{
-  self, AddArgs, DrawWord, FillArgs, HandoffArgs, PhotoArgs, PinArgs, ReactArgs, RegistrationArgs, SayArgs,
-  StickerArgs, TalkArgs, VerbArgs,
+  self, AddArgs, DrawWord, FillArgs, HandoffArgs, MendArgs, PhotoArgs, PinArgs, ReactArgs,
+  RegistrationArgs, SayArgs, StickerArgs, TalkArgs, VerbArgs,
 };
 use bmo_receiver::config::{self, Config};
 use bmo_receiver::receiver::handover::routes as handover_routes;
@@ -158,6 +158,9 @@ enum RoomWord {
   Add(AddArgs),
   /// A bounded pass over a room's placeholder rows, asking its chat service for their files again.
   FillFiles(FillArgs),
+  /// A room's lines the record misfiled as an agent's, taken back from the record; `--dry-run` lists what it
+  /// would take and writes nothing, `--fetch-files` asks the files a mended row never kept.
+  MendLines(MendArgs),
   /// The rooms the shell's account reads.
   List(VerbArgs),
   /// One room, its archive and, for the administrator, its chat services.
@@ -574,6 +577,7 @@ async fn main() -> ExitCode {
       RoomWord::Registration(args) => answered(command::room_registration(&config, args).await),
       RoomWord::Add(args) => answered(command::room_add(&config, args).await),
       RoomWord::FillFiles(args) => answered(command::room_fill_files(&config, args).await),
+      RoomWord::MendLines(args) => answered(command::room_mend_lines(&config, args).await),
       RoomWord::List(args) => answered(command::noun_step(&config, Noun::Room, Step::List, args).await),
       RoomWord::Show(args) => answered(command::noun_step(&config, Noun::Room, Step::Show, args).await),
       RoomWord::Set(args) => answered(command::noun_step(&config, Noun::Room, Step::Set, args).await),

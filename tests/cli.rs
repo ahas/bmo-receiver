@@ -62,11 +62,12 @@ const LISTED: [&str; 24] = [
 ];
 
 // The nouns `bmo` dispatches to this command, each on the operations machine.
-const NOUNS: [&str; 21] = [
+const NOUNS: [&str; 22] = [
   "room say\thome",
   "room registration\thome",
   "room add\thome",
   "room fill-files\thome",
+  "room mend-lines\thome",
   "room list\thome",
   "room show\thome",
   "room set\thome",

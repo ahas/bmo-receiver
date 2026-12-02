@@ -316,6 +316,14 @@ flowchart TD
   nobody, is carried nowhere and is answered as not held, and the journal says so once for the room, the account
   and the service. A chain that cannot be read refuses the hand-over, so the service hands the line again rather
   than lose it.
+- **A room read through a person's own account files their words and the agent's under one and the same
+  number.** Such a room's `identity` is the account's own number, which is the number the room's agents' lines are
+  filed under there, so what tells them apart is the line and never the number: the avatar voice and the agent's
+  name tag mark the agent's, and every other line standing under that number is that person's. Where one service
+  reads a room through a person's account and carries an account of its own there besides, the room's `identity` is
+  that account's number, which is no person's number, and the lines the road's own voice speaks there stay the
+  agent's however they were read (`docs/messages.md`, 「The archive」). This holds for every person whose account a supervisor speaks through, the
+  owner's own among them; no line of no person is judged by a path of its own.
 - **The room stands on its chat service and the record** as any room a service hands over does: its provider list
   is the service that handed it and the record, its own road is that service, and a line read through a person's
   account already stands on that road, so nothing of it is carried back out. Its words are archived, and the
@@ -836,7 +844,9 @@ flowchart TD
   - when its life runs out without its being told again;
   - when a message of the same person is kept live in the same room: a chat service's hand-over, the owner's words
     and an account's words in the console, read by the sender the message is kept under, linked to its account
-    where the web unit links one;
+    where the web unit links one. The one decision of whose a kept line is speaks first (`docs/messages.md`,
+    「The archive」), and an agent's own line ends no person's mark where the room reads through that person's
+    account and the two stand under one and the same number;
   - when the chat service that told it stops being ready (「A chat service that stops being ready」 below).
 - **A mark that ends is told off once;** a mark told off that was not standing tells nothing.
 
@@ -1053,10 +1063,14 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   the service holds the room, the room's kind, the agent's number there and whose one-to-one it is. These four are
   the room's facts. Every screen and turn reads a room's title off the receiver's own record, which follows what
   the room's chat service calls it (「A room's title」 below).
-- **Who the agent is differs per room,** so it is asked per room, the room route's `identity`. A chat service where
+- **Who the agent is differs per room,** so it is asked per room, the room route's `identity`: the number the
+  agent's words are filed under there. A chat service where
   the agent holds an ordinary account has the agent's own words under an ordinary sender number, and a receiver that
   derived the agent's identity from one service's token would count its own words as unread and fail to recognise a
-  reply to itself.
+  reply to itself. The number is where the agent's lines go, not which lines are the agent's: in a room read
+  through a person's own account it is that person's number, which their own words share (「A room read through a
+  person's account」 above), and whose every line is one is the one decision's (`docs/messages.md`, 「The
+  archive」).
 - **The owner's private chat is the room numbered as his own number,** the one he has always had, or the room the
   configuration's `owner_room` names in its place. It reads as the owner's private chat on every screen and in
   every round, and a chat service's `kind` of `owner` is read for no other room. Which messengers it is on is its

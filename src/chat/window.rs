@@ -270,9 +270,18 @@ pub fn once_block(chat: i64, path: &str, text: &str, holds: Option<&str>) -> Str
   )
 }
 
-/// Whether anybody's words came into a turn rather than the system's own lines alone.
-pub fn people_spoke(room: Room, messages: &[Inbound], said: &[String]) -> bool {
-  messages.iter().any(|message| message.sender_id != room.identity) || !said.is_empty()
+/// Whether anybody's words came into a turn rather than the system's own lines alone: an agent's line, which
+/// the row names (`docs/messages.md`, 「The archive」) or the handed line carries as its stamp, is the system
+/// speaking, whoever it stands under, and so is a line the service itself put in the room, which stands under
+/// no sender at all.
+pub fn people_spoke(messages: &[Inbound], agents: &HashSet<i64>, said: &[String]) -> bool {
+  messages.iter().any(|message| is_somebody(message, agents)) || !said.is_empty()
+}
+
+/// Whether a handed line is somebody's words: not an agent's, which the stamp or the row says, and not the
+/// service's own, which carries no sender.
+pub fn is_somebody(message: &Inbound, agents: &HashSet<i64>) -> bool {
+  message.sender_id.is_some() && message.agents_own != Some(true) && !agents.contains(&message.message_id)
 }
 
 /// The line a turn's message is handed to the pickers as.
@@ -358,11 +367,14 @@ pub async fn brain_reaches(receiver: &Receiver, agent: &str) -> bool {
 /// settled with nothing of them read (docs/boundary-api.md, 「The gate」).
 pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Selection, Fault> {
   let chat_id = material.chat_id;
+  // Whose every message of the turn is, the rows say, and the speakers of the round are the people's among them
+  // (docs/messages.md, 「The archive」).
+  let agents = rows::agent_message_ids(receiver.db(), chat_id, material.messages).await?;
   let speakers: Vec<i64> = material
     .messages
     .iter()
+    .filter(|message| is_somebody(message, &agents))
     .filter_map(|message| message.sender_id)
-    .filter(|id| Some(*id) != material.room.identity)
     .collect();
   let instruction_lines: Vec<String> =
     material.instructions.iter().map(|text| instruction_line(text)).collect();
@@ -376,7 +388,7 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
   lines.extend(material.said.iter().cloned());
 
   let message_id = material.messages.last().map(|message| message.message_id);
-  let spoke = people_spoke(material.room, material.messages, material.said);
+  let spoke = people_spoke(material.messages, &agents, material.said);
   let answered = if spoke && !material.messages.is_empty() {
     let ids: Vec<i64> = material.messages.iter().map(|message| message.message_id).collect();
 

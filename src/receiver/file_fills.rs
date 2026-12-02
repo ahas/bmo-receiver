@@ -123,21 +123,22 @@ pub async fn placeholders(
     .collect()
 }
 
-// What the road answered for one row, as the record keeps it.
-struct Answer {
-  outcome: FillOutcome,
-  reason: Option<String>,
+// What the road answered for one row, as the record keeps it. The line mending asks a road for a row's
+// files on these same terms (docs/messages.md, 「The archive」).
+pub(crate) struct Answer {
+  pub(crate) outcome: FillOutcome,
+  pub(crate) reason: Option<String>,
 }
 
 impl Answer {
-  fn of(outcome: FillOutcome, reason: Option<String>) -> Self {
+  pub(crate) fn of(outcome: FillOutcome, reason: Option<String>) -> Self {
     Self { outcome, reason }
   }
 }
 
 // A road's failure read as the row's outcome: the platform's `unavailable`, any other answer a refusal; none where
 // the road was not reached, which ends the pass with nothing recorded.
-fn answered_failure(why: &ClientFailure) -> Option<Answer> {
+pub(crate) fn answered_failure(why: &ClientFailure) -> Option<Answer> {
   match why {
     ClientFailure::Unreachable { .. } | ClientFailure::Transport { .. } => None,
     ClientFailure::Answered {
@@ -161,7 +162,11 @@ fn size_of(path: &Path) -> Option<u64> {
 
 // What the stores hold of a message's files now: its pictures, the first on its row and an album's later ones
 // beside it, then its kept files with their kinds.
-async fn held_files(db: &DatabaseConnection, room: i64, message: i64) -> Result<Vec<FilledFile>, Fault> {
+pub(crate) async fn held_files(
+  db: &DatabaseConnection,
+  room: i64,
+  message: i64,
+) -> Result<Vec<FilledFile>, Fault> {
   let mut held = vec![];
   let row = rows::message(db, room, message, "").await?;
 
@@ -199,7 +204,7 @@ async fn held_files(db: &DatabaseConnection, room: i64, message: i64) -> Result<
 }
 
 // The outcome kept on the row's account, so no pass asks it again.
-async fn record(
+pub(crate) async fn record(
   db: &DatabaseConnection,
   room: i64,
   message: i64,

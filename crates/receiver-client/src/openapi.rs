@@ -485,6 +485,17 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
+    "POST",
+    "/rooms/{roomId}/line-mends",
+    "mendLines",
+    "Messages",
+    "A pass over the room's lines the record misfiled as an agent's: each loses its agent and takes its person's name, and a mended row that kept no file is asked of its chat service by the number its delivery there was answered under.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<LineMend>()),
+    vec![(200, json_answer::<LineMends>(&mut generator))],
+    vec!["unauthorized", "bad-request", "private-room", "upstream-failed", "failed"]
+  );
+  add!(
     "GET",
     "/rooms/{roomId}/day-start",
     "dayStart",

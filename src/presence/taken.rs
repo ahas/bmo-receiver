@@ -213,8 +213,14 @@ pub async fn console_typing(receiver: &Receiver, room: i64, account: i64, on: bo
   Ok(())
 }
 
-/// A message kept live in a room ends the mark of the one who said it there.
-pub async fn spoke(receiver: &Receiver, inbound: &Inbound) {
+/// A message kept live in a room ends the mark of the one who said it there. `own` is the one decision's verdict
+/// on the line (`docs/messages.md`, 「The archive」): an agent's own line ends no person's mark, which matters
+/// where a room reads through that person's own account and the two stand under one and the same number.
+pub async fn spoke(receiver: &Receiver, inbound: &Inbound, own: bool) {
+  if own {
+    return;
+  }
+
   let Some(sender) = inbound.sender_id else { return };
   let present = receiver.present();
   let writing = present.writing_in(inbound.chat_id);

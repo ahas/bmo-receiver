@@ -12,6 +12,7 @@ mod console_rooms;
 mod file_fills;
 mod files;
 mod job_queue;
+mod line_mends;
 mod listening;
 mod message_files;
 mod message_holdings;
@@ -35,6 +36,7 @@ mod room_archive;
 mod room_figures;
 mod room_grants;
 mod room_keeping;
+mod room_kinds;
 mod room_members;
 mod room_mutes;
 mod room_pictures;
@@ -87,6 +89,7 @@ fn inbound(chat_id: i64, message_id: i64, sender_id: i64, text: &str) -> Inbound
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,
+    agents_own: None,
     reader_account: None,
     album: None,
   }

@@ -1129,7 +1129,10 @@ impl Conversations {
               .rev()
               .find(|message| !message.via_reader.unwrap_or(false))
               .map(|message| message.message_id);
-            conv.held.all_from_owner = conv.buffer.iter().all(|message| message.sender_id == Some(owner));
+            conv.held.all_from_owner = conv
+              .buffer
+              .iter()
+              .all(|message| message.sender_id == Some(owner) && message.agents_own != Some(true));
             self.set_deadline(&mut conv, chat_id, window, false);
             vacant.insert(conv);
             true
@@ -1452,7 +1455,10 @@ impl Conversations {
         }
 
         conv.reply_target = (!last.via_reader.unwrap_or(false)).then_some(last.message_id);
-        conv.held.all_from_owner = conv.buffer.iter().all(|message| message.sender_id == Some(owner));
+        conv.held.all_from_owner = conv
+          .buffer
+          .iter()
+          .all(|message| message.sender_id == Some(owner) && message.agents_own != Some(true));
         conv.window_until = called;
         self.set_deadline(&mut conv, chat_id, window, false);
         state.active.insert(chat_id, conv);
@@ -1478,7 +1484,7 @@ impl Conversations {
         return;
       }
 
-      if message.sender_id != Some(owner) {
+      if message.sender_id != Some(owner) || message.agents_own == Some(true) {
         conv.held.all_from_owner = false;
       }
 
@@ -2176,7 +2182,7 @@ impl Conversations {
     // The round's privilege is its own people's words', in any room and whatever an earlier round of the
     // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is the
     // owner's in his private room alone (docs/unified-bmo.md).
-    let peoples = self.peoples_senders(chat_id, &batch, room).await;
+    let peoples = self.peoples_senders(chat_id, &batch).await;
 
     held.all_from_owner = if peoples.is_empty() {
       room.owner_room
@@ -2553,9 +2559,11 @@ impl Conversations {
     // A notice turn of the owner's private chat is heard as well as read (docs/voiced-notices.md, 「The summary of
     // a notice turn」): nobody spoke in its round, a line the service itself put in the room being nobody, and it
     // sent a line.
+    let agents = rows::agent_message_ids(self.0.receiver.db(), chat_id, &batch).await.unwrap_or_default();
+
     if let Some(sent) = &sent
       && chat_id == self.owner_room()
-      && !super::briefing::somebody_spoke(&batch, room)
+      && !super::briefing::somebody_spoke(&batch, &agents)
       && !instructions.is_empty()
       && super::briefing::speaks(&receiver, self.agent()).await
     {
@@ -2974,20 +2982,20 @@ impl Conversations {
   /// not his, never words that are his alone. The others wait and open the round after.
   pub async fn meanwhile(&self, chat_id: i64, privileged: bool) -> Vec<Inbound> {
     let owner = self.owner();
-    let (waiting, room) = {
+    let waiting = {
       let state = self.state();
       let Some(conv) = state.active.get(&chat_id) else {
         return vec![];
       };
 
-      (conv.buffer.clone(), conv.room)
+      conv.buffer.clone()
     };
 
     if waiting.is_empty() {
       return vec![];
     }
 
-    let peoples = self.peoples_senders(chat_id, &waiting, room).await;
+    let peoples = self.peoples_senders(chat_id, &waiting).await;
 
     if !joins_round(privileged, &peoples, owner) {
       return vec![];
@@ -3398,34 +3406,16 @@ impl Conversations {
     });
   }
 
-  // The senders of a batch's people's words: every message but an agent's line, which the record marks with its
-  // agent, which stands under no sender, or under the agent's own number in the room.
-  async fn peoples_senders(&self, chat_id: i64, batch: &[Inbound], room: Room) -> Vec<i64> {
-    let ids: Vec<sea_orm::Value> = batch.iter().map(|message| message.message_id.into()).collect();
-    let agents: HashSet<i64> = if ids.is_empty() {
-      HashSet::new()
-    } else {
-      let placeholders = (2..ids.len() + 2).map(|n| format!("${n}")).collect::<Vec<_>>().join(", ");
-      let values = std::iter::once(chat_id.into()).chain(ids).collect();
-
-      crate::all(
-        self.0.receiver.db(),
-        &format!(
-          r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL
-             AND "message_id" IN ({placeholders})"#
-        ),
-        values,
-      )
-      .await
-      .map(|rows| rows.iter().filter_map(|row| row.try_get::<i64>("", "message_id").ok()).collect())
-      .unwrap_or_default()
-    };
+  // The senders of a batch's people's words: every message but an agent's line, which the row names with its
+  // agent (`docs/messages.md`, 「The archive」), and which stands under no sender. A sender number settles
+  // nothing: in a room read through a person's account the person's words and the agent's share one number.
+  async fn peoples_senders(&self, chat_id: i64, batch: &[Inbound]) -> Vec<i64> {
+    let agents = rows::agent_message_ids(self.0.receiver.db(), chat_id, batch).await.unwrap_or_default();
 
     batch
       .iter()
       .filter(|message| !agents.contains(&message.message_id))
       .filter_map(|message| message.sender_id)
-      .filter(|sender| Some(*sender) != room.identity)
       .collect()
   }
 

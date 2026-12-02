@@ -859,39 +859,36 @@ pub async fn archived_number(
   Ok(row.map(|row| row.try_get("", "sender_id")).transpose()?)
 }
 
-/// Whether a message of a room's record holds an agent's own words (docs/wake.md, 「Who reaches the session」): one
-/// kept as a send of the agent's, or one filed under `own`, the number its words stand under.
+/// Whether a message of a room's record holds an agent's own words (docs/wake.md, 「Who reaches the session」):
+/// the row names the agent whose words it keeps, the one decision having written its verdict there
+/// (`docs/messages.md`, 「The archive」). A sender's number says nothing of it: in a room read through a person's
+/// account the person's lines and the agent's share one number.
 pub async fn holds_own(
   db: &DatabaseConnection,
   chat_id: i64,
   message_id: i64,
   agent: &str,
-  own: Option<i64>,
 ) -> Result<bool, NotReceived> {
   let row = one(
     db,
-    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2
-       AND ("agent_name" = $3 OR "sender_id" = $4)"#,
-    vec![chat_id.into(), message_id.into(), agent.into(), own.into()],
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "agent_name" = $3"#,
+    vec![chat_id.into(), message_id.into(), agent.into()],
   )
   .await?;
 
   Ok(row.is_some())
 }
 
-/// Whether a message of a room's record holds any agent's words: one kept as an agent's send, or one filed under
-/// `identity`, the number the room's agents speak under there.
+/// Whether a message of a room's record holds any agent's words: its row names one.
 pub async fn holds_agents(
   db: &DatabaseConnection,
   chat_id: i64,
   message_id: i64,
-  identity: Option<i64>,
 ) -> Result<bool, NotReceived> {
   let row = one(
     db,
-    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2
-       AND ("agent_name" IS NOT NULL OR "sender_id" = $3)"#,
-    vec![chat_id.into(), message_id.into(), identity.into()],
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 AND "agent_name" IS NOT NULL"#,
+    vec![chat_id.into(), message_id.into()],
   )
   .await?;
 

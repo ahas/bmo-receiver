@@ -17,6 +17,7 @@ mod handoffs;
 mod handovers;
 mod hooks;
 mod instructions;
+mod line_mends;
 mod lines;
 mod message_acts;
 mod message_files;
@@ -309,6 +310,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/rooms/{roomId}/messages/{messageId}/files/{place}", get(message_files::file)),
     ("GET", "/rooms/{roomId}/messages/{messageId}/picture", get(message_files::picture)),
     ("POST", "/rooms/{roomId}/file-fills", post(file_fills::fill)),
+    ("POST", "/rooms/{roomId}/line-mends", post(line_mends::mend)),
     ("GET", "/rooms/{roomId}/day-start", get(console::day_start)),
     ("GET", "/rooms/{roomId}/pictures", get(console::pictures)),
     ("GET", "/avatars", get(message_files::avatars)),

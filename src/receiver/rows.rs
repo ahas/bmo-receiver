@@ -260,6 +260,7 @@ fn inbound_of(row: &QueryResult, via: &str) -> Result<Inbound, DbErr> {
     reader_account: row.try_get("", "reader_account")?,
     mode: None,
     via_reader: None,
+    agents_own: Some(row.try_get::<Option<String>>("", "agent_name")?.is_some()),
     album: row.try_get("", "album")?,
   })
 }
@@ -411,7 +412,10 @@ pub async fn messages_after(
   Ok(rows.iter().map(|row| inbound_of(row, via)).collect::<Result<_, _>>()?)
 }
 
-/// Which of `messages` in a room the agent itself wrote: the rows its own sends were written as.
+/// Which of `messages` in a room the record keeps as an agent's line: the row names its agent, set there by
+/// the one decision that settles whose a line is (`docs/messages.md`, 「The archive」). A sender's number
+/// settles nothing of it: in a room read through a person's account the person's lines and the agent's share
+/// one number.
 pub async fn agent_message_ids(
   db: &DatabaseConnection,
   chat_id: i64,

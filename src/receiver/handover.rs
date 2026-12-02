@@ -61,6 +61,7 @@ pub fn inbound(room_id: i64, message_id: i64, account_id: Option<i64>, message: 
       .ok()
       .and_then(|mode| mode.as_str().map(str::to_owned)),
     via_reader: None,
+    agents_own: None,
     album: message.album,
   }
 }

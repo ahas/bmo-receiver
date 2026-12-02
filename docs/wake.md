@@ -119,13 +119,17 @@ its rounds.
 - **Three grounds, decided before any gate or session.** In any other chat the receiver itself decides, and a
   message reaches the agent's session on exactly three grounds: it calls the agent by name, it replies to a
   message of the agent's own, or that room's window is open.
-- **A message of the agent's own is one the room's record holds as its words:** kept as a send of the agent's,
-  its answers and every message its tools put in the room alike (`docs/messages.md`, 「What an agent
-  can send back」), or filed under the number its words stand under. A line sent on a messenger is kept under the
+- **A message of the agent's own is one the room's record holds as its words:** the row names the agent whose
+  words it keeps, set there by the one decision that settles whose every line is (`docs/messages.md`, 「The
+  archive」), on its answers, every message its tools put in the room and the lines the receiver says itself in
+  the room's voice alike (`docs/messages.md`, 「What an agent can send back」). No ground is weighed off a
+  sender's number: in a room read through a person's own account the agent's lines and that person's share one
+  number, and the row alone tells them apart. A line sent on a messenger is kept under the
   number the messenger gave it, which is the number a reply there names (`docs/unified-bmo.md`, 「The cases」), and
   a reply a messenger hands over to its copy of a message the record numbered answers that message
   (`docs/receiver.md`, 「A room's chat providers」). So a reply on a messenger to an agent's line, a voice note
-  among them, is a reply to that agent's words and wakes it, in a room with several answerers too.
+  among them, is a reply to that agent's words and wakes it, in a room with several answerers too, and a reply to
+  the person whose account carries the agent's lines is no reply to the agent.
 - **A file is held to the same grounds as words,** read off its caption (`docs/room-files.md`, 「Who a file
   wakes」): its caption calls the agent, it replies to a message of the agent's own, the room's window is open,
   or it stands in a private chat that needs no name, the owner's file in the owner's own chat among them. A
@@ -141,8 +145,8 @@ its rounds.
   but the secret marker, a room not listened to, archived or read-only, a message at or
   before the room's read position, a muted sender. Where the room was weighed agent by agent, it names each
   designated agent with what kept it out: no call, no reply to its words and its window closed, its road closed
-  by the rest, its account left, no conversations standing. A message an agent filed, or one
-  standing under a designated agent's own number, is no word owed an answer and says nothing; the owner's
+  by the rest, its account left, no conversations standing. A message an agent filed, or one the room's record
+  keeps as an agent's line, is no word owed an answer and says nothing; the owner's
   answer to a job's question, handed to bmo-job, says nothing either.
 - **A conversation that took a person's words and lets them go unanswered says so the same way**, once with
   the messages it held: a round its agent's road cannot take under the rest (「The room's queue and the round」),

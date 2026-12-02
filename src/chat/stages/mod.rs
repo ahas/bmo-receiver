@@ -245,6 +245,9 @@ struct Run<'a> {
   marks: Vec<(Mark, i64)>,
   only_marks: bool,
   appending: bool,
+  // The round's words and those shown to it that the record keeps as an agent's lines: the row names their
+  // agent (`docs/messages.md`, 「The archive」), and the people the message answers are the senders of the rest.
+  agents: HashSet<i64>,
   // Whether a message stands, so an answer of nothing keeps it rather than being no verdict.
   standing: bool,
   turn_mark: TurnMark,
@@ -458,7 +461,7 @@ impl Run<'_> {
     let mut people: Vec<(String, Option<i64>)> = vec![];
 
     for message in self.message_turn.batch.iter().chain(self.shown.iter()) {
-      if message.sender_id == self.message_turn.room.identity
+      if self.agents.contains(&message.message_id)
         || set_aside(message.message_id)
         || people.iter().any(|(_, id)| *id == message.sender_id)
       {
@@ -469,6 +472,16 @@ impl Run<'_> {
     }
 
     people
+  }
+
+  // The agent's lines among the round's words and those shown to it, read again whenever the round's words move.
+  async fn note_agents(&mut self) {
+    let words: Vec<Inbound> = self.message_turn.batch.iter().chain(self.shown.iter()).cloned().collect();
+
+    self.agents =
+      crate::receiver::rows::agent_message_ids(self.stager.receiver.db(), self.held.chat_id, &words)
+        .await
+        .unwrap_or_default();
   }
 
   // The people the message answers, one line each as a stage's turn shows them.
@@ -635,6 +648,7 @@ impl Run<'_> {
 
     tell_start(self.conversations, message_turn.round, self.held.chat_id, self.agent, started);
 
+    self.note_agents().await;
     let words = self.stage_prompt(&stage.name, &stage.text);
     let mut answer = self.carry(kind, &stage.name, &words, false).await?;
     let verdict = stage_verdict(&answer.reply.text, answer.ended, &message.text);
@@ -679,6 +693,7 @@ impl Run<'_> {
 
     let read = self.people_read().await;
     let asked = audit::asked(receiver.db(), self.agent).await;
+    self.note_agents().await;
     let said = &INSTRUCTION.audit;
     let mut lines: Vec<String> = vec![];
     let mut asking: Vec<String> = vec![];
@@ -941,6 +956,11 @@ impl Stager {
   ) -> Result<Made, Failure> {
     let receiver = &self.receiver;
     let chat = held.chat_id;
+    let words: Vec<Inbound> =
+      message_turn.batch.iter().chain(message_turn.pushed.iter()).cloned().collect();
+    let agents = crate::receiver::rows::agent_message_ids(receiver.db(), chat, &words)
+      .await
+      .unwrap_or_default();
     let mut run = Run {
       stager: self,
       conversations,
@@ -955,6 +975,7 @@ impl Stager {
       marks: vec![],
       only_marks: false,
       appending: false,
+      agents,
       standing: false,
       turn_mark: TurnMark::default(),
       skip_reason: None,

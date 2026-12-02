@@ -160,7 +160,9 @@ impl Speech {
       via: Road::Record.key(),
       sender_id,
       name: &name,
-      agent: None,
+      // The line is said in the default answerer's voice, and kept as its send: the row says whose it is
+      // (docs/messages.md, 「The archive」).
+      agent: Some(&default),
       voice: None,
       line: Some(&kept),
     };
@@ -350,7 +352,9 @@ impl Speech {
       via,
       sender_id,
       name: &name,
-      agent,
+      // Every line kept here is the speaking agent's: its own where it names one, the default answerer's
+      // where a line nobody asked for names none (docs/messages.md, 「The archive」).
+      agent: Some(speaker),
       voice: voice.as_deref(),
       line,
     };

@@ -16,9 +16,11 @@ pub mod hearing;
 pub mod incoming;
 pub mod labels;
 pub mod left_board;
+pub mod line_mends;
 pub mod listening;
 pub mod metadata;
 pub mod notices;
+pub mod ownership;
 pub mod pictures;
 pub mod pinned;
 pub mod platform;
@@ -97,6 +99,10 @@ pub struct Inbound {
   /// Whether it was read through somebody else's account, once the wake has judged it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub via_reader: Option<bool>,
+  /// Whether the record keeps this line as an agent's, under whichever number it stands, stamped off the row
+  /// where the wake hands a line on (`docs/messages.md`, 「The archive」). None where nothing read the row.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub agents_own: Option<bool>,
   /// The send of several it went out in, named by the number of the send's first message; none for a message
   /// sent alone.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -990,15 +996,16 @@ impl Receiver {
   }
 
   // Where a message is written down and the room's screen told of it, which every road's message passes through
-  // alike.
-  async fn keep(&self, inbound: &Inbound, context: &Context, room: Room) -> Result<(), NotReceived> {
+  // alike. `own` is the one decision's verdict on the line (`ownership::is_agents_own`), which the caller has
+  // already read for the wake.
+  async fn keep(&self, inbound: &Inbound, context: &Context, own: bool) -> Result<(), NotReceived> {
     if let Some(title) = &context.room_title {
       rows::retitle(&self.db, inbound.chat_id, title).await?;
     }
 
-    if Self::is_agents_own(inbound, room) {
-      // A line under the room's own number is the agent's whose words the road's own voice carries, kept as its
-      // send would be kept, whatever name the platform shows that number by (docs/messages.md, 「The archive」).
+    if own {
+      // A line the decision judges the agent's is kept as its send would be kept, whatever name the platform
+      // shows its number by (docs/messages.md, 「The archive」).
       let (agent, text) = self.agents_line(inbound, context).await?;
       let line = Inbound {
         sender_name: self.speech.name_of(&agent).await,
@@ -1023,9 +1030,10 @@ impl Receiver {
     Ok(())
   }
 
-  // Whose a line under the room's own number is, and its words as the record keeps them: the agent whose name tag
-  // its typed words begin with, the tag taken off them and off the message's words, else the agent the room keeps
-  // under that number, else the default answerer, the words as they stand (docs/messages.md, 「The archive」).
+  // Which agent a line the decision has judged the agent's belongs to, and its words as the record keeps them:
+  // the agent whose name tag its typed words begin with, the tag taken off them and off the message's words, else
+  // the agent the record already keeps on that line, else the agent this road files its words under its number,
+  // else the default answerer, the words as they stand (docs/messages.md, 「The archive」).
   async fn agents_line(
     &self,
     inbound: &Inbound,
@@ -1038,20 +1046,24 @@ impl Receiver {
       return Ok((agent.clone(), wake::agents::words_untagged(tag, typed, &inbound.text)));
     }
 
-    let kept = rows::kept_agent(&self.db, inbound.chat_id, inbound.message_id).await?;
+    if let Some(kept) = rows::kept_agent(&self.db, inbound.chat_id, inbound.message_id).await? {
+      return Ok((kept, inbound.text.clone()));
+    }
 
-    Ok((kept.unwrap_or_else(|| self.default_answerer()), inbound.text.clone()))
+    // A room with several answerers files each under the number its own account has there, and only the voice the
+    // road itself speaks in stands under the room's identity: the number says which of them a line without a tag
+    // is whose.
+    let named = match inbound.sender_id {
+      Some(sender) => ownership::agent_of_number(self, &inbound.via, sender).await?,
+      None => None,
+    };
+
+    Ok((named.unwrap_or_else(|| self.default_answerer()), inbound.text.clone()))
   }
 
   /// The room's screen told of a message kept or written again.
   pub fn told_kept(&self, inbound: &Inbound) {
     self.news.message(inbound.chat_id, inbound.message_id);
-  }
-
-  // The agent's own words are kept and go no further, whichever road handed them over: a road that let one
-  // through would have the agent woken by itself.
-  fn is_agents_own(inbound: &Inbound, room: Room) -> bool {
-    inbound.sender_id.is_some() && inbound.sender_id == room.identity
   }
 
   // Whether the room's messages are kept: the owner's private chat on every road, and every room whose number the
@@ -1153,10 +1165,13 @@ impl Receiver {
       return Ok(false);
     }
 
-    self.keep(inbound, context, room).await?;
-    crate::presence::taken::spoke(self, inbound).await;
+    let own = ownership::is_agents_own(self, inbound, context, room).await?;
+    self.keep(inbound, context, own).await?;
+    crate::presence::taken::spoke(self, inbound, own).await;
 
-    if Self::is_agents_own(inbound, room) || rows::is_read(&self.db, chat_id, inbound.message_id).await? {
+    // The agent's own words go no further, whichever road handed them over: a road that let one through to the
+    // wake would have the agent woken by itself (docs/wake.md, 「Who reaches the session」).
+    if own || rows::is_read(&self.db, chat_id, inbound.message_id).await? {
       return Ok(false);
     }
 
@@ -1242,7 +1257,9 @@ impl Receiver {
       return Ok(());
     }
 
-    self.keep(inbound, context, room).await
+    let own = ownership::is_agents_own(self, inbound, context, room).await?;
+
+    self.keep(inbound, context, own).await
   }
 
   /// A message carrying a file, kept: the files it came with kept beside it and woken on, unless it is the
@@ -1274,10 +1291,12 @@ impl Receiver {
       return Ok(None);
     }
 
-    self.keep(inbound, context, room).await?;
-    crate::presence::taken::spoke(self, inbound).await;
+    let own = ownership::is_agents_own(self, inbound, context, room).await?;
+    self.keep(inbound, context, own).await?;
+    crate::presence::taken::spoke(self, inbound, own).await;
 
-    if Self::is_agents_own(inbound, room) {
+    // The agent's own file is no file to keep or hear and wakes nobody, whoever its sender stands under.
+    if own {
       return Ok(None);
     }
 
@@ -1331,11 +1350,12 @@ impl Receiver {
       self.told_kept(&inbound);
     }
 
-    let room = self.roads().room_facts(chat_id).await;
-
-    if Self::is_agents_own(&inbound, room) {
+    // Whose the line is, the kept row says: the row was written by the one decision when the message came.
+    if rows::kept_agent(&self.db, chat_id, message_id).await?.is_some() {
       return Ok(());
     }
+
+    let room = self.roads().room_facts(chat_id).await;
 
     hearing::hear(self, &inbound, &patch.files).await?;
 
@@ -1366,11 +1386,10 @@ impl Receiver {
     self.wake.words(self, &filed, room, owner, How::Filed).await
   }
 
-  /// A message already kept, said again with other words: an agent's line under the room's own number without the
-  /// name tag it begins with, as it was kept (docs/messages.md, 「The archive」). It wakes nobody; a screen showing
-  /// the room reads the row again.
+  /// A message already kept, said again with other words: an agent's line without the name tag it begins with, as
+  /// it was kept (docs/messages.md, 「The archive」). It wakes nobody; a screen showing the room reads the row again.
   pub async fn edited(&self, inbound: &Inbound, context: &Context, room: Room) -> Result<(), NotReceived> {
-    let text = if Self::is_agents_own(inbound, room) {
+    let text = if ownership::is_agents_own(self, inbound, context, room).await? {
       let tags = wake::agents::name_tags(self).await;
       let typed = context.spoken_text.as_deref().unwrap_or(&inbound.text);
 

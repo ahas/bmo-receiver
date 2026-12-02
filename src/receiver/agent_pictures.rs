@@ -238,3 +238,49 @@ async fn put_on(
 
   Ok(())
 }
+
+/// A number let off the agent's picture: where it wears that file, no line of the agent's stands under it in
+/// any room's record and no road or the record gave it to the agent. The mending of a misfiled line calls it for
+/// the number the fault filed under (`docs/messages.md`, 「The archive」); whether the picture came off.
+pub async fn let_off(
+  db: &DatabaseConnection,
+  news: &dyn News,
+  agent: &str,
+  number: i64,
+) -> Result<bool, Fault> {
+  let Some(picture) = kept(db, agent).await? else {
+    return Ok(false);
+  };
+  let stood = one(
+    db,
+    r#"SELECT 1 AS "one" FROM "messages" WHERE "agent_name" = $1 AND "sender_id" = $2 LIMIT 1"#,
+    vec![agent.into(), number.into()],
+  )
+  .await?
+  .is_some()
+    || one(
+      db,
+      r#"SELECT 1 AS "one" FROM "provider_users" WHERE "user_id" = $1 AND "sender_id" = $2 LIMIT 1"#,
+      vec![agent.into(), number.into()],
+    )
+    .await?
+    .is_some();
+
+  if stood {
+    return Ok(false);
+  }
+
+  let off = one(
+    db,
+    r#"DELETE FROM "avatar_sets" WHERE "kind" = 'person' AND "subject_id" = $1 AND "path" = $2 RETURNING 1 AS "one""#,
+    vec![number.into(), picture.path.into()],
+  )
+  .await?
+  .is_some();
+
+  if off {
+    news.publish(&crate::events::avatars());
+  }
+
+  Ok(off)
+}
