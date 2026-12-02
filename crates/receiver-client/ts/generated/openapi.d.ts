@@ -2017,6 +2017,12 @@ export interface components {
             account: number;
             /** @description Whether the web unit answers the account as the platform administrator. */
             administrator: boolean;
+            /**
+             * @description Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a
+             *     tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a
+             *     caller finding it absent reads it as false.
+             */
+            personalTurn?: boolean | null;
             /** @description The supervisor asked for; null for a call naming none, the deployment's own hand. */
             supervisor: string | null;
         };

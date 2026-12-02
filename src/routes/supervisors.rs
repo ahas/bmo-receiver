@@ -21,6 +21,7 @@ use receiver_ports::http::PortFailure;
 use sea_orm::DatabaseConnection;
 
 use crate::accounts::{self, Privacy};
+use crate::presence::taken;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads};
 use crate::roads::record::{next_room, next_sender};
@@ -707,10 +708,42 @@ pub struct Acting {
   supervisor: Option<String>,
 }
 
+/// Whether the turn the named supervisor carries now answers the account it acts as and nobody else's
+/// (docs/api.md, 「Supervisors」).
+async fn personal_turn(receiver: &Receiver, supervisor: &str, account: i64) -> bool {
+  let Some(answering) = receiver.runner().and_then(|runner| runner.answering(supervisor)) else {
+    return false;
+  };
+
+  // Words brought across from another room, or kept under another agent's name, are somebody else's wherever they
+  // stand.
+  if answering.brought_in {
+    return false;
+  }
+
+  // A turn holding no person's words — a notice, a quiet instruction or an agent's line — is one person's own only
+  // in the room that is his alone.
+  if answering.peoples.is_empty() {
+    return accounts::private_account(receiver, answering.room).await.ok().flatten() == Some(account);
+  }
+
+  // Every speaker of the account it acts as, by whichever of its sender numbers the web unit links. A number it
+  // links to nothing is somebody else, and a web unit that answers nothing links nothing: the turn then reads as
+  // not one person's own, rather than slowing or failing the turn it stands in.
+  for sender in &answering.peoples {
+    if taken::linked(receiver, *sender).await != Some(account) {
+      return false;
+    }
+  }
+
+  true
+}
+
 /// `GET /acting-account`: the account the agent verbs of a supervisor act as (docs/verbs.md, 「Who may act」): the
 /// account the agency registers as the named supervisor's owner and never another's, and for a call naming no
-/// supervisor the platform administrator the web unit names, the deployment's own hand; and whether that account is
-/// the administrator's, the web unit's answer.
+/// supervisor the platform administrator the web unit names, the deployment's own hand; whether that account is the
+/// administrator's, the web unit's answer; and for a call naming a supervisor `personalTurn`, whether the turn it
+/// carries now answers that account's own words and nobody else's.
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = query::<Acting>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
@@ -748,7 +781,20 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
   };
   let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
 
-  answered(json!({ "supervisor": supervisor, "account": account, "administrator": administrator }))
+  // Only a call naming a supervisor is answered with the field: a call naming none is the deployment's own hand,
+  // standing in no turn at all. A caller finding no field takes it as false (docs/api.md, 「Supervisors」).
+  let personal = match &supervisor {
+    Some(name) => Some(personal_turn(&receiver, name, account).await),
+    None => None,
+  };
+
+  let mut answer = json!({ "supervisor": supervisor, "account": account, "administrator": administrator });
+
+  if let Some(personal) = personal {
+    answer["personalTurn"] = json!(personal);
+  }
+
+  answered(answer)
 }
 
 /// `GET /default-answerer`: the platform's own BMO, the agent the receiver's configuration names.

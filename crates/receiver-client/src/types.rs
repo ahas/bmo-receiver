@@ -1594,6 +1594,11 @@ pub struct ActingAccount {
   pub account: i64,
   /// Whether the web unit answers the account as the platform administrator.
   pub administrator: bool,
+  /// Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a
+  /// tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a
+  /// caller finding it absent reads it as false.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub personal_turn: Option<bool>,
 }
 
 /// Which way an entry into a room goes.

@@ -227,6 +227,13 @@
             "description": "Whether the web unit answers the account as the platform administrator.",
             "type": "boolean"
           },
+          "personalTurn": {
+            "description": "Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a\ntool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a\ncaller finding it absent reads it as false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "supervisor": {
             "description": "The supervisor asked for; null for a call naming none, the deployment's own hand.",
             "type": [

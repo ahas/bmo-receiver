@@ -17,6 +17,7 @@ use bmo_chat_client::{
   RoomQuery,
 };
 
+use bmo_receiver::chat::conversation::Answering;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{
   Deployment, How, Inbound, News, NotReceived, Receiver, Room, Runner, Units, Wake,
@@ -1126,6 +1127,8 @@ pub struct StandInWeb {
   // Each sender linked to a user, with the user and the administrator it was linked as, and word of each link.
   pub linked: Mutex<Vec<(String, i64, String)>>,
   pub link_heard: tokio::sync::Notify,
+  // Whether it answers no sender's user while every other read of it stands.
+  pub links_down: std::sync::atomic::AtomicBool,
 }
 
 impl StandInWeb {
@@ -1148,6 +1151,7 @@ impl StandInWeb {
       messenger_accounts: Mutex::default(),
       linked: Mutex::default(),
       link_heard: tokio::sync::Notify::new(),
+      links_down: std::sync::atomic::AtomicBool::new(false),
     }
   }
 
@@ -1192,6 +1196,11 @@ impl StandInWeb {
   /// Answering no sender's user, no user's standing and no unit check from now on.
   pub fn going_down(&self) {
     *self.down.lock().unwrap() = true;
+  }
+
+  /// Reading no sender's user from now on, while every other read of it answers.
+  pub fn linking_nothing(&self) {
+    self.links_down.store(true, Ordering::SeqCst);
   }
 
   /// The rooms the console has open, as the web unit answers.
@@ -1260,7 +1269,7 @@ impl Web for StandInWeb {
   }
 
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>> {
-    if *self.down.lock().unwrap() {
+    if *self.down.lock().unwrap() || self.links_down.load(Ordering::SeqCst) {
       return Box::pin(async move { Err(unanswered(&format!("senders/{sender}/user"))) });
     }
 
@@ -2369,6 +2378,7 @@ pub struct Taken {
   db: DatabaseConnection,
   handed: Mutex<Vec<Handed>>,
   idle: std::sync::atomic::AtomicBool,
+  answering: Mutex<Option<Answering>>,
 }
 
 impl Taken {
@@ -2377,7 +2387,13 @@ impl Taken {
       db,
       handed: Mutex::default(),
       idle: std::sync::atomic::AtomicBool::new(false),
+      answering: Mutex::default(),
     }
+  }
+
+  /// The turn every agent carries now, as its record of it reads: none where no turn is carried.
+  pub fn carrying(&self, answering: Option<Answering>) {
+    *self.answering.lock().unwrap() = answering;
   }
 
   pub fn handed(&self) -> Vec<Handed> {
@@ -2428,6 +2444,10 @@ impl Runner for Taken {
 
   fn in_round(&self, _agent: &str, _chat_id: i64) -> bool {
     !self.idle.load(std::sync::atomic::Ordering::SeqCst)
+  }
+
+  fn answering(&self, _agent: &str) -> Option<Answering> {
+    self.answering.lock().unwrap().clone()
   }
 }
 

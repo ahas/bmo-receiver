@@ -1,19 +1,64 @@
 //! The two reads the agent verbs stand on (docs/verbs.md, 「Who may act」): the account a supervisor's verbs act as,
 //! the account the agency registers as its own owner and never another's, the platform administrator's alone for a
 //! call naming none; and the web unit's entry check relayed for a room, as the console asks it before letting a
-//! person in or taking one out.
+//! person in or taking one out. Beside the account, a call naming a supervisor is answered with `personalTurn`,
+//! whether the turn it carries now answers that account's own words and nobody else's, read off the record
+//! `tests/integration/answering_turns.rs` follows.
 
 use axum::http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use receiver_ports::agency::Agent;
 use receiver_ports::web::{EntryAct, EntryCheck};
 
+use bmo_receiver::chat::conversation::Answering;
+
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{get, stood};
+use crate::integration::common::queue::{Front, get, stood};
 use crate::integration::common::units::{AGENT, OWNER};
 
 const OWNED: &str = "agent-e";
+
+// The account `OWNED` acts as, and the people's words the turn it carries may hold: senders the web unit links to
+// that account, one it links to another, and one it links to nothing.
+const ACCOUNT: i64 = 88;
+const HIS: i64 = 300;
+const HIS_OTHER: i64 = 301;
+const THEIRS: i64 = 302;
+const UNLINKED: i64 = 303;
+
+// A group room, a room kept as the account's own private one, and one the record keeps nothing of.
+const GROUP: i64 = -910;
+const PRIVATE: i64 = -911;
+const UNKEPT: i64 = -912;
+
+// The supervisor standing with its owner account, the web unit naming the administrator.
+fn supervisor(front: &Front) {
+  front.standing.agency.registering(vec![agent(AGENT, None), agent(OWNED, Some(ACCOUNT))]);
+  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
+}
+
+// The account `OWNED` acts as, asked of the route with the turn it carries recorded as `carrying`.
+async fn asked(front: &Front, carrying: Option<Answering>) -> Value {
+  front.standing.taken.carrying(carrying);
+
+  let (status, answer) = get(front, &format!("/acting-account?supervisor={OWNED}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  answer
+}
+
+// The room kept as an account's own private one.
+async fn private_to(scratch: &Scratch, room: i64, account: i64) {
+  scratch
+    .run(
+      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, $2, 1)"#,
+      vec![room.into(), account.into()],
+    )
+    .await;
+}
 
 fn agent(name: &str, owner: Option<i64>) -> Agent {
   let mut row = serde_json::Map::new();
@@ -43,7 +88,11 @@ async fn a_named_supervisor_acts_as_its_own_owner_account_alone() {
   let (status, owned) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
 
   assert_eq!(status, StatusCode::OK, "{owned}");
-  assert_eq!(owned, json!({ "supervisor": OWNED, "account": 88, "administrator": false }));
+  // Carrying no turn, the supervisor answers nobody's own.
+  assert_eq!(
+    owned,
+    json!({ "supervisor": OWNED, "account": 88, "administrator": false, "personalTurn": false })
+  );
 }
 
 #[tokio::test]
@@ -58,7 +107,146 @@ async fn a_call_naming_no_supervisor_is_the_deployment_s_own_hand_and_acts_as_th
   let (status, deployment) = get(&front, "/acting-account").await;
 
   assert_eq!(status, StatusCode::OK, "{deployment}");
+  // A call naming no supervisor stands in no turn and is answered without the field at all.
   assert_eq!(deployment, json!({ "supervisor": null, "account": 1, "administrator": true }));
+}
+
+#[tokio::test]
+async fn a_turn_whose_every_speaker_is_of_the_account_is_that_account_s_own() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  front.standing.web.linking(HIS_OTHER, ACCOUNT.to_string());
+
+  let answer = asked(&front, Some(Answering::of(GROUP).holding([HIS, HIS_OTHER]))).await;
+
+  assert_eq!(
+    answer["personalTurn"],
+    json!(true),
+    "a group room is judged the same as a private one: {answer}"
+  );
+}
+
+#[tokio::test]
+async fn a_turn_holding_another_person_s_words_is_nobody_s_own() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  front.standing.web.linking(HIS_OTHER, ACCOUNT.to_string());
+  front.standing.web.linking(THEIRS, "99".to_owned());
+
+  // One speaker of another account among them, in the owner's own private room, leaves the turn nobody's own.
+  let private = asked(&front, Some(Answering::of(PRIVATE).holding([HIS, THEIRS]))).await;
+
+  assert_eq!(private["personalTurn"], json!(false), "{private}");
+
+  let group = asked(&front, Some(Answering::of(GROUP).holding([HIS, HIS_OTHER, THEIRS]))).await;
+
+  assert_eq!(group["personalTurn"], json!(false), "{group}");
+}
+
+#[tokio::test]
+async fn a_speaker_the_web_unit_links_to_no_account_is_somebody_else() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+
+  let answer = asked(&front, Some(Answering::of(GROUP).holding([HIS, UNLINKED]))).await;
+
+  assert_eq!(answer["personalTurn"], json!(false), "{answer}");
+}
+
+#[tokio::test]
+async fn a_turn_of_no_peoples_words_is_a_person_s_own_only_in_his_own_private_room() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  private_to(&scratch, PRIVATE, ACCOUNT).await;
+
+  // A notice, a quiet instruction or an agent's line answers the person whose room it is his alone.
+  let own = asked(&front, Some(Answering::of(PRIVATE))).await;
+
+  assert_eq!(own["personalTurn"], json!(true), "{own}");
+
+  let shared = asked(&front, Some(Answering::of(GROUP))).await;
+
+  assert_eq!(shared["personalTurn"], json!(false), "{shared}");
+
+  // A room the record keeps no privacy of is nobody's own private room.
+  let sealed = asked(&front, Some(Answering::of(UNKEPT))).await;
+
+  assert_eq!(sealed["personalTurn"], json!(false), "{sealed}");
+}
+
+#[tokio::test]
+async fn a_turn_holding_a_word_brought_in_from_elsewhere_is_nobody_s_own_in_any_room() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  private_to(&scratch, PRIVATE, ACCOUNT).await;
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+
+  // The room is the account's own and the only speaker his: the word carried in from another room settles it.
+  let relayed = asked(&front, Some(Answering::of(PRIVATE).brought_in())).await;
+
+  assert_eq!(relayed["personalTurn"], json!(false), "{relayed}");
+
+  let among = asked(&front, Some(Answering::of(PRIVATE).holding([HIS]).brought_in())).await;
+
+  assert_eq!(among["personalTurn"], json!(false), "{among}");
+}
+
+#[tokio::test]
+async fn a_web_unit_answering_nothing_links_no_speaker() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  // The link is what cannot be read; the route's own reads stand, so the call is answered rather than refused.
+  front.standing.web.linking_nothing();
+
+  let answer = asked(&front, Some(Answering::of(GROUP).holding([HIS]))).await;
+
+  assert_eq!(answer["account"], json!(ACCOUNT), "{answer}");
+  assert_eq!(
+    answer["personalTurn"],
+    json!(false),
+    "a link that cannot be read leaves the turn nobody's own: {answer}"
+  );
+}
+
+#[tokio::test]
+async fn the_refusals_of_the_route_stay_first_whatever_turn_is_carried() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.taken.carrying(Some(Answering::of(PRIVATE).holding([HIS])));
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+
+  let (status, unknown) = get(&front, "/acting-account?supervisor=agent-z").await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+  assert_eq!(unknown["code"], "unknown-supervisor");
+  assert_eq!(unknown.get("personalTurn"), None, "a refusal answers no field");
+
+  // A supervisor with no owner account is still refused, and never handed the administrator to act as.
+  front.standing.agency.registering(vec![agent(AGENT, None), agent(OWNED, None)]);
+  front.standing.receiver.forget_agents();
+
+  let (status, ownerless) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{ownerless}");
+  assert_eq!(ownerless["code"], "no-owner-account");
 }
 
 #[tokio::test]
