@@ -24,13 +24,15 @@ and when a room sees it typing.
     under any other number is whoever's messenger numbered it, whatever voice it came in;
   - a line that stands under the room's `identity` — what the room's road answers as the number the agent's words
     are filed under there, the service's own account where it reads the room with one (`docs/receiver.md`,
-    「Identity, and reaching the owner」) — is the agent's, except where the room is read through a person's own
-    messenger account and that `identity` is a number of that person's, which is what such a room answers as its
-    identity: there a line under it that carries neither the avatar voice nor a name tag is that person's. That a
-    number is one a person speaks under is one reading, the same the mending of misfiled rows asks: the
-    deployment's owner, an account's record identity, or a sender the web unit links to a user. A messenger number
-    none of these three names is no person's number to the receiver, which holds no route of its own for the
-    number an account it reads through stands under on that chat service;
+    「Identity, and reaching the owner」) is the agent's, its name tag among the registered agents' being its mark. Where the line was read through a person's own messenger account, that `identity` is the number the
+    account it was read through speaks the room under: a line under it carrying neither the avatar voice nor a name
+    tag stays the agent's only where this chat service filed one of the platform's registered agents under that
+    number, or where the service speaks in the room with an account of its own, and is that person's every other
+    time. Which accounts speak a room is the road's own answer for it, and where that answer names no voices, the
+    service's declaration: a voice of the service's own, `bot-account` or `own-account`, standing active
+    (`docs/receiver.md`, 「A room read through a person's account」). No list of people's numbers is asked here, and
+    the receiver keeps none: a person whose number the deployment's owner, an account's record identity and the
+    web unit's link of a sender to a user all know nothing of is a person in such a room like every other;
   - a line standing under any other number is the agent's where this chat service gave that number to one of the
     platform's registered agents — a room with several answerers files each under the number its own account has
     there, and only the voice the road itself speaks in stands under the room's `identity` — and otherwise a
@@ -91,22 +93,39 @@ and when a room sees it typing.
     agent named as above: by its name tag, else the kept one, else the agent this chat service numbers by the
     line's sender, else the default answerer; one it judges a person's names no agent.
 - **Rows the record misfiled as an agent's are mended from the record alone** (`POST /rooms/{roomId}/line-mends`,
-  `docs/api.md`, 「Messages」; the unit command's `room mend-lines`, `docs/boundary-api.md`). The fault that made
-  them is a room read through a person's own account, where their number is the room's `identity`: their lines
-  were kept with an agent on it. A kept row is taken back where the one decision now reads it as a person's —
-  one kept in the voice a room is never answered by, `human-reader`, whoever wears the number, or a line the
-  record itself holds whose sender is one that person's number by the same reading the decision asks (never a
-  mere road: elsewhere a record line of an agent is real, and the receiver's own fixed lines stand among its
-  sends) — and it loses its agent and takes its person's name: the name the room's record last showed that
-  sender by on a line of nobody's agent, else the name it holds for that sender, else the name the web unit's
-  user of that sender carries. Every other row stands as it is, the avatar voice and the name tag among them, and
+  `docs/api.md`, 「Messages」; the unit command's `room mend-lines`, `docs/boundary-api.md`). Two faults made
+  them: a room read through a person's own account, where their number is the room's `identity`, and a chat
+  service that reads every line of such an account in the agent's avatar voice, which let a member's line be kept
+  as the agent's under the member's own number. The list each row is judged against is the shape of those faults,
+  read off the row and the room as its road answers it now: a row kept in `human-reader`, the voice of a person's
+  own words which no room is answered by, is its person's whoever wears the number; a row kept in the agent's
+  avatar voice is the person's where its number says no agent speaks there, neither the room's `identity` nor a
+  number this road files an agent's words under, and where that same number stands in the room's own record as
+  somebody's line with no agent on it, the record's own witness that the number is a person's; and a row the
+  record holds with no voice is a person's where its sender is one of the readings the receiver has of a person,
+  the deployment's owner, an account's record identity or a sender the web unit links to a user. The receiver's
+  own keeps stand: its fixed line, and an agent's send under the number that road filed that agent. A row the
+  list reaches loses its agent and takes its person's name: the name the room's record last showed that sender by
+  on a line of nobody's agent, else the name it holds for that sender, else the name the web unit's user of that
+  sender carries. Every other row stands as it is, the avatar voice and the name tag among them, and
   every row whose sender the record, the deployment and the web unit together make nobody a person — an agent's
   own number among them. The pass says its whole list before it writes, `dryRun` writing nothing, and names the
-  rows it took and the rooms they stand in. A mended line that carries a file the fault never kept is asked of
-  the room's chat service by the number its delivery there was answered under, and what comes back is kept as a
-  late file is (`docs/room-files.md`, 「Files filled in later」) and heard where it is a voice note, when the
-  caller asks for files; the pass says what each row's road answered. A number that no longer stands as an
+  rows it took and the rooms they stand in. A line that carries a file the fault never kept is asked of the room's
+  chat service by the number its delivery there was answered under, and what comes back is kept as a late file is
+  (`docs/room-files.md`, 「Files filled in later」) and heard where it is a voice note, when the caller asks for
+  files; the pass says what each row's road answered. A number that no longer stands as an
   agent's anywhere loses the agent's picture it had been made to wear.
+  - **Where files are asked, the pass fills the rows the room holds nothing of**: a row with no words, no picture
+    and no kept file, whose copy the room's road took and answered a number for, is asked of that road by that
+    number, kept and heard as a mended line's file is, and recorded in `message_file_asks` so it is asked once
+    (`docs/room-files.md`, 「Files filled in later」). The room is asked whole, and a dry run lists the rows without
+    asking any of them.
+  - **Where files are asked, the pass hears the room's voice notes that were never heard**: the rows saying
+    their hearing failed, whose recording still stands in the message-file store (`docs/room-files.md`, 「Message
+    files」). Each is handed to the listening tool again the way a live note is (「Every kind of message」), and the
+    pass says which it heard, how long each ran, and why another could not be heard. A note with no recording
+    kept, and one already heard, are nothing to take up. The room is asked whole: a room with nothing to mend is
+    heard in the same pass, and a dry run lists the notes without hearing any of them.
   - **The rest is the provider's:** who sent it by number, when, its words, what it answers, the road it came by,
     the person's account whose messenger account heard it where the road read through one
     (`docs/receiver.md`, 「A room read through a person's account」), and its album.
@@ -205,7 +224,9 @@ and when a room sees it typing.
   file to the listening tool (`ear/listen`, through the tool host) and keeps what was heard, how long it ran and whether
   it could be heard on the message's row. The turn reads it as a voice message with its length and its transcript;
   a recording that could not be heard is one line saying so, never silence. The console shows the transcript under
-  the player. A voice note still being gathered is heard when its file comes.
+  the player. A voice note still being gathered is heard when its file comes. A row left saying its hearing failed
+  is heard again when the room's lines are mended, the recording the store keeps asked of the same tool (「The
+  archive」).
 - **A signed-in person acts on a message from the console** as the agents do on the record: reacts, pins, edits
   and deletes their own, and sends a sticker of the record's set (`docs/api.md`, 「Messages」); a room's pinned
   messages are listed newest pin first. An edit or a delete of an agent's message goes to each chat service through

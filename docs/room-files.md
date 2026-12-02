@@ -169,6 +169,9 @@ flowchart TD
   `[File]` stays a head of its own.
 - **Only a room whose road declares `fetchMedia` is filled.** A room no road holds, or whose road declares no
   `fetchMedia`, is refused before anything is asked.
+- **A row that stands with no words at all is none for this pass**, since the placeholder words are what it
+  matches on. Such a row, with no picture and no kept file and a delivery the room's road answered a number for,
+  is asked by the mending of the room's lines instead, by that number (`docs/messages.md`, 「The archive」).
 - **Each row is asked by its room, its number and its sent time,** one row at a time, the newest first, so a
   file still on the platform's side is reached before it expires.
 - **What comes back is kept as a live line's files are** (「Message files」; `docs/pictures.md`, 「Pictures

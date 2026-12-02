@@ -86,9 +86,34 @@ pub fn sole_voice(declared: &ChatDeclaration) -> Option<ChatVoice> {
 /// answers in where it stands in the room, else `human-avatar` where they hold it. Where it states none, the one voice the service stands on, else none.
 pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
   match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
-    Some(modes) if modes.contains(&ChatVoice::BotAccount) || modes.contains(&ChatVoice::OwnAccount) => None,
+    Some(modes) if modes.iter().any(ones_own_voice) => None,
     Some(modes) => modes.contains(&ChatVoice::HumanAvatar).then_some(ChatVoice::HumanAvatar),
     None => roads.declaration(key).await.as_ref().and_then(sole_voice),
+  }
+}
+
+/// Whether a voice is one a chat service speaks with an account of its own: `bot-account`, the platform's official
+/// bot interface, or `own-account`, an ordinary account of the provider's own held by no person. The other voices
+/// are a person's account (`human-reader`, `human-avatar`) or no messenger at all (`direct`).
+pub fn ones_own_voice(voice: &ChatVoice) -> bool {
+  matches!(voice, ChatVoice::BotAccount | ChatVoice::OwnAccount)
+}
+
+/// Whether the chat service under `key` speaks in a room with an account of its own (docs/receiver.md, 「A room
+/// read through a person's account」): its answer for the room holds one of its own voices among the voices the
+/// room is read by, or, where it names no voices, its declaration has one standing active. Where it does, the
+/// room's `identity` is that account's number, which is the number the agent's words are filed under there and
+/// nobody's person's number; where it does not, the room is read through a person's account alone, and its
+/// `identity` is that account's own number, which is that person's.
+pub async fn speaks_in_its_own_account(roads: &Roads, key: &str, chat_id: i64) -> bool {
+  match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
+    Some(modes) => modes.iter().any(ones_own_voice),
+    None => roads.declaration(key).await.is_some_and(|declared| {
+      declared
+        .modes
+        .iter()
+        .any(|mode| mode.standing == ChatModeStanding::Active && ones_own_voice(&mode.voice))
+    }),
   }
 }
 

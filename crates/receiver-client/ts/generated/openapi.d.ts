@@ -2587,15 +2587,30 @@ export interface components {
              */
             dryRun: boolean;
             /**
-             * @description After the mending, ask each mended row that holds no file of the room's chat service, by the number its
-             *     delivery there was answered under.
+             * @description After the mending, ask what the room was left holding nothing of: each mended row that holds no file, by the
+             *     number its delivery there was answered under, and every voice note whose hearing the record says failed.
              * @default false
              */
             fetchFiles: boolean;
         };
-        /** @description `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first. */
+        /**
+         * @description `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first, the rows it filled with
+         *     what the room's chat service holds of them, and the voice notes of the room it heard again.
+         */
         LineMends: {
             dryRun: boolean;
+            /**
+             * @description The room's rows that held neither words nor file, oldest first, filled from the room's chat service when
+             *     files are asked: empty without it.
+             * @default []
+             */
+            refilled: components["schemas"]["Refilled"][];
+            /**
+             * @description The room's voice notes whose hearing the record says failed, oldest first, when files are asked: empty
+             *     without it.
+             * @default []
+             */
+            reheard: components["schemas"]["Reheard"][];
             /** Format: int64 */
             room: number;
             rows: components["schemas"]["MendedRow"][];
@@ -3213,6 +3228,44 @@ export interface components {
             agentName: string;
             /** @default [] */
             since: components["schemas"]["RoomSince"][];
+        };
+        /** @description One row of the room that held neither words nor file, filled again from the copy its chat service holds. */
+        Refilled: {
+            /** @description Files kept for the row, empty on a dry run and where the road answered none. */
+            files: components["schemas"]["FilledFile"][];
+            /** Format: int64 */
+            message: number;
+            /** @description What the road answered for the row's files; null where the asking never reached it. */
+            outcome: components["schemas"]["FillOutcome"] | null;
+            /** @description The road's own sentence, where it gave one. */
+            reason: string | null;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            sentAt: number;
+        };
+        /** @description One voice note of the room whose hearing the record says failed, taken up again by the same pass. */
+        Reheard: {
+            /** Format: int64 */
+            message: number;
+            /** @description Why it still could not be heard, where it could not. */
+            reason: string | null;
+            /**
+             * Format: double
+             * @description How long the recording ran, where the tool read it.
+             */
+            seconds: number | null;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            sentAt: number;
+            /**
+             * @description What its row says now: `heard` once the tool gave a transcript, `failed` where it still could not be heard;
+             *     null on a dry run, which hears nothing.
+             */
+            state: string | null;
         };
         /**
          * @description `GET /accounts/{account}/removal` and `GET /org-units/{unit}/removal`: what the removal would take now, by

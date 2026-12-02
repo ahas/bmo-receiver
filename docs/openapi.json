@@ -1736,7 +1736,7 @@
           },
           "fetchFiles": {
             "default": false,
-            "description": "After the mending, ask each mended row that holds no file of the room's chat service, by the number its\ndelivery there was answered under.",
+            "description": "After the mending, ask what the room was left holding nothing of: each mended row that holds no file, by the\nnumber its delivery there was answered under, and every voice note whose hearing the record says failed.",
             "type": "boolean"
           }
         },
@@ -1747,10 +1747,26 @@
         "type": "object"
       },
       "LineMends": {
-        "description": "`POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first.",
+        "description": "`POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first, the rows it filled with\nwhat the room's chat service holds of them, and the voice notes of the room it heard again.",
         "properties": {
           "dryRun": {
             "type": "boolean"
+          },
+          "refilled": {
+            "default": [],
+            "description": "The room's rows that held neither words nor file, oldest first, filled from the room's chat service when\nfiles are asked: empty without it.",
+            "items": {
+              "$ref": "#/components/schemas/Refilled"
+            },
+            "type": "array"
+          },
+          "reheard": {
+            "default": [],
+            "description": "The room's voice notes whose hearing the record says failed, oldest first, when files are asked: empty\nwithout it.",
+            "items": {
+              "$ref": "#/components/schemas/Reheard"
+            },
+            "type": "array"
           },
           "room": {
             "format": "int64",
@@ -1774,6 +1790,8 @@
           "room",
           "dryRun",
           "rows",
+          "refilled",
+          "reheard",
           "unreached"
         ],
         "type": "object"
@@ -3313,6 +3331,97 @@
         "required": [
           "agentName",
           "since"
+        ],
+        "type": "object"
+      },
+      "Refilled": {
+        "description": "One row of the room that held neither words nor file, filled again from the copy its chat service holds.",
+        "properties": {
+          "files": {
+            "description": "Files kept for the row, empty on a dry run and where the road answered none.",
+            "items": {
+              "$ref": "#/components/schemas/FilledFile"
+            },
+            "type": "array"
+          },
+          "message": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the road answered for the row's files; null where the asking never reached it."
+          },
+          "reason": {
+            "description": "The road's own sentence, where it gave one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sentAt": {
+            "description": "Epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "message",
+          "sentAt",
+          "files",
+          "outcome",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "Reheard": {
+        "description": "One voice note of the room whose hearing the record says failed, taken up again by the same pass.",
+        "properties": {
+          "message": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why it still could not be heard, where it could not.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seconds": {
+            "description": "How long the recording ran, where the tool read it.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sentAt": {
+            "description": "Epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "What its row says now: `heard` once the tool gave a transcript, `failed` where it still could not be heard;\nnull on a dry run, which hears nothing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "sentAt",
+          "state",
+          "seconds",
+          "reason"
         ],
         "type": "object"
       },

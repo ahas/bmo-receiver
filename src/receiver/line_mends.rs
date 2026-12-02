@@ -1,16 +1,22 @@
 //! Taking back lines the record misfiled as an agent's (docs/messages.md, 「The archive」; docs/api.md,
-//! 「Messages」): a room's rows kept with an agent that the one decision now reads as a person's — one kept in
-//! `human-reader`, the voice a room is never answered by, or a record line of an agent whose sender is a person's
-//! number — lose their agent and take their person's name, from the record alone. The pass says its whole list
-//! before it writes, `dryRun` writing nothing; a mended row whose file the fault never kept is asked of the
-//! room's chat service by the number its delivery there was answered under, when files are asked. A line whose
-//! sender is nobody the record, the deployment or the web unit knows as a person — an agent's own number among
-//! them — stands untouched, the avatar voice and the name tag with it.
+//! 「Messages」). The list is the shape of the two faults that made those rows, read off each row and the room
+//! as its road answers it now: a row kept in `human-reader`, the voice a room is never answered by, is its
+//! person's whoever wears the number; a row kept in the agent's avatar voice is the person's where its number
+//! says no agent speaks there and that same number stands in the room's own record as somebody's line with no
+//! agent on it, which is how a service stamping every line of a person's account in that voice filed a member's
+//! line as the agent's; and a row the record holds with no voice is a person's where its sender is one of the
+//! readings the receiver has of a person. The receiver's own keeps stand: its fixed line, and an agent's send
+//! under the number that road filed that agent. Such a row loses its agent and takes its person's name, from
+//! the record alone. The pass says its whole list before it writes, `dryRun` writing nothing; when files are
+//! asked it takes up what the room was left holding nothing of, a row whose file was never kept asked of the
+//! room's chat service by the number its delivery there was answered under, and every voice note of the room
+//! whose hearing the record says failed heard again.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::path::Path;
 
 use bmo_chat_client::{ChatCapability, ChatMediaRequest};
-use receiver_client::{FillOutcome, FilledFile, LineMend, LineMends, MendedRow};
+use receiver_client::{FillOutcome, FilledFile, LineMend, LineMends, MendedRow, Refilled, Reheard};
 use sea_orm::DatabaseConnection;
 
 use super::file_fills::{self, Answer};
@@ -18,6 +24,13 @@ use super::{Receiver, agent_pictures, hearing, ownership, rows};
 use crate::roads::record::FIXED_LINE;
 use crate::roads::{Road, added};
 use crate::{Fault, one, run};
+
+// One voice note of the room whose recording stands and was never heard.
+struct Unheard {
+  message_id: i64,
+  sent_at: i64,
+  path: String,
+}
 
 // One misfiled line as the record holds it.
 struct Misfiled {
@@ -27,55 +40,187 @@ struct Misfiled {
   agent: String,
 }
 
-/// The room's rows kept as an agent's that the one decision now reads as a person's, oldest first: one
-/// handed over in `human-reader`, the voice of a person's own words which no room is answered by, or a record
-/// line whose sender proves a person's number (never a mere `via`: elsewhere a record line of an agent is real
-/// where its sender is no person's number). The receiver's own fixed lines stand apart from the record clause,
-/// and so does every line whose sender the record, the deployment and the web unit together make nobody a
-/// person — an agent's own number among them — the avatar voice and the name tag holding the rest.
+/// The room's rows kept as an agent's that no longer stand as one, oldest first, each clause the shape of a fault
+/// that made it: a row kept in `human-reader`, the voice of a person's own words which no room is answered by, is
+/// its person's whoever wears the number; a row kept in the agent's avatar voice is the person's where the number
+/// says no agent speaks there, neither the room's `identity` nor one this road files an agent's words under, and
+/// where that same number stands in the room's own record as somebody's line with no agent on it, the record's
+/// own witness that the number is a person's, which is how a service that stamps every line of a person's
+/// account in that voice filed a member's line as the agent's;
+/// and a row the record itself holds with no voice at all is a person's only where its sender is one of the
+/// readings the receiver has of a person, the deployment's owner, an account's record identity or a sender the web
+/// unit links to a user, since elsewhere a record line of an agent is real. The receiver's own keeps stand apart:
+/// its fixed line by the query, and an agent's send by the number that road filed that agent under.
 async fn misfiled(receiver: &Receiver, room: i64) -> Result<Vec<Misfiled>, Fault> {
   let db = receiver.db();
   let reader = ownership::reader_voice();
+  let avatar = ownership::avatar_voice();
   let held = crate::all(
     db,
-    r#"SELECT "message_id", "sent_at", "sender_id", "agent_name", ("voice" = $2) AS "by_reader"
-       FROM "messages"
-       WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL AND "sender_id" IS NOT NULL
-         AND ("voice" = $2 OR ("via" = $3 AND "voice" IS NULL AND "kind" IS DISTINCT FROM $4))
-       ORDER BY "message_id""#,
-    vec![room.into(), reader.clone().into(), Road::Record.key().into(), FIXED_LINE.into()],
+    r#"SELECT m."message_id", m."sent_at", m."sender_id", m."via", m."agent_name", m."voice"
+       FROM "messages" m
+       WHERE m."chat_id" = $1 AND m."agent_name" IS NOT NULL AND m."sender_id" IS NOT NULL
+         AND m."kind" IS DISTINCT FROM $2
+         AND (m."voice" = $3
+              OR (m."voice" = $4 AND EXISTS (
+                   SELECT 1 FROM "messages" p
+                    WHERE p."chat_id" = m."chat_id" AND p."sender_id" = m."sender_id"
+                      AND p."agent_name" IS NULL))
+              OR (m."via" = $5 AND m."voice" IS NULL))
+       ORDER BY m."message_id""#,
+    vec![
+      room.into(),
+      FIXED_LINE.into(),
+      reader.clone().into(),
+      avatar.clone().into(),
+      Road::Record.key().into(),
+    ],
   )
   .await?;
-  let mut names: HashMap<i64, bool> = HashMap::new();
+  let identity = receiver.roads().identity_in(room).await;
   let mut found = vec![];
 
   for row in held {
-    let by_reader: bool = row.try_get("", "by_reader").unwrap_or(false);
-    let sender: i64 = row.try_get("", "sender_id")?;
-    // The person's voice is a person's line whoever wears the number; a record line must prove its sender one.
-    let person = match names.get(&sender) {
-      Some(person) => *person,
-      None => {
-        let proved = by_reader || ownership::a_persons_number(receiver, sender).await?;
-
-        names.insert(sender, proved);
-        proved
-      }
+    let line = Misfiled {
+      message_id: row.try_get("", "message_id")?,
+      sent_at: row.try_get("", "sent_at")?,
+      sender: row.try_get("", "sender_id")?,
+      agent: row.try_get("", "agent_name")?,
     };
+    let via: String = row.try_get("", "via")?;
+    let voice: Option<String> = row.try_get("", "voice")?;
+    let filed = ownership::agent_of_number(receiver, &via, line.sender).await?;
 
-    if !person {
+    // The agent's own send, kept on its road under the number that road filed that agent: its own line.
+    if filed.as_deref() == Some(line.agent.as_str()) {
       continue;
     }
 
-    found.push(Misfiled {
-      message_id: row.try_get("", "message_id")?,
-      sent_at: row.try_get("", "sent_at")?,
-      sender,
-      agent: row.try_get("", "agent_name")?,
-    });
+    let person = match voice.as_deref() {
+      Some(voice) if Some(voice) == reader.as_deref() => true,
+      Some(voice) if Some(voice) == avatar.as_deref() => identity != Some(line.sender) && filed.is_none(),
+      _ => via == Road::Record.key() && ownership::a_persons_number(receiver, line.sender).await?,
+    };
+
+    if person {
+      found.push(line);
+    }
   }
 
   Ok(found)
+}
+
+/// A row the room holds neither words nor file for, whose copy the room's road answered a number under: what a
+/// hand-over left the room with nothing of.
+struct Nothing {
+  message_id: i64,
+  sent_at: i64,
+}
+
+/// The room's rows holding nothing at all, oldest first: no words, no picture, no kept file, not a line the
+/// receiver said itself, and a delivery the room's road took and answered a number for. Those are the rows a
+/// skipped keeping left empty, and the road is asked by the number its answer gave, as a mended row is.
+async fn nothing_held(receiver: &Receiver, room: i64, road: &str) -> Result<Vec<Nothing>, Fault> {
+  let held = crate::all(
+    receiver.db(),
+    r#"SELECT m."message_id", m."sent_at"
+         FROM "messages" m
+         WHERE m."chat_id" = $1 AND m."text" = '' AND m."image_path" IS NULL AND m."deleted_at" IS NULL
+           AND m."kind" IS DISTINCT FROM 'thinking'
+           AND NOT EXISTS (SELECT 1 FROM "collected_items" c
+                            WHERE c."chat_id" = m."chat_id" AND c."message_id" = m."message_id")
+           AND EXISTS (SELECT 1 FROM "room_deliveries" d
+                        WHERE d."chat_id" = m."chat_id" AND d."message_id" = m."message_id"
+                          AND d."provider" = $2 AND d."provider_message_id" IS NOT NULL)
+           AND NOT EXISTS (SELECT 1 FROM "message_file_asks" a
+                            WHERE a."chat_id" = m."chat_id" AND a."message_id" = m."message_id")
+         ORDER BY m."message_id""#,
+    vec![room.into(), road.into()],
+  )
+  .await?;
+  let mut rows = vec![];
+
+  for row in held {
+    rows.push(Nothing {
+      message_id: row.try_get("", "message_id")?,
+      sent_at: row.try_get("", "sent_at")?,
+    });
+  }
+
+  Ok(rows)
+}
+
+/// The room's voice notes whose recording stands on the disk and whose row says its hearing failed, the state
+/// `hearing::heard` leaves when the listening tool gives nothing, oldest first. A note with no recording kept is
+/// none to hear, and one already heard stands untouched.
+async fn unheard(receiver: &Receiver, room: i64) -> Result<Vec<Unheard>, Fault> {
+  let held = crate::all(
+    receiver.db(),
+    r#"SELECT m."message_id", m."sent_at",
+              (SELECT c."stored_path" FROM "collected_items" c
+                WHERE c."chat_id" = m."chat_id" AND c."message_id" = m."message_id"
+                  AND c."kind" = 'audio' AND c."stored_path" IS NOT NULL AND c."stored_path" <> ''
+                ORDER BY c."id" LIMIT 1) AS "path"
+         FROM "messages" m
+         WHERE m."chat_id" = $1 AND m."voice_state" = $2 AND m."transcript" IS NULL
+           AND m."deleted_at" IS NULL
+         ORDER BY m."message_id""#,
+    vec![room.into(), "failed".into()],
+  )
+  .await?;
+
+  let mut notes = vec![];
+
+  for row in held {
+    // A note the room holds no recording of is none to hear; the rest are taken up.
+    let Some(path) = row.try_get::<Option<String>>("", "path")? else { continue };
+
+    notes.push(Unheard {
+      message_id: row.try_get("", "message_id")?,
+      sent_at: row.try_get("", "sent_at")?,
+      path,
+    });
+  }
+
+  Ok(notes)
+}
+
+/// The room's unheard voice notes heard again, oldest first: each row is told as the hearing tells it, and a dry
+/// run lists the notes it would take without hearing any of them.
+async fn hearing_again(
+  receiver: &Receiver,
+  room: i64,
+  notes: &[Unheard],
+  dry_run: bool,
+) -> Result<Vec<Reheard>, Fault> {
+  let mut told = vec![];
+
+  for note in notes {
+    if dry_run {
+      told.push(Reheard {
+        message: note.message_id,
+        sent_at: note.sent_at,
+        state: None,
+        seconds: None,
+        reason: None,
+      });
+
+      continue;
+    }
+
+    let said = hearing::heard(receiver, room, note.message_id, Path::new(&note.path)).await?;
+
+    told.push(Reheard {
+      message: note.message_id,
+      sent_at: note.sent_at,
+      state: Some(if said.heard { "heard" } else { "failed" }.to_owned()),
+      seconds: said.seconds,
+      reason: said.reason,
+    });
+    receiver.news().message(room, note.message_id);
+  }
+
+  Ok(told)
 }
 
 /// The name a person's mended line takes: the one the room's record last showed that sender by on a line of
@@ -185,6 +330,26 @@ async fn fetch_files(
   Ok((files, Some(Answer::of(FillOutcome::Filled, None))))
 }
 
+// One row's file asked of the room's road by the number its delivery there was answered under, kept and heard,
+// and recorded as asked so no later pass asks the same row again: what came back, and what the road answered.
+async fn refill(
+  receiver: &Receiver,
+  room: i64,
+  road: &str,
+  line: i64,
+  sent_at: i64,
+) -> Result<(Vec<FilledFile>, Option<Answer>), (Fault, Option<String>)> {
+  let (files, answer) = fetch_files(receiver, room, road, line, sent_at).await?;
+
+  if let Some(answer) = &answer {
+    file_fills::record(receiver.db(), room, line, answer, &files)
+      .await
+      .map_err(|why| (why, None))?;
+  }
+
+  Ok((files, answer))
+}
+
 /// Which of the mended rows hold no file of their own yet: no stored picture, no kept file row, not a thinking
 /// block nor a deleted line.
 async fn bare(db: &DatabaseConnection, room: i64, line: i64) -> Result<bool, Fault> {
@@ -204,21 +369,29 @@ async fn bare(db: &DatabaseConnection, room: i64, line: i64) -> Result<bool, Fau
 
 /// The pass over one room: the misfiled list, then, unless it is a dry run, each row written back as its
 /// person's, its file asked again where bare and files are asked, and the agent's picture let off a number that
-/// no longer stands as its own anywhere.
+/// no longer stands as its own anywhere. Where files are asked the room is asked whole: its rows holding neither
+/// words nor file are filled from the copies its road holds, and its unheard voice notes are heard again, whether
+/// or not the room had a misfiled row at all.
 pub async fn mend(receiver: &Receiver, room: i64, asked: &LineMend) -> Result<LineMends, Fault> {
   let db = receiver.db();
   let found = misfiled(receiver, room).await?;
   let road = match asked.fetch_files {
-    true => receiver.roads().room_road(room).await,
-    false => None,
+    true => receiver.roads().room_road(room).await.unwrap_or_default(),
+    false => String::new(),
   };
-  let fetching = match road.as_deref() {
-    Some(road) => receiver
-      .roads()
-      .declaration(road)
-      .await
-      .is_some_and(|declared| added::can(&declared, ChatCapability::FetchMedia)),
-    None => false,
+  let fetching = receiver
+    .roads()
+    .declaration(&road)
+    .await
+    .is_some_and(|declared| added::can(&declared, ChatCapability::FetchMedia));
+  let asking = asked.fetch_files && fetching;
+  let notes = match asked.fetch_files {
+    true => unheard(receiver, room).await?,
+    false => vec![],
+  };
+  let empty = match asking {
+    true => nothing_held(receiver, room, &road).await?,
+    false => vec![],
   };
   let mut rows = vec![];
   let mut unreached = None;
@@ -252,15 +425,12 @@ pub async fn mend(receiver: &Receiver, room: i64, asked: &LineMend) -> Result<Li
     .await?;
     receiver.news().message(room, line.message_id);
 
-    if asked.fetch_files && fetching && bare(db, room, line.message_id).await? {
-      match fetch_files(receiver, room, road.as_deref().unwrap_or_default(), line.message_id, line.sent_at)
-        .await
-      {
+    if asking && bare(db, room, line.message_id).await? {
+      match refill(receiver, room, &road, line.message_id, line.sent_at).await {
         Ok((files, answer)) => {
           reached.files = files;
 
           if let Some(answer) = answer {
-            file_fills::record(db, room, line.message_id, &answer, &reached.files).await?;
             reached.outcome = Some(answer.outcome);
             reached.reason = answer.reason;
           }
@@ -288,10 +458,53 @@ pub async fn mend(receiver: &Receiver, room: i64, asked: &LineMend) -> Result<Li
     rows.push(reached);
   }
 
+  let mut refilled = vec![];
+
+  for line in empty {
+    let mut reached = Refilled {
+      message: line.message_id,
+      sent_at: line.sent_at,
+      files: vec![],
+      outcome: None,
+      reason: None,
+    };
+
+    if asked.dry_run {
+      refilled.push(reached);
+      continue;
+    }
+
+    match refill(receiver, room, &road, line.message_id, line.sent_at).await {
+      Ok((files, answer)) => {
+        reached.files = files;
+
+        if let Some(answer) = answer {
+          reached.outcome = Some(answer.outcome);
+          reached.reason = answer.reason;
+        }
+      }
+      Err((why, lost)) => match lost {
+        Some(why) => {
+          unreached = Some(why);
+          refilled.push(reached);
+          break;
+        }
+        None => return Err(why),
+      },
+    }
+
+    receiver.news().message(room, line.message_id);
+    refilled.push(reached);
+  }
+
+  let reheard = hearing_again(receiver, room, &notes, asked.dry_run).await?;
+
   Ok(LineMends {
     room,
     dry_run: asked.dry_run,
     rows,
+    refilled,
+    reheard,
     unreached,
   })
 }

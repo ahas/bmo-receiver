@@ -3,7 +3,11 @@
 //! their name and no agent and leaves the avatar lines, the agent's own record sends and the receiver's fixed
 //! lines; it is asked again and takes nothing; a misfiled picture row is asked of the chat service by the number
 //! its delivery there was answered under, and kept; a sender that no longer stands as the agent's anywhere loses
-//! the picture it had been made to wear; and a bot's own rows are never on the list.
+//! the picture it had been made to wear; a bot's own rows are never on the list; and where files are asked, a
+//! voice note of the room whose recording stands and was never heard is heard again, in a room with nothing to
+//! mend as in one with something; a line kept as the agent's under another person's own number is taken back by
+//! the same one decision that judges a hand-over; and a row left with neither words nor file is filled from the
+//! copy the room's road holds.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -97,7 +101,9 @@ async fn marking(scratch: &Scratch, room: i64, message: i64, kind: &str) {
 async fn faulted(chat: StandInChat) -> (Scratch, tempfile::TempDir, Standing, Arc<StandInChat>) {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
-  let chat = Arc::new(chat.holding(&[THROUGH, BOT_ROOM]));
+  // What each room's road answers as its identity: the account's own number where the room is read through it,
+  // and the bot's own number in the group the bot speaks in.
+  let chat = Arc::new(chat.holding(&[THROUGH, BOT_ROOM]).agent_in(THROUGH, OWNER).agent_in(BOT_ROOM, 7));
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()]);
 
   // The person who is not the owner: a user the web unit links, so their number proves a person's.
@@ -180,7 +186,18 @@ async fn faulted(chat: StandInChat) -> (Scratch, tempfile::TempDir, Standing, Ar
     )
     .await;
   row(&scratch, BOT_ROOM, 50, ROAD, 7, SENDER, Some(AGENT), Some("bot-account"), None).await;
-  row(&scratch, BOT_ROOM, 51, Road::Record.key(), 7, SENDER, Some(AGENT), None, None).await;
+  row(
+    &scratch,
+    BOT_ROOM,
+    51,
+    Road::Record.key(),
+    AGENT_NUMBER,
+    SENDER,
+    Some(AGENT),
+    None,
+    None,
+  )
+  .await;
 
   (scratch, data, standing, chat)
 }
@@ -343,4 +360,416 @@ async fn the_pass_lists_the_misfiled_rows_mends_them_and_leaves_the_agents_own()
   assert!(plain.rows[0].unworn, "and the number loses the picture the fault put on it");
   assert!(!worn(&scratch, MEMBER).await, "which comes off the store");
   assert_eq!(agents_held(&scratch, PLAIN).await, 0);
+}
+
+// A voice note whose recording stands on the disk and whose row says its hearing failed. Without `path` the room
+// holds no recording of it, which is nothing to hear.
+async fn unheard(scratch: &Scratch, room: i64, message: i64, path: Option<&str>) {
+  row(
+    scratch,
+    room,
+    message,
+    ROAD,
+    MEMBER,
+    "member-name",
+    None,
+    Some("human-reader"),
+    Some(ACCOUNT),
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "voice_state" = 'failed' WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![room.into(), message.into()],
+    )
+    .await;
+
+  let Some(path) = path else { return };
+
+  scratch
+    .run(
+      r#"INSERT INTO "collected_items"
+           ("chat_id", "message_id", "sender_name", "kind", "source", "file_unique_id", "stored_path", "summary", "collected_at")
+         VALUES ($1, $2, $3, 'audio', 'chat', $4, $5, NULL, $6)"#,
+      vec![
+        room.into(),
+        message.into(),
+        "member-name".into(),
+        format!("{message}-1").into(),
+        path.into(),
+        (1_760_000_000_000 + message).into(),
+      ],
+    )
+    .await;
+}
+
+// What a row says of its hearing now: the transcript and the state beside it.
+async fn heard(scratch: &Scratch, room: i64, message: i64) -> (Option<String>, Option<String>) {
+  one(
+    scratch.db(),
+    r#"SELECT "transcript", "voice_state" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![room.into(), message.into()],
+  )
+  .await
+  .unwrap()
+  .map(|row| {
+    (
+      row.try_get::<Option<String>>("", "transcript").ok().flatten(),
+      row.try_get::<Option<String>>("", "voice_state").ok().flatten(),
+    )
+  })
+  .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_voice_note_that_could_not_be_heard_is_heard_again_by_the_same_pass() {
+  let (scratch, _data, standing, _chat) = faulted(StandInChat::new(ROAD)).await;
+  let receiver = &standing.receiver;
+  const RECORDING: &str = "collected/-7778/70-note.ogg";
+
+  // A room of the bot's own, holding nothing to mend and one note the listening tool never heard.
+  unheard(&scratch, BOT_ROOM, 70, Some(RECORDING)).await;
+  unheard(&scratch, BOT_ROOM, 71, None).await;
+
+  // A note already heard stands untouched.
+  row(
+    &scratch,
+    BOT_ROOM,
+    72,
+    ROAD,
+    MEMBER,
+    "member-name",
+    None,
+    Some("human-reader"),
+    Some(ACCOUNT),
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "transcript" = 'heard before', "voice_state" = 'heard'
+         WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![BOT_ROOM.into(), 72.into()],
+    )
+    .await;
+
+  let listed = line_mends::mend(
+    receiver,
+    BOT_ROOM,
+    &LineMend {
+      dry_run: true,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert!(listed.rows.is_empty(), "the bot's own rows are nobody's fault and stand");
+  assert_eq!(
+    listed.reheard.iter().map(|note| note.message).collect::<Vec<_>>(),
+    [70],
+    "the note whose recording stands and was never heard, not the one with no recording kept nor the one heard"
+  );
+  assert_eq!(listed.reheard[0].state, None, "a dry run says the note and hears nothing");
+  assert!(standing.hearing.asked().is_empty(), "and hands the tool no recording");
+  assert_eq!(heard(&scratch, BOT_ROOM, 70).await, (None, Some("failed".to_owned())));
+
+  standing.hearing.saying("said aloud", Some(3.0));
+
+  let mended = line_mends::mend(
+    receiver,
+    BOT_ROOM,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(mended.reheard.len(), 1, "and the room holds one note left unheard");
+  assert_eq!(mended.reheard[0].state.as_deref(), Some("heard"), "the note was heard");
+  assert_eq!(mended.reheard[0].seconds, Some(3.0), "with the length the tool read");
+  assert_eq!(mended.reheard[0].reason, None);
+  assert_eq!(
+    standing.hearing.asked(),
+    [std::path::PathBuf::from(RECORDING)],
+    "the recording the room keeps, by the path its file row names"
+  );
+  assert_eq!(
+    heard(&scratch, BOT_ROOM, 70).await,
+    (Some("said aloud".to_owned()), Some("heard".to_owned())),
+    "its row now carries what was heard"
+  );
+  assert_eq!(
+    heard(&scratch, BOT_ROOM, 72).await,
+    (Some("heard before".to_owned()), Some("heard".to_owned())),
+    "and the note already heard was left as it stood"
+  );
+
+  // A note the tool still cannot hear says so on its row and in the pass's answer.
+  unheard(&scratch, BOT_ROOM, 73, Some("collected/-7778/73-note.ogg")).await;
+  standing.hearing.failing("the tool is not listening");
+
+  let held = line_mends::mend(
+    receiver,
+    BOT_ROOM,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(held.reheard.len(), 1, "the one note left: the row already heard is never asked again");
+  assert_eq!(held.reheard[0].message, 73);
+  assert_eq!(held.reheard[0].state.as_deref(), Some("failed"));
+  assert!(
+    held.reheard[0]
+      .reason
+      .as_deref()
+      .is_some_and(|why| why.contains("the tool is not listening")),
+    "the tool's own sentence is kept: {:?}",
+    held.reheard[0].reason
+  );
+  assert_eq!(heard(&scratch, BOT_ROOM, 73).await, (None, Some("failed".to_owned())));
+
+  // Without the asking of files the pass takes up no note.
+  let plain = line_mends::mend(receiver, BOT_ROOM, &LineMend::default()).await.unwrap();
+
+  assert!(plain.reheard.is_empty(), "a pass that asks no files hears nothing new");
+}
+
+// A row the fault left the room with nothing of: no words, no picture, no kept file, and a copy the road
+// answered a number of its own under.
+async fn emptied(scratch: &Scratch, room: i64, message: i64, copy: i64) {
+  row(scratch, room, message, ROAD, MEMBER, "member-name", None, None, Some(ACCOUNT)).await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "text" = '' WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![room.into(), message.into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at")
+         VALUES ($1, $2, $3, $4, $5)"#,
+      vec![
+        room.into(),
+        (message as i32).into(),
+        ROAD.into(),
+        copy.into(),
+        (1_760_000_001_000 + message).into(),
+      ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_line_kept_as_an_agents_under_a_members_own_number_is_taken_back() {
+  let (scratch, _data, standing, _chat) = faulted(StandInChat::new(ROAD)).await;
+  let receiver = &standing.receiver;
+
+  // The KakaoTalk shape: the service hands over every line it reads through the account's person in the avatar
+  // voice, so a member's own word was kept as the agent's, under the member's number and not the room's identity.
+  // The room holds that member's other lines with no agent on them, which is what says the number is theirs.
+  row(&scratch, THROUGH, 79, ROAD, MEMBER, "member-name", None, None, Some(ACCOUNT)).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "messages"
+           ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name", "voice", "reader_account")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)"#,
+      vec![
+        THROUGH.into(),
+        80.into(),
+        MEMBER.into(),
+        "member-name".into(),
+        1_760_000_000_080i64.into(),
+        "a member's own word".into(),
+        ROAD.into(),
+        AGENT.into(),
+        "human-avatar".into(),
+        ACCOUNT.into(),
+      ],
+    )
+    .await;
+
+  let listed = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: true,
+      fetch_files: false,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert!(
+    listed.rows.iter().any(|row| row.message == 80),
+    "a line under a member's own number is on the list: {:?}",
+    listed.rows.iter().map(|row| row.message).collect::<Vec<_>>()
+  );
+
+  let mended = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: false,
+      fetch_files: false,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert!(mended.rows.iter().any(|row| row.message == 80 && row.agent == AGENT));
+
+  let held = one(
+    scratch.db(),
+    r#"SELECT "sender_name", "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = 80"#,
+    vec![THROUGH.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(
+    held.try_get::<Option<String>>("", "agent_name").unwrap(),
+    None,
+    "its agent is taken off"
+  );
+  assert_eq!(
+    held.try_get::<String>("", "sender_name").unwrap(),
+    "member-name",
+    "and the row takes the name the record or the web unit has for that sender"
+  );
+  assert_eq!(
+    agents_held(&scratch, THROUGH).await,
+    7,
+    "the five lines under the room's own number and the two record sends of the agent stand"
+  );
+
+  // A number the room knows only as an agent's keeps its rows: a road's answer for a room can move under
+  // them, and the record's own witness is what the pass trusts.
+  row(
+    &scratch,
+    THROUGH,
+    81,
+    ROAD,
+    8_000_000_000_013,
+    SENDER,
+    Some(AGENT),
+    Some("human-avatar"),
+    None,
+  )
+  .await;
+
+  let again = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: true,
+      fetch_files: false,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert!(
+    !again.rows.iter().any(|row| row.message == 81),
+    "a number that speaks no person's line in the room is left as the agent's"
+  );
+}
+
+#[tokio::test]
+async fn a_row_left_with_neither_words_nor_file_is_filled_from_the_rooms_copy() {
+  const LOST: i64 = 7_700_002;
+
+  let screen = || {
+    FilesAnswer::Files(vec![MessageFile {
+      id: "9".into(),
+      name: "screen.png".into(),
+      mime: "image/png".into(),
+      bytes: png().into(),
+      kind: None,
+    }])
+  };
+  let chat = StandInChat::new(ROAD).filing(LOST, screen()).filing(COPY, screen());
+  let (scratch, _data, standing, _chat) = faulted(chat).await;
+  let receiver = &standing.receiver;
+
+  emptied(&scratch, THROUGH, 17, LOST).await;
+
+  let listed = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: true,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(
+    listed.refilled.iter().map(|row| row.message).collect::<Vec<_>>(),
+    [17],
+    "the room's one row holding neither words nor file, whose copy the road holds"
+  );
+  assert_eq!(listed.refilled[0].outcome, None, "a dry run asks the road nothing");
+  assert_eq!(
+    one(
+      scratch.db(),
+      r#"SELECT count(*) AS "n" FROM "message_file_asks" WHERE "chat_id" = $1"#,
+      vec![THROUGH.into()]
+    )
+    .await
+    .unwrap()
+    .map(|row| row.try_get::<i64>("", "n").unwrap()),
+    Some(0),
+    "and records nothing"
+  );
+
+  let filled = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(filled.refilled.len(), 1);
+  assert_eq!(filled.refilled[0].outcome, Some(FillOutcome::Filled), "the road gave the copy back");
+  assert!(!filled.refilled[0].files.is_empty(), "and its file stands under the row");
+
+  let row = one(
+    scratch.db(),
+    r#"SELECT "image_path" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = 17"#,
+    vec![THROUGH.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert!(
+    row.try_get::<Option<String>>("", "image_path").unwrap().is_some(),
+    "the picture is read back onto the row it was kept empty on"
+  );
+
+  let again = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert!(again.refilled.is_empty(), "a row once asked is not asked again");
 }

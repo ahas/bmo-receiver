@@ -134,7 +134,7 @@ the operations machine's:
 | `room registration` | `--room <id> --by <administrator>` | `GET /rooms/{roomId}/registration`, printing whether the room was added, the providers and whether the list was chosen, whether the room is read-only and by which chat services, and the answerers |
 | `room add` | `--provider <key> [--room-id <id> \| --contact-id <id> \| --contact-ids <id,…>] [--title <words>]` | `POST /rooms`, carrying `provider` and the one of `roomId`, `contactId` or `contactIds` named, with `title` where one is; a call naming none prints the provider's rooms and contacts by name, each with whether the receiver holds it, through `GET /providers`, `GET /providers/{key}/rooms` and `GET /providers/{key}/contacts`; the room's refusals are the receiver's own. Only the owner's word in the turn is served |
 | `room fill-files` | `--room <id> [--rows <n>] [--dry-run]` | `POST /rooms/{roomId}/file-fills` (`docs/room-files.md`, 「Files filled in later」): one line for each row the pass reached, its number, what the road answered and the kinds and bytes kept, and a last line counting the rows filled and the bytes; `--dry-run` prints the rows it would ask and asks nothing |
-| `room mend-lines` | `--room <id> [--dry-run] [--fetch-files]` | `POST /rooms/{roomId}/line-mends` (`docs/messages.md`, 「The archive」): one line for each misfiled row the pass reached, its number, the agent taken off it and the person's name it takes, with what the road answered and the kinds and bytes where `--fetch-files` asked the files a mended row never kept; a last line counts the rows mended, the names written and the files fetched; `--dry-run` prints the list and writes nothing |
+| `room mend-lines` | `--room <id> [--dry-run] [--fetch-files]` | `POST /rooms/{roomId}/line-mends` (`docs/messages.md`, 「The archive」): one line for each misfiled row the pass reached, its number, the agent taken off it and the person's name it takes, with what the road answered and the kinds and bytes where `--fetch-files` asked the files a mended row never kept, one line for each of the room's rows that held neither words nor file `--fetch-files` asked again, and one line for each of the room's voice notes it heard again, what it heard or why it could not; a last line counts the rows mended, the names written, the files fetched and the notes heard; `--dry-run` prints the list and writes nothing |
 | `talk` | the words of `room say`, and `[--voice <name>] [--spoken <words>]` | `POST /sends`, the act `say` where no voice is named, and the act `talk` where `--voice` names a trained voice, carrying the voice, the words and the `--spoken` words where given (taken only with `--voice`); either is handed or refused as `room say` is, and nothing is synthesised |
 | `photo` | `[--chat <id>] --url <url> [--url <url> …] [--label <word> …] [--caption <words>]` | `POST /sends`, the act `photo`; the nth label is drawn into the nth picture; a caption is words, refused in the shell's own round for that round's room and handed elsewhere |
 | `react` | `--chat <id> --message <id> --emoji <emoji>` | `POST /sends`, the act `react`; `none` clears the agent's own |
@@ -417,8 +417,11 @@ read again at every connection. Where no socket can be named, nothing is heard o
   (`policy/tool-host.toml`). What the host published while nothing listened is heard by nobody, as the host's own
   document says.
 - **A voice note is heard through the listening tool.** The receiver issues a tool session for itself with the issuer token
-  (`POST /tool-sessions`; the `bmo` namespace, the `room.tools` capability, `BMO_DATA_DIR`) and calls
+  (`POST /tool-sessions`; the `ear` namespace, the `room.tools` capability, `BMO_DATA_DIR`) and calls
   `ear/listen` with the saved recording's path (`POST /tool-calls`), keeping the session for the next call. The
+  session names the namespace of the tool its call names, since the host gives a session only the entries of the
+  namespaces its record names and answers a call outside them `not-found` (bmo-pocket's `docs/api.md`,
+  「Tool sessions」, 「Tool calls」). The
   answer's `structuredContent` carries `transcript`, `language` and `duration`; a tool failure is kept as the
   message's failed hearing, never as silence.
 

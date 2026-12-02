@@ -132,7 +132,8 @@ pub struct MendArgs {
   /// Print the list the pass would take and write nothing.
   #[arg(long = "dry-run")]
   pub dry_run: bool,
-  /// Ask each mended row that kept no file of the room's chat service again.
+  /// Ask what the room was left holding nothing of again: each mended row that kept no file of the room's chat
+  /// service, and every voice note whose hearing the record says failed.
   #[arg(long = "fetch-files")]
   pub fetch_files: bool,
 }
@@ -461,17 +462,56 @@ fn mend_lines(mends: &LineMends) -> Vec<String> {
       line
     })
     .collect();
-  let written = mends.rows.len();
-  let fetched: usize = mends.rows.iter().map(|row| row.files.len()).sum();
-  let bytes: u64 = mends.rows.iter().flat_map(|row| &row.files).map(|file| file.bytes).sum();
 
-  lines.push(format!(
-    "room {}: {} rows {}, {} names written, {fetched} files fetched, {bytes} bytes",
+  for note in &mends.reheard {
+    let said = match note.state.as_deref() {
+      None => "to be heard".to_owned(),
+      Some("heard") => note
+        .seconds
+        .map(|seconds| format!("heard ({seconds:.1} seconds)"))
+        .unwrap_or_else(|| "heard".to_owned()),
+      Some(_) => format!("still not heard: {}", note.reason.as_deref().unwrap_or_default()),
+    };
+
+    lines.push(format!("message {} sent {}: voice note {said}", note.message, note.sent_at));
+  }
+
+  for row in &mends.refilled {
+    let said = match &row.outcome {
+      None => "to be asked".to_owned(),
+      Some(outcome) => format!("files {}", outcome.as_str()),
+    };
+    let files: Vec<String> =
+      row.files.iter().map(|file| format!("{} {} bytes", file.kind, file.bytes)).collect();
+    let files = if files.is_empty() { String::new() } else { format!(" ({})", files.join(", ")) };
+    let reason = row.reason.as_deref().map_or_else(String::new, |reason| format!(": {reason}"));
+
+    lines.push(format!("message {} sent {}: empty row {said}{files}{reason}", row.message, row.sent_at));
+  }
+
+  let written = mends.rows.len();
+  let filled = mends.refilled.len();
+  let fetched: usize = mends.rows.iter().map(|row| row.files.len()).sum::<usize>()
+    + mends.refilled.iter().map(|row| row.files.len()).sum::<usize>();
+  let bytes: u64 = mends.rows.iter().flat_map(|row| &row.files).map(|file| file.bytes).sum();
+  let notes = mends.reheard.len();
+  let heard = mends.reheard.iter().filter(|note| note.state.as_deref() == Some("heard")).count();
+  let mut summary = format!(
+    "room {}: {} rows {}, {} names written, {filled} empty rows asked, {fetched} files fetched, {bytes} bytes",
     mends.room,
     written,
     if mends.dry_run { "to mend" } else { "mended" },
     written
-  ));
+  );
+
+  if notes > 0 {
+    match mends.dry_run {
+      true => summary.push_str(&format!(", {notes} voice notes to hear")),
+      false => summary.push_str(&format!(", {heard} of {notes} voice notes heard")),
+    }
+  }
+
+  lines.push(summary);
   if let Some(why) = &mends.unreached {
     lines.push(format!("the asking of files ended on a road it could not reach: {why}"));
   }
