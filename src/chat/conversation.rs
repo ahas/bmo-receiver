@@ -1751,9 +1751,10 @@ impl Conversations {
     self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight)
   }
 
-  /// Words taken into the turn that is being carried join its record: their speakers, any word they give no
-  /// sender to, and any brought in from elsewhere. Nothing leaves the record before its turn ends, so a turn that
-  /// once held another's words is nobody's own to its end.
+  /// Words taken into the turn that is being carried join its record as they are taken, before any paragraph built
+  /// from them reaches the turn: their speakers, any word they give no sender to, and any brought in from elsewhere.
+  /// Nothing leaves the record before its turn ends, so a turn that once held another's words is nobody's own to its
+  /// end.
   pub fn join_answering(&self, chat_id: i64, lines: &Lines, relayed: bool) {
     let mut state = self.state();
 
@@ -3783,6 +3784,16 @@ impl Follower {
       });
       built
     };
+
+    // Whose the words the turn was given are, whether one came in relayed from another room and whether one stands
+    // under no sender at all are written into its record here, before a paragraph built from them can reach it: a
+    // turn holding another person's words answers as nobody's own. A push that never goes in leaves the record
+    // closed for that turn (docs/api.md, 「Supervisors」).
+    let lines = conversations.lines_of(chat_id, &messages).await;
+    let relayed = super::instructions::relayed(conversations.0.receiver.db(), &ids).await;
+
+    conversations.join_answering(chat_id, &lines, relayed);
+
     let built = super::mid_turn::paragraph(&Push {
       receiver: &conversations.0.receiver,
       agent: conversations.agent(),
@@ -3910,14 +3921,6 @@ impl Follower {
     }
 
     conversations.took_meanwhile(chat_id, &took);
-
-    // What the turn took is the round's from then on: its people's words join the record of the carried turn, and
-    // a line brought in from elsewhere marks that turn nobody's own for the rest of it
-    // (docs/api.md, 「Supervisors」).
-    let lines = conversations.lines_of(chat_id, &took).await;
-    let relayed = super::instructions::relayed(conversations.0.receiver.db(), &ids).await;
-
-    conversations.join_answering(chat_id, &lines, relayed);
 
     println!(
       "chat {chat_id}: {messages} message(s) and {pushed} instruction(s) went into the working turn"

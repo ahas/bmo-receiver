@@ -1096,8 +1096,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
     nobody's own in any room, for its words came across from somewhere else. So is a turn whose lines' agents the
     record could not answer for, whether the answer never came or a row it keeps as an agent's line gave back no
     name: whose each line is stays unsettled, and an unsettled turn is nobody's own rather than one person's.
-  - Words taken into the turn while it works join it from then on, and nothing leaves the record before the turn
-    ends, so a turn that once held another's words is nobody's own to its end.
+  - Words taken into the turn while it works join its record as they are taken, before they can reach the turn, so
+    no call reads a turn already holding another person's words as one person's own. Nothing leaves the record
+    before the turn ends, so a turn that once held another's words is nobody's own to its end. A push the turn
+    refused, or that never went in at all, leaves the record closed the same way.
   - A console talk is one person's own words in his own room, and is carried as his turn.
 - **A turn the receiver does not carry answers false:** a handoff, a consolidation, the warmer's touch, a voice
   briefing, a situation note written on its own, a line read aloud, and a line typed into the program, whose turn
