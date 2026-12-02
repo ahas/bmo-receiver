@@ -232,6 +232,39 @@ pub(crate) async fn record(
   .map(drop)
 }
 
+/// The record of an ask the mending of a room's lines made: the row of that message's ask is rewritten rather than
+/// left at what the first ask answered, because the mending asks again only where that first ask kept nothing
+/// (`docs/messages.md`, 「The archive」).
+pub(crate) async fn record_over(
+  db: &DatabaseConnection,
+  room: i64,
+  message: i64,
+  answer: &Answer,
+  files: &[FilledFile],
+) -> Result<(), Fault> {
+  let bytes: u64 = files.iter().map(|file| file.bytes).sum();
+
+  run(
+    db,
+    r#"INSERT INTO "message_file_asks" ("chat_id", "message_id", "outcome", "reason", "files", "bytes", "asked_at")
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT ("chat_id", "message_id") DO UPDATE
+         SET "outcome" = EXCLUDED."outcome", "reason" = EXCLUDED."reason", "files" = EXCLUDED."files",
+             "bytes" = EXCLUDED."bytes", "asked_at" = EXCLUDED."asked_at""#,
+    vec![
+      room.into(),
+      message.into(),
+      answer.outcome.as_str().into(),
+      answer.reason.clone().into(),
+      i64::try_from(files.len()).unwrap_or(i64::MAX).into(),
+      i64::try_from(bytes).unwrap_or(i64::MAX).into(),
+      now_ms().into(),
+    ],
+  )
+  .await
+  .map(drop)
+}
+
 /// A pass over a room's placeholder rows: each asked of the room's road once, what comes back kept, the outcome
 /// recorded on the row; refused where no road of the room fetches a message's files or a pass already runs there.
 pub async fn fill(receiver: &Receiver, room: i64, asked: &FileFill) -> Result<FileFills, FillRefused> {

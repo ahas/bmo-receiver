@@ -9,14 +9,17 @@
 //! under the number that road filed that agent. Such a row loses its agent and takes its person's name, from
 //! the record alone. The pass says its whole list before it writes, `dryRun` writing nothing; when files are
 //! asked it takes up what the room was left holding nothing of, a row whose file was never kept asked of the
-//! room's chat service by the number its delivery there was answered under, and every voice note of the room
-//! whose hearing the record says failed heard again.
+//! room's chat service by the number its delivery there was answered under, that number alone at first and the
+//! row's own second only where the road gives nothing, and every voice note of the room whose hearing the record
+//! says failed heard again.
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::Arc;
 
-use bmo_chat_client::{ChatCapability, ChatMediaRequest};
+use bmo_chat_client::{ChatCapability, ChatMediaRequest, MessageFile, Page};
 use receiver_client::{FillOutcome, FilledFile, LineMend, LineMends, MendedRow, Refilled, Reheard};
+use receiver_ports::chat::Chat;
 use sea_orm::DatabaseConnection;
 
 use super::file_fills::{self, Answer};
@@ -46,8 +49,8 @@ struct Misfiled {
 /// says no agent speaks there, neither the room's `identity` nor one this road files an agent's words under, and
 /// where that same number stands in the room's own record as somebody's line with no agent on it, the record's
 /// own witness that the number is a person's, which is how a service that stamps every line of a person's
-/// account in that voice filed a member's line as the agent's;
-/// and a row the record itself holds with no voice at all is a person's only where its sender is one of the
+/// account's person in that voice filed a member's line as the agent's; and a row the record itself holds with no
+/// voice at all is a person's only where its sender is one of the
 /// readings the receiver has of a person, the deployment's owner, an account's record identity or a sender the web
 /// unit links to a user, since elsewhere a record line of an agent is real. The receiver's own keeps stand apart:
 /// its fixed line by the query, and an agent's send by the number that road filed that agent under.
@@ -119,7 +122,9 @@ struct Nothing {
 
 /// The room's rows holding nothing at all, oldest first: no words, no picture, no kept file, not a line the
 /// receiver said itself, and a delivery the room's road took and answered a number for. Those are the rows a
-/// skipped keeping left empty, and the road is asked by the number its answer gave, as a mended row is.
+/// skipped keeping left empty, and the road is asked by the number its answer gave, as a mended row is. A row an
+/// earlier ask left with nothing is taken again: a past ask is no proof the copy is gone, only that the way it was
+/// asked fetched nothing.
 async fn nothing_held(receiver: &Receiver, room: i64, road: &str) -> Result<Vec<Nothing>, Fault> {
   let held = crate::all(
     receiver.db(),
@@ -133,7 +138,8 @@ async fn nothing_held(receiver: &Receiver, room: i64, road: &str) -> Result<Vec<
                         WHERE d."chat_id" = m."chat_id" AND d."message_id" = m."message_id"
                           AND d."provider" = $2 AND d."provider_message_id" IS NOT NULL)
            AND NOT EXISTS (SELECT 1 FROM "message_file_asks" a
-                            WHERE a."chat_id" = m."chat_id" AND a."message_id" = m."message_id")
+                            WHERE a."chat_id" = m."chat_id" AND a."message_id" = m."message_id"
+                              AND a."files" > 0)
          ORDER BY m."message_id""#,
     vec![room.into(), road.into()],
   )
@@ -291,24 +297,19 @@ async fn fetch_files(
     .chats()
     .road(road)
     .ok_or_else(|| (Fault::new(format!("no chat service stands under {road}")), None))?;
-  let page = match service
-    .message_files(&ChatMediaRequest {
-      room_id: room,
-      message_id: copy,
-      sent_at: Some(sent_at),
-    })
-    .await
-  {
-    Ok(page) if !page.items.is_empty() => page,
-    Ok(_) => {
-      return Ok((vec![], Some(Answer::of(FillOutcome::None, None))));
-    }
-    Err(why) => {
-      return match file_fills::answered_failure(&why) {
-        Some(answer) => Ok((vec![], Some(answer))),
-        None => Err((Fault::new(why.to_string()), Some(why.to_string()))),
-      };
-    }
+  // The copy is asked by its number alone first. A service that reads the room through a person's account looks a
+  // line up by the second named on an ask whenever one is named, and a row whose file was never kept often names
+  // a second the line is not found under, which answers nothing at all. Where that ask gives nothing, the same
+  // copy is asked again naming the second the row holds, which is how a one-to-one with a service's own account
+  // finds its line; what the record then holds is the road's last word.
+  let page = match ask_copy(service, room, copy, None).await {
+    Given::Files(page) => page,
+    Given::Nothing(_) => match ask_copy(service, room, copy, Some(sent_at)).await {
+      Given::Files(page) => page,
+      Given::Nothing(answer) => return Ok((vec![], Some(answer))),
+      Given::Unreachable(why) => return Err((Fault::new(why.clone()), Some(why))),
+    },
+    Given::Unreachable(why) => return Err((Fault::new(why.clone()), Some(why))),
   };
   let Some(kept) = rows::message(db, room, line, "").await.map_err(|why| (why, None))? else {
     return Ok((vec![], None));
@@ -330,8 +331,37 @@ async fn fetch_files(
   Ok((files, Some(Answer::of(FillOutcome::Filled, None))))
 }
 
-// One row's file asked of the room's road by the number its delivery there was answered under, kept and heard,
-// and recorded as asked so no later pass asks the same row again: what came back, and what the road answered.
+/// What one ask of a copy the room's road holds came to.
+enum Given {
+  Files(Page<MessageFile>),
+  Nothing(Answer),
+  Unreachable(String),
+}
+
+/// The room's road asked for one copy's files, naming the second the line was sent in only where `sent_at` gives
+/// one: asked by its number alone, a service reading the room through a person's account takes the number for the
+/// line it holds, and asked with a second it looks the line up under that second instead
+/// (docs/room-files.md, 「Files filled in later」).
+async fn ask_copy(service: &Arc<dyn Chat>, room: i64, copy: i64, sent_at: Option<i64>) -> Given {
+  let asked = ChatMediaRequest {
+    room_id: room,
+    message_id: copy,
+    sent_at,
+  };
+
+  match service.message_files(&asked).await {
+    Ok(page) if !page.items.is_empty() => Given::Files(page),
+    Ok(_) => Given::Nothing(Answer::of(FillOutcome::None, None)),
+    Err(why) => match file_fills::answered_failure(&why) {
+      Some(answer) => Given::Nothing(answer),
+      None => Given::Unreachable(why.to_string()),
+    },
+  }
+}
+
+// One row's file asked of the room's road by the number its delivery there was answered under, kept and heard, and
+// recorded as asked: what came back, and what the road answered. The record of the ask is the mending's own, so a
+// row an earlier ask left empty carries what this one fetched.
 async fn refill(
   receiver: &Receiver,
   room: i64,
@@ -342,7 +372,7 @@ async fn refill(
   let (files, answer) = fetch_files(receiver, room, road, line, sent_at).await?;
 
   if let Some(answer) = &answer {
-    file_fills::record(receiver.db(), room, line, answer, &files)
+    file_fills::record_over(receiver.db(), room, line, answer, &files)
       .await
       .map_err(|why| (why, None))?;
   }

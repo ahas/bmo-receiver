@@ -107,19 +107,21 @@ and when a room sees it typing.
   own keeps stand: its fixed line, and an agent's send under the number that road filed that agent. A row the
   list reaches loses its agent and takes its person's name: the name the room's record last showed that sender by
   on a line of nobody's agent, else the name it holds for that sender, else the name the web unit's user of that
-  sender carries. Every other row stands as it is, the avatar voice and the name tag among them, and
-  every row whose sender the record, the deployment and the web unit together make nobody a person — an agent's
-  own number among them. The pass says its whole list before it writes, `dryRun` writing nothing, and names the
-  rows it took and the rooms they stand in. A line that carries a file the fault never kept is asked of the room's
+  sender carries. Every other row stands as it is, the avatar voice and the name tag among them, and every row
+  whose sender the record, the deployment and the web unit together make nobody a person, an agent's own number
+  among them. The pass says its whole list before it writes, `dryRun` writing nothing, and names the rows it took
+  and the rooms they stand in. A line that carries a file the fault never kept is asked of the room's
   chat service by the number its delivery there was answered under, and what comes back is kept as a late file is
   (`docs/room-files.md`, 「Files filled in later」) and heard where it is a voice note, when the caller asks for
-  files; the pass says what each row's road answered. A number that no longer stands as an
-  agent's anywhere loses the agent's picture it had been made to wear.
+  files; the pass says what each row's road answered. A number that no longer stands as an agent's anywhere loses
+  the agent's picture it had been made to wear.
   - **Where files are asked, the pass fills the rows the room holds nothing of**: a row with no words, no picture
     and no kept file, whose copy the room's road took and answered a number for, is asked of that road by that
-    number, kept and heard as a mended line's file is, and recorded in `message_file_asks` so it is asked once
-    (`docs/room-files.md`, 「Files filled in later」). The room is asked whole, and a dry run lists the rows without
-    asking any of them.
+    number alone, and again naming the second the row holds where that first ask gives nothing
+    (`docs/room-files.md`, 「Files filled in later」), kept and heard as a mended line's file is, and recorded in
+    `message_file_asks`. A row an earlier ask left with nothing stands in the list again, since a past ask proves
+    only that the way it was asked fetched nothing, and the record of the ask is rewritten with what this pass
+    fetched. The room is asked whole, and a dry run lists the rows without asking any of them.
   - **Where files are asked, the pass hears the room's voice notes that were never heard**: the rows saying
     their hearing failed, whose recording still stands in the message-file store (`docs/room-files.md`, 「Message
     files」). Each is handed to the listening tool again the way a live note is (「Every kind of message」), and the

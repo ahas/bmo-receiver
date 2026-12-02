@@ -171,7 +171,12 @@ flowchart TD
   `fetchMedia`, is refused before anything is asked.
 - **A row that stands with no words at all is none for this pass**, since the placeholder words are what it
   matches on. Such a row, with no picture and no kept file and a delivery the room's road answered a number for,
-  is asked by the mending of the room's lines instead, by that number (`docs/messages.md`, 「The archive」).
+  is asked by the mending of the room's lines instead, by that number (`docs/messages.md`, 「The archive」). The
+  mending asks a copy by that number alone first: a service that reads the room through a person's account looks
+  the line up by the second an ask names whenever one is named, and often answers nothing that way, so the same
+  copy is asked again naming the second the row holds, and what the record keeps is the answer of the ask that
+  came last. A row an earlier ask left with nothing stands in the list again, and the mending's own answer
+  rewrites that record, so a row the first ask gave up on carries what a later one fetched.
 - **Each row is asked by its room, its number and its sent time,** one row at a time, the newest first, so a
   file still on the platform's side is reached before it expires.
 - **What comes back is kept as a live line's files are** (「Message files」; `docs/pictures.md`, 「Pictures

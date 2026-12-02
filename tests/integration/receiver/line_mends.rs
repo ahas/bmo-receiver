@@ -6,8 +6,9 @@
 //! the picture it had been made to wear; a bot's own rows are never on the list; and where files are asked, a
 //! voice note of the room whose recording stands and was never heard is heard again, in a room with nothing to
 //! mend as in one with something; a line kept as the agent's under another person's own number is taken back by
-//! the same one decision that judges a hand-over; and a row left with neither words nor file is filled from the
-//! copy the room's road holds.
+//! the same one decision that judges a hand-over; a row left with neither words nor file is filled from the copy
+//! the room's road holds, asked by that copy's number and only again by the second the row holds; and a copy the
+//! road answers as nothing is asked the second way, which is where a picture the fault lost comes back.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -772,4 +773,111 @@ async fn a_row_left_with_neither_words_nor_file_is_filled_from_the_rooms_copy() 
   .unwrap();
 
   assert!(again.refilled.is_empty(), "a row once asked is not asked again");
+}
+
+// A service that reads the room through a person's account looks a line up by the second an ask names, and a row
+// whose file was never kept names a second the line is not found under: asked that way it answers there is no
+// file, while the same copy asked by its number alone comes back whole.
+#[tokio::test]
+async fn a_copy_answered_empty_is_asked_again_naming_the_second_the_row_holds() {
+  const GONE: i64 = 7_700_004;
+  const THERE: i64 = 7_700_005;
+
+  let screen = || {
+    FilesAnswer::Files(vec![MessageFile {
+      id: "9".into(),
+      name: "screen.png".into(),
+      mime: "image/png".into(),
+      bytes: png().into(),
+      kind: None,
+    }])
+  };
+  let chat = StandInChat::new(ROAD)
+    .filing_in_order(
+      GONE,
+      vec![
+        FilesAnswer::Refused(
+          404,
+          bmo_chat_client::ErrorCode::Unavailable,
+          "the account found no file under this message",
+        ),
+        screen(),
+      ],
+    )
+    .filing(THERE, screen())
+    .filing(COPY, screen());
+  let (scratch, _data, standing, chat) = faulted(chat).await;
+  let receiver = &standing.receiver;
+
+  emptied(&scratch, THROUGH, 17, GONE).await;
+  emptied(&scratch, THROUGH, 18, THERE).await;
+
+  // A past ask that kept nothing says nothing of whether the copy can still be fetched, so its row stands in the
+  // list again and the record of the ask carries what this pass fetched.
+  scratch
+    .run(
+      r#"INSERT INTO "message_file_asks"
+           ("chat_id", "message_id", "outcome", "reason", "files", "bytes", "asked_at")
+         VALUES ($1, $2, $3, $4, 0, 0, $5)"#,
+      vec![
+        THROUGH.into(),
+        18.into(),
+        "unavailable".into(),
+        "the account found no file under this message".into(),
+        1_760_000_000_000i64.into(),
+      ],
+    )
+    .await;
+
+  let filled = line_mends::mend(
+    receiver,
+    THROUGH,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(
+    filled.refilled.iter().map(|row| row.message).collect::<Vec<_>>(),
+    [17, 18],
+    "both rows the room holds nothing of are taken up"
+  );
+  assert_eq!(
+    filled.refilled[0].outcome,
+    Some(FillOutcome::Filled),
+    "the copy the road first answered as nothing came back on the ask naming the row's second"
+  );
+  assert_eq!(filled.refilled[1].outcome, Some(FillOutcome::Filled));
+  assert!(filled.refilled[0].files.len() == 1, "one picture stands under the row");
+
+  let asked: Vec<(i64, Option<i64>)> = chat
+    .asked_files_with_stamps()
+    .into_iter()
+    .filter(|(copy, _)| *copy == GONE || *copy == THERE)
+    .collect();
+
+  assert_eq!(
+    asked,
+    [(GONE, None), (GONE, Some(1_760_000_000_017)), (THERE, None)],
+    "a copy is asked by its number alone, the second named only on the ask that follows one answered empty"
+  );
+
+  let record = one(
+    scratch.db(),
+    r#"SELECT "outcome", "files" FROM "message_file_asks" WHERE "chat_id" = $1 AND "message_id" = 18"#,
+    vec![THROUGH.into()],
+  )
+  .await
+  .unwrap()
+  .unwrap();
+
+  assert_eq!(record.try_get::<String>("", "outcome").unwrap(), "filled");
+  assert_eq!(
+    record.try_get::<i64>("", "files").unwrap(),
+    1,
+    "the ask the earlier pass left as unavailable now carries what this one fetched"
+  );
 }

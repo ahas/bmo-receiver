@@ -111,6 +111,9 @@ pub struct StandInChat {
   pub answer: Mutex<Option<ChatSent>>,
   /// What each message's files are answered with when asked again, by the message's number.
   pub files: BTreeMap<i64, FilesAnswer>,
+  /// What each message's files are answered with, in the order it is asked, the last answer standing for every
+  /// later ask; it answers before `files` where a test sets one.
+  pub file_script: Mutex<BTreeMap<i64, Vec<FilesAnswer>>>,
   /// Every message whose files were asked again, in the order asked, with the sent time the ask named.
   pub files_asked: Mutex<Vec<(i64, Option<i64>)>>,
   /// The profile pictures it keeps, by kind and number.
@@ -298,6 +301,31 @@ impl StandInChat {
   /// The messages whose files were asked again, in the order asked.
   pub fn asked_files(&self) -> Vec<i64> {
     self.files_asked.lock().unwrap().iter().map(|(message, _)| *message).collect()
+  }
+
+  /// Every asking of a message's files, in the order asked: the message and the second the ask named, where it
+  /// named one.
+  pub fn asked_files_with_stamps(&self) -> Vec<(i64, Option<i64>)> {
+    self.files_asked.lock().unwrap().clone()
+  }
+
+  /// A service that answers one message's files differently across the askings of them, in the order given; the
+  /// last answer stands for every asking past the script.
+  pub fn filing_in_order(self, message: i64, answers: Vec<FilesAnswer>) -> Self {
+    self.file_script.lock().unwrap().insert(message, answers);
+    self
+  }
+
+  // What answers this asking of one message's files: the next scripted answer where the test scripted any, else
+  // the answer it filed.
+  fn answering_files(&self, message: i64) -> Option<FilesAnswer> {
+    let asked = self.files_asked.lock().unwrap().iter().filter(|(one, _)| *one == message).count();
+
+    if let Some(script) = self.file_script.lock().unwrap().get(&message) {
+      return script.get(asked).or_else(|| script.last()).cloned();
+    }
+
+    self.files.get(&message).cloned()
   }
 
   pub fn sent(&self) -> Vec<ChatSendRequest> {
@@ -561,7 +589,7 @@ impl Chat for StandInChat {
     &'a self,
     request: &'a ChatMediaRequest,
   ) -> BoxFuture<'a, ChatAnswer<Page<MessageFile>>> {
-    let Some(answer) = self.files.get(&request.message_id).cloned() else {
+    let Some(answer) = self.answering_files(request.message_id) else {
       return not_asked("for the files of a message no test sets");
     };
 
