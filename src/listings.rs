@@ -243,6 +243,11 @@ impl Denial {
   }
 }
 
+/// Where the row holds a refusal the road answered with since its last list. Those words stand: a later failure
+/// that says only that the road cannot answer now takes nothing over them, a refusal the road means replaces them,
+/// and only a listing coming in ends them (`docs/receiver.md`, 「A listing is read beside the call」).
+const ROAD_HAS_SAID: &str = r#"("chat_listings"."ask_status" IS NOT NULL AND "chat_listings"."failed_at" > "chat_listings"."listed_at")"#;
+
 /// The code of a refusal as it is kept, in the words the wire carries it in.
 fn coded(code: ErrorCode) -> Option<String> {
   serde_json::to_value(code).ok().and_then(|said| said.as_str().map(str::to_owned))
@@ -303,9 +308,11 @@ impl Row {
     self.listed().is_some()
   }
 
-  /// What the last ask left behind where it brought no list. An answer written after the ask took it back, so a
-  /// listing that came in ends the failure it stood in; until one does the refusal stands as the answer, however
-  /// long ago it was answered, and however often the listing is asked about again.
+  /// What the road has said of the listing since it last answered with a list: the first ask that brought
+  /// nothing, and the first refusal the road meant after it. A later failure that says only that the road cannot
+  /// answer now takes nothing over those words, so a refusal the road meant stands as the answer however long ago
+  /// it was answered, however often the listing is asked about again and whatever fails while it waits; only a
+  /// listing coming in ends it.
   fn refusal(&self) -> Option<Denial> {
     let said = self.said.as_ref()?;
 
@@ -323,11 +330,15 @@ impl Row {
   }
 
   /// Whether the road has gone quiet on this listing for `bound` or longer: `silent_since` stands at the first ask
-  /// that brought nothing after the last list, so a road that has answered since is quiet on nothing, and a room
-  /// that was never listed at all has no list to be taken back. A list nobody has asked for is only old, and an old
-  /// one answers.
+  /// that brought nothing after the last list and `failed_at` at the last of them, so the road counts as quiet only
+  /// where asks went on coming across the bound and went on bringing nothing. A road that failed once and has not
+  /// been asked since has said nothing of itself meanwhile, and a room that was never listed at all has no list to
+  /// be taken back. A list nobody has asked for is only old, and an old one answers.
   fn quiet(&self, bound: Duration) -> bool {
-    self.listed_at > 0 && self.silent_since > self.listed_at && now_ms() - self.silent_since >= whole(bound)
+    self.listed_at > 0
+      && self.silent_since > self.listed_at
+      && now_ms() - self.silent_since >= whole(bound)
+      && now_ms() - self.failed_at < whole(bound)
   }
 }
 
@@ -508,20 +519,27 @@ impl Listings {
   /// itself is left where it stands, so a room that answered once is read off that answer while its service is
   /// out of reach. The first such ask after a list is the moment the service went quiet on the listing, and it
   /// stands till a list comes: a list nobody asked for is only old, and one no ask brought back for the bound the
-  /// policy names is taken back.
+  /// policy names is taken back. What the road said of the listing is kept the same way: its own refusal once
+  /// answered stands until a listing comes or the road means a newer one, and a failure that only says it cannot
+  /// answer now never takes it over (`docs/receiver.md`, 「A listing is read beside the call」).
   async fn failed(&self, key: &str, road: &str, room: Option<i64>, denial: &Denial) {
     eprintln!("bmo-receiver: the {key} listing brought no list: {}", denial.said);
 
     if let Err(why) = run(
       &self.db,
-      r#"INSERT INTO "chat_listings"
+      &format!(
+        r#"INSERT INTO "chat_listings"
            ("listing", "road", "chat_id", "answer", "listed_at", "failed_at", "silent_since", "ask_status", "ask_code", "ask_said")
          VALUES ($1, $2, $3, NULL, 0, $4, $4, $5, $6, $7)
          ON CONFLICT ("listing") DO UPDATE SET
-           "road" = $2, "failed_at" = $4, "ask_status" = $5, "ask_code" = $6, "ask_said" = $7,
+           "road" = $2, "failed_at" = $4,
+           "ask_status" = CASE WHEN $8 OR NOT {ROAD_HAS_SAID} THEN $5 ELSE "chat_listings"."ask_status" END,
+           "ask_code" = CASE WHEN $8 OR NOT {ROAD_HAS_SAID} THEN $6 ELSE "chat_listings"."ask_code" END,
+           "ask_said" = CASE WHEN $8 OR NOT {ROAD_HAS_SAID} THEN $7 ELSE "chat_listings"."ask_said" END,
            "silent_since" = CASE
              WHEN "chat_listings"."silent_since" > "chat_listings"."listed_at" THEN "chat_listings"."silent_since"
-             ELSE $4 END"#,
+             ELSE $4 END"#
+      ),
       vec![
         key.into(),
         road.into(),
@@ -530,6 +548,7 @@ impl Listings {
         denial.status.map(i64::from).into(),
         denial.code.clone().into(),
         denial.said.clone().into(),
+        sea_orm::Value::Bool(Some(denial.lasting())),
       ],
     )
     .await

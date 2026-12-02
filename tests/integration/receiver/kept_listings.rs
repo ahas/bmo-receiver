@@ -3,7 +3,9 @@
 //! road that lists the room's members answers nothing, one room is listed once a span however many readings ask,
 //! a change of members reaches the answer within a span of it, and a listing whose road has gone quiet for the
 //! bound — or a road that refuses to list at all — calls nobody in and lets no one read, until that road is asked
-//! about again and answers.
+//! about again and answers. A refusal the road means stands until a listing comes, whatever fails while it waits
+//! to be asked about again, and the bound that takes a kept list back counts only while the asks go on bringing
+//! nothing.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -378,6 +380,65 @@ async fn a_room_nobody_has_read_for_a_while_answers_off_its_list_while_its_road_
   );
 }
 
+// One ask that brought nothing does not yet make a road quiet on its listing: the bound counts while the asks go
+// on bringing nothing, so a room nobody has read since one passing failure keeps answering off its list.
+#[tokio::test]
+async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let given = Spans {
+    members: Duration::from_millis(200),
+    stale: Duration::from_millis(400),
+    ask: Duration::from_millis(60),
+    failed: Duration::from_millis(60),
+    ..spans()
+  };
+  let front = front(&scratch, chat.clone(), given).await;
+  let receiver = front.receiver();
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT],
+    "the listing answers while the road answers it"
+  );
+
+  // The road fails once, in passing, a reading past the span asking it.
+  chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
+
+  tokio::time::sleep(Duration::from_millis(300)).await;
+
+  let asked = chat.members_asked.lock().unwrap().len();
+
+  for _ in 0..10 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    agents::room_members(&receiver, ROOM, Asked::Wake).await;
+
+    if chat.members_asked.lock().unwrap().len() > asked {
+      break;
+    }
+  }
+
+  // The road is well again, and nothing asks it while nobody reads the room.
+  chat.listing_members_again();
+
+  // Longer than the bound, with no reading and so no ask in between: no ask went on failing.
+  tokio::time::sleep(Duration::from_millis(500)).await;
+
+  let began = Instant::now();
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT],
+    "a list whose road failed once and has not been asked since is only old, and an old one answers"
+  );
+  assert!(began.elapsed() < QUICK, "the room waited {:?} on its own list", began.elapsed());
+  assert_eq!(
+    answerers(&front).await,
+    vec![ACCOUNTED.to_owned()],
+    "so a message coming back to the room wakes the supervisor standing there by its account"
+  );
+}
+
 // A road that has been asked and has brought nothing for the bound takes its own list back: what it stands kept
 // answers nobody, and the room is not handed to the people its record names.
 #[tokio::test]
@@ -560,6 +621,160 @@ async fn a_road_that_cannot_answer_right_now_keeps_its_kept_list_answering() {
     agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
     vec![ACCOUNT],
     "a busy road's own refusal is silence, not a refusal of the room"
+  );
+}
+
+// A refusal the road means stands until a listing comes after it, whatever fails while it waits to be asked
+// about again: a failure that says only that the road cannot answer now takes nothing over it.
+#[tokio::test]
+async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_answering() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let front = front(&scratch, chat.clone(), spans()).await;
+  let receiver = front.receiver();
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT],
+    "the road lists the room at first"
+  );
+
+  chat.denying_members(
+    403,
+    bmo_chat_client::ErrorCode::Forbidden,
+    "The account is no longer in this chat.",
+  );
+
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  for _ in 0..10 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    if agents::room_members(&receiver, ROOM, Asked::Wake).await.is_none() {
+      break;
+    }
+  }
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "the refusal the road means takes its own list away"
+  );
+
+  // The road falls over beside its refusal: its next ask says only that it cannot answer right now.
+  chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
+
+  // Past the span the refusal is kept for, a reading asks again, and that passing answer comes back.
+  tokio::time::sleep(Duration::from_millis(150)).await;
+  let asked = chat.members_asked.lock().unwrap().len();
+
+  for _ in 0..10 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    agents::room_members(&receiver, ROOM, Asked::Wake).await;
+
+    if chat.members_asked.lock().unwrap().len() > asked {
+      break;
+    }
+  }
+
+  tokio::time::sleep(Duration::from_millis(50)).await;
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "the passing failure takes nothing over the refusal: the room answers nobody, not what it listed before"
+  );
+  assert!(answerers(&front).await.is_empty(), "and it calls no supervisor in");
+
+  // The road now answers nothing at all, as one restarting does: an ask that outlives its bound carries no words
+  // of the road over the refusal either.
+  chat.hush();
+
+  tokio::time::sleep(Duration::from_millis(150)).await;
+  agents::room_members(&receiver, ROOM, Asked::Wake).await;
+
+  // That ask runs out its bound and is kept as silence; the refusal it found standing still answers.
+  tokio::time::sleep(Duration::from_millis(400)).await;
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "the refusal stands behind a later silence too, until a listing comes"
+  );
+}
+
+// The same refusal behind a passing failure keeps a room never listed off its own record too, and ends where a
+// listing finally comes in.
+#[tokio::test]
+async fn a_passing_failure_after_a_refusal_the_road_means_keeps_a_never_listed_room_off_its_record() {
+  let scratch = Scratch::new().await;
+  let chat = Arc::new(
+    StandInChat::new(ROAD)
+      .holding(&[ROOM])
+      .canning(LISTS)
+      .membering(ROOM, vec![member(ACCOUNT, "Person One")]),
+  );
+  let front = front(&scratch, chat.clone(), spans()).await;
+  // The room's own record keeps the person standing there: the wake of a room never listed reads it off that
+  // record, so were the passing failure to hide the refusal, this supervisor would be called in again.
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-910, 1, 7001, 'Person One', 1000, 'Here', 'chat-a')"#,
+      vec![],
+    )
+    .await;
+  let receiver = front.receiver();
+
+  chat.denying_members(
+    403,
+    bmo_chat_client::ErrorCode::Forbidden,
+    "The account is no longer in this chat.",
+  );
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "a room never listed whose road refuses the listing answers nobody, not the people its record names"
+  );
+
+  chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
+  tokio::time::sleep(Duration::from_millis(150)).await;
+  let asked = chat.members_asked.lock().unwrap().len();
+
+  for _ in 0..10 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    agents::room_members(&receiver, ROOM, Asked::Wake).await;
+
+    if chat.members_asked.lock().unwrap().len() > asked {
+      break;
+    }
+  }
+
+  tokio::time::sleep(Duration::from_millis(50)).await;
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "the refusal stands behind the passing failure, and the record answers nothing beside it"
+  );
+  assert!(answerers(&front).await.is_empty(), "and it calls nobody in");
+
+  // The account is let back into the room: the listing ends the refusal, even of a room it never listed.
+  chat.listing_members_again();
+
+  for _ in 0..20 {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    if answerers(&front).await == vec![ACCOUNTED.to_owned()] {
+      break;
+    }
+  }
+
+  assert_eq!(
+    answerers(&front).await,
+    vec![ACCOUNTED.to_owned()],
+    "a road that takes listing up again is asked again, and the room answers off its list"
   );
 }
 

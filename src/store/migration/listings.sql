@@ -5,11 +5,14 @@
 -- `chat_id` is the room a room's listing was read of, and null where the listing was of an account's page, so a
 -- room's removal takes the listings kept of it with the rest of its rows (`docs/receiver.md`, 「Removing a room's
 -- registration」).
--- `failed_at` names the last ask that brought none: where the service answered and refused, its status, its code
--- and its sentence stand in the `ask_*` columns, and where nothing came back, its reason stands there alone.
--- `silent_since` is the first of those asks that brought nothing after the last list, the moment the service went
--- quiet on the listing, and 0 where every ask since the last list came back with one: what is listed is taken back
--- once the service has been quiet for as long as the policy's bound, and a list nobody asked for is only old.
+-- `failed_at` names the last ask that brought none. The `ask_*` columns hold what the service has said of the
+-- listing since its last list: the first ask that brought nothing leaves its status, code and sentence there, and
+-- the first refusal the service meant after it replaces them; a failure that says only that the service cannot
+-- answer right now takes nothing over an answered refusal, so a refusal the service meant stands until a list
+-- comes. `silent_since` is the first of those asks that brought nothing after the last list, the moment the service
+-- went quiet on the listing, and 0 where every ask since the last list came back with one: what is listed is taken
+-- back once the asks have gone on bringing nothing for as long as the policy's bound, and a list nobody asked for
+-- is only old.
 CREATE TABLE "chat_listings" (
   "listing" text NOT NULL PRIMARY KEY,
   "road" text NOT NULL,

@@ -1219,11 +1219,13 @@ decides that before it calls, and the receiver removes what is keyed to the numb
 - **A refusal the service means takes its own list away with it.** Where a road answers a listing with a refusal
   that will stand until something changes — its account no longer stands in the room, the room is not its, it lists
   no such thing — what it listed before answers nobody from then on, and every reading is given that refusal as it
-  stands until a listing comes after it. The refusal is the answer, not the end of the asking: the listing is asked
-  about again each `failed_ask_seconds`, so a service that takes listing up again, its account let back into the
-  room, is listed and the room answers off that list again. A refusal that says only that the road cannot answer
-  right now, being busy, still reading, asked too often or fallen over, is read as the road answering nothing at
-  all, and what stands kept goes on answering within the bound below.
+  stands until a listing comes after it. What fails after it and says only that the road cannot answer right now
+  takes nothing over the refusal: it is the refusal that answers, and the room is not read off the list from before
+  it nor off its own record, until a listing comes. The refusal is the answer, not the end of the asking: the
+  listing is asked about again each `failed_ask_seconds`, so a service that takes listing up again, its account let
+  back into the room, is listed and the room answers off that list again. A refusal that says only that the road
+  cannot answer right now, being busy, still reading, asked too often or fallen over, is read as the road answering
+  nothing at all, and what stands kept goes on answering within the bound below.
 - **Where a room's members were never listed, the wake reads it off the room's own record, and so does the send
   answering there.** That is the people whose words its record keeps there on that road, a set wider than the
   service's list, since it holds whoever spoke there and has since left. Only a reading that carries words into the
@@ -1238,8 +1240,9 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   than its span, and once its road has been asked and brought nothing for `listing_stale_seconds` what is kept
   answers nothing at all: a chat service out of reach that long takes back what its list had let, and grants
   nothing new. That bound is counted from the first ask that brought nothing after the last listing, not from the
-  listing: a room or a page nobody has read for a while holds a list that is only old, and an old one answers at
-  once beside the ask of a new one.
+  listing, and it holds only while the asks go on bringing nothing: a road that failed once and has not been asked
+  since has gone quiet on nothing, and a room or a page nobody has read for a while holds a list that is only old,
+  and an old one answers at once beside the ask of a new one.
 - **A reading that decides who hears a turn, or who governs a room, takes nothing from a listing past its span.**
   Whose audience a turn is said before, and whether an account governs the room, are judged off a listing within
   its own span alone: the new one is waited for within `road_answer_seconds`, and where none comes the narrow
