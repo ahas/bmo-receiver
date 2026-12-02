@@ -1237,12 +1237,15 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   sits in its audience are judged from what the room's record says beside the last listing, and where no listing
   stands the narrow reading holds: the supervisors the room names answer it, none is called in by its account, and
   the room reads external to every audience. A member who leaves a room keeps what the list gave them for no longer
-  than its span, and once its road has been asked and brought nothing for `listing_stale_seconds` what is kept
+  than its span, and once its asks have gone on bringing nothing across `listing_stale_seconds` what is kept
   answers nothing at all: a chat service out of reach that long takes back what its list had let, and grants
-  nothing new. That bound is counted from the first ask that brought nothing after the last listing, not from the
-  listing, and it holds only while the asks go on bringing nothing: a road that failed once and has not been asked
-  since has gone quiet on nothing, and a room or a page nobody has read for a while holds a list that is only old,
-  and an old one answers at once beside the ask of a new one.
+  nothing new. That bound is measured between the asks, from the first one that brought nothing after the last
+  listing to the last of them, and not from the listing nor from the present moment, so the asks themselves have to
+  go on bringing nothing across the whole bound. One ask that brought nothing is no quiet however long ago it was
+  answered, and a room or a page nobody has read has not been asked against meanwhile, so it holds a list that is
+  only old, and an old one answers at once beside the ask of a new one. Once the bound is reached the list is taken
+  back and stays taken back until a listing comes in, whether or not anybody reads meanwhile, so a road out of reach
+  keeps its room narrow rather than opening it again between two readings.
 - **A reading that decides who hears a turn, or who governs a room, takes nothing from a listing past its span.**
   Whose audience a turn is said before, and whether an account governs the room, are judged off a listing within
   its own span alone: the new one is waited for within `road_answer_seconds`, and where none comes the narrow

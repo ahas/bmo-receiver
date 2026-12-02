@@ -10,9 +10,10 @@
 -- the first refusal the service meant after it replaces them; a failure that says only that the service cannot
 -- answer right now takes nothing over an answered refusal, so a refusal the service meant stands until a list
 -- comes. `silent_since` is the first of those asks that brought nothing after the last list, the moment the service
--- went quiet on the listing, and 0 where every ask since the last list came back with one: what is listed is taken
--- back once the asks have gone on bringing nothing for as long as the policy's bound, and a list nobody asked for
--- is only old.
+-- went quiet on the listing, and 0 where every ask since the last list came back with one: the distance from it to
+-- `failed_at` is how long the service has been quiet on the listing, so what is listed is taken back once the asks
+-- have gone on bringing nothing across the policy's bound and stay taken back until a list comes in, while a list
+-- nobody asked for is only old.
 CREATE TABLE "chat_listings" (
   "listing" text NOT NULL PRIMARY KEY,
   "road" text NOT NULL,

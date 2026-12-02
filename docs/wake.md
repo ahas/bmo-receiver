@@ -29,8 +29,9 @@ its rounds.
   of the room's members, since it holds whoever spoke there and has since left. Only the wake and the send
   answering there read a room so: what the record names leads no room, governs none and reads none. The send judges
   itself by that same evidence, so a supervisor the wake called in by its account answers in that account and not
-  the owner's (`docs/receiver.md`, 「A room's chat providers」). Once a listing has stood and its road has then been
-  quiet on it for `listing_stale_seconds`, the record answers nothing either.
+  the owner's (`docs/receiver.md`, 「A room's chat providers」). Once a listing has stood and its asks have then gone
+  on bringing nothing across `listing_stale_seconds`, the record answers nothing either, and the room stays shut
+  until a listing comes in.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The

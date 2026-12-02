@@ -4,8 +4,9 @@
 //! a change of members reaches the answer within a span of it, and a listing whose road has gone quiet for the
 //! bound — or a road that refuses to list at all — calls nobody in and lets no one read, until that road is asked
 //! about again and answers. A refusal the road means stands until a listing comes, whatever fails while it waits
-//! to be asked about again, and the bound that takes a kept list back counts only while the asks go on bringing
-//! nothing.
+//! to be asked about again. The bound that takes a kept list back is measured across the asks that brought
+//! nothing, from the first of them to the last, so a list once taken back stays taken back until a listing comes
+//! in, whether or not anybody reads the room meanwhile.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -380,8 +381,9 @@ async fn a_room_nobody_has_read_for_a_while_answers_off_its_list_while_its_road_
   );
 }
 
-// One ask that brought nothing does not yet make a road quiet on its listing: the bound counts while the asks go
-// on bringing nothing, so a room nobody has read since one passing failure keeps answering off its list.
+// One ask that brought nothing does not yet make a road quiet on its listing: the bound is the span across which
+// asks go on bringing nothing, and one ask spans nothing, so a room nobody has read since one passing failure keeps
+// answering off its list however long that failure recedes into the past.
 #[tokio::test]
 async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() {
   let scratch = Scratch::new().await;
@@ -492,6 +494,95 @@ async fn a_listing_whose_road_has_gone_quiet_for_the_bound_calls_no_one_in() {
     answerers(&front).await,
     Vec::<String>::new(),
     "so the room is answered by nobody while its road stays out of reach"
+  );
+}
+
+// A list once taken back stays taken back while the road stays out of reach, whatever the age of the ask that took
+// it: the quiet is measured across the failed asks, not up to the present moment, so a room nobody reads meanwhile
+// does not open again between two readings. Only a listing coming in gives the room back.
+#[tokio::test]
+async fn a_listing_taken_back_by_a_quiet_road_stays_taken_back_while_nobody_reads_it() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let given = Spans {
+    members: Duration::from_millis(200),
+    stale: Duration::from_millis(400),
+    ask: Duration::from_millis(60),
+    failed: Duration::from_millis(60),
+    ..spans()
+  };
+  let front = front(&scratch, chat.clone(), given).await;
+  let receiver = front.receiver();
+  // The room's own record keeps the same person standing there, so a room fallen back on its record would show a
+  // supervisor answering it again.
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-910, 1, 7001, 'Person One', 1000, 'Here', 'chat-a')"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    answerers(&front).await,
+    vec![ACCOUNTED.to_owned()],
+    "the listing answers while the road answers it"
+  );
+
+  // The road cannot list right now, and the readings go on asking it, each ask bringing nothing.
+  chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
+
+  for _ in 0..40 {
+    tokio::time::sleep(Duration::from_millis(60)).await;
+
+    if agents::room_members(&receiver, ROOM, Asked::Wake).await.is_none() {
+      break;
+    }
+  }
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "the asks having brought nothing across the bound, the list is taken back"
+  );
+
+  // Nobody reads the room, and so nothing asks the road, for longer than the bound. The failed asks do not grow
+  // any less quiet by standing unanswered: the list is still taken back, and answers nobody.
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  let began = Instant::now();
+
+  assert_eq!(
+    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    None,
+    "a list once taken back is not given back by the last failed ask growing old"
+  );
+  assert!(
+    began.elapsed() < QUICK,
+    "the reading waited {:?} on a road that has not listed its room",
+    began.elapsed()
+  );
+  assert_eq!(
+    answerers(&front).await,
+    Vec::<String>::new(),
+    "so the room is answered by nobody while its road stays out of reach"
+  );
+
+  // The road takes listing up again, and the room is answered off the list it brings.
+  chat.listing_members_again();
+
+  for _ in 0..40 {
+    tokio::time::sleep(Duration::from_millis(60)).await;
+
+    if !answerers(&front).await.is_empty() {
+      break;
+    }
+  }
+
+  assert_eq!(
+    answerers(&front).await,
+    vec![ACCOUNTED.to_owned()],
+    "a listing coming in ends the quiet and the room answers off it again"
   );
 }
 

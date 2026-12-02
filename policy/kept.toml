@@ -48,10 +48,11 @@ listing_ask_seconds = 15
 listing_wait_seconds = 8
 
 # How long a chat service may go quiet on a listing before what it last listed answers nothing at all, in seconds.
-# The quiet is counted from the first ask that brought nothing after that listing, not from the listing, and holds
-# only while the asks go on bringing nothing: a road that failed once and has not been asked since is quiet on
-# nothing, and a room or a page nobody has read for a while holds a list that is only old, and an old one answers.
-# Past this bound a room is read as one whose members were never listed and a page as one never read, so no listing
-# kept past its span lets anyone read a room, lead one, answer one or sit in one's audience while its chat service
-# stays out of reach.
+# The quiet is measured between the asks, from the first one that brought nothing after that listing to the last of
+# them, so the asks themselves have to go on bringing nothing across the whole bound. One ask that brought nothing
+# is no quiet however long ago it was answered, and a room or a page nobody has read has not been asked against
+# meanwhile, so it holds a list that is only old, and an old one answers. Past this bound a room is read as one
+# whose members were never listed and a page as one never read, and the list stays taken back until a listing comes
+# in, whether or not anybody reads meanwhile, so no listing kept past its span lets anyone read a room, lead one,
+# answer one or sit in one's audience while its chat service stays out of reach.
 listing_stale_seconds = 900

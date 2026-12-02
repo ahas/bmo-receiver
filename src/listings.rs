@@ -36,8 +36,9 @@ pub struct Spans {
   pub first: Duration,
   /// How long a listing that failed is kept as failed before it is asked again.
   pub failed: Duration,
-  /// How long a chat service may go quiet on a listing before what it last listed answers nothing at all. The
-  /// quiet is counted from the first ask that brought nothing after that listing, not from the listing itself.
+  /// How long a chat service may go quiet on a listing before what it last listed answers nothing at all. The quiet
+  /// is the span between the asks that brought nothing after that listing, from the first of them to the last, not
+  /// the time since the listing or since the last ask: one failure alone is no quiet, however long ago it was.
   pub stale: Duration,
 }
 
@@ -329,16 +330,18 @@ impl Row {
     self.refusal().filter(|_| now_ms() - self.failed_at < whole(kept_for))
   }
 
-  /// Whether the road has gone quiet on this listing for `bound` or longer: `silent_since` stands at the first ask
-  /// that brought nothing after the last list and `failed_at` at the last of them, so the road counts as quiet only
-  /// where asks went on coming across the bound and went on bringing nothing. A road that failed once and has not
-  /// been asked since has said nothing of itself meanwhile, and a room that was never listed at all has no list to
-  /// be taken back. A list nobody has asked for is only old, and an old one answers.
+  /// Whether the road has gone quiet on this listing for `bound` or longer, measured between the asks: `silent_since`
+  /// stands at the first ask that brought nothing after the last list and `failed_at` at the last of them, so the
+  /// quiet is the span across which asks went on bringing nothing, and the bound is reached where that span has
+  /// itself grown past it. One ask that brought nothing is no quiet however long ago it was answered, and a list
+  /// nobody has read has not been asked against meanwhile: a room or a page nobody has read holds a list that is
+  /// only old, and an old one answers. Once the bound is reached the list is taken back and stays taken back until a
+  /// listing comes in, whether or not anybody reads meanwhile, so the room stays narrow while its road stays out of
+  /// reach. A room that was never listed at all has no list to be taken back.
   fn quiet(&self, bound: Duration) -> bool {
     self.listed_at > 0
       && self.silent_since > self.listed_at
-      && now_ms() - self.silent_since >= whole(bound)
-      && now_ms() - self.failed_at < whole(bound)
+      && self.failed_at - self.silent_since >= whole(bound)
   }
 }
 
