@@ -333,7 +333,7 @@ pub async fn account_rooms(
     .read(
       crate::listings::Asking {
         key: "rooms",
-        said: "the rooms of the account",
+        said: "the rooms",
         road: &key,
         subject: &subject,
         room: None,
@@ -413,7 +413,7 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
     .read(
       crate::listings::Asking {
         key: "contacts",
-        said: "the contacts of the account",
+        said: "the contacts",
         road: &key,
         subject: &subject,
         room: None,

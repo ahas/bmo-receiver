@@ -1,6 +1,7 @@
 //! What the receiver keeps for a moment (`docs/receiver.md`, 「What is kept for a moment」): a chat service's facts
 //! of a room and the agency's list of agents are asked once within their span and again once it has passed, the
-//! room list reads the agents once for all its rooms, and a page of a room's line reads the room's facts kept.
+//! room list reads the agents once for all its rooms, a page of a room's line reads the room's facts kept, and a
+//! service that answers nothing of itself is waited for the bound a reading names and asked again by the next.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -83,6 +84,53 @@ async fn a_chat_service_that_does_not_answer_is_waited_for_once_and_passed_by_fo
     began.elapsed() < Duration::from_secs(2 * KEPT.road_answer_seconds),
     "five rooms waited for the service once: {:?}",
     began.elapsed()
+  );
+}
+
+// "and for what it declares of itself and the owner's room it names, which the next reading asks again rather than
+// passes by."
+#[tokio::test]
+async fn a_service_that_answers_nothing_of_itself_is_waited_for_a_span_and_asked_again() {
+  // The span a reading of a room is waited for, where the policy's three seconds are too long for a test to stand.
+  const ANSWER: Duration = Duration::from_millis(150);
+
+  let hung = Arc::new(StandInChat::new("chat-a").silent_about_itself().holding(&[HELD]));
+  let roads =
+    Roads::keeping_for(ChatServices::of([("chat-a".to_owned(), hung.clone() as Arc<dyn Chat>)]), SPAN)
+      .waiting_within(ANSWER);
+  let asked = || {
+    (
+      hung.declarations_asked.load(Ordering::SeqCst),
+      hung.owner_rooms_asked.load(Ordering::SeqCst),
+    )
+  };
+
+  let began = std::time::Instant::now();
+
+  assert_eq!(
+    roads.declaration("chat-a").await,
+    None,
+    "a service that answers nothing of itself declares nothing"
+  );
+  assert_eq!(
+    roads.answering(NOT_HELD, Some("chat-a")).await,
+    None,
+    "and a room it neither holds nor says it reaches answers no road"
+  );
+
+  assert!(
+    began.elapsed() < 2 * ANSWER + Duration::from_millis(100),
+    "both readings waited the bound they name, not the service: {:?}",
+    began.elapsed()
+  );
+  assert_eq!(asked(), (1, 1), "each question of itself was asked once");
+
+  assert_eq!(roads.declaration("chat-a").await, None);
+  assert_eq!(roads.answering(NOT_HELD, Some("chat-a")).await, None);
+  assert_eq!(
+    asked(),
+    (2, 2),
+    "a service that answered nothing of itself is asked again by the next reading, not passed by for a span"
   );
 }
 

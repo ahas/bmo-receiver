@@ -560,7 +560,7 @@ pub async fn members_on(
       .read(
         crate::listings::Asking {
           key: "members",
-          said: "the members of the room",
+          said: "the members",
           road,
           subject: &subject,
           room: Some(chat_id),

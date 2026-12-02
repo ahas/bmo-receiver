@@ -217,6 +217,14 @@ impl Roads {
     }
   }
 
+  /// The same roads waiting `span` for one answer of a chat service, in place of the policy's
+  /// `road_answer_seconds`.
+  pub fn waiting_within(mut self, span: Duration) -> Self {
+    self.answer_within = span;
+
+    self
+  }
+
   /// The same roads reading a chat service's facts only as they are kept: what a service declares and says of a
   /// room, and the room it reaches the owner in, are read where kept and read as no answer where not, and no
   /// service is asked afresh. A chat service's question about a room is answered through these (docs/receiver.md,
@@ -494,7 +502,31 @@ impl Roads {
     self.chats.road(key)
   }
 
-  /// What a chat service declares of itself, asked once and kept; none where it is not listed or does not answer.
+  // One answer asked of a chat service, waited for no longer than any other answer about a room. Where none comes
+  // the reading takes none of it and the next reading asks again: a road is passed by for a span only where a
+  // room's facts are what did not come (docs/receiver.md, 「What is kept for a moment」), so a service that
+  // declares itself late is not held to declare nothing for a whole span.
+  async fn within<T>(
+    &self,
+    key: &str,
+    asked: &str,
+    answer: impl std::future::Future<Output = ChatAnswer<T>>,
+  ) -> Option<T> {
+    match tokio::time::timeout(self.answer_within, answer).await {
+      Ok(got) => heard(key, asked, got),
+      Err(_) => {
+        eprintln!(
+          "bmo-receiver: the {key} road did not answer {asked} within {} s, so this reading takes none of it",
+          self.answer_within.as_secs()
+        );
+
+        None
+      }
+    }
+  }
+
+  /// What a chat service declares of itself, asked once and kept; none where it is not listed or does not answer
+  /// within the span every other answer about a room is waited for.
   pub async fn declaration(&self, key: &str) -> Option<ChatDeclaration> {
     if let Some(declared) = self.declared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(key) {
       return Some(declared.clone());
@@ -504,7 +536,7 @@ impl Roads {
       return None;
     }
 
-    let declared = heard(key, "its declaration", self.service(key)?.declaration().await)?;
+    let declared = self.within(key, "its declaration", self.service(key)?.declaration()).await?;
 
     self
       .declared
@@ -525,16 +557,8 @@ impl Roads {
     }
 
     let service = self.service(key)?;
-    let declared = match tokio::time::timeout(self.answer_within, service.declaration()).await {
-      Ok(answer) => heard(key, "its declaration", answer)?,
-      Err(_) => {
-        eprintln!(
-          "bmo-receiver: the {key} road did not declare itself within {} s, so what it declared before stands",
-          self.answer_within.as_secs()
-        );
-
-        return self.declaration(key).await;
-      }
+    let Some(declared) = self.within(key, "its declaration", service.declaration()).await else {
+      return self.declaration(key).await;
     };
 
     self
@@ -760,7 +784,7 @@ impl Roads {
 
     self.holds(key, chat_id).await
       || (self.afresh
-        && heard(key, "the owner's room", service.owner_room().await).flatten() == Some(chat_id))
+        && self.within(key, "the owner's room", service.owner_room()).await.flatten() == Some(chat_id))
   }
 
   /// Whether the record is where a line nobody asked for goes in a room: a road reaching the room shows its whole

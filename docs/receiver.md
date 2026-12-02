@@ -1150,12 +1150,14 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   hold kept as not held, a room the record holds alone read off the record each time and never asked of a service
   (「A room's chat providers」), and an answer that did not come kept not at all, so the next read asks again.
 - **A chat service is waited for a few seconds, and one that did not answer is passed by for a while.** The
-  receiver waits `road_answer_seconds` for a service's answer about a room. Where none comes in that span, or the
-  service cannot be reached, the service is read as not answering and is asked of no room for
-  `road_silent_seconds`: a request that walks every room waits for a service that is slow or out of reach once,
-  not once a room, and the rooms it would have answered for are read off what the record keeps.
-  Within the span every reader of the facts reads the kept answer: the room list and one room, the message page's
-  `by`, the wake, the roads a line goes out on.
+  receiver waits `road_answer_seconds` for a service's answer about a room, and for what it declares of itself and
+  the owner's room it names, which the next reading asks again rather than passes by. No reading of a list or of a
+  room's opening waits longer than that span on a service. Where none comes in that span for a room's facts, or the
+  service cannot be reached, the service is read as not answering and is asked of no room for `road_silent_seconds`:
+  a request that walks every room waits for a service that is slow or out of reach once, not once a room, and the
+  rooms it would have answered for are read off what the record keeps. Within the span every reader of the facts
+  reads the kept answer: the room list and one room, the message page's `by`, the wake, the roads a line goes out
+  on.
 - **A chat service asking the receiver for a room is answered off what the receiver holds,** and no chat service is
   asked afresh for that answer (`docs/api.md`, 「The chat services」): the room's record and list of providers, the
   owner's private room by its number, what each service declared and said of the room as it is kept, and a service
@@ -1193,10 +1195,10 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   account and whose failure is kept with it (「A person's messenger account」).
 - **No chat service is waited on without a bound.** One listing ask runs `listing_ask_seconds` and no longer; past
   that the service is read as not answering and the ask is let go. The reading that asked for a listing of nothing
-  is kept waits for it for a bound: `road_answer_seconds` for a room's members and `listing_wait_seconds` for a
-  screen's own listing; no reading waits longer, and none waits at all while anything usable stands kept. A screen asking for a
-  list of nothing is kept yet is answered with the plain sentence that the list is being read, and its next reading
-  takes what came in.
+  is kept waits a bound it names itself: `road_answer_seconds` for a room's members, `listing_wait_seconds` for a
+  screen's own listing. No reading waits longer, and none waits at all while anything usable stands kept. A screen
+  asking for a list nothing is kept of yet is answered with the plain sentence that the list is being read, and its
+  next reading takes what came in.
 - **A listing that failed is kept a while before it is asked again,** `failed_ask_seconds`, whether the service
   refused it or answered nothing, and the refusal stands beside it: a screen asking that same list is answered
   with the service's own refusal at once, and the room is read as its record has it. A road that cannot answer is

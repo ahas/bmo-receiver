@@ -70,6 +70,12 @@ pub struct StandInChat {
   pub room_modes: BTreeMap<i64, Vec<ChatVoice>>,
   /// How often it was asked what it says of a room.
   pub rooms_asked: AtomicUsize,
+  /// Whether it takes the question of what it declares and of whose room it owns and answers neither, as a service
+  /// still reading both off a busy node does.
+  pub self_silent: bool,
+  /// How often it was asked what it declares, and whose room it says it owns.
+  pub declarations_asked: AtomicUsize,
+  pub owner_rooms_asked: AtomicUsize,
   /// Whether nothing listens at its address, and how often it was offered a request while nothing did.
   pub down: bool,
   /// Whether it takes a question of a room, or a listing of members, rooms or contacts, and never answers it, as
@@ -106,7 +112,7 @@ pub struct StandInChat {
   pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
   /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
   pub hushed: std::sync::atomic::AtomicBool,
-  /// Whether it takes every listing it is asked for — a room's members, an account's rooms and contacts — and
+  /// Whether it takes every listing it is asked for, a room's members, an account's rooms and contacts, and
   /// answers none of them, while it still answers what it says of a room.
   pub listings_hushed: bool,
   /// Whether it was built before the protocol carried the members route, so no route answers there.
@@ -198,6 +204,12 @@ impl StandInChat {
   /// A service that takes every listing it is asked for and answers none of it.
   pub fn listing_silent(mut self) -> Self {
     self.listings_hushed = true;
+    self
+  }
+
+  /// A service that takes what it declares of itself and whose room it owns, and answers neither.
+  pub fn silent_about_itself(mut self) -> Self {
+    self.self_silent = true;
     self
   }
 
@@ -473,6 +485,12 @@ impl Chat for StandInChat {
   fn declaration(&self) -> BoxFuture<'_, ChatAnswer<ChatDeclaration>> {
     if let Some(refused) = self.refusing("declaration") {
       return refused;
+    }
+
+    self.declarations_asked.fetch_add(1, Ordering::SeqCst);
+
+    if self.self_silent {
+      return Box::pin(std::future::pending());
     }
 
     let mut can = BTreeSet::from([ChatCapability::Text, ChatCapability::Delete, ChatCapability::Pin]);
@@ -905,6 +923,12 @@ impl Chat for StandInChat {
   fn owner_room(&self) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
     if let Some(refused) = self.refusing("owner") {
       return refused;
+    }
+
+    self.owner_rooms_asked.fetch_add(1, Ordering::SeqCst);
+
+    if self.self_silent {
+      return Box::pin(std::future::pending());
     }
 
     let reaches = self.reaches_owner;
