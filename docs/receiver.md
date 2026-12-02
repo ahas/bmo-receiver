@@ -318,8 +318,10 @@ flowchart TD
   than lose it.
 - **A room read through a person's own account files their words and the agent's under one and the same
   number.** Such a room's `identity` is the account's own number, which is the number the room's agents' lines are
-  filed under there, so what tells them apart is the line and never the number: the avatar voice and the agent's
-  name tag mark the agent's, and every other line standing under that number is that person's. Where one service
+  filed under there, so what tells them apart is the line and never the number alone: under that number the
+  avatar voice and the agent's name tag mark the agent's, and every other line standing under it is that person's.
+  A voice a service reads every line of the account in marks nothing, and a line under a member's own number is
+  theirs in whatever voice it was read. Where one service
   reads a room through a person's account and carries an account of its own there besides, the room's `identity` is
   that account's number, which is no person's number, and the lines the road's own voice speaks there stay the
   agent's however they were read (`docs/messages.md`, 「The archive」). This holds for every person whose account a supervisor speaks through, the

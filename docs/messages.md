@@ -15,9 +15,13 @@ and when a room sees it typing.
   - a line that came in on the record road — put in on the console, or by a program, for a person — is that
     person's, whatever it begins with and whatever the room's `identity` is; the name tag is read on lines a chat
     service hands over, never on these;
-  - a line a chat service read in the agent's avatar voice, `human-avatar`, is the agent's, whoever's account it
-    read it through;
   - a line a chat service put in its own room, standing under no sender, is nobody's words;
+  - a line a chat service read in the agent's avatar voice, `human-avatar`, is the agent's where it stands under a
+    number the road files an agent's words under: the room's `identity`, or the number this service gave one of
+    the platform's registered agents. No voice decides alone, because what a voice says is the service's own: one
+    that hands over every line it reads through a person's account in the avatar voice (bmo-kakaotalk's
+    `docs/kakao.md`, 「The avatar mode」) says nothing of who spoke, and the line's number says everything. A line
+    under any other number is whoever's messenger numbered it, whatever voice it came in;
   - a line that stands under the room's `identity` — what the room's road answers as the number the agent's words
     are filed under there, the service's own account where it reads the room with one (`docs/receiver.md`,
     「Identity, and reaching the owner」) — is the agent's, except where the room is read through a person's own

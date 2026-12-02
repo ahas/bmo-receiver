@@ -930,3 +930,97 @@ async fn another_supervisors_line_under_its_own_number_stays_its_own_and_is_neit
     assert!(agents.contains(&line), "and message {line} is no unread word of the backlog");
   }
 }
+
+/// An open chat read through a person's account by a service that hands over every line it reads there in the
+/// avatar voice, because with it the voice says which account read the line and not who spoke it
+/// (bmo-kakaotalk's `docs/kakao.md`, 「The avatar mode」).
+const KAKAO: i64 = -9_011;
+
+#[tokio::test]
+async fn a_members_line_handed_in_the_avatar_voice_stays_theirs_and_wakes_as_any() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("kakaotalk").holding(&[KAKAO]).agent_in(KAKAO, OWNER));
+
+  chat.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let stand = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
+
+  stand.agency.registering(vec![registration(AGENT, SENDER, vec!["helper"], None)]);
+  rows::allow_chat(scratch.db(), KAKAO).await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![KAKAO.into(), AGENT.into()],
+    )
+    .await;
+
+  // A third member of the open chat: their line the road read through the account's person, so it comes in the
+  // avatar voice, and under the member's own number, which is neither the room's identity nor a number the road
+  // gave any agent.
+  let said = "helper, a word from a member";
+  let member = Inbound {
+    chat_id: KAKAO,
+    message_id: 1,
+    sender_id: Some(MEMBER),
+    sender_name: MEMBER_NAME.to_owned(),
+    sent_at: 1_760_000_000_001,
+    text: said.to_owned(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: None,
+    via: "kakaotalk".to_owned(),
+    mode: Some("human-avatar".to_owned()),
+    via_reader: None,
+    agents_own: None,
+    reader_account: Some(ACCOUNT),
+    album: None,
+  };
+
+  stand
+    .receiver
+    .message(
+      &member,
+      &Context::default(),
+      Room {
+        owner_room: false,
+        identity: Some(OWNER),
+        private_to: None,
+        sealed: false,
+      },
+    )
+    .await
+    .unwrap();
+
+  let held = scratch
+    .texts(&format!(
+      r#"SELECT concat_ws('|', "sender_name", COALESCE("agent_name", '~'), "text")
+         FROM "messages" WHERE "chat_id" = {KAKAO} AND "message_id" = 1"#
+    ))
+    .await;
+  let row = held.first().expect("the member's line was kept").clone();
+  let mut parts = row.splitn(3, '|');
+
+  assert_eq!(
+    (parts.next().unwrap_or_default(), parts.next().unwrap_or_default()),
+    (MEMBER_NAME, "~"),
+    "the avatar voice says nothing of who spoke: the member's own number keeps them their line's person"
+  );
+  assert_eq!(
+    parts.next().unwrap_or_default(),
+    said,
+    "and its words stand as they came, with nothing taken off them"
+  );
+  let woken = stand
+    .taken
+    .handed()
+    .into_iter()
+    .filter(|handed| handed.chat_id == KAKAO)
+    .collect::<Vec<_>>();
+
+  assert_eq!(woken.len(), 1, "and the line wakes the room's answerer, as any member's word does");
+  assert_eq!(woken[0].agent, AGENT, "the room's answerer was woken");
+}

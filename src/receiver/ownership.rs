@@ -22,8 +22,12 @@ const ACCOUNT_KEY: &str = "account:";
 /// - a line that came in on the record road — put in on the console, or by a program, for a person — is that
 ///   person's, whatever it begins with and whatever the room's identity is; the name tag is read on lines a chat
 ///   service hands over, never on these;
-/// - a line a chat service read in the agent's avatar voice is the agent's, whoever's account it read it through;
 /// - a line standing under no sender at all is one the chat service put in the room itself and nobody's words;
+/// - a line a chat service read in the agent's avatar voice is the agent's where it stands under a number the
+///   road files an agent's words under: the room's identity, or the number this road gave one of the platform's
+///   agents. No voice decides on its own, for a service that reads every line of a person's account in that voice
+///   says nothing of who spoke, and a line under any other number is whoever's messenger numbered it, whatever
+///   voice it came in;
 /// - a line standing under the room's identity — the number the room's road files the agent's words under
 ///   (`docs/receiver.md`, 「Identity, and reaching the owner」) — is the agent's, its name tag among the registered
 ///   agents' being its mark, and is that person's where the room reads through that person's own account and that
@@ -45,15 +49,20 @@ pub async fn is_agents_own(
     return Ok(false);
   }
 
-  // 2. The avatar voice is the agent speaking in behind a person's account.
-  if inbound.mode.as_deref().is_some_and(|voice| Some(voice) == avatar_voice().as_deref()) {
-    return Ok(true);
-  }
-
   let Some(sender) = inbound.sender_id else {
-    // 3. A line the chat service put in its own room carries no sender and says nothing of its own.
+    // 2. A line the chat service put in its own room carries no sender and says nothing of its own.
     return Ok(false);
   };
+
+  // 3. The avatar voice is the agent speaking in behind a person's account, read where the line also stands
+  //    under a number the road files an agent's words under. The voice alone decides nothing: a service that
+  //    hands over every line it reads through a person's account in that voice tells nothing of its own with it,
+  //    and a member's line under the member's own number stays theirs however the service read it.
+  if inbound.mode.as_deref().is_some_and(|voice| Some(voice) == avatar_voice().as_deref())
+    && (Some(sender) == room.identity || agent_of_number(receiver, &inbound.via, sender).await?.is_some())
+  {
+    return Ok(true);
+  }
 
   if Some(sender) == room.identity {
     // 4. The name tag is the chat service's mark of an agent's line, read where the line stands under the number
