@@ -804,10 +804,14 @@ pub struct RoomMember {
   pub status_message: Option<String>,
 }
 
-/// The people in a room, as the room's own chat service lists them, whole.
+/// The people in a room, as the room's own chat service lists them, whole, beside the moment the service last
+/// listed them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RoomMembers {
   pub members: Vec<RoomMember>,
+  /// The moment the chat service last listed this, in epoch milliseconds.
+  pub listed_at: i64,
 }
 
 /// A member of a room by account: who let it in and when, both null for a private room's own account.

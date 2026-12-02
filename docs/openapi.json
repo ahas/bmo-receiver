@@ -1817,6 +1817,56 @@
         ],
         "type": "object"
       },
+      "ListedPage": {
+        "description": "A page of a chat service's listing: its members, and whether anything stands past the last of them, beside the\nmoment the service last listed them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountRoom"
+            },
+            "type": "array"
+          },
+          "listedAt": {
+            "description": "The moment the chat service last listed this, in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more",
+          "listedAt"
+        ],
+        "type": "object"
+      },
+      "ListedPage2": {
+        "description": "A page of a chat service's listing: its members, and whether anything stands past the last of them, beside the\nmoment the service last listed them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountContact"
+            },
+            "type": "array"
+          },
+          "listedAt": {
+            "description": "The moment the chat service last listed this, in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more",
+          "listedAt"
+        ],
+        "type": "object"
+      },
       "Live": {
         "description": "The live board: the process's turns, folds and each room's queued message.",
         "properties": {
@@ -2525,7 +2575,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Notice"
+              "$ref": "#/components/schemas/RoundPipeline"
             },
             "type": "array"
           },
@@ -2544,7 +2594,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RoundOpening"
+              "$ref": "#/components/schemas/InstructionChain"
             },
             "type": "array"
           },
@@ -2563,7 +2613,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RoundPipeline"
+              "$ref": "#/components/schemas/InstructionText"
             },
             "type": "array"
           },
@@ -2582,44 +2632,6 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/InstructionChain"
-            },
-            "type": "array"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page14": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/InstructionText"
-            },
-            "type": "array"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page15": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
-        "properties": {
-          "items": {
-            "items": {
               "$ref": "#/components/schemas/SupervisorRoom"
             },
             "type": "array"
@@ -2634,7 +2646,7 @@
         ],
         "type": "object"
       },
-      "Page16": {
+      "Page14": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -2730,56 +2742,6 @@
         "type": "object"
       },
       "Page6": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them, beside the moment the service last listed them.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AccountRoom"
-            },
-            "type": "array"
-          },
-          "listedAt": {
-            "description": "The moment the chat service last listed this, in epoch milliseconds.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "listedAt",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page7": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them, beside the moment the service last listed them.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AccountContact"
-            },
-            "type": "array"
-          },
-          "listedAt": {
-            "description": "The moment the chat service last listed this, in epoch milliseconds.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "listedAt",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page8": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -2798,12 +2760,50 @@
         ],
         "type": "object"
       },
-      "Page9": {
+      "Page7": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
             "items": {
               "$ref": "#/components/schemas/RoomReadCount"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page8": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page9": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoundOpening"
             },
             "type": "array"
           },
@@ -3905,7 +3905,7 @@
         "type": "object"
       },
       "RoomMembers": {
-        "description": "The people in a room, as the room's own chat service lists them, whole, beside the moment the service last listed them.",
+        "description": "The people in a room, as the room's own chat service lists them, whole, beside the moment the service last\nlisted them.",
         "properties": {
           "listedAt": {
             "description": "The moment the chat service last listed this, in epoch milliseconds.",
@@ -3920,8 +3920,8 @@
           }
         },
         "required": [
-          "listedAt",
-          "members"
+          "members",
+          "listedAt"
         ],
         "type": "object"
       },
@@ -5772,7 +5772,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page13"
+                  "$ref": "#/components/schemas/Page11"
                 }
               }
             },
@@ -5910,7 +5910,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page14"
+                  "$ref": "#/components/schemas/Page12"
                 }
               }
             },
@@ -6696,7 +6696,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page8"
+                  "$ref": "#/components/schemas/Page6"
                 }
               }
             },
@@ -7066,7 +7066,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page7"
+                  "$ref": "#/components/schemas/ListedPage2"
                 }
               }
             },
@@ -7083,7 +7083,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, not-ready, failed"
           }
         },
-        "summary": "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it.",
+        "summary": "The contacts of a provider's account, or of the account `accountId` names, off its own listing, each with its one-to-one, whether the receiver holds it and whether it added it.",
         "tags": [
           "Rooms"
         ],
@@ -7257,7 +7257,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page6"
+                  "$ref": "#/components/schemas/ListedPage"
                 }
               }
             },
@@ -7274,7 +7274,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, not-ready, failed"
           }
         },
-        "summary": "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it.",
+        "summary": "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, off its own listing, each with whether the receiver holds it and whether it added it.",
         "tags": [
           "Rooms"
         ],
@@ -7307,7 +7307,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page9"
+                  "$ref": "#/components/schemas/Page7"
                 }
               }
             },
@@ -7392,7 +7392,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page16"
+                  "$ref": "#/components/schemas/Page14"
                 }
               }
             },
@@ -10478,7 +10478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page10"
+                  "$ref": "#/components/schemas/Page8"
                 }
               }
             },
@@ -10720,7 +10720,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page8"
+                  "$ref": "#/components/schemas/Page6"
                 }
               }
             },
@@ -12208,7 +12208,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page11"
+                  "$ref": "#/components/schemas/Page9"
                 }
               }
             },
@@ -12324,7 +12324,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page12"
+                  "$ref": "#/components/schemas/Page10"
                 }
               }
             },
@@ -12627,7 +12627,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page15"
+                  "$ref": "#/components/schemas/Page13"
                 }
               }
             },

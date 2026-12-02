@@ -10,7 +10,7 @@ use schemars::generate::{SchemaGenerator, SchemaSettings};
 use serde_json::{Map, Value, json};
 
 use crate::types::*;
-use crate::wire::{Page, WireError};
+use crate::wire::{ListedPage, Page, WireError};
 
 /// Where the schemas the routes refer to stand in the document.
 const SCHEMAS: &str = "/components/schemas";
@@ -653,7 +653,7 @@ pub fn openapi() -> Value {
     "/providers/{key}/rooms",
     "accountRooms",
     "Rooms",
-    "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it.",
+    "The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, off its own listing, each with whether the receiver holds it and whether it added it.",
     vec![
       name_parameter("key"),
       parameter("after", "integer", false),
@@ -661,8 +661,16 @@ pub fn openapi() -> Value {
       parameter("accountId", "integer", false)
     ],
     None,
-    vec![(200, json_answer::<Page<AccountRoom>>(&mut generator))],
-    vec!["unauthorized", "bad-request", "not-found", "conflict", "upstream-failed", "failed"]
+    vec![(200, json_answer::<ListedPage<AccountRoom>>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "conflict",
+      "upstream-failed",
+      "not-ready",
+      "failed"
+    ]
   );
   add!(
     "GET",
@@ -702,7 +710,7 @@ pub fn openapi() -> Value {
     "/providers/{key}/contacts",
     "accountContacts",
     "Rooms",
-    "The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it.",
+    "The contacts of a provider's account, or of the account `accountId` names, off its own listing, each with its one-to-one, whether the receiver holds it and whether it added it.",
     vec![
       name_parameter("key"),
       parameter("after", "integer", false),
@@ -710,8 +718,16 @@ pub fn openapi() -> Value {
       parameter("accountId", "integer", false)
     ],
     None,
-    vec![(200, json_answer::<Page<AccountContact>>(&mut generator))],
-    vec!["unauthorized", "bad-request", "not-found", "conflict", "upstream-failed", "failed"]
+    vec![(200, json_answer::<ListedPage<AccountContact>>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "conflict",
+      "upstream-failed",
+      "not-ready",
+      "failed"
+    ]
   );
   add!(
     "GET",
@@ -740,6 +756,7 @@ pub fn openapi() -> Value {
       "members-unlisted",
       "members-unheld",
       "upstream-failed",
+      "not-ready",
       "failed"
     ]
   );

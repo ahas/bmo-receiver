@@ -17,6 +17,17 @@ impl<T> Page<T> {
   }
 }
 
+/// A page of a chat service's listing: its members, and whether anything stands past the last of them, beside the
+/// moment the service last listed them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedPage<T> {
+  pub items: Vec<T>,
+  pub more: bool,
+  /// The moment the chat service last listed this, in epoch milliseconds.
+  pub listed_at: i64,
+}
+
 /// The body every non-2xx answer carries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

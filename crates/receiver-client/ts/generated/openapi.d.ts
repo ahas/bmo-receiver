@@ -647,7 +647,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The contacts of a provider's account, or of the account `accountId` names, relayed from its own list, each with its one-to-one, whether the receiver holds it and whether it added it. */
+        /** The contacts of a provider's account, or of the account `accountId` names, off its own listing, each with its one-to-one, whether the receiver holds it and whether it added it. */
         get: operations["accountContacts"];
         put?: never;
         post?: never;
@@ -682,7 +682,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, relayed from its own list, each with whether the receiver holds it and whether it added it. */
+        /** The rooms a provider's account is in, or those of the messenger account the person `accountId` names set on it, off its own listing, each with whether the receiver holds it and whether it added it. */
         get: operations["accountRooms"];
         put?: never;
         post?: never;
@@ -2632,6 +2632,32 @@ export interface components {
             briefingId: number | null;
             state: string;
         };
+        /**
+         * @description A page of a chat service's listing: its members, and whether anything stands past the last of them, beside the
+         *     moment the service last listed them.
+         */
+        ListedPage: {
+            items: components["schemas"]["AccountRoom"][];
+            /**
+             * Format: int64
+             * @description The moment the chat service last listed this, in epoch milliseconds.
+             */
+            listedAt: number;
+            more: boolean;
+        };
+        /**
+         * @description A page of a chat service's listing: its members, and whether anything stands past the last of them, beside the
+         *     moment the service last listed them.
+         */
+        ListedPage2: {
+            items: components["schemas"]["AccountContact"][];
+            /**
+             * Format: int64
+             * @description The moment the chat service last listed this, in epoch milliseconds.
+             */
+            listedAt: number;
+            more: boolean;
+        };
         /** @description The live board: the process's turns, folds and each room's queued message. */
         Live: {
             /**
@@ -2928,36 +2954,26 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page10: {
-            items: components["schemas"]["Notice"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page11: {
-            items: components["schemas"]["RoundOpening"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page12: {
             items: components["schemas"]["RoundPipeline"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page13: {
+        Page11: {
             items: components["schemas"]["InstructionChain"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page14: {
+        Page12: {
             items: components["schemas"]["InstructionText"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page15: {
+        Page13: {
             items: components["schemas"]["SupervisorRoom"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page16: {
+        Page14: {
             items: components["schemas"]["RoomMoved"][];
             more: boolean;
         };
@@ -2983,22 +2999,22 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page6: {
-            items: components["schemas"]["AccountRoom"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page7: {
-            items: components["schemas"]["AccountContact"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page8: {
             items: components["schemas"]["Person"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page9: {
+        Page7: {
             items: components["schemas"]["RoomReadCount"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page8: {
+            items: components["schemas"]["Notice"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page9: {
+            items: components["schemas"]["RoundOpening"][];
             more: boolean;
         };
         /** @description One person. */
@@ -3459,8 +3475,16 @@ export interface components {
             mayWrite: boolean;
             muted: boolean;
         };
-        /** @description The people in a room, as the room's own chat service lists them, whole. */
+        /**
+         * @description The people in a room, as the room's own chat service lists them, whole, beside the moment the service last
+         *     listed them.
+         */
         RoomMembers: {
+            /**
+             * Format: int64
+             * @description The moment the chat service last listed this, in epoch milliseconds.
+             */
+            listedAt: number;
             members: components["schemas"]["RoomMember"][];
         };
         /** @description A room given another number, as the move stands. */
@@ -4416,7 +4440,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page13"];
+                    "application/json": components["schemas"]["Page11"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -4511,7 +4535,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page14"];
+                    "application/json": components["schemas"]["Page12"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -5027,7 +5051,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page8"];
+                    "application/json": components["schemas"]["Page6"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -5258,10 +5282,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page7"];
+                    "application/json": components["schemas"]["ListedPage2"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, not-ready, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5363,10 +5387,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page6"];
+                    "application/json": components["schemas"]["ListedPage"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, not-ready, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5396,7 +5420,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page9"];
+                    "application/json": components["schemas"]["Page7"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -5458,7 +5482,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page16"];
+                    "application/json": components["schemas"]["Page14"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -6433,7 +6457,7 @@ export interface operations {
                     "application/json": components["schemas"]["RoomMembers"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, not-found, record-only-room, members-unlisted, members-unheld, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, not-found, record-only-room, members-unlisted, members-unheld, upstream-failed, not-ready, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -7108,7 +7132,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page10"];
+                    "application/json": components["schemas"]["Page8"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -7246,7 +7270,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page8"];
+                    "application/json": components["schemas"]["Page6"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -8100,7 +8124,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page11"];
+                    "application/json": components["schemas"]["Page9"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -8166,7 +8190,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page12"];
+                    "application/json": components["schemas"]["Page10"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -8360,7 +8384,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page15"];
+                    "application/json": components["schemas"]["Page13"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
