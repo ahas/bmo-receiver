@@ -278,7 +278,8 @@ async fn road_label(receiver: &Receiver, key: &str) -> String {
   receiver.roads().facts(&Road::Service(key.to_owned())).await.label
 }
 
-// The page of an account's list a screen asked for, as its listing is keyed and the journal names it.
+// The page of an account's list a screen asked for, as the journal names it and as much of the listing's key as
+// the journal may carry: the messenger account the page is read through stands in the key beside it, and not here.
 fn page_of(account: Option<i64>, after: Option<i64>, limit: Option<u32>) -> String {
   let mut subject =
     account.map_or_else(|| "its own account".to_owned(), |account| format!("account {account}"));
@@ -336,6 +337,9 @@ pub async fn account_rooms(
         said: "the rooms",
         road: &key,
         subject: &subject,
+        // The page stands per the messenger account it was read through: a person setting another one is not
+        // shown the rooms the old account stood on.
+        through: messenger.as_ref(),
         room: None,
         asked: crate::listings::Asked::By(ROOM_PAGES),
         span: spans.pages,
@@ -416,6 +420,8 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
         said: "the contacts",
         road: &key,
         subject: &subject,
+        // The page stands per the messenger account it was read through, as the rooms of an account do.
+        through: messenger.as_ref(),
         room: None,
         asked: crate::listings::Asked::By(CONTACT_PAGES),
         span: spans.pages,

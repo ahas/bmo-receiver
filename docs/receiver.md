@@ -354,7 +354,10 @@ flowchart TD
 - **The supervisors a room's leaders are read of are the ones that answer it** (`docs/wake.md`, 「Who reaches the
   session」): the ones it names and the ones standing in it through their chat account, less the ones it turned
   off. `GET /rooms/{roomId}/leaders` answers the accounts and the units of that same set (`docs/api.md`, 「Rooms」),
-  so a screen that asks it judges the rooms the receiver's own checks judge.
+  so a screen that asks it judges the rooms the receiver's own checks judge. Whether an account governs the room is
+  judged off a listing of its members within its span alone, as whose audience a turn is said before is: a listing
+  past its span is waited out within the road's own bound rather than taken for an answer, and the people a room's
+  record names there, who need never stand in it, govern nothing (「A listing is read beside the call」 below).
 - **The administrator governs a room as any account does, and the platform's own rooms besides:** he governs a
   room where he leads it or heads a unit that leads it, and a room none of whose named supervisors stands under an
   account or a unit is the platform's and his. Another account's room, or a unit's, is not his, whatever his
@@ -681,8 +684,10 @@ and `external` otherwise.
   private room, a chat service on the list that lists no members, refuses or does not answer, a listing grown too
   old to answer with, and an agency or a web unit that does not answer. A failure never lets an internal-only
   memory into a room.
-- **It is read afresh each time it is asked** and kept nowhere, over the members as each road last listed them, so
-  a person let in counts from the next turn on.
+- **It is read afresh each time it is asked** and kept nowhere, over the members as each road last listed them, and
+  a listing past its span is never taken for an answer: the new one is waited for within the road's own bound, so a
+  person let in counts from the next turn on and one spoken before was stood there to hear it (「A listing is read
+  beside the call」 below).
 - **It is said** on every turn's envelope and on the index the receiver reads (`docs/boundary-api.md`, 「The
   gate」), and answered to any caller by `GET /rooms/{roomId}/audience` (`docs/api.md`, 「Rooms」).
 
@@ -1185,33 +1190,52 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   it brings back stands for every reading after. So a room whose service takes ten seconds to answer is read in
   the time a row takes, and one chat service that is slow, or reads through a person's node, holds up no screen,
   no wake and no turn. The spans are the policy's (`kept.toml`): a minute for a room's members, thirty seconds for
-  a page of an account's rooms or contacts, each listing measured on its own.
+  a page of an account's rooms or contacts, each listing measured on its own. A page of an account stands keyed
+  beside the messenger account it was read through, as the sender that account attaches as stands keyed beside its
+  own setting: a person setting another account to read through is given a page of its own, and never the rooms
+  and contacts the old account stood on.
 - **One listing is asked once, and once a span.** What stands kept within its span answers with no ask at all.
   Past it the ask starts beside the reading, and no second reading starts another while the first still runs: one
-  ask stands per listing, only the reading that started it waits for it and no longer than it said it would, and
-  every reading behind that one takes what stands kept or answers with no list at all. The answer is
-  written before the ask is let go, so the next reading never starts a second ask for what is already kept. The
-  same holds of the sender a person's messenger account attaches as, which is asked beside the call that reads the
-  account and whose failure is kept with it (「A person's messenger account」).
+  ask stands per listing, and every reading waiting on it is told the moment it ends, each for the bound it names
+  itself and none longer. A reading that waits on nothing takes what stands kept or answers with no list at all.
+  The answer is written before the ask is let go, so the next reading never starts a second ask for what is
+  already kept. The same holds of the sender a person's messenger account attaches as, which is asked beside the
+  call that reads the account and whose failure is kept with it (「A person's messenger account」).
 - **No chat service is waited on without a bound.** One listing ask runs `listing_ask_seconds` and no longer; past
-  that the service is read as not answering and the ask is let go. The reading that asked for a listing of nothing
-  is kept waits a bound it names itself: `road_answer_seconds` for a room's members, `listing_wait_seconds` for a
-  screen's own listing. No reading waits longer, and none waits at all while anything usable stands kept. A screen
-  asking for a list nothing is kept of yet is answered with the plain sentence that the list is being read, and its
-  next reading takes what came in.
+  that the service is read as not answering and the ask is let go. A reading waits for a listing only where it
+  cannot answer without it: the first listing a room ever had, or a new one where the reading answers off a listing
+  of its own span alone (below). The bound it waits is the one it names itself: `road_answer_seconds` for a room's
+  members, `listing_wait_seconds` for a screen's own listing. No reading waits longer, and none waits at all where
+  a listing stands that answers it. A screen asking for a list nothing is kept of yet is answered with the plain
+  sentence that the list is being read, and its next reading takes what came in.
 - **A listing that failed is kept a while before it is asked again,** `failed_ask_seconds`, whether the service
-  refused it or answered nothing, and the refusal stands beside it: a screen asking that same list is answered
-  with the service's own refusal at once, and the room is read as its record has it. A road that cannot answer is
-  asked once a span for each listing, not once a reading, a room or a screen.
-- **Where a room's members were never listed, what the receiver knows of the room answers.** That is the people
-  whose words its own record keeps there on that road, a set never wider than the service's list, since every one
-  of them stood in the room. A room on the record alone has no members to list and is read as one.
+  refused it or answered nothing. While that span stands the listing is not asked again at all, whatever the age of
+  the list standing kept beside it, so a road that fails fast is asked once that span and not once a reading, a
+  room or a screen; what stands kept answers meanwhile, within its own bound.
+- **A refusal the service means takes its own list away with it.** Where a road answers a listing with a refusal
+  that will stand until something changes — its account no longer stands in the room, the room is not its, it lists
+  no such thing — what it listed before answers nobody from then on, and every reading is given that refusal as it
+  stands until a listing comes after it. A refusal that says only that the road cannot answer right now, being
+  busy, still reading, asked too often or fallen over, is read as the road answering nothing at all, and what
+  stands kept goes on answering within the bound below.
+- **Where a room's members were never listed, the wake reads it off the room's own record.** That is the people
+  whose words its record keeps there on that road, a set wider than the service's list, since it holds whoever
+  spoke there and has since left. Only the wake reads a room so, so that the first message in a room never listed
+  is not lost; the record calls nobody in to lead a room, to govern one or to read one, and it answers nothing once
+  a listing has stood and grown too old to answer with. A room on the record alone has no members to list and is
+  read as one.
 - **A listing never widens what a room lets anyone do.** Who may read a room, who leads it, who answers it and who
   sits in its audience are judged from what the room's record says beside the last listing, and where no listing
   stands the narrow reading holds: the supervisors the room names answer it, none is called in by its account, and
   the room reads external to every audience. A member who leaves a room keeps what the list gave them for no
   longer than its span, and past `listing_stale_seconds` what is kept answers nothing at all: a chat service out
   of reach that long takes back what its list had let, and grants nothing new.
+- **A reading that decides who hears a turn, or who governs a room, takes nothing from a listing past its span.**
+  Whose audience a turn is said before, and whether an account governs the room, are judged off a listing within
+  its own span alone: the new one is waited for within `road_answer_seconds`, and where none comes the narrow
+  answer holds, since a person let in since must not be spoken before, nor a person who left read as standing
+  there. The conversation list, a room's leaders and the wake go on answering at once off what stands kept, each
+  within the bound above.
 - **The journal says one line for each listing it asks,** naming the list, the room or the account it was read of,
   the road it was read from and what asked for it: a route, a wake, an audience, a send or a start. Nothing is
   said for an answer read from what is kept, so one line a span for each room is the whole of what a chat service is

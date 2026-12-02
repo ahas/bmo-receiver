@@ -216,6 +216,66 @@ async fn a_room_never_listed_answers_from_the_people_its_own_record_names() {
   );
 }
 
+// What the room's own record names there answers the wake of a room never listed and nothing else: it leads no
+// room, governs none and reads none, so the readings that decide those are the ones that wait on a listing of
+// their own span, and every screen takes what stands kept.
+#[test]
+fn each_reading_holds_its_own_answer_where_the_listing_does_not_stand_ready() {
+  use bmo_receiver::listings::Holds;
+
+  assert_eq!(
+    (Asked::Wake.holds(), Asked::Turn.holds()),
+    (Holds::Record, Holds::Record),
+    "only the readings that place a message before the room read it off its record"
+  );
+  assert_eq!(
+    (Asked::Audience.holds(), Asked::Governing.holds()),
+    (Holds::Current, Holds::Current),
+    "who hears a turn, and who governs the room, are judged off a listing within its span alone"
+  );
+  assert_eq!(
+    (
+      Asked::By("the route /leaders").holds(),
+      Asked::By("the room's members").holds(),
+      Asked::Send.holds(),
+      Asked::Matching.holds(),
+    ),
+    (Holds::Kept, Holds::Kept, Holds::Kept, Holds::Kept),
+    "every other reading answers what stands kept and calls nobody in beyond it"
+  );
+}
+
+// A room never listed is read off its own record by the wake alone: the leaders a console reads are the supervisors
+// a listing calls in, and the people the record names stand in none of them.
+#[tokio::test]
+async fn the_people_a_room_records_there_lead_it_no_more_than_they_read_it() {
+  let scratch = Scratch::new().await;
+  let quiet = Arc::new(StandInChat::new(ROAD).holding(&[ROOM]).canning(LISTS).listing_silent());
+  let front = front(&scratch, quiet.clone(), spans()).await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-910, 1, 7001, 'Person One', 1000, 'Here', 'chat-a')"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    answerers(&front).await,
+    vec![ACCOUNTED.to_owned()],
+    "the wake of a room never listed reads it off its record, so its first message is not lost"
+  );
+
+  let (status, leaders) = get(&front, &format!("/rooms/{ROOM}/leaders")).await;
+
+  assert_eq!(status, StatusCode::OK, "{leaders}");
+  assert_eq!(
+    leaders["leaders"],
+    json!([]),
+    "and the same people give that supervisor no lead of the room, which reads only what its road listed"
+  );
+}
+
 #[tokio::test]
 async fn a_road_that_refuses_to_list_members_calls_no_one_in_even_where_its_record_names_them() {
   let scratch = Scratch::new().await;
@@ -274,6 +334,345 @@ async fn a_member_who_leaves_the_room_stops_answering_it_within_a_span() {
   }
 
   assert!(answerers(&front).await.is_empty(), "the member who left answers the room no longer");
+}
+
+// The same room aged, its ask having come back with nothing and that failure standing kept: the road's silence
+// must not hand the room back to the people its record names.
+#[tokio::test]
+async fn an_aged_listing_answers_nobody_once_the_ask_that_failed_it_is_kept_as_well() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let given = Spans {
+    members: Duration::from_millis(200),
+    stale: Duration::from_millis(500),
+    failed: Duration::from_millis(1_500),
+    ..spans()
+  };
+  let front = front(&scratch, chat.clone(), given).await;
+  // The room's own record keeps the same person standing there: were an aged listing to fall back on it, that
+  // supervisor would be answering again.
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-910, 1, 7001, 'Person One', 1000, 'Here', 'chat-a')"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT],
+    "the listing answers while the road answers it"
+  );
+
+  chat.hush();
+
+  // Past its bound the kept list answers nothing, and the ask of a new one goes out beside the reading and comes
+  // back with nothing: the failure now stands kept beside the aged list.
+  tokio::time::sleep(Duration::from_millis(600)).await;
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await,
+    None,
+    "an aged listing answers nobody while its ask runs"
+  );
+
+  tokio::time::sleep(Duration::from_millis(300)).await;
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await,
+    None,
+    "and it answers nobody once the ask that failed it stands kept, rather than falling back on the record"
+  );
+  assert_eq!(
+    answerers(&front).await,
+    Vec::<String>::new(),
+    "so the room is answered by nobody, not by the supervisor whose account its record names"
+  );
+}
+
+// A road that fails fast is asked once per bound however many readings come past the listing's span: the asking
+// without a pause is what the item is to end.
+#[tokio::test]
+async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let given = Spans {
+    failed: Duration::from_millis(1_500),
+    ..spans()
+  };
+  let front = front(&scratch, chat.clone(), given).await;
+  let asked = || chat.members_asked.lock().unwrap().clone();
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT]
+  );
+  assert_eq!(asked(), vec![ROOM], "the room was listed once, as it had never been listed");
+
+  chat.hush();
+
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  // Readings of the room past its span, each of which answers off what stands kept while the road fails.
+  for _ in 0..8 {
+    assert_eq!(
+      agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+      vec![ACCOUNT],
+      "what stands kept answers until it grows too old to answer with"
+    );
+
+    tokio::time::sleep(Duration::from_millis(60)).await;
+  }
+
+  assert_eq!(
+    asked(),
+    vec![ROOM, ROOM],
+    "the room was asked for again once, and its failure kept: not once a reading"
+  );
+}
+
+// A refusal the service means — its account no longer stands in the room — takes the list it kept with it.
+#[tokio::test]
+async fn a_road_that_turns_away_from_listing_a_room_takes_its_own_kept_list_away() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let front = front(&scratch, chat.clone(), spans()).await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-910, 1, 7001, 'Person One', 1000, 'Here', 'chat-a')"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(
+    answerers(&front).await,
+    vec![ACCOUNTED.to_owned()],
+    "the listing answers while the road lists"
+  );
+
+  chat.denying_members(
+    403,
+    bmo_chat_client::ErrorCode::Forbidden,
+    "The account is no longer in this chat.",
+  );
+
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  // The reading that starts the ask still answers off what stands kept, since the refusal has not come in yet.
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT]
+  );
+
+  for _ in 0..10 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.is_none() {
+      break;
+    }
+  }
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await,
+    None,
+    "a road that refuses to list the room answers nobody, whatever it listed before it refused"
+  );
+  assert!(answerers(&front).await.is_empty(), "and it calls no supervisor in");
+}
+
+// A refusal that says only that the road cannot answer right now is the road answering nothing: what stands kept
+// goes on answering within its own bound.
+#[tokio::test]
+async fn a_road_that_cannot_answer_right_now_keeps_its_kept_list_answering() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let front = front(&scratch, chat.clone(), spans()).await;
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT]
+  );
+
+  chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
+
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT]
+  );
+
+  for _ in 0..10 {
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1 != vec![ACCOUNT] {
+      break;
+    }
+  }
+
+  assert_eq!(
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    vec![ACCOUNT],
+    "a busy road's own refusal is silence, not a refusal of the room"
+  );
+}
+
+// Whose audience a turn is said before, and who governs the room, are not judged off a listing past its span:
+// those readings wait for the new one, while the wake and a screen go on answering off what stands kept.
+#[tokio::test]
+async fn an_audience_is_not_read_off_a_listing_past_its_span() {
+  let both = vec![member(ACCOUNT, "Person One")];
+  let scratch = Scratch::new().await;
+  let chat = room_of(both.clone(), both);
+  let front = front(&scratch, chat.clone(), spans()).await;
+  let listed = |room: i64, asked: Asked| {
+    let receiver = front.receiver();
+
+    async move {
+      agents::members_on(&receiver, ROAD, room, asked, receiver.listings().spans().first)
+        .await
+        .and_then(|read| read.listed())
+        .map(|(members, _)| agents::numbers_of(&members))
+    }
+  };
+
+  assert_eq!(listed(ROOM, Asked::Audience).await, Some(vec![ACCOUNT]));
+  assert_eq!(listed(OTHER, Asked::Wake).await, Some(vec![ACCOUNT]));
+
+  // Someone new stands in each room now; the listing the receiver holds does not know them yet.
+  chat.relisting(ROOM, vec![member(9_000, "Person Two")]);
+  chat.relisting(OTHER, vec![member(9_000, "Person Two")]);
+
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  assert_eq!(
+    listed(ROOM, Asked::Audience).await,
+    Some(vec![9_000]),
+    "the audience is read off the new listing, waited for within the road's own bound"
+  );
+  assert_eq!(
+    listed(OTHER, Asked::Wake).await,
+    Some(vec![ACCOUNT]),
+    "the wake answers off what stands kept at once and lets the new listing come beside it"
+  );
+}
+
+// A second reading of a listing the first is asking for waits on that ask, each for its own bound, rather than
+// being answered without the list that comes a moment later.
+#[tokio::test]
+async fn a_second_reading_waits_on_the_listing_the_first_one_asked_for() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  // The road takes a moment over the room, so both readings stand behind the one ask.
+  chat.listing_members_after(Duration::from_millis(200));
+
+  let given = Spans {
+    ask: Duration::from_secs(2),
+    wait: Duration::from_millis(800),
+    first: Duration::from_millis(800),
+    ..spans()
+  };
+  let front = front(&scratch, chat.clone(), given).await;
+  let receiver = front.receiver();
+
+  let (woke, led) = tokio::join!(
+    agents::room_members(&receiver, ROOM, Asked::Wake),
+    agents::room_members(&receiver, ROOM, Asked::By("the route /leaders")),
+  );
+
+  assert_eq!(
+    woke.unwrap().1,
+    vec![ACCOUNT],
+    "the reading that asked for the listing waited and took it"
+  );
+  assert_eq!(
+    led.unwrap().1,
+    vec![ACCOUNT],
+    "and so did the reading that joined the ask already running"
+  );
+  assert_eq!(*chat.members_asked.lock().unwrap(), vec![ROOM], "both readings took the one ask");
+}
+
+// A page of an account's rooms or contacts stands per the messenger account it was read through, as the sender
+// that account attaches as does.
+#[tokio::test]
+async fn a_page_of_an_account_is_kept_per_the_account_it_is_read_through() {
+  use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
+  use bmo_receiver::receiver::chain::Messengers;
+
+  let through = |node: &str| ChatMessengerAccount {
+    mode: ChatAccountWay::Node,
+    handle: None,
+    node: Some(node.to_owned()),
+  };
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![], vec![]);
+  let front = front(&scratch, chat.clone(), spans()).await;
+
+  front.standing.web.setting_messenger(ACCOUNT, ROAD, Some(through("node-a")));
+  front
+    .receiver()
+    .roads()
+    .with_messengers(Arc::new(Messengers::new(front.standing.web.clone(), Duration::ZERO)));
+
+  let pages = || {
+    (
+      chat
+        .room_pages
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|page| page.account_id == Some(ACCOUNT))
+        .count(),
+      chat
+        .contacts_asked
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|page| page.account_id == Some(ACCOUNT))
+        .count(),
+    )
+  };
+
+  for path in [
+    format!("/providers/{ROAD}/rooms?accountId={ACCOUNT}"),
+    format!("/providers/{ROAD}/contacts?accountId={ACCOUNT}"),
+  ] {
+    let (status, answer) = get(&front, &path).await;
+
+    assert_eq!(status, StatusCode::OK, "{path}: {answer}");
+  }
+
+  assert_eq!(pages(), (1, 1), "each page was read once");
+
+  for path in [
+    format!("/providers/{ROAD}/rooms?accountId={ACCOUNT}"),
+    format!("/providers/{ROAD}/contacts?accountId={ACCOUNT}"),
+  ] {
+    assert_eq!(get(&front, &path).await.0, StatusCode::OK, "{path} answers off what stands kept");
+  }
+
+  assert_eq!(pages(), (1, 1), "and the road was not asked again within the page's span");
+
+  // The person sets another of their accounts to read through.
+  front.standing.web.setting_messenger(ACCOUNT, ROAD, Some(through("node-b")));
+
+  for path in [
+    format!("/providers/{ROAD}/rooms?accountId={ACCOUNT}"),
+    format!("/providers/{ROAD}/contacts?accountId={ACCOUNT}"),
+  ] {
+    assert_eq!(get(&front, &path).await.0, StatusCode::OK, "{path}: {path}");
+  }
+
+  assert_eq!(
+    pages(),
+    (2, 2),
+    "the page read through another account is a page of its own: the old account's rooms and contacts are not \
+     shown for the new setting"
+  );
 }
 
 #[tokio::test]

@@ -24,8 +24,11 @@ its rounds.
   member list is read off the last listing kept in the store, and the room is listed again beside the weighing of
   a message rather than inside it: a wake waits on the first listing of a room no longer than
   `road_answer_seconds` and on nothing after it (`docs/receiver.md`, 「A listing is read beside the call」). A
-  service that cannot list its members adds no supervisor, and where a room was never listed the people its own
-  record keeps words of there answer, a set no wider than any list of the room's members.
+  service that cannot list its members adds no supervisor. Where a room's members were never listed at all the wake
+  reads the room off its own record, the people whose words it keeps there on that road, a set wider than any list
+  of the room's members, since it holds whoever spoke there and has since left: only the wake reads a room so, and
+  what the record names leads no room, governs none and reads none. Once a listing has stood and grown too old to
+  answer with, the record answers nothing either.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The

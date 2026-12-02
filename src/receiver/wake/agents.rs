@@ -18,7 +18,7 @@ use tokio::task::JoinHandle;
 use super::asked;
 use crate::accounts::Privacy;
 use crate::kept::Kept;
-use crate::listings::{Asked, Read};
+use crate::listings::{Asked, Holds, Read};
 use crate::receiver::{NotReceived, Receiver, Room};
 use crate::roads::{RecordPrivacy, RecordPrivate, SendingAccount};
 use crate::secrets;
@@ -563,6 +563,7 @@ pub async fn members_on(
           said: "the members",
           road,
           subject: &subject,
+          through: None,
           room: Some(chat_id),
           asked,
           span: spans.members,
@@ -589,36 +590,40 @@ pub async fn members_of(
   Some((key.clone(), members_on(receiver, &key, chat_id, asked, wait).await?))
 }
 
-/// The room's chat service and the numbers of the members it lists, read off what it last listed. Where the room
-/// was never listed and its road answered nothing at all, the people the room's own record keeps words of on that
-/// road answer, which is no wider a set than the road's own list, every one of them having stood in the room;
-/// where the road refuses to list them, none answer, and where a listing has grown too old to answer with, none
-/// answer either (docs/wake.md, 「Who reaches the session」).
+/// The room's chat service and the numbers of the members it lists, read off what it last listed. Where no listing
+/// answers, only the wake of a room whose members were never listed at all reads the room off its own record, so a
+/// first message there is not lost: what the record names leads no room, governs none and reads none, and it calls
+/// nobody in once a listing has stood and grown too old to answer with, nor where the road refuses to list them
+/// (docs/wake.md, 「Who reaches the session」).
 pub async fn room_members(receiver: &Receiver, chat_id: i64, asked: Asked) -> Option<(String, Vec<i64>)> {
   let (key, listed) = members_of(receiver, chat_id, asked, receiver.listings().spans().first).await?;
 
+  let wake = asked.holds() == Holds::Record;
+
   match listed {
     Read::Listed(members, _) => Some((key, numbers_of(&members))),
-    // A road that will not list them, and a listing too old to answer with, call nobody in: only a room whose
-    // members were never listed at all is read off what the receiver knows of it.
-    Read::Failed(denial) if denial.refused() => None,
-    Read::Aged => None,
-    Read::Failed(_) | Read::Pending => {
-      let known =
-        crate::receiver::reads::senders_on(receiver.db(), chat_id, &key)
-          .await
-          .unwrap_or_else(|why| {
-            eprintln!(
-              "bmo-receiver: room {chat_id}: who its record names there was not read: {}",
-              why.detail
-            );
-
-            Vec::new()
-          });
-
-      Some((key, known))
+    // Only the wake, and only where the road never refused the listing, reads a room off its own record.
+    Read::Pending if wake => Some((key.clone(), record_names(receiver, chat_id, &key).await)),
+    Read::Failed(denial) if wake && !denial.lasting() => {
+      Some((key.clone(), record_names(receiver, chat_id, &key).await))
     }
+    // A road that refuses to list, and a listing too old to answer with, call nobody in, and no reading but the
+    // wake reads a room off its own record.
+    Read::Failed(_) | Read::Pending | Read::Aged => None,
   }
+}
+
+/// The people the room's own record keeps words of on `road`: who the receiver knows handed words over there, which
+/// is wider than the members the road lists, since it holds whoever left. It answers the wake of a room whose
+/// members were never listed and gives nobody the leading, the governing or the reading of a room.
+async fn record_names(receiver: &Receiver, chat_id: i64, road: &str) -> Vec<i64> {
+  crate::receiver::reads::senders_on(receiver.db(), chat_id, road)
+    .await
+    .unwrap_or_else(|why| {
+      eprintln!("bmo-receiver: room {chat_id}: who its record names there was not read: {}", why.detail);
+
+      Vec::new()
+    })
 }
 
 /// The numbers of the people a road listed, each once, in order.

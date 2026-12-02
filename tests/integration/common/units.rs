@@ -108,6 +108,14 @@ pub struct StandInChat {
   pub members: BTreeMap<i64, Vec<ChatMember>>,
   /// Every room it was asked to list the members of, in the order it was asked.
   pub members_asked: Mutex<Vec<i64>>,
+  /// Every page of an account's rooms it was asked for, in the order it was asked.
+  pub room_pages: Mutex<Vec<AccountRoomsQuery>>,
+  /// A refusal every later listing of a room's members is answered with, where a test turned the road away: the
+  /// status it answers with, the code and its sentence.
+  members_denied: Mutex<Option<(u16, bmo_chat_client::ErrorCode, &'static str)>>,
+  /// How long every listing of a room's members waits before it answers, in milliseconds, where a test holds the
+  /// road open.
+  members_after: std::sync::atomic::AtomicU64,
   /// The members of a room as they stand now, over what it was built with, for a test that moves a member.
   pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
   /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
@@ -199,6 +207,20 @@ impl StandInChat {
   /// The members of a room as it lists them now, over what it was built listing.
   pub fn relisting(&self, room: i64, members: Vec<ChatMember>) {
     self.listed.lock().unwrap().insert(room, members);
+  }
+
+  /// From now on every listing of a room's members is answered with this refusal, as a service whose account no
+  /// longer stands in the room refuses one, or one that cannot answer right now does.
+  pub fn denying_members(&self, status: u16, code: bmo_chat_client::ErrorCode, error: &'static str) {
+    *self.members_denied.lock().unwrap() = Some((status, code, error));
+  }
+
+  /// Every listing of a room's members waits `span` before it answers, as a road reading a room through a busy
+  /// node does.
+  pub fn listing_members_after(&self, span: Duration) {
+    self
+      .members_after
+      .store(u64::try_from(span.as_millis()).unwrap_or(u64::MAX), Ordering::SeqCst);
   }
 
   /// A service that takes every listing it is asked for and answers none of it.
@@ -727,6 +749,8 @@ impl Chat for StandInChat {
     }
 
     Box::pin(async move {
+      self.room_pages.lock().unwrap().push(query.clone());
+
       if !self.cans.lock().unwrap().contains(&ChatCapability::RoomList) {
         return Err(ClientFailure::Answered {
           url: "the stand-in chat service".to_owned(),
@@ -768,6 +792,19 @@ impl Chat for StandInChat {
     }
 
     Box::pin(async move {
+      let waiting = self.members_after.load(Ordering::SeqCst);
+
+      if waiting > 0 {
+        tokio::time::sleep(Duration::from_millis(waiting)).await;
+      }
+
+      // A road that has turned away from listing the room is answered so, whatever it listed before.
+      let denied = *self.members_denied.lock().unwrap();
+
+      if let Some((status, code, error)) = denied {
+        return Err(answered_with(status, code, error));
+      }
+
       if self.routeless_members {
         return Err(answered_with(
           404,
