@@ -10,6 +10,7 @@ use bmo_chat_client::ChatVoice;
 use super::{Context, Inbound, NotReceived, Receiver, Room};
 use crate::one;
 use crate::roads::Road;
+use crate::roads::added;
 use crate::roads::added::voice_key;
 use crate::store::Fault;
 
@@ -26,13 +27,19 @@ const ACCOUNT_KEY: &str = "account:";
 /// - a line standing under no sender at all is one the chat service put in the room itself and nobody's words;
 /// - a line standing under the room's identity — the number the room's road files the agent's words under
 ///   (`docs/receiver.md`, 「Identity, and reaching the owner」) — is the agent's, its name tag among the registered
-///   agents' being its mark, and is that person's where the room reads through that person's own account and that
-///   identity is one of their own numbers, the person's number being what such a room answers as its identity;
+///   agents' being its mark; where the line was read through a person's own account, that identity is the number
+///   of the account it was read through, and the line stays the agent's only where this road gave that number to
+///   one of the platform's registered agents or the road speaks in the room with an account of its own
+///   (`docs/receiver.md`, 「A room read through a person's account」), and is that person's every other time;
 /// - a line standing under any other number is the agent's where that number is the one this road gave one of the
 ///   platform's agents, and otherwise whoever's messenger numbered it, which is a person's.
 ///
 /// A name tag is read on a line under the identity alone: the tag marks which agent's words a line under that
 /// number holds, and a tag typed by a member of a group, or by a stranger, marks nothing.
+///
+/// Whose a line read through a person's account is is asked of the road, never of a list of numbers: the receiver
+/// keeps no list of people, and a person whose number is linked nowhere is a person in such a room like every
+/// other.
 pub async fn is_agents_own(
   receiver: &Receiver,
   inbound: &Inbound,
@@ -65,12 +72,16 @@ pub async fn is_agents_own(
       return Ok(true);
     }
 
-    // 5. Such a room's identity is the account's own number, which is the number the room's agents' lines are
-    //    filed under there: a line under it that carries neither the avatar voice nor a tag is the person's. That
-    //    the number is one a person speaks under is not read off the room or the account but off the record and
-    //    the web unit together, the same reading the mending of misfiled rows asks.
-    if inbound.reader_account.is_some() && a_persons_number(receiver, sender).await? {
-      return Ok(false);
+    // 5. A line read through a person's account stands under the number that account speaks the room under, which
+    //    is the account's own where the road has no account of its own in the room and is that person's number.
+    //    Such a line is the agent's only where this road filed one of the platform's agents under that number, or
+    //    where the road speaks in the room with an account of its own; every other line under it is the person's,
+    //    whoever their number is known to.
+    if inbound.reader_account.is_some() {
+      return Ok(
+        agent_of_number(receiver, &inbound.via, sender).await?.is_some()
+          || added::speaks_in_its_own_account(receiver.roads(), &inbound.via, inbound.chat_id).await,
+      );
     }
 
     // 6. Else the room's own number is the number of the agent's own voice, the account the road sends through
@@ -96,10 +107,11 @@ pub fn reader_voice() -> Option<String> {
 
 /// Whether a number is one a person speaks under: the deployment's owner's own number, a number the record holds
 /// as an account's identity, or a sender the web unit links to a user — the readings of a person the receiver has
-/// by name, to which an agent's own number answers none. This is the one reading the decision of whose a line is
-/// and the mending of misfiled rows both ask (`docs/messages.md`, 「The archive」). A messenger number is a
-/// person's only where one of the three says so: the receiver holds no route of its own for which number an
-/// account it reads through stands under on that chat service.
+/// by name, to which an agent's own number answers none. The mending of misfiled rows asks it of a kept row
+/// (`docs/messages.md`, 「The archive」), which holds no hand-over to ask the road about; the decision of whose a
+/// line being handed over is never asks a number of this list, since a person whose number is linked nowhere is
+/// still a person. A messenger number none of the three names is no person's number to the receiver, which holds
+/// no route of its own for which number an account it reads through stands under on that chat service.
 pub async fn a_persons_number(receiver: &Receiver, number: i64) -> Result<bool, Fault> {
   if number == receiver.deployment().owner_id {
     return Ok(true);

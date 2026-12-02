@@ -36,6 +36,12 @@ struct CallAnswer {
   result: Value,
 }
 
+/// The namespace the listening tool is served under, and its name there. The session the receiver issues is
+/// issued under exactly this namespace: the host shows a session only the entries of the namespaces its record
+/// names and answers a call of a tool outside them with `not-found` (bmo-pocket's `docs/api.md`, 「Tool sessions」).
+const EAR: &str = "ear";
+const LISTEN: &str = "listen";
+
 /// The listening tool on the tool host's control socket, with a tool session the receiver issues for itself
 /// and keeps.
 pub struct HttpHearing {
@@ -76,7 +82,7 @@ impl HttpHearing {
 
     let record = json!({
       "holderName": "bmo-receiver",
-      "namespaces": ["bmo"],
+      "namespaces": [EAR],
       "capabilities": ["room.tools"],
       "grants": [],
       "variables": { "BMO_DATA_DIR": self.data_root.to_string_lossy() },
@@ -101,8 +107,8 @@ impl HttpHearing {
       .post(
         &["tool-calls"],
         &json!({
-          "namespace": "ear",
-          "name": "listen",
+          "namespace": EAR,
+          "name": LISTEN,
           "input": { "path": path },
         }),
       )

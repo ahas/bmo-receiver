@@ -2,15 +2,17 @@
 //! 「Messages」): a room's rows kept with an agent that the one decision now reads as a person's — one kept in
 //! `human-reader`, the voice a room is never answered by, or a record line of an agent whose sender is a person's
 //! number — lose their agent and take their person's name, from the record alone. The pass says its whole list
-//! before it writes, `dryRun` writing nothing; a mended row whose file the fault never kept is asked of the
-//! room's chat service by the number its delivery there was answered under, when files are asked. A line whose
-//! sender is nobody the record, the deployment or the web unit knows as a person — an agent's own number among
-//! them — stands untouched, the avatar voice and the name tag with it.
+//! before it writes, `dryRun` writing nothing; when files are asked it takes up what the room was left holding
+//! nothing of, a mended row whose file was never kept asked of the room's chat service by the number its delivery
+//! there was answered under, and every voice note of the room whose hearing the record says failed heard again. A
+//! line whose sender is nobody the record, the deployment or the web unit knows as a person — an agent's own
+//! number among them — stands untouched, the avatar voice and the name tag with it.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use bmo_chat_client::{ChatCapability, ChatMediaRequest};
-use receiver_client::{FillOutcome, FilledFile, LineMend, LineMends, MendedRow};
+use receiver_client::{FillOutcome, FilledFile, LineMend, LineMends, MendedRow, Reheard};
 use sea_orm::DatabaseConnection;
 
 use super::file_fills::{self, Answer};
@@ -18,6 +20,13 @@ use super::{Receiver, agent_pictures, hearing, ownership, rows};
 use crate::roads::record::FIXED_LINE;
 use crate::roads::{Road, added};
 use crate::{Fault, one, run};
+
+// One voice note of the room whose recording stands and was never heard.
+struct Unheard {
+  message_id: i64,
+  sent_at: i64,
+  path: String,
+}
 
 // One misfiled line as the record holds it.
 struct Misfiled {
@@ -76,6 +85,79 @@ async fn misfiled(receiver: &Receiver, room: i64) -> Result<Vec<Misfiled>, Fault
   }
 
   Ok(found)
+}
+
+/// The room's voice notes whose recording stands on the disk and whose row says its hearing failed — the state
+/// `hearing::heard` leaves when the listening tool gives nothing — oldest first. A note with no recording kept is
+/// none to hear, and one already heard stands untouched.
+async fn unheard(receiver: &Receiver, room: i64) -> Result<Vec<Unheard>, Fault> {
+  let held = crate::all(
+    receiver.db(),
+    r#"SELECT m."message_id", m."sent_at",
+              (SELECT c."stored_path" FROM "collected_items" c
+                WHERE c."chat_id" = m."chat_id" AND c."message_id" = m."message_id"
+                  AND c."kind" = 'audio' AND c."stored_path" IS NOT NULL AND c."stored_path" <> ''
+                ORDER BY c."id" LIMIT 1) AS "path"
+         FROM "messages" m
+         WHERE m."chat_id" = $1 AND m."voice_state" = $2 AND m."transcript" IS NULL
+           AND m."deleted_at" IS NULL
+         ORDER BY m."message_id""#,
+    vec![room.into(), "failed".into()],
+  )
+  .await?;
+
+  let mut notes = vec![];
+
+  for row in held {
+    // A note the room holds no recording of is none to hear; the rest are taken up.
+    let Some(path) = row.try_get::<Option<String>>("", "path")? else { continue };
+
+    notes.push(Unheard {
+      message_id: row.try_get("", "message_id")?,
+      sent_at: row.try_get("", "sent_at")?,
+      path,
+    });
+  }
+
+  Ok(notes)
+}
+
+/// The room's unheard voice notes heard again, oldest first: each row is told as the hearing tells it, and a dry
+/// run lists the notes it would take without hearing any of them.
+async fn hearing_again(
+  receiver: &Receiver,
+  room: i64,
+  notes: &[Unheard],
+  dry_run: bool,
+) -> Result<Vec<Reheard>, Fault> {
+  let mut told = vec![];
+
+  for note in notes {
+    if dry_run {
+      told.push(Reheard {
+        message: note.message_id,
+        sent_at: note.sent_at,
+        state: None,
+        seconds: None,
+        reason: None,
+      });
+
+      continue;
+    }
+
+    let said = hearing::heard(receiver, room, note.message_id, Path::new(&note.path)).await?;
+
+    told.push(Reheard {
+      message: note.message_id,
+      sent_at: note.sent_at,
+      state: Some(if said.heard { "heard" } else { "failed" }.to_owned()),
+      seconds: said.seconds,
+      reason: said.reason,
+    });
+    receiver.news().message(room, note.message_id);
+  }
+
+  Ok(told)
 }
 
 /// The name a person's mended line takes: the one the room's record last showed that sender by on a line of
@@ -204,10 +286,15 @@ async fn bare(db: &DatabaseConnection, room: i64, line: i64) -> Result<bool, Fau
 
 /// The pass over one room: the misfiled list, then, unless it is a dry run, each row written back as its
 /// person's, its file asked again where bare and files are asked, and the agent's picture let off a number that
-/// no longer stands as its own anywhere.
+/// no longer stands as its own anywhere. Where files are asked, the room's unheard voice notes are heard again
+/// too, whether or not the room had a misfiled row at all.
 pub async fn mend(receiver: &Receiver, room: i64, asked: &LineMend) -> Result<LineMends, Fault> {
   let db = receiver.db();
   let found = misfiled(receiver, room).await?;
+  let notes = match asked.fetch_files {
+    true => unheard(receiver, room).await?,
+    false => vec![],
+  };
   let road = match asked.fetch_files {
     true => receiver.roads().room_road(room).await,
     false => None,
@@ -288,10 +375,13 @@ pub async fn mend(receiver: &Receiver, room: i64, asked: &LineMend) -> Result<Li
     rows.push(reached);
   }
 
+  let reheard = hearing_again(receiver, room, &notes, asked.dry_run).await?;
+
   Ok(LineMends {
     room,
     dry_run: asked.dry_run,
     rows,
+    reheard,
     unreached,
   })
 }

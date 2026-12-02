@@ -30,6 +30,14 @@ const ACCOUNT: i64 = 1;
 const PERSON_NAME: &str = "ahas";
 /// The room read through the owner's own account, whose identity is his number: the fault's shape.
 const THROUGH: i64 = -6_001;
+/// A person whose number the deployment, the record and the web unit all know nothing of, reading a room of
+/// theirs through their own account: the same rule, the same answer (note 5364).
+const LINKED_NOWHERE: i64 = -6_003;
+const STRANGER: i64 = 4_242;
+/// The voices a room answers when its chat service speaks there with an account of its own, and when it is read
+/// through a person's account alone (docs/receiver.md, 「A room read through a person's account」).
+const OWN_ACCOUNT: [ChatVoice; 3] = [ChatVoice::BotAccount, ChatVoice::HumanReader, ChatVoice::HumanAvatar];
+const PERSONS_ACCOUNT: [ChatVoice; 2] = [ChatVoice::HumanReader, ChatVoice::HumanAvatar];
 
 // The table's cases, one message number each, in every kind of room.
 const CONSOLE_WORDS: i64 = 1;
@@ -55,12 +63,15 @@ const COPY: i64 = 900;
 // numbers it below every message the room holds.
 const AGENT_KEPT: i64 = -1;
 
-// One kind of room: its road, what the road answers for it, and whose words it is to answer.
+// One kind of room: its road, what the road answers for it, and whose words are spoken in it.
 #[derive(Debug)]
 struct Kind {
   room: i64,
   road: &'static str,
   identity: Option<i64>,
+  // Whose lines the table's person speaks here: the owner's, or those of a person the deployment, the record and
+  // the web unit know nothing of.
+  person: i64,
   // Whether what the road hands over comes through the person's own account, as in `THROUGH`'s room.
   through: bool,
   // Whether the room names the supervisor and is listened to, so a person's words wake it.
@@ -75,6 +86,7 @@ fn kinds() -> Vec<Kind> {
       room: -9_001,
       road: "road-a",
       identity: Some(BOT),
+      person: OWNER,
       through: false,
       answered: true,
       record_only: false,
@@ -83,6 +95,7 @@ fn kinds() -> Vec<Kind> {
       room: THROUGH,
       road: "road-a",
       identity: Some(OWNER),
+      person: OWNER,
       through: true,
       answered: true,
       record_only: false,
@@ -91,14 +104,27 @@ fn kinds() -> Vec<Kind> {
       room: THROUGH - 1,
       road: "road-a",
       identity: Some(OWNER),
+      person: OWNER,
       through: true,
       answered: false,
+      record_only: false,
+    },
+    // A room read through the account of a person the receiver knows nothing of, whose number the room therefore
+    // answers as its identity: their own words stay theirs.
+    Kind {
+      room: LINKED_NOWHERE,
+      road: "road-a",
+      identity: Some(STRANGER),
+      person: STRANGER,
+      through: true,
+      answered: true,
       record_only: false,
     },
     Kind {
       room: -9_002,
       road: "",
       identity: None,
+      person: OWNER,
       through: false,
       answered: true,
       record_only: true,
@@ -107,6 +133,7 @@ fn kinds() -> Vec<Kind> {
       room: -9_003,
       road: "teams",
       identity: Some(BOT + 10),
+      person: OWNER,
       through: false,
       answered: true,
       record_only: false,
@@ -115,6 +142,7 @@ fn kinds() -> Vec<Kind> {
       room: -9_004,
       road: "kakaotalk",
       identity: Some(BOT + 20),
+      person: OWNER,
       through: false,
       answered: true,
       record_only: false,
@@ -123,6 +151,7 @@ fn kinds() -> Vec<Kind> {
       room: -9_005,
       road: "discord",
       identity: Some(BOT + 30),
+      person: OWNER,
       through: false,
       answered: true,
       record_only: false,
@@ -153,19 +182,19 @@ fn room(kind: &Kind) -> Room {
 // number its words go under there — the bot's own, or the person's account in the avatar voice behind the tag.
 fn line(kind: &Kind, message: i64, text: &str, console: bool, agent: bool) -> Inbound {
   let (via, mode, reader, sender) = if console {
-    (Road::Record.key().to_owned(), None, None, Some(OWNER))
+    (Road::Record.key().to_owned(), None, None, Some(kind.person))
   } else if agent && kind.record_only {
     (Road::Record.key().to_owned(), None, None, None)
   } else if agent && !kind.through {
     (kind.road.to_owned(), Some("bot-account".to_owned()), None, kind.identity)
   } else if agent {
-    (kind.road.to_owned(), Some("human-avatar".to_owned()), Some(ACCOUNT), Some(OWNER))
+    (kind.road.to_owned(), Some("human-avatar".to_owned()), Some(ACCOUNT), Some(kind.person))
   } else {
     (
       kind.road.to_owned(),
       Some(if kind.through { "human-reader" } else { "bot-account" }.to_owned()),
       kind.through.then_some(ACCOUNT),
-      Some(OWNER),
+      Some(kind.person),
     )
   };
 
@@ -275,13 +304,25 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
   let mut roads: Vec<Arc<StandInChat>> = vec![];
 
   for road in ["road-a", "teams", "kakaotalk", "discord"] {
-    let held: Vec<i64> = kinds.iter().filter(|kind| kind.road == road).map(|kind| kind.room).collect();
+    let here: Vec<&Kind> = kinds.iter().filter(|kind| kind.road == road).collect();
 
-    if held.is_empty() {
+    if here.is_empty() {
       continue;
     }
 
-    let chat = Arc::new(StandInChat::new(road).holding(&held));
+    let held: Vec<i64> = here.iter().map(|kind| kind.room).collect();
+    let mut service = StandInChat::new(road).holding(&held);
+
+    // What each room answers for the voices it is read by: a service holding an account of its own in the room
+    // names its own voice beside the person's, and a room read through a person's account alone names that
+    // person's voices and none of the service's own. The room's identity is the number of whichever account
+    // speaks it (docs/receiver.md, 「A room read through a person's account」).
+    for kind in &here {
+      service =
+        service.room_moding(kind.room, if kind.through { &PERSONS_ACCOUNT[..] } else { &OWN_ACCOUNT[..] });
+    }
+
+    let chat = Arc::new(service);
 
     chat.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
     roads.push(chat);
@@ -337,7 +378,7 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
           vec![
             kind.room.into(),
             REPLY_TARGET.into(),
-            OWNER.into(),
+            kind.person.into(),
             PERSON_NAME.into(),
             1_760_000_000_000i64.into(),
             "a line typed first".into(),
@@ -632,7 +673,7 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
         room: kind.room,
         who: Who::Person {
           via: kind.road.to_owned(),
-          person: OWNER,
+          person: kind.person,
         },
         via: Some(kind.road.to_owned()),
         on: true,
@@ -700,7 +741,12 @@ impl BotGroup {
   async fn new() -> Self {
     let scratch = Scratch::new().await;
     let data = tempfile::tempdir().unwrap();
-    let chat = Arc::new(StandInChat::new("road-a").holding(&[GROUP]).agent_in(GROUP, BOT));
+    let chat = Arc::new(
+      StandInChat::new("road-a")
+        .holding(&[GROUP])
+        .agent_in(GROUP, BOT)
+        .room_moding(GROUP, &OWN_ACCOUNT[..]),
+    );
 
     for voice in [ChatVoice::BotAccount, ChatVoice::HumanReader, ChatVoice::HumanAvatar] {
       chat.moding(voice, ChatModeStanding::Active);

@@ -1,7 +1,9 @@
 //! A voice note heard before its turn (docs/messages.md, 「Every kind of message」; docs/instruction.md, 「A voice
 //! note」): the saved recording is handed to the listening tool through the tool host, and what it heard, how
 //! long it ran and whether it could be heard are kept on the message. A recording that cannot be heard is a
-//! state of its own, so the turn says so instead of saying nothing.
+//! state of its own, so the turn says so instead of saying nothing. One recording standing on the disk is heard
+//! the one way, whether it comes with a hand-over or is taken up again by the mending of a room's lines
+//! (`docs/messages.md`, 「The archive」), so its row's hearing state is written from one place.
 
 use std::path::Path;
 
@@ -35,43 +37,54 @@ pub async fn hear(
     return Ok(());
   };
 
-  let Some(hearing) = receiver.units().hearing.clone() else {
-    rows::set_voice(receiver.db(), inbound.chat_id, inbound.message_id, None, None, "failed").await?;
-    eprintln!(
-      "bmo-receiver: the voice note of message {} in room {} could not be heard: no listening tool is configured",
-      inbound.message_id, inbound.chat_id
-    );
+  heard(receiver, inbound.chat_id, inbound.message_id, Path::new(&path)).await.map(|_| ())
+}
 
-    return Ok(());
+/// What became of one recording's hearing.
+pub struct Told {
+  /// Whether the tool gave a transcript.
+  pub heard: bool,
+  /// How long the recording ran, where it was heard.
+  pub seconds: Option<f64>,
+  /// Why it could not be heard, where it could not.
+  pub reason: Option<String>,
+}
+
+/// The hearing of one recording that stands on the disk, told on the row of the message that carried it: its
+/// transcript, length and state. A recording that cannot be heard leaves the row saying so and the reason with it;
+/// it never leaves it silent. Only a row that could not be written is a fault.
+pub async fn heard(receiver: &Receiver, room: i64, line: i64, path: &Path) -> Result<Told, Fault> {
+  let db = receiver.db();
+  let why = match receiver.units().hearing.clone() {
+    None => Some("no listening tool is configured".to_owned()),
+    Some(hearing) => match hearing.transcribe(path).await {
+      Ok(heard) => {
+        let said = heard.seconds.map(|seconds| format!("{seconds:.1}")).unwrap_or_else(|| "?".to_owned());
+
+        rows::set_voice(db, room, line, Some(&heard.transcript), heard.seconds, "heard").await?;
+
+        println!("chat {room}: the voice note of message {line} was heard ({said} seconds)");
+
+        return Ok(Told {
+          heard: true,
+          seconds: heard.seconds,
+          reason: None,
+        });
+      }
+      Err(why) => Some(why.to_string()),
+    },
   };
 
-  match hearing.transcribe(Path::new(&path)).await {
-    Ok(heard) => {
-      rows::set_voice(
-        receiver.db(),
-        inbound.chat_id,
-        inbound.message_id,
-        Some(&heard.transcript),
-        heard.seconds,
-        "heard",
-      )
-      .await?;
+  rows::set_voice(db, room, line, None, None, "failed").await?;
 
-      println!(
-        "chat {}: the voice note of message {} was heard ({} seconds)",
-        inbound.chat_id,
-        inbound.message_id,
-        heard.seconds.map(|seconds| format!("{seconds:.1}")).unwrap_or_else(|| "?".to_owned())
-      );
-    }
-    Err(why) => {
-      rows::set_voice(receiver.db(), inbound.chat_id, inbound.message_id, None, None, "failed").await?;
-      eprintln!(
-        "bmo-receiver: the voice note of message {} in room {} could not be heard: {why}",
-        inbound.message_id, inbound.chat_id
-      );
-    }
-  }
+  eprintln!(
+    "bmo-receiver: the voice note of message {line} in room {room} could not be heard: {}",
+    why.as_deref().unwrap_or_default()
+  );
 
-  Ok(())
+  Ok(Told {
+    heard: false,
+    seconds: None,
+    reason: why,
+  })
 }

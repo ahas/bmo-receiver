@@ -318,12 +318,19 @@ flowchart TD
   than lose it.
 - **A room read through a person's own account files their words and the agent's under one and the same
   number.** Such a room's `identity` is the account's own number, which is the number the room's agents' lines are
-  filed under there, so what tells them apart is the line and never the number: the avatar voice and the agent's
-  name tag mark the agent's, and every other line standing under that number is that person's. Where one service
-  reads a room through a person's account and carries an account of its own there besides, the room's `identity` is
-  that account's number, which is no person's number, and the lines the road's own voice speaks there stay the
-  agent's however they were read (`docs/messages.md`, 「The archive」). This holds for every person whose account a supervisor speaks through, the
-  owner's own among them; no line of no person is judged by a path of its own.
+  filed under there, so what tells them apart is the line and never the number: the avatar voice, and under that
+  number the agent's name tag, mark the agent's, and every other line standing under it is that person's. Where one
+  service reads a room through a person's account and carries an account of its own there besides, the room's
+  `identity` is that account's number, which is no person's number, and the lines that account speaks there stay
+  the agent's however they were read. Which accounts speak a room the road says: its answer for the room names the
+  voices it is read by and may be sent in, a voice of the service's own (`bot-account`, `own-account`) standing
+  among them wherever it holds an account there, and where its answer names no voices, the declaration's active
+  voices stand in place (「A read-only room」). So a line read through a person's account and standing under the
+  room's `identity` is the agent's only where this service files one of the platform's registered agents under that
+  number or speaks in the room with an account of its own, and is that person's every other time
+  (`docs/messages.md`, 「The archive」). This holds for every person whose account a supervisor speaks through, the
+  owner's own among them, whether or not the receiver knows their number anywhere: it keeps no list of people's
+  numbers, and no line of no person is judged by a path of its own.
 - **The room stands on its chat service and the record** as any room a service hands over does: its provider list
   is the service that handed it and the record, its own road is that service, and a line read through a person's
   account already stands on that road, so nothing of it is carried back out. Its words are archived, and the

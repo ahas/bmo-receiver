@@ -3,7 +3,9 @@
 //! their name and no agent and leaves the avatar lines, the agent's own record sends and the receiver's fixed
 //! lines; it is asked again and takes nothing; a misfiled picture row is asked of the chat service by the number
 //! its delivery there was answered under, and kept; a sender that no longer stands as the agent's anywhere loses
-//! the picture it had been made to wear; and a bot's own rows are never on the list.
+//! the picture it had been made to wear; a bot's own rows are never on the list; and where files are asked, a
+//! voice note of the room whose recording stands and was never heard is heard again, in a room with nothing to
+//! mend as in one with something.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -343,4 +345,175 @@ async fn the_pass_lists_the_misfiled_rows_mends_them_and_leaves_the_agents_own()
   assert!(plain.rows[0].unworn, "and the number loses the picture the fault put on it");
   assert!(!worn(&scratch, MEMBER).await, "which comes off the store");
   assert_eq!(agents_held(&scratch, PLAIN).await, 0);
+}
+
+// A voice note whose recording stands on the disk and whose row says its hearing failed. Without `path` the room
+// holds no recording of it, which is nothing to hear.
+async fn unheard(scratch: &Scratch, room: i64, message: i64, path: Option<&str>) {
+  row(
+    &scratch,
+    room,
+    message,
+    ROAD,
+    MEMBER,
+    "member-name",
+    None,
+    Some("human-reader"),
+    Some(ACCOUNT),
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "voice_state" = 'failed' WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![room.into(), message.into()],
+    )
+    .await;
+
+  let Some(path) = path else { return };
+
+  scratch
+    .run(
+      r#"INSERT INTO "collected_items"
+           ("chat_id", "message_id", "sender_name", "kind", "source", "file_unique_id", "stored_path", "summary", "collected_at")
+         VALUES ($1, $2, $3, 'audio', 'chat', $4, $5, NULL, $6)"#,
+      vec![
+        room.into(),
+        message.into(),
+        "member-name".into(),
+        format!("{message}-1").into(),
+        path.into(),
+        (1_760_000_000_000 + message).into(),
+      ],
+    )
+    .await;
+}
+
+// What a row says of its hearing now: the transcript and the state beside it.
+async fn heard(scratch: &Scratch, room: i64, message: i64) -> (Option<String>, Option<String>) {
+  one(
+    scratch.db(),
+    r#"SELECT "transcript", "voice_state" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![room.into(), message.into()],
+  )
+  .await
+  .unwrap()
+  .map(|row| {
+    (
+      row.try_get::<Option<String>>("", "transcript").ok().flatten(),
+      row.try_get::<Option<String>>("", "voice_state").ok().flatten(),
+    )
+  })
+  .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_voice_note_that_could_not_be_heard_is_heard_again_by_the_same_pass() {
+  let (scratch, _data, standing, _chat) = faulted(StandInChat::new(ROAD)).await;
+  let receiver = &standing.receiver;
+  const RECORDING: &str = "collected/-7778/70-note.ogg";
+
+  // A room of the bot's own, holding nothing to mend and one note the listening tool never heard.
+  unheard(&scratch, BOT_ROOM, 70, Some(RECORDING)).await;
+  unheard(&scratch, BOT_ROOM, 71, None).await;
+
+  // A note already heard stands untouched.
+  row(
+    &scratch,
+    BOT_ROOM,
+    72,
+    ROAD,
+    MEMBER,
+    "member-name",
+    None,
+    Some("human-reader"),
+    Some(ACCOUNT),
+  )
+  .await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "transcript" = 'heard before', "voice_state" = 'heard'
+         WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![BOT_ROOM.into(), 72.into()],
+    )
+    .await;
+
+  let listed = line_mends::mend(
+    receiver,
+    BOT_ROOM,
+    &LineMend {
+      dry_run: true,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert!(listed.rows.is_empty(), "the bot's own rows are nobody's fault and stand");
+  assert_eq!(
+    listed.reheard.iter().map(|note| note.message).collect::<Vec<_>>(),
+    [70],
+    "the note whose recording stands and was never heard, not the one with no recording kept nor the one heard"
+  );
+  assert_eq!(listed.reheard[0].state, None, "a dry run says the note and hears nothing");
+  assert!(standing.hearing.asked().is_empty(), "and hands the tool no recording");
+  assert_eq!(heard(&scratch, BOT_ROOM, 70).await, (None, Some("failed".to_owned())));
+
+  standing.hearing.saying("said aloud", Some(3.0));
+
+  let mended = line_mends::mend(
+    receiver,
+    BOT_ROOM,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(mended.reheard.len(), 1, "and the room holds one note left unheard");
+  assert_eq!(mended.reheard[0].state.as_deref(), Some("heard"), "the note was heard");
+  assert_eq!(mended.reheard[0].seconds, Some(3.0), "with the length the tool read");
+  assert_eq!(mended.reheard[0].reason, None);
+  assert_eq!(
+    standing.hearing.asked(),
+    [std::path::PathBuf::from(RECORDING)],
+    "the recording the room keeps, by the path its file row names"
+  );
+  assert_eq!(
+    heard(&scratch, BOT_ROOM, 70).await,
+    (Some("said aloud".to_owned()), Some("heard".to_owned())),
+    "its row now carries what was heard"
+  );
+  assert_eq!(
+    heard(&scratch, BOT_ROOM, 72).await,
+    (Some("heard before".to_owned()), Some("heard".to_owned())),
+    "and the note already heard was left as it stood"
+  );
+
+  // A note the tool still cannot hear says so on its row and in the pass's answer.
+  unheard(&scratch, BOT_ROOM, 73, Some("collected/-7778/73-note.ogg")).await;
+  standing.hearing.failing("the tool is not listening");
+
+  let held = line_mends::mend(
+    receiver,
+    BOT_ROOM,
+    &LineMend {
+      dry_run: false,
+      fetch_files: true,
+    },
+  )
+  .await
+  .unwrap();
+
+  assert_eq!(held.reheard.len(), 1, "the one note left: the row already heard is never asked again");
+  assert_eq!(held.reheard[0].message, 73);
+  assert_eq!(held.reheard[0].state.as_deref(), Some("failed"));
+  assert_eq!(held.reheard[0].reason.as_deref(), Some("the tool is not listening"));
+  assert_eq!(heard(&scratch, BOT_ROOM, 73).await, (None, Some("failed".to_owned())));
+
+  // Without the asking of files the pass takes up no note.
+  let plain = line_mends::mend(receiver, BOT_ROOM, &LineMend::default()).await.unwrap();
+
+  assert!(plain.reheard.is_empty(), "a pass that asks no files hears nothing new");
 }

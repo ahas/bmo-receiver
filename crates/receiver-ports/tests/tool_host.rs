@@ -1,15 +1,18 @@
 //! The tool host's port tried against a stand-in on a Unix socket (`docs/boundary-api.md`, 「The tool host」): the
 //! catalogue's changes read off its event stream with the issuer token, a cursor the host holds no event after
-//! answered `410 gone`, and the tool sessions read page by page.
+//! answered `410 gone`, the tool sessions read page by page, and the listening tool heard only through a session
+//! that names the namespace its call is of.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::Query;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use futures_util::StreamExt;
 use receiver_ports::hearing::{Heard, Hearing, HttpHearing};
+use receiver_ports::http::{Caller, Peer};
 use receiver_ports::tool_host::{HttpToolHost, ToolHost};
 use serde_json::{Value, json};
 
@@ -112,25 +115,62 @@ fn session_issued(headers: &HeaderMap) -> bool {
   headers.get("authorization").and_then(|value| value.to_str().ok()) == Some("Bearer session-a")
 }
 
-async fn issue_session(headers: HeaderMap, body: axum::Json<Value>) -> axum::response::Response {
+/// What the host handed a session: its record's namespaces and capabilities, held for the calls that follow. A
+/// session may call only the entries its own record gives it, so the call route reads this and answers
+/// `not-found` for a tool outside it (bmo-pocket's `docs/api.md`, 「Tool sessions」, 「Tool calls」).
+#[derive(Clone, Default)]
+struct Issued(Arc<Mutex<Value>>);
+
+impl Issued {
+  fn record(&self) -> Value {
+    self.0.lock().unwrap().clone()
+  }
+
+  fn names(&self, namespace: &str) -> bool {
+    self
+      .0
+      .lock()
+      .unwrap()
+      .get("namespaces")
+      .and_then(Value::as_array)
+      .is_some_and(|held| held.iter().any(|one| one.as_str() == Some(namespace)))
+  }
+}
+
+async fn issue_session(
+  State(held): State<Issued>,
+  headers: HeaderMap,
+  body: axum::Json<Value>,
+) -> axum::response::Response {
   if !issued(&headers) {
     return StatusCode::FORBIDDEN.into_response();
   }
 
-  let record = &body.0;
-
-  assert_eq!(record["namespaces"], json!(["bmo"]));
-  assert_eq!(record["capabilities"], json!(["room.tools"]));
+  *held.0.lock().unwrap() = body.0.clone();
 
   axum::Json(json!({ "token": "session-a", "expiresAt": null, "createdAt": 1 })).into_response()
 }
 
-async fn transcribe_call(headers: HeaderMap, body: axum::Json<Value>) -> axum::response::Response {
+async fn transcribe_call(
+  State(held): State<Issued>,
+  headers: HeaderMap,
+  body: axum::Json<Value>,
+) -> axum::response::Response {
   if !session_issued(&headers) {
     return StatusCode::FORBIDDEN.into_response();
   }
 
   let call = &body.0;
+
+  // The host reaches for the entry its record gives the session before it reads any argument, so a session that
+  // names no `ear` is answered `not-found` whatever it asks.
+  if !held.names("ear") {
+    return (
+      StatusCode::NOT_FOUND,
+      axum::Json(json!({ "code": "not-found", "error": "Tool ear/listen not found" })),
+    )
+      .into_response();
+  }
 
   assert_eq!((call["namespace"].as_str(), call["name"].as_str()), (Some("ear"), Some("listen")));
   assert_eq!(call["input"]["path"], "/tmp/voice.oga");
@@ -148,6 +188,19 @@ async fn transcribe_call(headers: HeaderMap, body: axum::Json<Value>) -> axum::r
   .into_response()
 }
 
+// The host of the listening tool: it issues a session under whatever record it is handed and answers a call of
+// `ear/listen` only where that record names the namespace.
+async fn hearing_host(socket: &std::path::Path) -> (Arc<Issued>, tokio::task::JoinHandle<()>) {
+  let listener = tokio::net::UnixListener::bind(socket).unwrap();
+  let issued = Arc::new(Issued::default());
+  let app = axum::Router::new()
+    .route("/tool-sessions", post(issue_session))
+    .route("/tool-calls", post(transcribe_call))
+    .with_state((*issued).clone());
+
+  (issued, tokio::spawn(async move { axum::serve(listener, app).await.unwrap() }))
+}
+
 #[tokio::test]
 async fn a_recording_is_heard_through_a_tool_session_the_receiver_issues_itself() {
   let dir = tempfile::tempdir().unwrap();
@@ -156,12 +209,7 @@ async fn a_recording_is_heard_through_a_tool_session_the_receiver_issues_itself(
 
   std::fs::write(&token, ISSUER).unwrap();
 
-  let listener = tokio::net::UnixListener::bind(&socket).unwrap();
-  let app = axum::Router::new()
-    .route("/tool-sessions", post(issue_session))
-    .route("/tool-calls", post(transcribe_call));
-
-  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+  let (issued, _served) = hearing_host(&socket).await;
 
   let hearing = HttpHearing::new(socket, token, dir.path().to_path_buf());
   let heard = hearing.transcribe(std::path::Path::new("/tmp/voice.oga")).await.unwrap();
@@ -174,6 +222,76 @@ async fn a_recording_is_heard_through_a_tool_session_the_receiver_issues_itself(
       seconds: Some(2.5),
     }
   );
+
+  let record = issued.record();
+
+  assert_eq!(
+    record["namespaces"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .filter_map(Value::as_str)
+      .collect::<Vec<_>>(),
+    ["ear"],
+    "the session names the namespace of the tool its call names, and no other"
+  );
+  assert_eq!(
+    record["capabilities"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .filter_map(Value::as_str)
+      .collect::<Vec<_>>(),
+    ["room.tools"],
+    "and it holds the capability the listening tool asks for"
+  );
+}
+
+#[tokio::test]
+async fn a_call_of_a_tool_the_session_does_not_name_is_answered_not_found() {
+  let dir = tempfile::tempdir().unwrap();
+  let socket = dir.path().join("host.sock");
+  let token = dir.path().join("issuer-token");
+
+  std::fs::write(&token, ISSUER).unwrap();
+
+  let (_issued, _served) = hearing_host(&socket).await;
+
+  let issuer = Caller::over_socket(
+    &socket,
+    &Peer {
+      base: "http://tool-host".to_owned(),
+      token: ISSUER.to_owned(),
+    },
+  );
+  let made: Value = issuer
+    .post(
+      &["tool-sessions"],
+      &json!({ "holderName": "bmo-receiver", "namespaces": ["bmo"], "capabilities": ["room.tools"] }),
+    )
+    .await
+    .unwrap();
+  let holder = Caller::over_socket(
+    &socket,
+    &Peer {
+      base: "http://tool-host".to_owned(),
+      token: made["token"].as_str().unwrap().to_owned(),
+    },
+  );
+  match holder
+    .post::<Value>(
+      &["tool-calls"],
+      &json!({ "namespace": "ear", "name": "listen", "input": { "path": "/tmp/voice.oga" } }),
+    )
+    .await
+  {
+    Ok(answer) => panic!("a session naming no `ear` was answered a transcript: {answer}"),
+    Err(why) => assert_eq!(
+      why.status(),
+      Some(404),
+      "the host reaches only the entries the session's record names: {why:?}"
+    ),
+  }
 }
 
 #[tokio::test]

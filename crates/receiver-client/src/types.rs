@@ -489,8 +489,8 @@ pub struct LineMend {
   /// Print the list the pass would take and write nothing, files included.
   #[serde(default)]
   pub dry_run: bool,
-  /// After the mending, ask each mended row that holds no file of the room's chat service, by the number its
-  /// delivery there was answered under.
+  /// After the mending, ask what the room was left holding nothing of: each mended row that holds no file, by the
+  /// number its delivery there was answered under, and every voice note whose hearing the record says failed.
   #[serde(default)]
   pub fetch_files: bool,
 }
@@ -519,13 +519,34 @@ pub struct MendedRow {
   pub unworn: bool,
 }
 
-/// `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// One voice note of the room whose hearing the record says failed, taken up again by the same pass.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Reheard {
+  pub message: i64,
+  /// Epoch milliseconds.
+  pub sent_at: i64,
+  /// What its row says now: `heard` once the tool gave a transcript, `failed` where it still could not be heard;
+  /// null on a dry run, which hears nothing.
+  pub state: Option<String>,
+  /// How long the recording ran, where the tool read it.
+  pub seconds: Option<f64>,
+  /// Why it still could not be heard, where it could not.
+  pub reason: Option<String>,
+}
+
+/// `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first, and the voice notes of the
+/// room it heard again.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LineMends {
   pub room: i64,
   pub dry_run: bool,
   pub rows: Vec<MendedRow>,
+  /// The room's voice notes whose hearing the record says failed, oldest first, when files are asked: empty
+  /// without it.
+  #[serde(default)]
+  pub reheard: Vec<Reheard>,
   /// Why the room's road could not be reached while files were asked, where that ended the asking; null
   /// otherwise.
   pub unreached: Option<String>,

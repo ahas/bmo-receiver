@@ -2587,15 +2587,24 @@ export interface components {
              */
             dryRun: boolean;
             /**
-             * @description After the mending, ask each mended row that holds no file of the room's chat service, by the number its
-             *     delivery there was answered under.
+             * @description After the mending, ask what the room was left holding nothing of: each mended row that holds no file, by the
+             *     number its delivery there was answered under, and every voice note whose hearing the record says failed.
              * @default false
              */
             fetchFiles: boolean;
         };
-        /** @description `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first. */
+        /**
+         * @description `POST /rooms/{roomId}/line-mends`: the misfiled rows a pass reached, oldest first, and the voice notes of the
+         *     room it heard again.
+         */
         LineMends: {
             dryRun: boolean;
+            /**
+             * @description The room's voice notes whose hearing the record says failed, oldest first, when files are asked: empty
+             *     without it.
+             * @default []
+             */
+            reheard: components["schemas"]["Reheard"][];
             /** Format: int64 */
             room: number;
             rows: components["schemas"]["MendedRow"][];
@@ -3213,6 +3222,28 @@ export interface components {
             agentName: string;
             /** @default [] */
             since: components["schemas"]["RoomSince"][];
+        };
+        /** @description One voice note of the room whose hearing the record says failed, taken up again by the same pass. */
+        Reheard: {
+            /** Format: int64 */
+            message: number;
+            /** @description Why it still could not be heard, where it could not. */
+            reason: string | null;
+            /**
+             * Format: double
+             * @description How long the recording ran, where the tool read it.
+             */
+            seconds: number | null;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            sentAt: number;
+            /**
+             * @description What its row says now: `heard` once the tool gave a transcript, `failed` where it still could not be heard;
+             *     null on a dry run, which hears nothing.
+             */
+            state: string | null;
         };
         /**
          * @description `GET /accounts/{account}/removal` and `GET /org-units/{unit}/removal`: what the removal would take now, by
