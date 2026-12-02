@@ -1,8 +1,8 @@
 //! A room's placeholder rows filled later from its chat service (docs/room-files.md, 「Files filled in later」): a
-//! placeholder row asked by its room, number and sent time and its files kept as a live line's are, one naming its
-//! file after the head among them; each row asked once, its outcome recorded; a pass bounded, newest first, a dry
-//! run asking nothing; a road that cannot be reached ending the pass with nothing recorded; and a room whose road
-//! does not fetch files refused.
+//! placeholder row asked by its room and the number its road gave it, and by the second it holds only where the ask
+//! by number answered nothing, its files kept as a live line's are, one naming its file after the head among them;
+//! each row asked once, its outcome recorded; a pass bounded, newest first, a dry run asking nothing; a road that
+//! cannot be reached ending the pass with nothing recorded; and a room whose road does not fetch files refused.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -110,9 +110,17 @@ async fn a_placeholder_row_is_filled_as_a_live_line_and_asked_once() {
   assert_eq!(filled.unreached, None);
   assert_eq!(filled.rows[1].reason.as_deref(), Some("the file expired"));
   assert_eq!(
-    chat.files_asked.lock().unwrap().first().copied(),
-    Some((14, Some(1_760_000_000_014))),
-    "a row is asked by its sent time"
+    chat.asked_files_with_stamps(),
+    vec![
+      (14, None),
+      (14, Some(1_760_000_000_014)),
+      (13, None),
+      (13, Some(1_760_000_000_013)),
+      (12, None),
+      (11, None),
+    ],
+    "every row is asked by its number alone, and only a row that answered nothing — an empty page or a refusal — is
+     asked again naming the second it holds"
   );
 
   let photo = rows::message(standing.receiver.db(), ROOM, 11, "road-a").await.unwrap().unwrap();
@@ -147,7 +155,7 @@ async fn a_placeholder_row_is_filled_as_a_live_line_and_asked_once() {
   let again = file_fills::fill(&standing.receiver, ROOM, &pass(None, false)).await.unwrap();
 
   assert!(again.rows.is_empty(), "no recorded row is asked again");
-  assert_eq!(chat.asked_files().len(), 4);
+  assert_eq!(chat.asked_files().len(), 6, "no row already recorded is asked at all again");
 }
 
 #[tokio::test]
@@ -169,6 +177,67 @@ async fn a_placeholder_naming_its_file_after_the_head_is_asked() {
     "a file named after the head is a placeholder; a word that only begins like the head is not"
   );
   assert_eq!(chat.asked_files(), vec![41]);
+}
+
+#[tokio::test]
+async fn a_row_that_answered_empty_is_asked_again_with_its_second() {
+  const ROOM: i64 = -135;
+
+  // The road answers a copy asked by its number alone with nothing and the same copy asked with the second it holds
+  // with its files, which is how a road that keeps its media by the moment of the message answers.
+  // The road fetches media and answers its copies differently across the askings of them.
+  let chat = StandInChat::new("road-a").filing(51, FilesAnswer::Files(vec![])).filing_in_order(
+    51,
+    vec![
+      FilesAnswer::Files(vec![]),
+      FilesAnswer::Files(vec![file("0", "look.png", "image/png", png())]),
+    ],
+  );
+  let (_scratch, _data, standing, chat) = stood(ROOM, chat).await;
+
+  kept(&standing, ROOM, 51, "[Photo]").await;
+
+  let filled = file_fills::fill(&standing.receiver, ROOM, &pass(None, false)).await.unwrap();
+
+  assert_eq!(
+    filled.rows.iter().map(|row| (row.message, row.outcome)).collect::<Vec<_>>(),
+    vec![(51, Some(FillOutcome::Filled))],
+    "the files of the ask that named the second are what stands kept"
+  );
+  assert_eq!(
+    chat.asked_files_with_stamps(),
+    vec![(51, None), (51, Some(1_760_000_000_051))],
+    "the second is named only on the ask that follows one answered empty"
+  );
+  assert_eq!(outcomes(&standing, ROOM).await, vec![(51, "filled".to_owned())]);
+
+  let photo = rows::message(standing.receiver.db(), ROOM, 51, "road-a").await.unwrap().unwrap();
+
+  assert!(
+    photo
+      .image_path
+      .expect("the picture's path is on its row")
+      .ends_with(&format!("{ROOM}/51.jpg"))
+  );
+}
+
+#[tokio::test]
+async fn a_row_answered_whole_is_asked_once_and_never_again() {
+  const ROOM: i64 = -136;
+
+  let chat = StandInChat::new("road-a")
+    .filing(61, FilesAnswer::Files(vec![file("0", "look.png", "image/png", png())]));
+  let (_scratch, _data, standing, chat) = stood(ROOM, chat).await;
+
+  kept(&standing, ROOM, 61, "[Photo]").await;
+
+  file_fills::fill(&standing.receiver, ROOM, &pass(None, false)).await.unwrap();
+
+  assert_eq!(
+    chat.asked_files_with_stamps(),
+    vec![(61, None)],
+    "a row the ask by number answered whole is never asked a second time"
+  );
 }
 
 #[tokio::test]
@@ -195,7 +264,11 @@ async fn a_pass_is_bounded_and_a_dry_run_asks_nothing() {
 
   file_fills::fill(&standing.receiver, ROOM, &pass(Some(2), false)).await.unwrap();
 
-  assert_eq!(chat.asked_files(), vec![23, 22], "a pass asks no more rows than it names");
+  assert_eq!(
+    chat.asked_files(),
+    vec![23, 23, 22, 22],
+    "a pass asks no more rows than it names, each twice because both answered empty"
+  );
   assert_eq!(file_fills::bounded(None), ROADS.filling.default_rows);
   assert_eq!(file_fills::bounded(Some(u32::MAX)), ROADS.filling.most_rows);
 }

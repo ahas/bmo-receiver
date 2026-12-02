@@ -34,6 +34,8 @@ fn road(can: &[&str], foldable: bool) -> Facts {
     shows: None,
     speakers: false,
     file_bytes: None,
+    album_photos: None,
+    caption: None,
   }
 }
 

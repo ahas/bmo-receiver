@@ -1,17 +1,19 @@
 //! A room's placeholder rows filled later from its chat service (docs/room-files.md, 「Files filled in later」): a
 //! row a road handed over with only the words it writes for a file it did not carry is asked of that road again by
-//! its room, number and sent time, and what comes back is kept as a live line's files are. Each row is asked once,
+//! the number that road gave it, and by the second it holds only where the ask by number answered nothing, and
+//! what comes back is kept as a live line's files are. Each row is asked once,
 //! its outcome recorded; a pass asks a bounded number of rows of one room, newest first, one at a time, and a road
 //! that cannot be reached ends it with nothing recorded.
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
-use bmo_chat_client::{ChatCapability, ChatMediaRequest, ClientFailure, ErrorCode};
+use bmo_chat_client::{ChatCapability, ChatMediaRequest, ClientFailure, ErrorCode, MessageFile, Page};
 use receiver_client::{FileFill, FileFills, FillOutcome, FilledFile, FilledRow};
 use receiver_codes::FileFillRefusal;
 use receiver_policy::roads::ROADS;
+use receiver_ports::chat::Chat;
 use sea_orm::{DatabaseConnection, Value};
 
 use super::{Receiver, files, rows};
@@ -133,6 +135,46 @@ pub(crate) struct Answer {
 impl Answer {
   pub(crate) fn of(outcome: FillOutcome, reason: Option<String>) -> Self {
     Self { outcome, reason }
+  }
+}
+
+/// What one asking of a room's road for a row's files came to: the files it carried, nothing with the answer that
+/// said so, or that the road was not reached.
+pub(crate) enum Given {
+  Files(Page<MessageFile>),
+  Nothing(Answer),
+  Unreachable(String),
+}
+
+/// A row's files asked of the room's road by the number that road gave the row: by that number alone first, and
+/// with the second the row holds only after an ask that answered nothing. A service that reads the room through a
+/// person's account looks a line up by the second named on an ask whenever one is named, and a row whose file was
+/// never kept often names a second the line is not found under, which answers nothing at all; where that ask gives
+/// nothing, the same row is asked again naming the second the row holds, which is how a one-to-one with a service's
+/// own account finds its line. What the road answered last is what the record keeps (docs/room-files.md,
+/// 「Files filled in later」; docs/messages.md, 「The archive」).
+pub(crate) async fn asked_files(service: &Arc<dyn Chat>, room: i64, copy: i64, sent_at: i64) -> Given {
+  match ask_copy(service, room, copy, None).await {
+    given @ (Given::Files(_) | Given::Unreachable(_)) => given,
+    Given::Nothing(_) => ask_copy(service, room, copy, Some(sent_at)).await,
+  }
+}
+
+// One asking of the room's road, naming the second the row was sent in only where `sent_at` gives one.
+async fn ask_copy(service: &Arc<dyn Chat>, room: i64, copy: i64, sent_at: Option<i64>) -> Given {
+  let asked = ChatMediaRequest {
+    room_id: room,
+    message_id: copy,
+    sent_at,
+  };
+
+  match service.message_files(&asked).await {
+    Ok(page) if !page.items.is_empty() => Given::Files(page),
+    Ok(_) => Given::Nothing(Answer::of(FillOutcome::None, None)),
+    Err(why) => match answered_failure(&why) {
+      Some(answer) => Given::Nothing(answer),
+      None => Given::Unreachable(why.to_string()),
+    },
   }
 }
 
@@ -297,14 +339,8 @@ pub async fn fill(receiver: &Receiver, room: i64, asked: &FileFill) -> Result<Fi
       continue;
     }
 
-    let request = ChatMediaRequest {
-      room_id: room,
-      message_id: row.message_id,
-      sent_at: Some(row.sent_at),
-    };
-    let answer = match service.message_files(&request).await {
-      Ok(page) if page.items.is_empty() => Answer::of(FillOutcome::None, None),
-      Ok(page) => {
+    let answer = match asked_files(service, room, row.message_id, row.sent_at).await {
+      Given::Files(page) => {
         let Some(message) = rows::message(db, room, row.message_id, &road).await? else {
           continue;
         };
@@ -314,13 +350,11 @@ pub async fn fill(receiver: &Receiver, room: i64, asked: &FileFill) -> Result<Fi
 
         Answer::of(FillOutcome::Filled, None)
       }
-      Err(why) => match answered_failure(&why) {
-        Some(answer) => answer,
-        None => {
-          filled.unreached = Some(why.to_string());
-          break;
-        }
-      },
+      Given::Nothing(answer) => answer,
+      Given::Unreachable(why) => {
+        filled.unreached = Some(why);
+        break;
+      }
     };
 
     record(db, room, row.message_id, &answer, &reached.files).await?;

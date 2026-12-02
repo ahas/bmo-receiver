@@ -488,13 +488,21 @@ flowchart TD
     are; then they go to the room's other providers as every kept message does, in the owner's own voice.
   - A `replyTo` names the archived message the words answer; one the archive does not hold is refused 409 and
     nothing is kept.
-  - Files are archived each as its own message with the words typed beside them; they go to each provider as
-    one album of the pictures and videos, one of the sounds and each document on its own, the words on the first
-    send that takes a caption that long and ahead of the files as words otherwise. The form is read as it
+  - Files are archived each as its own message with the words typed beside them. They go to each provider in the
+    shape that provider declares of itself, read anew for every send: one album of the pictures
+    and videos and one of the sounds where it takes albums and each document on its own, an album no larger than the
+    number its dialect gives one and a larger group divided at that number; or each file as a send of its own, in the
+    order the call gave them, where it takes no album. The words stand once, on the first send that takes a caption
+    that long, and ahead of the files as words otherwise. The form is read as it
     arrives, each file written to the disk as its bytes come, under no ceiling of the receiver's own: the largest
     file a room takes is the smallest any chat service on its list declares, and a room none of whose services
     declares one takes any size (`docs/api.md`, 「Sends」). A file past it is turned away with its name and the
     limit, and a call none of whose files stood answers as one refusal, 413.
+  - What did not go is told, and nothing that went is sent again. Each send carries the names of the files standing
+    in it, so a provider that took a message while leaving some of what it carried out answers with which ones it
+    left. That is recorded as its own undelivered refusal under the code `partly` (`docs/api.md`, 「Messages」)
+    naming them, and the line the room sees says which did not go. A send that failed among several is never made
+    again behind the answer it was given: what went stands, and only the refusal is written.
   - A voice note is the same form with `voice`: one sound file, kept as a message under the voice word and the
     caption beside it, and handed to the room's other providers as a voice message with that caption. The
     console records it; no reading of it is made, so what it says stands only in the recording. A call with

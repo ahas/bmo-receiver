@@ -13,6 +13,7 @@ mod conversation;
 mod dashes;
 mod draws;
 mod events;
+mod file_sends;
 mod fixed_lines;
 mod form;
 mod integration;

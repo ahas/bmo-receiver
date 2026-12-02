@@ -15,11 +15,9 @@
 
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Arc;
 
-use bmo_chat_client::{ChatCapability, ChatMediaRequest, MessageFile, Page};
+use bmo_chat_client::ChatCapability;
 use receiver_client::{FillOutcome, FilledFile, LineMend, LineMends, MendedRow, Refilled, Reheard};
-use receiver_ports::chat::Chat;
 use sea_orm::DatabaseConnection;
 
 use super::file_fills::{self, Answer};
@@ -297,19 +295,12 @@ async fn fetch_files(
     .chats()
     .road(road)
     .ok_or_else(|| (Fault::new(format!("no chat service stands under {road}")), None))?;
-  // The copy is asked by its number alone first. A service that reads the room through a person's account looks a
-  // line up by the second named on an ask whenever one is named, and a row whose file was never kept often names
-  // a second the line is not found under, which answers nothing at all. Where that ask gives nothing, the same
-  // copy is asked again naming the second the row holds, which is how a one-to-one with a service's own account
-  // finds its line; what the record then holds is the road's last word.
-  let page = match ask_copy(service, room, copy, None).await {
-    Given::Files(page) => page,
-    Given::Nothing(_) => match ask_copy(service, room, copy, Some(sent_at)).await {
-      Given::Files(page) => page,
-      Given::Nothing(answer) => return Ok((vec![], Some(answer))),
-      Given::Unreachable(why) => return Err((Fault::new(why.clone()), Some(why))),
-    },
-    Given::Unreachable(why) => return Err((Fault::new(why.clone()), Some(why))),
+  // The copy is asked by its number alone first, and with the second the row holds only after an ask that answered
+  // nothing, as every asking of a row's files goes (`asked_files`).
+  let page = match file_fills::asked_files(service, room, copy, sent_at).await {
+    file_fills::Given::Files(page) => page,
+    file_fills::Given::Nothing(answer) => return Ok((vec![], Some(answer))),
+    file_fills::Given::Unreachable(why) => return Err((Fault::new(why.clone()), Some(why))),
   };
   let Some(kept) = rows::message(db, room, line, "").await.map_err(|why| (why, None))? else {
     return Ok((vec![], None));
@@ -332,33 +323,6 @@ async fn fetch_files(
 }
 
 /// What one ask of a copy the room's road holds came to.
-enum Given {
-  Files(Page<MessageFile>),
-  Nothing(Answer),
-  Unreachable(String),
-}
-
-/// The room's road asked for one copy's files, naming the second the line was sent in only where `sent_at` gives
-/// one: asked by its number alone, a service reading the room through a person's account takes the number for the
-/// line it holds, and asked with a second it looks the line up under that second instead
-/// (docs/room-files.md, 「Files filled in later」).
-async fn ask_copy(service: &Arc<dyn Chat>, room: i64, copy: i64, sent_at: Option<i64>) -> Given {
-  let asked = ChatMediaRequest {
-    room_id: room,
-    message_id: copy,
-    sent_at,
-  };
-
-  match service.message_files(&asked).await {
-    Ok(page) if !page.items.is_empty() => Given::Files(page),
-    Ok(_) => Given::Nothing(Answer::of(FillOutcome::None, None)),
-    Err(why) => match file_fills::answered_failure(&why) {
-      Some(answer) => Given::Nothing(answer),
-      None => Given::Unreachable(why.to_string()),
-    },
-  }
-}
-
 // One row's file asked of the room's road by the number its delivery there was answered under, kept and heard, and
 // recorded as asked: what came back, and what the road answered. The record of the ask is the mending's own, so a
 // row an earlier ask left empty carries what this one fetched.

@@ -16,7 +16,7 @@ use axum::{
   extract::Request,
   http::StatusCode,
 };
-use bmo_chat_client::{AlbumItem, ChatSend, ChatVerb, ChatVoice, FileItem};
+use bmo_chat_client::{AlbumItem, ChatCapability, ChatSend, ChatVerb, ChatVoice, FileItem};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -46,6 +46,15 @@ async fn standing_over(rooms: &[i64]) -> (Scratch, Standing, Arc<StandInChat>) {
 
   standing_on(StandInChat::new("road-a").holding(rooms).owners(OWNER), data.path()).await
 }
+
+// What a road that serves a message's files declares of itself: the verbs a picture, an album of them, a sound or a
+// document goes as. The receiver shapes what a message carries by that declaration and by nothing of its own.
+const TAKES_FILES: &[ChatCapability] = &[
+  ChatCapability::Photo,
+  ChatCapability::Album,
+  ChatCapability::Document,
+  ChatCapability::Audio,
+];
 
 // A receiver over a scratch database and the data root `data`, reaching `road`.
 async fn standing_on(road: StandInChat, data: &Path) -> (Scratch, Standing, Arc<StandInChat>) {
@@ -416,7 +425,13 @@ async fn a_reply_to_a_message_the_room_does_not_hold_is_refused_and_one_it_holds
 
 #[tokio::test]
 async fn files_the_owner_put_in_a_room_go_as_the_albums_the_road_takes_with_the_caption_on_the_first() {
-  let (scratch, port, road) = stood(&[ROOM]).await;
+  let data = tempdir().unwrap();
+  let (scratch, standing, road) = standing_on(
+    StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER).canning(TAKES_FILES),
+    data.path(),
+  )
+  .await;
+  let port = routes(standing.receiver.clone(), as_console(TOKEN));
 
   scratch
     .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
@@ -669,8 +684,11 @@ async fn papers_sent(port: &Router, sizes: &[usize]) -> (StatusCode, Value) {
 async fn a_file_past_fifty_mebibytes_is_kept_and_carried_whole_where_no_provider_of_the_room_declares_a_limit()
  {
   let data = tempdir().unwrap();
-  let (scratch, standing, road) =
-    standing_on(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER), data.path()).await;
+  let (scratch, standing, road) = standing_on(
+    StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER).canning(TAKES_FILES),
+    data.path(),
+  )
+  .await;
   let port = routes(standing.receiver.clone(), as_console(TOKEN));
 
   scratch

@@ -177,8 +177,9 @@ flowchart TD
   copy is asked again naming the second the row holds, and what the record keeps is the answer of the ask that
   came last. A row an earlier ask left with nothing stands in the list again, and the mending's own answer
   rewrites that record, so a row the first ask gave up on carries what a later one fetched.
-- **Each row is asked by its room, its number and its sent time,** one row at a time, the newest first, so a
-  file still on the platform's side is reached before it expires.
+- **Each row is asked by its room and the number its road gave it, and by the second it holds only where the ask by
+  number answered nothing,** one row at a time, the newest first, so a file still on the platform's side is reached
+  before it expires. This is the asking the mending of lines makes, and both go through it.
 - **What comes back is kept as a live line's files are** (「Message files」; `docs/pictures.md`, 「Pictures
   received」): the first picture under the message in the picture store with its path on the row and its picture
   state `stored`, an album's later pictures beside it, and every other file in the message-file store with its

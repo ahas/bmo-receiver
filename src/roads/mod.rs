@@ -587,6 +587,8 @@ impl Roads {
           shows: None,
           speakers: false,
           file_bytes: None,
+          album_photos: None,
+          caption: None,
         },
       },
     }

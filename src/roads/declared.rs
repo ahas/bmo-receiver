@@ -26,6 +26,10 @@ pub struct Facts {
   pub speakers: bool,
   /// The largest file it takes, in bytes, where it declares one.
   pub file_bytes: Option<u64>,
+  /// The most files one album of its rooms carries, where its dialect gives a number.
+  pub album_photos: Option<u64>,
+  /// The longest caption it takes under a picture or a file, where its dialect gives one.
+  pub caption: Option<u64>,
 }
 
 impl Facts {
@@ -49,6 +53,8 @@ impl Facts {
       shows: Some(record.shows.clone()),
       speakers: true,
       file_bytes: None,
+      album_photos: None,
+      caption: None,
     }
   }
 
@@ -75,6 +81,8 @@ impl Facts {
       shows: declaration.shows.clone(),
       speakers: declaration.speakers,
       file_bytes: declaration.dialect.limits.file_bytes,
+      album_photos: declaration.dialect.limits.album_photos,
+      caption: declaration.dialect.limits.caption,
     }
   }
 }

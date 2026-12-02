@@ -476,7 +476,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   to, empty on any other message: each entry its `provider` key, empty where no road of the room carries words; its
   `reason` (`refused` where the service turned it down or did not answer, `no-voice` where it has no voice to say the
   words in, `no-service` where no chat service stands under that provider, `no-road` where no road carries the room);
-  the refusal's `code`, one of the chat protocol's codes or `unreached` where the service did not answer, else null;
+  the refusal's `code`, one of the chat protocol's codes, `unreached` where the service did not answer, or `partly`
+  where the service took the message but answered that it left some of what it carries out, its `detail` naming what
+  it left, else null;
   and the sentence that says why, `detail`, or null. `notCarried` stands on the answer of an act on a message alone, and only where one of the
   room's chat services did not take that act: each entry its `provider` key, its `reason` (`no-copy` where the service holds no number
   for the message, `refused` where the service turned the act down in the voice named and in the room's own voice where that was tried,

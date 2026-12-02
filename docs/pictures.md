@@ -14,8 +14,11 @@ receiver keeps the pictures and decides what a session is shown.
   refused, and pictures asked from outside that round, a caption among them, are handed to the room's supervisor
   (`docs/messages.md`, 「Words handed to the room's supervisor」).
 - **One picture goes as a photo and several as one album**, as many to an album as the room's chat service
-  declares, on the road `via` names where that road reaches the room. Every
-  picture is archived like any message the agent sent. The pictures of an album are never sent one by one.
+  declares and no more, on the road `via` names where that road reaches the room: a group larger than that number is
+  divided at it, its words standing once. A service declaring no album takes each picture as a send of its own, in
+  the order they were given, its words once with them. Every
+  picture is archived like any message the agent sent. The pictures of one album are never broken up into sends of
+  their own, and no picture is sent again because another of them did not go.
 - **A `--label` after a `--url` is drawn into that picture** on a dark band along its bottom edge, so pictures of
   different things are told apart by the pictures alone.
 - **A picture with transparency goes laid on white,** since the diagrams a search keeps are black lines on a

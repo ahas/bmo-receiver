@@ -467,48 +467,170 @@ fn album_of(kind: Kind) -> Option<u8> {
   }
 }
 
-/// The sends files go as, the way a phone sends several at once: the pictures and videos as one album, the sounds
-/// as another and each document on its own, in the order the first of each was given. The caption stands on the
-/// first send where that send takes one and the caption fits under `limit`; otherwise it goes ahead as words.
-pub fn file_sends(files: &[FileItem], caption: &str, limit: Option<u64>) -> Vec<ChatSend> {
-  let mut groups: Vec<(Option<u8>, Vec<FileItem>)> = vec![];
+/// What one chat service takes for the files a message carries, read off its own declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Takes {
+  /// Whether it takes several files as one album.
+  pub album: bool,
+  /// The most files one album carries, where its dialect gives a number.
+  pub album_photos: Option<u64>,
+  /// Whether it takes a sound of its own, beside an album's.
+  pub audio: bool,
+  /// Whether it takes one file of bytes as a document.
+  pub document: bool,
+}
+
+impl Takes {
+  /// A road's takes, as the receiver reads what it declares of itself.
+  pub fn of(road: &Facts) -> Self {
+    Self {
+      album: road.can("album"),
+      album_photos: road.album_photos,
+      audio: road.can("audio"),
+      document: road.can("document"),
+    }
+  }
+}
+
+/// One send of files and the names of the files it carries, so a refusal of one of several says which did not go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileSend {
+  pub send: ChatSend,
+  pub names: Vec<String>,
+}
+
+/// Whether a send of this shape carries words of its own, which is where the caption may stand.
+fn takes_caption(send: &ChatSend) -> bool {
+  matches!(send, ChatSend::Album { .. } | ChatSend::Photo { .. } | ChatSend::Voice { .. })
+}
+
+// The caption set on a send that takes one.
+fn put_caption(held: &mut ChatSend, caption: &str) {
+  match held {
+    ChatSend::Album { caption: words, .. } | ChatSend::Photo { caption: words, .. } => {
+      *words = Some(caption.to_owned())
+    }
+    ChatSend::Voice { caption: words, .. } => *words = Some(caption.to_owned()),
+    other => eprintln!("bmo-receiver: a caption was asked of a send that takes none: {other:?}"),
+  }
+}
+
+// Several files as one album.
+fn album(files: Vec<FileItem>) -> FileSend {
+  let names = files.iter().map(|file| file.name.clone()).collect();
+
+  FileSend {
+    send: ChatSend::Album {
+      items: files.into_iter().map(AlbumItem::File).collect(),
+      caption: None,
+    },
+    names,
+  }
+}
+
+// One file, sent as the verb of the service it goes to that stands under its kind. A sound takes a sound send
+// where the service has one; every other file takes the document send where it has that; a service that holds
+// neither is offered the file as an album of one, so what the person is told is the service's own refusal naming
+// the verb it lacks, and no file is dropped for want of a shape.
+fn one_file(file: FileItem, takes: Takes) -> FileSend {
+  let names = vec![file.name.clone()];
+  let send = if kind_of(&file.name, &file.mime) == Kind::Sound && takes.audio {
+    ChatSend::Audio {
+      audio: file.bytes,
+      file_name: file.name,
+    }
+  } else if takes.document {
+    ChatSend::Document {
+      bytes: file.bytes,
+      file_name: file.name,
+    }
+  } else {
+    ChatSend::Album {
+      items: vec![AlbumItem::File(file)],
+      caption: None,
+    }
+  };
+
+  FileSend { send, names }
+}
+
+// An album's files, divided into parts no larger than `most`, in their order; whole where no number is given or
+// one part holds them all.
+fn parts(files: Vec<FileItem>, most: Option<u64>) -> Vec<Vec<FileItem>> {
+  let Ok(most) = most.map(usize::try_from).transpose() else {
+    return vec![files];
+  };
+
+  match most.filter(|most| *most >= 1 && files.len() > *most) {
+    Some(most) => files.chunks(most).map(|part| part.to_vec()).collect(),
+    None => vec![files],
+  }
+}
+
+/// The sends the files a message carried go as, each with the names it holds (docs/receiver.md, 「The owner's
+/// words」). Where the service takes an album they stand the way a phone sends several at once: pictures and
+/// videos as one album, sounds as another and each document on its own, an album no larger than the number the
+/// room's dialect gives one and divided into several past it. Where it takes no album, each file goes on its own
+/// as the verb of that service standing under its kind. The caption stands once, on the first send that takes a
+/// caption and fits under `limit`; otherwise it goes ahead of the files as words.
+pub fn file_sends(files: &[FileItem], caption: &str, limit: Option<u64>, takes: Takes) -> Vec<FileSend> {
+  // What stands together, in the order each group was first met: an album's files from the first of them, and a
+  // file that goes on its own in the place it was given.
+  enum Standing {
+    Album(u8, Vec<FileItem>),
+    Single(FileItem),
+  }
+
+  let mut stood: Vec<Standing> = vec![];
 
   for file in files {
-    let album = album_of(kind_of(&file.name, &file.mime));
+    let group = takes.album.then(|| album_of(kind_of(&file.name, &file.mime))).flatten();
+    let joined = group.and_then(|wanted| {
+      stood
+        .iter()
+        .position(|unit| matches!(unit, Standing::Album(held, _) if *held == wanted))
+    });
 
-    match groups.iter().position(|(held, _)| album.is_some() && *held == album) {
-      Some(at) => groups[at].1.push(file.clone()),
-      None => groups.push((album, vec![file.clone()])),
+    match (group, joined) {
+      (Some(_), Some(at)) => {
+        if let Some(Standing::Album(_, held)) = stood.get_mut(at) {
+          held.push(file.clone());
+        }
+      }
+      (Some(wanted), None) => stood.push(Standing::Album(wanted, vec![file.clone()])),
+      (None, _) => stood.push(Standing::Single(file.clone())),
+    }
+  }
+
+  let mut sends: Vec<FileSend> = vec![];
+
+  for unit in stood {
+    match unit {
+      Standing::Single(file) => sends.push(one_file(file, takes)),
+      Standing::Album(_, held) => sends.extend(parts(held, takes.album_photos).into_iter().map(album)),
     }
   }
 
   let fits =
     limit.is_none_or(|limit| u64::try_from(caption.encode_utf16().count()).unwrap_or(u64::MAX) <= limit);
-  let first_takes = groups.first().is_some_and(|(album, _)| album.is_some());
-  let ahead = !caption.trim().is_empty() && !(fits && first_takes);
-  let mut sends: Vec<ChatSend> = vec![];
 
-  if ahead {
-    sends.push(ChatSend::Text {
-      text: caption.to_owned(),
-      silent: false,
-      fold: false,
-    });
+  if caption.trim().is_empty() {
+    return sends;
   }
 
-  for (at, (album, held)) in groups.into_iter().enumerate() {
-    let words = (at == 0 && !ahead && !caption.trim().is_empty()).then(|| caption.to_owned());
-
-    match album {
-      Some(_) => sends.push(ChatSend::Album {
-        items: held.into_iter().map(AlbumItem::File).collect(),
-        caption: words,
-      }),
-      None => sends.extend(held.into_iter().map(|file| ChatSend::Document {
-        bytes: file.bytes,
-        file_name: file.name,
-      })),
-    }
+  match sends.first_mut().filter(|_| fits) {
+    Some(first) if takes_caption(&first.send) => put_caption(&mut first.send, caption),
+    _ => sends.insert(
+      0,
+      FileSend {
+        send: ChatSend::Text {
+          text: caption.to_owned(),
+          silent: false,
+          fold: false,
+        },
+        names: vec![],
+      },
+    ),
   }
 
   sends
@@ -656,6 +778,19 @@ impl Carriage {
     }
   }
 
+  /// The files a send carried named after the sentence, so a person is told which of several did not go.
+  fn without(mut self, names: &[String]) -> Self {
+    if names.is_empty() {
+      return self;
+    }
+
+    if let Self::Refused { why, .. } = &mut self {
+      *why = format!("{why} Did not go: {}.", names.join(", "));
+    }
+
+    self
+  }
+
   /// The way it did not go, as a caller matches on it; nothing where it went.
   pub fn reason(&self) -> Option<&'static str> {
     match self {
@@ -698,6 +833,9 @@ impl Carriage {
 
 /// The code of a refusal no service gave: the service did not answer.
 const UNREACHED: &str = "unreached";
+
+/// The code of a message the service took while leaving something it was offered.
+const PARTLY: &str = "partly";
 
 /// One of a room's providers and how it took what was carried to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1114,24 +1252,32 @@ async fn carry(
     Some(name) => &delivery.carried.named(name),
     None => &delivery.carried,
   };
-  let sends = match carried {
-    Carried::Send(send) => vec![send.clone()],
+  let sends: Vec<FileSend> = match carried {
+    Carried::Send(send) => vec![FileSend {
+      send: send.clone(),
+      names: vec![],
+    }],
     Carried::Files { files, caption } => {
-      let limit = roads.declaration(key).await.and_then(|declared| declared.dialect.limits.caption);
+      let road = roads.facts(&Road::of(key)).await;
 
-      file_sends(files, caption, limit)
+      file_sends(files, caption, road.caption, Takes::of(&road))
     }
-    Carried::Voice { audio, caption } => vec![ChatSend::Voice {
-      audio: audio.clone(),
-      said: caption.clone(),
-      caption: (!caption.trim().is_empty()).then(|| caption.clone()),
-      transcript: None,
+    Carried::Voice { audio, caption } => vec![FileSend {
+      send: ChatSend::Voice {
+        audio: audio.clone(),
+        said: caption.clone(),
+        caption: (!caption.trim().is_empty()).then(|| caption.clone()),
+        transcript: None,
+      },
+      names: vec![],
     }],
   };
 
   let mut took = Carriage::Carried;
+  let mut left_out: Vec<String> = vec![];
 
-  for (at, send) in sends.into_iter().enumerate() {
+  for (at, held) in sends.into_iter().enumerate() {
+    let FileSend { send, names } = held;
     let tag = match stood(db, chat_id, delivery.message_id, key, None).await {
       Ok(tag) => tag,
       Err(why) => {
@@ -1164,6 +1310,12 @@ async fn carry(
         if let Err(why) = kept {
           eprintln!("chat {chat_id}: the number {key} gave its copy was not kept: {}", why.detail);
         }
+
+        // A service that took the send but not every file of it says which; each is named once, and none of them
+        // is sent again behind the message that already stands in the room.
+        for miss in sent.missed {
+          left_out.push(format!("{}: {}", miss.address, miss.reason));
+        }
       }
       Err(failure) if at == 0 && way.yields.to(&failure) => {
         println!(
@@ -1175,10 +1327,17 @@ async fn carry(
       }
       Err(why) => {
         if took == Carriage::Carried {
-          took = Carriage::refused(&why);
+          took = Carriage::refused(&why).without(&names);
         }
       }
     }
+  }
+
+  if took == Carriage::Carried && !left_out.is_empty() {
+    took = Carriage::Refused {
+      code: PARTLY.to_owned(),
+      why: format!("{key} took the message without: {}.", left_out.join("; ")),
+    };
   }
 
   Went::As(took)
