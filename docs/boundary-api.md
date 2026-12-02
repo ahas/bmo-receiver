@@ -356,6 +356,20 @@ the cache warmer, the voice engine, the brain, then each chat service. A holder 
 names no unit at is called with no token. The answer is `holdings`, each holding the room has at least one of
 as `code` and `count`; the codes are the holder's own, and the receiver shows them as they come.
 
+### A room given another number
+
+Every unit this configuration names that holds rows of rooms, the brain first, since the gate asks it what a room is
+and keeps the answer, then the agency, the gate, bmo-job and the web unit, is told of a room given another number
+(`docs/receiver.md`) as `POST /room-moves`: `fromRoomId`, `toRoomId` and `messages`, each `from` and `to`, the messages
+whose number changed. The unit makes its rows of the old room the new one's in one write, a person's number staying
+the person's, and answers `moved`, how many rows of each of its tables; a call made again changes nothing. A call that
+was refused, or that nothing answered, is made again by the receiver's own clock, a minute on, until the unit takes
+it: a unit may refuse while it is at work in the room.
+
+The units told of none, the voice engine, the archive, the research, the projects and the work unit, hold a room's
+number only where it was named to them. Their stores are read, never written, before a room moves, which is the one
+read the receiver makes of another unit's store (`docs/receiver.md`, 「A room given another number」).
+
 ### The gate
 
 Its `docs/api.md` and `docs/boundary-api.md`, in the common format: camelCase keys and epoch milliseconds. The

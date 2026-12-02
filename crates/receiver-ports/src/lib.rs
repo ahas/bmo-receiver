@@ -11,6 +11,7 @@ pub mod hearing;
 pub mod holders;
 pub mod http;
 pub mod job;
+pub mod room_moves;
 pub mod tool_host;
 pub mod voice;
 pub mod warmer;

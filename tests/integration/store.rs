@@ -4,7 +4,7 @@
 
 use bmo_receiver::store::migration::{
   ADDED_ROOMS, BASELINE, BEFORE, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, RECORD_TABLE,
-  ROOM_GRANTS, ROOM_KEEPING, ROOM_SUPERVISORS_OFF, migrate,
+  ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_SUPERVISORS_OFF, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -22,7 +22,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 54] = [
+const MADE: [&str; 57] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -67,6 +67,9 @@ const MADE: [&str; 54] = [
   "room_deliveries",
   "room_grants",
   "room_keeping",
+  "room_move_messages",
+  "room_move_rows",
+  "room_moves",
   "room_providers",
   "room_situations",
   "room_supervisors",
@@ -97,7 +100,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       ADDED_ROOMS,
       ROOM_KEEPING,
       MESSAGE_READER,
-      PERSON_ACCOUNTS
+      PERSON_ACCOUNTS,
+      ROOM_MOVES
     ]
   );
 
@@ -186,7 +190,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 7);
+  assert_eq!(migrate(db).await.unwrap(), 8);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -197,7 +201,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ADDED_ROOMS,
       ROOM_KEEPING,
       MESSAGE_READER,
-      PERSON_ACCOUNTS
+      PERSON_ACCOUNTS,
+      ROOM_MOVES
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -215,7 +220,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ADDED_ROOMS,
       ROOM_KEEPING,
       MESSAGE_READER,
-      PERSON_ACCOUNTS
+      PERSON_ACCOUNTS,
+      ROOM_MOVES
     ]
   );
 }
@@ -243,6 +249,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/room_keeping.sql"),
     include_str!("../../src/store/migration/message_reader.sql"),
     include_str!("../../src/store/migration/person_accounts.sql"),
+    include_str!("../../src/store/migration/room_moves.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }
@@ -275,6 +282,7 @@ async fn the_tables_carry_their_indexes_and_an_instruction_names_its_agent() {
       "room_deliveries_copy",
       "room_deliveries_message",
       "room_grants_account",
+      "room_move_rows_by_room",
       "run_records_run",
       "say_relays_asker",
       "say_relays_chat",

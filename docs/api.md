@@ -384,6 +384,20 @@ placeholder that never moves; the package is never taken from a registry, and no
   The receiver keys nothing by an organisation unit, so `GET /org-units/{unit}/removal` answers `{"counts": {}}`
   and `DELETE /org-units/{unit}` `{"removed": {}}`.
 
+### Rooms given another number
+
+What becomes of the two rooms is `docs/receiver.md`, 「A room given another number」.
+
+| Route | Query | Answers |
+|---|---|---|
+| `GET /room-moves` | | a page of moves in the order they were told, each `fromRoomId`, `toRoomId`, `via` (the chat service that told it), `askedAt`, `movedAt` (null while the receiver's own rows have not moved), `undoneAt`, `stopped` (why they have not, a plain sentence, or null) and `owed` (the units not told of it as it stands now) |
+| `GET /room-moves/{roomId}` | `messageId?` | `fromRoomId`, `toRoomId` and `messageId`, the number that message carries in the new room, null where none was asked about; 404 `not-found` where the number leads nowhere, a room that stands among them |
+| `DELETE /room-moves/{roomId}` | `by` | the move undone, as `GET /room-moves` lists it; 403 `private-room` as every write in one, 403 `not-administrator`, 404 `not-found` where no move of the room stands, 409 `at-work` while a round stands in either room |
+
+- **An old number leads.** Every route under `/rooms/{roomId}/…`, whatever the method, asked of a number that leads to
+  another room answers as that room, and `POST /instructions` naming such a number queues for it. `GET` and `DELETE
+  /rooms/{roomId}` are the old number's own: it is registered no longer.
+
 ## Messages
 
 | Route | Body or query | Answers |
@@ -766,7 +780,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   opened or restarted as `window.opened`, a room's window for an agent closed as `window.closed`, carrying the room,
   the agent and the moment it closed, a verdict the receiver wrote of a round as `judgement.created`, carrying the
   room, the message it stands under or null, the stage, the verdict and its detail, a room whose registration was
-  removed as `room.deleted`, an act the record kept on a message, a reaction, a pin, an edit or a delete, as
+  removed as `room.deleted`, a room that is another one now as `room-moved`, carrying `chatId`, the number it was
+  under, and `toRoomId`, the one it is, an act the record kept on a message, a reaction, a pin, an edit or a delete, as
   `message.changed`, carrying the room and the message, the picture
   whenever it changes as `live.changed`, a typing mark as `typing` and a presence as `presence` (「Typing and
   presence」 below), and what `POST /events` says: `message.created`, `briefing.created` or `avatars.changed`.
@@ -946,7 +961,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 
 | Route | Query | Answers |
 |---|---|---|
-| `GET /rounds/openings` | `room`, `rounds` (comma-separated) | a page of `{round, instructions}`, each instruction `id`, `sort`, `summary`, `createdAt` |
+| `GET /rounds/openings` | `room`, `rounds` (comma-separated; a round is named by the number its room had then) | a page of `{round, instructions}`, each instruction `id`, `sort`, `summary`, `createdAt` |
 | `GET /rounds/openings/{instructionId}` | `room` | `id`, `text`: one quiet instruction whole |
 | `GET /rounds/pipeline` | `room`, `rounds` (comma-separated), `limit` | a page of `{round, rows}`, each row a `PipelineRound` |
 
@@ -1096,6 +1111,7 @@ states it; it is repeated here only so one document holds every route the receiv
 | `GET /chat/rooms` | asks the rooms whose past it may read back |
 | `GET /chat/accounts` | asks every person messenger account the asking provider is to read, a page in ascending order of account: everyone who set an account on it, each with the way they set it and the rooms of theirs the receiver holds (`docs/receiver.md`, 「A person's messenger account」) |
 | `GET /chat/accounts/{accountId}` | asks whether the asking provider is to read that person's messenger account, answered with the way they set it and the rooms of theirs the receiver asks read, or refused `not-found` where it asks nothing of the account (`docs/receiver.md`, 「A person's messenger account」) |
+| `POST /chat/room-moves` | tells that a chat has another number than the one the receiver may hold it under (bmo-chat's `docs/contract.md`, 「A room given another number」); the receiver keeps the move and carries it out beside the answer (「Rooms given another number」) |
 | `POST /chat/avatar-changes` | tells of kept profile pictures that changed; the receiver takes each subject named from the provider's avatar routes before it answers (`docs/pictures.md`, 「Profile pictures」) |
 | `POST /chat/reaction-changes` | tells one message's reactions as the platform shows them now |
 | `POST /chat/deletions` | tells of messages of one room deleted on the platform |

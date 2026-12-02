@@ -143,6 +143,20 @@ impl RoomSetting {
     parts.len() == self.parts.len()
       && self.parts.iter().zip(&parts).all(|(name, part)| *name != ROOM || *part == room)
   }
+
+  /// A key of this kind as it names another room, its other parts as they stand.
+  pub fn moved(&self, key: &str, room: i64) -> String {
+    let rest = key.strip_prefix(self.prefix).unwrap_or(key);
+    let others: Vec<&str> = self
+      .parts
+      .iter()
+      .zip(rest.split(':'))
+      .filter(|(name, _)| **name != ROOM)
+      .map(|(_, part)| part)
+      .collect();
+
+    self.key(room, &others)
+  }
 }
 
 /// The settings naming a room: those a declaration matches, which go, the undeclared keys holding its number as

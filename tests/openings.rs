@@ -23,9 +23,11 @@ fn a_summary_is_the_producers_or_the_texts_first_line_cut_to_one_line() {
 #[test]
 fn a_room_asks_only_its_own_rounds() {
   assert_eq!(
-    rounds_of(7, "round:7:2:1, round:-7:1:1,round:70:1:1,round:7:1:1,round:7:1:1,"),
+    rounds_of(&[7], "round:7:2:1, round:-7:1:1,round:70:1:1,round:7:1:1,round:7:1:1,"),
     vec!["round:7:1:1".to_owned(), "round:7:2:1".to_owned()],
   );
-  assert_eq!(rounds_of(-7, "round:-7:1:1,round:7:1:1"), vec!["round:-7:1:1".to_owned()]);
-  assert!(rounds_of(7, "round:7:1:1,round:7:2:1,round:7:3:1").len() <= 200);
+  assert_eq!(rounds_of(&[-7], "round:-7:1:1,round:7:1:1"), vec!["round:-7:1:1".to_owned()]);
+  // A room under another number before: the rounds named by that one are its own too.
+  assert_eq!(rounds_of(&[-7, 7], "round:7:1:1,round:8:1:1"), vec!["round:7:1:1".to_owned()]);
+  assert!(rounds_of(&[7], "round:7:1:1,round:7:2:1,round:7:3:1").len() <= 200);
 }

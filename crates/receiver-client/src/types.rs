@@ -1557,6 +1557,35 @@ pub struct PinnedRooms {
   pub room_ids: Vec<i64>,
 }
 
+/// A room given another number, as the move stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomMoved {
+  pub from_room_id: i64,
+  pub to_room_id: i64,
+  /// The chat service that told it.
+  pub via: String,
+  pub asked_at: i64,
+  /// When the receiver's own rows moved; null while they have not.
+  pub moved_at: Option<i64>,
+  /// When it was put back, where it was.
+  pub undone_at: Option<i64>,
+  /// Why the rows have not moved, in a plain sentence, where something stops them.
+  pub stopped: Option<String>,
+  /// The units not told of it as it stands now.
+  pub owed: Vec<String>,
+}
+
+/// Where an old number leads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomLead {
+  pub from_room_id: i64,
+  pub to_room_id: i64,
+  /// The number the message asked about carries in the new room; null where none was asked about.
+  pub message_id: Option<i64>,
+}
+
 /// The pinned order set whole.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

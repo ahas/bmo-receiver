@@ -81,6 +81,9 @@ takes it outright: the table holds no default agent.
 | `room_keeping` | the choice whether one room that stands on no list is kept, over its readers' and its service's; a room with none follows them | room |
 | `room_providers` | a chat provider a room is on, by its key, and its place in the room's list; a room with none stands on its default (`docs/receiver.md`, 「A room's chat providers」) | room and provider |
 | `room_deliveries` | a kept message carried to one of the room's providers, or standing on the road a send of the receiver's went out on: the provider, the number it gave its copy once it answers, and when it went; its number is the send's tag | its number |
+| `room_moves` | a room given another number (`docs/receiver.md`, 「A room given another number」): the old and the new number, the chat service that told it, how its message numbers read in the new room, when it was told, moved and put back, the units told of it since and what stops it | the old number |
+| `room_move_messages` | the number a message of a moved room took in the new one | old number and message |
+| `room_move_rows` | a row of either room as it stood before the move, by its table, which an undoing puts back | its number |
 | `news_briefs` | a room's morning news edition: the time it is sent, how long before it the writing starts, how long its link lives, whether it is on and the day it last started | its number |
 | `holidays` | a day off, so no morning news edition goes out on it | its day |
 | `instruction_stages` | a supervisor's chain of instruction stages, which the console set and which stands for that supervisor over the policy's (`docs/instruction.md`, 「The stage chain and its texts」): the stage names it runs, in the order asked once its message stands, and when it was set | the supervisor's name |
@@ -177,7 +180,9 @@ The data root is the configuration's. Three stores under it keep a folder per ro
 | the outboxes | `outbox/<room>/` | nothing |
 
 A room's folder in a store is found only where it stands; finding it makes nothing. The folders go only with
-the removal of the room's registration.
+the removal of the room's registration. Each store and the rooms' pictures keep the folders of rooms given another
+number under `.moved/`, by the old number, for the move's undoing (`docs/receiver.md`, 「A room given another
+number」); their files stand in the new room's folder too.
 
 The message-file store holds one folder that is no room's: `.spool/`, where each file a chat service carries as a
 part is written as its bytes arrive, so filing it under its message moves it within one disk rather than copying

@@ -128,6 +128,10 @@ impl crate::receiver::Runner for Runner {
     })
   }
 
+  fn at_rest(&self, chat_id: i64) -> bool {
+    self.every().iter().all(|conversations| conversations.at_rest(chat_id))
+  }
+
   fn spoken<'a>(&'a self, agent: &'a str, chat_id: i64, line: &'a str) -> BoxFuture<'a, Option<String>> {
     let conversations = self.of(agent);
 

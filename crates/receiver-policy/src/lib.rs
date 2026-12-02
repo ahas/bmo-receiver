@@ -23,6 +23,7 @@ pub mod rest;
 pub mod restart;
 pub mod roads;
 pub mod roles;
+pub mod room_moves;
 pub mod run_lines;
 pub mod scripts;
 pub mod talk;

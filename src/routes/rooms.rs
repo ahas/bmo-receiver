@@ -459,10 +459,12 @@ async fn started(
     Some(ErrorCode::UnsupportedCapability) => code(&RoomAdditionRefusal::ChatsUnstarted { label: label() }),
     Some(ErrorCode::NotFound) => code(&RoomAdditionRefusal::ContactUnknown { label: label() }),
     Some(ErrorCode::BadRequest) => refused(StatusCode::BAD_REQUEST, "bad-request", &said),
-    Some(ErrorCode::Platform | ErrorCode::Gone) => code(&RoomAdditionRefusal::StartRefused {
-      label: label(),
-      detail: said,
-    }),
+    Some(ErrorCode::Platform | ErrorCode::Gone | ErrorCode::AccountUnavailable | ErrorCode::ReadOnly) => {
+      code(&RoomAdditionRefusal::StartRefused {
+        label: label(),
+        detail: said,
+      })
+    }
     _ => unanswered(key, failure),
   })
 }

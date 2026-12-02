@@ -256,6 +256,7 @@ pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
     crate::receiver::avatars::walk_every(&picturing).await;
     crate::receiver::senders::match_every(&picturing).await;
   });
+  crate::room_moves::keep(standing.receiver.clone());
   crate::open_files::keep();
   standing.pass.clone().keep();
   standing.conversations.clone().keep_clocks();

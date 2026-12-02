@@ -15,8 +15,8 @@ use async_trait::async_trait;
 use bmo_chat_client::{
   AccountQuery, AccountsQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch,
   HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, PresenceChange,
-  ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomQuery, RoomsQuery, TypingMark,
-  WireError, receiver_router,
+  ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomMove, RoomQuery, RoomsQuery,
+  TypingMark, WireError, receiver_router,
 };
 use serde_json::{Value, json};
 
@@ -238,6 +238,12 @@ fn failed(why: impl std::fmt::Display) -> WireError {
 
 #[async_trait]
 impl ChatReceiver for Receiver {
+  async fn room_moved(&self, told: RoomMove) -> Result<(), WireError> {
+    crate::room_moves::told(self, &told)
+      .await
+      .map_err(|why| failed(NotReceived::Store(why)))
+  }
+
   async fn hand_over(
     &self,
     room_id: i64,

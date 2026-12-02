@@ -1,0 +1,33 @@
+# A room given another number (docs/receiver.md, 「A room given another number」).
+
+# How often a move still owed something is taken up again, in seconds: the room's own rows while a round stands there
+# or another store holds it, and each unit not told yet.
+again_seconds = 60
+
+# The stores of units that take no telling of a moved room, each read once before a room moves: a room one of them
+# names is not moved. `database` is one on the receiver's own database server and `file` one under the data root; a
+# store that does not stand holds nothing. `holds` is each table and column naming a room.
+[[stores]]
+unit = "voice"
+database = "bmo_voice"
+holds = [["voice_briefings", "chat_id"]]
+
+[[stores]]
+unit = "artifact"
+database = "bmo_artifact"
+holds = [["searches", "chat_id"], ["searches", "scope"], ["imports", "scope"], ["events", "scope"]]
+
+[[stores]]
+unit = "research"
+file = "research/research.db"
+holds = [["recipients", "room_id"], ["research_runs", "room_id"]]
+
+[[stores]]
+unit = "project"
+file = "project/project.db"
+holds = [["projects", "room"]]
+
+[[stores]]
+unit = "work"
+file = "work/work.db"
+holds = [["rooms", "room"], ["room_settings", "room"], ["room_links", "room"], ["meetings", "room"]]

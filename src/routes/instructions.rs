@@ -23,6 +23,7 @@ use crate::chat::instructions::{Cause, Queued, queue, queue_told};
 use crate::receiver::notices::frame;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, rows};
+use crate::room_moves::led;
 use crate::routes::writable::WritableRoom;
 use crate::store::settings;
 use crate::{one, run};
@@ -44,7 +45,7 @@ fn reached(why: NotReceived) -> Refusal {
 }
 
 /// The room, message, instruction or run named does not exist.
-fn absent(what: &str) -> Refusal {
+pub(super) fn absent(what: &str) -> Refusal {
   refused(StatusCode::NOT_FOUND, "not-found", &format!("Nothing stands under {what}."))
 }
 
@@ -176,12 +177,14 @@ async fn destination(
 /// The instruction queued, answered with its id. A job's status notice goes to the room's answerer; where the
 /// room names none, to the requester's private room, and where that names none, to the default answerer. Every other
 /// instruction keeps the room it names. One for a room whose registration is gone goes to the owner's private
-/// room, opening with the room's number (docs/receiver.md, 「Removing a room's registration」).
+/// room, opening with the room's number (docs/receiver.md, 「Removing a room's registration」), and one for a number
+/// that leads to another room goes there (「A room given another number」).
 pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Accepted {
   let asked = read::<Instruction>(&body)?;
   let line = asked.line.clone().map(asked_line).transpose()?;
   let receiver: Receiver = (*served.receiver).clone();
   let room_id = asked.room.unwrap_or(receiver.owner_room());
+  let room_id = led(&receiver, room_id).await.map_err(store)?.unwrap_or(room_id);
   let room = rows::kept_work_room(receiver.db(), room_id, receiver.owner_room())
     .await
     .map_err(store)?;

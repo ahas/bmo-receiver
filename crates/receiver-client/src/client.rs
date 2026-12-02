@@ -758,6 +758,29 @@ impl ReceiverClient {
     Self::answered(self.request(Method::DELETE, &["rooms", &room_id.to_string()]).query(&query)).await
   }
 
+  /// `GET /room-moves`.
+  pub async fn room_moves(&self) -> Answer<Page<RoomMoved>> {
+    Self::answered(self.request(Method::GET, &["room-moves"])).await
+  }
+
+  /// `GET /room-moves/{roomId}`.
+  pub async fn room_lead(&self, room_id: i64, message_id: Option<i64>) -> Answer<RoomLead> {
+    let query: Vec<(&str, String)> =
+      message_id.map(|id| ("messageId", id.to_string())).into_iter().collect();
+
+    Self::answered(self.get(&["room-moves", &room_id.to_string()], &query)).await
+  }
+
+  /// `DELETE /room-moves/{roomId}`.
+  pub async fn undo_room_move(&self, room_id: i64, by: &str) -> Answer<RoomMoved> {
+    Self::answered(
+      self
+        .request(Method::DELETE, &["room-moves", &room_id.to_string()])
+        .query(&[("by", by.to_owned())]),
+    )
+    .await
+  }
+
   /// `GET /rounds/openings`.
   pub async fn openings(&self, room_id: i64, rounds: &[String]) -> Answer<Page<RoundOpening>> {
     Self::answered(

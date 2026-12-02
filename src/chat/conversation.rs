@@ -1624,6 +1624,11 @@ impl Conversations {
       .is_none_or(|conv| !conv.in_flight && conv.buffer.is_empty())
   }
 
+  /// Whether the room is settled with no words on their way to a conversation and no briefing being carried there.
+  pub fn at_rest(&self, chat_id: i64) -> bool {
+    self.settled(chat_id) && !self.state().queue.contains_key(&chat_id) && !self.in_briefing(chat_id)
+  }
+
   /// Whether a round of the agent's stands in any room now.
   pub fn busy(&self) -> bool {
     self.state().active.values().any(|conv| conv.in_flight)

@@ -726,6 +726,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/room-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rooms given another number, each move as it stands, in the order they were told. */
+        get: operations["listRoomMoves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/room-moves/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where an old number leads, and where a message of it stands there; not-found where the number leads nowhere. */
+        get: operations["getRoomLead"];
+        put?: never;
+        post?: never;
+        /** Both rooms put back as they stood before the move, by the administrator. */
+        delete: operations["undoRoomMove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms": {
         parameters: {
             query?: never;
@@ -2823,6 +2858,11 @@ export interface components {
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page16: {
+            items: components["schemas"]["RoomMoved"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page2: {
             items: components["schemas"]["RoomAnswerers"][];
             more: boolean;
@@ -3230,6 +3270,18 @@ export interface components {
         RoomKeeping: {
             keep: boolean | null;
         };
+        /** @description Where an old number leads. */
+        RoomLead: {
+            /** Format: int64 */
+            fromRoomId: number;
+            /**
+             * Format: int64
+             * @description The number the message asked about carries in the new room; null where none was asked about.
+             */
+            messageId: number | null;
+            /** Format: int64 */
+            toRoomId: number;
+        };
         /** @description `GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it. */
         RoomLeaders: {
             /** @description The accounts that own a supervisor answering the room, each once, in order. */
@@ -3273,6 +3325,31 @@ export interface components {
         /** @description The people in a room, as the room's own chat service lists them, whole. */
         RoomMembers: {
             members: components["schemas"]["RoomMember"][];
+        };
+        /** @description A room given another number, as the move stands. */
+        RoomMoved: {
+            /** Format: int64 */
+            askedAt: number;
+            /** Format: int64 */
+            fromRoomId: number;
+            /**
+             * Format: int64
+             * @description When the receiver's own rows moved; null while they have not.
+             */
+            movedAt: number | null;
+            /** @description The units not told of it as it stands now. */
+            owed: string[];
+            /** @description Why the rows have not moved, in a plain sentence, where something stops them. */
+            stopped: string | null;
+            /** Format: int64 */
+            toRoomId: number;
+            /**
+             * Format: int64
+             * @description When it was put back, where it was.
+             */
+            undoneAt: number | null;
+            /** @description The chat service that told it. */
+            via: string;
         };
         /**
          * @description The chat providers a room is on, by key in order, whether its list was set rather than read off what the room
@@ -5219,6 +5296,101 @@ export interface operations {
                 content?: never;
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    listRoomMoves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page16"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    getRoomLead: {
+        parameters: {
+            query?: {
+                messageId?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomLead"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    undoRoomMove: {
+        parameters: {
+            query: {
+                by: string;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomMoved"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room, not-administrator, at-work, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

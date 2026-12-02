@@ -22,6 +22,7 @@ use bmo_receiver::receiver::{
   Deployment, How, Inbound, News, NotReceived, Receiver, Room, Runner, Units, Wake,
 };
 use bmo_receiver::roads::Roads;
+use bmo_receiver::room_moves::elsewhere::{Elsewhere, HeldBy};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
@@ -36,6 +37,7 @@ use receiver_ports::hearing::{Heard as HearingHeard, Hearing};
 use receiver_ports::holders::{Holders, Holding};
 use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding, Talked};
+use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
 use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
 use receiver_ports::web::{EntryCheck, Offered, OrganisationUnit, Render, User, UserNode, Web};
@@ -1302,6 +1304,10 @@ impl News for Heard {
 
   fn window_closed(&self, chat_id: i64, agent: &str, at: i64) {
     self.1.lock().unwrap().push(bmo_receiver::events::window_closed(chat_id, agent, at));
+  }
+
+  fn room_moved(&self, from: i64, to: i64) {
+    self.1.lock().unwrap().push(bmo_receiver::events::room_moved(from, to));
   }
 
   fn publish(&self, event: &Value) {
@@ -2645,6 +2651,48 @@ impl Holders for StandInHolders {
   }
 }
 
+/// The units told of a moved room, each telling taken and kept but where a test has the unit refuse it, and the
+/// rows a test has the units told of none hold.
+#[derive(Default)]
+pub struct StandInFollowers {
+  pub told: Mutex<Vec<(String, MovedRoom)>>,
+  pub refusing: Mutex<Vec<String>>,
+  pub elsewhere: Mutex<Vec<HeldBy>>,
+}
+
+impl Followers for StandInFollowers {
+  fn units(&self) -> Vec<String> {
+    vec!["unit-a".to_owned(), "unit-b".to_owned()]
+  }
+
+  fn tell<'a>(&'a self, unit: &'a str, room: &'a MovedRoom) -> BoxFuture<'a, Answer<MovedRows>> {
+    let refused = self.refusing.lock().unwrap().iter().any(|one| one == unit);
+
+    if !refused {
+      self.told.lock().unwrap().push((unit.to_owned(), room.clone()));
+    }
+
+    Box::pin(async move {
+      match refused {
+        true => Err(PortFailure::Answered {
+          url: unit.to_owned(),
+          status: 409,
+          answer: None,
+        }),
+        false => Ok(MovedRows::default()),
+      }
+    })
+  }
+}
+
+impl Elsewhere for StandInFollowers {
+  fn held(&self, _room: i64) -> BoxFuture<'_, Result<Vec<HeldBy>, String>> {
+    let held = self.elsewhere.lock().unwrap().clone();
+
+    Box::pin(async move { Ok(held) })
+  }
+}
+
 /// The cache warmer, keeping what the receiver registered and reported.
 pub struct StandInWarmer {
   pub registered: Mutex<Vec<(String, String)>>,
@@ -2724,6 +2772,7 @@ pub struct Standing {
   pub hearing: Arc<StandInHearing>,
   pub brain: Arc<StandInBrain>,
   pub holders: Arc<StandInHolders>,
+  pub followers: Arc<StandInFollowers>,
 }
 
 impl Standing {
@@ -2795,6 +2844,7 @@ pub fn unrun(
   let hearing = Arc::new(StandInHearing::new());
   let brain = Arc::new(StandInBrain::new());
   let holders = Arc::new(StandInHolders::default());
+  let followers = Arc::new(StandInFollowers::default());
   let services = ChatServices::of(chats.into_iter().map(|chat| (chat.key.clone(), chat as Arc<dyn Chat>)));
   let units = Units {
     roads: Roads::new(services),
@@ -2807,6 +2857,8 @@ pub fn unrun(
     hearing: Some(hearing.clone()),
     brain: Some(brain.clone()),
     holders: holders.clone(),
+    followers: followers.clone(),
+    elsewhere: followers.clone(),
   };
   // The stand-in agency's registrations move as a test sets them, so the receiver asks it on every read; a test of
   // the kept list keeps it itself.
@@ -2832,6 +2884,7 @@ pub fn unrun(
     hearing,
     brain,
     holders,
+    followers,
   }
 }
 

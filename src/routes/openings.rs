@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use sea_orm::{DatabaseConnection, QueryResult, Value as SeaValue};
 
 use crate::receiver::Receiver;
+use crate::room_moves::under;
 use crate::routes::{Answered, Served, answered, refused, store};
 use crate::store::Fault;
 use crate::{all, one};
@@ -51,13 +52,14 @@ pub fn summary_of(summary: Option<&str>, text: &str) -> String {
   format!("{}…", line.chars().take(SUMMARY_CHARS).collect::<String>())
 }
 
-/// The rounds named that are the room's own: a round's name opens on its room.
-pub fn rounds_of(chat: i64, asked: &str) -> Vec<String> {
-  let head = format!("round:{chat}:");
+/// The rounds named that are the room's own: a round's name opens on its room, by the number the room had then, each
+/// of which `chats` gives.
+pub fn rounds_of(chats: &[i64], asked: &str) -> Vec<String> {
+  let heads: Vec<String> = chats.iter().map(|chat| format!("round:{chat}:")).collect();
   let mut rounds: Vec<String> = asked
     .split(',')
     .map(str::trim)
-    .filter(|round| round.starts_with(&head))
+    .filter(|round| heads.iter().any(|head| round.starts_with(head)))
     .map(str::to_owned)
     .collect();
 
@@ -118,8 +120,8 @@ async fn read_rounds(db: &DatabaseConnection, rounds: &[String]) -> Result<Vec<V
 pub async fn openings(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = super::query::<Asked>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
-  let chat = asked.room;
-  let rounds = rounds_of(chat, &asked.rounds);
+  let chats = under(&receiver, asked.room).await.map_err(store)?;
+  let rounds = rounds_of(&chats, &asked.rounds);
 
   answered(json!({ "items": read_rounds(receiver.db(), &rounds).await.map_err(store)?, "more": false }))
 }
@@ -128,11 +130,18 @@ pub async fn openings(State(served): State<Served>, raw: RawQuery) -> Answered {
 pub async fn instruction(State(served): State<Served>, Path(id): Path<i64>, raw: RawQuery) -> Answered {
   let asked = super::query::<OneAsked>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
-  let chat = asked.room;
+  let chats = under(&receiver, asked.room).await.map_err(store)?;
+  let rounds: Vec<String> = (0..chats.len())
+    .map(|at| format!(r#""round" LIKE 'round:' || ${} || ':%'"#, at + 3))
+    .collect();
+  let named = chats.iter().map(|chat| chat.to_string().into());
   let row = one(
     receiver.db(),
-    r#"SELECT "text" FROM "instructions" WHERE "id" = $1 AND ("chat_id" = $2 OR "round" LIKE $3)"#,
-    vec![id.into(), chat.into(), format!("round:{chat}:%").into()],
+    &format!(
+      r#"SELECT "text" FROM "instructions" WHERE "id" = $1 AND ("chat_id" = $2 OR {})"#,
+      rounds.join(" OR ")
+    ),
+    [id.into(), asked.room.into()].into_iter().chain(named).collect(),
   )
   .await
   .map_err(store)?;

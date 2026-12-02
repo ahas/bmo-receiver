@@ -2099,6 +2099,48 @@ pub fn openapi() -> Value {
     ]
   );
   add!(
+    "GET",
+    "/room-moves",
+    "listRoomMoves",
+    "Rooms",
+    "The rooms given another number, each move as it stands, in the order they were told.",
+    vec![],
+    None,
+    vec![(200, json_answer::<Page<RoomMoved>>(&mut generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    "GET",
+    "/room-moves/{roomId}",
+    "getRoomLead",
+    "Rooms",
+    "Where an old number leads, and where a message of it stands there; not-found where the number leads nowhere.",
+    vec![path_parameter("roomId"), parameter("messageId", "integer", false)],
+    None,
+    vec![(200, json_answer::<RoomLead>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "failed"]
+  );
+  add!(
+    "DELETE",
+    "/room-moves/{roomId}",
+    "undoRoomMove",
+    "Rooms",
+    "Both rooms put back as they stood before the move, by the administrator.",
+    vec![path_parameter("roomId"), parameter("by", "string", true)],
+    None,
+    vec![(200, json_answer::<RoomMoved>(&mut generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "private-room",
+      "not-administrator",
+      "at-work",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
     "PUT",
     "/pinned-rooms",
     "pinRooms",

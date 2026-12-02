@@ -294,9 +294,12 @@ pub async fn transcript(db: &DatabaseConnection, agent: &str) -> Result<Option<S
   )
 }
 
+/// What stands between an agent's name and a room's number in the key of the tail of its answers there.
+pub const TRANSCRIPT: &str = "_transcript:";
+
 /// The settings key the tail of what an agent answered in one room is kept under.
 pub fn room_transcript_key(agent: &str, chat_id: i64) -> String {
-  format!("{agent}_transcript:{chat_id}")
+  format!("{agent}{TRANSCRIPT}{chat_id}")
 }
 
 /// The tail of what an agent answered in one room, where it answered there.

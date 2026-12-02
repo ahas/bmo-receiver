@@ -13,6 +13,7 @@ use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused,
 
 use crate::chat::stages::log;
 use crate::chat::stages::table::{self, Chain, Stage};
+use crate::room_moves::under;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -197,7 +198,10 @@ pub async fn rounds(State(served): State<Served>, raw: RawQuery) -> Answered {
 
     log::newest_rounds(db, asked.room, limit).await.map_err(store)?
   } else {
-    (rounds_of(asked.room, &asked.rounds), false)
+    (
+      rounds_of(&under(&served.receiver, asked.room).await.map_err(store)?, &asked.rounds),
+      false,
+    )
   };
   let items = log::read(db, asked.room, &rounds).await.map_err(store)?;
 

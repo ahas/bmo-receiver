@@ -309,6 +309,11 @@ impl Events {
     self.publish(room_removed(chat_id));
   }
 
+  /// A room that is another one now, so the sidebar shows the one and an open screen of the old number goes there.
+  pub fn room_moved(&self, from: i64, to: i64) {
+    self.publish(room_moved(from, to));
+  }
+
   /// The profile pictures of the rooms and people moved, taken by a chat service.
   pub fn avatars(&self) {
     self.publish(avatars());
@@ -516,6 +521,12 @@ pub fn room_removed(chat_id: i64) -> Value {
   json!({ "type": "room-removed", "chatId": chat_id, "messageId": null })
 }
 
+/// A room that is another one now, named by the number it was under and the one it is (docs/receiver.md, 「A room
+/// given another number」).
+pub fn room_moved(from: i64, to: i64) -> Value {
+  json!({ "type": "room-moved", "chatId": from, "toRoomId": to, "messageId": null })
+}
+
 /// An act the record kept on a message: a reaction, a pin, an edit or a delete.
 pub fn message_changed(chat_id: i64, message_id: i64) -> Value {
   json!({ "type": "message-changed", "chatId": chat_id, "messageId": message_id })
@@ -553,6 +564,10 @@ impl News for Events {
 
   fn room_removed(&self, chat_id: i64) {
     self.room_removed(chat_id)
+  }
+
+  fn room_moved(&self, from: i64, to: i64) {
+    self.room_moved(from, to)
   }
 
   fn publish(&self, event: &Value) {

@@ -15,6 +15,7 @@ use receiver_ports::hearing::{Hearing, HttpHearing};
 use receiver_ports::holders::HttpHolders;
 use receiver_ports::http::Peer;
 use receiver_ports::job::HttpJob;
+use receiver_ports::room_moves::HttpFollowers;
 use receiver_ports::voice::{HttpVoice, VoiceEngine};
 use receiver_ports::warmer::HttpWarmer;
 use receiver_ports::web::HttpWeb;
@@ -24,6 +25,7 @@ use serde::Deserialize;
 use crate::data_root::DataRoot;
 use crate::receiver::{Deployment, Receiver, Units};
 use crate::roads::Roads;
+use crate::room_moves::elsewhere::Stores;
 use crate::store::pool;
 use crate::verbs::reload::Places;
 
@@ -176,7 +178,23 @@ impl Config {
         Arc::new(HttpHearing::new(socket, token, self.data_root.clone())) as Arc<dyn Hearing>
       }),
       holders: Arc::new(HttpHolders::new(self.peers())),
+      followers: Arc::new(HttpFollowers::new(self.followers())),
+      elsewhere: Arc::new(Stores::new(self.database.clone(), self.data_root.clone())),
     }
+  }
+
+  // The units told of a room given another number (docs/boundary-api.md, 「A room given another number」), each by
+  // the name this configuration has it under.
+  fn followers(&self) -> Vec<(String, Peer)> {
+    let named = [("agency", &self.agency), ("gate", &self.gate), ("job", &self.job), ("web", &self.web)];
+
+    // The brain first: the gate asks it what a room is, and keeps the answer.
+    let brain = self.brain().map(|peer| ("brain".to_owned(), peer));
+
+    brain
+      .into_iter()
+      .chain(named.map(|(name, peer)| (name.to_owned(), peer.clone())))
+      .collect()
   }
 
   /// Every unit this configuration names, in the order a declared holder's token is looked up in

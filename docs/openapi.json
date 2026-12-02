@@ -2478,6 +2478,25 @@
         ],
         "type": "object"
       },
+      "Page16": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoomMoved"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
       "Page2": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
@@ -3497,6 +3516,33 @@
         ],
         "type": "object"
       },
+      "RoomLead": {
+        "description": "Where an old number leads.",
+        "properties": {
+          "fromRoomId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "messageId": {
+            "description": "The number the message asked about carries in the new room; null where none was asked about.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "toRoomId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fromRoomId",
+          "toRoomId",
+          "messageId"
+        ],
+        "type": "object"
+      },
       "RoomLeaders": {
         "description": "`GET /rooms/{roomId}/leaders`: who leads a room, of the supervisors that answer it.",
         "properties": {
@@ -3611,6 +3657,68 @@
         },
         "required": [
           "members"
+        ],
+        "type": "object"
+      },
+      "RoomMoved": {
+        "description": "A room given another number, as the move stands.",
+        "properties": {
+          "askedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fromRoomId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "movedAt": {
+            "description": "When the receiver's own rows moved; null while they have not.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "owed": {
+            "description": "The units not told of it as it stands now.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "stopped": {
+            "description": "Why the rows have not moved, in a plain sentence, where something stops them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "toRoomId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "undoneAt": {
+            "description": "When it was put back, where it was.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "via": {
+            "description": "The chat service that told it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fromRoomId",
+          "toRoomId",
+          "via",
+          "askedAt",
+          "movedAt",
+          "undoneAt",
+          "stopped",
+          "owed"
         ],
         "type": "object"
       },
@@ -7005,6 +7113,155 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "failed"
+        ]
+      }
+    },
+    "/room-moves": {
+      "get": {
+        "operationId": "listRoomMoves",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page16"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, failed"
+          }
+        },
+        "summary": "The rooms given another number, each move as it stands, in the order they were told.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "failed"
+        ]
+      }
+    },
+    "/room-moves/{roomId}": {
+      "delete": {
+        "operationId": "undoRoomMove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomMoved"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room, not-administrator, at-work, upstream-failed, failed"
+          }
+        },
+        "summary": "Both rooms put back as they stood before the move, by the administrator.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "private-room",
+          "not-administrator",
+          "at-work",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "get": {
+        "operationId": "getRoomLead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "messageId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomLead"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, failed"
+          }
+        },
+        "summary": "Where an old number leads, and where a message of it stands there; not-found where the number leads nowhere.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
           "failed"
         ]
       }

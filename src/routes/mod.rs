@@ -25,6 +25,7 @@ mod notice_switches;
 mod openings;
 mod owner_words;
 mod presence;
+mod room_moves;
 mod room_removal;
 mod rooms;
 mod say;
@@ -50,6 +51,7 @@ use axum::{
 use headers::authorization::Bearer;
 use headers::{Authorization, HeaderMapExt};
 use serde_json::json;
+use tower::Layer;
 
 use receiver_codes::Refused;
 use receiver_ports::http::PortFailure;
@@ -414,6 +416,9 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/live", get(events::live)),
     ("POST", "/hooks/{point}", post(hooks::hook)),
     ("DELETE", "/rooms/{roomId}", delete(room_removal::remove)),
+    ("GET", "/room-moves", get(room_moves::list)),
+    ("GET", "/room-moves/{roomId}", get(room_moves::one)),
+    ("DELETE", "/room-moves/{roomId}", delete(room_moves::remove)),
     ("GET", "/rounds/openings", get(openings::openings)),
     ("GET", "/rounds/openings/{instructionId}", get(openings::instruction)),
     ("GET", "/rounds/pipeline", get(stages::rounds)),
@@ -476,6 +481,7 @@ pub fn served() -> Vec<String> {
         "POST /chat/avatar-changes",
         "POST /chat/reaction-changes",
         "POST /chat/deletions",
+        "POST /chat/room-moves",
         "POST /chat/typing-marks",
         "POST /chat/presence-changes",
         "POST /warmer/ping",
@@ -511,7 +517,10 @@ pub fn routes(receiver: Receiver, bearers: impl Into<Bearers>) -> Router {
   // this route alone reads it, outside the bearer check every other route answers behind.
   let hook = Router::new().route("/warmer/ping", post(hooks::ping)).with_state(served);
 
-  served_routes.merge(hook)
+  let led = from_fn_with_state(receiver, room_moves::lead).layer(served_routes.merge(hook));
+
+  // The number a request names its room by is read before its route is found, so an old one finds the new room's.
+  Router::new().fallback_service(led)
 }
 
 /// A request that carries neither the receiver's token nor the console relay's is answered with `unauthorized`;

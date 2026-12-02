@@ -43,6 +43,7 @@ use receiver_ports::hearing::Hearing;
 use receiver_ports::holders::Holders;
 use receiver_ports::http::{Answer, PortFailure};
 use receiver_ports::job::Job;
+use receiver_ports::room_moves::Followers;
 use receiver_ports::voice::VoiceEngine;
 use receiver_ports::warmer::Warmer;
 use receiver_ports::web::Web;
@@ -56,6 +57,7 @@ use crate::chat::talk::{Standing, TalkState};
 use crate::data_root::DataRoot;
 use crate::now_ms;
 use crate::roads::{Road, Roads};
+use crate::room_moves::elsewhere::Elsewhere;
 use crate::room_record::{Facing, RoomHolding, Says};
 use commands::{CommandKind, OwnerCommand, parse_owner_command};
 use speech::{NotSaid, Speech};
@@ -168,6 +170,9 @@ pub trait News: Send + Sync {
   fn window_closed(&self, _chat_id: i64, _agent: &str, _at: i64) {}
 
   fn room_removed(&self, _chat_id: i64) {}
+
+  /// A room that is another one now (docs/receiver.md, 「A room given another number」).
+  fn room_moved(&self, _from: i64, _to: i64) {}
 
   fn publish(&self, _event: &Value) {}
 
@@ -324,6 +329,12 @@ pub trait Runner: Send + Sync {
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 
+  /// Whether nothing of the room's is being answered or waits to be, by any agent: no round, no words on their way
+  /// to one and no briefing. A room nothing converses in is at rest.
+  fn at_rest(&self, _chat_id: i64) -> bool {
+    true
+  }
+
   /// A line of the agent's in a room written as a spoken script by the agent's own session, in one light turn
   /// held behind any round of its; none where no conversations stand or the session wrote none.
   fn spoken<'a>(&'a self, _agent: &'a str, _chat_id: i64, _line: &'a str) -> BoxFuture<'a, Option<String>> {
@@ -429,6 +440,10 @@ pub struct Units {
   pub brain: Option<Arc<dyn BrainUnit>>,
   /// The units declared holders of rows naming a room, each asked at the address its declaration names.
   pub holders: Arc<dyn Holders>,
+  /// The units told of a room given another number, each holding rows that name it.
+  pub followers: Arc<dyn Followers>,
+  /// What the units told of none hold of a room.
+  pub elsewhere: Arc<dyn Elsewhere>,
 }
 
 /// The receiver: the database it keeps messages in, the deployment it answers for, the data root it keeps files
@@ -486,6 +501,7 @@ pub struct Receiver {
   present: crate::presence::Present,
   // The lines whose full reading's script is being written now (docs/voiced-notices.md, 「The voice briefing」).
   scripting: crate::chat::briefing::Scripting,
+  moves: Arc<crate::room_moves::Moves>,
 }
 
 // The infrastructure room the configuration names: the board for the machines, which hears none of the agent's own
@@ -579,6 +595,7 @@ impl Receiver {
         Duration::from_secs(receiver_policy::presence::PRESENCE.provider_look_seconds),
       ),
       scripting: crate::chat::briefing::Scripting::default(),
+      moves: Arc::default(),
     }
   }
 
@@ -851,6 +868,11 @@ impl Receiver {
 
   pub fn place(&self) -> Option<Arc<str>> {
     self.place.get().cloned()
+  }
+
+  /// Where the rooms given another number stand.
+  pub fn moves(&self) -> &Arc<crate::room_moves::Moves> {
+    &self.moves
   }
 
   pub fn db(&self) -> &DatabaseConnection {

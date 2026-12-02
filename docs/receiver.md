@@ -696,7 +696,7 @@ and `external` otherwise.
   it begins, moves, sends and ends, each of these under the turn's `speaker` (`docs/api.md`, 「Events and the live
   board」), a room whose
   registration was removed as `room-removed` with its
-  number, the picture whenever it
+  number, a room that is another one now as `room-moved` with the number it was under and the one it is, the picture whenever it
   changes, a typing mark and a presence as `typing` and `presence` (「Typing and presence」 below), and what
   `POST /events` says (a message or a briefing checked against the archive first, the profile pictures a chat
   service took).
@@ -956,6 +956,55 @@ flowchart TD
   (`docs/boundary-api.md`, 「For bmo-job」).
 - **A room that speaks again afterwards is a new registration** with an empty record, answered as any room the
   receiver has never seen, numbered as its chat service numbers a room. None of the old record comes back.
+
+## A room given another number
+
+A chat service may come to number a chat otherwise than it did (`docs/contract.md` of bmo-chat, 「A room given another
+number」): a person's one-to-one once kept under the other person's number has a room of its own. The receiver then
+holds one chat as two rooms, one with what people set and said there and one with what the service reads now, and a
+line written in the old one goes nowhere. The service tells the move, and the two become one room under the new
+number, the same way whoever's room it is.
+
+- **What is told is kept first** (`room_moves`) and carried out beside the answer, by one move at a time, and taken up
+  again every minute until nothing of it is owed. Nothing is kept of a number the receiver holds no room under, of
+  the owner's private room, whose number the deployment names, or of a room moved or put back before.
+- **A room at work waits.** The rows move only while no round, no words on their way to one and no briefing stand in
+  either room for any agent.
+- **A room another unit's store names and no move carries is not moved.** The stores of the units told of no move are
+  named by `policy/room-moves.toml` and each read once before the rows move, the databases on the receiver's own
+  server and the files under the data root; a store that does not stand holds nothing, and one that holds a row of
+  the room or cannot be read stops the move with a plain sentence, kept on it and said in the journal.
+- **The files are linked first** into the new room's folder of each store, a name the new room uses for another file
+  given the old number before it, so a row never names a file that does not stand. The old folders are put away once
+  the rows moved, as `.moved/<old number>/` beside the store's rooms.
+- **The rows move in one write,** nothing said in either room meanwhile, and every row of both as it stood is kept
+  first (`room_move_rows`).
+  - **A message's number:** one the service handed over takes the number the service says it has; one kept on the
+    record takes the number of its copy on the service; one with no copy there keeps its own, or takes a free one
+    below the lowest where the new room uses it.
+  - **A message both rooms hold stands once.** It stands where and when the service has it, under the number, the
+    moment and the reading account of the new room. A message of this side's own, an agent's or one typed in the
+    console, keeps its speaker, voice and words as they were said here; another keeps the service's. What only one of
+    them knows, a picture, a hearing, a round, a note, stands with it. The further copies of a message carried in
+    parts are that message, and a reply to one answers it.
+  - **Everything else of the old room** is read off the schema, as a removal reads it: each row of a table with a
+    `chat_id` becomes the new room's, its messages' numbers with it. What people set in the old room (its title, who
+    answers, its windows, its rights, whether it is listened to or pinned) stands over the new room's own; how far
+    it was read is the later of the two; a row of a message both rooms hold is the new room's.
+  - **The settings that name the room** take the new number in their key, their list or the session they name. A
+    person's number in a key, which a one-to-one's number also is, stays the person's, as their picture, their name
+    and their silences do.
+  - **A round keeps its name,** which opens on the number its room had then, so a room's rounds are found by every
+    number it was under.
+- **Then every other unit that holds rows of the room is told** (`docs/boundary-api.md`, 「A room given another
+  number」), one that does not take it being told again, and the event stream carries one `room-moved` event.
+- **The old number leads to the new room** for as long as no chat stands under it (`docs/api.md`, 「Rooms given another
+  number」): a saved link, an open page and a unit that names it reach the new room. A chat that comes to stand under
+  it, as a person's private chat with the service's own account does once they write to it, is a room of its own from then on.
+- **A move is undone** by `DELETE /room-moves/{roomId}`, the administrator's: both rooms' rows and files stand as they
+  did, what was said in the new room since stays there, and each unit told of the move is told it the other way
+  about, which makes every row it holds of the new room the old one's. A room put back is not moved again by a
+  telling. What a move kept goes with the removal of the room it made.
 
 ## An account's removal
 

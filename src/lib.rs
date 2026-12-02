@@ -24,6 +24,7 @@ pub mod quiet;
 pub mod receiver;
 pub mod road_facts;
 pub mod roads;
+pub mod room_moves;
 pub mod room_record;
 pub mod rounds;
 pub mod routes;
