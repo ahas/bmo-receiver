@@ -1602,6 +1602,11 @@ pub struct ActingAccount {
   /// caller finding it absent reads it as false.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub personal_turn: Option<bool>,
+  /// The folders that are this account's own ground on this machine: its isolation home, the work folder of
+  /// every agent it owns, and the kept files, the pictures and the outbox of every room it stands in. Absent
+  /// for a caller that keeps the machine whole, which reaches every folder and is answered no ground.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub folders: Option<Vec<String>>,
 }
 
 /// Which way an entry into a room goes.

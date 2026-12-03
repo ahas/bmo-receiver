@@ -472,6 +472,17 @@ pub enum RestKind {
   Outage,
 }
 
+/// The folders of an account's own ground that agency keeps: the home its isolation node runs as, and the
+/// work folder kept for every agent whose owner account it is. The room folders are the receiver's own to
+/// add beside these (docs/account-isolation.md there, 「A hosted entry's path」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonGround {
+  pub account: i64,
+  #[serde(default)]
+  pub folders: Vec<String>,
+}
+
 /// The deployment's rest: whether it stands now, until when in epoch seconds, and why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Rest {
@@ -583,6 +594,10 @@ pub trait Agency: Send + Sync {
 
   /// The deployment's rest: whether it stands, until when, and why.
   fn rest(&self) -> BoxFuture<'_, Answer<Rest>>;
+
+  /// The folders of an account's own ground that agency keeps: its isolation home, and the work folder of
+  /// every agent whose owner account it is.
+  fn person_ground<'a>(&'a self, account: i64) -> BoxFuture<'a, Answer<PersonGround>>;
 
   /// Why the deployment rested where its rest has just passed.
   fn passed_rest(&self) -> BoxFuture<'_, Answer<Passed>>;
@@ -899,6 +914,12 @@ impl Agency for HttpAgency {
 
       Ok(page.and_then(|page| page.settings).unwrap_or_default())
     })
+  }
+
+  fn person_ground<'a>(&'a self, account: i64) -> BoxFuture<'a, Answer<PersonGround>> {
+    let named = account.to_string();
+
+    Box::pin(async move { self.caller.get(&["person-ground", &named], &[]).await })
   }
 
   fn rest(&self) -> BoxFuture<'_, Answer<Rest>> {

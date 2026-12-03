@@ -28,8 +28,8 @@ use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
   Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
-  OpenRun, Passed, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunLine, RunningJob, Said,
-  Scope, Session, SessionState, Switches, Turn, TurnRead,
+  OpenRun, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunLine,
+  RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead,
 };
 use receiver_ports::brain::{BrainUnit, Known};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
@@ -1895,6 +1895,24 @@ impl Agency for StandInAgency {
     let answers = self.roads_answering.lock().unwrap().contains(supervisor);
 
     Box::pin(async move { Ok(answers) })
+  }
+
+  fn person_ground<'a>(&'a self, account: i64) -> BoxFuture<'a, Answer<PersonGround>> {
+    let workspaces: Vec<String> = self
+      .agents
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|agent| agent.row.get("ownerAccount").and_then(Value::as_i64) == Some(account))
+      .map(|agent| format!("/workspaces/{}/scratch", agent.name))
+      .collect();
+    // The stand-in names the home its own way: what the agency really answers is its isolation policy's, and a
+    // test of the receiver reads the join, not the naming.
+    let mut folders = vec![format!("/isolation/{account}/home")];
+
+    folders.extend(workspaces);
+
+    Box::pin(async move { Ok(PersonGround { account, folders }) })
   }
 
   fn rest(&self) -> BoxFuture<'_, Answer<Rest>> {

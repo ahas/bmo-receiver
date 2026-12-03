@@ -93,6 +93,15 @@ impl DataRoot {
     room_path(&self.outboxes(), room)
   }
 
+  /// A room's folder in each of the stores, whether or not it stands yet: where its kept files, its pictures
+  /// and its outbox go, and so the folders an account standing in the room may open (`crate::ground`).
+  pub fn room_store_folders(&self, room: i64) -> Vec<PathBuf> {
+    [self.collected(), self.images(), self.outboxes()]
+      .iter()
+      .map(|store| room_path(store, room))
+      .collect()
+  }
+
   /// A room's folder in each of the stores, where it stands.
   pub fn room_folders(&self, room: i64) -> Vec<PathBuf> {
     [self.collected(), self.images(), self.outboxes()]

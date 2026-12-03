@@ -2018,6 +2018,12 @@ export interface components {
             /** @description Whether the web unit answers the account as the platform administrator. */
             administrator: boolean;
             /**
+             * @description The folders that are this account's own ground on this machine: its isolation home, the work folder of
+             *     every agent it owns, and the kept files, the pictures and the outbox of every room it stands in. Absent
+             *     for a caller that keeps the machine whole, which reaches every folder and is answered no ground.
+             */
+            folders?: string[] | null;
+            /**
              * @description Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a
              *     tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a
              *     caller finding it absent reads it as false.

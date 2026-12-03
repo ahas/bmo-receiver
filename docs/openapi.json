@@ -227,6 +227,16 @@
             "description": "Whether the web unit answers the account as the platform administrator.",
             "type": "boolean"
           },
+          "folders": {
+            "description": "The folders that are this account's own ground on this machine: its isolation home, the work folder of\nevery agent it owns, and the kept files, the pictures and the outbox of every room it stands in. Absent\nfor a caller that keeps the machine whole, which reaches every folder and is answered no ground.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "personalTurn": {
             "description": "Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a\ntool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a\ncaller finding it absent reads it as false.",
             "type": [

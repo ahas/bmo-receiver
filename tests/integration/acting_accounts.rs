@@ -91,7 +91,15 @@ async fn a_named_supervisor_acts_as_its_own_owner_account_alone() {
   // Carrying no turn, the supervisor answers nobody's own.
   assert_eq!(
     owned,
-    json!({ "supervisor": OWNED, "account": 88, "administrator": false, "personalTurn": false })
+    json!({
+      "supervisor": OWNED,
+      "account": 88,
+      "administrator": false,
+      "personalTurn": false,
+      // An account that is not the administrator's is answered its own ground: the home the agency names for
+      // it, and the work folder of the one agent it owns. It stands in no room yet, so no room folder is in it.
+      "folders": ["/isolation/88/home", "/workspaces/agent-e/scratch"],
+    })
   );
 }
 
@@ -109,6 +117,73 @@ async fn a_call_naming_no_supervisor_is_the_deployment_s_own_hand_and_acts_as_th
   assert_eq!(status, StatusCode::OK, "{deployment}");
   // A call naming no supervisor stands in no turn and is answered without the field at all.
   assert_eq!(deployment, json!({ "supervisor": null, "account": 1, "administrator": true }));
+}
+
+/// The room an account is a member of in the console, kept as its row.
+async fn member_of(scratch: &Scratch, room: i64, account: i64) {
+  scratch
+    .run(
+      r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at") VALUES ($1, $2, 1, 1)"#,
+      vec![room.into(), account.into()],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn an_account_standing_in_rooms_is_answered_their_folders_beside_its_own() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  member_of(&scratch, GROUP, ACCOUNT).await;
+  member_of(&scratch, -913, 99).await;
+  private_to(&scratch, PRIVATE, ACCOUNT).await;
+
+  let answer = asked(&front, None).await;
+  let root = front.data.path();
+
+  assert_eq!(
+    answer["folders"],
+    json!([
+      "/isolation/88/home",
+      "/workspaces/agent-e/scratch",
+      root.join("collected").join(PRIVATE.to_string()),
+      root.join("images").join(PRIVATE.to_string()),
+      root.join("outbox").join(PRIVATE.to_string()),
+      root.join("collected").join(GROUP.to_string()),
+      root.join("images").join(GROUP.to_string()),
+      root.join("outbox").join(GROUP.to_string()),
+    ]),
+    "the agency's answer first, then every room it stands in, the private one among them, each with its three \
+     folders, and nothing of a room it does not stand in"
+  );
+  assert!(
+    !answer["folders"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .any(|folder| folder.as_str().unwrap().contains("-913")),
+    "another account's room holds no folder in this answer"
+  );
+}
+
+#[tokio::test]
+async fn the_administrator_s_own_supervisor_is_answered_no_ground() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front.standing.agency.registering(vec![agent("agent-admin", Some(1))]);
+  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
+
+  let (status, answer) = get(&front, "/acting-account?supervisor=agent-admin").await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(answer["administrator"], json!(true));
+  assert!(
+    answer.get("folders").is_none(),
+    "a caller keeping the machine whole reaches every folder and is answered no ground: {answer}"
+  );
 }
 
 #[tokio::test]

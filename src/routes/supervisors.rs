@@ -21,6 +21,7 @@ use receiver_ports::http::PortFailure;
 use sea_orm::DatabaseConnection;
 
 use crate::accounts::{self, Privacy};
+use crate::ground;
 use crate::presence::taken;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads};
@@ -793,6 +794,13 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
 
   if let Some(personal) = personal {
     answer["personalTurn"] = json!(personal);
+  }
+
+  // A caller that keeps the machine whole reaches every folder, so no ground is answered for it. Every other
+  // account is answered the folders that are its own, which the unit opening a path a caller names judges the
+  // path against (docs/api.md, 「Supervisors」).
+  if !administrator {
+    answer["folders"] = json!(ground::folders(&receiver, account).await.map_err(reached)?);
   }
 
   answered(answer)

@@ -1050,7 +1050,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
-| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, `administrator`, whether the web unit answers that account as the platform administrator, and for a call naming a supervisor `personalTurn`, whether the turn that supervisor carries now answers that account's own words and nobody else's; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, `administrator`, whether the web unit answers that account as the platform administrator, for a call naming a supervisor `personalTurn`, whether the turn that supervisor carries now answers that account's own words and nobody else's, and for a call whose account is not the platform administrator's `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
@@ -1081,6 +1081,14 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   account (`GET /users/{user}`), never a header the caller sets. A supervisor the agency does not register is
   refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
   (`docs/verbs.md`).
+- **The folders that are an account's own ground** (`folders`) are answered for every account that is not the
+  platform administrator's. The administrator's account is answered none, since a caller keeping the machine whole
+  reaches every folder. They are what the agency answers of the account, its isolation home and the work folder of every
+  agent whose owner account it is (its `GET /person-ground/{ownerAccount}`), and beside them the three folders of
+  every room the account stands in here, its kept files, its pictures and its outbox, each named by the room's
+  number. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.
+  A unit opening a path a caller names hands these to the one opening of bmo-app-transport (`Ground`) and judges
+  the path by nothing of its own (the agency's `docs/account-isolation.md`, 「A hosted entry's path」).
 - **`personalTurn` says whether the turn a supervisor carries now answers one person's own words,** the ground a
   tool of that person's own data acts on. It is read off the turn the receiver is carrying for the named supervisor
   at the moment it answers. The round's `privileged` mark is no ground of it, for that mark names the platform's
