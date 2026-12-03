@@ -162,7 +162,9 @@ pub async fn avatars(State(served): State<Served>, Query(asked): Query<AvatarCur
 
   let items: Vec<serde_json::Value> = kept
     .iter()
-    .map(|avatar| json!({ "kind": avatar.kind, "id": avatar.subject_id, "takenAt": avatar.taken_at }))
+    .map(|avatar| {
+      json!({ "kind": avatar.kind, "id": avatar.subject_id, "takenAt": avatar.taken_at, "set": avatar.set })
+    })
     .collect();
 
   answered(json!({ "items": items, "more": more }))

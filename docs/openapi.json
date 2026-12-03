@@ -613,6 +613,10 @@
             "description": "`room` or `person`.",
             "type": "string"
           },
+          "set": {
+            "description": "Whether the picture standing under this number is the one set with `PUT /avatars/{kind}/{subject}` rather\nthan one a chat service handed over.",
+            "type": "boolean"
+          },
           "takenAt": {
             "description": "Epoch milliseconds.",
             "format": "int64",
@@ -622,7 +626,8 @@
         "required": [
           "kind",
           "id",
-          "takenAt"
+          "takenAt",
+          "set"
         ],
         "type": "object"
       },

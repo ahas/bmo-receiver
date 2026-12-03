@@ -863,13 +863,15 @@ pub async fn message_of(
   )
 }
 
-/// One profile picture the archive keeps: whose it is, where its file stands and when it was last taken.
+/// One profile picture the archive keeps: whose it is, where its file stands, when it was last taken and whether
+/// it is the one set from the console rather than the one a chat service handed over.
 #[derive(Debug, Clone, Serialize)]
 pub struct Avatar {
   pub kind: String,
   pub subject_id: i64,
   pub path: Option<String>,
   pub taken_at: i64,
+  pub set: bool,
 }
 
 impl Avatar {
@@ -879,6 +881,7 @@ impl Avatar {
       subject_id: row.try_get("", "subject_id")?,
       path: row.try_get("", "path")?,
       taken_at: row.try_get("", "updated_at")?,
+      set: row.try_get("", "set")?,
     })
   }
 }
@@ -891,13 +894,15 @@ pub async fn avatars(
 ) -> Result<Vec<Avatar>, Fault> {
   all(
     db,
-    // Each subject once, its standing picture the newer of the one handed over and the one set from the console.
-    r#"SELECT "kind", "subject_id", "path", "updated_at" FROM (
-         SELECT DISTINCT ON ("kind", "subject_id") "kind", "subject_id", "path", "updated_at" FROM (
-           SELECT "kind", "subject_id", "path", "updated_at" FROM "avatars" WHERE "path" IS NOT NULL AND "path" <> ''
-           UNION ALL SELECT "kind", "subject_id", "path", "set_at" AS "updated_at" FROM "avatar_sets"
+    // Each subject once, its standing picture the newer of the one handed over and the one set from the console,
+    // and the set one where both were taken at the same moment.
+    r#"SELECT "kind", "subject_id", "path", "updated_at", "set" FROM (
+         SELECT DISTINCT ON ("kind", "subject_id") "kind", "subject_id", "path", "updated_at", "set" FROM (
+           SELECT "kind", "subject_id", "path", "updated_at", FALSE AS "set" FROM "avatars"
+             WHERE "path" IS NOT NULL AND "path" <> ''
+           UNION ALL SELECT "kind", "subject_id", "path", "set_at" AS "updated_at", TRUE AS "set" FROM "avatar_sets"
          ) AS "kept"
-         ORDER BY "kind", "subject_id", "updated_at" DESC
+         ORDER BY "kind", "subject_id", "updated_at" DESC, "set" DESC
        ) AS "standing"
        WHERE "updated_at" > $1
        ORDER BY "updated_at", "kind", "subject_id" LIMIT $2"#,
@@ -918,11 +923,13 @@ pub async fn avatar_of(
   Ok(
     one(
       db,
-      r#"SELECT "kind", "subject_id", "path", "updated_at" FROM (
-           SELECT "kind", "subject_id", "path", "updated_at" FROM "avatars" WHERE "kind" = $1 AND "subject_id" = $2
-           UNION ALL SELECT "kind", "subject_id", "path", "set_at" AS "updated_at" FROM "avatar_sets"
+      // The standing picture, chosen as the page of them chooses it, so the two never name a different one.
+      r#"SELECT "kind", "subject_id", "path", "updated_at", "set" FROM (
+           SELECT "kind", "subject_id", "path", "updated_at", FALSE AS "set" FROM "avatars"
              WHERE "kind" = $1 AND "subject_id" = $2
-         ) AS "kept" ORDER BY "updated_at" DESC LIMIT 1"#,
+           UNION ALL SELECT "kind", "subject_id", "path", "set_at" AS "updated_at", TRUE AS "set" FROM "avatar_sets"
+             WHERE "kind" = $1 AND "subject_id" = $2
+         ) AS "kept" ORDER BY "updated_at" DESC, "set" DESC LIMIT 1"#,
       vec![kind.into(), subject_id.into()],
     )
     .await?

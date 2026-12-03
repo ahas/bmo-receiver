@@ -139,13 +139,14 @@ receiver keeps the pictures and decides what a session is shown.
 - **The `avatars` table** keeps each subject's stored path and when its picture was taken: the `takenAt` the
   road's list gave, else the moment the receiver fetched it. Every room and person the archive numbers has its
   row there once a road serves its picture, the supervisors added on the console and their rooms among them.
-- **The receiver serves the kept pictures** on the shape every chat service's protocol gives them: `GET /avatars`
-  is a page of the pictures kept, each `kind`, `id` and `takenAt`, oldest taken first; `GET /rooms/{roomId}/avatar`
-  and `GET /people/{personId}/avatar` are the picture's bytes, typed by `Content-Type`, 404 `not-found` where none
-  is kept or its file is gone. Only a file inside the data root's `avatars/` folder goes out. The console reads
-  these routes for every picture it shows, and carries `takenAt` in the address, so a browser reuses the picture
-  it holds until the picture itself changes. Every picture taken, let go, set or unset tells the console with
-  `avatars.changed`. Wherever there is no picture, a name's first letter stands in for one.
+- **The receiver serves the kept pictures** on the shape every chat service's protocol gives them, with one field of
+  its own, `set`: `GET /avatars` is a page of the pictures kept, each `kind`, `id`, `takenAt` and `set`, oldest taken
+  first; `GET /rooms/{roomId}/avatar` and `GET /people/{personId}/avatar` are the picture's bytes, typed by
+  `Content-Type`, 404 `not-found` where none is kept or its file is gone. Only a file inside the data root's
+  `avatars/` folder goes out. The console reads these routes for every picture it shows, and carries `takenAt` in
+  the address, so a browser reuses the picture it holds until the picture itself changes. Every picture taken, let
+  go, set or unset tells the console with `avatars.changed`. Wherever there is no picture, a name's first letter
+  stands in for one.
 - **A picture is set from the console too,** on one route shape for three kinds of subject:
   `PUT /avatars/{kind}/{subject}`, the body a form with one `picture`, where `kind` is `room` (a room's number),
   `person` (a person's number, the owner's own among them) or `agent` (an agent's registration name). The picture
@@ -166,8 +167,12 @@ receiver keeps the pictures and decides what a session is shown.
 - **The newer one stands:** a room's and a person's picture is the newer of the one its chat service handed over
   and the one set from the console, on every route that serves one (`GET /rooms/{roomId}/avatar`,
   `GET /people/{personId}/avatar`) and in `GET /avatars`, which lists each subject once, `takenAt` the moment its
-  standing picture was taken. `DELETE /avatars/{kind}/{subject}` lets the console-set picture go, so the chat
-  service's stands where one is kept.
+  standing picture was taken. Where the two were taken at the same moment the console-set one stands, so the bytes
+  route and the list never name a different picture for one number. `set` on a listed row says which of the two
+  stands there: true where the picture is one set from the console, false where a chat service handed it over. Only
+  the receiver can answer that, since it alone holds both the picture a chat service gave and the one set here.
+  `DELETE /avatars/{kind}/{subject}` lets the console-set picture go, so the chat service's stands where one is
+  kept and the row's `set` goes back to false.
 - **Who may set one** is the account the call names, as `account` or the console relay's `Owner-Key`, the
   signed-in login's user id, judged as a room is governed (`docs/receiver.md`, 「Who governs a room」): a room's
   picture is set or let go by whoever governs the room, in no other account's private room; an agent's by its

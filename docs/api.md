@@ -488,9 +488,11 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `no-service` where the room's list names a provider no chat service stands under, `no-voice` where it has no voice to act in), the
   refusal's `code` as in `undelivered`, the service's own `detail` sentence where it gave one, and the
   `files` it did not take, each an `UnsentFile` as in `undelivered`, empty where the act carried none. The record keeps the act all the same, and where every provider it was carried to took it, the answer names no `notCarried`.
-- **An `Avatar`** is `kind` (`room` or `person`), `id` and `takenAt` (epoch milliseconds); the page is walked by
-  `after`, a `takenAt`, and `limit`. The bytes routes answer 404 `not-found` where no picture is kept for the number
-  or its file is gone (`docs/pictures.md`, 「Profile pictures」). A picture set or let go is refused 403 `picture-forbidden`
+- **An `Avatar`** is `kind` (`room` or `person`), `id`, `takenAt` (epoch milliseconds) and `set`, whether the
+  picture standing under that number is the one set from the console rather than one its chat service handed over
+  (`docs/pictures.md`, 「Profile pictures」); the page is walked by `after`, a `takenAt`, and `limit`. The bytes
+  routes answer 404 `not-found` where no picture is kept for the number or its file is gone
+  (`docs/pictures.md`, 「Profile pictures」). A picture set or let go is refused 403 `picture-forbidden`
   to an account the call names that does not govern its subject (`docs/pictures.md`), 400 `unknown-kind`
   for a kind other than the three, 400 `no-picture-given`
   where the form holds no `picture`, and 400 `not-a-picture` where it cannot be read as one. A picture of any size

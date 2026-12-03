@@ -81,13 +81,14 @@ async fn the_kept_pictures_are_listed_oldest_first_and_walked_by_when_they_were_
     page,
     json!({
       "items": [
-        { "kind": "room", "id": ROOM, "takenAt": 1_000 },
-        { "kind": "person", "id": PERSON, "takenAt": 2_000 },
-        { "kind": "person", "id": 7, "takenAt": 3_000 },
-        { "kind": "person", "id": 8, "takenAt": 4_000 }
+        { "kind": "room", "id": ROOM, "takenAt": 1_000, "set": false },
+        { "kind": "person", "id": PERSON, "takenAt": 2_000, "set": false },
+        { "kind": "person", "id": 7, "takenAt": 3_000, "set": false },
+        { "kind": "person", "id": 8, "takenAt": 4_000, "set": false }
       ],
       "more": false
-    })
+    }),
+    "a picture a chat service handed over is listed with set false"
   );
 
   let (status, page) = get(&front, "/avatars?after=1000&limit=2").await;

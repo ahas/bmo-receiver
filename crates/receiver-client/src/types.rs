@@ -689,6 +689,9 @@ pub struct Avatar {
   pub id: i64,
   /// Epoch milliseconds.
   pub taken_at: i64,
+  /// Whether the picture standing under this number is the one set with `PUT /avatars/{kind}/{subject}` rather
+  /// than one a chat service handed over.
+  pub set: bool,
 }
 
 /// The profile pictures kept, oldest taken first.

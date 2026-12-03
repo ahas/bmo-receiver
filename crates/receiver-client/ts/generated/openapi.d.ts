@@ -2163,6 +2163,11 @@ export interface components {
             /** @description `room` or `person`. */
             kind: string;
             /**
+             * @description Whether the picture standing under this number is the one set with `PUT /avatars/{kind}/{subject}` rather
+             *     than one a chat service handed over.
+             */
+            set: boolean;
+            /**
              * Format: int64
              * @description Epoch milliseconds.
              */

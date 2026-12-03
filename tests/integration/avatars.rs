@@ -1,6 +1,7 @@
 //! A profile picture set from the console (docs/pictures.md, 「Profile pictures」): set on a room, a person or an
 //! agent under every number it stands under, kept as a JPEG beside the picture a chat service hands over, the newer
-//! of the two served and listed, let go to the handed-over one, and refused for an unknown kind or no picture. An
+//! of the two served and listed, the list naming which of the two stands and the set one standing where both were
+//! taken at one moment, let go to the handed-over one, and refused for an unknown kind or no picture. An
 //! agent's is kept under its name and worn under each number it takes later. Who sets one governs its subject, a
 //! unit-owned agent's a head of the unit, the administrator what no account or unit owns, a call naming no account
 //! is the platform's own, and a standing the web unit or the agency cannot answer sets nothing. A picture is read
@@ -99,6 +100,43 @@ async fn delete(front: &Front, path: &str) -> (StatusCode, Value) {
   (status, serde_json::from_slice(&written).unwrap_or(Value::Null))
 }
 
+// The whole `GET /avatars` answer.
+async fn picture_list(front: &Front) -> Value {
+  let (status, written) = bytes_of(front, "/avatars").await;
+
+  assert_eq!(status, StatusCode::OK, "the page of kept pictures is answered");
+  serde_json::from_slice(&written).unwrap()
+}
+
+// The rows of one subject in a `GET /avatars` answer.
+fn rows_of(page: &Value, kind: &str, id: i64) -> Vec<Value> {
+  page["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .filter(|item| item["kind"] == kind && item["id"] == id)
+    .cloned()
+    .collect()
+}
+
+// A picture a chat service handed over: filed under the data root and numbered as the taking path files one.
+async fn handed_over(scratch: &Scratch, data: &std::path::Path, person: i64, taken_at: i64, bytes: &[u8]) {
+  let folder = data.join("avatars").join("person");
+  let file = folder.join(format!("{person}.jpg"));
+
+  std::fs::create_dir_all(&folder).unwrap();
+  std::fs::write(&file, bytes).unwrap();
+  scratch
+    .run(
+      &format!(
+        r#"INSERT INTO "avatars" ("kind", "subject_id", "photo_id", "path", "updated_at") VALUES ('person', {person}, 'p{person}', '{}', {taken_at})"#,
+        file.display()
+      ),
+      vec![],
+    )
+    .await;
+}
+
 #[tokio::test]
 async fn a_picture_set_on_a_room_a_person_or_an_agent_stands_beside_the_handed_over_one_the_newer_standing()
 {
@@ -122,42 +160,35 @@ async fn a_picture_set_on_a_room_a_person_or_an_agent_stands_beside_the_handed_o
   }
 
   // A chat service hands over a newer picture of the person: it stands, and the list names the person once.
-  let handed = front.data.path().join("avatars").join("person");
+  handed_over(&scratch, front.data.path(), 55, 9_999_999_999_999, b"handed over").await;
 
-  std::fs::create_dir_all(&handed).unwrap();
-  std::fs::write(handed.join("55.jpg"), b"handed over").unwrap();
-  scratch
-    .run(
-      &format!(
-        r#"INSERT INTO "avatars" ("kind", "subject_id", "photo_id", "path", "updated_at") VALUES ('person', 55, 'p', '{}', 9999999999999)"#,
-        handed.join("55.jpg").display()
-      ),
-      vec![],
-    )
-    .await;
   assert_eq!(
     bytes_of(&front, "/people/55/avatar").await.1,
     b"handed over".to_vec(),
     "the newer one stands"
   );
 
-  let (_, listed) = bytes_of(&front, "/avatars").await;
-  let listed: Value = serde_json::from_slice(&listed).unwrap();
-  let people: Vec<&Value> = listed["items"]
-    .as_array()
-    .unwrap()
-    .iter()
-    .filter(|item| item["kind"] == "person" && item["id"] == 55)
-    .collect();
+  let page = picture_list(&front).await;
+  let people = rows_of(&page, "person", 55);
 
-  assert_eq!(people.len(), 1, "each subject is listed once: {listed}");
-  assert_eq!(people[0]["takenAt"], 9999999999999_i64);
+  assert_eq!(people.len(), 1, "each subject is listed once: {page}");
+  assert_eq!(people[0]["takenAt"], 9_999_999_999_999_i64);
+  assert_eq!(people[0]["set"], false, "the row says the standing picture is the chat service's");
 
-  // The room's set picture let go: nothing of its own was handed over, so none stands.
+  let rooms = rows_of(&page, "room", -100);
+
+  assert_eq!(rooms.len(), 1, "each subject is listed once: {page}");
+  assert_eq!(rooms[0]["set"], true, "the row says the standing picture was set from the console");
+
+  // The room's set picture let go: nothing of its own was handed over, so none stands and none is listed.
   let (status, gone) = delete(&front, "/avatars/room/-100").await;
 
   assert_eq!(status, StatusCode::OK, "{gone}");
   assert_eq!(bytes_of(&front, "/rooms/-100/avatar").await.0, StatusCode::NOT_FOUND);
+  assert!(
+    rows_of(&picture_list(&front).await, "room", -100).is_empty(),
+    "a let-go picture leaves the list"
+  );
 
   // An agent: under every number it stands under, a road's and the one its words are archived under.
   scratch
@@ -192,6 +223,79 @@ async fn a_picture_set_on_a_room_a_person_or_an_agent_stands_beside_the_handed_o
   assert_eq!(
     put(&front, "/avatars/person/55", form("picture", b"not a picture")).await.1["code"],
     "not-a-picture"
+  );
+}
+
+#[tokio::test]
+async fn a_listed_picture_says_whether_it_was_set_and_letting_it_go_leaves_the_chat_service_one() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  // A person whose only picture a chat service handed over long ago.
+  handed_over(&scratch, front.data.path(), 91, 1_000, b"handed over").await;
+
+  let rows = rows_of(&picture_list(&front).await, "person", 91);
+
+  assert_eq!(rows.len(), 1);
+  assert_eq!(rows[0]["takenAt"], 1_000_i64);
+  assert_eq!(rows[0]["set"], false, "the chat service's picture stands until one is set");
+
+  // One set from the console, newer than the handed-over one: it stands, and the row says so.
+  let (status, answer) = put(&front, "/avatars/person/91", form("picture", &png())).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let rows = rows_of(&picture_list(&front).await, "person", 91);
+
+  assert_eq!(rows.len(), 1, "the subject is still listed once");
+  assert_eq!(rows[0]["set"], true, "the console-set picture stands");
+  assert_ne!(rows[0]["takenAt"], 1_000_i64, "the moment is that of the picture standing");
+  assert_eq!(
+    &bytes_of(&front, "/people/91/avatar").await.1[..3],
+    &[0xff, 0xd8, 0xff],
+    "its bytes stand"
+  );
+
+  // Let go: the chat service's picture stands again, the moment and the mark with it.
+  let (status, gone) = delete(&front, "/avatars/person/91").await;
+
+  assert_eq!(status, StatusCode::OK, "{gone}");
+
+  let rows = rows_of(&picture_list(&front).await, "person", 91);
+
+  assert_eq!(rows.len(), 1);
+  assert_eq!(rows[0]["takenAt"], 1_000_i64, "the handed-over picture's moment");
+  assert_eq!(rows[0]["set"], false, "the row says the standing picture is the chat service's again");
+  assert_eq!(bytes_of(&front, "/people/91/avatar").await.1, b"handed over".to_vec());
+}
+
+#[tokio::test]
+async fn where_a_set_and_a_handed_over_picture_were_taken_at_one_moment_the_set_one_is_listed_and_served() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let kept = front.data.path().join("avatars").join("set").join("person");
+
+  handed_over(&scratch, front.data.path(), 92, 5_000, b"handed over").await;
+  std::fs::create_dir_all(&kept).unwrap();
+  std::fs::write(kept.join("92.jpg"), b"set from the console").unwrap();
+  scratch
+    .run(
+      &format!(
+        r#"INSERT INTO "avatar_sets" ("kind", "subject_id", "path", "set_at") VALUES ('person', 92, '{}', 5000)"#,
+        kept.join("92.jpg").display()
+      ),
+      vec![],
+    )
+    .await;
+
+  let rows = rows_of(&picture_list(&front).await, "person", 92);
+
+  assert_eq!(rows.len(), 1, "the subject is listed once: {rows:?}");
+  assert_eq!(rows[0]["set"], true, "the set one stands at an equal moment");
+  assert_eq!(
+    bytes_of(&front, "/people/92/avatar").await.1,
+    b"set from the console".to_vec(),
+    "the bytes route serves the picture the list names"
   );
 }
 
