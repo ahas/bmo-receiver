@@ -13,7 +13,7 @@ const RECEIVER: &str = "the receiver";
 const AGAIN: &str = "call again once the receiver answers";
 const FILTERS: [&str; 5] = ["before", "after", "limit", "q", "pinned"];
 
-pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+pub(super) async fn run(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   let room = room_of(NOUN, asked)?;
 
   match asked.step {
@@ -59,7 +59,7 @@ pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> R
 
 /// The room's messages as `GET /rooms/{roomId}/messages` pages them, narrowed by `before`, `after`, `limit` and
 /// the words `q`; or its pinned ones alone, newest pin first, where `pinned` is true.
-async fn list(receiver: &Receiver, actor: Actor, room: i64, asked: &Request) -> Result<Value, Refusal> {
+async fn list(receiver: &Receiver, actor: &Actor, room: i64, asked: &Request) -> Result<Value, Refusal> {
   if let Some(field) = asked.filter.keys().find(|field| !FILTERS.contains(&field.as_str())) {
     return Err(Refusal::new(
       format!("message list is narrowed by no {field}"),

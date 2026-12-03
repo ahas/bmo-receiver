@@ -17,6 +17,7 @@ use receiver_codes::{RoomReadRefusal, RoomRemovalWarning, SupervisorFact, Superv
 use receiver_policy::roads::ROADS;
 use receiver_ports::agency::{Agent, FieldRefusal, NewSupervisor, Removal};
 use receiver_ports::http::PortFailure;
+use room_calls::reach::Reach;
 
 use sea_orm::DatabaseConnection;
 
@@ -749,38 +750,8 @@ async fn personal_turn(receiver: &Receiver, supervisor: &str, account: i64) -> b
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = query::<Acting>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
-  let supervisor = asked.supervisor.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
-  let account = match &supervisor {
-    // A named supervisor acts as its own owner account alone. The agency files a supervisor under an organisation
-    // unit or no owner instead of an account, and such a supervisor stands for no account, never the platform's.
-    Some(name) => {
-      let designated = agents::Designated::of(&registered(&receiver, name).await?, "");
-
-      match (designated.owner_account, designated.owner_unit) {
-        (Some(account), _) => account,
-        (None, Some(unit)) => {
-          return Err(code(&SupervisorRefusal::UnitsSupervisor {
-            supervisor: name.clone(),
-            unit,
-          }));
-        }
-        (None, None) => {
-          return Err(code(&SupervisorRefusal::NoOwnerAccount {
-            supervisor: name.clone(),
-          }));
-        }
-      }
-    }
-    // A call naming no supervisor is the deployment's own command line, the owner's hand, which acts as the
-    // administrator the web unit names.
-    None => {
-      let named = receiver.units().web.administrator().await.map_err(unit)?;
-
-      named
-        .and_then(|user| user.trim().parse::<i64>().ok())
-        .ok_or_else(|| code(&SupervisorRefusal::NoAdministrator))?
-    }
-  };
+  let supervisor = named(asked.supervisor.as_deref());
+  let account = acting_as(&receiver, asked.supervisor.as_deref()).await?;
   let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
 
   // Only a call naming a supervisor is answered with the field: a call naming none is the deployment's own hand,
@@ -804,6 +775,61 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
   }
 
   answered(answer)
+}
+
+/// The supervisor a call names, as the record holds its name: blank is none.
+fn named(supervisor: Option<&str>) -> Option<String> {
+  supervisor.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty())
+}
+
+/// The account a call acts as, in the one place that rule stands (docs/verbs.md, 「Who may act」): the owner
+/// account the agency registers for the named supervisor and never another's, and for a call naming none the
+/// platform administrator the web unit names, the deployment's own hand.
+pub(super) async fn acting_as(receiver: &Receiver, supervisor: Option<&str>) -> Result<i64, Refusal> {
+  match named(supervisor) {
+    // The agency files a supervisor under an organisation unit or no owner instead of an account, and such a
+    // supervisor stands for no account, never the platform's.
+    Some(name) => {
+      let designated = agents::Designated::of(&registered(receiver, &name).await?, "");
+
+      match (designated.owner_account, designated.owner_unit) {
+        (Some(account), _) => Ok(account),
+        (None, Some(unit)) => Err(code(&SupervisorRefusal::UnitsSupervisor {
+          supervisor: name,
+          unit,
+        })),
+        (None, None) => Err(code(&SupervisorRefusal::NoOwnerAccount { supervisor: name })),
+      }
+    }
+    None => {
+      let named = receiver.units().web.administrator().await.map_err(unit)?;
+
+      named
+        .and_then(|user| user.trim().parse::<i64>().ok())
+        .ok_or_else(|| code(&SupervisorRefusal::NoAdministrator))
+    }
+  }
+}
+
+/// How far a call reaches on this machine, judged by the account it acts as: every folder for the account that
+/// keeps the machine whole, and the folders kept for the account of every other, which is what judges a path the
+/// call names (docs/room-files.md, 「Tools that take a path」). A call the deployment's own hand makes names no
+/// supervisor, acts as the administrator and so reaches everywhere.
+pub(super) async fn reach(receiver: &Receiver, supervisor: Option<&str>) -> Result<Reach, Refusal> {
+  let account = acting_as(receiver, supervisor).await?;
+
+  if super::is_administrator(receiver, &account.to_string()).await? {
+    return Ok(Reach::whole_machine());
+  }
+
+  Ok(Reach::own(
+    ground::folders(receiver, account)
+      .await
+      .map_err(reached)?
+      .into_iter()
+      .map(std::path::PathBuf::from)
+      .collect(),
+  ))
 }
 
 /// `GET /default-answerer`: the platform's own BMO, the agent the receiver's configuration names.

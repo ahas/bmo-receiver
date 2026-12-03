@@ -12,6 +12,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use serde_json::{Map, Value, json};
 
+use room_calls::reach::OUTSIDE;
 use room_calls::verbs::{Actor, Noun, Receiver, Refusal, Request, Step};
 
 const ROOM: i64 = -9_001;
@@ -19,10 +20,12 @@ const OTHER: i64 = 4_200;
 const MEMBER: Actor = Actor {
   account: 7,
   administrator: false,
+  folders: Vec::new(),
 };
 const ADMINISTRATOR: Actor = Actor {
   account: 1,
   administrator: true,
+  folders: Vec::new(),
 };
 
 /// One request the stand-in took: its method and path, its query, its body and the `Owner-Key` it carried.
@@ -142,13 +145,13 @@ fn object(value: Value) -> Map<String, Value> {
 async fn refused(noun: Noun, actor: Actor, asked: Request, book: &Book) -> Refusal {
   let receiver = stood(book).await;
 
-  noun.run(&receiver, actor, &asked).await.expect_err("the step is refused")
+  noun.run(&receiver, &actor, &asked).await.expect_err("the step is refused")
 }
 
 async fn worked(noun: Noun, actor: Actor, asked: Request, book: &Book) -> Value {
   let receiver = stood(book).await;
 
-  noun.run(&receiver, actor, &asked).await.unwrap_or_else(|why| panic!("refused: {why}"))
+  noun.run(&receiver, &actor, &asked).await.unwrap_or_else(|why| panic!("refused: {why}"))
 }
 
 #[tokio::test]
@@ -562,10 +565,15 @@ async fn a_picture_is_set_from_a_file_and_removed_as_the_actor() {
   std::fs::write(&picture, b"a picture").unwrap();
   member_reads(&book);
 
+  // The picture is read in this process, so the actor holds the folder it stands in.
+  let holding = Actor {
+    folders: vec![folder.path().to_path_buf()],
+    ..MEMBER
+  };
   let mut asked = keyed(Step::Set, json!(format!("room/{ROOM}")));
 
   asked.set = object(json!({ "path": picture.to_string_lossy() }));
-  worked(Noun::Avatar, MEMBER, asked, &book).await;
+  worked(Noun::Avatar, holding, asked, &book).await;
   worked(Noun::Avatar, MEMBER, keyed(Step::Remove, json!("agent/agent-a")), &book).await;
 
   let writes = book.writes();
@@ -586,6 +594,36 @@ async fn a_picture_is_set_from_a_file_and_removed_as_the_actor() {
   let refusal = refused(Noun::Avatar, MEMBER, keyed(Step::Remove, json!("sticker/1")), &book).await;
 
   assert!(refusal.why.contains("not <kind>/<subject>"), "{refusal}");
+}
+
+// A picture beyond the folders the caller holds is refused in the one sentence, whether it stands or not, and
+// nothing of it is read or written.
+#[tokio::test]
+async fn a_picture_beyond_the_callers_own_folders_is_refused_without_saying_whether_it_stands() {
+  let book = Book::default();
+  let folder = tempfile::tempdir().unwrap();
+  let held = folder.path().join("face.png");
+  let absent = folder.path().join("absent.png");
+
+  std::fs::write(&held, b"the owner's picture").unwrap();
+  member_reads(&book);
+
+  let holding = Actor {
+    folders: vec![folder.path().join("mine")],
+    ..MEMBER
+  };
+
+  for named in [held, absent] {
+    let mut asked = keyed(Step::Set, json!(format!("room/{ROOM}")));
+
+    asked.set = object(json!({ "path": named.to_string_lossy() }));
+
+    let refusal = refused(Noun::Avatar, holding.clone(), asked, &book).await;
+
+    assert_eq!(refusal.why, format!("path-outside: {OUTSIDE}"), "{refusal}");
+  }
+
+  assert!(book.writes().is_empty(), "no picture was handed over");
 }
 
 #[tokio::test]

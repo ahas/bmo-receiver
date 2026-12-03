@@ -825,7 +825,7 @@ pub async fn noun_step(
     .await
     .map_err(|why| VerbError::Refused(why.to_string()))?;
   let answer = noun
-    .run(&receiver, actor, &asked)
+    .run(&receiver, &actor, &asked)
     .await
     .map_err(|why| VerbError::Refused(why.to_string()))?;
 

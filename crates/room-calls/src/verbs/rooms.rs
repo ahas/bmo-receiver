@@ -16,7 +16,7 @@ const AGAIN: &str = "call again once the receiver answers";
 const GOVERNS: &str = "the room's leader, a head of a unit that leads it, or the administrator in a room no account \
                        or unit leads";
 
-pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+pub(super) async fn run(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   match asked.step {
     Step::List => list(receiver, actor).await,
     Step::Show => show(receiver, actor, key_number(NOUN, asked, KEY)?).await,
@@ -32,7 +32,7 @@ pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> R
 }
 
 /// Every room the actor reads, as `GET /rooms` answers each, the pinned ones first.
-async fn list(receiver: &Receiver, actor: Actor) -> Result<Value, Refusal> {
+async fn list(receiver: &Receiver, actor: &Actor) -> Result<Value, Refusal> {
   let page = asked_of(receiver, Call::get(&["rooms"]), RECEIVER, AGAIN).await?;
   let own = own_rooms(receiver, actor).await?;
   let mut items = vec![];
@@ -50,7 +50,7 @@ async fn list(receiver: &Receiver, actor: Actor) -> Result<Value, Refusal> {
 
 /// One room the actor reads: the room, its archive, and its chat services where the actor is the administrator,
 /// who alone reads them in the console.
-async fn show(receiver: &Receiver, actor: Actor, room: i64) -> Result<Value, Refusal> {
+async fn show(receiver: &Receiver, actor: &Actor, room: i64) -> Result<Value, Refusal> {
   readable(receiver, actor, room).await?;
 
   let id = room.to_string();
@@ -66,7 +66,7 @@ async fn show(receiver: &Receiver, actor: Actor, room: i64) -> Result<Value, Ref
 }
 
 /// The fields named changed, in the order title, archived, pinned, each a call of its own.
-async fn set(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+async fn set(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   let room = key_number(NOUN, asked, KEY)?;
 
   fields_taken(NOUN, asked, &["title", "archived", "pinned"])?;
@@ -141,7 +141,7 @@ async fn set(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value
 }
 
 /// The room's removal: previewed unless `dryRun` is false, the administrator's alone in a room he governs.
-async fn remove(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+async fn remove(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   let room = key_number(NOUN, asked, KEY)?;
 
   administrator_only(

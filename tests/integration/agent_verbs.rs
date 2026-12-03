@@ -16,10 +16,12 @@ use crate::integration::common::units::{AGENT, OWNER, registration};
 const LEADER: Actor = Actor {
   account: 7,
   administrator: false,
+  folders: Vec::new(),
 };
 const STRANGER: Actor = Actor {
   account: 8,
   administrator: false,
+  folders: Vec::new(),
 };
 
 // The front's routes served on a loopback port, as the running receiver serves them.
@@ -88,7 +90,7 @@ async fn the_verbs_meet_the_receivers_own_judgements() {
   let mut retitled = asked(Step::Set, None, json!(room));
 
   retitled.set.insert("title".to_owned(), json!("Weekly notes"));
-  Noun::Room.run(&receiver, LEADER, &retitled).await.unwrap();
+  Noun::Room.run(&receiver, &LEADER, &retitled).await.unwrap();
   assert_eq!(get(&front, &format!("/rooms/{room}/title")).await.1["title"], "Weekly notes");
 
   // The room's leader sets its picture through the verb's own form.
@@ -97,11 +99,16 @@ async fn the_verbs_meet_the_receivers_own_judgements() {
 
   std::fs::write(&picture, png()).unwrap();
 
+  // The picture is read in the caller's own process, so the actor holds the folder it stands in.
+  let leading = Actor {
+    folders: vec![folder.path().to_path_buf()],
+    ..LEADER
+  };
   let mut pictured = asked(Step::Set, None, json!(format!("room/{room}")));
 
   pictured.set.insert("path".to_owned(), json!(picture.to_string_lossy()));
 
-  let set = Noun::Avatar.run(&receiver, LEADER, &pictured).await.unwrap();
+  let set = Noun::Avatar.run(&receiver, &leading, &pictured).await.unwrap();
 
   assert_eq!(set["items"].as_array().map(Vec::len), Some(1), "{set}");
 
@@ -113,7 +120,7 @@ async fn the_verbs_meet_the_receivers_own_judgements() {
     act: EntryAct::LetIn,
   });
   Noun::RoomMember
-    .run(&receiver, LEADER, &asked(Step::Add, Some(room), json!(9)))
+    .run(&receiver, &LEADER, &asked(Step::Add, Some(room), json!(9)))
     .await
     .unwrap();
 
@@ -125,12 +132,14 @@ async fn the_verbs_meet_the_receivers_own_judgements() {
   );
 
   // A message is deleted by the account that said it, and refused to an account that neither said it nor governs.
-  let refused = Noun::Message.run(&receiver, STRANGER, &asked(Step::Remove, Some(room), json!(2))).await;
+  let refused = Noun::Message
+    .run(&receiver, &STRANGER, &asked(Step::Remove, Some(room), json!(2)))
+    .await;
 
   assert!(refused.as_ref().is_err_and(|why| why.why.contains("(403")), "{refused:?}");
 
   let deleted = Noun::Message
-    .run(&receiver, LEADER, &asked(Step::Remove, Some(room), json!(1)))
+    .run(&receiver, &LEADER, &asked(Step::Remove, Some(room), json!(1)))
     .await
     .unwrap();
 

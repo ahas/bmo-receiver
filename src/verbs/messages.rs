@@ -19,6 +19,7 @@ use crate::verbs::VerbError;
 use crate::verbs::photo_repair::fetched;
 use crate::verbs::room_files::{room_file_refusal, room_stores};
 use crate::verbs::sends::{NotSent, Sends};
+use room_calls::reach::{OUTSIDE, Reach};
 
 // A send pinned as a reply to the message `reply_to` names, where it names one.
 fn replying(mut request: ChatSendRequest, reply_to: Option<i64>) -> ChatSendRequest {
@@ -155,6 +156,7 @@ enum PictureSource {
 /// only as the send carries it, since no road reaches this machine's data root. Anything else is refused before
 /// anything goes. No caption goes with them: what the agent says of them is its round's message.
 pub async fn photo(
+  reach: &Reach,
   sends: &Sends,
   data_root: &DataRoot,
   chat_id: i64,
@@ -200,7 +202,7 @@ pub async fn photo(
     }
 
     if !label.is_empty() {
-      if let Some(item) = labelled_item(&source, label).await {
+      if let Some(item) = labelled_item(reach, &source, label).await {
         items.push(AlbumItem::File(item));
         continue;
       }
@@ -213,7 +215,9 @@ pub async fn photo(
       PictureSource::Kept { name, mime, path } => AlbumItem::File(FileItem {
         name,
         mime,
-        bytes: FileBody::stored(path),
+        bytes: reach
+          .carried(&path.to_string_lossy())
+          .map_err(|why| no_file(&path.to_string_lossy(), &why))?,
       }),
     });
   }
@@ -282,18 +286,29 @@ pub struct SendFile {
 struct TakenFile {
   name: String,
   mime: String,
-  path: PathBuf,
+  body: FileBody,
 }
 
 impl TakenFile {
   fn body(&self) -> FileBody {
-    FileBody::stored(&self.path)
+    self.body.clone()
   }
+}
+
+// Why a file the caller named will not be sent: the one sentence where the caller's ground does not reach it,
+// which says nothing of whether it stands, and the file's own reason where it reaches it and it is none.
+fn no_file(path: &str, why: &std::io::Error) -> VerbError {
+  if why.kind() == std::io::ErrorKind::PermissionDenied {
+    return VerbError::Refused(format!("path-outside: {OUTSIDE}"));
+  }
+
+  VerbError::Refused(format!("{path} is no file on this machine: {why}"))
 }
 
 // A file taken for a send, refused where it is past the largest the room takes (docs/api.md, 「Sends」) or is no
 // file; a file a room's folder holds goes only into that room and out of no job.
 async fn taken_file(
+  reach: &Reach,
   data_root: &DataRoot,
   chat_id: i64,
   path: &str,
@@ -305,15 +320,8 @@ async fn taken_file(
     return Err(VerbError::Refused(refusal));
   }
 
-  let standing = tokio::fs::metadata(path)
-    .await
-    .map_err(|why| VerbError::Refused(format!("{path} is no file on this machine: {why}")))?;
-
-  if !standing.is_file() {
-    return Err(VerbError::Refused(format!("{path} is no file on this machine")));
-  }
-
-  let length = standing.len();
+  let body = reach.carried(path).map_err(|why| no_file(path, &why))?;
+  let length = body.size().await.map_err(|why| no_file(path, &why))?;
 
   if let Some(refusal) = limit.and_then(|limit| limit.turns_away(path, length)) {
     return Err(VerbError::Refused(refusal.to_string()));
@@ -334,13 +342,14 @@ async fn taken_file(
   Ok(TakenFile {
     name: named,
     mime,
-    path: PathBuf::from(path),
+    body,
   })
 }
 
 /// One file or several: one goes as a document, several as one album, each from this machine's disk, with no
 /// caption, since what the agent says of them is its round's message.
 pub async fn file(
+  reach: &Reach,
   sends: &Sends,
   data_root: &DataRoot,
   chat_id: i64,
@@ -355,7 +364,9 @@ pub async fn file(
     let path = file.path.trim();
 
     if !path.is_empty() {
-      held.push(taken_file(data_root, chat_id, path, file.name.as_deref(), job, limit.as_ref()).await?);
+      held.push(
+        taken_file(reach, data_root, chat_id, path, file.name.as_deref(), job, limit.as_ref()).await?,
+      );
     }
   }
 
@@ -523,10 +534,13 @@ fn resolved_room_refusal(
 // A picture with its word drawn into it, as the JPEG bytes the road carries: the one picture read whole, since it
 // is drawn. None where it could not be read, was no picture, or the label said nothing, so the caller sends the
 // picture as it stands instead.
-async fn labelled_item(source: &PictureSource, label: &str) -> Option<FileItem> {
+async fn labelled_item(reach: &Reach, source: &PictureSource, label: &str) -> Option<FileItem> {
+  // A picture of this machine is read through the caller's own ground here too: what is drawn into the label
+  // are the same bytes the send carries, and a picture the ground does not reach is sent as it stands by the
+  // arm below, which holds none.
   let bytes = match source {
     PictureSource::Web(address) => fetched(address).await.ok()?,
-    PictureSource::Kept { path, .. } => tokio::fs::read(path).await.ok()?,
+    PictureSource::Kept { path, .. } => reach.read(&path.to_string_lossy()).ok()?,
   };
 
   if bytes.is_empty() {

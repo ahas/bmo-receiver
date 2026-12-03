@@ -5,9 +5,10 @@ Send one picture, or several as one album, into a room. What you say of the pict
 ## Arguments
 
 - `pictures` (required): the pictures, in order. Each is `{"url": ..., "label": ...}`:
-  - `url` (required): a web address, or a file under the data root. Pass a relative path such as
-    `data/collected/<file>.png`; it is read against the folder that holds the data root, then the data root, then
-    the working folder.
+  - `url` (required): a web address, or a file under the data root that stands in the folders that are your
+    account's own: the kept files, the pictures and the outbox of the rooms you stand in. Pass a relative path
+    such as `data/collected/<file>.png`; it is read against the folder that holds the data root, then the data
+    root, then the working folder.
   - `label`: a word drawn on a dark band along the lower edge of that picture; default: none.
 - `chat`: the room, by chat id; default: the room this turn answers.
 - `replyTo`: the message this send replies to, by its number in that room; default: none.
@@ -43,6 +44,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `this round of <agent> answers the room ..., so words for it go into the round's answer ...` | Call again without `caption`; put the words in your answer. |
 | `a picture to send and the room to send it to` | Pass at least one `url` that is not empty. |
 | `<url> is neither a web address nor a file of the data root`, `... is not a file on this machine`, `... is outside the data root of <agent>` | Pass a web address or a path of a file under the data root. |
+| `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |
 | `the file belongs to the room <room>, so it is not sent here` | Send that room's file only into that room. |
 | `a job never sends a file a room keeps ...` | Make the picture yourself and send that file. |
 | `no picture was sent`, after the `not sent as pictures` lines | Read why each failed; fix those addresses, or say in your answer that the pictures could not be sent. |

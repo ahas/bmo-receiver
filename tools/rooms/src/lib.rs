@@ -366,7 +366,7 @@ async fn worked(receiver: &Receiver, agent: Option<&str>, noun: Noun, arguments:
     Err(why) => return Answer::failure(format!("the receiver could not be called: {why}")),
   };
   let worked = match verbs.actor(Some(agent)).await {
-    Ok(actor) => noun.run(&verbs, actor, &asked).await,
+    Ok(actor) => noun.run(&verbs, &actor, &asked).await,
     Err(refusal) => Err(refusal),
   };
 

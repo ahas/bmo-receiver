@@ -28,7 +28,7 @@ the receiver, the verb judges the same way before it calls.
 | room (`bmo/room`, `bmo room list/show/set/remove`) | key: the room | `list`, the rooms the account reads; `show`, the room, its archive and, for the administrator, its chat services; `set` `title`, `archived` and `pinned`; `remove`, a preview unless `dryRun` is false (`--confirm` on the command). `add` is refused: an agent room is opened with `bmo/room_open`, a chat-service room added with `bmo/room_add` |
 | room member (`bmo/room_member`, `bmo room member`) | room; key: an account | `list`, the room's members by account; `show`, one member's rights over the room's people; `add`, one account or a list of them; `remove`, a member taken out, or the account itself leaving; `set` the list `rights`, each member `let-in` or `take-out` |
 | room answerer (`bmo/room_answerer`, `bmo room answerer`) | room; key: a supervisor | `list`, every supervisor standing in the room and whether it answers there; `set` `on` |
-| picture (`bmo/avatar`, `bmo avatar`) | key: `room/<room>`, `person/<number>` or `agent/<name>` | `set` `path`, a picture file this machine keeps; `remove` |
+| picture (`bmo/avatar`, `bmo avatar`) | key: `room/<room>`, `person/<number>` or `agent/<name>` | `set` `path`, a picture file the caller's own ground holds (`docs/room-files.md`, 「Tools that take a path」); `remove` |
 | notice switch (`bmo/notice_switch`, `bmo notice-switch`) | key: `restart` or `rest` | `list`; `set` `on` |
 | default answerer (`bmo/default_answerer`, `bmo default-answerer`) | | `show`; `set` `supervisor` |
 | message (`bmo/message`, `bmo message`) | room; key: a message | `list`, narrowed by `before`, `after`, `limit`, the words `q`, or `pinned` for the pinned ones alone, newest pin first; `show`; `remove`. `add` and `set` are refused (「What no step takes」) |
@@ -49,6 +49,11 @@ either.
   in an agent's turn, and as the administrator's account otherwise, the deployment's own hand.
   Whether the account is the administrator's is the web unit's answer, never a header the call sets. A web unit
   naming no administrator refuses a call naming no supervisor `no-administrator` before anything is asked.
+- **The same answer says how far the caller reaches on this machine:** `folders`, the folders that are that
+  account's own ground, which is what every step of a noun taking a path opens its path against
+  (`docs/room-files.md`, 「Tools that take a path」). The administrator's account is answered none and reaches
+  every path, as does a call naming no supervisor. A step is judged by the account the route answers and never by
+  a folder the call names.
 - **A verb of a person's own data acts only where the turn is his own.** The same answer carries `personalTurn` for
   a call naming a supervisor: whether the turn the receiver is carrying for it answers that account's own words and
   nobody else's (`docs/api.md`, 「Supervisors」). A caller finding no field takes it as false.

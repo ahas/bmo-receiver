@@ -2506,6 +2506,7 @@ name = "room-calls"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "bmo-app-transport",
  "bmo-chat-client",
  "chrono",
  "dotenvy",

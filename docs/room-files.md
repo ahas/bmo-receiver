@@ -200,12 +200,28 @@ flowchart TD
 
 ## Tools that take a path
 
-- **Which:** a picture named by a kept file (`bmo room photo`, and the send tool's `photo` entry).
-- **A file in another room's folder is refused** before anything is sent, for every caller: the refusal names the
-  room the file is kept for.
-- **A file in the sending room's own folder goes**, and so does a file outside every store: a web copy a search
-  made, a picture drawn for the send.
-- **Links are followed first**, so a link made elsewhere that points into a room's folder is that room's file.
+- **Which:** the send tool's `photo` and `file` entries (`bmo/photo`, `bmo/file`) and a profile picture set by
+  path (`bmo/avatar`'s `set`). A voice note's path is opened by no route of this unit: a `voice` act holds words, so
+  it is handed to the room's supervisor with its path among those words, and the sound is only ever written, read
+  and sent by the tool that made it (`bmo-voice`'s `docs/boundary-api.md`, 「The hosted tool」).
+- **Every one of them opens by the one opening**, the base library's (bmo-app-transport's `Ground`): the ground
+  folder is opened and held and the rest of the way walked from it, so the file judged is the file read, nothing
+  outward is followed, a link laid inside a folder leads nowhere out and `..` climbs nothing.
+- **Whose ground a path is judged against** is the account the caller's supervisor acts as (`docs/verbs.md`,
+  「Who may act」): the folders `GET /acting-account` answers for that account (docs/api.md, 「Supervisors」), its
+  isolation home, the work folder of each agent it owns, and the kept files, the pictures and the outbox of every
+  room it stands in. The platform administrator's account reaches the whole machine, and so does a send naming no
+  supervisor, the deployment's own hand.
+- **A path beyond that ground is refused in one sentence**, `path-outside: the path is not one of the caller's
+  own`, which says nothing of whether the file stands: another account's file, the owner's file and a file that is
+  nowhere are answered alike, and so is a link standing inside the caller's own folder that leads out of it. A
+  path the ground reaches and that is no file answers the file's own reason.
+- **A file in another room's folder is refused before the ground is asked**, for every caller: the refusal names
+  the room the file is kept for. **Links are followed first** for that rule, so a link made elsewhere that points
+  into a room's folder is that room's file.
+- **A file in the sending room's own folder goes**, and so does a file outside every store that stands on the
+  caller's own ground: a web copy a search made, a picture a tool laid in the room's outbox, a file the caller's
+  agent wrote in its work folder.
 
 ## Tools that take a message
 

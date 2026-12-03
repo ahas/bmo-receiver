@@ -7,7 +7,8 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
 
 - `files` (required): the files, in order. One goes as a document, several as one album. Each is
   `{"path": ..., "name": ...}`:
-  - `path` (required): the absolute path of a file on this machine.
+  - `path` (required): the absolute path of a file on this machine, inside the folders that are your account's
+    own: your agent's work folder, and the kept files, the pictures and the outbox of the rooms you stand in.
   - `name`: the name the room reads it under; default: the file's own name.
 - `chat`: the room, by chat id; default: the room this turn answers.
 - `replyTo`: the message this send replies to, by its number in that room; default: none.
@@ -43,6 +44,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `this round of <agent> answers the room ..., so words for it go into the round's answer ...` | Call again without `caption`; put the words in your answer. |
 | `a file to send and the room to send it to` | Pass at least one `path` that is not empty. |
 | `<path> is no file on this machine ...` | Check the path with `ls`, then call again with the right one. |
+| `path-outside: the path is not one of the caller's own` | That path stands beyond your account's own folders, which is answered the same whether a file stands there or not. Name a file inside your agent's work folder or the room's own folders, and call again. |
 | `<name> is <size> bytes, past the <largest> bytes <provider> takes a file at` | Send a smaller file, such as a compressed one or a part, or say in your answer that it is too large for this room. |
 | `the file belongs to the room <room>, so it is not sent here` | Send that room's file only into that room. |
 | `a job never sends a file a room keeps ...` | Make the material yourself and send that file. |

@@ -1608,6 +1608,8 @@ pub struct StandInAgency {
   /// Where a test holds pushes: each one, once recorded, answers only after the test lets one go here.
   pub held_pushes: Mutex<Option<Arc<tokio::sync::Notify>>>,
   pub agents: Mutex<Vec<Agent>>,
+  /// Each account whose ground a test named, as the folders it answers for it.
+  pub grounds: Mutex<BTreeMap<i64, Vec<String>>>,
   /// How often it was asked for its agents.
   pub agents_asked: AtomicUsize,
   /// Every supervisor it was asked for by its name, in order.
@@ -1688,6 +1690,7 @@ impl StandInAgency {
       supervisors_read: Mutex::default(),
       reset_points_read: Mutex::default(),
       added_rows: Mutex::default(),
+      grounds: Mutex::default(),
       roads_answering: Mutex::default(),
       rest: Mutex::new(Rest {
         resting: false,
@@ -1781,6 +1784,14 @@ impl StandInAgency {
 
   pub fn at_rest(&self, rest: Rest) {
     *self.rest.lock().unwrap() = rest.clone();
+  }
+
+  /// The folders it answers as the ground of `account`, for a test whose files stand in one of them.
+  pub fn grounding(&self, account: i64, folders: &[&std::path::Path]) {
+    *self.grounds.lock().unwrap() =
+      [(account, folders.iter().map(|folder| folder.to_string_lossy().into_owned()).collect())]
+        .into_iter()
+        .collect();
   }
 
   /// Its rest answered from now on in a shape the call does not read.
@@ -1898,6 +1909,14 @@ impl Agency for StandInAgency {
   }
 
   fn person_ground<'a>(&'a self, account: i64) -> BoxFuture<'a, Answer<PersonGround>> {
+    if let Some(named) = self.grounds.lock().unwrap().get(&account).cloned() {
+      return Box::pin(async move {
+        Ok(PersonGround {
+          account,
+          folders: named,
+        })
+      });
+    }
     let workspaces: Vec<String> = self
       .agents
       .lock()

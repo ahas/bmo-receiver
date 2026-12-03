@@ -15,6 +15,7 @@ use bmo_receiver::verbs::VerbError;
 use bmo_receiver::verbs::messages::{Picture, SendFile, file, photo, pin, react, sticker};
 use bmo_receiver::verbs::room_files::{room_file_refusal, room_stores};
 use bmo_receiver::verbs::sends::{Sends, verb_refusal};
+use room_calls::reach::Reach;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
@@ -91,7 +92,9 @@ async fn a_rooms_file_never_goes_into_another_room_and_a_job_sends_none_of_it() 
     label: None,
   }]
   .to_vec();
-  let Err(VerbError::Refused(why)) = photo(&sends, &root, -400, &pictures, None, false).await else {
+  let Err(VerbError::Refused(why)) =
+    photo(&Reach::whole_machine(), &sends, &root, -400, &pictures, None, false).await
+  else {
     panic!("the file is kept for another room");
   };
   assert!(why.contains("is kept for room"), "{why}");
@@ -111,7 +114,9 @@ async fn a_picture_the_road_does_not_perform_is_refused_in_one_sentence() {
     label: None,
   }]
   .to_vec();
-  let Err(VerbError::Refused(why)) = photo(&sends, &root, ROOM, &pictures, None, false).await else {
+  let Err(VerbError::Refused(why)) =
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false).await
+  else {
     panic!("the road performs no album send");
   };
 
@@ -169,7 +174,9 @@ async fn a_picture_under_the_data_root_goes_as_its_bytes_and_is_kept_under_its_m
     label: None,
   }]
   .to_vec();
-  let lines = photo(&sends, &root, ROOM, &pictures, None, false).await.unwrap();
+  let lines = photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false)
+    .await
+    .unwrap();
 
   assert_eq!(lines, ["sent".to_owned()].to_vec());
   assert_eq!(
@@ -216,7 +223,7 @@ async fn a_file_sent_is_kept_under_its_message_and_a_picture_among_them_as_its_p
     }]
     .to_vec();
 
-    file(&sends, &root, ROOM, &files, None, false).await.unwrap();
+    file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, false).await.unwrap();
   }
 
   assert_eq!(road.sent().len(), 2, "each file went as a document of its own");
@@ -267,7 +274,7 @@ async fn a_file_past_the_limit_the_rooms_road_declares_is_refused_naming_it_and_
   .to_vec();
   let limited = StandInChat::new("road-a").holding(&[ROOM]).canning(&verbs).taking_files_up_to(8);
   let (scratch, road, root, _data, sends) = road_standing(limited).await;
-  let refused = file(&sends, &root, ROOM, &files, None, false).await;
+  let refused = file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, false).await;
   let Err(VerbError::Refused(why)) = &refused else { panic!("refused, not {refused:?}") };
 
   assert!(why.contains("past the 8 bytes road-a takes a file at"), "{why}");
@@ -281,7 +288,7 @@ async fn a_file_past_the_limit_the_rooms_road_declares_is_refused_naming_it_and_
   // The same files go on a road that declares no limit.
   let (_scratch, road, root, _data, sends) = road_canning(&verbs).await;
 
-  file(&sends, &root, ROOM, &files, None, false).await.unwrap();
+  file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, false).await.unwrap();
   assert_eq!(road.sent().len(), 1, "the file went");
 }
 
@@ -298,7 +305,9 @@ async fn a_picture_outside_the_data_root_or_missing_there_is_refused_before_anyt
     label: None,
   }]
   .to_vec();
-  let Err(VerbError::Refused(why)) = photo(&sends, &root, ROOM, &pictures, None, false).await else {
+  let Err(VerbError::Refused(why)) =
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false).await
+  else {
     panic!("a file outside the data root may not be sent");
   };
   assert!(why.contains("outside the data folder"), "{why}");
@@ -308,7 +317,9 @@ async fn a_picture_outside_the_data_root_or_missing_there_is_refused_before_anyt
     label: None,
   }]
   .to_vec();
-  let Err(VerbError::Refused(why)) = photo(&sends, &root, ROOM, &pictures, None, false).await else {
+  let Err(VerbError::Refused(why)) =
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false).await
+  else {
     panic!("a file that is not there may not be sent");
   };
   assert!(why.contains("no such file"), "{why}");
@@ -339,7 +350,8 @@ async fn a_picture_the_road_did_not_take_is_said_with_why_and_the_send_fails() {
     label: None,
   }]
   .to_vec();
-  let Err(VerbError::Partly { lines, refusal }) = photo(&sends, &root, ROOM, &pictures, None, false).await
+  let Err(VerbError::Partly { lines, refusal }) =
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false).await
   else {
     panic!("no picture went, so the send says so");
   };

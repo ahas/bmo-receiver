@@ -7,13 +7,14 @@ use serde_json::Value;
 use super::{
   Actor, Call, Form, Receiver, Refusal, Request, Step, asked_of, fields_taken, key_text, readable, untaken,
 };
+use crate::reach::OUTSIDE;
 
 const NOUN: &str = "avatar";
 const KINDS: [&str; 3] = ["room", "person", "agent"];
 const WHO: &str = "for a room, an account that governs it; for a person or an agent, the account it is or is owned \
                    by, or a head of that account's unit";
 
-pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+pub(super) async fn run(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   if !matches!(asked.step, Step::Set | Step::Remove) {
     return Err(untaken(NOUN, asked.step, "set and remove", "read a picture in the console"));
   }
@@ -52,7 +53,15 @@ pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> R
         "name a picture file this machine keeps",
       ));
     };
-    let bytes = std::fs::read(path).map_err(|why| {
+    let bytes = actor.reach().read(path).map_err(|why| {
+      if why.kind() == std::io::ErrorKind::PermissionDenied {
+        return Refusal::new(
+          format!("path-outside: {OUTSIDE}"),
+          "the caller",
+          "name a picture inside your own folders, in the room you stand in or your own work folder",
+        );
+      }
+
       Refusal::new(
         format!("the picture {path} could not be read: {why}"),
         "the caller",

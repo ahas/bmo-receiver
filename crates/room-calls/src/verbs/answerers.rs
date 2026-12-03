@@ -11,7 +11,7 @@ use super::{
 
 const NOUN: &str = "room_answerer";
 
-pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+pub(super) async fn run(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   let room = room_of(NOUN, asked)?;
 
   match asked.step {

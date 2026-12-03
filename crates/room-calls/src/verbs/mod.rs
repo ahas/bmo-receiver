@@ -80,11 +80,26 @@ pub struct Request {
   pub dry_run: Option<bool>,
 }
 
-/// The account a call acts as, and whether the web unit answers it as the platform administrator.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The account a call acts as, whether the web unit answers it as the platform administrator, and the folders
+/// of this machine that account may open.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Actor {
   pub account: i64,
   pub administrator: bool,
+  /// The folders that are this account's own ground, as the receiver answered them; none where the caller
+  /// keeps the machine whole, which reaches every folder (`reach`).
+  pub folders: Vec<std::path::PathBuf>,
+}
+
+impl Actor {
+  /// How far this caller reaches on this machine, which is what judges every path its verbs name.
+  pub fn reach(&self) -> crate::reach::Reach {
+    if self.administrator {
+      return crate::reach::Reach::whole_machine();
+    }
+
+    crate::reach::Reach::own(self.folders.clone())
+  }
 }
 
 /// A step refused: why, who may do it, and the step that does the work instead.
@@ -340,9 +355,14 @@ impl Receiver {
       )
     })?;
 
+    let administrator = acting.get("administrator").and_then(Value::as_bool).unwrap_or(false);
+    // A caller keeping the machine whole is answered no folders, and reaches every path without them.
+    let folders = if administrator { Vec::new() } else { crate::reach::folders(&acting) };
+
     Ok(Actor {
       account,
-      administrator: acting.get("administrator").and_then(Value::as_bool).unwrap_or(false),
+      administrator,
+      folders,
     })
   }
 }
@@ -410,7 +430,7 @@ impl Noun {
   }
 
   /// One step worked as the actor, answered as the route answered it.
-  pub async fn run(self, receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+  pub async fn run(self, receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
     match self {
       Self::Room => rooms::run(receiver, actor, asked).await,
       Self::RoomMember => members::run(receiver, actor, asked).await,
@@ -516,7 +536,7 @@ fn flag(noun: &str, field: &str, value: &Value) -> Result<bool, Refusal> {
 }
 
 /// The actor refused a step the console leaves to the platform administrator alone.
-fn administrator_only(actor: Actor, what: &str, next: &str) -> Result<(), Refusal> {
+fn administrator_only(actor: &Actor, what: &str, next: &str) -> Result<(), Refusal> {
   if actor.administrator {
     return Ok(());
   }
@@ -531,7 +551,7 @@ fn administrator_only(actor: Actor, what: &str, next: &str) -> Result<(), Refusa
 /// Who reads a room, as the console judges a reader: an account reads the rooms it is a member of and its own
 /// private rooms, and the administrator reads beside them the platform's own rooms, those no account and no unit
 /// leads that are no one's private room.
-async fn readable(receiver: &Receiver, actor: Actor, room: i64) -> Result<(), Refusal> {
+async fn readable(receiver: &Receiver, actor: &Actor, room: i64) -> Result<(), Refusal> {
   if reads_as_member(receiver, actor, room).await? || platform_room(receiver, actor, room).await? {
     return Ok(());
   }
@@ -545,7 +565,7 @@ async fn readable(receiver: &Receiver, actor: Actor, room: i64) -> Result<(), Re
 }
 
 /// The rooms the account reads as a member or as its own private rooms (`GET /accounts/{account}/rooms`).
-async fn own_rooms(receiver: &Receiver, actor: Actor) -> Result<Vec<i64>, Refusal> {
+async fn own_rooms(receiver: &Receiver, actor: &Actor) -> Result<Vec<i64>, Refusal> {
   let answer = receiver
     .ask(Call::get(&["accounts", &actor.account.to_string(), "rooms"]))
     .await
@@ -559,12 +579,12 @@ async fn own_rooms(receiver: &Receiver, actor: Actor) -> Result<Vec<i64>, Refusa
   )
 }
 
-async fn reads_as_member(receiver: &Receiver, actor: Actor, room: i64) -> Result<bool, Refusal> {
+async fn reads_as_member(receiver: &Receiver, actor: &Actor, room: i64) -> Result<bool, Refusal> {
   Ok(own_rooms(receiver, actor).await?.contains(&room))
 }
 
 /// Whether the room is the platform's own and the actor the administrator who reads it.
-async fn platform_room(receiver: &Receiver, actor: Actor, room: i64) -> Result<bool, Refusal> {
+async fn platform_room(receiver: &Receiver, actor: &Actor, room: i64) -> Result<bool, Refusal> {
   if !actor.administrator {
     return Ok(false);
   }

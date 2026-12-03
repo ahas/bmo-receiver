@@ -12,6 +12,8 @@ autotests = false
 [dependencies]
 # The verbs a road performs, named as the chat protocol names them, which a procedure is held to.
 bmo-chat-client.workspace = true
+# The one opening of a path a caller names, which holds a verb's file to its caller's own ground.
+bmo-app-transport.workspace = true
 # The moment a scanned message was sent, written as an instant.
 chrono.workspace = true
 # The receiver's env file, read for where it answers.

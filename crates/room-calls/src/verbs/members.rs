@@ -21,7 +21,7 @@ const ENTRY: &str = "a member of the room for letting in, the room's opener, a h
 const GOVERNS: &str = "the room's leader, a head of a unit that leads it, or the administrator in a room no account \
                        or unit leads";
 
-pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> Result<Value, Refusal> {
+pub(super) async fn run(receiver: &Receiver, actor: &Actor, asked: &Request) -> Result<Value, Refusal> {
   let room = room_of(NOUN, asked)?;
 
   readable(receiver, actor, room).await?;
@@ -38,7 +38,7 @@ pub(super) async fn run(receiver: &Receiver, actor: Actor, asked: &Request) -> R
 }
 
 /// One member's rights over the room's people, and whether the actor writes them.
-async fn show(receiver: &Receiver, actor: Actor, room: i64, account: i64) -> Result<Value, Refusal> {
+async fn show(receiver: &Receiver, actor: &Actor, room: i64, account: i64) -> Result<Value, Refusal> {
   let call = Call::get(&["rooms", &room.to_string(), "accounts", &account.to_string(), "grants"])
     .query("by", actor.account);
 
@@ -59,7 +59,7 @@ async fn on_the_record_alone(receiver: &Receiver, room: i64) -> Result<bool, Ref
 /// Whether the web unit's entry check lets the actor do the act to the account, refused where it does not.
 async fn entered(
   receiver: &Receiver,
-  actor: Actor,
+  actor: &Actor,
   room: i64,
   account: i64,
   act: &str,
@@ -87,7 +87,7 @@ async fn entered(
 }
 
 /// The accounts the key names, one or several, each let in once the entry check lets it.
-async fn add(receiver: &Receiver, actor: Actor, room: i64, asked: &Request) -> Result<Value, Refusal> {
+async fn add(receiver: &Receiver, actor: &Actor, room: i64, asked: &Request) -> Result<Value, Refusal> {
   if asked.set.contains_key("unit") {
     return Err(Refusal::new(
       "an organisation unit's members are let in by the console, which judges which units a person may reach",
@@ -137,7 +137,7 @@ async fn add(receiver: &Receiver, actor: Actor, room: i64, asked: &Request) -> R
 }
 
 /// A member taken out, or the actor's own account leaving the room.
-async fn remove(receiver: &Receiver, actor: Actor, room: i64, account: i64) -> Result<Value, Refusal> {
+async fn remove(receiver: &Receiver, actor: &Actor, room: i64, account: i64) -> Result<Value, Refusal> {
   if account != actor.account {
     entered(receiver, actor, room, account, "take-out").await?;
   }
@@ -152,7 +152,7 @@ async fn remove(receiver: &Receiver, actor: Actor, room: i64, account: i64) -> R
 
 /// A member's rights changed one at a time: `add` and `remove` name the list field `rights`, each member `let-in`
 /// or `take-out`.
-async fn set(receiver: &Receiver, actor: Actor, room: i64, asked: &Request) -> Result<Value, Refusal> {
+async fn set(receiver: &Receiver, actor: &Actor, room: i64, asked: &Request) -> Result<Value, Refusal> {
   let account = key_number(NOUN, asked, KEY)?;
 
   if !asked.set.is_empty() || asked.add.keys().chain(asked.remove.keys()).any(|field| field != "rights") {

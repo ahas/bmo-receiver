@@ -24,6 +24,8 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::routes::routes;
 
 const TOKEN: &str = "the-token";
+// The account keeping the machine whole, which the web unit names its administrator.
+const KEEPER: i64 = 1;
 const ROOM: i64 = -100;
 
 // The head of an OGG container, which is what a voice note is read as.
@@ -40,8 +42,13 @@ async fn stood(
   let standing = standing(scratch.db(), DataRoot::new(data.path()), [road.clone()].to_vec());
   let mut agent = registration(AGENT, SENDER, [ADDRESS].to_vec(), None);
 
+  // The files these sends name stand wherever the test wrote them, so the agent acts as the account that keeps
+  // the machine whole (docs/room-files.md, 「Tools that take a path」).
   agent.row.insert("role".to_owned(), serde_json::json!("chat"));
+  agent.row.insert("ownerAccount".to_owned(), serde_json::json!(KEEPER));
   standing.agency.registering([agent].to_vec());
+  standing.web.administering(&KEEPER.to_string());
+  standing.web.admin(KEEPER.to_string());
 
   let port = routes(standing.receiver.clone(), TOKEN);
   let web = standing.web.clone();

@@ -47,7 +47,8 @@ To open a room, use `bmo/room_open`; to add a chat-service room, `bmo/room_add`.
 
 ## bmo/avatar
 
-- `set` with `key` (`room/<room>`, `person/<number>` or `agent/<name>`) and `set: {"path": "<picture file>"}`.
+- `set` with `key` (`room/<room>`, `person/<number>` or `agent/<name>`) and `set: {"path": "<picture file>"}`, a
+  picture standing in the folders that are your account's own.
 - `remove` with `key`.
 
 ## bmo/notice_switch

@@ -682,6 +682,12 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (`docs/voiced-notices.md`, 「An answer said aloud」). Every send not carried or refused is handed to the room's supervisor as a quiet instruction and
   nothing goes out (`docs/messages.md`, 「Words handed to the room's supervisor」). `from` names the command or
   unit the words came through, which the handed words carry.
+- **A path an act names is judged by the account the asker's supervisor acts as**, the one rule every caller
+  naming a path is held to (`docs/room-files.md`, 「Tools that take a path」): the folders this route answers for
+  that account, and the whole machine for the administrator's account and for a send naming no supervisor, the
+  deployment's own hand. A path beyond the ground is answered in the `refusal` line with the one sentence, saying
+  nothing of whether the file stands, and a supervisor the agency registers with no owner account is refused the
+  send outright (`docs/codes.md`, `SupervisorRefusal`).
 - **`began`** is the moment the asking turn took its words, in epoch milliseconds. A send whose
   `began` is at or before its agent's reset point, the agency's as the receiver reads it then, is refused before
   anything else, its `refusal` (code `overtaken`, 409) telling the turn to end (`docs/wake.md`,

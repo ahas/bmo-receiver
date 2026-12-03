@@ -61,6 +61,7 @@ mod talks;
 mod thinking;
 mod tools_heard;
 mod verbs_draws;
+mod verbs_ground;
 mod verbs_messages;
 mod wake;
 mod window_close;

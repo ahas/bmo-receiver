@@ -21,7 +21,8 @@ use receiver_codes::SendRefusal;
 use serde::Deserialize;
 use serde_json::json;
 
-use room_calls::sends::{Act, Asked};
+use room_calls::reach::Reach;
+use room_calls::sends::{Act, Asked, Asker};
 use room_calls::turn::NO_ROOM;
 
 use super::{Answered, Served, answered, query, read, refused};
@@ -52,7 +53,10 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
         })
         .collect();
 
-      messages::photo(&sends, receiver.data_root(), chat, &pictures, input.reply_to, asker.job).await
+      let reach = reach(receiver, asker).await?;
+
+      messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, asker.job)
+        .await
     }
     Act::File(input) => {
       let files: Vec<messages::SendFile> = input
@@ -64,7 +68,9 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
         })
         .collect();
 
-      messages::file(&sends, receiver.data_root(), chat, &files, input.reply_to, asker.job).await
+      let reach = reach(receiver, asker).await?;
+
+      messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, asker.job).await
     }
     Act::React(input) => messages::react(&sends, chat, input.message, &input.emoji).await,
     Act::Pin(input) => messages::pin(&sends, chat, input.message, input.unpin).await,
@@ -78,6 +84,15 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
       .map(|line| vec![line])
       .map_err(VerbError::Refused),
   }
+}
+
+// How far the asker of a send reaches on this machine: the reach of the account the supervisor it names acts as,
+// which is the one rule every call that names a path is judged by (docs/room-files.md, 「Tools that take a
+// path」). A send whose asker names no supervisor is the deployment's own hand and reaches everywhere.
+async fn reach(receiver: &Receiver, asker: &Asker) -> Result<Reach, VerbError> {
+  super::supervisors::reach(receiver, asker.agent_name.as_deref())
+    .await
+    .map_err(|why| VerbError::Refused(why.error))
 }
 
 // The refusal of words asked in the agent's own round into the room that round answers.

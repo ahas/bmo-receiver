@@ -17,7 +17,7 @@ const IN_CONSOLE: &str = "ask the administrator to switch them in the console's 
 /// `notice_switch`: `list` the switches, `set <kind>` `on` true or false.
 pub(super) async fn notice_switch(
   receiver: &Receiver,
-  actor: Actor,
+  actor: &Actor,
   asked: &Request,
 ) -> Result<Value, Refusal> {
   const NOUN: &str = "notice_switch";
@@ -53,7 +53,7 @@ pub(super) async fn notice_switch(
 /// `default_answerer`: `show` the platform's own BMO, the agent the receiver's configuration names.
 pub(super) async fn default_answerer(
   receiver: &Receiver,
-  _actor: Actor,
+  _actor: &Actor,
   asked: &Request,
 ) -> Result<Value, Refusal> {
   const NOUN: &str = "default_answerer";
