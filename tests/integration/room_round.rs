@@ -1344,3 +1344,57 @@ async fn a_turn_and_the_words_pushed_into_it_name_the_room_files_they_hand_over(
   assert_eq!(round.session.turns.lock().unwrap()[0].files, [kept(1, "plan one.xlsx")]);
   assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![kept(2, "plan two.xlsm")]]);
 }
+
+// What a round on a session whose turn's end says its program compacted the session inside it, or not, left of the
+// session's record: the loads it holds, whether they were let go, and the folds reported to the agent's brain.
+async fn held_after_a_round(compacted: bool) -> (Option<usize>, bool, Vec<(i64, String)>) {
+  let scratch = Scratch::new().await;
+
+  crate::integration::common::session::no_stages(scratch.db()).await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
+
+  documents(data.path());
+
+  let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+  let session = Arc::new(StandInSession::new(SESSION, ANSWER).ending_with(json!({
+    "outcome": "answered",
+    "answer": ANSWER,
+    "compacted": compacted,
+  })));
+  let receiver = standing.receiver.clone();
+  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+  standing.agency.carrying_on(session.clone());
+  receiver.hold_runner(Arc::new(runner.clone()));
+  receiver.message(&said(1, FIRST), &Context::default(), owners_room()).await.unwrap();
+  until("the round's end", || {
+    !session.prompts().is_empty() && runner.idle() && !session.working()
+  })
+  .await;
+
+  if compacted {
+    until("the compaction reported", || !standing.brain.folds().is_empty()).await;
+  }
+
+  let held = standing.agency.loads.lock().unwrap().get(SESSION).map(Vec::len);
+  let forgotten = standing.agency.loads_forgotten.lock().unwrap().iter().any(|one| one == SESSION);
+
+  (held, forgotten, standing.brain.folds())
+}
+
+#[tokio::test]
+async fn a_turn_whose_program_compacted_the_session_lets_go_of_what_the_session_held() {
+  let (held, forgotten, reported) = held_after_a_round(false).await;
+
+  assert!(held.is_some_and(|held| held > 0), "a turn's room block is kept as held");
+  assert!(!forgotten, "nothing is let go after an ordinary turn");
+  assert!(reported.is_empty(), "nor is a fold reported");
+
+  let (held, forgotten, reported) = held_after_a_round(true).await;
+
+  assert_eq!(held, None, "a compacted session holds nothing on record");
+  assert!(forgotten, "its loads are let go");
+  assert_eq!(reported, vec![(BRAIN, SESSION.to_owned())], "the compaction is reported as a fold");
+}

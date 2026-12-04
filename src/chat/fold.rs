@@ -35,21 +35,8 @@ pub async fn compact(receiver: &Receiver, agent: &str, chat_id: i64, session: Op
 
   match folded {
     Ok(()) => {
-      // The brain's marks of what it handed the session clear with the fold (docs/wake.md).
       if let Some(session) = session {
-        super::consolidation::report_fold(receiver, agent, session).await;
-      }
-
-      // The folded session keeps its name and loses its detail: what it was handed in full goes again.
-      if let Err(why) = super::context::forget_documents(receiver, session).await {
-        eprintln!("the folded session's loads were not forgotten for chat {chat_id}: {}", why.detail);
-      }
-
-      if let Err(why) = super::situation::forget(receiver.db(), session).await {
-        eprintln!(
-          "the folded session's note versions were not forgotten for chat {chat_id}: {}",
-          why.detail
-        );
+        forget_held(receiver, agent, chat_id, session).await;
       }
 
       true
@@ -59,6 +46,29 @@ pub async fn compact(receiver: &Receiver, agent: &str, chat_id: i64, session: Op
 
       false
     }
+  }
+}
+
+/// What a folded session no longer holds, let go: the brain's marks of what it handed the session, every
+/// document and note version handed in full and the room's block it read, so the next turn hands them in full
+/// again. A session its program compacted inside a turn is let go of the same way (docs/unified-bmo.md, 「The
+/// system prompt and the room switch」).
+pub async fn forget_held(receiver: &Receiver, agent: &str, chat_id: i64, session: &str) {
+  super::consolidation::report_fold(receiver, agent, session).await;
+
+  if let Err(why) = super::context::forget_documents(receiver, Some(session)).await {
+    eprintln!("the folded session's loads were not forgotten for chat {chat_id}: {}", why.detail);
+  }
+
+  if let Err(why) = super::context::forget_room(receiver.db(), Some(session)).await {
+    eprintln!("the folded session's room block was not forgotten for chat {chat_id}: {}", why.detail);
+  }
+
+  if let Err(why) = super::situation::forget(receiver.db(), Some(session)).await {
+    eprintln!(
+      "the folded session's note versions were not forgotten for chat {chat_id}: {}",
+      why.detail
+    );
   }
 }
 

@@ -965,6 +965,13 @@ impl Carry {
         }
       }
 
+      // A turn whose program compacted the session inside it left what it was handed, and what the session held
+      // before, as a summary alone: the record of what it holds is let go as after a fold, so the next turn hands
+      // it in full again (docs/unified-bmo.md, 「The system prompt and the room switch」).
+      if ended.get("compacted").and_then(Value::as_bool).unwrap_or(false) {
+        super::fold::forget_held(receiver, agent, chat_id, &session.id).await;
+      }
+
       let _ = remember(
         db,
         agent,

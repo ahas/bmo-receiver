@@ -85,8 +85,10 @@
 - **Reference documents:**
   - Every reference document the gate hands is loaded in full once per session per version, and recorded the
     same way only after success, in the agency's record of the session's loads (`PUT /session-loads/{sessionId}`).
-  - That record is not emptied by a room switch; only a new session, a session fold and a new generation the
-    agency opens under the session empty it (`DELETE /session-loads/{sessionId}`).
+  - That record is not emptied by a room switch; only a new session, a session fold, a new generation the
+    agency opens under the session, and a turn whose end says its program compacted the session inside it
+    (`compacted`) empty it (`DELETE /session-loads/{sessionId}`). The fold and the compaction let go of the room's
+    block and the note versions the session read with it, so the next turn hands each in full again.
   - **A person's own thread** is the receiver's own document, not the gate's: a session is handed it whole on its
     first turn in the person's private room, then only the lines added since the last line it was handed, under a
     heading saying so; a turn with no new line attaches nothing and its pipeline record lists the piece as `held`. The
