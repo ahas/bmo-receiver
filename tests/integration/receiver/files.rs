@@ -645,6 +645,63 @@ async fn a_picture_with_no_caption_carries_its_note_and_path() {
   );
 }
 
+// An album of ten received, one row a picture under its first message, reads as one line: a note for each picture,
+// their number and the other messages it went out with (docs/pictures.md, 「Pictures received」).
+#[tokio::test]
+async fn a_received_album_of_ten_reads_as_one_line_with_every_picture_and_their_number() {
+  let (scratch, _data, standing) = stood().await;
+  let picture = encoded(RgbImage::from_pixel(8, 8, Rgb([10, 200, 30])).into(), ImageFormat::Jpeg);
+
+  scratch
+    .run(r#"INSERT INTO "photo_chats" ("chat_id", "look") VALUES ($1, 1)"#, vec![ROOM.into()])
+    .await;
+  for message_id in 500..510 {
+    let mut one = inbound(ROOM, message_id, 55, "");
+
+    one.album = Some(500);
+    standing
+      .receiver
+      .attachment(
+        &one,
+        &carrying(),
+        Room::default(),
+        &[file("1", "photo.jpg", "image/jpeg", picture.clone())],
+      )
+      .await
+      .unwrap();
+  }
+
+  let mut rows = vec![];
+  for message_id in 500..510 {
+    rows.push(
+      rows::message(standing.receiver.db(), ROOM, message_id, "road-a")
+        .await
+        .unwrap()
+        .unwrap(),
+    );
+  }
+  let shown = HashSet::new();
+  let lines = Reading {
+    receiver: &standing.receiver,
+    owner: 55,
+    fetch_on_demand: false,
+    shown: &shown,
+  }
+  .lines(&rows)
+  .await
+  .unwrap();
+
+  assert_eq!(lines.len(), 1, "{lines:?}");
+  for message_id in 500..510 {
+    assert!(lines[0].contains(&format!("{ROOM}/{message_id}.jpg")), "{}", lines[0]);
+  }
+  assert!(
+    lines[0].contains(&receiver_policy::fill_marks(&CHAT_ROUND.shape.album_pictures, &[("count", "10")])),
+    "{}",
+    lines[0]
+  );
+}
+
 #[tokio::test]
 async fn a_picture_that_could_not_be_kept_says_it_was_not_stored() {
   let (scratch, data, standing) = stood().await;

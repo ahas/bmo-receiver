@@ -1,7 +1,8 @@
 //! A room's words as the default answerer's session reads them (docs/bmo-window.md, 「What every turn carries」;
 //! docs/pictures.md, 「Pictures received」): one line to a send in the room shape — the instant, the message's
 //! number, its sender with the owner's tag, its words and a bracketed note for each thing it carries: a picture,
-//! a file, the album it went out in, the message it replies to and that message's picture.
+//! a file, the number of pictures and the album it went out in, the message it replies to and that message's
+//! picture.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -180,6 +181,14 @@ fn image_replied(look: bool, id: i64, stored: Option<&str>) -> String {
 }
 
 // A path the disk still holds.
+// The later pictures of an album kept under one message beside its first, in their order: an album an agent sent
+// is one row whose later pictures stand only as files (docs/pictures.md, 「A picture an agent sent」).
+fn later_pictures(first: &str, message_id: i64) -> Vec<std::path::PathBuf> {
+  let folder = Path::new(first).parent().unwrap_or(Path::new(""));
+
+  (1..).map_while(|place| files::later_picture(folder, message_id, place)).collect()
+}
+
 fn present(path: &str) -> bool {
   Path::new(path).exists()
 }
@@ -313,10 +322,17 @@ impl Reading<'_> {
     let mut notes = Vec::new();
     let look = looks_in(self.receiver, message.chat_id).await?;
     let mut secret_noted = false;
+    let mut pictures = 0;
 
     for one in std::iter::once(message).chain(send.rest.iter().copied()) {
       if let Some(path) = &one.image_path {
         notes.push(image_attached(look, present(path).then_some(path.as_str())));
+        pictures += 1;
+
+        for later in later_pictures(path, one.message_id) {
+          notes.push(image_attached(look, Some(&later.to_string_lossy())));
+          pictures += 1;
+        }
       } else if one.image_state.as_deref() == Some("failed") {
         notes.push(shape.image_not_stored.clone());
       }
@@ -378,6 +394,9 @@ impl Reading<'_> {
       }
     }
 
+    if pictures > 1 {
+      notes.push(fill_marks(&shape.album_pictures, &[("count", &pictures.to_string())]));
+    }
     notes.extend(album_note(send));
 
     // The replied-to message is read once and stands for both notes: what it said, then its picture.

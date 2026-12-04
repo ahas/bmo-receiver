@@ -91,8 +91,10 @@ receiver keeps the pictures and decides what a session is shown.
 - **Several photos sent at once reach the agent as one message.** The archive keeps a row for each picture of an
   album, each naming the album's first message, and every list of a room's messages a session reads (the new
   messages, the archived stretch, the messages waited on, a push mid-turn, the recent lines the gate reads) stands
-  an album as one line: under its first message's number, its words once, a note for each picture and a note
-  naming the other messages it went out with, so an answer can still be pinned to any of them.
+  an album as one line: under its first message's number, its words once, a note for each picture, a note of how
+  many pictures it holds and a note naming the other messages it went out with, so an answer can still be pinned
+  to any of them. An album an agent sent stands the same way: its one row's later pictures, kept beside its first
+  (「A picture an agent sent」), each take a note of their own and are counted with it.
 - **Stored pictures are kept for good:** nothing deletes them but the room's removal.
 
 ## The console's picture viewer

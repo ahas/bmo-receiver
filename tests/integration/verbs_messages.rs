@@ -1,6 +1,7 @@
 //! The sends of the receiver's verbs over a scratch database (docs/messages.md): the acts on a message, a room's
 //! file kept to its room, pictures and files carried with no caption, and the record's own acts.
 
+use std::collections::HashSet;
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -9,12 +10,16 @@ use bmo_chat_client::{
 };
 use tempfile::tempdir;
 
+use bmo_receiver::chat::shape::Reading;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Receiver;
+use bmo_receiver::receiver::rows;
 use bmo_receiver::verbs::VerbError;
 use bmo_receiver::verbs::messages::{Picture, SendFile, file, photo, pin, react, sticker};
 use bmo_receiver::verbs::room_files::{room_file_refusal, room_stores};
 use bmo_receiver::verbs::sends::{Sends, verb_refusal};
+use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_policy::fill_marks;
 use room_calls::reach::Reach;
 
 use crate::integration::common::Scratch;
@@ -203,6 +208,59 @@ async fn a_picture_under_the_data_root_goes_as_its_bytes_and_is_kept_under_its_m
 
   assert!(stored.ends_with(&format!("images/{ROOM}/900.jpg")), "{stored}");
   assert_eq!(std::fs::read(&stored).unwrap(), picture, "the picture sent is the picture kept");
+}
+
+// An album of ten an agent sent is kept as one row and its later pictures beside its first, and reads as a received
+// album does: one line, a note for each picture and their number (docs/pictures.md, 「Pictures received」).
+#[tokio::test]
+async fn an_album_of_ten_an_agent_sent_reads_as_one_line_with_every_picture_and_their_number() {
+  let (scratch, _road, root, _data, sends) = picturing_road().await;
+  let folder = root.collected().join(ROOM.to_string());
+
+  std::fs::create_dir_all(&folder).unwrap();
+  let pictures: Vec<Picture> = (0..10)
+    .map(|place| {
+      let path = folder.join(format!("drawing-{place}.png"));
+
+      std::fs::write(&path, png()).unwrap();
+      Picture {
+        url: path.to_string_lossy().into_owned(),
+        label: None,
+      }
+    })
+    .collect();
+  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false)
+    .await
+    .unwrap();
+  scratch
+    .run(r#"INSERT INTO "photo_chats" ("chat_id", "look") VALUES ($1, 1)"#, vec![ROOM.into()])
+    .await;
+
+  let receiver = sends.receiver();
+  let row = rows::message(receiver.db(), ROOM, 900, "road-a").await.unwrap().unwrap();
+  let shown = HashSet::new();
+  let lines = Reading {
+    receiver: &receiver,
+    owner: OWNER,
+    fetch_on_demand: false,
+    shown: &shown,
+  }
+  .lines(&[row])
+  .await
+  .unwrap();
+
+  assert_eq!(lines.len(), 1, "{lines:?}");
+  let names = ["900.jpg".to_owned()]
+    .into_iter()
+    .chain((1..10).map(|place| format!("900-{place}.jpg")));
+  for name in names {
+    assert!(lines[0].contains(&format!("images/{ROOM}/{name}")), "{name} is noted: {}", lines[0]);
+  }
+  assert!(
+    lines[0].contains(&fill_marks(&CHAT_ROUND.shape.album_pictures, &[("count", "10")])),
+    "{}",
+    lines[0]
+  );
 }
 
 #[tokio::test]
