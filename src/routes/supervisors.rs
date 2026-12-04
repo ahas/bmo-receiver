@@ -719,7 +719,7 @@ async fn personal_turn(receiver: &Receiver, supervisor: &str, account: i64) -> b
   // A line typed straight into the supervisor's program, which the agency reads as the turn it is on now, is the
   // typist's own; the agency names the account that alone reaches the pane, and none where no one does. A room's
   // own program answering at the same time could be the one calling, so the typed turn then opens nothing, and a
-  // round the bot carries into the same program must be that account's own as well. A typed turn the agency
+  // round the service carries into the same program must be that account's own as well. A typed turn the agency
   // cannot read is none: the turn is judged by its round alone.
   if let Ok(Some(typed)) = receiver.units().agency.typed_turn(supervisor).await {
     if typed.typed_by != Some(account)
