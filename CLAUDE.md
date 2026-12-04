@@ -10,11 +10,8 @@ repository's, under `tools/`, each with its `tool.toml`.
 
 ## Rules
 
-- **`docs/` is canonical.** Read the document covering a change before changing code. A change that would
-  make it wrong or incomplete repairs it first, stating what is true now, and the code is then written to
-  match. `docs/api.md` and the OpenAPI document `docs/openapi.json` state every route this service serves, in
-  the one fixed wire format; `docs/boundary-api.md` states its configuration, its commands, every call it
-  makes on another unit and the gaps a sibling's document has not yet matched.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **No `bmo-*` dependency but the base libraries** `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`,
   `bmo-chain`, `bmo-secret-shapes` and `bmo-ui`. Another unit is reached through a port in this repository,
   over HTTP on the road the transport gives it; a
@@ -43,7 +40,6 @@ repository's, under `tools/`, each with its `tool.toml`.
   function a test needs becomes public in its own module.
 - **No directory named after its parent** (no `x/x`), and **only Cargo manifests at the root**: the root
   `Cargo.toml` is the workspace and also the service's package.
-- **Documents state what is true now**: no change history, no quoted source and no file-and-line pins.
 
 ## Checks
 
