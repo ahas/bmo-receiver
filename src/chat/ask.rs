@@ -46,7 +46,9 @@ const LAUNCH_GAP: Duration = Duration::from_secs(10);
 static OPENED: Mutex<u64> = Mutex::new(0);
 
 // The events a round's turn is followed by.
-const TURN_KINDS: &[&str] = &["turn.created", "turn.ended", "system-prompt-changed"];
+// The events a turn's round follows: its naming, its end, the prompt changing under it, and what it waits for
+// while its program is held back (the agency's `docs/api.md`, 「sessions」).
+const TURN_KINDS: &[&str] = &["turn.created", "turn.ended", "turn.changed", "system-prompt-changed"];
 
 /// A fresh name for one run of a room's conversation, since two runs of a room can open in the same moment.
 pub fn chat_run_name(chat_id: i64) -> String {
@@ -677,7 +679,14 @@ impl Carry {
           match step? {
             Step::Ended(end) if !sent_done && followed.turn().is_none() => early = Some(end),
             Step::Ended(end) => ended = Some(end),
-            Step::Event(Event { kind, .. }) => {
+            Step::Event(Event { kind, data, .. }) => {
+              // What the turn waits for stands on its picture until the agency says it clears.
+              if kind == "turn.changed"
+                && data.get("turnId").and_then(Value::as_i64).is_some_and(|turn| followed.turn() == Some(turn))
+              {
+                picture = picture.waited(data.get("waiting"));
+              }
+
               if kind == "system-prompt-changed"
                 && let Err(why) = generation::expect(db, agent, &session.id).await
               {

@@ -585,6 +585,7 @@ async fn the_kept_events_are_read_after_a_number_and_a_turn_is_read_by_its_id() 
       answer: Some("hi".to_owned()),
       reason: None,
       delivery: Some(Delivery::Delivered),
+      waiting: None,
     }
   );
   assert!(read.ended());

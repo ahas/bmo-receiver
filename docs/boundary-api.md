@@ -260,7 +260,7 @@ room's matter.
 | an answer attached to its run | `PATCH /runs/{runId}` | `messageId` alone | the run |
 | the events | `GET /events?kinds=` | | a stream of the kinds named, each event its number (`id`), `kind`, the moment it was published (`at`) and its `data` |
 | the events kept | `GET /events?after=&limit=1000` with `Accept: application/json` | | `items`, the events the agency still keeps after that number, each as the stream carries it, oldest first, and `more` |
-| a turn read | `GET /sessions/{sessionId}/turns/{turnId}` | | `state` (`running` or `ended`), and the end's `outcome`, `answer`, `reason` and `delivery` where the read carries them, which the agency's read does not yet: the end is then `turn.ended`'s. `unknown-turn` where the agency holds no record of the turn, and `unknown-session` where it no longer holds the session; either, and a turn read as ended whose end no kept event holds, fails the round that follows it, uncounted. Asked on every re-attachment and on every look at a working turn that no words went to, where its end standing or gone is what the round learns; a send answered whose turn was never named makes the round re-attach at its next look instead |
+| a turn read | `GET /sessions/{sessionId}/turns/{turnId}` | | `state` (`running` or `ended`), `waiting` as `turn.changed` names it while the turn runs, and the end's `outcome`, `answer`, `reason` and `delivery` where the read carries them, which the agency's read does not yet: the end is then `turn.ended`'s. `unknown-turn` where the agency holds no record of the turn, and `unknown-session` where it no longer holds the session; either, and a turn read as ended whose end no kept event holds, fails the round that follows it, uncounted. Asked on every re-attachment and on every look at a working turn that no words went to, where its end standing or gone is what the round learns; a send answered whose turn was never named makes the round re-attach at its next look instead |
 
 The events read, each by the part of the receiver its effect belongs to, on one stream that names every kind read
 and is opened again when it drops: `turn.created`, `turn.ended`, `supervisor-reset.created`,
@@ -275,7 +275,9 @@ after a number it no longer keeps answers `missed`, and the receiver then hands 
 
 Of the events whose shape the receiver reads:
 
-- **`turn.created`** names `session`, `turnId` and `run`. **`turn.ended`** names `session` and the turn's end as
+- **`turn.created`** names `session`, `turnId` and `run`. **`turn.changed`**, which a round's own stream reads
+  beside those two for its turn alone, names `session`, `turnId` and `waiting`, what the turn waits for while the agency holds its program back, its `for` the reason code the turn's
+  picture carries as `waitingOn` (`docs/api.md`, `run-progress`), or null as the wait clears. **`turn.ended`** names `session` and the turn's end as
   the send answers it: the turn under `turn`, `run`, `outcome`, `answer`, `answers`, `reason`, `engineError` and
   `delivery`, `taken` or `blocked`, which the receiver reads as the send's `delivered` and `blocked`. `answers` is
   each turn's answer of the program the round spanned, `text` and `opened` (`handed` or `program`), which the

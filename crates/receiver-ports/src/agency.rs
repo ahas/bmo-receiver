@@ -436,6 +436,10 @@ pub struct TurnRead {
   /// Whether its program took the turn's words, once it has ended.
   #[serde(default)]
   pub delivery: Option<Delivery>,
+  /// What the turn waits for while the agency holds its program back, as the agency answers it — `for`, `service`,
+  /// `reason` and `since` — or none while nothing holds it.
+  #[serde(default)]
+  pub waiting: Option<Value>,
 }
 
 impl TurnRead {

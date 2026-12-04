@@ -407,11 +407,18 @@ impl Attached {
             self.session
           )));
         }
-        Ok(_) => {
+        // A turn that runs on is told as what it waits for now, since a `turn.changed` the cut swallowed would
+        // otherwise leave a wait standing on its picture, or none where one began.
+        Ok(read) => {
           self.cut_since = None;
           println!("session {}: re-attached to turn {turn}, which runs on", self.session);
 
-          return Ok(None);
+          return Ok(Some(Step::Event(Event {
+            kind: "turn.changed".to_owned(),
+            data: json!({ "session": self.session, "turnId": turn, "waiting": read.waiting }),
+            id: None,
+            at: None,
+          })));
         }
         Err(why) if unreachable(&why) => self.waited("its turn", &why).await?,
         Err(why) => {

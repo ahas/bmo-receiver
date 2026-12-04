@@ -856,7 +856,11 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   went on working, redacted, run into one line and cut at 240 characters, never its answer
   (`docs/receiver.md`, 「The event stream」) — and `thinking`, the last thinking block the run wrote, redacted and
   cut at the policy's ceiling, on a turn working in the owner's private chat and null on every other
-  (`docs/messages.md`, 「A working turn's thinking」).
+  (`docs/messages.md`, 「A working turn's thinking」) — and `waitingOn`, what the turn waits for while the agency
+  holds its program back, as the agency's own reason code read off its `turn.changed` (`server-concurrency`, a
+  model server already serving all of its runs at once, among them), whatever the `phase`, and null once the
+  agency says the wait cleared or a re-attachment reads the turn waiting on nothing; a screen says a code it has
+  words for and passes over one it has none for.
 
 ## Typing and presence
 

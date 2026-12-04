@@ -75,6 +75,9 @@ pub struct RunProgress {
   pub said: Vec<SaidLine>,
   /// The last thinking block the run wrote, on a turn working in the owner's private chat; none on every other.
   pub thinking: Option<String>,
+  /// What the turn waits for while its program is held back, as the agency's reason code (its `docs/api.md`,
+  /// 「sessions」, `server-concurrency` among them), whatever its phase; none while nothing holds it.
+  pub waiting_on: Option<String>,
   // What the turn wrote since its last call, which a call coming after it makes progress lines of and which is
   // otherwise its answer.
   #[serde(skip)]
@@ -117,6 +120,7 @@ impl Default for RunProgress {
       dropped_context: 0,
       said: vec![],
       thinking: None,
+      waiting_on: None,
       held: vec![],
       open: None,
       measured: 0,
@@ -141,6 +145,17 @@ impl RunProgress {
         })
         .collect(),
     )
+  }
+
+  /// The picture carrying what the agency says the turn waits for: its `for` code while it waits and nothing once
+  /// it clears. The phase stays the log's, since the program may already be at work while its request waits.
+  pub fn waited(mut self, waiting: Option<&Value>) -> Self {
+    self.waiting_on = waiting
+      .and_then(|waiting| waiting.get("for"))
+      .and_then(Value::as_str)
+      .map(str::to_owned);
+
+    self
   }
 
   /// The picture carrying `block` as the run's last thinking block: as it stands with its secret-shaped
@@ -750,6 +765,7 @@ struct Drawn {
   dropped_context: usize,
   said: Vec<SaidLine>,
   thinking: Option<String>,
+  waiting_on: Option<String>,
 }
 
 impl Drawn {
@@ -762,6 +778,7 @@ impl Drawn {
       dropped_context: progress.dropped_context,
       said: progress.said.clone(),
       thinking: progress.thinking.clone(),
+      waiting_on: progress.waiting_on.clone(),
     }
   }
 }
