@@ -402,3 +402,28 @@ async fn a_person_who_set_no_account_is_placed_on_their_own_pc_for_their_own_sig
   assert_eq!(own(&front, PERSON).await.0, 404, "a person who set an account is placed as they set it");
   assert_eq!(own(&front, 9).await.0, 404, "a person bound to no machine is placed nowhere");
 }
+
+// Another bot's album of ten pictures, read through an account and handed over at once, every picture under one
+// sender and one second, is kept whole: one row a picture, none merged into another by its sender and its second.
+#[tokio::test]
+async fn an_album_read_through_an_account_in_one_second_is_kept_one_row_a_picture() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let picture = |message: i64| {
+    let mut body = line("[Photo]", None);
+
+    body["senderName"] = json!("Another bot");
+    body["album"] = json!(500);
+    body["files"] =
+      json!([{ "id": message.to_string(), "name": "photo.jpg", "mime": "image/jpeg", "bytes": "aGk=" }]);
+    body
+  };
+
+  futures_util::future::join_all((500..510).map(|message| {
+    let front = &front;
+    async move { handed(front, GROUP, message, Some(ADMINISTRATOR), picture(message)).await }
+  }))
+  .await;
+
+  assert_eq!(kept(&scratch, GROUP).await, vec![Some(ADMINISTRATOR); 10]);
+}
