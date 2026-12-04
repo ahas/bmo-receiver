@@ -137,6 +137,7 @@ impl StandInSession {
       answer: end.get("answer").and_then(|one| one.as_str()).map(str::to_owned),
       reason: end.get("reason").and_then(|one| one.as_str()).map(str::to_owned),
       delivery: end.get("delivery").cloned().and_then(|one| serde_json::from_value(one).ok()),
+      waiting: None,
     })
   }
 

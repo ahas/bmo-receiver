@@ -764,3 +764,23 @@ fn a_thinking_block_holding_an_answer_mark_is_passed_over() {
   assert_eq!(drafted.thinking.as_deref(), Some("weighing what the room asked"));
   assert!(!picture_of(&drafted).to_string().contains("<<SEND"), "{}", picture_of(&drafted));
 }
+
+#[test]
+fn what_the_agency_says_a_turn_waits_for_stands_on_its_picture_until_it_clears() {
+  let mut told = Told::default();
+  let working = RunProgress::default();
+
+  assert!(told.tell(&working, 0, 60_000).is_some());
+
+  let held = working.waited(Some(&json!({ "for": "server-concurrency", "since": 1 })));
+  let picture = told.tell(&held, 1, 60_000).expect("a wait beginning is told at once");
+
+  assert_eq!(picture["phase"], "thinking");
+  assert_eq!(picture["waitingOn"], "server-concurrency");
+
+  let cleared = held.waited(None);
+  let picture = told.tell(&cleared, 2, 60_000).expect("a wait clearing is told at once");
+
+  assert_eq!(picture["phase"], "thinking");
+  assert_eq!(picture["waitingOn"], Value::Null);
+}

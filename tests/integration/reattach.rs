@@ -51,6 +51,7 @@ async fn a_cut_turn_is_re_attached_to_and_its_end_read_off_the_turn() {
       answer: Some("read".to_owned()),
       reason: None,
       delivery: Some(Delivery::Delivered),
+      waiting: None,
     },
   );
 
@@ -166,6 +167,7 @@ async fn a_probe_of_the_named_turn_carries_its_end_or_tells_it_gone_or_says_noth
       answer: Some("read".to_owned()),
       reason: None,
       delivery: Some(Delivery::Delivered),
+      waiting: None,
     },
   );
   let followed = cut_after_its_start(&ended).await;
