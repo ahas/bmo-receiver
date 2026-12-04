@@ -348,6 +348,8 @@ that room's supervisor, whose round there writes them as its message, its stages
 - **A voice briefing turn is no round to send from.** The turn that writes a line's summary or full reading
   answers with the script alone, and a send its agent asks into that room meanwhile is refused `briefing-turn`
   (`docs/voiced-notices.md`, 「The summary of a notice turn」).
+- **Nor is a quiet turn.** A turn no room's words opened that holds only agent-only rows refuses a send its agent
+  asks into that room, `quiet-turn` (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
   run, a worker, a runner, a unit's own process, a script or a turn's tool call that failed over to the shell asks
   the same route, and the receiver queues a quiet instruction marked as words handed to the supervisor and

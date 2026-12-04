@@ -170,7 +170,13 @@ that session without the room hearing it.
   round carrying only such rows is a quiet turn whose reply is dropped, and no room message is sent. The tool
   list's notes, a failure order of a broken run, a run past its clock and a document reload are marked so; a
   notice meant for the room is not, and a round carrying one sends its answer as any room notice does. A round
-  that also read a room's words answers those words, with the agent-only record read as part of the turn.
+  that also read a room's words answers those words, with the agent-only record read as part of the turn. While
+  such a quiet turn works, a send its agent asks into the room is refused (`quiet-turn`), until a push puts words
+  into it.
+- **A round no room's words opened answers its instructions alone.** It carries none of the room's words that
+  called nobody, which wait past the read mark for the next round somebody's words open; a turn of it that opens
+  a session or returns to a room shows them as background under a head saying the turn answers none of them; and
+  its answer is pinned to no message past the read mark that the round does not hold.
 - **A row waits for a turn to take it.** A row carries no expiry: it is delivered with the round it is handed
   to, however long it waited, and a newer row of the same kind in the chat replaces one not yet handed.
 - **A row moves through one lifecycle, and no row is ever deleted.** It is pending until the pass hands it to a
@@ -458,7 +464,8 @@ Beside the reference, a turn carries the room's messages the agent has not read:
   into it, so the block carries only the messages after the room's read marker that no turn handed it — words
   that called nobody, said in a group room before someone called the agent — leaving the agent's own out. A
   round with none such carries no block. The words that arrived after its message turn went out and no push put
-  in still stand in the closing check (`docs/instruction.md`, 「What came in meanwhile」).
+  in still stand in the closing check (`docs/instruction.md`, 「What came in meanwhile」). A round no room's
+  words opened carries none of them (「Quiet instruction」).
 - **At most a set number of them:** the archived block carries the newest unread messages in their order, as
   many as the chat round's policy sets (`archived_messages`, 100 by default). Where more were unread, the block
   says in one line how many older ones it left out and that they stand in the room's archive, where the agent's

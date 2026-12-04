@@ -715,6 +715,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   reading for an agent in a room, a send that agent asks into that room, of any act and from no job, is refused
   `briefing-turn`, its `refusal` saying that the turn's answer is the script itself and nothing is sent into the
   room from it (`docs/voiced-notices.md`, 「The summary of a notice turn」).
+- **A quiet turn sends nothing.** While a turn of an agent works in a room that no room's words opened and that
+  holds only agent-only rows, a send that agent asks into that room, of any act and from no job, is refused
+  `quiet-turn` (`docs/bmo-window.md`, 「Quiet instruction」). Words a push puts into the turn make it a room's turn.
 - **A `say`** is handed, or refused in its own round's room. With `reply`, asked from a round of another room,
   the room it is handed to is armed to relay its answer back once the round carrying it has sent its message
   (`docs/messages.md`, 「Words handed to the room's supervisor」).

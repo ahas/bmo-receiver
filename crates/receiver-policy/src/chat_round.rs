@@ -75,6 +75,7 @@ impl Voice {
 pub struct Blocks {
   pub archived: String,
   pub archived_end: String,
+  pub uncalled: String,
   pub archived_left_out: String,
   pub waited: String,
   pub waited_end: String,

@@ -55,5 +55,6 @@ An answer with `isError: true` is a refusal; its text says why.
 | `the road <road> does not perform ...` | That road carries no text line, so nothing was drawn. Pass `via` with another road that reaches the room, or say so in your answer. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
 | `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
+| `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then answer <<SKIP>>. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | The draw may have been made. Do not draw again; look at the room for its line. |

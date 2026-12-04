@@ -10,7 +10,8 @@
 //! that round answers is refused, and every other send is handed to the room's supervisor as an order, whose round
 //! there writes it, and nothing goes out on that call. `speak` marks the asker's own round's answer to go out said
 //! aloud, and is refused anywhere else (docs/voiced-notices.md, 「An answer said aloud」). A send an agent asks into
-//! a room its voice briefing turn is being carried in is refused before any of these.
+//! a room its voice briefing turn is being carried in is refused before any of these, and so is one asked into a
+//! room its quiet turn works in, which no room's words opened and which holds only agent-only rows.
 
 use axum::{
   body::Bytes,
@@ -29,6 +30,7 @@ use super::{Answered, Served, answered, query, read, refused};
 use crate::chat::briefing_turn;
 use crate::chat::cut_off;
 use crate::chat::handed;
+use crate::chat::quiet_turn;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken;
 use crate::receiver::Receiver;
@@ -139,6 +141,10 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   }
 
   if let Some(refusal) = briefing_turn::refused(&receiver, &asked.asker) {
+    return answered(json!({ "lines": [], "refusal": refusal }));
+  }
+
+  if let Some(refusal) = quiet_turn::refused(&receiver, &asked.asker) {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 

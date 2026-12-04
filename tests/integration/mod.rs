@@ -36,6 +36,7 @@ mod owed_replies;
 mod own_programs;
 mod owner_room;
 mod private_thread;
+mod quiet_turns;
 mod reattach;
 mod receiver;
 mod relaunch;

@@ -26,6 +26,7 @@ pub mod mid_turn;
 pub mod notices;
 pub mod overtime;
 pub mod progress;
+pub mod quiet_turn;
 pub mod stages;
 pub use room_calls::promises;
 pub mod prompt;

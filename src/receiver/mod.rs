@@ -381,6 +381,13 @@ pub trait Runner: Send + Sync {
     false
   }
 
+  /// Whether a quiet turn of the agent's is working in the room now: no room's words opened it and it holds only
+  /// agent-only rows, so no send of the agent's into the room is carried (docs/bmo-window.md, 「Quiet
+  /// instruction」); none is where no conversations stand.
+  fn in_quiet_turn(&self, _agent: &str, _chat_id: i64) -> bool {
+    false
+  }
+
   /// The answer of the agent's round working in the room marked to go out said aloud, with the emotion it is said
   /// with (docs/voiced-notices.md, 「An answer said aloud」): whether a round stood there to mark; none does where no
   /// conversations stand.

@@ -186,9 +186,15 @@ async fn archived(
   let db = receiver.db();
   let last_read = rows::last_read(db, round.chat_id).await?;
 
-  // A later call of the round carries none: its first call already handed the session what it missed.
+  // A later call of the round carries none: its first call already handed the session what it missed. A round no
+  // room's words opened carries none either: words that called nobody are no turn's to answer, so they wait for
+  // the next round somebody's words open, the read mark standing before them.
   if !opening {
-    return if round.first_call { never_handed(db, round, last_read).await } else { Ok(vec![]) };
+    return if round.first_call && !round.batch.is_empty() {
+      never_handed(db, round, last_read).await
+    } else {
+      Ok(vec![])
+    };
   }
 
   let unified = unified_session(receiver, round.agent).await;
@@ -249,8 +255,19 @@ pub fn carried_unread(mut unread: Vec<Inbound>, cap: usize) -> (Vec<Inbound>, us
 /// The archived block's opening: its head counting the messages it carries, and where it left older ones out,
 /// the line counting them.
 pub fn archived_head(carried: usize, left_out: usize) -> Vec<String> {
+  block_head(&CHAT_ROUND.blocks.archived, carried, left_out)
+}
+
+/// The opening of the archived block a round no room's words opened carries on a turn that opens a session or
+/// returns to a room: its head saying the messages called nobody and are background this turn answers none of,
+/// and where it left older ones out, the line counting them.
+pub fn uncalled_head(carried: usize, left_out: usize) -> Vec<String> {
+  block_head(&CHAT_ROUND.blocks.uncalled, carried, left_out)
+}
+
+fn block_head(opening: &str, carried: usize, left_out: usize) -> Vec<String> {
   let blocks = &CHAT_ROUND.blocks;
-  let mut head = vec![fill_marks(&blocks.archived, &[("count", &carried.to_string())])];
+  let mut head = vec![fill_marks(opening, &[("count", &carried.to_string())])];
 
   if left_out > 0 {
     head.push(fill_marks(&blocks.archived_left_out, &[("count", &left_out.to_string())]));
@@ -412,7 +429,11 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     let lines = reading(false).lines(&archived).await?;
 
     parts.push(String::new());
-    parts.extend(archived_head(lines.len(), left_out));
+    parts.extend(if round.batch.is_empty() {
+      uncalled_head(lines.len(), left_out)
+    } else {
+      archived_head(lines.len(), left_out)
+    });
     parts.extend(lines);
     parts.push(blocks.archived_end.clone());
   }

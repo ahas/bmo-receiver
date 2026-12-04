@@ -15,6 +15,7 @@ static SCAFFOLDING: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     r"(?:^|\n)[ \t]*(?:END OF )?BMO ROOM CONTEXT(?:[ \t]|$)",
     r"(?:^|\n)[ \t]*Chat -?[0-9]+[^\n]*· (?:the owner's private chat|a user's own private chat|a group chat)",
     r"(?:^|\n)[ \t]*Archived messages since your last reply(?: \([0-9]+\))?:[ \t]*(?:\n|$)",
+    r"(?:^|\n)[ \t]*Messages of this room that called nobody, since your last reply(?: \([0-9]+\))?",
     r"(?:^|\n)[ \t]*New messages(?: \([0-9]+\))?:[ \t]*\n[ \t]*\[[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}",
     r"(?:^|\n)[ \t]*Messages you waited on with <<WAIT>>, still unanswered(?: \([0-9]+\))?:[ \t]*(?:\n|$)",
     r"(?:^|\n)[ \t]*END OF (?:NEW|ARCHIVED|WAITED) MESSAGES[ \t]*(?:\n|$)",

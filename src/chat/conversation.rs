@@ -509,6 +509,9 @@ pub struct Carried {
   // agency named the turn.
   own: Vec<i64>,
   turn: Option<(String, i64)>,
+  // A quiet turn: no room's words opened it and it holds only agent-only rows, so nothing of it goes into the room
+  // (docs/bmo-window.md, 「Quiet instruction」). Whatever a push puts in makes it a room's turn again.
+  quiet: bool,
 }
 
 impl Carried {
@@ -540,12 +543,19 @@ impl Carried {
       taken: None,
       own: vec![],
       turn: None,
+      quiet: false,
     }
   }
 
   /// The rows the round's own turn holds in its prompt, written as carried by the turn the agency names for it.
   pub fn holding(mut self, own: Vec<i64>) -> Self {
     self.own = own;
+    self
+  }
+
+  /// The turn marked quiet where `quiet` holds: no room's words opened it and every row it holds is agent-only.
+  pub fn quiet(mut self, quiet: bool) -> Self {
+    self.quiet = quiet;
     self
   }
 
@@ -1795,6 +1805,16 @@ impl Conversations {
     self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight)
   }
 
+  /// Whether the turn working in the room now is a quiet one, which sends nothing into the room
+  /// (docs/bmo-window.md, 「Quiet instruction」).
+  pub fn in_quiet_turn(&self, chat_id: i64) -> bool {
+    self
+      .state()
+      .active
+      .get(&chat_id)
+      .is_some_and(|conv| conv.in_flight && conv.carried.as_ref().is_some_and(|carried| carried.quiet))
+  }
+
   /// Words taken into the turn that is being carried join its record as they are taken, before any paragraph built
   /// from them reaches the turn: their speakers, any word they give no sender to, and any brought in from elsewhere.
   /// Nothing leaves the record before its turn ends, so a turn that once held another's words is nobody's own to its
@@ -2234,12 +2254,30 @@ impl Conversations {
   // The round's answer pinned to the message the agent marked (docs/instruction.md, 「The answer is pinned only to
   // the message the agent marks」): the one its number names, the newest it answers where the mark names none, and
   // nothing where it set no mark, where the room's record does not hold the message or no road can aim at it.
-  async fn pin(&self, chat_id: i64, answered: &[Inbound], named: Option<i64>) {
+  // `unread_before` is the read mark of a round no room's words opened: such a round answers no message past it
+  // that it does not hold, since words that called nobody are no turn's to answer (docs/bmo-window.md, 「Quiet
+  // instruction」).
+  async fn pin(
+    &self,
+    chat_id: i64,
+    answered: &[Inbound],
+    named: Option<i64>,
+    unread_before: Option<Option<i64>>,
+  ) {
+    let db = self.0.receiver.db();
     let message = match named {
       Some(0) => answered.last().cloned(),
       Some(id) => match answered.iter().find(|message| message.message_id == id) {
         Some(message) => Some(message.clone()),
-        None => rows::message(self.0.receiver.db(), chat_id, id, "").await.ok().flatten(),
+        None => {
+          let reachable = match unread_before {
+            None => true,
+            Some(None) => false,
+            Some(Some(read)) => stands_at_or_before(db, chat_id, id, read).await,
+          };
+
+          if reachable { rows::message(db, chat_id, id, "").await.ok().flatten() } else { None }
+        }
       },
       None => None,
     };
@@ -2347,6 +2385,8 @@ impl Conversations {
       )
     };
     let (held_words, mut batch, roads, mut instructions, ids, events, room, first_call, mut held) = taken;
+    // A round no room's words opened stands on its read mark as it found it: the answer reaches no message past it.
+    let unread_before = batch.is_empty().then_some(held.last_consumed_id);
 
     // The round's privilege is its own people's words', in any room and whatever an earlier round of the
     // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is the
@@ -2438,6 +2478,7 @@ impl Conversations {
     held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
 
     let follower = Follower::new(self, chat_id);
+    let quiet = batch.is_empty() && Self::agent_only_round(&receiver, &record.settling).await;
 
     self.carry_turn(
       chat_id,
@@ -2449,7 +2490,8 @@ impl Conversations {
         composed.selection.entries.iter().map(|entry| entry.path.clone()).collect(),
         roads.clone(),
       )
-      .holding(ids.clone()),
+      .holding(ids.clone())
+      .quiet(quiet),
     );
 
     let started = now_ms();
@@ -2635,7 +2677,7 @@ impl Conversations {
     let named = made
       .reply_to
       .or_else(|| self.state().active.get(&chat_id).and_then(|conv| conv.reply_marked));
-    self.pin(chat_id, &batch, named).await;
+    self.pin(chat_id, &batch, named, unread_before).await;
 
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.reply_marked = None;
@@ -3941,6 +3983,7 @@ impl Follower {
         let took =
           (messages.len(), instructions.len(), messages.clone(), ids.clone(), carried.turn.clone());
 
+        carried.quiet = false;
         carried.shown.extend(messages);
         carried.roads.extend(roads);
         carried.settling.extend(ids);

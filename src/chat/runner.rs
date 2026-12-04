@@ -201,6 +201,10 @@ impl crate::receiver::Runner for Runner {
     self.lanes(agent).iter().any(|conversations| conversations.in_briefing(chat_id))
   }
 
+  fn in_quiet_turn(&self, agent: &str, chat_id: i64) -> bool {
+    self.lanes(agent).iter().any(|conversations| conversations.in_quiet_turn(chat_id))
+  }
+
   fn speak(&self, agent: &str, chat_id: i64, spoken: super::spoken::Spoken) -> bool {
     self
       .holding(agent, chat_id)

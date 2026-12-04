@@ -61,6 +61,14 @@ pub enum SendRefusal {
      sent into the room from it; answer with the script alone, with no talk, send or voice note"
   )]
   BriefingTurn { agent: String, room: i64 },
+  /// The agent's session asked a send into a room while its quiet turn works there: a turn no room's words opened
+  /// that holds only agent-only rows, of which nothing goes into the room.
+  #[error(
+    "this is a quiet turn of {agent} in the room {room}: no one in the room called you, and the instructions it \
+     carries are for you alone, so nothing is sent into the room from it; act on them with your other tools and \
+     answer <<SKIP>>"
+  )]
+  QuietTurn { agent: String, room: i64 },
   /// The agent's own round asked words into the room it answers: a line, a spoken talk, a voice note or a caption,
   /// whose words go only into the round's answer, which the instruction stages check.
   #[error(
@@ -106,6 +114,7 @@ impl SendRefusal {
       | Self::Unnumbered { .. }
       | Self::ArchivedRoom { .. }
       | Self::BriefingTurn { .. }
+      | Self::QuietTurn { .. }
       | Self::WordsInAnswer { .. }
       | Self::SpeakOutsideRound { .. }
       | Self::SpeakVoiceless { .. }
