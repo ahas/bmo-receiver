@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use bmo_chat_client::{ReceiverAccount, ReceiverRoom};
+use bmo_chat_client::{OwnNode, ReceiverAccount, ReceiverRoom};
 
 use super::{Receiver, reads};
 use crate::roads::{added, providers};
@@ -95,6 +95,27 @@ pub async fn one(receiver: &Receiver, via: &str, account: i64) -> Result<Option<
     handle: set.handle,
     node: set.node,
     rooms: rooms_of(receiver, via, account, administrator).await.map_err(|why| why.to_string())?,
+  }))
+}
+
+/// The node a person's own PC stands as, for the chat service `via` to place a look on for their own sign-in alone,
+/// reading nothing of their chats: the machine their account is bound to, where they set no account on that service,
+/// one who set one being placed as they set it; none where they are bound to none (docs/receiver.md, 「A person's
+/// messenger account」).
+pub async fn own_node(receiver: &Receiver, via: &str, account: i64) -> Result<Option<OwnNode>, String> {
+  if receiver
+    .roads()
+    .messenger_of(account, via)
+    .await
+    .map_err(|why| format!("the messenger account of account {account} on {via} could not be read: {why}"))?
+    .is_some()
+  {
+    return Ok(None);
+  }
+
+  Ok(receiver.roads().own_machine(account).await?.map(|node| OwnNode {
+    account_id: account,
+    node,
   }))
 }
 

@@ -123,6 +123,10 @@ pub trait MessengerAccounts: Send + Sync {
 
   /// The platform administrator's account, where one stands; why where it could not be read.
   fn administrator_account(&self) -> BoxFuture<'_, Result<Option<i64>, String>>;
+
+  /// The machine the person `account` is bound to, the node their own PC stands as; none where they are bound to
+  /// none, and why where it could not be read.
+  fn own_machine(&self, account: i64) -> BoxFuture<'_, Result<Option<String>, String>>;
 }
 
 /// The person whose own account a send acts in: the account it names where it speaks in a person's voice and names
@@ -329,6 +333,15 @@ impl Roads {
     }
 
     Ok(read)
+  }
+
+  /// The node a person's own PC stands as: the machine their account is bound to, none where they are bound to none
+  /// or the roads were given no reading of people, and why where it could not be read.
+  pub async fn own_machine(&self, account: i64) -> Result<Option<String>, String> {
+    let messengers = self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let Some(messengers) = messengers else { return Ok(None) };
+
+    messengers.own_machine(account).await
   }
 
   /// Every person who could set a messenger account, in ascending order of account: none where the roads were given

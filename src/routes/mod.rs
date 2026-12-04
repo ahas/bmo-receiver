@@ -478,6 +478,7 @@ pub fn served() -> Vec<String> {
         "GET /chat/rooms/{room_id}",
         "GET /chat/accounts",
         "GET /chat/accounts/{account_id}",
+        "GET /chat/accounts/{account_id}/own-node",
         "PUT /chat/rooms/{room_id}/messages/{message_id}",
         "PATCH /chat/rooms/{room_id}/messages/{message_id}",
         "POST /chat/avatar-changes",

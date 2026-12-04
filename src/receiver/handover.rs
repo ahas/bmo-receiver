@@ -14,7 +14,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bmo_chat_client::{
   AccountQuery, AccountsQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch,
-  HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, PresenceChange,
+  HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, OwnNode, PresenceChange,
   ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomMove, RoomQuery, RoomsQuery,
   TypingMark, WireError, receiver_router,
 };
@@ -610,6 +610,12 @@ impl ChatReceiver for Receiver {
     super::readers::one(self, &query.via, account_id)
       .await
       .map_err(|why| WireError::new(ErrorCode::Failed, format!("The account could not be read: {why}.")))
+  }
+
+  async fn own_node(&self, account_id: i64, query: AccountQuery) -> Result<Option<OwnNode>, WireError> {
+    super::readers::own_node(self, &query.via, account_id)
+      .await
+      .map_err(|why| WireError::new(ErrorCode::Failed, format!("The own PC could not be read: {why}.")))
   }
 
   // A file carried as a part is written into the message-file store's spool, so filing it moves it within one disk

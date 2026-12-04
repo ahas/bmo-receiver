@@ -257,6 +257,12 @@ flowchart TD
   setting afresh, so a person who sets an account, takes it off or chooses another node is told from the next
   list. `GET /accounts/{accountId}` answers one account the same way, and refuses `not-found` for a person who set
   none, which is what a service reads as nothing to read. A service is told only of the accounts set on it.
+- **A person who set no account on a chat service is placed on their own PC for its look on their own sign-in
+  alone** (bmo-chat's `GET /accounts/{accountId}/own-node`): the machine their account is bound to at the web unit
+  (`GET /users/{user}/node`), as the node a service such as Teams opens the person's own page on to hand a unit
+  acting for them the token that page holds. Nothing of their chats is read through it and nothing is handed over
+  under it. A person who set an account on the service is placed as they set it, one bound to no machine, or who
+  left, is answered none, and a machine that cannot be read fails the question saying why.
 - **The rooms told with an account** are the rooms the receiver holds words of read through that account on that
   service, and every room added on that service (「Adding a room」), each `read` true where it was added there, so
   the people's words of an added room are read through the accounts in it. Everything else of the account is the

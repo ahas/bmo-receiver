@@ -17,6 +17,7 @@ use tower::ServiceExt;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, put, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
+use receiver_ports::web::UserNode;
 
 /// The chat service these tests stand on.
 const ROAD: &str = "road-a";
@@ -350,4 +351,54 @@ async fn an_added_room_is_told_with_the_account_it_was_added_through_alone() {
 
   assert_eq!(rooms(&asked(&front, PERSON).await.1), vec![(-710, true)]);
   assert_eq!(rooms(&asked(&front, ADMINISTRATOR).await.1), vec![(-711, true)]);
+}
+
+// What the receiver answers a service that asks for a person's own PC: its status and, where it holds one, the node.
+async fn own(front: &Front, account: i64) -> (u16, Value) {
+  let chat = routes(front.standing.receiver.clone(), CHAT_TOKEN);
+  let asked = Request::get(format!("/chat/accounts/{account}/own-node?via={ROAD}"))
+    .header("authorization", format!("Bearer {CHAT_TOKEN}"))
+    .body(Body::empty())
+    .unwrap();
+  let answer = chat.oneshot(asked).await.unwrap();
+  let status = answer.status().as_u16();
+  let body: Value =
+    serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap_or(Value::Null);
+
+  (status, body)
+}
+
+// A person who set no account on a service is placed on their own PC for its look on their own sign-in alone: the
+// machine their account is bound to; one who set an account there is placed as they set it, and one bound to no
+// machine is placed nowhere (docs/receiver.md, 「A person's messenger account」).
+#[tokio::test]
+async fn a_person_who_set_no_account_is_placed_on_their_own_pc_for_their_own_sign_in_alone() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  front.standing.web.nodes.lock().unwrap().insert(
+    BLANK.to_string(),
+    UserNode {
+      agent: Some("desk-c".to_owned()),
+      attached: true,
+      left: false,
+    },
+  );
+  front.standing.web.nodes.lock().unwrap().insert(
+    PERSON.to_string(),
+    UserNode {
+      agent: Some("desk-d".to_owned()),
+      attached: true,
+      left: false,
+    },
+  );
+
+  let (status, placed) = own(&front, BLANK).await;
+
+  assert_eq!(
+    (status, placed["accountId"].as_i64(), placed["node"].as_str()),
+    (200, Some(BLANK), Some("desk-c"))
+  );
+  assert_eq!(own(&front, PERSON).await.0, 404, "a person who set an account is placed as they set it");
+  assert_eq!(own(&front, 9).await.0, 404, "a person bound to no machine is placed nowhere");
 }

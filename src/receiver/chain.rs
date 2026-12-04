@@ -68,6 +68,19 @@ impl MessengerAccounts for Messengers {
     })
   }
 
+  // The machine the web unit holds the account bound to, its own PC's node.
+  fn own_machine(&self, account: i64) -> BoxFuture<'_, Result<Option<String>, String>> {
+    Box::pin(async move {
+      let node = self
+        .web
+        .node_of(&account.to_string())
+        .await
+        .map_err(|why| format!("the machine of account {account} could not be read: {why}"))?;
+
+      Ok(node.agent.filter(|agent| !agent.is_empty() && !node.left))
+    })
+  }
+
   // Read as the platform administrator, whose list it is; a user the web unit keys by no number is no account.
   fn people(&self) -> BoxFuture<'_, Result<Vec<i64>, String>> {
     Box::pin(async move {
