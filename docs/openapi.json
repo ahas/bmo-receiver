@@ -2050,6 +2050,15 @@
               "null"
             ]
           },
+          "albumPictures": {
+            "default": null,
+            "description": "How many pictures the album the message went out in holds, every picture of every message of it counted;\non a message in no album, how many it holds itself where that is more than one; null on any other.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "answerSeconds": {
             "format": "int64",
             "type": [
@@ -2132,6 +2141,14 @@
               "array",
               "null"
             ]
+          },
+          "pictures": {
+            "default": [],
+            "description": "Every picture the record keeps of the message, its first as `imagePath` names it and an album's later\npictures kept beside it, in their order; empty where it keeps none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "pinnedAt": {
             "default": null,
@@ -2261,6 +2278,8 @@
           "sentAt",
           "text",
           "imagePath",
+          "pictures",
+          "albumPictures",
           "replyToMessageId",
           "answerSeconds",
           "round",

@@ -203,6 +203,16 @@ fn picture_name(message_id: i64, before: usize, extension: &str) -> String {
   }
 }
 
+/// Every picture a message's row keeps, its first as the row names it and the later ones beside it, in their order
+/// (docs/pictures.md, 「A picture an agent sent」).
+pub fn pictures_of(first: &str, message_id: i64) -> Vec<PathBuf> {
+  let first = PathBuf::from(first);
+  let folder = first.parent().map(Path::to_path_buf).unwrap_or_default();
+  let later: Vec<PathBuf> = (1..).map_while(|place| later_picture(&folder, message_id, place)).collect();
+
+  std::iter::once(first).chain(later).collect()
+}
+
 /// The later picture of a message at `place`, from 1, where one stands in its room's folder of the picture store.
 pub fn later_picture(folder: &Path, message_id: i64, place: usize) -> Option<PathBuf> {
   FILED_AS

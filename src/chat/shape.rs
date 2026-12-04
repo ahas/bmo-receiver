@@ -181,14 +181,6 @@ fn image_replied(look: bool, id: i64, stored: Option<&str>) -> String {
 }
 
 // A path the disk still holds.
-// The later pictures of an album kept under one message beside its first, in their order: an album an agent sent
-// is one row whose later pictures stand only as files (docs/pictures.md, 「A picture an agent sent」).
-fn later_pictures(first: &str, message_id: i64) -> Vec<std::path::PathBuf> {
-  let folder = Path::new(first).parent().unwrap_or(Path::new(""));
-
-  (1..).map_while(|place| files::later_picture(folder, message_id, place)).collect()
-}
-
 fn present(path: &str) -> bool {
   Path::new(path).exists()
 }
@@ -326,11 +318,10 @@ impl Reading<'_> {
 
     for one in std::iter::once(message).chain(send.rest.iter().copied()) {
       if let Some(path) = &one.image_path {
-        notes.push(image_attached(look, present(path).then_some(path.as_str())));
-        pictures += 1;
+        for picture in files::pictures_of(path, one.message_id) {
+          let picture = picture.to_string_lossy();
 
-        for later in later_pictures(path, one.message_id) {
-          notes.push(image_attached(look, Some(&later.to_string_lossy())));
+          notes.push(image_attached(look, present(&picture).then_some(picture.as_ref())));
           pictures += 1;
         }
       } else if one.image_state.as_deref() == Some("failed") {

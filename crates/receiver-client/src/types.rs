@@ -334,6 +334,14 @@ pub struct Message {
   pub sent_at: i64,
   pub text: String,
   pub image_path: Option<String>,
+  /// Every picture the record keeps of the message, its first as `imagePath` names it and an album's later
+  /// pictures kept beside it, in their order; empty where it keeps none.
+  #[serde(default)]
+  pub pictures: Vec<String>,
+  /// How many pictures the album the message went out in holds, every picture of every message of it counted;
+  /// on a message in no album, how many it holds itself where that is more than one; null on any other.
+  #[serde(default)]
+  pub album_pictures: Option<i64>,
   pub reply_to_message_id: Option<i64>,
   pub answer_seconds: Option<i64>,
   pub round: Option<String>,

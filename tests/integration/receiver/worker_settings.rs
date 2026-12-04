@@ -161,6 +161,8 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "sentAt": 1_000,
         "text": "words",
         "imagePath": null,
+        "pictures": [],
+        "albumPictures": null,
         "transcript": null,
         "voiceSeconds": null,
         "voiceState": null,

@@ -990,6 +990,28 @@ pub async fn files(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Re
   .collect::<Result<Vec<KeptFile>, Fault>>()
 }
 
+/// How many pictures an album of a room holds: every picture of every message that went out in it, its first
+/// message's later pictures among them (docs/pictures.md, 「Pictures received」).
+pub async fn album_pictures(db: &DatabaseConnection, chat_id: i64, album: i64) -> Result<usize, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "message_id", "image_path" FROM "messages"
+       WHERE "chat_id" = $1 AND "album" = $2 AND "image_path" IS NOT NULL AND "image_path" <> ''"#,
+    vec![chat_id.into(), album.into()],
+  )
+  .await?;
+  let mut count = 0;
+
+  for row in rows {
+    let message_id: i64 = row.try_get("", "message_id")?;
+    let first: String = row.try_get("", "image_path")?;
+
+    count += crate::receiver::files::pictures_of(&first, message_id).len();
+  }
+
+  Ok(count)
+}
+
 /// The people that have stood as a sender in a room.
 pub async fn senders(db: &DatabaseConnection, chat_id: i64) -> Result<Vec<i64>, Fault> {
   let rows = all(

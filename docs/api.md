@@ -478,6 +478,11 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   a one-to-one is refused 403 `not-a-group`, and a supervisor that is neither its answerer nor a member's is
   refused 403 `not-a-member`; an unregistered name is 404 `unknown-supervisor`.
 - **A `Message`** is `id`, `room`, `senderId` (or null), `senderName`, `sentAt`, `text`, `imagePath` (or null),
+  `pictures` (every picture the record keeps of the message, its first as `imagePath` names it and an album's later
+  pictures kept beside it, in their order: an album an agent sent is one message holding them all), `albumPictures`
+  (how many pictures the album the message went out in holds, every message of it counted, the same number on a
+  received album's every message and on an agent's album's one; on a message in no album, how many it holds where
+  that is more than one; null on any other),
   `replyToMessageId` (or null), `answerSeconds`, `round`, `album`, `via`, `readerAccount` (the person's account whose messenger account carried the line in, or null for every line a service read through its own account: `docs/receiver.md`, 「A room read through a person's account」), `agentName` (or null), `voice` (or null),
   `transcript` (the words heard in a voice note, or null), `voiceSeconds` (how long the recording ran, or null),
   `voiceState` (`heard`, `failed`, or null), `kind` (`sticker` for a sticker the record sent and for a message a chat service handed a sticker over on, as its picture or as a file of any type (`docs/room-files.md`, 「What the console reads of them」), `thinking` for a thinking block a record holds as a message, `fixed-line` for a fixed line the receiver said into the room itself (`docs/voiced-notices.md`, 「Lines that stay fixed」) and for a line a chat service handed over (「The chat services」), or null for any other), `line` (on a message of kind `fixed-line`, the line it was said from, its `code` and its `fields`: as `docs/codes.md`, 「Fixed lines」, names them on the receiver's own, and as the chat service handed them over on a provider's, a code the receiver does not know among them, and null on any other), `editedAt`, `deletedAt` and

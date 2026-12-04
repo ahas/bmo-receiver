@@ -11,17 +11,23 @@ use std::collections::HashSet;
 use std::io::Cursor;
 use std::sync::Arc;
 
-use bmo_chat_client::{ChatFileKind, FileBody, GatheredPatch, MessageFile};
+use axum::http::StatusCode;
+use bmo_chat_client::{ChatCapability, ChatFileKind, FileBody, GatheredPatch, MessageFile};
 use bmo_receiver::chat::shape::Reading;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Room, rows};
+use bmo_receiver::verbs::messages::{Picture, photo};
+use bmo_receiver::verbs::sends::Sends;
 use image::codecs::gif::GifEncoder;
 use image::{Frame, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::roads::ROADS;
+use room_calls::reach::Reach;
+use serde_json::{Value, json};
 
 use super::inbound;
 use crate::integration::common::Scratch;
+use crate::integration::common::queue::{get, stood_on};
 use crate::integration::common::units::{StandInChat, Standing, standing};
 
 const ROOM: i64 = -120;
@@ -700,6 +706,78 @@ async fn a_received_album_of_ten_reads_as_one_line_with_every_picture_and_their_
     "{}",
     lines[0]
   );
+}
+
+// The room's message list the message tool reads answers an album of ten an agent sent as a received one: its one
+// message holds every picture, and the album's number of pictures stands on it as on every message of the
+// received one (docs/api.md, 「Messages」).
+#[tokio::test]
+async fn the_message_list_answers_an_agents_album_of_ten_and_a_received_one_with_every_picture_and_their_number()
+ {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).canning(&[ChatCapability::Album]));
+  let front = stood_on(&scratch, 55, vec![road]).await;
+  let receiver = front.receiver();
+  let root = DataRoot::new(front.data.path());
+  let picture = encoded(RgbImage::from_pixel(8, 8, Rgb([10, 200, 30])).into(), ImageFormat::Jpeg);
+
+  for message_id in 500..510 {
+    let mut one = inbound(ROOM, message_id, 55, "");
+
+    one.album = Some(500);
+    receiver
+      .attachment(
+        &one,
+        &carrying(),
+        Room::default(),
+        &[file("1", "photo.jpg", "image/jpeg", picture.clone())],
+      )
+      .await
+      .unwrap();
+  }
+
+  let folder = root.collected().join(ROOM.to_string());
+  std::fs::create_dir_all(&folder).unwrap();
+  let pictures: Vec<Picture> = (0..10)
+    .map(|place| {
+      let path = folder.join(format!("drawing-{place}.jpg"));
+
+      std::fs::write(&path, &picture).unwrap();
+      Picture {
+        url: path.to_string_lossy().into_owned(),
+        label: None,
+      }
+    })
+    .collect();
+  let sends = Sends::new(receiver.clone(), None, None);
+  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, false)
+    .await
+    .unwrap();
+
+  let (status, answer) = get(&front, &format!("/rooms/{ROOM}/messages?limit=50")).await;
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  let items = answer["items"].as_array().unwrap();
+  let received: Vec<&Value> = items.iter().filter(|item| item["album"] == json!(500)).collect();
+  let sent = items.iter().find(|item| item["id"] == json!(900)).expect("the agent's album is listed");
+
+  assert_eq!(received.len(), 10, "{answer}");
+  for item in &received {
+    assert_eq!(item["pictures"].as_array().unwrap().len(), 1, "{item}");
+    assert_eq!(item["pictures"][0], item["imagePath"], "{item}");
+    assert_eq!(item["albumPictures"], json!(10), "{item}");
+  }
+  let held: Vec<&str> =
+    sent["pictures"].as_array().unwrap().iter().map(|one| one.as_str().unwrap()).collect();
+  assert_eq!(held.len(), 10, "{sent}");
+  assert_eq!(Some(held[0]), sent["imagePath"].as_str(), "{sent}");
+  for (place, path) in held.iter().enumerate().skip(1) {
+    assert!(path.ends_with(&format!("{ROOM}/900-{place}.jpg")), "{path}");
+  }
+  assert_eq!(sent["albumPictures"], json!(10), "the agent's album counts as the received one: {sent}");
+
+  // The answer is the shape the client reads it as.
+  let typed: Vec<receiver_client::Message> = serde_json::from_value(answer["items"].clone()).unwrap();
+  assert_eq!(typed.iter().find(|message| message.id == 900).unwrap().album_pictures, Some(10));
 }
 
 #[tokio::test]

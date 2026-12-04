@@ -2774,6 +2774,13 @@ export interface components {
             agentName: string | null;
             /** Format: int64 */
             album: number | null;
+            /**
+             * Format: int64
+             * @description How many pictures the album the message went out in holds, every picture of every message of it counted;
+             *     on a message in no album, how many it holds itself where that is more than one; null on any other.
+             * @default null
+             */
+            albumPictures: number | null;
             /** Format: int64 */
             answerSeconds: number | null;
             /**
@@ -2814,6 +2821,12 @@ export interface components {
              *     an act alone, and where there is nothing to name the field is left out.
              */
             notCarried?: components["schemas"]["NotCarried"][] | null;
+            /**
+             * @description Every picture the record keeps of the message, its first as `imagePath` names it and an album's later
+             *     pictures kept beside it, in their order; empty where it keeps none.
+             * @default []
+             */
+            pictures: string[];
             /**
              * Format: int64
              * @description When the record kept the message pinned, in epoch milliseconds; null where it stands unpinned.

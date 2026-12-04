@@ -313,6 +313,8 @@ fn listed(messages: Vec<reads::Message>) -> Vec<Value> {
         "sentAt": message.sent_at,
         "text": message.text,
         "imagePath": Value::Null,
+        "pictures": [],
+        "albumPictures": Value::Null,
         "replyToMessageId": message.reply_to_message_id,
         "answerSeconds": Value::Null,
         "round": Value::Null,
@@ -548,6 +550,17 @@ pub(super) async fn message_shape(
       })
     })
     .collect();
+  let pictures: Vec<String> = page
+    .image_path
+    .iter()
+    .filter(|first| !first.is_empty())
+    .flat_map(|first| crate::receiver::files::pictures_of(first, page.message_id))
+    .map(|picture| picture.to_string_lossy().into_owned())
+    .collect();
+  let album_pictures = match page.album {
+    Some(album) => Some(reads::album_pictures(receiver.db(), room, album).await?),
+    None => (pictures.len() > 1).then_some(pictures.len()),
+  };
 
   Ok(json!({
     "id": page.message_id,
@@ -557,6 +570,8 @@ pub(super) async fn message_shape(
     "sentAt": page.sent_at,
     "text": page.text,
     "imagePath": page.image_path,
+    "pictures": pictures,
+    "albumPictures": album_pictures,
     "transcript": page.transcript,
     "voiceSeconds": page.voice_seconds,
     "voiceState": page.voice_state,
