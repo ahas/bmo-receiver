@@ -170,6 +170,7 @@ async fn closing_turn(receiver: &Receiver, agent: &str, session: &str, chat_id: 
     answers: vec![],
     began: Some(now_ms()),
     round: Some(rounds::of_turn(chat_id)),
+    files: vec![],
     key: None,
   };
   let agency = receiver.units().agency.clone();

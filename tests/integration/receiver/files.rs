@@ -3,8 +3,9 @@
 //! or a video with no name named for what it is; the same file, by its message and id, kept once and two files of one
 //! name kept apart; a file that arrived in the spool moved in by a link and one standing elsewhere copied; a sticker
 //! or an animation that moves kept as it came, a still sticker keeping its transparency and a sticker's message
-//! marked whatever the sticker's type; a file a gathering promised telling the room's screen once it is kept; and a
-//! file that could not be written leaving its row for a later hand-over.
+//! marked whatever the sticker's type; a file a gathering promised telling the room's screen once it is kept; a
+//! file that could not be written leaving its row for a later hand-over; and the stored files of a room some
+//! words name, read from that room's rows alone.
 
 use std::collections::HashSet;
 use std::io::Cursor;
@@ -735,4 +736,35 @@ async fn a_file_that_could_not_be_written_says_it_was_not_stored() {
     "{line}"
   );
   assert!(!line.trim_end().ends_with("):"), "{line}");
+}
+
+#[tokio::test]
+async fn the_room_files_words_name_are_the_message_files_and_pictures_of_that_room_alone() {
+  let (scratch, data, standing) = stood().await;
+  let sheet = file("1", "Quarterly plan é.xlsx", "application/vnd.ms-excel", b"sheet".to_vec());
+  let picture = encoded(RgbImage::from_pixel(8, 8, Rgb([9, 9, 9])).into(), ImageFormat::Png);
+
+  handed(&standing, 20, &[sheet]).await;
+  handed(&standing, 21, &[file("1", "p.png", "image/png", picture)]).await;
+  handed(
+    &standing,
+    22,
+    &[file("1", "unnamed.pptx", "application/vnd.ms-powerpoint", b"deck".to_vec())],
+  )
+  .await;
+
+  let stored = data
+    .path()
+    .join(format!("collected/{ROOM}/20-Quarterly plan é.xlsx"))
+    .display()
+    .to_string();
+  let pictured = image_path(&scratch, 21).await;
+  let unkept = data.path().join(format!("collected/{ROOM}/gone.xlsx")).display().to_string();
+  let words = format!("[attached file saved at {stored}]\n[picture at {pictured}]\n[file at {unkept}]");
+  let db = standing.receiver.db();
+  let mut expected = vec![stored.clone(), pictured.clone()];
+
+  expected.sort();
+  assert_eq!(bmo_receiver::receiver::files::named_in(db, ROOM, &words).await.unwrap(), expected);
+  assert!(bmo_receiver::receiver::files::named_in(db, ROOM - 1, &words).await.unwrap().is_empty());
 }

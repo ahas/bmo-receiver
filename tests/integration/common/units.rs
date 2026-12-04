@@ -1597,6 +1597,8 @@ pub struct StandInAgency {
   /// Every reset it was asked, the supervisor and the body, in order.
   pub resets: Mutex<Vec<(String, Value)>>,
   pub pushes: Mutex<Vec<(String, i64, String)>>,
+  /// The files each push named, in the order of `pushes`.
+  pub pushed_files: Mutex<Vec<Vec<String>>>,
   pub saying: Mutex<Option<Said>>,
   /// Whether every push is answered that no such turn is going.
   pub turn_gone: Mutex<bool>,
@@ -1680,6 +1682,7 @@ impl StandInAgency {
       none_standing: Mutex::default(),
       resets: Mutex::default(),
       pushes: Mutex::default(),
+      pushed_files: Mutex::default(),
       saying: Mutex::default(),
       turn_gone: Mutex::default(),
       turn_reads: Mutex::default(),
@@ -2202,8 +2205,15 @@ impl Agency for StandInAgency {
     Box::pin(async move { session.events().await })
   }
 
-  fn push<'a>(&'a self, session: &'a str, turn: i64, words: &'a str) -> BoxFuture<'a, Answer<Said>> {
+  fn push<'a>(
+    &'a self,
+    session: &'a str,
+    turn: i64,
+    words: &'a str,
+    files: &'a [String],
+  ) -> BoxFuture<'a, Answer<Said>> {
     self.pushes.lock().unwrap().push((session.to_owned(), turn, words.to_owned()));
+    self.pushed_files.lock().unwrap().push(files.to_vec());
 
     let said = *self.saying.lock().unwrap();
     let held = self.held_pushes.lock().unwrap().clone();

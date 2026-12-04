@@ -284,7 +284,13 @@ pub fn scope_of(lane: &str, unified: bool, chat_id: i64) -> Scope {
 }
 
 /// The turn the agency carries: its prompt and the context the receiver composed around it.
-fn turn_of(asking: &Asking, session: &Session, room: &RoomContext, prompt: &str) -> Turn {
+fn turn_of(
+  asking: &Asking,
+  session: &Session,
+  room: &RoomContext,
+  prompt: &str,
+  files: Vec<String>,
+) -> Turn {
   Turn {
     session: session.id.to_owned(),
     prompt: prompt.to_owned(),
@@ -298,6 +304,7 @@ fn turn_of(asking: &Asking, session: &Session, room: &RoomContext, prompt: &str)
     answers: asking.answers.to_vec(),
     began: Some(asking.began),
     round: Some(rounds::of_turn(asking.chat_id)),
+    files,
     key: Some(key_of(asking)),
   }
 }
@@ -642,7 +649,11 @@ impl Carry {
       None => sent,
     };
 
-    let turn = turn_of(asking, &session, &room, &prompt);
+    // The room's files the prompt names go with it, so the agency lays them where the session's program opens them.
+    let files = crate::receiver::files::named_in(receiver.db(), chat_id, &prompt)
+      .await
+      .map_err(|why| Failure::Failed(why.detail))?;
+    let turn = turn_of(asking, &session, &room, &prompt, files);
     let mark = heard_mark(receiver).await;
     let mut followed =
       Followed::open(agency.clone(), &session.id, TURN_KINDS, mark, receiver.re_attach_pace()).await;
@@ -1034,7 +1045,8 @@ pub async fn pushed(agency: &dyn Agency, session: &str, turn: i64, aside: &dyn A
     };
   };
   let mut turn_gone = false;
-  let said = match agency.push(session, turn, &words).await {
+  let files = aside.files(&words).await;
+  let said = match agency.push(session, turn, &words, &files).await {
     Ok(said) => said,
     Err(why) => {
       eprintln!("session {session}: words for the working turn did not go in: {why}");

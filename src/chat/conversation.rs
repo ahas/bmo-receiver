@@ -581,12 +581,31 @@ pub enum AsideOutcome {
 pub trait Aside: Send + Sync {
   fn offer(&self) -> BoxFuture<'_, Option<String>>;
 
+  /// The room's stored files `words` name, which go with them (docs/room-files.md, 「Message files」); none where
+  /// the turn stands in no room.
+  fn files<'a>(&'a self, _words: &'a str) -> BoxFuture<'a, Vec<String>> {
+    Box::pin(async { vec![] })
+  }
+
   fn settle(&self, outcome: AsideOutcome) -> BoxFuture<'_, ()>;
 }
 
 impl Aside for Follower {
   fn offer(&self) -> BoxFuture<'_, Option<String>> {
     Box::pin(Follower::offer(self))
+  }
+
+  fn files<'a>(&'a self, words: &'a str) -> BoxFuture<'a, Vec<String>> {
+    Box::pin(async move {
+      let receiver = self.conversations.receiver();
+
+      crate::receiver::files::named_in(receiver.db(), self.chat_id, words)
+        .await
+        .unwrap_or_else(|why| {
+          eprintln!("chat {}: the files pushed words name were not read: {}", self.chat_id, why.detail);
+          vec![]
+        })
+    })
   }
 
   fn settle(&self, outcome: AsideOutcome) -> BoxFuture<'_, ()> {

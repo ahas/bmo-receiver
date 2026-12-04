@@ -74,6 +74,12 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   handed over leaves its message as it stands, a placeholder line with nothing to draw.
 - **A video or an animation with no file name of its own** is filed as `video` with the extension its type
   implies, and a sound with none as `voice` with its own (`policy/roads.toml`, `gathering`).
+- **A turn names the room's files its words hand over.** A turn sent to a room's or a supervisor's session, and
+  words pushed into its working turn, name as `files` every stored file of the room their words name by its path:
+  a message file's stored path and a picture's, read from this room's rows alone. The agency lays each where the
+  session's program opens it, on a node of another account among them, and the words then name it there
+  (`docs/boundary-api.md`, 「Calls the receiver makes」); a person is never asked to send a file again because the
+  program stands elsewhere.
 - **What is kept always has a message to hang on.** A voice note, an audio file and a document are written into
   the archive as the short placeholder line the chat service makes of it, so the room reads back with the note in
   its place and the console has a row to put a listen button on.

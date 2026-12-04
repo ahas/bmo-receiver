@@ -3,7 +3,8 @@
 //! composes its turn and carries it into the agency's session, its answer goes back to the room, and words that
 //! come into the room while the turn works and that the turn does not take wait, and the round's closing check
 //! shows them before its message goes out. Words a turn takes while it works move its turn in the live picture on
-//! and out of the queue, and each carries a verdict of what the round's marks made of it.
+//! and out of the queue, and each carries a verdict of what the round's marks made of it. A turn and the words pushed
+//! into it name the room's files they hand over.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -1296,4 +1297,50 @@ async fn a_screen_connecting_while_a_turn_works_is_handed_its_picture_and_none_o
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
   assert!(!fresh().contains("run-progress"), "a turn that ended leaves no picture standing");
+}
+
+// A message of the owner's carrying one document, kept as the chat service hands it over.
+async fn handed(round: &Round, message_id: i64, name: &str) {
+  let file = bmo_chat_client::MessageFile {
+    id: "1".into(),
+    name: name.into(),
+    mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".into(),
+    bytes: b"sheet".to_vec().into(),
+    kind: None,
+  };
+  let carrying = Context {
+    carries_file: true,
+    ..Context::default()
+  };
+
+  round
+    .standing
+    .receiver
+    .attachment(&said(message_id, "[file]"), &carrying, owners_room(), &[file])
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_turn_and_the_words_pushed_into_it_name_the_room_files_they_hand_over() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+  let kept = |message_id: i64, name: &str| {
+    round
+      ._data
+      .path()
+      .join(format!("collected/{OWNER}/{message_id}-{name}"))
+      .display()
+      .to_string()
+  };
+
+  *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  handed(&round, 1, "plan one.xlsx").await;
+  until("the first turn", || round.session.working()).await;
+  handed(&round, 2, "plan two.xlsm").await;
+  until("the words said meanwhile pushed into the turn", || !round.pushes().is_empty()).await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(round.session.turns.lock().unwrap()[0].files, [kept(1, "plan one.xlsx")]);
+  assert_eq!(*round.standing.agency.pushed_files.lock().unwrap(), [vec![kept(2, "plan two.xlsm")]]);
 }

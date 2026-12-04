@@ -118,6 +118,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     began: Some(1_000),
     round: Some("round:-7:1:1".to_owned()),
     key: Some("round:-7:1:1:-7:1000".to_owned()),
+    files: vec!["/data/collected/-7/plan.xlsx".to_owned()],
   };
 
   assert_eq!(agency.turn(&turn).await.unwrap(), Delivery::Blocked);
@@ -184,6 +185,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
           "began": 1000,
           "round": "round:-7:1:1",
           "key": "round:-7:1:1:-7:1000",
+          "files": ["/data/collected/-7/plan.xlsx"],
         }))
       ),
       call("GET /sessions/agent-a@-7", "", None),
@@ -354,13 +356,14 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
 async fn words_pushed_into_a_working_turn_read_each_answer_the_agency_gives() {
   let unit = StandIn::start().await;
   let agency = HttpAgency::new(&unit.peer("t"));
+  let files = ["/data/collected/-7/plan.xlsx".to_owned()];
 
   for (said, read) in
     [("delivered", Said::Delivered), ("waiting", Said::Waiting), ("refused", Said::Refused)]
   {
     unit.answer("POST /sessions/agent-a@-7/turns/4/inputs", 201, json!({ "said": said }));
 
-    assert_eq!(agency.push("agent-a@-7", 4, "more words").await.unwrap(), read);
+    assert_eq!(agency.push("agent-a@-7", 4, "more words", &files).await.unwrap(), read);
   }
 
   unit.answer(
@@ -370,12 +373,16 @@ async fn words_pushed_into_a_working_turn_read_each_answer_the_agency_gives() {
   );
 
   assert_eq!(
-    agency.push("agent-a@-7", 4, "more words").await.unwrap_err().code(),
+    agency.push("agent-a@-7", 4, "more words", &[]).await.unwrap_err().code(),
     Some("unknown-session")
   );
   assert_eq!(
     unit.took()[0],
-    call("POST /sessions/agent-a@-7/turns/4/inputs", "", Some(json!({ "words": "more words" })))
+    call(
+      "POST /sessions/agent-a@-7/turns/4/inputs",
+      "",
+      Some(json!({ "words": "more words", "files": ["/data/collected/-7/plan.xlsx"] }))
+    )
   );
 }
 

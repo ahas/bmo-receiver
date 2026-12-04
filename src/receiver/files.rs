@@ -477,3 +477,22 @@ async fn row(db: &DatabaseConnection, inbound: &Inbound, kept: Kept<'_>) -> Resu
   .await
   .map(drop)
 }
+
+/// The stored files of room `chat_id` that `words` name by their path, a message file's and a picture's, each once:
+/// what a turn or words pushed into one hand over, which the agency lays where the session's program opens them
+/// (docs/room-files.md, 「Message files」). A path of another room's file is never among them.
+pub async fn named_in(db: &DatabaseConnection, chat_id: i64, words: &str) -> Result<Vec<String>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "stored_path" AS "path" FROM "collected_items"
+         WHERE "chat_id" = $1 AND "stored_path" <> '' AND strpos($2, "stored_path") > 0
+       UNION
+       SELECT "image_path" FROM "messages"
+         WHERE "chat_id" = $1 AND "image_path" <> '' AND strpos($2, "image_path") > 0
+       ORDER BY "path""#,
+    vec![chat_id.into(), words.into()],
+  )
+  .await?;
+
+  rows.iter().map(|row| Ok(row.try_get("", "path")?)).collect()
+}

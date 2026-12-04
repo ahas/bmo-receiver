@@ -261,6 +261,10 @@ pub struct Turn {
   /// The name of the round the turn belongs to, which the turn's run keeps.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub round: Option<String>,
+  /// The room's stored files the prompt names by their path, which the agency lays where the session's program
+  /// opens them.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub files: Vec<String>,
   /// The carrying's own key, under which a send made again attaches to the turn standing rather than starting a
   /// second.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -676,8 +680,15 @@ pub trait Agency: Send + Sync {
 
   fn forget_loads<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
-  /// Words put into the turn the session is working, answered with what became of them.
-  fn push<'a>(&'a self, session: &'a str, turn: i64, words: &'a str) -> BoxFuture<'a, Answer<Said>>;
+  /// Words put into the turn the session is working, with the room's stored files they name, answered with what
+  /// became of them.
+  fn push<'a>(
+    &'a self,
+    session: &'a str,
+    turn: i64,
+    words: &'a str,
+    files: &'a [String],
+  ) -> BoxFuture<'a, Answer<Said>>;
 
   /// A supervisor registered, answered with the agency's `supervisor` and `brain`, or the field the agency
   /// refused. A name the agency holds already is its 409 `name-taken`.
@@ -747,6 +758,8 @@ struct Delivered {
 #[derive(Serialize)]
 struct Words<'a> {
   words: &'a str,
+  #[serde(skip_serializing_if = "<[String]>::is_empty")]
+  files: &'a [String],
 }
 
 #[derive(Deserialize)]
@@ -1135,12 +1148,18 @@ impl Agency for HttpAgency {
     Box::pin(async move { self.caller.without(Method::DELETE, &["session-loads", session]).await })
   }
 
-  fn push<'a>(&'a self, session: &'a str, turn: i64, words: &'a str) -> BoxFuture<'a, Answer<Said>> {
+  fn push<'a>(
+    &'a self,
+    session: &'a str,
+    turn: i64,
+    words: &'a str,
+    files: &'a [String],
+  ) -> BoxFuture<'a, Answer<Said>> {
     Box::pin(async move {
       let turn = turn.to_string();
       let pushed: Pushed = self
         .caller
-        .post(&["sessions", session, "turns", &turn, "inputs"], &Words { words })
+        .post(&["sessions", session, "turns", &turn, "inputs"], &Words { words, files })
         .await?;
 
       Ok(pushed.said)
