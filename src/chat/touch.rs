@@ -269,7 +269,7 @@ pub async fn touch(
     standing: false,
   };
   let held = Held {
-    agent: agent.to_owned(),
+    lane: agent.to_owned(),
     chat_id,
     session: None,
     account: None,

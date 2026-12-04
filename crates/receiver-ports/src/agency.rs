@@ -114,6 +114,8 @@ pub enum Scope {
   Agent,
   /// A session of one room.
   Room { room: i64 },
+  /// The session of one room that keeps a program of its own, beside the agent's other sessions.
+  OwnRoom { room: i64 },
   /// The session of one run of a role.
   Role,
   /// A conversation the caller keeps for itself.
@@ -126,15 +128,16 @@ impl Scope {
     match self {
       Self::Agent => "agent",
       Self::Room { .. } => "room",
+      Self::OwnRoom { .. } => "own-room",
       Self::Role => "role",
       Self::Conversation => "conversation",
     }
   }
 
-  /// The room a room's scope names, and none for any other.
+  /// The room a room's scope or an own room's names, and none for any other.
   pub fn room(&self) -> Option<i64> {
     match self {
-      Self::Room { room } => Some(*room),
+      Self::Room { room } | Self::OwnRoom { room } => Some(*room),
       _ => None,
     }
   }
@@ -144,6 +147,9 @@ impl Scope {
 fn scope_of(word: &str, room: Option<i64>) -> Scope {
   match word {
     "room" => Scope::Room {
+      room: room.unwrap_or_default(),
+    },
+    "own-room" => Scope::OwnRoom {
       room: room.unwrap_or_default(),
     },
     "role" => Scope::Role,

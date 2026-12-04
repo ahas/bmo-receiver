@@ -60,7 +60,8 @@ flowchart TD
     the agency does not take is named in the log and not kept;
   - the console's talks about an item and a document (`POST /talks`), each turn a round of the owner's chat on the default
     answerer's session;
-  - the one runner: each woken agent's turns in its conversations, every supervisor's alike,
+  - the one runner: each woken agent's turns in its conversations, every supervisor's alike, a room keeping a
+    program of its own on a lane of its own (`docs/unified-bmo.md`, 「A room with a program of its own」),
     every agent's rows of the instruction pass, and the words the room sessions left untaken taken up as the
     receiver starts, each answer handed back to the receiver like any word filed in the room;
   - the console's road in (「Console rooms and accounts」 below): an account's words and files said in a room

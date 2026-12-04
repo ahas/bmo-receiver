@@ -394,6 +394,16 @@ impl ReceiverClient {
     Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "keeping"], keeping)).await
   }
 
+  /// `PUT /rooms/{roomId}/own-program`.
+  pub async fn set_own_program(&self, room_id: i64, own: &OwnProgram) -> Answer<OwnProgram> {
+    Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "own-program"], own)).await
+  }
+
+  /// `PUT /rooms/{roomId}/brief`.
+  pub async fn set_brief(&self, room_id: i64, brief: &RoomBrief) -> Answer<RoomBrief> {
+    Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "brief"], brief)).await
+  }
+
   /// `GET /providers/{key}/contacts`: the contacts of the service's own account, or of the account `account_id`
   /// names.
   pub async fn account_contacts(
@@ -716,9 +726,10 @@ impl ReceiverClient {
     Self::answered(self.send(Method::POST, &["talks"], talk)).await
   }
 
-  /// `POST /handoffs/{agentName}`: the file the agent's standing session wrote, or none where it wrote nothing.
-  pub async fn hand_off(&self, agent_name: &str, asked: &HandoffAsked) -> Answer<Option<HandoffWritten>> {
-    let answer = Self::sent(self.send(Method::POST, &["handoffs", agent_name], asked)).await?;
+  /// `POST /handoffs/{sessionId}`: the file the standing session wrote, or none where it wrote nothing; the
+  /// session is named as the agency names it, the supervisor's name or `<supervisor>@own-<room>`.
+  pub async fn hand_off(&self, session_id: &str, asked: &HandoffAsked) -> Answer<Option<HandoffWritten>> {
+    let answer = Self::sent(self.send(Method::POST, &["handoffs", session_id], asked)).await?;
 
     if answer.status() == StatusCode::NO_CONTENT {
       return Ok(None);

@@ -20,6 +20,7 @@ pub mod m20261202_000069_undelivered;
 pub mod m20261202_000070_room_moves_bare;
 pub mod m20261202_000071_listings;
 pub mod m20261202_000072_undelivered_files;
+pub mod m20261204_000073_room_programs;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -49,6 +50,8 @@ pub const ROOM_MOVES_BARE: &str = m20261202_000070_room_moves_bare::NAME;
 pub const LISTINGS: &str = m20261202_000071_listings::NAME;
 /// The migration that keeps, beside why a message did not go, which of its files did not go and how large each was.
 pub const UNDELIVERED_FILES: &str = m20261202_000072_undelivered_files::NAME;
+/// The migration that keeps which rooms keep a program of their own, and each room's brief.
+pub const ROOM_PROGRAMS: &str = m20261204_000073_room_programs::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -133,6 +136,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261202_000070_room_moves_bare::Migration),
       Box::new(m20261202_000071_listings::Migration),
       Box::new(m20261202_000072_undelivered_files::Migration),
+      Box::new(m20261204_000073_room_programs::Migration),
     ]
   }
 }

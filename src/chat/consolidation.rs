@@ -18,7 +18,8 @@ pub async fn due(receiver: &Receiver, agent: &str) -> bool {
     return false;
   };
 
-  match brain.due(agent).await {
+  // A lane's brain is its supervisor's.
+  match brain.due(&super::lane::agent_of(agent)).await {
     Ok(due) => due.unwrap_or(false),
     Err(why) => {
       eprintln!("bmo-receiver: {agent}'s brain did not say whether a consolidation is due: {why}");
@@ -82,7 +83,7 @@ pub async fn report_fold(receiver: &Receiver, agent: &str, session: &str) -> boo
     return false;
   };
 
-  match brain.fold(agent, session).await {
+  match brain.fold(&super::lane::agent_of(agent), session).await {
     Ok(Some(_)) => true,
     Ok(None) => {
       eprintln!("bmo-receiver: the fold of session {session} was reported to no brain: {agent} has none");

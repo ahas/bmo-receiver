@@ -426,7 +426,7 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
         continue;
       }
 
-      let conversations = runner.of(agent);
+      let conversations = runner.in_room(agent, chat_id).await;
 
       if conversations.silenced(chat_id).await {
         resting.push(agent);

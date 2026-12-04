@@ -24,6 +24,9 @@ use receiver_ports::gate::TurnEvent;
 pub struct Round<'a> {
   /// The agent whose turn it is.
   pub agent: &'a str,
+  /// The lane the turn goes on, by its key: the agent's name for its main lane, an own room's key for a room
+  /// keeping a program of its own (docs/unified-bmo.md, 「A room with a program of its own」).
+  pub lane: &'a str,
   pub chat_id: i64,
   pub room: Room,
   pub owner: i64,
@@ -163,7 +166,7 @@ async fn opening_turn(
   };
 
   Ok(
-    cache::reset_reason(receiver.db(), round.agent, &asked, &state)
+    cache::reset_reason(receiver.db(), round.lane, &asked, &state)
       .await
       .ok()
       .flatten()
@@ -300,7 +303,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     Some(session) => Some(session.to_owned()),
     None => {
       let unified = unified_session(receiver, round.agent).await;
-      let scope = super::ask::scope_of(unified, chat_id);
+      let scope = super::ask::scope_of(round.lane, unified, chat_id);
 
       receiver.units().agency.start(round.agent, scope).await.ok().map(|session| session.id)
     }

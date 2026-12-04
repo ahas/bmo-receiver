@@ -18,6 +18,7 @@ use sea_orm::{DatabaseConnection, TransactionTrait, Value};
 use tokio::sync::Notify;
 
 use super::conversation::{BoxFuture, Conversations, unified_session};
+use super::lane::Lane;
 use super::runner::Runner;
 use crate::js;
 use crate::receiver::{Receiver, wake};
@@ -60,13 +61,19 @@ impl Rooms for Runner {
     via: Option<String>,
     events: Vec<TurnEvent>,
   ) -> BoxFuture<'_, ()> {
-    let conversations = self.of(agent);
+    let agent = agent.to_owned();
 
-    Box::pin(async move { conversations.instruct(chat_id, text, Some(id), via, events).await })
+    Box::pin(async move {
+      let conversations = self.in_room(&agent, chat_id).await;
+
+      conversations.instruct(chat_id, text, Some(id), via, events).await
+    })
   }
 
   fn is_active(&self, agent: &str, chat_id: i64) -> bool {
-    self.of(agent).is_active(chat_id)
+    self
+      .holding(agent, chat_id)
+      .is_some_and(|conversations| conversations.is_active(chat_id))
   }
 
   fn road_rests(&self, agent: &str) -> BoxFuture<'_, bool> {
@@ -76,7 +83,7 @@ impl Rooms for Runner {
   }
 
   fn busy(&self, agent: &str) -> bool {
-    self.of(agent).busy()
+    self.lanes(agent).iter().any(Conversations::busy)
   }
 }
 
@@ -598,14 +605,24 @@ pub async fn returned(db: &DatabaseConnection, ids: &[i64]) -> Result<Vec<i64>, 
   Ok(given)
 }
 
-// The scope a room's turns go on: the agent's one session where its registration says so, the room's own
-// otherwise.
+// The scope a room's turns go on: an own room's where the room keeps a program of its own, else the agent's one
+// session where its registration says so, the room's own otherwise.
 async fn session_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Scope {
-  if unified_session(receiver, agent).await {
-    return Scope::Agent;
-  }
+  let unified = unified_session(receiver, agent).await;
 
-  Scope::Room { room: chat_id }
+  lane_of(receiver, agent, chat_id).await.scope(unified, chat_id)
+}
+
+// The lane an agent's turns in a room go on, its main lane where the room's own program could not be read.
+async fn lane_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Lane {
+  Lane::of_room(receiver.db(), agent, chat_id).await.unwrap_or_else(|why| {
+    eprintln!(
+      "chat {chat_id}: whether the room keeps a program of its own was not read: {}",
+      why.detail
+    );
+
+    Lane::main(agent)
+  })
 }
 
 // A row a restart or a failed round cut off, said as it is handed again.
@@ -757,7 +774,7 @@ pub async fn deliver_pending(
     if cold
       && !interrupted
       && row.cause == Cause::Housekeeping
-      && super::cache::expired(db, &row.agent).await
+      && super::cache::expired(db, &lane_of(receiver, &row.agent, row.chat_id).await.key()).await
     {
       continue;
     }

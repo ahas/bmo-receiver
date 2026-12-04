@@ -18,6 +18,8 @@ export type AddRoom = Schemas["AddRoom"];
 export type AccountRoom = Schemas["AccountRoom"];
 export type ServiceKeeping = Schemas["ServiceKeeping"];
 export type RoomKeeping = Schemas["RoomKeeping"];
+export type OwnProgram = Schemas["OwnProgram"];
+export type RoomBrief = Schemas["RoomBrief"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
 export type Message = Schemas["Message"];
@@ -387,6 +389,16 @@ export function receiverClient(options: ReceiverOptions) {
       return answered(await client.PUT("/rooms/{roomId}/keeping", { params: { path: { roomId } }, body }));
     },
 
+    /** `PUT /rooms/{roomId}/own-program`. */
+    async setOwnProgram(roomId: number, body: OwnProgram): Promise<OwnProgram> {
+      return answered(await client.PUT("/rooms/{roomId}/own-program", { params: { path: { roomId } }, body }));
+    },
+
+    /** `PUT /rooms/{roomId}/brief`. */
+    async setRoomBrief(roomId: number, body: RoomBrief): Promise<RoomBrief> {
+      return answered(await client.PUT("/rooms/{roomId}/brief", { params: { path: { roomId } }, body }));
+    },
+
     /** `GET /rooms/{roomId}/providers`. */
     async roomProviders(roomId: number): Promise<RoomProviders> {
       return answered(await client.GET("/rooms/{roomId}/providers", { params: { path: { roomId } } }));
@@ -554,9 +566,10 @@ export function receiverClient(options: ReceiverOptions) {
       return answered(await client.POST("/talks", { body }));
     },
 
-    /** `POST /handoffs/{agentName}`: the file the agent's standing session wrote, or null where it wrote none. */
-    async handOff(agentName: string, body: HandoffAsked): Promise<HandoffWritten | null> {
-      const result = await client.POST("/handoffs/{agentName}", { params: { path: { agentName } }, body });
+    /** `POST /handoffs/{sessionId}`: the file the standing session wrote, or null where it wrote none; the session is
+     * named as the agency names it, the supervisor's name or `<supervisor>@own-<room>`. */
+    async handOff(sessionId: string, body: HandoffAsked): Promise<HandoffWritten | null> {
+      const result = await client.POST("/handoffs/{sessionId}", { params: { path: { sessionId } }, body });
 
       return result.response.status === 204 ? (answered(result), null) : answered(result);
     },

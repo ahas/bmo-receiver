@@ -30,6 +30,7 @@ use super::conversation::{
 };
 use super::generation::{self, Standing};
 use super::handoff::{self, Note, carried_note};
+use super::lane::{Lane, agent_of};
 use super::progress::RunProgress;
 use super::room::{RoomContext, room_context};
 use crate::now_ms;
@@ -146,9 +147,10 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
     }
   };
   let agency = receiver.units().agency.clone();
-  let chat_id = receiver.owner_room();
-  let scope = scope_of(unified_session(receiver, agent).await, chat_id);
-  let old = match agency.start(agent, scope).await {
+  let lane = Lane::of_key(agent);
+  let chat_id = lane.home(receiver.owner_room());
+  let scope = lane.scope(unified_session(receiver, agent).await, chat_id);
+  let old = match agency.start(lane.agent(), scope).await {
     Ok(standing) => standing.id,
     Err(why) => {
       eprintln!("{agent}: the session owing a replacement ({reason}) was not reached: {why}");
@@ -211,7 +213,7 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
   handoff::keep_pending(receiver, agent, &note).await;
 
   // The fresh session stands ready for the next turn, so no question waits for its start.
-  if let Err(why) = agency.start(agent, scope).await {
+  if let Err(why) = agency.start(lane.agent(), scope).await {
     eprintln!("{agent}: the fresh session was not started after the replacement ({reason}): {why}");
   }
 
@@ -273,9 +275,10 @@ async fn heard_mark(receiver: &Receiver) -> Option<i64> {
   crate::hearing::HeardSetting(receiver.db().clone()).last().await.map(|mark| mark.id)
 }
 
-/// The session scope an agent's turns go on: one across its rooms, or the room's own.
-pub fn scope_of(unified: bool, chat_id: i64) -> Scope {
-  if unified { Scope::Agent } else { Scope::Room { room: chat_id } }
+/// The session scope a lane's turns go on: an own room's for a room keeping a program of its own, else one across
+/// the supervisor's rooms, or the room's own.
+pub fn scope_of(lane: &str, unified: bool, chat_id: i64) -> Scope {
+  Lane::of_key(lane).scope(unified, chat_id)
 }
 
 /// The turn the agency carries: its prompt and the context the receiver composed around it.
@@ -356,7 +359,7 @@ impl Carry {
       Some(handed) => Note::Handed(handed),
       None => handoff::fallback(receiver, agent, None, reason).await,
     };
-    let again = agency.start(agent, scope).await;
+    let again = agency.start(&agent_of(agent), scope).await;
 
     receiver.replacing_ends(agent);
 
@@ -403,16 +406,25 @@ impl Carry {
     let receiver = &self.receiver;
     let agency = receiver.units().agency.clone();
     let unified = unified_session(receiver, agent).await;
-    let chat_id = asked.room.unwrap_or_else(|| receiver.owner_room());
-    let scope = scope_of(unified, chat_id);
+    let lane = Lane::of_key(agent);
+    // A lane of a room keeping a program of its own answers that room alone, never the owner's private chat.
+    let chat_id = asked.room.unwrap_or_else(|| lane.home(receiver.owner_room()));
+    let scope = lane.scope(unified, chat_id);
     // The line of the one session across rooms, told once the asking is done; a room's own session's is the
     // agency's to ask for.
     let told = async || {
       if unified {
-        super::handed_over::handed_off(receiver, agent, asked.room.or(behind), asked.cause, asked.by).await;
+        super::handed_over::handed_off(
+          receiver,
+          agent,
+          asked.room.or(behind).or(lane.own_room()),
+          asked.cause,
+          asked.by,
+        )
+        .await;
       }
     };
-    let standing = match agency.start(agent, scope).await {
+    let standing = match agency.start(lane.agent(), scope).await {
       Ok(standing) => standing,
       Err(why) if matches!(why.status(), Some(404 | 422)) => {
         eprintln!("{agent}: no session was started to ask for a handoff: {why}");
@@ -476,7 +488,7 @@ impl Carry {
     let receiver = &self.receiver;
     let agency = receiver.units().agency.clone();
     let db = receiver.db();
-    let agent = held.agent.as_str();
+    let agent = held.lane.as_str();
     let chat_id = asking.chat_id;
     // The picture of a turn working in the owner's private chat carries the run's last thinking block; no other
     // room's does (docs/messages.md, 「A working turn's thinking」).
@@ -485,8 +497,8 @@ impl Carry {
     pace_first_launch(receiver, chat_id).await;
 
     let unified = unified_session(receiver, agent).await;
-    let scope = scope_of(unified, chat_id);
-    let started = agency.start(agent, scope).await.map_err(fault_of)?;
+    let scope = scope_of(agent, unified, chat_id);
+    let started = agency.start(&agent_of(agent), scope).await.map_err(fault_of)?;
     let started_id = started.id.to_owned();
 
     let room = room_context(receiver, agent, chat_id, asking.via.as_deref())

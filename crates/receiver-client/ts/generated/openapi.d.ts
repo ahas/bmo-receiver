@@ -194,7 +194,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/handoffs/{agentName}": {
+    "/handoffs/{sessionId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -203,7 +203,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** An agent's standing session asked for its handoff file ahead of a fresh session, kept for that session's first turn. */
+        /** A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first turn. */
         post: operations["handOff"];
         delete?: never;
         options?: never;
@@ -957,6 +957,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets a room's brief, which rides that room's turns alone, or takes it away with null. */
+        put: operations["setRoomBrief"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/day-start": {
         parameters: {
             query?: never;
@@ -1330,6 +1347,23 @@ export interface paths {
         /** The sender an agent's own words stand under in a room. */
         get: operations["ownNumber"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/own-program": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets whether a room keeps a program of its own: every supervisor's turns there go on a lane and a session of the room's own from its next turn. */
+        put: operations["setOwnProgram"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2920,6 +2954,10 @@ export interface components {
             /** Format: int64 */
             number: number | null;
         };
+        /** @description Whether a room keeps a program of its own. */
+        OwnProgram: {
+            ownProgram: boolean;
+        };
         /** @description `GET /owner`: the deployment's owner as a sender, and the owner's private room. */
         Owner: {
             /** Format: int64 */
@@ -3333,6 +3371,11 @@ export interface components {
              * @default false
              */
             added: boolean;
+            /**
+             * @description The room's brief, null where it has none.
+             * @default null
+             */
+            brief: string | null;
             /** Format: int64 */
             id: number;
             /**
@@ -3347,6 +3390,12 @@ export interface components {
             listened: boolean;
             /** Format: int64 */
             messageCount: number;
+            /**
+             * @description Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of
+             *     the room's own.
+             * @default false
+             */
+            ownProgram: boolean;
             ownerRoom: boolean;
             pinned: boolean;
             /**
@@ -3417,6 +3466,10 @@ export interface components {
             audience: components["schemas"]["Audience"];
             /** Format: int64 */
             room: number;
+        };
+        /** @description A room's brief: null where it has none. */
+        RoomBrief: {
+            brief: string | null;
         };
         /**
          * @description `GET /rooms/{roomId}/accounts/{account}/entry`: whether the web unit's entry check lets `by` let the account in
@@ -4318,7 +4371,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                agentName: string;
+                sessionId: string;
             };
             cookie?: never;
         };
@@ -6260,6 +6313,43 @@ export interface operations {
             };
         };
     };
+    setRoomBrief: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomBrief"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomBrief"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     dayStart: {
         parameters: {
             query: {
@@ -7237,6 +7327,43 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setOwnProgram: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnProgram"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnProgram"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

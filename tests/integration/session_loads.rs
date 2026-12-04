@@ -29,6 +29,7 @@ async fn a_turns_loads_are_laid_over_the_ones_its_session_held_and_another_sessi
     text: "the room's block".to_owned(),
     mark: "m".to_owned(),
     process: String::new(),
+    brief: None,
   };
   let block = load(&format!("room-context/{ROOM}"), &fingerprint(&room));
 

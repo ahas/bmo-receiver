@@ -1,8 +1,9 @@
-//! The conversations of one conversational agent, every room's in one (docs/wake.md; docs/bmo-window.md): what a
-//! room says joins its queue and is handed over together once the queue's delay is up; the room's conversation
-//! wakes, or takes the words into the round it is running. A round reads what is waiting, asks the session for the
-//! message, passes it through its instruction stages and sends it — or waits for more, or passes the room by — and
-//! the room's window keeps it listening without being called while it stands.
+//! The conversations of one lane of a conversational agent, every room's in one but for the rooms keeping a program
+//! of their own, each a lane of its own (docs/wake.md; docs/bmo-window.md; docs/unified-bmo.md, 「A room with a
+//! program of its own」): what a room says joins its queue and is handed over together once the queue's delay is
+//! up; the room's conversation wakes, or takes the words into the round it is running. A round reads what is
+//! waiting, asks the session for the message, passes it through its instruction stages and sends it — or waits for
+//! more, or passes the room by — and the room's window keeps it listening without being called while it stands.
 
 use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
@@ -21,6 +22,7 @@ use serde_json::{Value, json};
 use super::ask::Carry;
 use super::context::{remember_held, sent_prompt};
 use super::health::{FailureOrders, RoomHealth};
+use super::lane::Lane;
 use super::mid_turn::{Paragraph, Push};
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
@@ -200,7 +202,9 @@ pub fn joins_round(privileged: bool, peoples: &[i64], owner: i64) -> bool {
 /// owner's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
-  pub agent: String,
+  /// The lane the session is kept for, by its key: the agent's name for its main lane, an own room's key for a room
+  /// keeping a program of its own (docs/unified-bmo.md, 「A room with a program of its own」).
+  pub lane: String,
   pub chat_id: i64,
   pub session: Option<String>,
   pub account: Option<String>,
@@ -757,7 +761,7 @@ impl Answering {
 }
 
 /// The turn a supervisor carries now, standing in its conversations for as long as this guard does. It is written
-/// under the agent's turn lock, which keeps one turn of a supervisor going at a time, and goes before that lock
+/// under the lane's turn lock, which keeps one turn of a supervisor's lane going at a time, and goes before that lock
 /// is given back — on an error, a cancelled future or a reset the guard is dropped with the turn's future, so no
 /// turn is ever left recorded after it ended.
 pub struct AnsweringTurn(Conversations);
@@ -870,8 +874,11 @@ pub struct Record {
 }
 
 struct Inner {
-  /// The agent whose conversations these are.
-  agent: String,
+  /// The lane whose conversations these are: its agent, and the room it keeps a program of its own for where it
+  /// is one room's own.
+  lane: Lane,
+  /// The lane's key, the id of its session at the agency.
+  key: String,
   receiver: Receiver,
   hooks: Arc<dyn Hooks>,
   timings: Timings,
@@ -890,7 +897,8 @@ struct Inner {
   orders: Arc<dyn Orders>,
 }
 
-/// One conversational agent's conversations, every room's in one: cloned freely, every clone the same.
+/// One lane of a conversational agent's conversations, every room's of the lane in one: cloned freely, every clone
+/// the same.
 #[derive(Clone)]
 pub struct Conversations(Arc<Inner>);
 
@@ -900,9 +908,15 @@ impl Conversations {
   /// sessions noted and folded, and the health and failure orders of its rooms. The
   /// talk and the touch are the conversations' own, taken behind whatever round is running, and so is the typed
   /// line, composed at once.
-  pub fn new(receiver: Receiver, hooks: Arc<dyn Hooks>, timings: Timings, agent: &str) -> Self {
+  ///
+  /// `lane` is the lane's key: the agent's name for its main lane, `<agent>@own-<room>` for a room keeping a
+  /// program of its own (docs/unified-bmo.md, 「A room with a program of its own」).
+  pub fn new(receiver: Receiver, hooks: Arc<dyn Hooks>, timings: Timings, lane: &str) -> Self {
+    let lane = Lane::of_key(lane);
+
     Self(Arc::new(Inner {
-      agent: agent.to_owned(),
+      key: lane.key(),
+      lane,
       carrying: Arc::new(Carry::looking_every(receiver.clone(), timings.look)),
       pipeline: Arc::new(Stager::new(receiver.clone())),
       sending: Arc::new(Sender::new(receiver.clone())),
@@ -929,7 +943,18 @@ impl Conversations {
 
   /// The agent whose conversations these are.
   pub fn agent(&self) -> &str {
-    &self.0.agent
+    self.0.lane.agent()
+  }
+
+  /// The key of the lane whose conversations these are, the id of its session at the agency: the agent's name for
+  /// its main lane. Everything the receiver keeps of the lane's session is kept under it.
+  pub fn lane(&self) -> &str {
+    &self.0.key
+  }
+
+  /// The room whose own lane these conversations are, none for the agent's main lane.
+  pub fn own_room(&self) -> Option<i64> {
+    self.0.lane.own_room()
   }
 
   fn state(&self) -> MutexGuard<'_, State> {
@@ -1135,7 +1160,7 @@ impl Conversations {
       return false;
     }
 
-    let replaced = super::ask::replace_owed(&self.0.receiver, self.agent(), behind).await;
+    let replaced = super::ask::replace_owed(&self.0.receiver, self.lane(), behind).await;
 
     if replaced {
       self.hand_given_back(None).await;
@@ -1158,10 +1183,10 @@ impl Conversations {
     let turn = tokio::select! {
       biased;
       held = self.0.turn.lock() => Some(held),
-      () = self.0.receiver.round_at_agency(self.agent()) => None,
+      () = self.0.receiver.round_at_agency(self.lane()) => None,
     };
     let behind = self.round_room();
-    let handed = Carry::new(self.0.receiver.clone()).hand_off(self.agent(), asked, behind).await;
+    let handed = Carry::new(self.0.receiver.clone()).hand_off(self.lane(), asked, behind).await;
 
     if handed.is_ok() {
       self.hand_given_back(None).await;
@@ -1313,7 +1338,7 @@ impl Conversations {
   // The session the room's turns go on: the one the agent's row keeps, resumed where one stands.
   pub async fn held_session(&self, chat_id: i64) -> Held {
     Held {
-      agent: self.agent().to_owned(),
+      lane: self.lane().to_owned(),
       chat_id,
       session: None,
       account: None,
@@ -1858,7 +1883,7 @@ impl Conversations {
   async fn pump(&self, chat_id: i64, force: bool) {
     // Words that arrive while the agent's session is replaced wait for the fresh session; the room is told so once
     // (docs/unified-bmo.md, 「Replacing the session」).
-    if self.0.receiver.replacing_untold(self.agent(), chat_id) {
+    if self.0.receiver.replacing_untold(self.lane(), chat_id) {
       self.say_tidying(chat_id).await;
     }
 
@@ -1903,7 +1928,7 @@ impl Conversations {
     }
 
     let turn_lock = self.0.turn.lock().await;
-    let handovers = self.0.receiver.handovers(self.agent());
+    let handovers = self.0.receiver.handovers(self.lane());
     let under_way = self.round_under_way();
     let (messages, instructions, read) = {
       let state = self.state();
@@ -2035,7 +2060,7 @@ impl Conversations {
 
     // A session the round replaced ahead of its turn leaves the words failed rounds gave back in other rooms to
     // the fresh session.
-    if self.0.receiver.handovers(self.agent()) != handovers {
+    if self.0.receiver.handovers(self.lane()) != handovers {
       self.hand_given_back(Some(chat_id)).await;
     }
 
@@ -2361,6 +2386,7 @@ impl Conversations {
       &receiver,
       &Round {
         agent: self.agent(),
+        lane: self.lane(),
         chat_id,
         room,
         owner,
@@ -2489,7 +2515,7 @@ impl Conversations {
     let fold_at = reply.fold_ratio;
     let folds_itself = reply.folds_itself;
 
-    self.0.noting.note(&receiver, self.agent(), &held, &reply, now_ms() - started).await;
+    self.0.noting.note(&receiver, self.lane(), &held, &reply, now_ms() - started).await;
     held.context_tokens = reply.context_tokens.or(held.context_tokens);
     held.session = reply.session.clone().or(held.session);
     held.replaced = reply.replaced.clone();
@@ -2676,7 +2702,7 @@ impl Conversations {
 
       // The room is owed its situation note from this answer on, and is the room the agent last answered in.
       if receiver.situation_updates() && unified_session(&receiver, self.agent()).await {
-        super::situation::owe(receiver.db(), self.agent(), chat_id).await;
+        super::situation::owe(receiver.db(), self.lane(), chat_id).await;
       }
 
       self.publish(json!({
@@ -2833,7 +2859,7 @@ impl Conversations {
   /// many turns went in.
   pub async fn owed_notes(&self, staying: Option<i64>, session: Option<&str>) -> Result<usize, Failure> {
     let receiver = self.receiver();
-    let agent = self.agent();
+    let agent = self.lane();
     let left: Vec<i64> = super::situation::owed(receiver.db(), agent)
       .await
       .into_iter()
@@ -3053,7 +3079,7 @@ impl Conversations {
   /// round of the agent's; none where the session wrote nothing or the turn failed.
   pub async fn spoken(&self, chat_id: i64, line: &str) -> Option<String> {
     // A session past its cache lifetime is never woken (docs/unified-bmo.md, 「Replacing the session」).
-    if super::cache::expired(self.receiver().db(), self.agent()).await {
+    if super::cache::expired(self.receiver().db(), self.lane()).await {
       return None;
     }
 
@@ -3521,7 +3547,7 @@ impl Conversations {
     }
 
     // A session past its cache lifetime is not folded: the fold would pay its whole prefix again for nothing.
-    if super::cache::expired(self.0.receiver.db(), self.agent()).await {
+    if super::cache::expired(self.0.receiver.db(), self.lane()).await {
       eprintln!("chat {chat_id}: no fold of session {held} at {carried:.2}: it is past its cache lifetime");
       return;
     }
@@ -3538,7 +3564,7 @@ impl Conversations {
       let held = this.state().active.get(&chat_id).map(|conv| conv.held.clone());
 
       match held {
-        Some(held) => this.0.noting.fold(&receiver, this.agent(), chat_id, &held).await,
+        Some(held) => this.0.noting.fold(&receiver, this.lane(), chat_id, &held).await,
         None => eprintln!("chat {chat_id}: no fold: the room's conversation ended before its fold began"),
       }
 
@@ -3570,7 +3596,7 @@ impl Conversations {
     // keeps warm (docs/unified-bmo.md, 「Replacing the session」).
     self.settle_owed_behind_turn(None).await;
 
-    let touched = super::touch::touch(&self.0.receiver, self, self.agent(), idle_override_ms).await;
+    let touched = super::touch::touch(&self.0.receiver, self, self.lane(), idle_override_ms).await;
 
     drop(lock);
     touched
@@ -3601,6 +3627,7 @@ impl Conversations {
       &receiver,
       &Round {
         agent: self.agent(),
+        lane: self.lane(),
         chat_id: room_id,
         room: prompt::quiet_room(&receiver, room_id).await?,
         owner,
@@ -4141,7 +4168,7 @@ async fn update_note(
     standing: true,
   };
   let held = Held {
-    agent: agent.to_owned(),
+    lane: agent.to_owned(),
     chat_id,
     session: session.map(str::to_owned),
     account: None,
@@ -4167,6 +4194,8 @@ async fn update_note(
 }
 
 pub async fn unified_session(receiver: &Receiver, agent: &str) -> bool {
+  // A lane keeps its supervisor's scope, so a lane's key is read as the supervisor it names.
+  let agent = super::lane::agent_of(agent);
   let listed = receiver.agents().await.ok();
 
   listed

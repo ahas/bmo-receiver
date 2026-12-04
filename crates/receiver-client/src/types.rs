@@ -56,6 +56,13 @@ pub struct Room {
   /// Whether the room is a private room whose account is not known yet, so no account writes in it: the owner's
   /// private room before an account is linked to his sender.
   pub sealed: bool,
+  /// Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of
+  /// the room's own.
+  #[serde(default)]
+  pub own_program: bool,
+  /// The room's brief, null where it has none.
+  #[serde(default)]
+  pub brief: Option<String>,
 }
 
 /// `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is
@@ -146,6 +153,20 @@ pub struct ServiceKeeping {
 #[serde(rename_all = "camelCase")]
 pub struct RoomKeeping {
   pub keep: Option<bool>,
+}
+
+/// Whether a room keeps a program of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnProgram {
+  pub own_program: bool,
+}
+
+/// A room's brief: null where it has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomBrief {
+  pub brief: Option<String>,
 }
 
 /// A contact of a provider's account, as the provider answers it, with whether the receiver holds the one-to-one

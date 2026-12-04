@@ -27,6 +27,12 @@ pub struct Room {
   pub shows: String,
   pub road: String,
   pub end: String,
+  /// The room's brief whole, where the room's block goes in full.
+  pub brief: String,
+  /// The line saying the room's brief changed, with its new text.
+  pub brief_changed: String,
+  /// The line saying the room's brief was taken away.
+  pub brief_cleared: String,
   pub mark: String,
   pub roster: String,
   pub roster_owner_room: String,

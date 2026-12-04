@@ -27,6 +27,8 @@ pub struct StandInSession {
   pub id: String,
   pub answer: String,
   pub starts: Mutex<Vec<Scope>>,
+  /// The agent each start named, in order.
+  pub started_for: Mutex<Vec<String>>,
   pub turns: Mutex<Vec<Turn>>,
   events: broadcast::Sender<Event>,
   // How many turns, from the first, stand working until let go; and the letting go.
@@ -83,6 +85,7 @@ impl StandInSession {
       id: id.to_owned(),
       answer: answer.to_owned(),
       starts: Mutex::default(),
+      started_for: Mutex::default(),
       turns: Mutex::default(),
       events: broadcast::channel(64).0,
       holding: Mutex::new(0),
@@ -314,6 +317,7 @@ impl StandInSession {
 
   pub fn start(&self, agent: &str, scope: Scope) -> BoxFuture<'_, Answer<Session>> {
     self.starts.lock().unwrap().push(scope);
+    self.started_for.lock().unwrap().push(agent.to_owned());
 
     let session = Session {
       id: self.id.clone(),

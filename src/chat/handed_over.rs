@@ -6,6 +6,7 @@ use receiver_codes::{FixedLine, HandoverCause, SessionReason};
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
+use super::lane::Lane;
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 
@@ -60,20 +61,21 @@ pub async fn tell(receiver: &Receiver, chat_id: i64, line: &FixedLine) {
 /// for another reason while one was asked answers that asking too.
 pub async fn replaced(receiver: &Receiver, agent: &str, reason: SessionReason, behind: Option<i64>) {
   let asked = take_asked(receiver.db(), agent).await;
+  let lane = Lane::of_key(agent);
   let room = asked
     .as_ref()
     .and_then(|asked| asked.room)
     .or(behind)
-    .unwrap_or_else(|| receiver.owner_room());
+    .unwrap_or_else(|| lane.home(receiver.owner_room()));
   let line = match asked {
     Some(asked) => FixedLine::SessionHandedOver {
-      agent: agent.to_owned(),
+      agent: lane.agent().to_owned(),
       cause: HandoverCause::Asked,
       reason: Some(asked.reason).filter(|reason| !reason.trim().is_empty()),
       by: asked.by,
     },
     None => FixedLine::SessionHandedOver {
-      agent: agent.to_owned(),
+      agent: lane.agent().to_owned(),
       cause: HandoverCause::of(reason),
       reason: None,
       by: None,
@@ -98,9 +100,10 @@ pub async fn handed_off(
   cause: HandoverCause,
   by: Option<i64>,
 ) {
-  let room = room.unwrap_or_else(|| receiver.owner_room());
+  let lane = Lane::of_key(agent);
+  let room = room.unwrap_or_else(|| lane.home(receiver.owner_room()));
   let line = FixedLine::SessionHandedOver {
-    agent: agent.to_owned(),
+    agent: lane.agent().to_owned(),
     cause,
     reason: None,
     by,

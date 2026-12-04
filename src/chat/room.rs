@@ -61,6 +61,9 @@ pub struct RoomContext {
   pub text: String,
   pub mark: String,
   pub process: String,
+  /// The room's brief, where it has one: no part of the block's text, so a change of it never sends the block
+  /// again (docs/bmo-window.md, 「What every turn carries」).
+  pub brief: Option<String>,
 }
 
 // A heading of the capability document naming the verb it is about and what that verb is called.
@@ -353,7 +356,7 @@ pub async fn room_context(
 
   // The rules about the brain's index stand only where the brain reaches the supervisor's turns, as the
   // index itself does.
-  if super::window::brain_reaches(receiver, agent).await {
+  if super::window::brain_reaches(receiver, &super::lane::agent_of(agent)).await {
     parts.extend([
       CHAT_ROUND.index.rule.clone(),
       fill_marks(&CHAT_ROUND.index.memories, &[("chat", &chat_id.to_string())]),
@@ -406,8 +409,11 @@ pub async fn room_context(
   parts.push(fill_marks(&said.road, &[("key", &road.key)]));
   parts.push(said.end.clone());
 
+  let brief = crate::roads::brief::brief(receiver.db(), chat_id).await?;
+
   Ok(RoomContext {
     chat_id,
+    brief,
     text: joined(parts, "\n\n"),
     mark: fill_marks(&said.mark, &[("chat", &chat_id.to_string()), ("kind", kind), ("title", &title)]),
     process: process_mark,
