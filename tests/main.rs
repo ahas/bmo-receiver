@@ -18,6 +18,7 @@ mod fixed_lines;
 mod form;
 mod integration;
 mod js;
+mod lane;
 mod mid_turn;
 mod open_files;
 mod openings;

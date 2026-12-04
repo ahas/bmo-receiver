@@ -1,14 +1,17 @@
 //! The one runner of every conversational agent (the agency's `docs/agents.md`, 「One runner」): each agent's conversations in
 //! its rooms, made the first time the agent is woken and kept for as long as the process stands, all on the same
-//! surroundings and the same timings. The conversations of the default answerer the receiver starts with stand
-//! from the start and keep its clocks; the console's talks, the warmer's touch and a typed line go to the
-//! conversations of the supervisor the default answerer setting names as each comes (docs/api.md,
-//! 「Supervisors」).
+//! surroundings and the same timings. An agent's conversations stand one to a lane (docs/unified-bmo.md, 「A room
+//! with a program of its own」): its main lane, under its name, and the lane of each room keeping a program of its
+//! own, under that room's key, so a turn in such a room never waits on a turn of another. The conversations of the
+//! default answerer the receiver starts with stand from the start and keep its clocks; the console's talks, the
+//! warmer's touch and a typed line go to the main lane of the supervisor the default answerer setting names as each
+//! comes (docs/api.md, 「Supervisors」).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use super::conversation::{BoxFuture, Conversations, Failure, Hooks, Talking, Timings, Touching, Typing};
+use super::lane::Lane;
 use super::talk::{TalkFailure, TalkRequest};
 use super::touch::TouchAnswer;
 use crate::Fault;
@@ -53,21 +56,59 @@ impl Runner {
     self.of(&self.0.receiver.default_answerer())
   }
 
-  /// An agent's conversations, made on first asking.
-  pub fn of(&self, agent: &str) -> Conversations {
+  /// A lane's conversations by its key, made on first asking: an agent's name asks its main lane.
+  pub fn of(&self, lane: &str) -> Conversations {
     let mut standing = self.0.standing.lock().unwrap_or_else(PoisonError::into_inner);
 
     standing
-      .entry(agent.to_owned())
+      .entry(lane.to_owned())
       .or_insert_with(|| {
-        Conversations::new(self.0.receiver.clone(), self.0.hooks.clone(), self.0.timings, agent)
+        Conversations::new(self.0.receiver.clone(), self.0.hooks.clone(), self.0.timings, lane)
       })
       .clone()
   }
 
-  /// An agent's conversations, where they stand already.
-  pub fn standing(&self, agent: &str) -> Option<Conversations> {
-    self.0.standing.lock().unwrap_or_else(PoisonError::into_inner).get(agent).cloned()
+  /// The conversations an agent's turns in a room go on as the room stands now, made on first asking: the room's
+  /// own lane where it keeps a program of its own, the agent's main lane otherwise, which it also is where that
+  /// could not be read.
+  pub async fn in_room(&self, agent: &str, chat_id: i64) -> Conversations {
+    let lane = Lane::of_room(self.0.receiver.db(), agent, chat_id).await.unwrap_or_else(|why| {
+      eprintln!(
+        "chat {chat_id}: whether the room keeps a program of its own was not read: {}",
+        why.detail
+      );
+
+      Lane::main(agent)
+    });
+
+    self.of(&lane.key())
+  }
+
+  /// A lane's conversations by its key, where they stand already.
+  pub fn standing(&self, lane: &str) -> Option<Conversations> {
+    self.0.standing.lock().unwrap_or_else(PoisonError::into_inner).get(lane).cloned()
+  }
+
+  /// The lane of an agent's whose conversation stands in a room now, one with a round working there before any
+  /// other: whichever lane holds the room's conversation, so a room that took up or let go of a program of its own
+  /// is found on the lane its standing conversation is on until that conversation ends.
+  pub fn holding(&self, agent: &str, chat_id: i64) -> Option<Conversations> {
+    let lanes = self.lanes(agent);
+
+    lanes
+      .iter()
+      .find(|conversations| conversations.in_round(chat_id))
+      .or_else(|| lanes.iter().find(|conversations| conversations.is_active(chat_id)))
+      .cloned()
+  }
+
+  /// Every lane of an agent's that stands now, its main lane among them where it stands.
+  pub fn lanes(&self, agent: &str) -> Vec<Conversations> {
+    self
+      .every()
+      .into_iter()
+      .filter(|conversations| conversations.agent() == agent)
+      .collect()
   }
 
   /// Every agent's conversations standing now.
@@ -99,9 +140,9 @@ impl crate::receiver::Runner for Runner {
     opens_window: bool,
     window_only: bool,
   ) -> BoxFuture<'a, bool> {
-    let conversations = self.of(agent);
-
     Box::pin(async move {
+      let conversations = self.in_room(agent, message.chat_id).await;
+
       for file in files {
         conversations.enqueue(file.clone(), room, false, window_only).await;
       }
@@ -133,36 +174,43 @@ impl crate::receiver::Runner for Runner {
   }
 
   fn spoken<'a>(&'a self, agent: &'a str, chat_id: i64, line: &'a str) -> BoxFuture<'a, Option<String>> {
-    let conversations = self.of(agent);
-
-    Box::pin(async move { conversations.spoken(chat_id, line).await })
+    Box::pin(async move { self.in_room(agent, chat_id).await.spoken(chat_id, line).await })
   }
 
   fn in_round(&self, agent: &str, chat_id: i64) -> bool {
-    self.standing(agent).is_some_and(|conversations| conversations.in_round(chat_id))
+    self.lanes(agent).iter().any(|conversations| conversations.in_round(chat_id))
   }
 
+  // The one turn an agent carries now. Where its lanes carry several at once, no one turn is the agent's: none is
+  // answered, so nothing judged off it reads one person's turn for another's.
   fn answering(&self, agent: &str) -> Option<super::conversation::Answering> {
-    self.standing(agent).and_then(|conversations| conversations.answering())
+    let mut answering = self.lanes(agent).into_iter().filter_map(|conversations| conversations.answering());
+    let one = answering.next();
+
+    if answering.next().is_some() { None } else { one }
   }
 
   fn in_briefing(&self, agent: &str, chat_id: i64) -> bool {
-    self.standing(agent).is_some_and(|conversations| conversations.in_briefing(chat_id))
+    self.lanes(agent).iter().any(|conversations| conversations.in_briefing(chat_id))
   }
 
   fn speak(&self, agent: &str, chat_id: i64, spoken: super::spoken::Spoken) -> bool {
-    self.standing(agent).is_some_and(|conversations| conversations.speak(chat_id, spoken))
+    self
+      .holding(agent, chat_id)
+      .is_some_and(|conversations| conversations.speak(chat_id, spoken))
   }
 }
 
-// A talk goes to the default answerer's conversations as the setting stands when it comes.
+// A talk goes to the default answerer's conversations as the setting stands when it comes, on its main lane, the
+// owner's private chat's.
 impl Talking for Runner {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>> {
     Box::pin(async move { self.answering_unnamed().talk(request).await })
   }
 }
 
-// The warmer's touch goes to the conversations of the agent it names.
+// The warmer's touch goes to the main lane of the agent it names: a room's own program keeps its cache by its own
+// turns. A handoff the agency asks goes to the lane its session's id names.
 impl Touching for Runner {
   fn touch<'a>(
     &'a self,
@@ -180,14 +228,14 @@ impl Touching for Runner {
   fn hand_off<'a>(
     &'a self,
     _receiver: &'a Receiver,
-    agent: &'a str,
+    session: &'a str,
     asked: super::handoff::Request,
   ) -> BoxFuture<'a, Result<Option<super::handoff::Handoff>, Failure>> {
-    Box::pin(async move { self.of(agent).hand_off(asked).await })
+    Box::pin(async move { self.of(session).hand_off(asked).await })
   }
 }
 
-// A line typed into an agent's program goes to that agent's conversations.
+// A line typed into an agent's program goes to that agent's main lane, whose program the typing reaches.
 impl Typing for Runner {
   fn typed_line<'a>(
     &'a self,

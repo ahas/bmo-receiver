@@ -263,7 +263,7 @@ pub async fn tell_lost(receiver: &Receiver, agent: &str, reason: SessionReason) 
   let said = &HANDOVER.lost_notice;
   let notice = Voiced {
     fact: HealthFact::HandoffLost {
-      agent: agent.to_owned(),
+      agent: super::lane::agent_of(agent),
       reason: reason.to_string(),
     }
     .to_string(),

@@ -17,7 +17,8 @@
   reach this session, the room is never recorded among the
   agent's rooms, and nothing of it is in the transcript; where it is, the room is one more group room of this
   session's, with the other agents' words in its line.
-- **One queue:** chat runs for every room are handled one at a time from a common queue.
+- **One queue:** chat runs for every room are handled one at a time from a common queue, but for a room that keeps
+  a program of its own, whose runs go on a lane of their own (「A room with a program of its own」 below).
 - **One window:** every turn put into the session, whatever brought it, is composed by one module and handed the
   same memories and reference (`docs/bmo-window.md`).
 - **Words that arrive while a round works** go into the working turn at its next look where the program takes
@@ -195,7 +196,7 @@
 - **The session is replaced, not burned again,** when its head moved, its road moved (another provider or model),
   the instruction pipeline's instructions it was handed changed, or the owner asked for a fresh start. A move of
   the effort or of the login is the agency's to find and replace: its state of a session names neither, and it
-  asks the old session's handoff through `POST /handoffs/{agentName}` before it opens the fresh one (below). A
+  asks the old session's handoff through `POST /handoffs/{sessionId}` before it opens the fresh one (below). A
   road moved only where the agency's state of the session names a provider and a model that differ
   from the ones it stood on: a state the agency could not answer — while it restarts — or one naming none — a
   session opened afresh and not yet through its first turn — says nothing of the road and replaces nothing. The agency carries the replacement as the session's provider declares.
@@ -309,7 +310,7 @@
 - **The owner's word to start afresh is spent** by the replacement it asked for: one word, one replacement.
 - **No fresh session opens without its handoff, whoever opens it.** Where the agency is about to open a fresh
   session for an agent that had one — the kept session gone, a program stood anew that cannot resume it, its own
-  restart — it asks the receiver first (`POST /handoffs/{agentName}`, `docs/api.md`, 「Handoffs」), and the receiver
+  restart — it asks the receiver first (`POST /handoffs/{sessionId}`, `docs/api.md`, 「Handoffs」), and the receiver
   asks the agent's standing session, usually still alive in its pane, for its handoff file exactly as a
   replacement does, waited on until its turn ends. The asking stands behind the agent's turn as an owed
   replacement does: a round doing its own work between two of its turns is waited for, so no round is cut
@@ -502,3 +503,34 @@ at those moments and tells the brain of a fold it asks of the session itself.
   (`docs/rooms.md`, 「Mute」), and every other member's do, on the grounds in `docs/wake.md` (「Who reaches the
   session」).
 - **A person speaking in the room is another matter:** the agent answers there as it answers anywhere.
+
+## A room with a program of its own
+
+- **A room may keep a program of its own** (`docs/api.md`, 「Rooms」, `PUT /rooms/{roomId}/own-program`). Every
+  supervisor's turns in such a room go on a lane of the room's own: a session the agency keeps apart from the
+  supervisor's other sessions, started with the `own-room` scope and the room's id, whose id is
+  `<supervisor>@own-<room>`, and a serial lane of its own in the receiver. A turn in the room never waits on a turn
+  of the private chat or of any other room, nor one of theirs on it; the room's own turns still go one at a time.
+- **The lane is named by its session's id,** the lane key: the supervisor's name for the main lane, every room
+  but the rooms keeping a program of their own, and `<supervisor>@own-<room>` for a room's own. Each lane holds
+  its own conversations: its turn, its queue, the handoff it asks and the replacement it owes. What the receiver
+  keeps of a session is kept under the lane key, so the main lane's settings are named as they always were
+  (`<supervisor>_force_reset`) and an own room's under its key (`<supervisor>@own-<room>_force_reset`), and so are
+  its handoff files (`handoffs/<lane>/`).
+- **It keeps the supervisor's own scope's shape.** For a supervisor of the `agent` scope the own room's session has
+  the window shape of its main session, a session of that one room: the receiver composes its turns with the
+  same window, judges and makes its replacement, asks its handoff and keeps its situation note and transcript as
+  this document states for the one session, all of that room alone, so a handoff turn of the lane answers that
+  room and never the owner's private chat. For a supervisor of the `room` scope it is that room's session on a
+  program of its own, which the agency resumes and hands over as any room's.
+- **Everything bound to a room goes to its lane:** the room's words, its quiet instructions, the start-up
+  backlog and the words a restart left unread. What is the supervisor's own stays the supervisor's: its name,
+  its registration, its brain, its road and its rest, which close or open every lane alike. A reset cuts off
+  what waits in every lane of the supervisor.
+- **The cache warmer touches the main lane alone.** An own room's program keeps its cache by its own turns, and
+  the agency lets it go once it has stood idle; nothing pings it.
+- **A room turning its own program on or off** moves from the room's next turn: a turn running finishes on the
+  lane it began on. The agency takes the room's session along on its side.
+- **The agency asks a lane's handoff by its session's id** (`POST /handoffs/{sessionId}`, `docs/api.md`,
+  「Handoffs」): the supervisor's name asks the main lane's session, `<supervisor>@own-<room>` the own room's,
+  which is asked behind that lane's turn alone.

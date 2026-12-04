@@ -58,10 +58,12 @@ async fn bmo_jobs_calls_answer_as_its_document_states_them() {
       .collect::<Vec<String>>(),
     [
       "added",
+      "brief",
       "id",
       "lastMessageAt",
       "listened",
       "messageCount",
+      "ownProgram",
       "ownerRoom",
       "pinned",
       "privateOf",

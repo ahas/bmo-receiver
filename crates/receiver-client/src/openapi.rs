@@ -706,6 +706,28 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "bad-request", "private-room", "failed"]
   );
   add!(
+    "PUT",
+    "/rooms/{roomId}/own-program",
+    "setOwnProgram",
+    "Rooms",
+    "Sets whether a room keeps a program of its own: every supervisor's turns there go on a lane and a session of the room's own from its next turn.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<OwnProgram>()),
+    vec![(200, json_answer::<OwnProgram>(&mut generator))],
+    vec!["unauthorized", "bad-request", "private-room", "failed"]
+  );
+  add!(
+    "PUT",
+    "/rooms/{roomId}/brief",
+    "setRoomBrief",
+    "Rooms",
+    "Sets a room's brief, which rides that room's turns alone, or takes it away with null.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<RoomBrief>()),
+    vec![(200, json_answer::<RoomBrief>(&mut generator))],
+    vec!["unauthorized", "bad-request", "private-room", "failed"]
+  );
+  add!(
     "GET",
     "/providers/{key}/contacts",
     "accountContacts",
@@ -1676,11 +1698,11 @@ pub fn openapi() -> Value {
   );
   add!(
     "POST",
-    "/handoffs/{agentName}",
+    "/handoffs/{sessionId}",
     "handOff",
     "Handoffs",
-    "An agent's standing session asked for its handoff file ahead of a fresh session, kept for that session's first turn.",
-    vec![name_parameter("agentName")],
+    "A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first turn.",
+    vec![name_parameter("sessionId")],
     Some(generator.subschema_for::<HandoffAsked>()),
     vec![(200, json_answer::<HandoffWritten>(&mut generator)), (204, empty_answer())],
     vec!["unauthorized", "bad-request", "upstream-failed", "stopping"]

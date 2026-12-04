@@ -1270,7 +1270,7 @@ const UNIT_WRITES: [(&str, &str); 36] = [
   ("DELETE /instructions/{instructionId}", "a unit's instruction withdrawn"),
   ("PUT /room-holders/{holderName}", "a unit declaring what it holds"),
   ("POST /talks", "a talk with no room"),
-  ("POST /handoffs/{agentName}", "an agent's handoff"),
+  ("POST /handoffs/{sessionId}", "a session's handoff"),
   ("POST /handovers/{agentName}", "an agent's handover"),
   (
     "POST /lines/{agentName}",

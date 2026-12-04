@@ -80,6 +80,8 @@ takes it outright: the table holds no default agent.
 | `service_keeping` | the choice whether a chat service's rooms that stand on no list are kept, which every person with no choice of their own follows; a service with none keeps them (`docs/receiver.md`, 「Keeping a room never added」) | chat service |
 | `account_keeping` | a person's own choice whether the rooms a chat service reads through their messenger account, standing on no list, are kept, over the service's | person's account and chat service |
 | `room_keeping` | the choice whether one room that stands on no list is kept, over its readers' and its service's; a room with none follows them | room |
+| `room_own_programs` | a room that keeps a program of its own, its supervisors' turns there going on a lane and a session of the room's own, and when it was set; a room with none keeps none (`docs/unified-bmo.md`, 「A room with a program of its own」) | room |
+| `room_briefs` | a room's brief, as the service holding the room set it, and when; a room with none has no brief (`docs/bmo-window.md`, 「What every turn carries」) | room |
 | `room_providers` | a chat provider a room is on, by its key, and its place in the room's list; a room with none stands on its default (`docs/receiver.md`, 「A room's chat providers」) | room and provider |
 | `room_deliveries` | a kept message carried to one of the room's providers, or standing on the road a send of the receiver's went out on: the provider, the number it gave its copy once it answers, and when it went; its number is the send's tag | its number |
 | `room_moves` | a room given another number (`docs/receiver.md`, 「A room given another number」): the old and the new number, the chat service that told it, how its message numbers read in the new room, when it was told, moved and put back, the units told of it since, what stops it and whether the old room held nothing but its title | the old number |
@@ -129,7 +131,7 @@ its room through the receiver's own sends.
 
 A setting is one row of `settings`, its value text. The store supplies reading, writing, forgetting and taking a
 key, the numbers of a family of keys, and every key carrying a name after a prefix with its value, for the members
-such a family is kept for; each key is named by the code that writes it, and the table below is the whole list. A key that names a room is built only through a room setting's declaration
+such a family is kept for; each key is named by the code that writes it, and the table below is the whole list. A key an `<agent>` opens is opened by a lane key (`docs/unified-bmo.md`, 「A room with a program of its own」) where it is kept of a session: the agent's name for its main lane, `<agent>@own-<room>` for a room keeping a program of its own. A key that names a room is built only through a room setting's declaration
 (`docs/receiver.md`, 「Removing a room's registration」).
 
 | Key | Value | Kept by |
@@ -200,7 +202,7 @@ One folder under the data root is kept per agent rather than per room:
 
 | Store | Folder | Holds |
 |---|---|---|
-| the handoffs | `handoffs/<agent>/` | each handoff a replaced session of the agent's wrote, as `<epoch-ms>.md`, the moment it was asked for, and `latest.md`, a copy of the newest (`docs/unified-bmo.md`, 「Replacing the session」) |
+| the handoffs | `handoffs/<lane>/` | each handoff a replaced session of the lane wrote, `<lane>` the agent's name for its main lane and `<agent>@own-<room>` for a room keeping a program of its own, as `<epoch-ms>.md`, the moment it was asked for, and `latest.md`, a copy of the newest (`docs/unified-bmo.md`, 「Replacing the session」) |
 
 A handoff is written by the agent's session with its own file tool and read by the receiver once, for the new
 session's first turn; the receiver makes the folder as it asks for one and removes nothing from it.

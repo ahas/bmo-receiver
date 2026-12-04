@@ -29,15 +29,16 @@ pub struct Zoned {
   zone: Option<String>,
 }
 
-// The session an agent keeps for a room: its session of the room's own scope, or its session across rooms where
-// the record says that has been given the room.
+// The session an agent keeps for a room: its session of the room's own program where the room keeps one, its
+// session of the room's own scope, or its session across rooms where the record says that has been given the room.
 fn kept_for<'a>(sessions: &'a [Session], agent: &str, chat: i64, given: &[String]) -> Option<&'a Session> {
   let own = |session: &&Session| session.agent == agent;
 
   sessions
     .iter()
     .filter(own)
-    .find(|session| session.scope == Scope::Room { room: chat })
+    .find(|session| session.scope == Scope::OwnRoom { room: chat })
+    .or_else(|| sessions.iter().filter(own).find(|session| session.scope == Scope::Room { room: chat }))
     .or_else(|| {
       sessions
         .iter()

@@ -553,7 +553,7 @@ impl Run<'_> {
       standing: false,
     };
     let held = Held {
-      agent: self.agent.to_owned(),
+      lane: self.held.lane.clone(),
       chat_id: chat,
       session: self.latest.session.clone().or(self.held.session.clone()),
       account: self.held.account.clone(),

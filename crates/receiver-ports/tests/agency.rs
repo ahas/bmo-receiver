@@ -700,6 +700,7 @@ async fn the_sessions_listed_read_each_scope_the_agency_names() {
     json!({ "items": [
       member("agent-a", "agent-a", "agent", None),
       member("agent-a@-7", "agent-a", "room", Some(-7)),
+      member("agent-a@own--5", "agent-a", "own-room", Some(-5)),
       member("builder@run:4", "builder", "role", None),
       member("agent-a@conversation:2", "agent-a", "conversation", None),
     ], "more": false }),
@@ -710,13 +711,27 @@ async fn the_sessions_listed_read_each_scope_the_agency_names() {
 
   assert_eq!(
     scopes,
-    [Scope::Agent, Scope::Room { room: -7 }, Scope::Role, Scope::Conversation],
+    [
+      Scope::Agent,
+      Scope::Room { room: -7 },
+      Scope::OwnRoom { room: -5 },
+      Scope::Role,
+      Scope::Conversation
+    ],
     "a role's run is listed as a role's session, never as an agent's"
   );
   assert_eq!(
-    [Scope::Agent, Scope::Room { room: -7 }, Scope::Role, Scope::Conversation].map(|scope| scope.word()),
-    ["agent", "room", "role", "conversation"]
+    [
+      Scope::Agent,
+      Scope::Room { room: -7 },
+      Scope::OwnRoom { room: -5 },
+      Scope::Role,
+      Scope::Conversation
+    ]
+    .map(|scope| scope.word()),
+    ["agent", "room", "own-room", "role", "conversation"]
   );
+  assert_eq!(Scope::OwnRoom { room: -5 }.room(), Some(-5), "an own room's scope names its room");
 }
 
 // "a switch its settings do not say, a supervisor the agency does not know ... reads as on"

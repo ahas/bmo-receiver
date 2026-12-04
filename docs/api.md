@@ -133,6 +133,8 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /providers/{key}/keeping` | `account?` | `keep`, whether the service's rooms that stand on no list are kept, or, where `account` names a person, the rooms their messenger account reads there, their own choice else the service's (`docs/receiver.md`, 「Keeping a room never added」) |
 | `PUT /providers/{key}/keeping` | `account?`; `keep` | `keep`, as it now stands: the service's choice, or the person's own where `account` names one |
 | `PUT /rooms/{roomId}/keeping` | `keep`, true, false or null to follow its readers' and its service's | `keep`, the room's own choice as it now stands |
+| `PUT /rooms/{roomId}/own-program` | `ownProgram`, true or false | `ownProgram`, as it now stands; `bad-request` (400) for a body without a boolean `ownProgram`, `private-room` (403) in another account's private room |
+| `PUT /rooms/{roomId}/brief` | `brief`, the room's brief, or null to take it away | `brief`, as it now stands, null where the room has none; `bad-request` (400) for a `brief` that is neither text nor null, `private-room` (403) in another account's private room |
 | `GET /providers/{key}/contacts` | `after` (a contact number), `limit`, `accountId` (the account whose contacts are listed) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`), `more`, and `listedAt`, the moment the provider last listed that page: the contacts of the provider's account, or of the account `accountId` names, answered off the last listing the same way the rooms of it are, per the messenger account the page was read through and by the provider's own refusal in place of a page it listed before |
 | `GET /rooms/{roomId}/providers` | | `providers`, the keys of the room's chat providers in order, `chosen`, whether the list was set, and `fileLimit`, the largest file the room takes |
 | `PUT /rooms/{roomId}/providers` | `providers`, the whole list | `providers`, `chosen` and `fileLimit`, as the list now stands |
@@ -183,7 +185,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   questions and answers of work filed from it are told, and `added`, whether it was added from a chat service
   (`docs/receiver.md`, 「Adding a room」). Every room is answered by the one rule, added or not: each agent in its
   own account where that is in the room, and in the owner's account where it is not (`docs/receiver.md`, 「A room's
-  chat providers」).
+  chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, and `brief`, the
+  room's brief or null (below).
 - **`privateOf`** is the key of the account whose private room the room is, or null for every other room: a BMO's
   own room on the record is its supervisor's owner account's, and the owner's private room the owner's account's,
   the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
@@ -194,12 +197,23 @@ placeholder that never moves; the package is never taken from a registry, and no
   every other member has left reads null and not sealed. No read asks the agency for them, and the web unit is
   asked only for the owner's private room until its account is kept, the room read as sealed where it does not
   answer.
+- **A room may keep a program of its own** (`docs/unified-bmo.md`, 「A room with a program of its own」).
+  `PUT /rooms/{roomId}/own-program` sets it, false where it was never set: every supervisor's turns in such a
+  room go on a session and a serial lane of the room's own, beside that supervisor's turns in its other rooms,
+  so a turn there never waits on a turn of another room and none of another room waits on it. A change holds
+  from the room's next turn and cuts no turn running. The service that holds the room writes it, as it writes the
+  room's supervisors and its keeping choice.
+- **A room's brief** is a text the service that holds the room sets for it with `PUT /rooms/{roomId}/brief`: what
+  the room is for, read by every supervisor that answers there. It rides that room's turns alone, never the
+  system prompt: whole after the room's block where a session opens on the room, and as one line saying it changed,
+  with its new text, on the first turn of a session that held it before (`docs/bmo-window.md`, 「What every turn
+  carries」). A blank brief is none.
 - **Every write in a room names the account it acts for** where the console acts for a person: `account`, a number,
   in the body or the query; `by` where a route takes one; or the relay's `Owner-Key`. Wherever it is named it is one
   account, and two that differ are refused 400 `bad-request`. Every route that changes a room, a message in it or
   what is kept of it is judged so (`docs/receiver.md`, 「Console rooms and accounts」): the acts on a message, a
   sticker, a forward (its own room and `to` both), a line's reading, the pinned order, a room's picture, its
-  registration, archive, providers, supervisors, notices, read marks and file fills, its removal, its members by
+  registration, archive, providers, supervisors, own program, brief, notices, read marks and file fills, its removal, its members by
   account, an account's words and files (`account` there, required), and the owner's routes, which act for the
   owner's account. In a room whose `privateOf` is set, a write for any other account, the administrator's among
   them, is refused 403 `private-room` (`room`, `account`) before anything is written; the room's own account's go
@@ -903,8 +917,13 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /handoffs/{agentName}` | `reason`, `room?`, `cause?`, `by?`, `clean?`, `ask?` | 200 `path`, `bytes`: the handoff file the agent's standing session wrote; 204 where it has no session to ask, wrote nothing, was asked to start clean, or was not asked |
+| `POST /handoffs/{sessionId}` | `reason`, `room?`, `cause?`, `by?`, `clean?`, `ask?` | 200 `path`, `bytes`: the handoff file the standing session wrote; 204 where there is no session to ask, it wrote nothing, was asked to start clean, or was not asked |
 
+- **`sessionId` names the session asked about, as the agency names it:** the supervisor's name for its main
+  session, its one session across rooms or its sessions of the rooms it keeps one in, and
+  `<supervisor>@own-<room>` for the session of a room that keeps a program of its own (「Rooms」), which is
+  asked in that room's own lane and answers that room alone, never the owner's private chat. A session id is read
+  at its last `@`: what follows `own-` there is the room's number, a negative one among them.
 - **The agency asks this before it opens a fresh session for an agent that had one** (`docs/unified-bmo.md`,
   「Replacing the session」). The receiver asks the agent's standing session — its one session, or the session of
   `room` where it keeps one in each room — for its handoff file as a replacement does, waited on until its turn
@@ -914,8 +933,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   answered; and the agent's turn is held while the handoff is asked, so words that arrive meanwhile, and words a failed
   round gave back, go to the fresh session's first turn in their room. A session already in a turn the receiver
   did not send is waited for: the receiver waits for that turn's end on the agency's event stream and asks again,
-  however long it takes. The handoff turn answers `room`, carrying its block, and the owner's private
-  chat where none is named. `reason` names why a fresh session is coming, for the receiver's journal.
+  however long it takes. The handoff turn answers `room`, carrying its block, and where none is named the
+  room of a room's own session, else the owner's private chat. `reason` names why a fresh session is coming, for the receiver's journal.
 - **`clean: true` starts the fresh session clean.** The standing session is asked one turn, marked `CLEAN CLOSE.`,
   in which it consolidates its brain and tells the brain it folds exactly as the handoff turn does, and writes
   no handoff file and nothing else; it writes no owed situation note either. Nothing is kept for the fresh

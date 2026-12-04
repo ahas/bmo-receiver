@@ -2,7 +2,10 @@
 //! session」): the agency, before it opens a fresh session for an agent that had one, asks the receiver to have the
 //! agent's standing session write its handoff file as a replacement does, and the file is kept for the next fresh
 //! session's first turn; or to close it clean, consolidated with no handoff, so the fresh session opens on no note;
-//! or, asking no session, to tell the room's line of a handover the agency made itself.
+//! or, asking no session, to tell the room's line of a handover the agency made itself. The session is named as the
+//! agency names it, which is the key of the lane it stands for: the supervisor's name for its main lane,
+//! `<supervisor>@own-<room>` for a room keeping a program of its own (docs/unified-bmo.md, 「A room with a program of
+//! its own」), whose asking goes to that room's lane alone.
 
 use axum::{
   body::Bytes,
@@ -18,6 +21,7 @@ use crate::chat::ask::Carry;
 use crate::chat::conversation::unified_session;
 use crate::chat::handed_over;
 use crate::chat::handoff::{self, Asking, Request};
+use crate::chat::lane::Lane;
 use crate::routes::{Refusal, Served, read, refused};
 use receiver_policy::handover::HANDOVER;
 
@@ -50,10 +54,12 @@ fn asks() -> bool {
 /// told to stop is answered 503 `stopping`. An asking that asks no session tells the room's line alone, at once.
 pub async fn hand_off(
   State(served): State<Served>,
-  Path(agent): Path<String>,
+  Path(session): Path<String>,
   body: Bytes,
 ) -> Result<Response, Refusal> {
   let asked = read::<Asked>(&body)?;
+  // The lane the session stands for, by its key, which everything below asks and keeps under.
+  let agent = Lane::of_key(&session).key();
 
   if asked.reason.trim().is_empty() {
     return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "reason (non-empty string) is required"));
@@ -118,10 +124,10 @@ async fn told_alone(receiver: &crate::receiver::Receiver, agent: &str, reason: &
 }
 
 // The agent's fresh session marked to start clean, of the session the asking names: its one session, or its
-// session of the room named, the owner's private room where none is.
+// session of the room named, the own room's or else the owner's private room where none is.
 async fn kept_clean(receiver: &crate::receiver::Receiver, agent: &str, request: Request) {
   let unified = unified_session(receiver, agent).await;
-  let chat_id = request.room.unwrap_or_else(|| receiver.owner_room());
+  let chat_id = request.room.unwrap_or_else(|| Lane::of_key(agent).home(receiver.owner_room()));
 
   handoff::keep_clean(receiver, agent, (!unified).then_some(chat_id)).await;
 }

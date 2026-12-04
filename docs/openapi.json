@@ -2470,6 +2470,18 @@
         ],
         "type": "object"
       },
+      "OwnProgram": {
+        "description": "Whether a room keeps a program of its own.",
+        "properties": {
+          "ownProgram": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ownProgram"
+        ],
+        "type": "object"
+      },
       "Owner": {
         "description": "`GET /owner`: the deployment's owner as a sender, and the owner's private room.",
         "properties": {
@@ -3522,6 +3534,14 @@
             "description": "Whether the room was added from a chat service.",
             "type": "boolean"
           },
+          "brief": {
+            "default": null,
+            "description": "The room's brief, null where it has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -3541,6 +3561,11 @@
           "messageCount": {
             "format": "int64",
             "type": "integer"
+          },
+          "ownProgram": {
+            "default": false,
+            "description": "Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of\nthe room's own.",
+            "type": "boolean"
           },
           "ownerRoom": {
             "type": "boolean"
@@ -3604,7 +3629,9 @@
           "workRoom",
           "added",
           "privateOf",
-          "sealed"
+          "sealed",
+          "ownProgram",
+          "brief"
         ],
         "type": "object"
       },
@@ -3734,6 +3761,21 @@
           "room",
           "agent",
           "audience"
+        ],
+        "type": "object"
+      },
+      "RoomBrief": {
+        "description": "A room's brief: null where it has none.",
+        "properties": {
+          "brief": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "brief"
         ],
         "type": "object"
       },
@@ -5594,13 +5636,13 @@
         ]
       }
     },
-    "/handoffs/{agentName}": {
+    "/handoffs/{sessionId}": {
       "post": {
         "operationId": "handOff",
         "parameters": [
           {
             "in": "path",
-            "name": "agentName",
+            "name": "sessionId",
             "required": true,
             "schema": {
               "type": "string"
@@ -5642,7 +5684,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, upstream-failed, stopping"
           }
         },
-        "summary": "An agent's standing session asked for its handoff file ahead of a fresh session, kept for that session's first turn.",
+        "summary": "A standing session, named as the agency names it, asked for its handoff file ahead of a fresh session, kept for that session's first turn.",
         "tags": [
           "Handoffs"
         ],
@@ -8767,6 +8809,72 @@
         ]
       }
     },
+    "/rooms/{roomId}/brief": {
+      "put": {
+        "operationId": "setRoomBrief",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomBrief"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomBrief"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
+          }
+        },
+        "summary": "Sets a room's brief, which rides that room's turns alone, or takes it away with null.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "private-room",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/day-start": {
       "get": {
         "operationId": "dayStart",
@@ -10667,6 +10775,72 @@
         "x-codes": [
           "unauthorized",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/own-program": {
+      "put": {
+        "operationId": "setOwnProgram",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnProgram"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnProgram"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
+          }
+        },
+        "summary": "Sets whether a room keeps a program of its own: every supervisor's turns there go on a lane and a session of the room's own from its next turn.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "private-room",
           "failed"
         ]
       }

@@ -335,7 +335,7 @@ pub async fn session_rooms(receiver: &Receiver, agent: &str) -> Vec<i64> {
     .iter()
     .filter(|session| session.agent == agent)
     .filter_map(|session| match session.scope {
-      Scope::Room { room } => Some(room),
+      Scope::Room { room } | Scope::OwnRoom { room } => Some(room),
       _ => None,
     })
     .collect()

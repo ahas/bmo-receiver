@@ -315,7 +315,9 @@ its rounds.
   and agent its unread lines wake, in a room the receiver listens to, handed in room order by the backlog's rule
   (`docs/messages.md`, 「Backlog」); its lines are read as the turn goes out, a room with nothing waiting is not
   served, and a line served is not served again.
-- **A session answers one round at a time, and a round is over only once its answer has gone out.** Sending is
+- **A lane answers one round at a time, and a round is over only once its answer has gone out.** A supervisor's
+  rooms share one lane, but for each room keeping a program of its own, whose rounds go on a lane and a session
+  of their own beside the others (`docs/unified-bmo.md`, 「A room with a program of its own」). Sending is
   not instant (the road's send may have to be waited out) so a round that counted
   itself finished before it had sent would let the next message start a second run of the same session, and the
   room would read two answers to one thing, the older one arriving last.

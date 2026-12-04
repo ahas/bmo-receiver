@@ -116,10 +116,15 @@ pub async fn cut_off(receiver: &Receiver, runner: &Runner, event: &Value) {
     eprintln!("agent {agent}: its reset point was not kept: {}", why.detail);
   }
 
-  let Some(conversations) = runner.standing(agent) else {
-    return;
-  };
-  let cut = conversations.cut_off();
+  // What waits in every lane of the agent's is cut off alike.
+  let mut cut = super::conversation::CutOff::default();
+
+  for conversations in runner.lanes(agent) {
+    let lane = conversations.cut_off();
+
+    cut.instructions.extend(lane.instructions);
+    cut.going.extend(lane.going);
+  }
 
   if cut.instructions.is_empty() {
     return;

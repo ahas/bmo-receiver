@@ -234,7 +234,7 @@ room's matter.
 | a supervisor's road | `GET /supervisors/{supervisorName}/road` | | `supervisor`, `provider`, `model`, `effort`, `thinking`, `answers` and `reason`, of which the receiver reads `answers`, whether a turn would go out on the supervisor's one road now; asked afresh, never kept, by a turn the rest's gate closed, which it takes where `answers` is true. 404 where no supervisor has the name, read as not answering |
 | the rest | `GET /rest` | | `resting`, `until`, `kind` |
 | a rest passed | `PATCH /rest` | `clearPassed` | `kind` |
-| start a session | `POST /sessions` | `agentName`, `scope`, `agent` or `room`, and `roomId` for a room's | the session's `id`, `agentName`, `scope`, `roomId` |
+| start a session | `POST /sessions` | `agentName`, `scope`, `agent`, `room` or `own-room`, and `roomId` for a room's and for a room keeping a program of its own (`docs/unified-bmo.md`, 「A room with a program of its own」) | the session's `id`, `agentName`, `scope`, `roomId`; the id of an `own-room` session is `<supervisor>@own-<room>` |
 | send a turn | `POST /sessions/{sessionId}/turns` | `prompt`, the context: the room's block, the answers, the privilege and `round`, the name of the round the turn belongs to, or one of its own for a turn outside any round; `key`, the carrying's own key, the round's name and the turn's place in it, under which a repeat attaches to the turn standing; no base persona, which the agency takes from the agent's brain | `id`, `delivery`, answered once the turn ends, a cut connection being no end of the turn (`docs/bmo-window.md`, 「Quiet instruction」); 409 `session-busy` where the session already carries a turn, which the receiver waits out on the events and asks again |
 | read a session | `GET /sessions/{sessionId}` | | `id`, `agentName`, `scope`, `provider`, `model`, `place`, `generation`, `context` (what the session carries: `carried` against its `window`, which the fold is judged from, and the turn's token counts), `foldRatio`, `foldsItself`, whether the session's program carries its own fold, in which case the receiver folds it never (`docs/wake.md`), `supervisor` or `role`, the row the session runs for, the other null, and `prefixChangeReason` where it names why the session's prefix changed, which tells the receiver whether the session's head moved, and `handoffLost`, true where the agency opened the session or its generation without the handoff it was owed, which opens its first turn on the transcript (`docs/unified-bmo.md`, 「Replacing the session」) |
 | push words | `POST /sessions/{sessionId}/turns/{turnId}/inputs` | `words` | `said` |
@@ -242,7 +242,7 @@ room's matter.
 | fold a session | `POST /sessions/{sessionId}/folds` | | `sessionId`, `at` |
 | end a session | `DELETE /sessions/{sessionId}` | | nothing |
 | give back what a stopped receiver held | `DELETE /slot-requests?owner=` | `owner`, a slot's own key as the store's `double_slots` kept it | what was given back: the request, its reservation and the role session bound to it, whose running turn the agency cuts; asked once, as the receiver starts, for each key that table held before the migration that drops it (`docs/receiver.md`) |
-| list sessions | `GET /sessions` | | `items`, each a session's `id`, `agentName`, `scope` — `agent`, `room`, `role` or `conversation` — and `roomId` |
+| list sessions | `GET /sessions` | | `items`, each a session's `id`, `agentName`, `scope` — `agent`, `room`, `own-room`, `role` or `conversation` — and `roomId` |
 | forget a room | `DELETE /room-holdings/{roomId}?dryRun=` | | `gone`, `stayed` for a dry run, nothing otherwise |
 | register a hook | `PUT /hooks/{point}` | `url`, the receiver's own `POST /hooks/{point}` at the address it listens on; `token`, the receiver's | the registration |
 | a supervisor registered | `POST /supervisors` | `name`, `label`, `repository` where the console names one, and its road as the console hands it: `provider` and `model`, with `effort`, `thinking` and `answerTokens` where the console names them, and `ownerAccount` where it names the account the supervisor belongs to | 201, `supervisor` and `brain`. A field the agency refuses names itself under `field`, a road it refuses as `provider`; a name it holds already is 409 `name-taken` |
@@ -563,7 +563,8 @@ Statements the receiver makes that a sibling's document does not yet match, each
 - **The agency** answers no route that tallies an agent's runs by room: how many it ran in a room, when it last
   did, and the tokens they spent. The console's room figures answer `runs`, `lastRunAt`, `weekTokens` and
   `totalTokens` null until the agency serves a tally by agent and room.
-- **The agency's handoff ask** (`POST /handoffs/{agentName}`) names why a fresh session is coming in an English
+- **The agency's handoff ask** (`POST /handoffs/{sessionId}`, the supervisor's name for its main session and
+  `<supervisor>@own-<room>` for a room's own) names why a fresh session is coming in an English
   `reason` for the journal, and the receiver takes beside it (`docs/api.md`, 「Handoffs」) the `cause` its room's
   line names, one of the `HandoverCause` kinds (`docs/codes.md`), `by`, the account key of the person who asked,
   `clean`, and `ask`. The agency is to send `clean: true` with `cause: "reset"` for a reset of the one session

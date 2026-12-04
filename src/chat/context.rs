@@ -18,6 +18,8 @@ use super::room::RoomContext;
 use super::thread::{ThreadMark, remember_mark};
 use crate::receiver::Receiver;
 use crate::{Fault, one, run};
+use receiver_policy::chat_line::CHAT_LINE;
+use receiver_policy::fill_marks;
 
 // The wrapping a document rides in until the session it goes to is settled (`window::once_block`).
 const BLOCK_OPEN: &str = "\u{e000}REFERENCE-ONCE ";
@@ -76,6 +78,47 @@ pub fn fingerprint(room: &RoomContext) -> String {
 
 // Where a room's block stands in the session's record of what it was sent in full.
 const ROOM_PATHS: &str = "room-context/";
+
+// Where a room's brief stands in the session's record of what it read.
+const BRIEF_PATHS: &str = "room-brief/";
+
+// The version of a room's brief a session holds where it read none, and of a room with none.
+const NO_BRIEF: &str = "none";
+
+fn brief_path(chat_id: i64) -> String {
+  format!("{BRIEF_PATHS}{chat_id}")
+}
+
+/// The version of a room's brief as a session's loads keep it: `none` for a room with none.
+pub fn brief_version(brief: Option<&str>) -> String {
+  match brief {
+    Some(brief) => bun_hash(brief).to_string(),
+    None => NO_BRIEF.to_owned(),
+  }
+}
+
+/// What a turn says of its room's brief (docs/bmo-window.md, 「What every turn carries」): the brief whole where the
+/// room's block goes in full, the line that it changed or was taken away where the session holds another version
+/// of it, nothing otherwise. `loaded` is what the session holds.
+pub fn brief_said(room: &RoomContext, send: RoomSend, loaded: &HashMap<String, String>) -> Option<String> {
+  let said = &CHAT_LINE.room;
+  let quoted = |brief: &str| serde_json::to_string(brief).unwrap_or_default();
+
+  if send == RoomSend::Full {
+    return room.brief.as_deref().map(|brief| fill_marks(&said.brief, &[("brief", &quoted(brief))]));
+  }
+
+  let held = loaded.get(&brief_path(room.chat_id)).map_or(NO_BRIEF, String::as_str);
+
+  if held == brief_version(room.brief.as_deref()) {
+    return None;
+  }
+
+  Some(match room.brief.as_deref() {
+    Some(brief) => fill_marks(&said.brief_changed, &[("brief", &quoted(brief))]),
+    None => said.brief_cleared.clone(),
+  })
+}
 
 fn room_path(chat_id: i64) -> String {
   format!("{ROOM_PATHS}{chat_id}")
@@ -212,24 +255,37 @@ pub async fn sent_prompt(
   agent: &str,
   prompt: &str,
 ) -> Result<(String, Option<RoomSend>, Vec<super::situation::NoteMark>), Fault> {
-  let prompt = opened(prompt, &loaded_in(receiver, session).await?);
+  let loaded = loaded_in(receiver, session).await?;
+  let prompt = opened(prompt, &loaded);
   let (prompt, notes) = super::situation::resolve(receiver.db(), session, &prompt).await;
   let Some(room) = room.filter(|_| restates) else { return Ok((prompt, None, notes)) };
   let send = room_send(receiver, session, room).await?;
+  // The room's brief rides this room's turn alone, after the block where it goes in full, else as one line where
+  // the session read another version of it.
+  let brief = brief_said(room, send, &loaded);
 
   match send {
-    RoomSend::None => Ok((prompt, Some(send), notes)),
+    RoomSend::None => match brief {
+      Some(brief) => Ok((format!("{brief}\n\n{prompt}"), Some(send), notes)),
+      None => Ok((prompt, Some(send), notes)),
+    },
     RoomSend::Mark | RoomSend::Full => {
       forget_room(receiver.db(), session).await?;
 
       // The brain's index rides the room's block only when the block goes in full, which is the session's
       // opening on this room; after that the mark keeps the block in force and the counts are not fresh.
       let said = if send == RoomSend::Full {
-        let index = super::window::opening_index(receiver, room.chat_id, session, agent).await;
+        let index =
+          super::window::opening_index(receiver, room.chat_id, session, &super::lane::agent_of(agent))
+            .await;
+        let parts = [room.text.clone(), brief.unwrap_or_default(), index];
 
-        if index.is_empty() { room.text.clone() } else { format!("{}\n\n{index}", room.text) }
+        parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
       } else {
-        room.mark.clone()
+        match brief {
+          Some(brief) => format!("{}\n\n{brief}", room.mark),
+          None => room.mark.clone(),
+        }
       };
 
       Ok((format!("{said}\n\n{prompt}"), Some(send), notes))
@@ -298,6 +354,21 @@ pub async fn remember_held(
   }
 
   let held = loaded_in(receiver, resumed).await?;
+
+  // The session that took the turn now holds the room's brief as it stands, which the turn carried where it held
+  // another.
+  if let Some(room) = room.filter(|_| restates) {
+    let version = brief_version(room.brief.as_deref());
+    let taken = if resumed == Some(session) {
+      held.clone()
+    } else {
+      loaded_in(receiver, Some(session)).await?
+    };
+
+    if taken.get(&brief_path(room.chat_id)).map_or(NO_BRIEF, String::as_str) != version {
+      loaded.push((brief_path(room.chat_id), version));
+    }
+  }
 
   loaded.extend(
     once_entries(prompt, &held)

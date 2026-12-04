@@ -20,6 +20,12 @@ shows = "WHAT THIS ROAD'S SCREEN SHOWS — {shows}"
 # The road the turn answers on where it is not the room's own: {key}.
 road = "THE ROAD THIS TURN ANSWERS ON — {key}. Your own tools send into this room and launch work that answers here on it by themselves; a script that does either is given --via {key}, so what it sends goes where the person is reading and not to another platform the same room also reaches."
 end = "END OF ROOM CONTEXT"
+# The room's brief, what the service holding the room says it is for ({brief}, quoted): whole after the room's block
+# where the block goes in full, and one line where it changed for a session that read it before, or was taken away
+# (docs/bmo-window.md, 「What every turn carries」).
+brief = "ROOM BRIEF — what this room is for, as the service holding it says: {brief}"
+brief_changed = "ROOM BRIEF CHANGED — this room's brief now reads: {brief}. It replaces the brief given for this chat earlier in this session."
+brief_cleared = "ROOM BRIEF CHANGED — this room has no brief any longer: the brief given for this chat earlier in this session no longer applies."
 # The one line that restates a room to a session holding this version of its block from earlier.
 mark = "ROOM CONTEXT — chat {chat} ({kind}) · Room name: {title} — the last ROOM CONTEXT block given for this chat earlier in this session, in this same version, is in force again; read it from there. Every other room's context given since no longer applies."
 # Who is who in the owner's private chat ({owner} the owner's name, {agent} the default answerer's label, {rooms}

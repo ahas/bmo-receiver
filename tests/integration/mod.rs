@@ -33,6 +33,7 @@ mod messenger_accounts;
 mod notes_owed;
 mod notice_switches;
 mod owed_replies;
+mod own_programs;
 mod owner_room;
 mod private_thread;
 mod reattach;

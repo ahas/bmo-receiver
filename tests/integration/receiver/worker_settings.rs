@@ -42,6 +42,8 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "added": false,
         "privateOf": null,
         "sealed": false,
+        "ownProgram": false,
+        "brief": null,
       })
     ),
   );
@@ -64,6 +66,8 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "added": false,
         "privateOf": null,
         "sealed": false,
+        "ownProgram": false,
+        "brief": null,
       })
     ),
   );

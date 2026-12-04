@@ -431,6 +431,14 @@ block goes in full — the session's opening on that room — and the agent read
   that version and otherwise the policy's one-line marker that it is unchanged
   (`chat-round.toml`, `[situation]`, `unchanged`); what a session holds is kept under `bmo_session_notes`
   (`docs/store.md`).
+- **The room's brief** is what the service holding the room says the room is for (`docs/api.md`, 「Rooms」), and it
+  rides that room's turns alone, never the system prompt, so no change of it moves the cached prefix. It goes in
+  whole after the room's block where the block goes in full, the session's opening on that room; and where the
+  session already holds the room and the brief it last read differs from the one standing, the turn carries one
+  line saying the brief changed, with its new text, or that it was taken away (`chat-line.toml`, `[room]`,
+  `brief`, `brief_changed`, `brief_cleared`). The version a session read is kept with the agency's record of its
+  loads, under `room-brief/<room>`, as the room's block is; the brief is no part of the block's own version, so a
+  change of it never sends the block again. A room with no brief carries none.
 - **The memories entry carries data alone.** How it is read stands in the room's block (`chat-round.toml`,
   `[index]`, `memories`): that these are the agent's own quiet memory, never recited and never brought up unless
   someone asks, acted on when their time comes; how an item is checked off with `memory_done`; and how a state is

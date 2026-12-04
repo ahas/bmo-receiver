@@ -27,7 +27,7 @@ use crate::listings::Read;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::{Road, providers};
-use crate::roads::{added, keeping};
+use crate::roads::{added, brief, keeping, own_program};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
 
@@ -71,6 +71,8 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let senders = reads::senders(db, room).await.map_err(store)?;
   let added = added::is_added(db, room).await.map_err(store)?;
   let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
+  let own_program = own_program::own_program(db, room).await.map_err(store)?;
+  let brief = brief::brief(db, room).await.map_err(store)?;
 
   Ok(json!({
     "id": room,
@@ -87,6 +89,8 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "added": added,
     "privateOf": privacy.account(),
     "sealed": privacy.sealed(),
+    "ownProgram": own_program,
+    "brief": brief,
   }))
 }
 
@@ -1041,6 +1045,19 @@ struct RoomKeepingBody {
   keep: Option<bool>,
 }
 
+/// Whether a room keeps a program of its own, as a write carries it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnProgramBody {
+  own_program: bool,
+}
+
+/// A room's brief as a write carries it: null takes it away.
+#[derive(Deserialize)]
+struct BriefBody {
+  brief: Option<String>,
+}
+
 /// The person a keeping choice is read or set for, where it is one person's own rather than the service's.
 #[derive(Deserialize)]
 struct KeepingFor {
@@ -1100,6 +1117,34 @@ pub async fn set_room_keeping(State(served): State<Served>, writable: WritableRo
   keeping::set_room(receiver.db(), room, asked.keep).await.map_err(store)?;
 
   answered(json!({ "keep": asked.keep }))
+}
+
+/// `PUT /rooms/{roomId}/own-program`: whether the room keeps a program of its own, its supervisors' turns there
+/// going on a lane and a session of the room's own from its next turn (docs/unified-bmo.md, 「A room with a
+/// program of its own」).
+pub async fn set_own_program(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+  let asked = read::<OwnProgramBody>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  own_program::set(receiver.db(), room, asked.own_program, crate::now_ms())
+    .await
+    .map_err(store)?;
+
+  answered(json!({ "ownProgram": asked.own_program }))
+}
+
+/// `PUT /rooms/{roomId}/brief`: the room's brief, or none where it is null or blank (docs/bmo-window.md, 「What
+/// every turn carries」).
+pub async fn set_brief(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+  let asked = read::<BriefBody>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let standing = brief::set(receiver.db(), room, asked.brief.as_deref(), crate::now_ms())
+    .await
+    .map_err(store)?;
+
+  answered(json!({ "brief": standing }))
 }
 
 // A key a keeping choice may name: a chat service the configuration lists, never the record's own road, which
