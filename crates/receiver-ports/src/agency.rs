@@ -578,6 +578,23 @@ struct RunningJobs {
   items: Vec<RunningJob>,
 }
 
+/// The turn a person typed into a supervisor's program that the program is on now, as the agency reads it
+/// afresh (its `docs/api.md`, 「supervisors」): when it began, and the account that alone reaches the pane it was
+/// typed into, none where no one account does.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypedTurn {
+  pub started_at: i64,
+  #[serde(default)]
+  pub typed_by: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct TypedTurnPage {
+  #[serde(default)]
+  turn: Option<TypedTurn>,
+}
+
 /// Every call the receiver makes on the agency.
 pub trait Agency: Send + Sync {
   /// Every supervisor with its row.
@@ -604,6 +621,12 @@ pub trait Agency: Send + Sync {
   /// and on an agency that keeps no such setting.
   fn switches<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Switches>> {
     Box::pin(async { Ok(Switches::default()) })
+  }
+
+  /// The turn a person typed into the supervisor's program that it is on now; none where it is on none, where no
+  /// supervisor has the name, and on an agency that reads no such turn.
+  fn typed_turn<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedTurn>>> {
+    Box::pin(async { Ok(None) })
   }
 
   /// The deployment's rest: whether it stands, until when, and why.
@@ -936,6 +959,15 @@ impl Agency for HttpAgency {
         self.caller.found(&["supervisors", supervisor, "settings"], &[]).await?;
 
       Ok(page.and_then(|page| page.settings).unwrap_or_default())
+    })
+  }
+
+  fn typed_turn<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedTurn>>> {
+    Box::pin(async move {
+      let page: Option<TypedTurnPage> =
+        self.caller.found(&["supervisors", supervisor, "typed-turn"], &[]).await?;
+
+      Ok(page.and_then(|page| page.turn))
     })
   }
 

@@ -713,10 +713,39 @@ pub struct Acting {
 /// Whether the turn the named supervisor carries now answers the account it acts as and nobody else's
 /// (docs/api.md, 「Supervisors」).
 async fn personal_turn(receiver: &Receiver, supervisor: &str, account: i64) -> bool {
-  let Some(answering) = receiver.runner().and_then(|runner| runner.answering(supervisor)) else {
-    return false;
-  };
+  let runner = receiver.runner();
+  let answering = runner.as_ref().and_then(|runner| runner.answering(supervisor));
 
+  // A line typed straight into the supervisor's program, which the agency reads as the turn it is on now, is the
+  // typist's own; the agency names the account that alone reaches the pane, and none where no one does. A room's
+  // own program answering at the same time could be the one calling, so the typed turn then opens nothing, and a
+  // round the bot carries into the same program must be that account's own as well. A typed turn the agency
+  // cannot read is none: the turn is judged by its round alone.
+  if let Ok(Some(typed)) = receiver.units().agency.typed_turn(supervisor).await {
+    if typed.typed_by != Some(account)
+      || runner.is_some_and(|runner| runner.room_lane_answering(supervisor))
+    {
+      return false;
+    }
+
+    return match answering {
+      Some(answering) => round_personal(receiver, &answering, account).await,
+      None => true,
+    };
+  }
+
+  match answering {
+    Some(answering) => round_personal(receiver, &answering, account).await,
+    None => false,
+  }
+}
+
+/// Whether a round the runner carries answers the account and nobody else's.
+async fn round_personal(
+  receiver: &Receiver,
+  answering: &crate::chat::conversation::Answering,
+  account: i64,
+) -> bool {
   // A word brought across from another room, kept under another agent's name, or whose agent the record could not
   // be read for is somebody else's wherever it stands. So is a people's word the record gives no sender to: its
   // speaker links to no account, since it is no number's speaker at all.

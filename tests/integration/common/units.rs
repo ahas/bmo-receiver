@@ -29,7 +29,7 @@ use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
   Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
   OpenRun, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunLine,
-  RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead,
+  RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead, TypedTurn,
 };
 use receiver_ports::brain::{BrainUnit, Known};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
@@ -1667,6 +1667,8 @@ pub struct StandInAgency {
   pub reference_off: Mutex<BTreeSet<String>>,
   /// Whether no session stands to start, its program gone: a start answers 404.
   pub none_standing: Mutex<bool>,
+  /// The typed turn every supervisor's program is on, where a test sets one.
+  pub typed: Mutex<Option<TypedTurn>>,
 }
 
 impl StandInAgency {
@@ -1720,7 +1722,13 @@ impl StandInAgency {
       streams: Mutex::default(),
       turns: Mutex::default(),
       carrier: Mutex::default(),
+      typed: Mutex::default(),
     }
+  }
+
+  /// The typed turn every supervisor's program is on from now on: none where `typed` is none.
+  pub fn typing(&self, typed: Option<TypedTurn>) {
+    *self.typed.lock().unwrap() = typed;
   }
 
   /// Its turns, their events and their reads carried from now on by `carrier`.
@@ -1909,6 +1917,12 @@ impl Agency for StandInAgency {
     let answers = self.roads_answering.lock().unwrap().contains(supervisor);
 
     Box::pin(async move { Ok(answers) })
+  }
+
+  fn typed_turn<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedTurn>>> {
+    let typed = self.typed.lock().unwrap().clone();
+
+    Box::pin(async move { Ok(typed) })
   }
 
   fn person_ground<'a>(&'a self, account: i64) -> BoxFuture<'a, Answer<PersonGround>> {
@@ -2426,6 +2440,7 @@ pub struct Taken {
   handed: Mutex<Vec<Handed>>,
   idle: std::sync::atomic::AtomicBool,
   answering: Mutex<Option<Answering>>,
+  room_lane: std::sync::atomic::AtomicBool,
 }
 
 impl Taken {
@@ -2435,7 +2450,13 @@ impl Taken {
       handed: Mutex::default(),
       idle: std::sync::atomic::AtomicBool::new(false),
       answering: Mutex::default(),
+      room_lane: std::sync::atomic::AtomicBool::new(false),
     }
+  }
+
+  /// Whether a room's own program of every agent carries a turn now.
+  pub fn room_lane_carrying(&self, carrying: bool) {
+    self.room_lane.store(carrying, std::sync::atomic::Ordering::SeqCst);
   }
 
   /// The turn every agent carries now, as its record of it reads: none where no turn is carried.
@@ -2495,6 +2516,10 @@ impl Runner for Taken {
 
   fn answering(&self, _agent: &str) -> Option<Answering> {
     self.answering.lock().unwrap().clone()
+  }
+
+  fn room_lane_answering(&self, _agent: &str) -> bool {
+    self.room_lane.load(std::sync::atomic::Ordering::SeqCst)
   }
 }
 

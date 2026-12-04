@@ -1145,10 +1145,18 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
     before the turn ends, so a turn that once held another's words is nobody's own to its end. A push the turn
     refused, or that never went in at all, leaves the record closed the same way.
   - A console talk is one person's own words in his own room, and is carried as his turn.
+- **A line typed straight into the supervisor's program is the typist's own turn while the program is on it.**
+  The receiver asks the agency afresh on every call (its `GET /supervisors/{supervisorName}/typed-turn`), which
+  reads the turn off the program's record and its pane: open from the typed line until the turn ends, is cut off
+  or its program is gone, and never for words the system put into the program. The turn answers true only where
+  the agency names the account acting as the one that alone reaches the pane, and no room's own program of the
+  supervisor carries a turn at the same time; a round the receiver carries into the same program must be that
+  account's own as well. A typist the agency names no account for opens nothing, and an agency that does not
+  answer reads as no typed turn.
 - **A turn the receiver does not carry answers false:** a handoff, a consolidation, the warmer's touch, a voice
-  briefing, a situation note written on its own, a line read aloud, and a line typed into the program, whose turn
-  the program runs and the receiver never carries. A supervisor carrying no turn now answers false, and so does the
-  same supervisor to another receiver process than the one carrying the turn, which holds no record of it.
+  briefing, a situation note written on its own and a line read aloud. A supervisor carrying no turn now, typed or
+  carried, answers false, and so does the same supervisor to another receiver process than the one carrying the
+  turn, which holds no record of it.
 - **A call naming no supervisor is answered without the field,** being the deployment's own hand, standing in no
   turn. **A caller that finds no `personalTurn` takes it as false.** Every supervisor is judged the same way for the
   account it acts as, and nothing here is the platform administrator's alone.

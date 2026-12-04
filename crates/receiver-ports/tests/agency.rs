@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 
 use receiver_ports::agency::{
   Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, Load, NewSupervisor, Removal, RestKind,
-  Run, Said, Scope, Switches, Turn, TurnRead, TurnRoom,
+  Run, Said, Scope, Switches, Turn, TurnRead, TurnRoom, TypedTurn,
 };
 use serde_json::json;
 
@@ -688,6 +688,51 @@ async fn a_supervisors_reset_point_is_read_alone_and_none_where_no_supervisor_ha
       call("GET /supervisors/agent-b/reset-point", "", None),
       call("GET /supervisors/agent-c/reset-point", "", None),
     ]
+  );
+}
+
+#[tokio::test]
+async fn a_typed_turn_is_read_with_its_typist_and_none_where_none_is_or_no_supervisor_has_the_name() {
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+
+  unit.answer(
+    "GET /supervisors/agent-a/typed-turn",
+    200,
+    json!({ "turn": { "startedAt": 10, "typedBy": 1 } }),
+  );
+  unit.answer(
+    "GET /supervisors/agent-b/typed-turn",
+    200,
+    json!({ "turn": { "startedAt": 11, "typedBy": null } }),
+  );
+  unit.answer("GET /supervisors/agent-c/typed-turn", 200, json!({ "turn": null }));
+  unit.answer(
+    "GET /supervisors/agent-d/typed-turn",
+    404,
+    json!({ "code": "not-found", "error": "no such supervisor" }),
+  );
+
+  assert_eq!(
+    agency.typed_turn("agent-a").await.unwrap(),
+    Some(TypedTurn {
+      started_at: 10,
+      typed_by: Some(1)
+    })
+  );
+  assert_eq!(
+    agency.typed_turn("agent-b").await.unwrap(),
+    Some(TypedTurn {
+      started_at: 11,
+      typed_by: None
+    }),
+    "a pane no one account reaches names no typist"
+  );
+  assert_eq!(agency.typed_turn("agent-c").await.unwrap(), None);
+  assert_eq!(
+    agency.typed_turn("agent-d").await.unwrap(),
+    None,
+    "no supervisor of the name reads as none"
   );
 }
 

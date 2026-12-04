@@ -8,7 +8,7 @@
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
-use receiver_ports::agency::Agent;
+use receiver_ports::agency::{Agent, TypedTurn};
 use receiver_ports::web::{EntryAct, EntryCheck};
 
 use bmo_receiver::chat::conversation::Answering;
@@ -313,6 +313,73 @@ async fn a_web_unit_answering_nothing_links_no_speaker() {
     json!(false),
     "a link that cannot be read leaves the turn nobody's own: {answer}"
   );
+}
+
+// The typed turn the agency reads the supervisor's program on, typed by `typed_by`.
+fn typed(typed_by: Option<i64>) -> Option<TypedTurn> {
+  Some(TypedTurn {
+    started_at: 10,
+    typed_by,
+  })
+}
+
+#[tokio::test]
+async fn a_line_its_owner_typed_into_the_program_is_his_own_turn_and_no_one_else_s() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+
+  front.standing.agency.typing(typed(Some(ACCOUNT)));
+  let own = asked(&front, None).await;
+  assert_eq!(own["personalTurn"], json!(true), "the owner's own typed line opens his turn: {own}");
+
+  front.standing.agency.typing(typed(Some(ACCOUNT + 1)));
+  let other = asked(&front, None).await;
+  assert_eq!(
+    other["personalTurn"],
+    json!(false),
+    "another account's typed line opens nothing: {other}"
+  );
+
+  front.standing.agency.typing(typed(None));
+  let unknown = asked(&front, None).await;
+  assert_eq!(
+    unknown["personalTurn"],
+    json!(false),
+    "a typist no account names opens nothing: {unknown}"
+  );
+
+  // Once the agency reads no typed turn, the turn is judged by its round alone: none carried opens nothing.
+  front.standing.agency.typing(None);
+  let ended = asked(&front, None).await;
+  assert_eq!(ended["personalTurn"], json!(false), "{ended}");
+}
+
+#[tokio::test]
+async fn a_typed_line_opens_nothing_while_a_room_s_own_program_or_another_s_round_answers_beside_it() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  front.standing.web.linking(THEIRS, (ACCOUNT + 1).to_string());
+  front.standing.agency.typing(typed(Some(ACCOUNT)));
+
+  front.standing.taken.room_lane_carrying(true);
+  let room = asked(&front, None).await;
+  assert_eq!(room["personalTurn"], json!(false), "a room's program may be the one calling: {room}");
+  front.standing.taken.room_lane_carrying(false);
+
+  let theirs = asked(&front, Some(Answering::of(GROUP).holding([THEIRS]))).await;
+  assert_eq!(
+    theirs["personalTurn"],
+    json!(false),
+    "another person's round in the same program: {theirs}"
+  );
+
+  let his = asked(&front, Some(Answering::of(GROUP).holding([HIS]))).await;
+  assert_eq!(his["personalTurn"], json!(true), "a round of his own beside his typed line: {his}");
 }
 
 #[tokio::test]

@@ -190,6 +190,13 @@ impl crate::receiver::Runner for Runner {
     if answering.next().is_some() { None } else { one }
   }
 
+  fn room_lane_answering(&self, agent: &str) -> bool {
+    self
+      .lanes(agent)
+      .iter()
+      .any(|conversations| conversations.own_room().is_some() && conversations.answering().is_some())
+  }
+
   fn in_briefing(&self, agent: &str, chat_id: i64) -> bool {
     self.lanes(agent).iter().any(|conversations| conversations.in_briefing(chat_id))
   }

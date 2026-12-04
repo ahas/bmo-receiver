@@ -368,6 +368,12 @@ pub trait Runner: Send + Sync {
     None
   }
 
+  /// Whether a lane of a room's own program carries a turn of the agent now: a program apart from the one in its
+  /// head pane, which a tool may be called from at the same time.
+  fn room_lane_answering(&self, _agent: &str) -> bool {
+    false
+  }
+
   /// Whether a voice briefing turn of the agent's is being carried in the room now, in which no send of the
   /// agent's into the room is carried (docs/voiced-notices.md, 「The summary of a notice turn」); none is where no
   /// conversations stand.

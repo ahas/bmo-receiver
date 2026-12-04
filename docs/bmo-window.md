@@ -569,7 +569,8 @@ flowchart TD
   the system puts in. It holds on whichever road the program is on.
 - **Whose it is:** the owner's. The line carries no sender, and only the owner reaches the agent's program, so
   it is composed as the owner's: the owner's id with the owner mark, with the privilege of the owner's own
-  room.
+  room. While the program answers it, the turn is the owner's own for his own data's tools, as the agency reads
+  it (`docs/api.md`, 「Supervisors」).
 - **Which room:** the owner's private chat, the room a console talk runs as. The session is the program's own,
   which the reference documents and the room's block are settled against.
 - **What it is handed:** what a round of the owner's private chat would carry for one new message of the
