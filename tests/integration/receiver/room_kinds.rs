@@ -9,6 +9,9 @@
 
 use std::sync::Arc;
 
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::StatusCode;
 use bmo_chat_client::{ChatModeStanding, ChatVoice, MessageFile};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::presence::{Mark, Who};
@@ -16,7 +19,10 @@ use bmo_receiver::receiver::rows;
 use bmo_receiver::receiver::wake::agents::default_name_tag;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::roads::{Road, providers};
+use bmo_receiver::routes::routes;
 use receiver_policy::roads::ROADS;
+use serde_json::Value;
+use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
@@ -1158,4 +1164,180 @@ async fn a_members_line_handed_in_the_avatar_voice_stays_theirs_and_wakes_as_any
 
   assert_eq!(woken.len(), 1, "and the line wakes the room's answerer, as any member's word does");
   assert_eq!(woken[0].agent, AGENT, "the room's answerer was woken");
+}
+
+/// A one-to-one read through the owner's own account, which its road answers as its identity, where the agent
+/// answers through that account: the live room's shape (docs/receiver.md, 「A room read through a person's
+/// account」).
+const ANSWERED_THROUGH: i64 = -9_012;
+const ROUTE_TOKEN: &str = "the-token";
+
+// A line the room's road hands over through the owner's account: `sender` typed it, in the voice the road read it.
+fn read_through(message: i64, sender: i64, name: &str, text: &str, voice: &str) -> Inbound {
+  Inbound {
+    chat_id: ANSWERED_THROUGH,
+    message_id: message,
+    sender_id: Some(sender),
+    sender_name: name.to_owned(),
+    sent_at: 1_760_000_000_000 + message,
+    text: text.to_owned(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: None,
+    via: "road-a".to_owned(),
+    mode: Some(voice.to_owned()),
+    via_reader: None,
+    agents_own: None,
+    reader_account: Some(ACCOUNT),
+    album: None,
+  }
+}
+
+#[tokio::test]
+async fn the_agents_answer_sent_through_a_persons_account_stays_its_own_beside_the_persons_lines() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ANSWERED_THROUGH])
+      .agent_in(ANSWERED_THROUGH, OWNER)
+      .room_moding(ANSWERED_THROUGH, &PERSONS_ACCOUNT[..]),
+  );
+
+  chat.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let stand = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
+
+  stand.agency.registering(vec![registration(AGENT, SENDER, vec!["helper"], None)]);
+  rows::allow_chat(scratch.db(), ANSWERED_THROUGH).await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![ANSWERED_THROUGH.into(), AGENT.into()],
+    )
+    .await;
+
+  let receiver = &stand.receiver;
+  let room = Room {
+    owner_room: false,
+    identity: Some(OWNER),
+    private_to: None,
+    sealed: false,
+  };
+  let said = Context::default();
+  let tag = default_name_tag(SENDER);
+
+  // The owner's words put in on the console, kept on the record under his own number.
+  let console = Inbound {
+    via: Road::Record.key().to_owned(),
+    mode: None,
+    reader_account: None,
+    ..read_through(-1, OWNER, PERSON_NAME, "a word from the console", "")
+  };
+
+  receiver.message(&console, &said, room).await.unwrap();
+
+  // The agent's answer, sent by the receiver itself through the owner's account in the agent's avatar voice: the
+  // road answers it with the number of its copy there, and the row stands under that number and the room's
+  // identity, which is the owner's own.
+  let answer = receiver
+    .speech()
+    .kept(
+      ANSWERED_THROUGH,
+      "answered",
+      Some(("road-a", Some(COPY))),
+      None,
+      Some(ChatVoice::HumanAvatar),
+    )
+    .await
+    .unwrap();
+
+  assert_eq!(answer, COPY, "the answer stands under the number of its copy on the road");
+
+  // The road reads that copy back through the account, as the agent's: under the identity, in the avatar voice,
+  // its words behind the tag. It lands on the same row and wakes nobody.
+  let before = stand.taken.handed().len();
+
+  receiver
+    .message(
+      &read_through(COPY, OWNER, SENDER, &format!("{tag} answered"), "human-avatar"),
+      &said,
+      room,
+    )
+    .await
+    .unwrap();
+
+  assert_eq!(
+    stand.taken.handed().len(),
+    before,
+    "the agent is never woken by its own answer read back"
+  );
+  assert_eq!(
+    held(&scratch, ANSWERED_THROUGH, "answered").await,
+    1,
+    "the copy read back is the same one row"
+  );
+
+  // The owner's next line, typed in the messenger itself under the same number.
+  receiver
+    .message(
+      &read_through(21, OWNER, PERSON_NAME, "typed in the messenger", "bot-account"),
+      &said,
+      room,
+    )
+    .await
+    .unwrap();
+
+  // What the console reads: each line's agent on the messages route, the one verdict a reader of the room draws
+  // its name, its face and its side from. The owner's lines and the agent's share one number here.
+  let port = routes(receiver.clone(), ROUTE_TOKEN);
+  let request = Request::get(format!("/rooms/{ANSWERED_THROUGH}/messages?limit=10"))
+    .header("authorization", format!("Bearer {ROUTE_TOKEN}"))
+    .body(Body::empty())
+    .unwrap();
+  let answered = port.oneshot(request).await.unwrap();
+
+  assert_eq!(answered.status(), StatusCode::OK);
+
+  let page: Value =
+    serde_json::from_slice(&to_bytes(answered.into_body(), usize::MAX).await.unwrap()).unwrap();
+  let lines: Vec<(i64, Option<String>, String, i64)> = page["items"]
+    .as_array()
+    .expect("the page lists its messages")
+    .iter()
+    .map(|item| {
+      (
+        item["id"].as_i64().unwrap_or_default(),
+        item["agentName"].as_str().map(str::to_owned),
+        item["senderName"].as_str().unwrap_or_default().to_owned(),
+        item["senderId"].as_i64().unwrap_or_default(),
+      )
+    })
+    .collect();
+  let line = |message: i64| {
+    lines
+      .iter()
+      .find(|(id, ..)| *id == message)
+      .cloned()
+      .unwrap_or_else(|| panic!("the page holds no message {message}: {lines:?}"))
+  };
+
+  assert_eq!(
+    line(-1),
+    (-1, None, PERSON_NAME.to_owned(), OWNER),
+    "the owner's console line is his, under no agent"
+  );
+  assert_eq!(
+    line(COPY),
+    (COPY, Some(AGENT.to_owned()), SENDER.to_owned(), OWNER),
+    "the agent's answer through his account is the agent's, under the same number"
+  );
+  assert_eq!(
+    line(21),
+    (21, None, PERSON_NAME.to_owned(), OWNER),
+    "the owner's messenger line is his, under no agent"
+  );
 }
