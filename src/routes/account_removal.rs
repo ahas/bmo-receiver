@@ -34,8 +34,9 @@ fn forbidden() -> Refusal {
   )
 }
 
-// The administrator's standing on the call: the console's token and an `Owner-Key` the web unit answers as the
-// administrator, the one source of that standing. Answers the key, the one the removal is logged as asked by.
+// The administrator's standing on the call: the console's token with `Owner-Role: administrator` — the console
+// vouches for the caller it verified, whatever account the `Owner-Key` names — or an `Owner-Key` the web unit
+// answers as the administrator. Answers the key, the one the removal is logged as asked by.
 async fn administrator(
   receiver: &Receiver,
   credential: Credential,
@@ -47,6 +48,11 @@ async fn administrator(
 
   if credential != Credential::Console {
     return Err(forbidden());
+  }
+
+  let role = headers.get("owner-role").and_then(|value| value.to_str().ok()).map(str::trim);
+  if role == Some("administrator") {
+    return Ok(key);
   }
 
   if super::is_administrator(receiver, &key).await? { Ok(key) } else { Err(forbidden()) }

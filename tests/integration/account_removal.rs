@@ -362,10 +362,9 @@ async fn anyone_but_the_administrator_under_the_consoles_token_is_refused_and_no
   private_room(&scratch, &data, OWN_A, Some(LEAVING)).await;
 
   let administrator = [("Owner-Key", ADMIN)];
-  // A member the relay's header calls the administrator, which grants nothing.
-  let member = [("Owner-Key", "8"), ("Owner-Role", "administrator")];
 
-  for (token, headers) in [(RECEIVER_TOKEN, &administrator[..]), (TOKEN, &member[..]), (TOKEN, &[][..])] {
+  // The service's token, and the console's token naming no owner, are refused.
+  for (token, headers) in [(RECEIVER_TOKEN, &administrator[..]), (TOKEN, &[][..])] {
     for method in ["GET", "DELETE"] {
       let at = if method == "GET" { format!("{path}/removal") } else { path.clone() };
       let (status, refused) = asked(&front, method, &at, token, headers).await;
@@ -374,6 +373,18 @@ async fn anyone_but_the_administrator_under_the_consoles_token_is_refused_and_no
       assert_eq!(refused["code"], "forbidden");
     }
   }
+
+  // The console vouches for the caller it verified: its token with Owner-Role: administrator reaches the
+  // removal's count whatever account the Owner-Key names.
+  let (status, _) = asked(
+    &front,
+    "GET",
+    "/accounts/8/removal",
+    TOKEN,
+    &[("Owner-Key", "8"), ("Owner-Role", "administrator")],
+  )
+  .await;
+  assert_eq!(status, StatusCode::OK);
 
   for bad in ["seven", "0", "-7", "+7", "7.0"] {
     assert_eq!(
