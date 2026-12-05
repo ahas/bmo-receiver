@@ -133,22 +133,28 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
 
   for agent in &standing {
     let by_account = accounted.iter().any(|one| one.name == agent.name);
-    let voice = match &service {
-      Some(key)
-        if crate::chat::reply::speaking(
+    let speaking = match &service {
+      Some(key) => Some(
+        crate::chat::reply::speaking(
           receiver,
           key,
           &agent.name,
           room,
           crate::listings::Asked::By(ANSWERERS),
         )
-        .await
-        .own_account() =>
-      {
-        "own-account"
-      }
+        .await,
+      ),
+      None => None,
+    };
+    let voice = match speaking {
+      Some(crate::chat::reply::Speaking::Voiceless(_)) => "none",
+      Some(speaking) if speaking.own_account() => "own-account",
       Some(_) => "owner-account",
       None => "record",
+    };
+    let voiceless = match speaking {
+      Some(crate::chat::reply::Speaking::Voiceless(why)) => Some(why.code()),
+      _ => None,
     };
 
     listed.push(json!({
@@ -158,6 +164,7 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
       "byAccount": by_account,
       "on": !off.contains(&agent.name),
       "voice": voice,
+      "voiceless": voiceless,
     }));
   }
 

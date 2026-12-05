@@ -427,7 +427,8 @@ async fn an_agents_send_in_a_persons_voice_names_its_owner_whatever_supervisors_
       &mut request,
       bmo_receiver::listings::Asked::Send,
     )
-    .await;
+    .await
+    .unwrap();
 
     assert_eq!((request.mode, request.account_id), (Some(ChatVoice::HumanAvatar), Some(88)));
   }

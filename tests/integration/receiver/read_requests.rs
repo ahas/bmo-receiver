@@ -39,6 +39,7 @@ async fn front(scratch: &Scratch) -> (Front, Arc<StandInChat>) {
   let road = Arc::new(
     StandInChat::new("road-a")
       .holding(&[READER_ROOM, BOT_ROOM, MARKED_ROOM, SPOKEN_ROOM, ACCOUNT_ROOM])
+      .without_own_identity()
       .agent_in(READER_ROOM, BOT_NUMBER)
       .agent_in(BOT_ROOM, BOT_NUMBER)
       .room_moding(READER_ROOM, &[ChatVoice::HumanReader])

@@ -471,45 +471,37 @@ impl Sends {
       account_id: asked.account_id,
       messenger_account: None,
     };
-    // An agent's send that names no voice goes in the one its answers go in there: its own account where one stands
-    // in the room, else the owner's, the default answerer's being the service's own (docs/receiver.md, 「A room's
-    // chat providers」).
-    if let Some(speaker) = &going.speaker
-      && asked.mode.is_none()
-    {
-      crate::chat::reply::voice_of(
-        &self.receiver,
-        &going.road,
-        &speaker.agent,
-        asked.room_id,
-        &mut request,
-        crate::listings::Asked::Send,
-      )
-      .await;
-    }
+    // An agent's send that names no voice goes in the one its answers go in there: the service's own where its
+    // account is the one the service answers the room by, its own account where one stands in the room, else its
+    // owner's, and nowhere where it has none of them (docs/receiver.md, 「A room's chat providers」).
+    if let Some(speaker) = &going.speaker {
+      if asked.mode.is_none() {
+        crate::chat::reply::voice_of(
+          &self.receiver,
+          &going.road,
+          &speaker.agent,
+          asked.room_id,
+          &mut request,
+          crate::listings::Asked::Send,
+        )
+        .await
+        .map_err(NotSent::Refused)?;
+      }
 
-    crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request).await;
+      crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request)
+        .await
+        .map_err(NotSent::Refused)?;
+    } else if let Err(why) =
+      crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request).await
+    {
+      // A line of the receiver's own speaks as no agent, so it goes in the account the room's leaders give.
+      eprintln!("chat {}: {why}; the line goes in the room's own voice", asked.room_id);
+    }
 
     let service = self.receiver.roads().chats().road(key).ok_or_else(|| NotSent::Failed(unlisted(key)))?;
-    let mut result = self.receiver.roads().send(key, service.as_ref(), &request).await;
-
-    // An agent's own account that the service refuses gives way to the owner's account, never another's
-    // (docs/receiver.md, 「A room's chat providers」).
-    if request.speaker.is_some()
-      && matches!(
-        result,
-        Err(ClientFailure::Answered {
-          answer: Some(_),
-          ..
-        })
-      )
-    {
-      request.speaker = None;
-      request.mode = Some(ChatVoice::HumanAvatar);
-      request.account_id = asked.account_id;
-      crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request).await;
-      result = self.receiver.roads().send(key, service.as_ref(), &request).await;
-    }
+    // An agent's own account that the service refuses leaves the send unsent, never going again in a person's
+    // account (docs/receiver.md, 「A room's chat providers」).
+    let result = self.receiver.roads().send(key, service.as_ref(), &request).await;
 
     // The voice it went out in: the one named, an own account's where a speaker was named, else none.
     let voice = match (request.mode, &request.speaker) {

@@ -80,10 +80,11 @@ async fn named_owned(front: &Front, room: i64, field: &str, owner: i64) {
   let mut owned = registration("agent-l", "Agent L", vec!["agent-l"], None);
 
   owned.row.insert(field.to_owned(), json!(owner));
-  front
-    .standing
-    .agency
-    .registering(vec![registration(AGENT, "Agent A", vec!["agent-a"], None), owned]);
+  // The default answerer holds no messenger account here, so who leads the room is read off its records alone.
+  let mut default = registration(AGENT, "Agent A", vec!["agent-a"], None);
+
+  default.row.insert("accounts".to_owned(), json!([]));
+  front.standing.agency.registering(vec![default, owned]);
   front.standing.receiver.forget_agents();
 
   let (status, named) =

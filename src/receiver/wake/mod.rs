@@ -552,10 +552,12 @@ pub async fn hand(
     return Err("its account has left");
   }
 
-  // An agent that could only answer in the owner's account where that account cannot answer is woken nowhere there
-  // (docs/wake.md, 「Who reaches the session」).
-  if !speaks_in(receiver, agent, inbound.chat_id).await {
-    return Err("it has no account of its own in the room, and the owner's account cannot answer it");
+  // An agent whose words could go out in no account the room's services take is woken nowhere there, and the
+  // journal says why (docs/wake.md, 「Who reaches the session」).
+  if let Err(why) = speaks_in(receiver, agent, inbound.chat_id).await {
+    eprintln!("chat {}: {agent} has no voice there: {why}", inbound.chat_id);
+
+    return Err("it has no voice in the room that the room's services take");
   }
 
   let pinnable = receiver.roads().pinnable(&inbound.via, inbound.mode.as_deref()).await;
@@ -580,23 +582,27 @@ pub async fn hand(
   if taken { Ok(()) } else { Err("its conversations did not take it") }
 }
 
-/// Whether an agent's words can go out in a room: anywhere on the record, and on a chat service's room unless it
-/// would answer in the owner's account and the room's services do not take that account.
-async fn speaks_in(receiver: &Receiver, agent: &str, chat_id: i64) -> bool {
+/// Whether an agent's words can go out in a room: anywhere on the record, and on a chat service's room where it
+/// has a voice there, its words going in its owner's account only where the room's services take that account;
+/// why not where they cannot.
+async fn speaks_in(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<(), String> {
   let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await else {
-    return true;
+    return Ok(());
   };
 
-  if crate::chat::reply::speaking(receiver, &key, agent, chat_id, crate::listings::Asked::Wake).await
-    != crate::chat::reply::Speaking::Owner
-  {
-    return true;
+  match crate::chat::reply::speaking(receiver, &key, agent, chat_id, crate::listings::Asked::Wake).await {
+    crate::chat::reply::Speaking::Voiceless(why) => Err(crate::chat::reply::voiceless(agent, chat_id, why)),
+    crate::chat::reply::Speaking::Owners(account) => {
+      match crate::roads::added::owner_voice(receiver.db(), receiver.roads(), chat_id).await {
+        Ok(Some(blocked)) => Err(format!(
+          "its words go in its owner's account {account}, which {} does not take there ({})",
+          blocked.label, blocked.code
+        )),
+        _ => Ok(()),
+      }
+    }
+    _ => Ok(()),
   }
-
-  !matches!(
-    crate::roads::added::owner_voice(receiver.db(), receiver.roads(), chat_id).await,
-    Ok(Some(_))
-  )
 }
 
 /// Words the owner said through another road — the screen, a talk — handed straight to his own conversation as

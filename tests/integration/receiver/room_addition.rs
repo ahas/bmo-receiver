@@ -273,8 +273,12 @@ async fn a_line_of_the_room_goes_in_its_own_voice_under_its_leaders_account() {
   );
 }
 
-// The voice and the speaker an agent's send to room -100 on road-a is given.
-async fn spoken_as(front: &Front, agent: &str) -> (Option<ChatVoice>, Option<String>) {
+// The voice, the speaker and the account an agent's send to room -100 on road-a is given; why where it has no voice
+// there.
+async fn spoken_as(
+  front: &Front,
+  agent: &str,
+) -> Result<(Option<ChatVoice>, Option<String>, Option<i64>), String> {
   let receiver = front.receiver();
   let mut request = ChatSendRequest::new(-100, ChatSend::Typing { on: true });
 
@@ -286,13 +290,13 @@ async fn spoken_as(front: &Front, agent: &str) -> (Option<ChatVoice>, Option<Str
     &mut request,
     bmo_receiver::listings::Asked::Send,
   )
-  .await;
+  .await?;
 
-  (request.mode, request.speaker)
+  Ok((request.mode, request.speaker, request.account_id))
 }
 
 #[tokio::test]
-async fn an_agent_answers_in_its_own_account_where_it_is_in_the_room_and_in_the_owners_where_it_is_not() {
+async fn an_agent_answers_in_its_own_account_where_it_is_in_the_room_and_in_its_owners_where_it_is_not() {
   let scratch = Scratch::new().await;
   let service = Arc::new(
     StandInChat::new("road-a")
@@ -315,30 +319,68 @@ async fn an_agent_answers_in_its_own_account_where_it_is_in_the_room_and_in_the_
   let account = |number: &str| json!([{ "service": "road-a", "number": number, "secret": "a-bot" }]);
   let mut accounted = registration("agent-c", "Agent C", vec!["agent-c"], None);
   let mut elsewhere = registration("agent-d", "Agent D", vec!["agent-d"], None);
+  let mut owned = registration("agent-e", "Agent E", vec!["agent-e"], None);
 
   accounted.row.insert("accounts".to_owned(), account("4242"));
   elsewhere.row.insert("accounts".to_owned(), account("5353"));
+  elsewhere.row.insert("ownerAccount".to_owned(), json!(88));
+  owned.row.insert("ownerAccount".to_owned(), json!(77));
   front.standing.agency.registering(vec![
     registration("agent-b", "Agent B", vec!["agent-b"], None),
     accounted,
     elsewhere,
+    owned,
   ]);
 
   // An agent whose own account is in the room speaks through it, naming no voice.
-  assert_eq!(spoken_as(&front, "agent-c").await, (None, Some("agent-c".to_owned())));
-  // An agent whose account is elsewhere, and one holding none, go in the owner's account, never in the service's.
-  assert_eq!(spoken_as(&front, "agent-d").await, (Some(ChatVoice::HumanAvatar), None));
-  assert_eq!(spoken_as(&front, "agent-b").await, (Some(ChatVoice::HumanAvatar), None));
-  // The default answerer's own account is the service's: the room's own voice, which names none here.
+  assert_eq!(spoken_as(&front, "agent-c").await, Ok((None, Some("agent-c".to_owned()), None)));
+  // An agent whose account is known to stand elsewhere, and one holding none, go in the account of the person who
+  // owns each, never in the service's or another person's.
+  assert_eq!(spoken_as(&front, "agent-d").await, Ok((Some(ChatVoice::HumanAvatar), None, Some(88))));
+  assert_eq!(spoken_as(&front, "agent-e").await, Ok((Some(ChatVoice::HumanAvatar), None, Some(77))));
+  // One naming no owner has no voice there, and nothing of the request is set.
+  let voiceless = spoken_as(&front, "agent-b").await.unwrap_err();
+
+  assert!(voiceless.contains("names no owner account"), "{voiceless}");
+  // The agent registered as holding the account the service answers the room by speaks in the room's own voice,
+  // which names none here, whatever its name.
   let default = front.receiver().default_answerer();
 
-  assert_eq!(spoken_as(&front, &default).await, (None, None));
+  assert_eq!(spoken_as(&front, &default).await, Ok((None, None, None)));
 }
 
-// An agent's own account the service turns down gives way to the owner's account, never another agent's, and the
-// request is left naming the voice it went out in, which the archive keeps.
+// The account the service answers the room by gives an agent the service's own voice by what its registration
+// holds, and the default answerer setting's name gives nothing: the default answerer holding no such account
+// answers in its owner's account like any agent.
 #[tokio::test]
-async fn a_send_an_agents_own_account_is_refused_goes_again_in_the_owners_account() {
+async fn the_services_own_voice_goes_to_the_agent_registered_with_the_services_account_not_to_a_name() {
+  let scratch = Scratch::new().await;
+  let service = Arc::new(StandInChat::new("road-a").holding(&[-100]).agent_in(-100, 6_161));
+
+  service.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
+  service.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let front = stood_on(&scratch, OWNER, vec![service]).await;
+  let default = front.receiver().default_answerer();
+  let mut answerer = registration(&default, "Agent A", vec![default.as_str()], None);
+  let mut holder = registration("agent-c", "Agent C", vec!["agent-c"], None);
+
+  answerer.row.insert("ownerAccount".to_owned(), json!(88));
+  answerer.row.insert("accounts".to_owned(), json!([]));
+  holder.row.insert(
+    "accounts".to_owned(),
+    json!([{ "service": "road-a", "number": "6161", "secret": "a-bot" }]),
+  );
+  front.standing.agency.registering(vec![answerer, holder]);
+
+  assert_eq!(spoken_as(&front, "agent-c").await, Ok((None, None, None)));
+  assert_eq!(spoken_as(&front, &default).await, Ok((Some(ChatVoice::HumanAvatar), None, Some(88))));
+}
+
+// An agent's own account the service turns down leaves the send unsent: it never goes again in a person's account,
+// and the refusal says the agent's own account was turned down.
+#[tokio::test]
+async fn a_send_an_agents_own_account_is_refused_stays_unsent_and_says_why() {
   let scratch = Scratch::new().await;
   let service = Arc::new(StandInChat::new("road-a").holding(&[-100]).speaking_for(&[]));
 
@@ -351,18 +393,10 @@ async fn a_send_an_agents_own_account_is_refused_goes_again_in_the_owners_accoun
   owned.row.insert("ownerAccount".to_owned(), json!(88));
   front.standing.agency.registering(vec![owned]);
   request.speaker = Some("agent-c".to_owned());
-  front.receiver().speech().act_as_agent("road-a", &mut request).await.unwrap();
+  let refused = front.receiver().speech().act_as_agent("road-a", &request).await.unwrap_err();
 
-  assert_eq!((request.mode, request.speaker), (Some(ChatVoice::HumanAvatar), None));
-  assert_eq!(
-    service
-      .sent()
-      .iter()
-      .map(|sent| (sent.mode, sent.speaker.clone(), sent.account_id))
-      .collect::<Vec<_>>(),
-    [(Some(ChatVoice::HumanAvatar), None, Some(88))],
-    "the refused send in the agent's own account carried nothing"
-  );
+  assert!(refused.to_string().contains("agent-c's own account was turned down"), "{refused}");
+  assert!(service.sent().is_empty(), "nothing went in another account: {:?}", service.sent());
 }
 
 #[tokio::test]

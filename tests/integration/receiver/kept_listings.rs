@@ -1137,7 +1137,8 @@ async fn spoken_as(front: &Front, agent: &str) -> (Option<ChatVoice>, Option<Str
     &mut request,
     Asked::Send,
   )
-  .await;
+  .await
+  .unwrap();
 
   (request.mode, request.speaker)
 }

@@ -27,7 +27,8 @@ use tokio::sync::Notify;
 use crate::integration::common::Scratch;
 use crate::integration::common::session::{StandInSession, no_stages, prompt_documents};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, deployment, owned_by, registration, unrun,
+  woken,
 };
 
 /// The supervisor whose rounds these are: another's than the default answerer's, for the record is every
@@ -141,7 +142,7 @@ impl Turns {
     let session = Arc::new(session);
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
-    let mut added = registration(ADDED, "Agent C", vec!["agent-c"], None);
+    let mut added = owned_by(registration(ADDED, "Agent C", vec!["agent-c"], None), OWNERS_ACCOUNT);
 
     added.row.insert("turnShape".to_owned(), json!("pieces"));
     standing

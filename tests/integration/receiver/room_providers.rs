@@ -17,7 +17,9 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, get, post, put, read, stood_on};
-use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT as OWNERS, StandInChat};
+use crate::integration::common::units::{
+  OWNER, OWNERS_ACCOUNT as OWNERS, StandInChat, owned_by, registration,
+};
 
 const ROOM: i64 = -100;
 
@@ -695,7 +697,7 @@ async fn a_room_on_a_service_with_several_modes_active_names_no_voice() {
 }
 
 #[tokio::test]
-async fn an_agent_with_no_account_registered_answers_in_the_owners_account_and_the_default_answerer_in_the_services()
+async fn an_agent_with_no_account_registered_answers_in_its_owners_account_and_the_services_holder_in_the_services()
  {
   use bmo_receiver::chat::reply::{OutgoingReply, send_reply};
 
@@ -711,15 +713,33 @@ async fn an_agent_with_no_account_registered_answers_in_the_owners_account_and_t
     ..OutgoingReply::default()
   };
 
+  front.standing.agency.registering(vec![
+    owned_by(registration("agent-b", "Agent B", vec!["agent-b"], None), 88),
+    registration("agent-x", "Agent X", vec!["agent-x"], None),
+  ]);
+
   assert!(send_reply(&receiver, &answer(Some("agent-b".to_owned()))).await.is_ok());
   assert!(send_reply(&receiver, &answer(Some(receiver.default_answerer()))).await.is_ok());
 
-  // A service holding a speaker's identity is no account the agency registers, so the receiver names no speaker:
-  // the agent's words go in the owner's account, and the default answerer's in the service's own.
-  let sent: Vec<(Option<String>, Option<ChatVoice>)> =
-    road.sent().iter().map(|held| (held.speaker.clone(), held.mode)).collect();
+  // An agent naming no owner, and one the agency does not register, have no voice: nothing goes out for them.
+  for agent in ["agent-x", "agent-y"] {
+    let unsent = send_reply(&receiver, &answer(Some(agent.to_owned()))).await.unwrap_err();
 
-  assert_eq!(sent, [(None, Some(ChatVoice::HumanAvatar)), (None, None)]);
+    assert!(!unsent.may_have_gone && unsent.reason.contains(agent), "{unsent:?}");
+  }
+
+  // A service holding a speaker's identity is no account the agency registers, so the receiver names no speaker:
+  // the agent's words go in its owner's account, and the words of the agent holding the service's own account in
+  // the service's own voice.
+  let sent: Vec<(Option<String>, Option<ChatVoice>, Option<i64>)> = road
+    .sent()
+    .iter()
+    .map(|held| (held.speaker.clone(), held.mode, held.account_id))
+    .collect();
+
+  assert_eq!(sent.len(), 2, "{sent:?}");
+  assert_eq!(sent[0], (None, Some(ChatVoice::HumanAvatar), Some(88)));
+  assert_eq!((sent[1].0.clone(), sent[1].1), (None, None));
 }
 
 #[tokio::test]
@@ -729,6 +749,11 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
   let receiver = front.receiver();
+
+  front
+    .standing
+    .agency
+    .registering(vec![owned_by(registration("agent-b", "agent-b", vec!["agent-b"], None), 88)]);
   // The agent wrote its own tag before its words, as the service would put it.
   let answer = OutgoingReply {
     agent: Some("agent-b".to_owned()),
@@ -740,7 +765,7 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
 
   assert!(send_reply(&receiver, &answer).await.is_ok());
 
-  // An agent the agency does not answer for is tagged by the policy's default made of its name.
+  // An agent whose registration names no tag is tagged by the policy's default made of its label.
   let prefixes: Vec<Option<String>> = road.sent().iter().map(|held| held.prefix.clone()).collect();
 
   assert_eq!(prefixes, [Some("\u{1F916} agent-b ".to_owned())]);

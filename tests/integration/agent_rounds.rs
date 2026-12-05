@@ -25,7 +25,8 @@ use tokio::sync::Notify;
 use crate::integration::common::Scratch;
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, deployment, owned_by, registration, unrun,
+  woken,
 };
 
 /// The agent added on the console whose rounds these are.
@@ -140,7 +141,7 @@ impl Rounds {
     let session = Arc::new(session);
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
-    let mut added = registration(ADDED, "Agent C", vec!["agent-c"], None);
+    let mut added = owned_by(registration(ADDED, "Agent C", vec!["agent-c"], None), OWNERS_ACCOUNT);
 
     added.row.insert("turnShape".to_owned(), json!("pieces"));
     standing
@@ -370,7 +371,7 @@ async fn a_quiet_instruction_for_a_supervisor_not_woken_yet_is_handed() {
   const ROOM_OF_IDLE: i64 = -177;
   let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER)).await;
   let receiver = rounds.standing.receiver.clone();
-  let mut added = registration(ADDED, "Agent C", vec!["agent-c"], None);
+  let mut added = owned_by(registration(ADDED, "Agent C", vec!["agent-c"], None), OWNERS_ACCOUNT);
 
   added.row.insert("turnShape".to_owned(), json!("pieces"));
   rounds.standing.agency.registering(vec![

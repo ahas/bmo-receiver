@@ -25,7 +25,8 @@ use crate::integration::common::Scratch;
 // The reading every test below asks a room's answerers for: what a message weighs.
 const WAKE: bmo_receiver::listings::Asked = bmo_receiver::listings::Asked::Wake;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, Handed, OWNER, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, Handed, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, owned_by, registration, standing,
+  woken,
 };
 
 /// The agent's number in the rooms of these tests.
@@ -314,7 +315,7 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_wi
   standing.agency.registering(
     [
       registration(AGENT, "Agent A", vec![ADDRESS], None),
-      registration("agent-c", "Agent C", vec!["see"], Some(60)),
+      owned_by(registration("agent-c", "Agent C", vec!["see"], Some(60)), OWNERS_ACCOUNT),
     ]
     .to_vec(),
   );

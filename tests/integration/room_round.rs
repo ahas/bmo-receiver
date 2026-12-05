@@ -24,13 +24,14 @@ use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
 use receiver_policy::instruction::INSTRUCTION;
 use receiver_policy::tool_host::TOOL_HOST;
-use receiver_ports::agency::Said;
+use receiver_ports::agency::{Agent, Said};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, BRAIN, OWNER, ROUND_RUN, StandInChat, Standing, deployment, registration, unrun, woken,
+  ADDRESS, AGENT, BRAIN, OWNER, OWNERS_ACCOUNT, ROUND_RUN, StandInChat, Standing, deployment, owned_by,
+  registration, unrun, woken,
 };
 
 /// What the session's every turn ends with.
@@ -146,10 +147,23 @@ impl Round {
   // The round's standing before a word is heard, its session holding the first turn working: its news the
   // receiver's own stream where `news` stands, else the recording hearer.
   async fn stood(timings: Timings, session: StandInSession, news: Option<Arc<Events>>) -> Self {
+    let agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
+
+    Round::stood_on(timings, session, news, StandInChat::new("road-a").owners(OWNER), agent).await
+  }
+
+  // The same standing over the service and the agent's registration given.
+  async fn stood_on(
+    timings: Timings,
+    session: StandInSession,
+    news: Option<Arc<Events>>,
+    chat: StandInChat,
+    agent: Agent,
+  ) -> Self {
     let scratch = Scratch::new().await;
     crate::integration::common::session::no_stages(scratch.db()).await;
     let data = tempfile::tempdir().unwrap();
-    let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
+    let chat = Arc::new(chat);
 
     documents(data.path());
 
@@ -166,7 +180,7 @@ impl Round {
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings, AGENT);
 
-    standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
+    standing.agency.registering(vec![agent]);
     standing.agency.carrying_on(session.clone());
     receiver.hold_runner(Arc::new(runner.clone()));
 
@@ -525,6 +539,44 @@ async fn a_round_whose_message_no_send_put_in_fails_and_its_words_are_the_next_r
 
   assert!(next.contains(r#""messageIds":[1]"#), "the turn stands under the message: {next}");
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered them read them");
+}
+
+#[tokio::test]
+async fn an_answer_the_agents_own_account_is_refused_stays_unsent_and_its_failure_order_says_why() {
+  // The agent holds an account of its own on the service, not the service's own, and is owned by a person
+  // besides: the service turns the account down, and the answer goes in no person's account instead.
+  let mut agent = owned_by(registration(AGENT, "Agent A", vec![ADDRESS], None), OWNERS_ACCOUNT);
+
+  agent.row.insert(
+    "accounts".to_owned(),
+    json!([{ "service": "road-a", "number": "555", "secret": "an-account" }]),
+  );
+  let chat = StandInChat::new("road-a").owners(OWNER).speaking_for(&[]);
+  let round = Round::stood_on(timings(), StandInSession::new(SESSION, ANSWER), None, chat, agent).await;
+
+  round.hear(1, FIRST).await;
+  until("the round's turn", || round.session.working()).await;
+  round.session.let_go();
+  until("the failed round's end", || {
+    !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()
+  })
+  .await;
+
+  assert!(round.sent().is_empty(), "nothing went in another account: {:?}", round.sent());
+  assert_ne!(read_mark(&round).await, ["1".to_owned()], "the words stay unread");
+  assert_eq!(
+    round
+      ._scratch
+      .texts(&format!(
+        r#"SELECT "summary" FROM "instructions" WHERE "chat_id" = {OWNER} AND "kind" = 'failure-order'"#
+      ))
+      .await
+      .iter()
+      .filter(|summary| summary.contains("own account was turned down"))
+      .count(),
+    1,
+    "the round raised its failure order, naming why"
+  );
 }
 
 #[tokio::test]

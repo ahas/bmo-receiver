@@ -182,6 +182,11 @@ impl Designated {
     })
   }
 
+  /// Whether one of its accounts is the account numbered `number` on the chat service under `service`.
+  pub fn holds(&self, service: &str, number: i64) -> bool {
+    self.stands_among(service, &[number])
+  }
+
   /// Whether the words call it: its label or one of its call names stands in them as a word, in either case
   /// (docs/wake.md, 「The names and the window」). The secret marker is no word, so no name is found in it.
   pub fn called_by(&self, text: &str) -> bool {
@@ -737,7 +742,7 @@ pub async fn room_designated(
   let alone = room.owner_room || private.is_some();
 
   // A chat service's group room that names nobody and holds no supervisor's account is answered by nobody: the
-  // default answerer would answer it in the owner's own account, which a room is kept from by naming nobody
+  // default answerer would answer a room nobody called it into, which a room is kept from by naming nobody
   // (docs/wake.md, 「Who reaches the session」).
   if group_room(room) && on_chat_service(receiver, chat_id).await {
     said_group_answerer(chat_id, &[], "nobody: it names no supervisor and holds no supervisor's account");

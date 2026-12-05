@@ -45,6 +45,7 @@ async fn stood() -> (Scratch, TempDir, Standing, Arc<StandInChat>) {
   let road = Arc::new(
     StandInChat::new("road-a")
       .holding(&[READER_ROOM, BOT_ROOM])
+      .without_own_identity()
       .agent_in(BOT_ROOM, BOT_NUMBER),
   );
 

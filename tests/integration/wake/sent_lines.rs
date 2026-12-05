@@ -13,7 +13,7 @@ use bmo_receiver::verbs::sends::Sends;
 use super::{everyone_heard, inbound, room};
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, Handed, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, Handed, OWNERS_ACCOUNT, StandInChat, Standing, owned_by, registration, standing, woken,
 };
 
 const ROOM: i64 = -141;
@@ -27,10 +27,10 @@ async fn two_answerers() -> (Scratch, tempfile::TempDir, Arc<StandInChat>, Stand
   let data = tempfile::tempdir().unwrap();
   let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).canning(&[ChatCapability::Voice]));
 
-  // The owner's account answers its rooms, so a supervisor with no account of its own there answers in it.
+  // The owner's account answers its rooms, so a supervisor of his with no account of its own there answers in it.
   road.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
   let standing = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![road.clone()]));
-  let mut other = registration("agent-c", "Agent C", vec!["see"], None);
+  let mut other = owned_by(registration("agent-c", "Agent C", vec!["see"], None), OWNERS_ACCOUNT);
 
   other.row.insert("role".to_owned(), serde_json::json!("chat"));
   standing
@@ -164,7 +164,7 @@ async fn a_line_in_a_room_on_the_record_alone_is_kept_under_the_records_own_numb
 #[tokio::test]
 async fn a_send_through_a_chat_service_the_chain_does_not_let_its_account_use_is_refused() {
   let (_scratch, _data, road, standing) = two_answerers().await;
-  let mut other = registration("agent-c", "Agent C", vec!["see"], None);
+  let mut other = owned_by(registration("agent-c", "Agent C", vec!["see"], None), OWNERS_ACCOUNT);
 
   other.row.insert("role".to_owned(), serde_json::json!("chat"));
   other.row.insert("ownerAccount".to_owned(), serde_json::json!(92));

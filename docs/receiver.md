@@ -151,28 +151,31 @@ flowchart TD
     Words a chat service handed over go the same way where the web unit links their sender to an account: the
     owner's always, and another person's on a provider they set a messenger account on (「A person's messenger
     account」). Any other message goes in the voice the provider answers the room by.
-  - **An agent answers in its own bot account where that account is in the room, and in the owner's account
-    where it is not;** no agent's words go out in another agent's account. One rule decides it for every send an
-    agent speaks, an answer of its round, a line its tools put in the room and its typing mark alike:
-    - the default answerer's own account is the service's, so it speaks in the service's own voice where that
-      account is in the room: where the service's answer for the room states modes, they hold `bot-account` or
-      `own-account`, an account of the service's own, which the service answers in where it stands in the room, and
-      where it states none, the service's declaration holds one of them active;
-    - another agent holding an account on the service, as the agency registers it, that stands among the room's
-      members (`docs/wake.md`, 「Who reaches the session」) speaks through it, the send naming the agent as its
-      `speaker`; a send the service refuses in that account, the account turned down there, goes again in the
-      owner's account below and is kept naming that voice, so the archive says the account it went out in;
-    - every other send an agent speaks goes in `human-avatar`, the owner's account, behind the agent's name tag,
-      naming the account the agency registers as the agent's owner (`ownerAccount`), whatever supervisors the room
-      names. A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes
-      without it, refuses that send with its reason, and nothing goes out in another account instead. Such an agent
-      cannot
-      be called into the room: its words wake it nowhere there (`docs/wake.md`, 「Who reaches the session」), and
-      the room's answerers say why (`docs/api.md`, 「Rooms」, `ownerVoice`).
+  - **An agent speaks only in an account of its own or in the messenger account of the person who owns it;** no
+    agent's words go out in another agent's account or in another person's. One rule decides it for every send an
+    agent speaks, an answer of its round, a line its tools put in the room and its typing mark alike, and it reads
+    what the agent's registration holds, never which agent it is:
+    - an agent holding, as the agency registers it, the account the service answers the room by (the room's
+      `identity` on that service) speaks in the service's own voice there, the voice the provider answers the
+      room by below;
+    - an agent holding an account on the service that stands among the room's members (`docs/wake.md`, 「Who
+      reaches the session」) speaks through it, the send naming the agent as its `speaker`; a send the service
+      refuses in that account stays unsent, its refusal saying the account was turned down, and goes in no other
+      account;
+    - every other send an agent speaks goes in `human-avatar`, behind the agent's name tag, naming the account the
+      agency registers as the agent's owner (`ownerAccount`): the words go out in that person's messenger account
+      on the service (「A person's messenger account」), so the owner's own account carries only the owner's own
+      agents. A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes
+      without it, refuses that send with its reason, and nothing goes out in another account instead;
+    - an agent that has none of these, no account of its own there and no `ownerAccount`, has no voice in the room:
+      its sends are refused saying so.
+    An agent whose words could go out in no account a room's services take cannot be called into the room: its
+    words wake it nowhere there (`docs/wake.md`, 「Who reaches the session」), and the room's answerers say why
+    (`docs/api.md`, 「Rooms」, `voice` and `ownerVoice`).
   - The voice a provider answers a room by is the one a send speaking as no agent goes in, a line the receiver
     says itself, a typing indicator or a message carried, and the one an act refused in the voice named is tried
-    again in: the default answerer's, by the rule above, where the service's answer for the room states modes;
-    where it states none, `human-avatar` where the service's declaration holds exactly one mode active and that
+    again in: the service's own account's, held by the agent registered with it, where the service's answer for
+    the room states modes; where it states none, `human-avatar` where the service's declaration holds exactly one mode active and that
     mode is `human-avatar`, the one voice the service stands on; and none otherwise, the send naming no voice
     and the service answering in its own. A voice the send names, the owner's own among them, stands above it.
     The owner's own voice, `human-reader`, is never the voice a room is answered by, even where it is the one mode
@@ -190,9 +193,9 @@ flowchart TD
   - Every send an agent makes, an answer of its round or a line its tools put in the room, hands the chat service
     the agent's name tag as its `prefix`, a space after it: the tag its registration names, else the policy's
     default made of its label (`roads.toml`, `[name_tag]`), `🤖 <label>`. A service puts it before the words only
-    where they go out in the owner's own account (bmo-chat's `docs/contract.md`, 「Sends」), so a reader of the room
-    tells the agent's words from his; a send naming its own prefix keeps it. Every chat service marks the owner's
-    account's words this one way, from the send's `prefix` alone, and hands a line it reads back with the tag on;
+    where they go out in a person's own account, the agent's owner's (bmo-chat's `docs/contract.md`, 「Sends」), so a reader of the room
+    tells the agent's words from that person's; a send naming its own prefix keeps it. Every chat service marks a
+    person's account's words this one way, from the send's `prefix` alone, and hands a line it reads back with the tag on;
     the record keeps the words without it and names the agent by it (`docs/messages.md`, 「The archive」).
   - Each send carries a `tag`, and the number the provider gave it is kept beside the message. A message a
     provider hands over that is the echo of such a send, by its tag or by that number, is the message already

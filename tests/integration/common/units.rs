@@ -53,6 +53,13 @@ pub const OWNER: i64 = 42;
 pub const OWNERS_ACCOUNT: i64 = 1;
 /// The default answerer's registration name.
 pub const AGENT: &str = "agent-a";
+/// The number of a stand-in chat service's own account, the identity it answers each room it holds by where a test
+/// names none, and the account the stand-in agency registers the default answerer as holding on it.
+pub const SERVICE_ACCOUNT: i64 = 9_100;
+/// The keys of the stand-in chat services the tests stand, on each of which the default answerer holds the
+/// service's own account.
+pub const STAND_IN_ROADS: &[&str] =
+  &["road-a", "road-b", "road-c", "road-d", "road-down", "chat-a", "kakaotalk"];
 /// What the default answerer's own words are filed under.
 pub const SENDER: &str = "Agent A";
 /// The name a room calls the default answerer by.
@@ -66,6 +73,8 @@ pub struct StandInChat {
   pub owns: BTreeSet<i64>,
   pub owner_rooms: BTreeSet<i64>,
   pub identities: BTreeMap<i64, i64>,
+  /// Whether a room it holds that names no identity of its own is answered by none rather than its own account.
+  pub no_own_identity: bool,
   pub private: BTreeMap<i64, i64>,
   pub reaches_owner: Option<i64>,
   pub titles: BTreeMap<i64, String>,
@@ -274,6 +283,21 @@ impl StandInChat {
     self.shows = Some("its screen shows the whole room".to_owned());
     self.reaches_owner = Some(reaches_owner);
     self
+  }
+
+  /// A service holding no account of its own: a room that names no identity is answered by none.
+  pub fn without_own_identity(mut self) -> Self {
+    self.no_own_identity = true;
+    self
+  }
+
+  // The identity it answers a room by: the one a test named, else its own account's.
+  fn identity_of(&self, chat_id: i64) -> Option<i64> {
+    self
+      .identities
+      .get(&chat_id)
+      .copied()
+      .or((!self.no_own_identity).then_some(SERVICE_ACCOUNT))
   }
 
   pub fn agent_in(mut self, room: i64, identity: i64) -> Self {
@@ -714,7 +738,7 @@ impl Chat for StandInChat {
     }
 
     let owns = self.owns.contains(&chat_id);
-    let identity = self.identities.get(&chat_id).copied();
+    let identity = self.identity_of(chat_id);
     let kind = if self.owner_rooms.contains(&chat_id) { RoomKind::Owner } else { RoomKind::Group };
     let private_to = self.private.get(&chat_id).copied();
     let title = self.titles.get(&chat_id).cloned();
@@ -945,7 +969,7 @@ impl Chat for StandInChat {
   }
 
   fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    let identity = self.identities.get(&chat_id).copied();
+    let identity = self.identity_of(chat_id);
 
     Box::pin(async move { Ok(identity) })
   }
@@ -1570,6 +1594,32 @@ pub const ROUND_RUN: i64 = 77;
 /// The length of window the stand-in conversations open when a turn's ground does, in seconds.
 pub const WINDOW: i64 = 60;
 
+/// The default answerer as the stand-in agency registers it where a test registers it not: holding each stand-in
+/// chat service's own account.
+pub fn default_registration() -> Agent {
+  let mut agent = registration(AGENT, SENDER, vec![ADDRESS], None);
+
+  agent.row.insert("accounts".to_owned(), service_accounts());
+  agent
+}
+
+/// The default answerer's accounts as the stand-in agency registers them: each stand-in service's own.
+pub fn service_accounts() -> Value {
+  Value::Array(
+    STAND_IN_ROADS
+      .iter()
+      .map(|road| serde_json::json!({ "service": road, "number": SERVICE_ACCOUNT.to_string(), "secret": "a-bot" }))
+      .collect(),
+  )
+}
+
+/// An agent as the agency registers it, owned by the account given: the person whose messenger account its words go
+/// out in where no account of its own stands in the room.
+pub fn owned_by(mut agent: Agent, account: i64) -> Agent {
+  agent.row.insert("ownerAccount".to_owned(), serde_json::json!(account));
+  agent
+}
+
 /// An agent as the agency registers it.
 pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i64>) -> Agent {
   let mut row = serde_json::Map::<String, Value>::new();
@@ -1866,9 +1916,21 @@ impl Agency for StandInAgency {
       return agency_down("supervisors");
     }
 
+    // The default answerer stands registered as holding each stand-in service's own account, as the deployment
+    // registers it: where a test registers it naming no accounts, it holds those all the same.
+    let mut agents = self.agents.lock().unwrap().clone();
+
+    match agents.iter_mut().find(|agent| agent.name == AGENT) {
+      Some(agent) if !agent.row.contains_key("accounts") => {
+        agent.row.insert("accounts".to_owned(), service_accounts());
+      }
+      Some(_) => {}
+      None => agents.push(default_registration()),
+    }
+
     Box::pin(async move {
       Ok(Agents {
-        agents: self.agents.lock().unwrap().clone(),
+        agents,
         more: false,
       })
     })

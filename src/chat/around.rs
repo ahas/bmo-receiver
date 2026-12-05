@@ -62,8 +62,20 @@ async fn type_once(receiver: &Receiver, agent: &str, chat_id: i64) {
 
   let mut request = ChatSendRequest::new(chat_id, ChatSend::Typing { on: true });
 
-  crate::chat::reply::voice_of(receiver, &road, agent, chat_id, &mut request, crate::listings::Asked::Send)
-    .await;
+  if let Err(why) = crate::chat::reply::voice_of(
+    receiver,
+    &road,
+    agent,
+    chat_id,
+    &mut request,
+    crate::listings::Asked::Send,
+  )
+  .await
+  {
+    eprintln!("chat {chat_id}: typing: {why}");
+
+    return;
+  }
 
   if let Err(why) = receiver.speech().act(road.key(), &request).await {
     eprintln!("chat {chat_id}: typing: {why}");

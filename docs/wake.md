@@ -20,7 +20,7 @@ its rounds.
   「Its accounts on chat services」), matched by the service's key and the member's number, has that supervisor
   among its designated agents beside the ones it names: inviting the account is calling the supervisor in. Such a
   supervisor's words go out through its account; a named supervisor whose account stands nowhere in the room
-  answers in the owner's own account, behind its name tag (`docs/receiver.md`, 「A room's chat providers」). The
+  answers in its owner's own account, behind its name tag (`docs/receiver.md`, 「A room's chat providers」). The
   member list is read off the last listing kept in the store, and the room is listed again beside the weighing of
   a message rather than inside it: a wake waits on the first listing of a room no longer than
   `road_answer_seconds` and on nothing after it (`docs/receiver.md`, 「A listing is read beside the call」). A
@@ -106,12 +106,13 @@ its rounds.
   「The scope」), so whether the PC bound to an account is attached never keeps its supervisor from being woken or
   its quiet instructions from being handed. An account the web unit says has left is woken nowhere again, and its
   quiet instructions are let go; a web unit that cannot be asked leaves the supervisor standing.
-- **A supervisor that could only answer in an owner's account the room does not take is woken nowhere there.** A
-  supervisor with no account of its own in a chat service's room answers it in the owner's account
-  (`docs/receiver.md`, 「A room's chat providers」); where a service on the room's list does not take that account,
-  its `human-avatar` mode not standing or the room read in the owner's account alone, words that would wake it are
-  kept and wake nothing there, and the journal names why. The default answerer, whose account is the service's,
-  is not held by it.
+- **A supervisor with no voice a room's services take is woken nowhere there.** A supervisor with no account of its
+  own in a chat service's room answers it in its owner's account, and one whose registration names no owner account
+  has no voice there at all (`docs/receiver.md`, 「A room's chat providers」); where it has none, or where a service
+  on the room's list does not take its owner's account, its `human-avatar` mode not standing or the room read in
+  the owner's account alone, words that would wake it are kept and wake nothing there, and the journal names why.
+  A supervisor holding the account the service answers the room by is not held by it. The room's answerers say
+  which voice each one has (`docs/api.md`, 「Rooms」).
 - **A supervisor of an account that left is woken nowhere again,** as the same answer of the web unit says
   (`left`): words that would wake it are kept and wake nothing, and a quiet instruction for it is let go.
 - **A read-only room wakes no agent at all** (`docs/receiver.md`, 「A read-only room」): its messages are kept

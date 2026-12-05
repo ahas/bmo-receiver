@@ -22,7 +22,9 @@ use receiver_ports::holders::Holding;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, Kicked, TOKEN, led_by, put, remove};
-use crate::integration::common::units::{AGENT, StandInChat, deployment, standing_on};
+use crate::integration::common::units::{
+  AGENT, StandInChat, default_registration, deployment, standing_on,
+};
 
 // The administrator's account, which the write guard judges as any account.
 const ADMIN: &str = "90";
@@ -60,6 +62,11 @@ async fn bench() -> (Scratch, Front, Events) {
 
   standing.receiver.hold_place(place);
   standing.web.admin(ADMIN.to_owned());
+  // The supervisor holds no messenger account, so who governs a room is read off the rooms' records alone.
+  let mut supervisor = default_registration();
+
+  supervisor.row.insert("accounts".to_owned(), json!([]));
+  standing.agency.registering(vec![supervisor]);
   standing.receiver = standing.receiver.with_news(Arc::new(news.clone()));
 
   let kicked = Arc::new(Kicked(Mutex::default()));

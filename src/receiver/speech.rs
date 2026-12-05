@@ -452,29 +452,28 @@ impl Speech {
     self.carried(key, request).await.map(|sent| sent.message_id)
   }
 
-  /// An agent's send carried on a road where its own account speaks first: a send naming the agent as its speaker
-  /// that the service refuses goes again in the owner's account, behind the agent's name tag, so the words go out
-  /// in the account the agent answers in where its own cannot, never in another's (docs/receiver.md, 「A room's
-  /// chat providers」). The request is left naming the voice it went out in.
-  pub async fn act_as_agent(
-    &self,
-    key: &str,
-    request: &mut ChatSendRequest,
-  ) -> Result<Option<i64>, NotSaid> {
+  /// An agent's send carried on a road: a send naming the agent as its speaker that the service refuses stays
+  /// unsent, never going again in a person's account, so the words go out in the account the agent answers in or
+  /// not at all (docs/receiver.md, 「A room's chat providers」); the refusal names the account turned down.
+  pub async fn act_as_agent(&self, key: &str, request: &ChatSendRequest) -> Result<Option<i64>, NotSaid> {
     match self.act(key, request).await {
-      Err(NotSaid::Refused { refusal, .. }) if request.speaker.is_some() => {
+      Err(NotSaid::Refused {
+        road,
+        code,
+        refusal,
+      }) if request.speaker.is_some() => {
+        let speaker = request.speaker.as_deref().unwrap_or_default();
+
         eprintln!(
-          "chat {}: {key} refused the send in {}'s own account ({refusal}), so it goes in the owner's",
-          request.room_id,
-          request.speaker.as_deref().unwrap_or_default()
+          "chat {}: {key} refused the send in {speaker}'s own account ({refusal}), so it stays unsent",
+          request.room_id
         );
-        let listed = self.units.agency.supervisors().await.ok();
-        let agent = request.speaker.take().unwrap_or_default();
 
-        request.account_id = super::wake::agents::owner_among(listed.as_ref(), &agent);
-        request.mode = Some(ChatVoice::HumanAvatar);
-
-        self.act(key, request).await
+        Err(NotSaid::Refused {
+          road,
+          code,
+          refusal: format!("{speaker}'s own account was turned down, so nothing was sent: {refusal}"),
+        })
       }
       said => said,
     }

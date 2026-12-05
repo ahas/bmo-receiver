@@ -196,11 +196,20 @@ async fn carry(
   request.reply_to_message_id = reply.reply_to;
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
-  // The words carry the agent's name tag where they go out in the owner's own account; a service sending them in
+  // The words carry the agent's name tag where they go out in its owner's own account; a service sending them in
   // any other voice leaves it off.
   request.prefix = Some(crate::receiver::wake::agents::prefix_of(receiver, &agent).await);
 
-  voice_of(receiver, &road, &agent, chat_id, &mut request, crate::listings::Asked::Send).await;
+  // An agent with no voice in the room sends nothing there, so its words never go out in another's account; the
+  // journal and the send's verdict say why.
+  if let Err(why) =
+    voice_of(receiver, &road, &agent, chat_id, &mut request, crate::listings::Asked::Send).await
+  {
+    eprintln!("chat {chat_id}: the answer was not sent: {why}");
+    judge(receiver, chat_id, None, "send", "FAILED", Some(&why), Some(now_ms() - started)).await;
+
+    return Err(Unsent::nothing_went(why));
+  }
   let kept_text = kept_words(&request);
   let road_key = road.key().to_owned();
   // The answer as the room keeps it, which goes on to the room's other providers as the same send, its fold
@@ -222,7 +231,7 @@ async fn carry(
       .await
       .map(|kept| (kept, kept))
       .map_err(|why| Unsent::nothing_went(why.to_string())),
-    Road::Service(key) => match receiver.speech().act_as_agent(&key, &mut request).await {
+    Road::Service(key) => match receiver.speech().act_as_agent(&key, &request).await {
       // A service's road sends through that service; the room's own store keeps a copy beside it, which
       // the console and every other reader of the room's conversation read, and which goes on to the room's
       // providers but that road. The copy is the answer as the room holds it: the round's judgements, its
@@ -348,24 +357,70 @@ impl crate::chat::conversation::Sending for Sender {
 /// rule every send of its, the room's answerers and the wake read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Speaking {
+  /// The account the service answers the room by, which the agency registers as the agent's own on the service:
+  /// the voice the service answers the room by.
+  Service(Option<ChatVoice>),
   /// Its own account, standing among the room's members, named as the send's speaker.
   Own,
-  /// The default answerer, whose own account is the service's: the voice the service answers the room by.
-  Service(Option<ChatVoice>),
-  /// The owner's account, behind the agent's name tag.
-  Owner,
+  /// The messenger account of the person who owns it, the account its registration names, behind its name tag.
+  Owners(i64),
+  /// No voice in the room, and why.
+  Voiceless(Voiceless),
+}
+
+/// Why an agent has no voice in a room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Voiceless {
+  /// The agency's list of agents could not be read, so what the agent holds is not known.
+  Unread,
+  /// The agency registers no agent of the name.
+  Unlisted,
+  /// No account of its own stands in the room and its registration names no owner account.
+  NoOwner,
 }
 
 impl Speaking {
-  /// Whether the words go out in an account of the agent's own rather than the owner's.
+  /// Whether the words go out in an account of the agent's own rather than a person's.
   pub fn own_account(self) -> bool {
-    !matches!(self, Self::Owner | Self::Service(Some(ChatVoice::HumanAvatar)))
+    matches!(
+      self,
+      Self::Own | Self::Service(Some(ChatVoice::BotAccount | ChatVoice::OwnAccount) | None)
+    )
   }
 }
 
-/// How an agent speaks in a room on the service under `key`: the service's own where it is the default answerer,
-/// whose account that is; its own account where one the agency registers stands among the room's members; and the
-/// owner's account for every other agent, never another agent's.
+impl Voiceless {
+  /// The code a screen says it by (docs/api.md, 「Rooms」, `voiceless`).
+  pub fn code(self) -> &'static str {
+    match self {
+      Self::Unread => "agency-unread",
+      Self::Unlisted => "unregistered",
+      Self::NoOwner => "no-owner-account",
+    }
+  }
+}
+
+/// Why an agent's send has no voice in a room, as a sentence (docs/receiver.md, 「A room's chat providers」).
+pub fn voiceless(agent: &str, chat_id: i64, why: Voiceless) -> String {
+  match why {
+    Voiceless::Unread => format!(
+      "the agency's list of agents could not be read, so the account {agent}'s words go out in room {chat_id} is \
+       not known and nothing was sent"
+    ),
+    Voiceless::Unlisted => {
+      format!("the agency registers no agent {agent}, so its words go out in no account in room {chat_id}")
+    }
+    Voiceless::NoOwner => format!(
+      "{agent} has no account of its own in room {chat_id} and its registration names no owner account, so its \
+       words go out in no account there"
+    ),
+  }
+}
+
+/// How an agent speaks in a room on the service under `key`, as its registration says what it holds: the service's
+/// own voice where one of its accounts on the service is the one the service answers the room by; its own account
+/// where one stands among the room's members, or where it holds one and the members are not known; else the
+/// messenger account of the person who owns it, and no voice where it names no owner. It never speaks in another agent's account or another person's.
 pub async fn speaking(
   receiver: &Receiver,
   key: &str,
@@ -373,17 +428,34 @@ pub async fn speaking(
   chat_id: i64,
   asked: crate::listings::Asked,
 ) -> Speaking {
-  if agent == receiver.default_answerer() {
+  let designated = match crate::receiver::wake::agents::registered(receiver, agent).await {
+    Ok(Some(designated)) => designated,
+    Ok(None) => return Speaking::Voiceless(Voiceless::Unlisted),
+    Err(_) => return Speaking::Voiceless(Voiceless::Unread),
+  };
+  let identity = receiver.roads().room_of(key, chat_id).await.flatten().and_then(|room| room.identity);
+
+  if identity.is_some_and(|identity| designated.holds(key, identity)) {
     return Speaking::Service(added::voice_in(receiver.roads(), key, chat_id).await);
   }
 
+  // An agent with an account on the service speaks through it where that stands among the room's members, and
+  // where the members are not known: it goes in a person's account only where its own is known not to be there.
+  let holds_one = designated.accounts.iter().any(|(service, _)| service == key);
+
   match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id, asked).await {
-    Some(true) => Speaking::Own,
-    _ => Speaking::Owner,
+    Some(true) => return Speaking::Own,
+    None if holds_one => return Speaking::Own,
+    _ => {}
   }
+
+  designated
+    .owner_account
+    .map_or(Speaking::Voiceless(Voiceless::NoOwner), Speaking::Owners)
 }
 
-/// The voice an agent's send to a room goes in, its typing mark among them, as `speaking` decides it.
+/// The voice an agent's send to a room goes in, its typing mark among them, as `speaking` decides it; why where it
+/// has none there, which leaves the request as it was.
 pub async fn voice_of(
   receiver: &Receiver,
   road: &Road,
@@ -391,8 +463,8 @@ pub async fn voice_of(
   chat_id: i64,
   request: &mut ChatSendRequest,
   asked: crate::listings::Asked,
-) {
-  let Road::Service(key) = road else { return };
+) -> Result<(), String> {
+  let Road::Service(key) = road else { return Ok(()) };
 
   match speaking(receiver, key, agent, chat_id, asked).await {
     Speaking::Own => {
@@ -400,20 +472,42 @@ pub async fn voice_of(
       request.mode = None;
     }
     Speaking::Service(voice) => request.mode = voice,
-    Speaking::Owner => request.mode = Some(ChatVoice::HumanAvatar),
+    Speaking::Owners(account) => {
+      request.mode = Some(ChatVoice::HumanAvatar);
+      request.account_id = Some(account);
+    }
+    Speaking::Voiceless(why) => return Err(voiceless(agent, chat_id, why)),
   }
 
-  in_its_owners_account(receiver, agent, request).await;
+  in_its_owners_account(receiver, agent, request).await
 }
 
 /// An agent's send in a person's voice names the account that owns the agent, where it names none of its own
-/// (docs/receiver.md, 「A room's chat providers」); every other send is left as it is.
-pub async fn in_its_owners_account(receiver: &Receiver, agent: &str, request: &mut ChatSendRequest) {
+/// (docs/receiver.md, 「A room's chat providers」); every other send is left as it is. An agent whose registration
+/// names no owner account has no person's voice, so such a send of its is refused, saying why.
+pub async fn in_its_owners_account(
+  receiver: &Receiver,
+  agent: &str,
+  request: &mut ChatSendRequest,
+) -> Result<(), String> {
   if request.mode == Some(ChatVoice::HumanAvatar)
     && request.speaker.is_none()
     && request.account_id.is_none()
   {
-    request.account_id =
-      crate::receiver::wake::agents::owner_among(receiver.agents().await.ok().as_ref(), agent);
+    let listed = receiver.agents().await.ok();
+
+    request.account_id = crate::receiver::wake::agents::owner_among(listed.as_ref(), agent);
+
+    if request.account_id.is_none() {
+      let why = match &listed {
+        None => Voiceless::Unread,
+        Some(listed) if listed.agents.iter().all(|one| one.name != agent) => Voiceless::Unlisted,
+        Some(_) => Voiceless::NoOwner,
+      };
+
+      return Err(voiceless(agent, request.room_id, why));
+    }
   }
+
+  Ok(())
 }

@@ -26,13 +26,15 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
-  AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing, woken,
+  AGENT, OWNER, SENDER, StandInChat, Standing, owned_by, registration, standing, woken,
 };
 
 /// The number the bot speaks under in each service's group, and the person's account whose own number is the
 /// room's identity where a service reads the room through it — the owner's own, the case of the live fault.
 const BOT: i64 = 7;
 const ACCOUNT: i64 = 1;
+/// The account the agent's registration names as its owner.
+const AGENTS_OWNER: i64 = 4_242;
 const PERSON_NAME: &str = "ahas";
 /// The room read through the owner's own account, whose identity is his number: the fault's shape.
 const THROUGH: i64 = -6_001;
@@ -406,7 +408,11 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
 
   let stand = woken(standing(scratch.db(), DataRoot::new(data.path()), roads));
 
-  stand.agency.registering(vec![registration(AGENT, SENDER, vec!["helper"], None)]);
+  // Where the agent holds no account of its own its words go in its owner's, an account no person reading these
+  // rooms is linked to, so no private room falls to it as its person's own supervisor.
+  stand
+    .agency
+    .registering(vec![owned_by(registration(AGENT, SENDER, vec!["helper"], None), AGENTS_OWNER)]);
 
   for kind in &kinds {
     rows::allow_chat(scratch.db(), kind.room).await.unwrap();
