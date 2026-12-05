@@ -2,13 +2,16 @@
 //! the room the turn broke in where it answers that room, else in the owner's private room naming the agent and the
 //! room, under a kind of that room's own, and never with the room's words.
 
+use std::sync::Arc;
+
+use bmo_chat_client::ChatVoice;
 use tempfile::tempdir;
 
 use bmo_receiver::chat::health::raise_order;
 use bmo_receiver::data_root::DataRoot;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::units::{AGENT, OWNER, deployment, registration, unrun};
+use crate::integration::common::units::{AGENT, OWNER, StandInChat, deployment, registration, unrun};
 
 // A person's room their own supervisor answers, which the default answerer does not.
 const PERSONS_ROOM: i64 = -9_000_000_000_124;
@@ -86,5 +89,50 @@ async fn a_turn_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered
       .filter(|order| order.starts_with(&format!("{OWNER} |")))
       .count(),
     2
+  );
+}
+
+// A room a chat service reads and answers in the person's own account alone.
+const READ_ALONE: i64 = -9_000_000_000_125;
+
+#[tokio::test]
+async fn a_turn_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_ordered_in_the_owners_room() {
+  let scratch = Scratch::new().await;
+  let data = tempdir().unwrap();
+  let roads = vec![Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[OWNER, READ_ALONE])
+      .room_moding(OWNER, &[ChatVoice::BotAccount])
+      .room_moding(READ_ALONE, &[ChatVoice::HumanAvatar, ChatVoice::HumanReader]),
+  )];
+  let standing = unrun(scratch.db(), DataRoot::new(data.path()), roads, deployment());
+  let receiver = standing.receiver.clone();
+
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec!["a"], None)]);
+  receiver.keep_owners_room(Some(OWNER));
+
+  raise_order(&receiver, AGENT, AGENT, READ_ALONE, Some("the send was refused"))
+    .await
+    .unwrap();
+
+  assert_eq!(
+    orders(&scratch).await,
+    [format!(
+      "{OWNER} | failure-order:{READ_ALONE} | {AGENT} | a chat turn of your own in {READ_ALONE} | the send was \
+       refused"
+    )],
+    "the order goes to the owner's room, never back into the room its turn could not be said in",
+  );
+
+  // Where that room is the owner's private room itself, no order is raised at all, so none comes back for ever.
+  receiver.keep_owners_room(Some(READ_ALONE));
+  raise_order(&receiver, AGENT, AGENT, READ_ALONE, Some("the send was refused"))
+    .await
+    .unwrap();
+
+  assert_eq!(
+    orders(&scratch).await.len(),
+    1,
+    "no order stands in the room the order would fail in again"
   );
 }

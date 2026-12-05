@@ -138,7 +138,10 @@ agent that answers the room says the line.
   is ordered in the private room of the person the agent concerns (the account that owns it, else the owner),
   naming the agent and the room by its title, under a kind of that room's own, as a job that failed in another room is told to the owner (the agency's `docs/agent-control.md`, 「An
   item's change is told to its orderer」): the platform's operator keeps every room's broken runs in view. The
-  order carries the agent, the room's title and the cause the agency gave, never the room's words. The agent tells
+  order carries the agent, the room's title and the cause the agency gave, never the room's words. A turn that
+  broke in a room no chat service speaks in with an account of its own is ordered in the private room as another
+  room's is, and raises no order where that private room is the room itself, so an order never fails again where
+  its turn did. The agent tells
   the owner in its own words; the receiver sends a fixed line only when the agent cannot answer at all. A turn
   the agency's restart or the rest cut is no broken run: it raises no order, and its round is continued in the
   room it ran in once the agency answers again or the rest lifts (`docs/bmo-window.md`, 「Quiet instruction」). A round that failed, and a round that ended with nothing said, send

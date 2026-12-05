@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use bmo_chat_client::ChatVoice;
 use tempfile::tempdir;
 
 use bmo_receiver::accounts::keep_private;
@@ -70,6 +71,49 @@ async fn the_owners_room_is_his_accounts_private_room_found_as_anyones() {
     third.texts(r#"SELECT "chat_id" || ' ' || "account" FROM "private_rooms""#).await,
     [format!("{OWNER} {OWNERS_ACCOUNT}")],
     "and kept as his account's"
+  );
+}
+
+// A room a chat service reads and answers in the person's own account alone, numbered below his one-to-one.
+const READ_ALONE: i64 = -9_000_000_000_011;
+
+#[tokio::test]
+async fn a_private_room_no_service_speaks_in_with_its_own_voice_is_passed_over_while_another_is_kept() {
+  let scratch = Scratch::new().await;
+  let data = tempdir().unwrap();
+  let roads = vec![
+    Arc::new(
+      StandInChat::new("road-a")
+        .holding(&[OWNER])
+        .owners(OWNER)
+        .room_moding(OWNER, &[ChatVoice::BotAccount, ChatVoice::HumanReader]),
+    ),
+    Arc::new(
+      StandInChat::new("road-b")
+        .holding(&[READ_ALONE])
+        .privating(READ_ALONE, OWNER)
+        .room_moding(READ_ALONE, &[ChatVoice::HumanAvatar, ChatVoice::HumanReader]),
+    ),
+  ];
+  let found = unrun(scratch.db(), DataRoot::new(data.path()), roads, deployment());
+  let receiver = found.receiver.clone();
+
+  receiver.keep_owners_room(None);
+  found.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
+  keep_private(scratch.db(), READ_ALONE, Some(OWNERS_ACCOUNT)).await.unwrap();
+
+  assert_eq!(
+    receiver.find_owners_room().await,
+    Some(READ_ALONE),
+    "the one private room kept stands, though no service speaks there with its own voice"
+  );
+
+  keep_private(scratch.db(), OWNER, Some(OWNERS_ACCOUNT)).await.unwrap();
+
+  assert_eq!(
+    receiver.find_owners_room().await,
+    Some(OWNER),
+    "the room a service speaks in with its own voice comes first, though its number is higher"
   );
 }
 

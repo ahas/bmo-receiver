@@ -330,31 +330,53 @@ pub async fn account_of_sender(receiver: &Receiver, sender: i64) -> Result<Optio
   Ok(user.and_then(|user| user.trim().parse::<i64>().ok()))
 }
 
-/// The one private room of an account, found the same way for everyone (docs/receiver.md, 「Console rooms and
-/// accounts」): among the rooms the record keeps private to it, a room of the person's own before the own room of a
-/// BMO the account owns, and the lowest number within each; none where the record keeps none.
-pub async fn private_room_of(db: &DatabaseConnection, account: i64) -> Result<Option<i64>, Fault> {
-  one(
+/// The rooms the record keeps private to an account, in the order its one private room is chosen from
+/// (docs/receiver.md, 「Console rooms and accounts」): a room of the person's own before the own room of a BMO the
+/// account owns, and the lowest number within each.
+pub async fn private_room_candidates(db: &DatabaseConnection, account: i64) -> Result<Vec<i64>, Fault> {
+  all(
     db,
     r#"SELECT k."chat_id" FROM "private_rooms" k WHERE k."account" = $1
        ORDER BY EXISTS (SELECT 1 FROM "provider_rooms" p
                          WHERE p."provider" = $2 AND p."chat_id" = k."chat_id"
                            AND p."room_id" <> k."chat_id"::text AND p."room_id" NOT LIKE 'owner-room:%'),
-                k."chat_id"
-       LIMIT 1"#,
+                k."chat_id""#,
     vec![account.into(), Road::Record.key().into()],
   )
   .await?
-  .map(|row| row.try_get::<i64>("", "chat_id"))
-  .transpose()
-  .map_err(Fault::from)
+  .iter()
+  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+  .collect()
+}
+
+/// The one private room of an account the record keeps, found the same way for everyone (docs/receiver.md,
+/// 「Console rooms and accounts」): the first of [`private_room_candidates`] that is not speechless, one where no
+/// chat service holding it speaks with an account of its own ([`crate::roads::added::speechless`]), else the first
+/// of them all; none where the record keeps none.
+pub async fn private_room_of(receiver: &Receiver, account: i64) -> Result<Option<i64>, Fault> {
+  let candidates = private_room_candidates(receiver.db(), account).await?;
+
+  for room in &candidates {
+    if !crate::roads::added::speechless(receiver.roads(), *room).await {
+      return Ok(Some(*room));
+    }
+  }
+
+  if let Some(room) = candidates.first() {
+    println!(
+      "bmo-receiver: every private room of account {account} is one no chat service speaks in with its own voice, \
+       so the first, {room}, stands"
+    );
+  }
+
+  Ok(candidates.first().copied())
 }
 
 /// An account's one private room found the same way for everyone: the room the record keeps (`private_room_of`),
 /// else a one-to-one a chat service holds with one of the senders the web unit links to the account, kept as the
 /// account's once [`privacy`] reads it so; none where neither stands.
 pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Option<i64>, String> {
-  if let Some(room) = private_room_of(receiver.db(), account).await.map_err(|why| why.detail)? {
+  if let Some(room) = private_room_of(receiver, account).await.map_err(|why| why.detail)? {
     return Ok(Some(room));
   }
 
@@ -555,7 +577,7 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
 
       // The owner's room found again from the record, where this one may now come first.
       if person == receiver.owner_id() {
-        receiver.keep_owners_room(private_room_of(receiver.db(), account).await?);
+        receiver.keep_owners_room(private_room_of(receiver, account).await?);
       }
 
       Ok(Privacy::Of(account))

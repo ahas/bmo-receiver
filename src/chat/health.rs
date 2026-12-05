@@ -67,7 +67,10 @@ pub async fn raise_order(
   };
   let what = if agent == answerer { &CHAT_HEALTH.order.what } else { &CHAT_HEALTH.order.another };
   let text = fill_marks(what, &[("where", &where_), ("agent", agent)]);
-  let (room, kind) = if answered {
+  // A room no chat service speaks in with its own voice is no place for the order: a turn there could only fail
+  // again the way the one before did, so the order goes to the private room as another room's does.
+  let speechless = crate::roads::added::speechless(receiver.roads(), chat_id).await;
+  let (room, kind) = if answered && !speechless {
     (chat_id, ORDER_KIND.to_owned())
   } else {
     let concerned = crate::accounts::concerned_with(receiver, agent).await;
@@ -75,6 +78,15 @@ pub async fn raise_order(
     else {
       return Ok(());
     };
+
+    if room == chat_id && speechless {
+      eprintln!(
+        "chat {chat_id}: {agent}'s broken run raises no order, since the room is no chat service's to speak in with \
+         its own voice and it is the private room the order would go to"
+      );
+
+      return Ok(());
+    }
 
     (room, format!("{ORDER_KIND}:{chat_id}"))
   };

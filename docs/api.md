@@ -103,6 +103,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 - **Every person's private room is found one way, the owner's among them:** the room the receiver keeps as the
   account's (`private_rooms`), else a one-to-one a chat service answers for one of the account's senders and that
   is private to the account, kept from then on. No room is configured as the owner's.
+- **Of several rooms kept as one account's, the one a notice can reach is its private room:** a room no chat
+  service holding it speaks in with an account of its own, only in a person's account or only read, is passed
+  over; among the rest a room of the person's own comes before a BMO's own room, and the lower number first. Where
+  every one is such a room, the first of them stands.
 - **A notice goes to the private room of the person it concerns,** the owner's being one of them; where that
   person keeps none it goes nowhere and the journal says so, and a call that asks for it is refused
   `private-room-missing`.
