@@ -667,7 +667,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `POST /rooms/{roomId}/words` | `account`, `name` (the account's shown name), `text`, `replyTo?` | 201, `id`, the message kept |
 | `POST /rooms/{roomId}/word-files` | a form as `POST /owner/message-files` takes but for `chatId`, which the path gives, with `account` and `name` | the answer `POST /owner/message-files` gives |
 | `POST /owner/message-files` | a form: `chatId`, `text?` (the caption), `replyTo?`, up to ten `file` fields, and `voice?` (`true` to send the one file as a voice note) | `id`, `sent` (each `name`, `id`), `checking`, `failed` (each `name` and `reason`, a `FileUnsent` of `docs/codes.md`) |
-| `POST /rooms/{roomId}/messages/{messageId}/forwards` | `to`, the room it is forwarded into; `account?`, the account forwarding it, and `name?`, its shown name | 201, `room` and `id`, the copy kept there, its stored picture kept again under it |
+| `POST /rooms/{roomId}/messages/{messageId}/forwards` | `to`, the room it is forwarded into; `account`, the account forwarding it, and `name?`, its shown name | 201, `room` and `id`, the copy kept there, its stored picture kept again under it |
 
 - **A route that takes files sets no ceiling of its own** on a file's size, on how many files a form carries or
   on the body. `POST /owner/message-files` and `POST /rooms/{roomId}/word-files` read their form as it arrives,
@@ -801,11 +801,10 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   pin first.
 - **A forward** copies a message into another room: kept there under a console number as the forwarding
   account's, under the sender it speaks as (the owner's for the owner's account, its record identity for any other)
-  and the `name` given, else the name that identity last went by, and as the owner's, his number and the name that
-  room shows him by, where the call names no account, its words the message's own, marked `forwardedFrom`
+  and the `name` given, else the name that identity last went by, its words the message's own, marked `forwardedFrom`
   with the room, the message and who said it, and carried to that room's providers as every kept message is, so
   it goes out on the room's own road. It wakes nobody. A message or a room the receiver does not hold is refused
-  404 `not-found`, a forward into the room it stands in 400 `bad-request`, a deleted message 409 `conflict`, and a
+  404 `not-found`, a forward that names no account or into the room it stands in 400 `bad-request`, a deleted message 409 `conflict`, and a
   forward out of or into another account's private room 403 `private-room`.
 
 ## Talks

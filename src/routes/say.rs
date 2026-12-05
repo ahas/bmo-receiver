@@ -636,17 +636,14 @@ pub struct ForwardBody {
   name: Option<String>,
 }
 
-// Who a forward is kept as: the owner where it names no account, and otherwise who the account speaks as, under the
-// shown name the call gives, else the name its identity last went by, else its key.
+// Who a forward is kept as: who the account speaks as, under the shown name the call gives, else the name its
+// identity last went by, else its key.
 async fn forwarder(
   receiver: &Receiver,
   room: i64,
-  account: Option<i64>,
+  account: i64,
   name: Option<&str>,
 ) -> Result<Speaking, Refusal> {
-  let Some(account) = account else {
-    return Ok(Speaking::owner(receiver, room).await);
-  };
   let given = name.map(str::trim).filter(|name| !name.is_empty());
   let speaking = speaker(receiver, room, account, given.unwrap_or_default()).await?;
 
@@ -666,9 +663,9 @@ async fn forwarder(
   })
 }
 
-/// A message forwarded into another room (docs/api.md, 「Sends」): a copy kept there as the forwarding account's, the
-/// owner's where the call names none, marked with where it came from and who said it, carried out on that room's own
-/// road, waking nobody. Nothing is forwarded out of or into another account's private room, since a forward shares
+/// A message forwarded into another room (docs/api.md, 「Sends」): a copy kept there as the forwarding account's,
+/// marked with where it came from and who said it, carried out on that room's own road, waking nobody. A forward
+/// that names no account is refused, since no account, the owner's among them, stands in for the one forwarding. Nothing is forwarded out of or into another account's private room, since a forward shares
 /// what was said in the one and writes in the other.
 pub async fn forward(
   State(served): State<Served>,
@@ -687,6 +684,10 @@ pub async fn forward(
       "a message is forwarded into another room",
     ));
   }
+
+  let Some(account) = writer.account() else {
+    return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "account (a number) is required"));
+  };
 
   let Some(source) =
     crate::receiver::reads::message_of(receiver.db(), room, message).await.map_err(store)?
@@ -711,8 +712,6 @@ pub async fn forward(
   }
 
   writer.room(&receiver, asked.to).await?;
-
-  let account = writer.account();
 
   let Speaking {
     sender_id,

@@ -49,6 +49,8 @@ use crate::integration::common::session::StandInSession;
 
 /// The owner every receiver of the tests answers for.
 pub const OWNER: i64 = 42;
+/// The console account the owner's sender is linked to in every standing.
+pub const OWNERS_ACCOUNT: i64 = 1;
 /// The default answerer's registration name.
 pub const AGENT: &str = "agent-a";
 /// What the default answerer's own words are filed under.
@@ -1220,6 +1222,11 @@ impl StandInWeb {
 
   pub fn linking(&self, sender: i64, user: String) {
     self.users.lock().unwrap().insert(sender, user.to_owned());
+  }
+
+  /// No account is linked to the sender.
+  pub fn unlinking(&self, sender: i64) {
+    self.users.lock().unwrap().remove(&sender);
   }
 }
 
@@ -3059,6 +3066,8 @@ pub fn standing_on(
 ) -> Standing {
   let standing = unrun(db, data_root, chats, given);
 
+  // The owner's sender is linked to his console account, as a deployment holds it, so his words name his account.
+  standing.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
   standing.receiver.hold_runner(standing.taken.clone());
   standing
 }

@@ -24,7 +24,7 @@ use tower::ServiceExt;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{RECEIVER_TOKEN, as_console};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, registration, standing, woken,
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::routes::routes;
@@ -166,8 +166,8 @@ async fn a_line_the_owner_typed_in_his_own_chat_is_kept_under_a_console_number_a
     scratch
       .texts(r#"SELECT "sender_name" FROM "messages" WHERE "chat_id" = 42 AND "via" = 'record'"#)
       .await,
-    [OWNER.to_string()],
-    "a chat whose service never showed the owner files him under his number, never the agent's name",
+    [OWNERS_ACCOUNT.to_string()],
+    "a chat whose service never showed the owner files him under his account's number, never the agent's name",
   );
 }
 
@@ -285,8 +285,8 @@ async fn a_line_the_owner_typed_in_another_room_is_kept_as_his_and_carried_to_it
     scratch
       .texts(r#"SELECT "sender_name" FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record'"#)
       .await,
-    [OWNER.to_string()],
-    "the room keeps the words as the owner's",
+    [OWNERS_ACCOUNT.to_string()],
+    "the room keeps the words as the owner's, under his account",
   );
   assert_eq!(
     road.sent().iter().map(|held| held.send.clone()).collect::<Vec<ChatSend>>(),

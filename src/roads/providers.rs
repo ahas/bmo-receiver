@@ -1151,11 +1151,12 @@ pub async fn keep_undelivered(
 }
 
 // The way a person's own words and acts go out in their own account (docs/receiver.md, 「A person's messenger
-// account」): always the owner's, and another person's where they set a messenger account on a service that declares
-// the voice; none for everyone else, and why where the person's setting could not be read.
+// account」): the owner's where his words name his account, and another person's where they set a messenger account
+// on a service that declares the voice; none for everyone else, the owner's words naming no account among them,
+// since no account stands in for his, and why where the person's setting could not be read.
 async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Option<Way>, String> {
   let account = match said_by {
-    SaidBy::Owner { account } => return Ok(Some(Way::persons(*account))),
+    SaidBy::Owner { account } => return Ok(account.map(|account| Way::persons(Some(account)))),
     SaidBy::Account { account, .. } | SaidBy::Person { account } => *account,
     SaidBy::Agent { .. } | SaidBy::Room => return Ok(None),
   };
@@ -1184,7 +1185,7 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
   let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
 
   if matches!(said_by, SaidBy::Owner { .. }) {
-    return Ok(ways);
+    return some_way(ways, "the owner's words name no account of his to go out in");
   }
 
   if roads.reads_only(key, chat_id).await {

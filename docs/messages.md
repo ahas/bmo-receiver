@@ -235,8 +235,8 @@ and when a room sees it typing.
   the account that sent it, which alone may change it: the agent's own account where it holds one there, the
   service's own otherwise, whoever asked from the console.
 - **An account forwards a message from the console** into another room: a copy kept there as the forwarding
-  account's, the owner's where the call names no account, marked as forwarded with where it came from and who said
-  it, carried out on that room's own road and waking nobody
+  account's, a call naming no account refused, marked as forwarded with where it came from and who said it,
+  carried out on that room's own road and waking nobody
   (`docs/api.md`, 「Sends」). A picture the message stores is kept again under the copy, so the copy shows and
   reads as a picture wherever the original does, and goes to the room's other providers as a picture with the
   message's words as its caption; a picture whose file is no longer there leaves the copy with the words alone.

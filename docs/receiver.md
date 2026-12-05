@@ -243,7 +243,8 @@ flowchart TD
   account and no speaker of its own, a listing of the person's contacts and a conversation started for them; a send
   in the service's own voice, or one an agent's own account speaks, carries none.
 - **It is read afresh for each such call and kept nowhere.** A person who set none, a setting no unit declares and a
-  person the chain does not hold hand nothing, so the call is the one it was before the setting existed. A setting
+  person the chain does not hold hand nothing, so the call names the person's account alone, and a service that
+  attaches people's accounts refuses it rather than act in its own account or in another person's. A setting
   that cannot be read stops the call, which fails saying why, so no call meant for a person's own account goes out
   in another. A listing or a start a caller asks for carries the setting the person set, never one the caller
   names.
@@ -663,14 +664,15 @@ flowchart TD
   and message verbs never write without naming the account the agent acts as (`docs/verbs.md`, 「Who may act」).
 - **A forward is the forwarding account's:** the copy stands under the sender that account speaks as, the owner's
   for the owner's account and its record identity for any other, and is carried as that account's words are; a
-  forward naming no account is the owner's.
+  forward naming no account is refused, never kept as the owner's.
 - **An account's words on a messenger.** The room's chat services are handed the words as every kept message is
   (「A room's chat providers」), each provider deciding by what it declares how the speaker reaches its room:
   - an account's words go in `human-reader`, naming that account, where its person set a messenger account on that
     service (「A person's messenger account」) and the service declares the mode. The setting is read the one same way
     for everyone; where it cannot be read, the words are not carried there and the journal says why;
-  - the owner's words go in `human-reader`, naming his account, where he set none as well: a service that holds one
-    person's account alone holds his;
+  - the owner's words go in `human-reader`, naming his account, where he set none as well, and a service that cannot
+    act in his account refuses them; words of his that name no account of his go out nowhere, since no account
+    stands in for his;
   - another account's words, where its person set none there or the service refuses them in that person's account,
     go in the provider's own voice, a `bot-account` or `own-account` mode it declares
     active, and name that account as the one they go out in (`accountId`), never the room's leader's, so a

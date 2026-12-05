@@ -17,7 +17,7 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, get, post, put, read, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat};
+use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT as OWNERS, StandInChat};
 
 const ROOM: i64 = -100;
 
@@ -397,7 +397,14 @@ async fn a_message_the_owner_forwards_is_kept_as_his_in_the_room_it_goes_into_ma
     )
     .await;
 
+  // A forward naming no account is no one's to keep, the owner's least of all.
   let (status, answer) = post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": ROOM })).await;
+
+  assert_eq!((status, &answer["code"]), (StatusCode::BAD_REQUEST, &json!("bad-request")), "{answer}");
+  assert!(road.sent().is_empty(), "nothing carried for a forward naming no account");
+
+  let (status, answer) =
+    post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": ROOM, "account": OWNERS })).await;
 
   assert_eq!(status, StatusCode::CREATED, "{answer}");
 
@@ -416,15 +423,21 @@ async fn a_message_the_owner_forwards_is_kept_as_his_in_the_room_it_goes_into_ma
 
   // Refusals: into its own room, a message not held, a room not held.
   assert_eq!(
-    post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": -200 })).await.0,
+    post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": -200, "account": OWNERS }))
+      .await
+      .0,
     StatusCode::BAD_REQUEST
   );
   assert_eq!(
-    post(&front, "/rooms/-200/messages/9/forwards", json!({ "to": ROOM })).await.0,
+    post(&front, "/rooms/-200/messages/9/forwards", json!({ "to": ROOM, "account": OWNERS }))
+      .await
+      .0,
     StatusCode::NOT_FOUND
   );
   assert_eq!(
-    post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": -999 })).await.0,
+    post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": -999, "account": OWNERS }))
+      .await
+      .0,
     StatusCode::NOT_FOUND
   );
 }
@@ -457,7 +470,8 @@ async fn a_forwarded_message_keeps_its_stored_picture_under_the_copy_and_carries
     )
     .await;
 
-  let (status, answer) = post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": ROOM })).await;
+  let (status, answer) =
+    post(&front, "/rooms/-200/messages/5/forwards", json!({ "to": ROOM, "account": OWNERS })).await;
 
   assert_eq!(status, StatusCode::CREATED, "{answer}");
 
@@ -609,7 +623,9 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
     chat_id: ROOM,
     message_id: line,
     reply_to: None,
-    said_by: SaidBy::Owner { account: None },
+    said_by: SaidBy::Owner {
+      account: Some(OWNERS),
+    },
     prefix: None,
     standing: vec![Road::Record.key().to_owned()],
     carried: Carried::words("said by the owner"),
@@ -618,6 +634,16 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
   providers::deliver(receiver.db(), receiver.roads(), &delivery).await;
   assert_eq!(voices(&road), vec![Some(ChatVoice::HumanAvatar), Some(ChatVoice::HumanReader)]);
   assert_eq!(road.sent()[1].prefix, None);
+  assert_eq!(road.sent()[1].account_id, Some(OWNERS), "in his account, named");
+
+  // His words naming no account of his go out in none: no account stands in for his.
+  let unnamed = Delivery {
+    said_by: SaidBy::Owner { account: None },
+    ..delivery
+  };
+
+  providers::deliver(receiver.db(), receiver.roads(), &unnamed).await;
+  assert_eq!(road.sent().len(), 2, "nothing handed for words naming no account");
 }
 
 #[tokio::test]

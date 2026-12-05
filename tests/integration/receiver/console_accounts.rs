@@ -107,6 +107,8 @@ async fn stood_linked(waking: bool, linked_owner: bool) -> Stood {
   standing.agency.registering(vec![own, beas]);
   if linked_owner {
     standing.web.linking(OWNER, OWNERS.to_string());
+  } else {
+    standing.web.unlinking(OWNER);
   }
 
   for (room, title) in [(LINKED, "Linked"), (SPOKEN, "Spoken")] {
@@ -1240,7 +1242,6 @@ async fn a_forward_stands_under_the_account_that_forwards_it() {
   let unnamed = forwarded(json!({ "to": into, "account": BEA })).await;
   let named = forwarded(json!({ "to": into, "account": BEA, "name": "Bea B" })).await;
   let owners = forwarded(json!({ "to": into, "account": OWNERS })).await;
-  let nobodys = forwarded(json!({ "to": into })).await;
 
   assert_eq!(kept_as(&stood, into, named).await, (beas, "Bea B".to_owned()));
   assert_eq!(
@@ -1248,15 +1249,19 @@ async fn a_forward_stands_under_the_account_that_forwards_it() {
     (beas, "Bea".to_owned()),
     "the name she last went by"
   );
+  assert_eq!(kept_as(&stood, into, owners).await, (OWNER, owner_name), "the owner's account is his");
+  let (status, answer) = asked(
+    &stood.port,
+    "POST",
+    &format!("/rooms/{source}/messages/{from}/forwards"),
+    Some(json!({ "to": into })),
+  )
+  .await;
+
   assert_eq!(
-    kept_as(&stood, into, owners).await,
-    (OWNER, owner_name.clone()),
-    "the owner's account is his"
-  );
-  assert_eq!(
-    kept_as(&stood, into, nobodys).await,
-    (OWNER, owner_name),
-    "a forward naming none is his"
+    status,
+    StatusCode::BAD_REQUEST,
+    "a forward naming none is nobody's, the owner's least: {answer}"
   );
 }
 
