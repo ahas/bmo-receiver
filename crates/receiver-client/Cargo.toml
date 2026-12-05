@@ -11,6 +11,11 @@ license.workspace = true
 # docs/conventions.md, 「Rust builds」).
 autotests = false
 
+# The contract test reads docs/openapi.json, outside the crate, so a change to that document alone runs this
+# crate's tests (bmo-testbed's docs/checks.md, 「Which tests a change runs」).
+[package.metadata.bmo]
+reads = ["docs/openapi.json"]
+
 [dependencies]
 reqwest.workspace = true
 schemars.workspace = true
