@@ -122,6 +122,38 @@ pub async fn rooms(State(served): State<Served>, Path(account): Path<String>) ->
   answered(json!({ "rooms": rooms }))
 }
 
+/// `GET /accounts/{account}/linked-rooms`: the rooms the account's linked messenger identities reach, as the console
+/// reads them for every account alike: a room one of the senders the web unit links to the account
+/// (`GET /users/{account}/senders`) has a message in, and the one-to-one each such sender is where the receiver holds
+/// it; another account's private room and a sealed room are left out. The receiver keeps no such link itself, so a
+/// web unit that does not answer is refused, never read as no senders.
+pub async fn linked_rooms(State(served): State<Served>, Path(account): Path<String>) -> Answered {
+  let account = account_key(&account)?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let senders = receiver.units().web.senders_of_user(&account.to_string()).await.map_err(upstream)?;
+  let mut reached_rooms = crate::receiver::reads::rooms_spoken_in(receiver.db(), &senders).await.map_err(store)?;
+
+  for sender in &senders {
+    if !reached_rooms.contains(sender) && known(&receiver, *sender).await? {
+      reached_rooms.push(*sender);
+    }
+  }
+
+  let mut rooms = Vec::new();
+
+  for room in reached_rooms {
+    match accounts::privacy(&receiver, room).await.map_err(reached)? {
+      Privacy::Shared => rooms.push(room),
+      Privacy::Of(own) if own == account => rooms.push(room),
+      Privacy::Of(_) | Privacy::Sealed => {}
+    }
+  }
+
+  rooms.sort_unstable();
+
+  answered(json!({ "rooms": rooms, "senders": senders }))
+}
+
 /// `GET /rooms/{roomId}/accounts`: the room's members by account; a private room's own account alone.
 pub async fn members(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();

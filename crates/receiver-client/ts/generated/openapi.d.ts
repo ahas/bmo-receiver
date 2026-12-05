@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account}/linked-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rooms an account's linked messenger identities reach: each room a sender the web unit links to the account has a message in, and each such sender's one-to-one the receiver holds, another account's private room and a sealed room left out; with those senders. */
+        get: operations["accountLinkedRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account}/presence": {
         parameters: {
             query?: never;
@@ -1950,6 +1967,19 @@ export interface components {
             account: number;
             /** Format: int64 */
             sender: number;
+        };
+        /**
+         * @description `GET /accounts/{account}/linked-rooms`: the rooms an account's linked messenger identities reach, and those
+         *     identities as the web unit links them.
+         */
+        AccountLinkedRooms: {
+            /**
+             * @description Each room one of the senders has a message in and each sender's one-to-one the receiver holds, another
+             *     account's private room and a sealed room left out.
+             */
+            rooms: number[];
+            /** @description The senders the web unit links to the account (`GET /users/{account}/senders`). */
+            senders: number[];
         };
         /** @description `GET /accounts/{account}/rooms`: the rooms an account is a member of in the console. */
         AccountMemberships: {
@@ -3965,6 +3995,37 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    accountLinkedRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountLinkedRooms"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

@@ -1012,6 +1012,22 @@ pub async fn album_pictures(db: &DatabaseConnection, chat_id: i64, album: i64) -
   Ok(count)
 }
 
+/// The rooms any of these people has stood as a sender in, each once, in order.
+pub async fn rooms_spoken_in(db: &DatabaseConnection, people: &[i64]) -> Result<Vec<i64>, Fault> {
+  if people.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let rows = all(
+    db,
+    r#"SELECT DISTINCT "chat_id" FROM "messages" WHERE "sender_id" = ANY($1::bigint[]) ORDER BY "chat_id""#,
+    vec![people.to_vec().into()],
+  )
+  .await?;
+
+  Ok(rows.iter().map(|row| row.try_get::<i64>("", "chat_id")).collect::<Result<_, _>>()?)
+}
+
 /// The people that have stood as a sender in a room.
 pub async fn senders(db: &DatabaseConnection, chat_id: i64) -> Result<Vec<i64>, Fault> {
   let rows = all(

@@ -1304,6 +1304,17 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/accounts/{account}/linked-rooms",
+    "accountLinkedRooms",
+    "Rooms",
+    "The rooms an account's linked messenger identities reach: each room a sender the web unit links to the account has a message in, and each such sender's one-to-one the receiver holds, another account's private room and a sealed room left out; with those senders.",
+    vec![path_parameter("account")],
+    None,
+    vec![(200, json_answer::<AccountLinkedRooms>(&mut generator))],
+    vec!["unauthorized", "bad-request", "upstream-failed", "failed"]
+  );
+  add!(
+    "GET",
     "/accounts/{account}/removal",
     "accountRemoval",
     "Rooms",

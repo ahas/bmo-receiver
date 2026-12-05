@@ -548,9 +548,9 @@ fn administrator_only(actor: &Actor, what: &str, next: &str) -> Result<(), Refus
   ))
 }
 
-/// Who reads a room, as the console judges a reader: an account reads the rooms it is a member of and its own
-/// private rooms, and the administrator reads beside them the platform's own rooms, those no account and no unit
-/// leads that are no one's private room.
+/// Who reads a room, as the console judges a reader for every account alike: an account reads the rooms it is a
+/// member of, its own private rooms and the rooms its linked messenger identities reach, and the administrator reads
+/// beside them the platform's own rooms, those no account and no unit leads that are no one's private room.
 async fn readable(receiver: &Receiver, actor: &Actor, room: i64) -> Result<(), Refusal> {
   if reads_as_member(receiver, actor, room).await? || platform_room(receiver, actor, room).await? {
     return Ok(());
@@ -558,25 +558,32 @@ async fn readable(receiver: &Receiver, actor: &Actor, room: i64) -> Result<(), R
 
   Err(Refusal::new(
     format!("account {} does not read room {room}", actor.account),
-    "a member of the room, its own account for a private room, and the administrator for a room no account or \
-     unit leads",
+    "a member of the room, its own account for a private room, an account whose linked messenger identity has \
+     spoken in the room or is its one-to-one, and the administrator for a room no account or unit leads",
     "ask a member to let the account in from the console's room members screen, or act in a room the account reads",
   ))
 }
 
-/// The rooms the account reads as a member or as its own private rooms (`GET /accounts/{account}/rooms`).
+/// The rooms the account reads as its own: those it is a member of, its own private rooms among them
+/// (`GET /accounts/{account}/rooms`), and those its linked messenger identities reach
+/// (`GET /accounts/{account}/linked-rooms`), which the receiver reads from the senders the web unit links to the
+/// account, another account's private room and a sealed room left out.
 async fn own_rooms(receiver: &Receiver, actor: &Actor) -> Result<Vec<i64>, Refusal> {
-  let answer = receiver
-    .ask(Call::get(&["accounts", &actor.account.to_string(), "rooms"]))
-    .await
-    .map_err(|why| why.refusal("the receiver", "call again once the receiver answers"))?;
-
-  Ok(
-    answer["rooms"]
-      .as_array()
-      .map(|rooms| rooms.iter().filter_map(Value::as_i64).collect())
-      .unwrap_or_default(),
+  let account = actor.account.to_string();
+  let (memberships, linked) = tokio::try_join!(
+    receiver.ask(Call::get(&["accounts", &account, "rooms"])),
+    receiver.ask(Call::get(&["accounts", &account, "linked-rooms"])),
   )
+  .map_err(|why| why.refusal("the receiver", "call again once the receiver answers"))?;
+  let mut rooms: Vec<i64> = [memberships, linked]
+    .iter()
+    .flat_map(|answer| answer["rooms"].as_array().into_iter().flatten().filter_map(Value::as_i64))
+    .collect();
+
+  rooms.sort_unstable();
+  rooms.dedup();
+
+  Ok(rooms)
 }
 
 async fn reads_as_member(receiver: &Receiver, actor: &Actor, room: i64) -> Result<bool, Refusal> {

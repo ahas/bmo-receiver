@@ -59,6 +59,32 @@
         ],
         "type": "object"
       },
+      "AccountLinkedRooms": {
+        "description": "`GET /accounts/{account}/linked-rooms`: the rooms an account's linked messenger identities reach, and those\nidentities as the web unit links them.",
+        "properties": {
+          "rooms": {
+            "description": "Each room one of the senders has a message in and each sender's one-to-one the receiver holds, another\naccount's private room and a sealed room left out.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "senders": {
+            "description": "The senders the web unit links to the account (`GET /users/{account}/senders`).",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rooms",
+          "senders"
+        ],
+        "type": "object"
+      },
       "AccountMemberships": {
         "description": "`GET /accounts/{account}/rooms`: the rooms an account is a member of in the console.",
         "properties": {
@@ -5019,6 +5045,54 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "failed"
+        ]
+      }
+    },
+    "/accounts/{account}/linked-rooms": {
+      "get": {
+        "operationId": "accountLinkedRooms",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountLinkedRooms"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, upstream-failed, failed"
+          }
+        },
+        "summary": "The rooms an account's linked messenger identities reach: each room a sender the web unit links to the account has a message in, and each such sender's one-to-one the receiver holds, another account's private room and a sealed room left out; with those senders.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "upstream-failed",
           "failed"
         ]
       }

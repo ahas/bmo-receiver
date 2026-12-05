@@ -1030,6 +1030,17 @@ pub struct AccountMemberships {
   pub rooms: Vec<i64>,
 }
 
+/// `GET /accounts/{account}/linked-rooms`: the rooms an account's linked messenger identities reach, and those
+/// identities as the web unit links them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AccountLinkedRooms {
+  /// Each room one of the senders has a message in and each sender's one-to-one the receiver holds, another
+  /// account's private room and a sealed room left out.
+  pub rooms: Vec<i64>,
+  /// The senders the web unit links to the account (`GET /users/{account}/senders`).
+  pub senders: Vec<i64>,
+}
+
 /// `GET /accounts/{account}/removal` and `GET /org-units/{unit}/removal`: what the removal would take now, by
 /// kind, every kind named; an organisation unit's names none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

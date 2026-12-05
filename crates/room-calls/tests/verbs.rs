@@ -266,6 +266,48 @@ async fn a_room_the_account_does_not_read_is_refused_before_anything_is_written(
 }
 
 #[tokio::test]
+async fn a_telegram_group_the_accounts_linked_sender_spoke_in_is_read_and_one_it_never_spoke_in_is_refused() {
+  const GROUP: i64 = -1_002_345_678;
+  let book = Book::default();
+
+  book.answer("GET /accounts/7/rooms", 200, json!({ "rooms": [] }));
+  book.answer("GET /accounts/7/linked-rooms", 200, json!({ "rooms": [GROUP], "senders": [55_501] }));
+  book.answer(
+    "GET /rooms",
+    200,
+    json!({ "items": [
+      { "id": GROUP, "privateOf": null, "sealed": false },
+      { "id": OTHER, "privateOf": null, "sealed": false },
+    ], "more": false }),
+  );
+
+  let listed = worked(Noun::Room, MEMBER, request(Step::List), &book).await;
+  let ids: Vec<i64> = listed["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|room| room["id"].as_i64().unwrap())
+    .collect();
+
+  assert_eq!(ids, vec![GROUP]);
+
+  worked(Noun::Room, MEMBER, keyed(Step::Show, json!(GROUP)), &book).await;
+
+  let mut messages = in_room(Step::List, None);
+
+  messages.room = Some(GROUP);
+  worked(Noun::Message, MEMBER, messages, &book).await;
+
+  assert!(book.routes().contains(&format!("GET /rooms/{GROUP}/archive")));
+  assert!(book.routes().contains(&format!("GET /rooms/{GROUP}/messages")));
+
+  let refusal = refused(Noun::Room, MEMBER, keyed(Step::Show, json!(OTHER)), &book).await;
+
+  assert!(refusal.why.contains("does not read room 4200"), "{refusal}");
+  assert!(!book.routes().contains(&format!("GET /rooms/{OTHER}")));
+}
+
+#[tokio::test]
 async fn a_room_set_changes_only_the_fields_it_names_each_as_the_actor() {
   let book = Book::default();
 

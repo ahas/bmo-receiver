@@ -50,6 +50,7 @@ export type KeptFixedLine = Schemas["KeptFixedLine"];
 export type AccountIdentity = Schemas["AccountIdentity"];
 export type AccountNaming = Schemas["AccountNaming"];
 export type AccountMemberships = Schemas["AccountMemberships"];
+export type AccountLinkedRooms = Schemas["AccountLinkedRooms"];
 export type AccountWords = Schemas["AccountWords"];
 export type AccountPresence = Schemas["AccountPresence"];
 export type AccountTyping = Schemas["AccountTyping"];
@@ -471,6 +472,11 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /accounts/{account}/rooms`. */
     async accountMemberships(account: number): Promise<AccountMemberships> {
       return answered(await client.GET("/accounts/{account}/rooms", { params: { path: { account } } }));
+    },
+
+    /** `GET /accounts/{account}/linked-rooms`. */
+    async accountLinkedRooms(account: number): Promise<AccountLinkedRooms> {
+      return answered(await client.GET("/accounts/{account}/linked-rooms", { params: { path: { account } } }));
     },
 
     /** `GET /accounts/{account}/removal`, asked as the administrator. */

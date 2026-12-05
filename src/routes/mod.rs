@@ -371,6 +371,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/rooms/{roomId}/members/{person}/mutes", delete(mutes::unmute_person)),
     ("PUT", "/accounts/{account}/identity", put(accounts::identity)),
     ("GET", "/accounts/{account}/rooms", get(accounts::rooms)),
+    ("GET", "/accounts/{account}/linked-rooms", get(accounts::linked_rooms)),
     ("GET", "/accounts/{account}/removal", get(account_removal::counted)),
     ("DELETE", "/accounts/{account}", delete(account_removal::remove)),
     ("GET", "/org-units/{unit}/removal", get(account_removal::unit_counted)),

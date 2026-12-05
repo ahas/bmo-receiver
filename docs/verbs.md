@@ -61,9 +61,14 @@ either.
   console names the signed-in person, so the receiver's own judgements stand: the private room guard, who governs a
   room for its lock, its removal, a member's rights, a picture and a message's delete.
 - **What the console judges before it calls, the step judges the same way:**
-  - a room is read and changed only where the account reads it: a room it is a member of, its own private room,
-    and for the administrator the platform's own rooms, those no account and no unit leads that are no one's
-    private room;
+  - a room is read and changed only where the account reads it, by the rule the console holds for every account
+    alike (web's `docs/web.md`, 「Access」): a room it is a member of, its own private room, a room one of its
+    linked messenger identities has spoken in and the one-to-one each such identity is, another account's private
+    room and a sealed room never among them, and for the administrator the platform's own rooms, those no account
+    and no unit leads that are no one's private room. Which senders are linked to the account is the web unit's
+    (`GET /users/{account}/senders`); the receiver keeps no such link and reads them from it as it answers
+    `GET /accounts/{account}/linked-rooms`, which the step asks beside the memberships of
+    `GET /accounts/{account}/rooms`;
   - a member is let in or taken out only once the web unit's entry check lets the account do it
     (`GET /rooms/{roomId}/accounts/{account}/entry`), and only into a room on the record alone, whose members are
     the console's; leaving is the account's own and asks no check;

@@ -494,6 +494,11 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["accounts", &account.to_string(), "rooms"])).await
   }
 
+  /// `GET /accounts/{account}/linked-rooms`.
+  pub async fn account_linked_rooms(&self, account: i64) -> Answer<AccountLinkedRooms> {
+    Self::answered(self.request(Method::GET, &["accounts", &account.to_string(), "linked-rooms"])).await
+  }
+
   /// `GET /accounts/{account}/removal`, asked as the administrator `key` names.
   pub async fn account_removal(&self, account: i64, key: &str) -> Answer<RemovalCounts> {
     let asked = self.request(Method::GET, &["accounts", &account.to_string(), "removal"]);

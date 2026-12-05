@@ -169,6 +169,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `DELETE /rooms/{roomId}/members/{person}/mutes` | `by`, the account lifting it | `muted`, false; refused as the `PUT` is |
 | `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand |
 | `GET /accounts/{account}/rooms` | | `rooms`, the numbers of the rooms the account is a member of in the console, its private rooms among them |
+| `GET /accounts/{account}/linked-rooms` | | `rooms`, the numbers of the rooms the account's linked messenger identities reach: each room one of them has a message in, and each one's one-to-one the receiver holds, another account's private room and a sealed room left out; `senders`, those identities as the web unit links them; `upstream-failed` (502) where the web unit does not answer |
 | `GET /accounts/{account}/removal` | `Owner-Key` (the administrator) | `counts`, what the account's removal would take now, by kind; nothing written |
 | `DELETE /accounts/{account}` | `Owner-Key` (the administrator) | `removed`, what the removal took, by kind |
 | `GET /org-units/{unit}/removal` | `company`; `Owner-Key` (the administrator) | `counts`, empty: the receiver keys nothing by an organisation unit |
@@ -348,7 +349,11 @@ placeholder that never moves; the package is never taken from a registry, and no
   nobody let in. `GET /rooms/{roomId}/accounts` of a
   private room answers its own account alone. `GET /accounts/{account}/rooms` answers the rooms the account is a
   member of now with its private rooms: those of the supervisors it owns, and the owner's private room for the
-  owner's account; the rooms it reaches through a chat service's identities are the console's to compose.
+  owner's account. The rooms it reaches through a chat service's identities are
+  `GET /accounts/{account}/linked-rooms`'s, read from the senders the web unit links to the account
+  (`GET /users/{account}/senders`): the receiver keeps no such link of its own, and refuses the read where the web
+  unit does not answer rather than read it as no senders. The agent verbs put the two together (`docs/verbs.md`);
+  the console composes its own reading from the same senders.
   `PUT /accounts/{account}/identity` answers the same sender every time it is asked for one account. A `name` in
   its body is the name the identity goes by from then, the same field an account's words carry, and each of the
   account's words, files or forwards that carries a `name` names it again: every reading of the person's name

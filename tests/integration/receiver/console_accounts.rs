@@ -2078,3 +2078,56 @@ async fn a_messengers_room_is_internal_only_while_everyone_its_service_lists_is_
     "a service that lists no members leaves the room unread"
   );
 }
+
+#[tokio::test]
+async fn an_accounts_linked_sender_reaches_the_telegram_group_it_spoke_in_and_no_room_it_never_spoke_in() {
+  // Dan's sender on Telegram, the group it speaks in, a group only someone else speaks in, a room the record seals
+  // and Bea's supervisor's own room, in each of which but the second Dan's sender also has a line.
+  const DANS_SENDER: i64 = 4_401;
+  const SOMEONE: i64 = 4_402;
+  const GROUP: i64 = -1_003_000;
+  const SILENT: i64 = -1_004_000;
+  const SEALED: i64 = -1_005_000;
+  let stood = stood(false).await;
+
+  stood.standing.web.linking(DANS_SENDER, DAN.to_string());
+
+  for (message, room, sender) in [
+    (1, GROUP, DANS_SENDER),
+    (2, SILENT, SOMEONE),
+    (3, SEALED, DANS_SENDER),
+    (4, BEAS_ROOM, DANS_SENDER),
+  ] {
+    stood
+      .scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+           VALUES ($1, $2, $3, 'someone', $2, 'words', 'telegram')"#,
+        vec![room.into(), message.into(), sender.into()],
+      )
+      .await;
+  }
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, NULL, 0)"#,
+      vec![SEALED.into()],
+    )
+    .await;
+
+  assert_eq!(
+    asked(&stood.port, "GET", &format!("/accounts/{DAN}/linked-rooms"), None).await,
+    (StatusCode::OK, json!({ "rooms": [GROUP], "senders": [DANS_SENDER] })),
+    "another account's private room and a sealed room are none of Dan's"
+  );
+  assert_eq!(
+    asked(&stood.port, "GET", &format!("/accounts/{EVE}/linked-rooms"), None).await,
+    (StatusCode::OK, json!({ "rooms": [], "senders": [] })),
+    "an account with no linked sender reaches no room through one"
+  );
+  assert_eq!(
+    asked(&stood.port, "GET", &format!("/accounts/{DAN}/rooms"), None).await.1,
+    json!({ "rooms": [] }),
+    "the memberships stay the console's alone"
+  );
+}
