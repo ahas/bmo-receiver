@@ -266,7 +266,7 @@ async fn a_room_the_account_does_not_read_is_refused_before_anything_is_written(
 }
 
 #[tokio::test]
-async fn a_telegram_group_the_accounts_linked_sender_spoke_in_is_read_and_one_it_never_spoke_in_is_refused() {
+async fn a_telegram_group_the_linked_sender_spoke_in_is_read_and_a_room_it_never_spoke_in_refused() {
   const GROUP: i64 = -1_002_345_678;
   let book = Book::default();
 

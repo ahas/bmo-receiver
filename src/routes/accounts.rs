@@ -131,7 +131,8 @@ pub async fn linked_rooms(State(served): State<Served>, Path(account): Path<Stri
   let account = account_key(&account)?;
   let receiver: Receiver = (*served.receiver).clone();
   let senders = receiver.units().web.senders_of_user(&account.to_string()).await.map_err(upstream)?;
-  let mut reached_rooms = crate::receiver::reads::rooms_spoken_in(receiver.db(), &senders).await.map_err(store)?;
+  let mut reached_rooms =
+    crate::receiver::reads::rooms_spoken_in(receiver.db(), &senders).await.map_err(store)?;
 
   for sender in &senders {
     if !reached_rooms.contains(sender) && known(&receiver, *sender).await? {
