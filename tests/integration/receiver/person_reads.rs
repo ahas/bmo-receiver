@@ -2,7 +2,8 @@
 //! account」): a line handed over naming the account is kept as that person's in any room of theirs where they set
 //! an account on the service, the platform administrator's alike, and is taken nowhere for one who set none, and
 //! what of it is kept is that person's keeping choice; a service is told every account it is to read, and asking of
-//! one is answered with the rooms of it it asks read, or refused where it is asked for nothing.
+//! one is answered with the rooms of it it asks read, or refused where it is asked for nothing; and a call read
+//! through it reaches the agent of a room added through it.
 
 use std::sync::Arc;
 
@@ -15,8 +16,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, put, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat};
+use crate::integration::common::queue::{Front, get, put, stood_on, stood_waking};
+use crate::integration::common::units::{ADDRESS, AGENT, OWNER, SENDER, StandInChat, registration};
+use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use receiver_ports::web::UserNode;
 
 /// The chat service these tests stand on.
@@ -426,4 +428,55 @@ async fn an_album_read_through_an_account_in_one_second_is_kept_one_row_a_pictur
   .await;
 
   assert_eq!(kept(&scratch, GROUP).await, vec![Some(ADMINISTRATOR); 10]);
+}
+
+#[tokio::test]
+async fn a_friends_call_read_through_a_persons_account_opens_a_turn_in_a_room_added_through_it() {
+  let scratch = Scratch::new().await;
+  // A guild channel the person's account alone reads: the service answers it in the person's own voices.
+  let road = Arc::new(
+    StandInChat::new(ROAD)
+      .holding(&[GROUP])
+      .room_moding(GROUP, &[ChatVoice::HumanReader, ChatVoice::HumanAvatar]),
+  );
+
+  road.moding(ChatVoice::HumanReader, ChatModeStanding::Active);
+  road.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let front = stood_waking(&scratch, vec![road]).await;
+
+  front.standing.web.setting_messenger(PERSON, ROAD, Some(on_node("node-a")));
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, SENDER, vec![ADDRESS], None)]);
+  bmo_receiver::receiver::rows::allow_chat(scratch.db(), GROUP).await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![GROUP.into(), AGENT.into()],
+    )
+    .await;
+  added::add(scratch.db(), GROUP, ROAD, None, Some(PERSON)).await.unwrap();
+
+  handed(&front, GROUP, 1, Some(PERSON), line(&format!("{ADDRESS}, are you there?"), None)).await;
+
+  let woken: Vec<(i64, String)> = front
+    .standing
+    .taken
+    .handed()
+    .into_iter()
+    .map(|handed| (handed.chat_id, handed.agent))
+    .collect();
+
+  assert_eq!(
+    woken,
+    vec![(GROUP, AGENT.to_owned())],
+    "the friend's call read through the person's account reaches the room's agent"
+  );
+  assert_eq!(
+    asked(&front, PERSON).await.1["rooms"][0]["read"],
+    json!(true),
+    "the room is the one the service is told to read whole"
+  );
 }

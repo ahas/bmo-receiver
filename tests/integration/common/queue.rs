@@ -102,6 +102,14 @@ pub async fn stood_on(scratch: &Scratch, _owner: i64, chats: Vec<Arc<StandInChat
   stood_holding(scratch, chats, |receiver| receiver).await
 }
 
+/// The same front, judging by the receiver's own wake, for a test of whom a room's words reach.
+pub async fn stood_waking(scratch: &Scratch, chats: Vec<Arc<StandInChat>>) -> Front {
+  stood_holding(scratch, chats, |receiver| {
+    receiver.with_wake(Arc::new(bmo_receiver::receiver::wake::Waking))
+  })
+  .await
+}
+
 /// The same front, with the listings of a chat service kept for `spans` rather than the spans the policy sets: a
 /// test of what is read beside the call (`docs/receiver.md`, 「A listing is read beside the call」).
 pub async fn stood_keeping_for(
