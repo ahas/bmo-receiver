@@ -134,6 +134,7 @@ async fn acted(
 
   if let Some(by) = by.said_by("") {
     let tags = crate::receiver::wake::agents::name_tags(receiver).await;
+    let holders = crate::receiver::wake::agents::service_holders(receiver, room).await;
 
     held_back = providers::carry_act(
       receiver.db(),
@@ -141,7 +142,7 @@ async fn acted(
       (room, message),
       &send,
       Some(&by),
-      &receiver.default_answerer(),
+      &holders,
       |agent| crate::receiver::wake::agents::prefix_in(&tags, agent),
     )
     .await

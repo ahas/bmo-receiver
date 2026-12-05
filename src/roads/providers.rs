@@ -913,7 +913,7 @@ pub async fn carry_act(
   (chat_id, message_id): (i64, i64),
   act: &ChatSend,
   by: Option<&SaidBy>,
-  default_answerer: &str,
+  services_own: &[(String, String)],
   prefix_of: impl Fn(&str) -> String,
 ) -> Vec<ActCarriage> {
   let Ok(listed) = listed(db, roads, chat_id).await else {
@@ -924,8 +924,8 @@ pub async fn carry_act(
 
     return vec![];
   };
-  // The agent whose words the message is, none for a person's; and the default answerer, whose words go in the
-  // service's own voice.
+  // The agent whose words the message is, none for a person's; `services_own` names, by each service's key, the
+  // agent registered with the account the service answers the room by, whose words go in the service's own voice.
   let sender_agent = message_agent(db, chat_id, message_id).await;
   let mut taken: Vec<ActCarriage> = vec![];
   let mut name = |provider: &str, carriage: Carriage| {
@@ -999,7 +999,9 @@ pub async fn carry_act(
     {
       request.mode = None;
       request.account_id = None;
-      request.speaker = (agent != default_answerer).then(|| agent.clone());
+      let in_services_own = services_own.iter().any(|(service, holder)| *service == key && holder == agent);
+
+      request.speaker = (!in_services_own).then(|| agent.clone());
     }
 
     let refused = match roads.send(&key, service.as_ref(), &request).await {

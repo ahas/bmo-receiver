@@ -349,13 +349,14 @@ impl Sends {
         .publish(&crate::events::message_changed(request.room_id, message_id));
       // What each provider took the act is said in the log there; the send itself went, since the record kept it.
       let tags = wake::agents::name_tags(&self.receiver).await;
+      let holders = wake::agents::service_holders(&self.receiver, request.room_id).await;
       let _ = providers::carry_act(
         db,
         self.receiver.roads(),
         (request.room_id, message_id),
         &request.send,
         None,
-        &self.receiver.default_answerer(),
+        &holders,
         |agent| wake::agents::prefix_in(&tags, agent),
       )
       .await;

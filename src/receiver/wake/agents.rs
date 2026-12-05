@@ -92,6 +92,31 @@ pub fn words_untagged(tag: &str, typed: &str, words: &str) -> String {
   }
 }
 
+/// The agents registered with the account each of a room's services answers it by, each beside the service's key:
+/// the one whose words there go in the service's own voice. None where the agency's list cannot be read.
+pub async fn service_holders(receiver: &Receiver, chat_id: i64) -> Vec<(String, String)> {
+  let Ok(listed) = listed_designated(receiver).await else {
+    return Vec::new();
+  };
+  let roads = receiver.roads();
+  let mut holders = Vec::new();
+
+  for key in roads.chats().names() {
+    let Some(identity) = roads.room_of(key, chat_id).await.flatten().and_then(|room| room.identity) else {
+      continue;
+    };
+
+    holders.extend(
+      listed
+        .iter()
+        .filter(|agent| agent.holds(key, identity))
+        .map(|agent| (key.to_owned(), agent.name.clone())),
+    );
+  }
+
+  holders
+}
+
 /// Every registered agent's name tag, each with the agent's name, as the agency's list of agents is kept; none where
 /// that list cannot be read.
 pub async fn name_tags(receiver: &Receiver) -> Vec<(String, String)> {
@@ -673,13 +698,15 @@ pub async fn accounted_in(
   let Some((service, members)) = room_members(receiver, chat_id, asked).await else {
     return Vec::new();
   };
-  // In a one-to-one the default answerer's account is the service's own, which every person's private chat with
-  // it holds, so it calls nobody in there: the person's own supervisor or the default answerer answers it as ever.
-  let one_to_one = receiver.roads().room_facts(chat_id).await.one_to_one();
+  // In a one-to-one the service's own account, the room's identity, is in every person's private chat with it, so
+  // the agent registered with it is called by nobody there: the person's own supervisor or the default answerer
+  // answers it as ever.
+  let facts = receiver.roads().room_facts(chat_id).await;
+  let service_own = facts.identity.filter(|_| facts.one_to_one());
 
   awake
     .iter()
-    .filter(|agent| !(one_to_one && agent.default_answerer))
+    .filter(|agent| !service_own.is_some_and(|identity| agent.holds(&service, identity)))
     .filter(|agent| agent.stands_among(&service, &members))
     .cloned()
     .collect()
@@ -910,10 +937,11 @@ pub async fn voice_of(receiver: &Receiver, chat_id: i64, asked: Asked) -> Result
   })
 }
 
-/// The sender number an agent's words are filed under in a room. For the default answerer, the road's own voice,
-/// it is who the room's road says speaks there, whichever road carried the message: an answer said on another
-/// road there is filed under the number that road gave the agent, not the one a console gave it for its own
-/// rooms. Every other agent's, and the default answerer's where the room's road names nobody, is the number the
+/// The sender number an agent's words are filed under in a room. For the agent registered with the account the
+/// room's road answers the room by, the road's own voice, it is that identity; so it is for the default answerer,
+/// whose words in a room read through a person's account share that person's number, the room's identity. An
+/// answer said on another road there is filed under the number that road gave the agent, not the one a console
+/// gave it for its own rooms. Every other agent's, and theirs where the road names no identity, is the number the
 /// road gave it.
 pub async fn own_number(
   receiver: &Receiver,
@@ -921,8 +949,9 @@ pub async fn own_number(
   via: &str,
   identity: Option<i64>,
 ) -> Result<Option<i64>, NotReceived> {
-  if agent.answers_unnamed() && identity.is_some() {
-    return Ok(identity);
+  if let Some(identity) = identity.filter(|identity| agent.holds(via, *identity) || agent.answers_unnamed())
+  {
+    return Ok(Some(identity));
   }
 
   let given = one(

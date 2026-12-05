@@ -308,6 +308,82 @@ async fn the_owners_words_replying_to_no_agents_words_are_no_talk_and_are_answer
 }
 
 #[tokio::test]
+async fn an_agent_called_where_no_account_its_words_could_go_in_is_taken_is_woken_nowhere_there() {
+  let (scratch, _data, standing) = stood(&[-122]).await;
+
+  // Agent C holds no account of its own and names no owner; agent D is owned, so its words go in its owner's.
+  standing.agency.registering(
+    [
+      registration(AGENT, "Agent A", vec![ADDRESS], None),
+      registration("agent-c", "Agent C", vec!["see"], None),
+      owned_by(registration("agent-d", "Agent D", vec!["dee"], None), OWNERS_ACCOUNT),
+    ]
+    .to_vec(),
+  );
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES (-122, 'agent-c'), (-122, 'agent-d')"#,
+      vec![],
+    )
+    .await;
+
+  for (id, words) in [(1, "see that"), (2, "dee, see this")] {
+    standing
+      .receiver
+      .message(&inbound(-122, id, OWNER, words), &Context::default(), room())
+      .await
+      .unwrap();
+  }
+
+  let handed: Vec<(String, i64)> =
+    standing.taken.handed().into_iter().map(|turn| (turn.agent, turn.message_id)).collect();
+
+  assert!(
+    handed.iter().all(|(agent, _)| agent != "agent-c"),
+    "the voiceless agent is handed no turn: {handed:?}"
+  );
+  assert!(handed.contains(&("agent-d".to_owned(), 2)), "the owned agent is: {handed:?}");
+}
+
+#[tokio::test]
+async fn an_owned_agent_is_woken_nowhere_where_the_service_does_not_take_its_owners_account() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  // The service's avatar voice stands inactive, so no words go in a person's account there.
+  let chat = Arc::new(StandInChat::new("road-a").holding(&[-123]));
+
+  chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Inactive);
+
+  let standing = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
+
+  rows::allow_chat(scratch.db(), -123).await.unwrap();
+  standing.agency.registering(
+    [
+      registration(AGENT, "Agent A", vec![ADDRESS], None),
+      owned_by(registration("agent-d", "Agent D", vec!["dee"], None), OWNERS_ACCOUNT),
+    ]
+    .to_vec(),
+  );
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES (-123, 'agent-d')"#,
+      vec![],
+    )
+    .await;
+  standing
+    .receiver
+    .message(&inbound(-123, 1, OWNER, "dee, look"), &Context::default(), room())
+    .await
+    .unwrap();
+
+  assert!(
+    standing.taken.handed().iter().all(|turn| turn.agent != "agent-d"),
+    "{:?}",
+    standing.taken.handed()
+  );
+}
+
+#[tokio::test]
 async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_window_and_its_own_words_wake_only_others()
  {
   let (scratch, _data, standing) = stood(&[-121]).await;
