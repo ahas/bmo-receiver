@@ -325,6 +325,9 @@ async fn a_service_read_on_a_node_that_no_chat_service_is_answered_with_the_node
   let front = front(&scratch).await;
 
   front.standing.web.setting_messenger(PERSON, "desk-app", Some(on_node("node-c")));
+  // The person's account reads and was added rooms on a chat service, none of which the other service reads.
+  handed(&front, DIRECT, 1, Some(PERSON), line("hello from a friend", Some(FRIEND))).await;
+  added::add(scratch.db(), -710, ROAD, None, Some(PERSON)).await.unwrap();
 
   assert_eq!(
     asked_on(&front, PERSON, "desk-app").await,
