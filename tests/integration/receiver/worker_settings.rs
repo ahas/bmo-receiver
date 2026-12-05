@@ -491,3 +491,27 @@ async fn a_persons_private_room_is_found_the_same_way_for_the_owner_and_anyone_e
     (StatusCode::NOT_FOUND, json!("private-room-missing"))
   );
 }
+
+#[tokio::test]
+async fn the_owners_sender_linked_to_no_account_yet_answers_the_room_stood_up_for_him() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front.standing.web.unlinking(OWNER);
+  bmo_receiver::store::settings::set(scratch.db(), bmo_receiver::owner_room::MADE, "-900")
+    .await
+    .unwrap();
+  front.receiver().keep_owners_room(None);
+
+  assert_eq!(
+    get(&front, &format!("/senders/{OWNER}/private-room")).await,
+    (StatusCode::OK, json!({ "account": null, "room": -900 })),
+  );
+
+  // Another sender linked to no account still has none.
+  let (status, refusal) = get(&front, "/senders/8008/private-room").await;
+  assert_eq!(
+    (status, refusal["code"].clone()),
+    (StatusCode::NOT_FOUND, json!("private-room-missing"))
+  );
+}

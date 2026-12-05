@@ -3170,11 +3170,14 @@
         "type": "string"
       },
       "PrivateRoom": {
-        "description": "`GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the\nprivate room that account keeps.",
+        "description": "`GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the\nprivate room that account keeps; the account null for the owner's sender while it is linked to none, his room\nthen the one `owner-room` stood up.",
         "properties": {
           "account": {
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "room": {
             "format": "int64",

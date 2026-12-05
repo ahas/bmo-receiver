@@ -72,11 +72,19 @@ pub async fn private_room(State(served): State<Served>, Path(account): Path<i64>
 }
 
 /// A sender's private room: the private room of the account the web unit links the sender to, the owner's sender as
-/// anyone's (`docs/api.md`, 「Private rooms」).
+/// anyone's; the owner's sender linked to no account yet answers his room as `GET /owner` does, with no account
+/// (`docs/api.md`, 「Private rooms」).
 pub async fn sender_private_room(State(served): State<Served>, Path(sender): Path<i64>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
   let account = accounts::account_of_sender(&receiver, sender).await.map_err(reached)?;
-  let account = account.ok_or_else(|| no_private_room(&format!("sender {sender}")))?;
+  let Some(account) = account else {
+    if sender == receiver.owner_id()
+      && let Some(room) = receiver.owners_room_now().await
+    {
+      return answered(json!({ "account": null, "room": room }));
+    }
+    return Err(no_private_room(&format!("sender {sender}")));
+  };
   let room = accounts::private_room_found(&receiver, account).await.map_err(unfound)?;
   let room = room.ok_or_else(|| no_private_room(&format!("account {account}")))?;
 

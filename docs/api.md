@@ -98,7 +98,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 |---|---|
 | `GET /owner` | `senderId`, the owner as a sender, and `room`, his private room found as anyone's is (below), null where none is found |
 | `GET /accounts/{account}/private-room` | `account` and `room`, the account's private room; `private-room-missing` (404) where none is found, `upstream-failed` (502) where the web unit or a chat service could not be read |
-| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room; `private-room-missing` (404) where no account is linked or no room is found |
+| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room; for the owner's sender linked to no account yet, `account` null and `room` his private room as `GET /owner` answers it; `private-room-missing` (404) where no account is linked or no room is found |
 
 - **Every person's private room is found one way, the owner's among them:** the room the receiver keeps as the
   account's (`private_rooms`), else a one-to-one a chat service answers for one of the account's senders and that
