@@ -37,6 +37,18 @@ given. It reaches every route, and it alone reaches the routes that file a perso
 caller. It stands in the configuration file and never in `env/receiver.env`, the file the send tool and every
 shell read the receiver's own token from.
 
+The two tokens are the install's: `receiver.service`, the receiver's own, in `env/receiver.token` under the data
+root, and `receiver.console`, the console relay's, in `env/receiver-console.token`. The install writes each as
+`sk-bmo-` followed by 64 hexadecimal digits, so the platform's secret shapes find it by its prefix; it never
+rewrites a token file that stands, and the receiver compares the whole value, so a token made before in another
+shape keeps working. `bmo install --rotate receiver.service` (or `receiver.console`) makes one anew: it writes the
+file, carries the value into every install-declared settings and line file holding the old one (this
+configuration, the web console's `RECEIVER_TOKEN` for the relay's, and the settings of each unit calling the
+receiver), and restarts each live repository reading it, the agency and the gate among them, whose settings name
+`env/receiver.token`. `env/receiver.env` is written by `tool-env`, not by the install, so after a rotation of
+`receiver.service` the send tool and the shells read the old token there until the deploy tree's
+`bin/bmo-receiver --config settings.toml tool-env` runs again or the next deployment writes it.
+
 The deployment's names are read from the same file: the owner, his sender, whose private room is found as
 anyone's is (`docs/api.md`, 「The owner」), no file naming a room as his or as his notices'; `agent`, the registration name of the supervisor
 the default answerer setting is seeded with where the store holds none (`docs/api.md`, 「Supervisors」),
