@@ -486,57 +486,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/owner/instructions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The owner's words queued for a room's session. */
-        post: operations["ownerInstruction"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/message-files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The owner's files sent into a room on a screen, as a form. */
-        post: operations["ownerMessageFiles"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** The owner's words typed into a room on a screen. */
-        post: operations["ownerMessage"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/people": {
         parameters: {
             query?: never;
@@ -2978,23 +2927,6 @@ export interface components {
             /** Format: int64 */
             senderId: number;
         };
-        /** @description Words the owner typed for a room's session. */
-        OwnerInstruction: {
-            /** Format: int64 */
-            chatId: number;
-            text: string;
-        };
-        /** @description The owner's words typed on a screen. */
-        OwnerMessage: {
-            /** Format: int64 */
-            chatId: number;
-            /**
-             * Format: int64
-             * @default null
-             */
-            replyTo: number | null;
-            text: string;
-        };
         /** @description Whether the person is the owner, and whether the owner spoke in the span. */
         OwnerSpoke: {
             owner: boolean;
@@ -3554,10 +3486,12 @@ export interface components {
         };
         /**
          * @description `GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one
-         *     member is muted in the room, and whether the asking account may write mutes there.
+         *     member is muted in the room, whether a mute may stand on them at all (the owner takes none), and whether the
+         *     asking account may write mutes there.
          */
         RoomMemberMute: {
             mayWrite: boolean;
+            mutable: boolean;
             muted: boolean;
         };
         /**
@@ -5018,109 +4952,6 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    ownerInstruction: {
-        parameters: {
-            query?: {
-                account?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerInstruction"];
-            };
-        };
-        responses: {
-            /** @description Done; no content. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, forbidden, private-room, upstream-failed, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    ownerMessageFiles: {
-        parameters: {
-            query?: {
-                account?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": unknown;
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, not-found, too-large, private-room, upstream-failed, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    ownerMessage: {
-        parameters: {
-            query?: {
-                account?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OwnerMessage"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Created"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, not-found, conflict, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

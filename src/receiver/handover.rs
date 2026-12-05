@@ -27,15 +27,11 @@ use crate::receiver::reads;
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
 use crate::secrets;
 
-// Who said a message a chat service handed over, as it goes on to the room's other providers: the owner, another
-// person the web unit links to an account, or anyone else.
+// Who said a message a chat service handed over, as it goes on to the room's other providers: a person the web unit
+// links to an account, the owner as anyone, or anyone else.
 async fn said_by(receiver: &Receiver, sender: Option<i64>) -> SaidBy {
   let Some(sender) = sender else { return SaidBy::Room };
   let account = linked(receiver, sender).await;
-
-  if sender == receiver.owner_id() {
-    return SaidBy::Owner { account };
-  }
 
   account.map_or(SaidBy::Room, |account| SaidBy::Person { account })
 }

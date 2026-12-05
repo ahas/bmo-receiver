@@ -23,7 +23,7 @@ use tower::ServiceExt;
 use super::inbound;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, get, post, put, read, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat, standing};
+use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat, standing};
 
 const ROOM: i64 = -120;
 
@@ -140,14 +140,17 @@ async fn a_secret_a_chat_service_hands_over_is_kept_and_carried_as_the_marker() 
 async fn the_owners_words_from_the_console_are_kept_and_carried_as_the_marker() {
   let scratch = Scratch::new().await;
   let (front, a, b) = front(&scratch).await;
+
+  front.standing.owner_speaking_on(&a).await;
+  front.standing.owner_speaking_on(&b).await;
   let (status, said) = post(
     &front,
-    "/owner/messages",
-    json!({ "chatId": ROOM, "text": format!("{}={}", "OPENAI_API_KEY", key()) }),
+    &format!("/rooms/{ROOM}/words"),
+    json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": format!("{}={}", "OPENAI_API_KEY", key()) }),
   )
   .await;
 
-  assert_eq!(status.as_u16(), 200, "{said}");
+  assert_eq!(status.as_u16(), 201, "{said}");
 
   let kept = format!("OPENAI_API_KEY={}", marker());
 

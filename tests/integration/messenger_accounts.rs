@@ -21,7 +21,7 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, get, post, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat, StandInWeb, registration};
+use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat, StandInWeb, registration};
 
 const ROAD: &str = "chat-a";
 const ROOM: i64 = -810;
@@ -306,19 +306,20 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
       acts(&front, account, "PUT", &format!("{message}/pin"), json!({ "on": true })).await;
       acts(&front, account, "POST", &format!("/rooms/{room}/stickers"), json!({ "emoji": "👍" })).await;
 
-      let said_by = if account == ADMINISTRATOR {
-        // His own road names no account, and only he said the message.
-        post(&front, "/owner/messages", json!({ "chatId": room, "text": "hi" })).await;
+      if account == ADMINISTRATOR {
+        // The owner says words as anyone does, and only he said the message, so only he edits it.
+        post(
+          &front,
+          &format!("/rooms/{room}/words"),
+          json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "hi" }),
+        )
+        .await;
         acts(&front, account, "PATCH", &message, json!({ "text": "new words" })).await;
+      }
 
-        SaidBy::Owner {
-          account: Some(account),
-        }
-      } else {
-        SaidBy::Account {
-          account,
-          name: "P".to_owned(),
-        }
+      let said_by = SaidBy::Account {
+        account,
+        name: "P".to_owned(),
       };
       let receiver = front.receiver();
 
@@ -398,16 +399,26 @@ async fn a_members_words_refused_in_their_own_account_go_named_in_the_services_o
     json!({ "emoji": "👍" }),
   )
   .await;
-  // The owner's words go in no voice but his own.
-  post(&front, "/owner/messages", json!({ "chatId": NAMING_NONE, "text": "his" })).await;
+  // The owner's words refused in his own account go named in the service's own voice, as anyone's do.
+  post(
+    &front,
+    &format!("/rooms/{NAMING_NONE}/words"),
+    json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "his" }),
+  )
+  .await;
   front.standing.web.setting_messenger(MEMBER, ROAD, None);
   post(&front, &words, json!({ "account": MEMBER, "name": "Mem", "text": "unread" })).await;
 
   let sent = chat.sent();
 
-  assert_eq!(sent.len(), 1, "{sent:?}");
+  assert_eq!(sent.len(), 2, "{sent:?}");
   assert_eq!((sent[0].mode, sent[0].account_id), (Some(ChatVoice::BotAccount), Some(MEMBER)));
   assert!(matches!(&sent[0].send, ChatSend::Text { text, .. } if text == "Mem: hi"), "{sent:?}");
+  assert_eq!((sent[1].mode, sent[1].account_id), (Some(ChatVoice::BotAccount), Some(OWNERS_ACCOUNT)));
+  assert!(
+    matches!(&sent[1].send, ChatSend::Text { text, .. } if text == "owner-a: his"),
+    "{sent:?}"
+  );
 }
 
 #[tokio::test]

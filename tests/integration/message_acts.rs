@@ -9,7 +9,7 @@ use axum::{
   extract::Request,
   http::StatusCode,
 };
-use bmo_chat_client::{ChatSend, ChatVerb, ChatVoice};
+use bmo_chat_client::{ChatModeStanding, ChatSend, ChatVerb, ChatVoice};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -61,6 +61,8 @@ async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_an
   let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
 
   front.standing.web.linking(OWNER, OWNERS.0.to_owned());
+  // The owner set his messenger account on the road, as anyone may, so his acts are carried there.
+  front.standing.owner_speaking_on(&road).await;
   front.standing.web.linking(MEMBER, MEMBERS.0.to_owned());
   front.standing.web.admin(OWNERS.0.to_owned());
 
@@ -88,7 +90,7 @@ async fn a_person_acts_on_a_rooms_messages_as_themselves_and_the_record_keeps_an
   assert_eq!(reacted["reactions"], json!([{ "emoji": "👍", "by": MEMBER.to_string() }]));
   assert!(road.sent().is_empty(), "{:?}", road.sent());
 
-  // The owner's reaction goes on to the road where the message stands, in his own voice.
+  // The owner's reaction goes on to the road where the message stands, in the messenger account he set there.
   let (status, reacted) = asked(
     &front,
     "PUT",
@@ -282,6 +284,10 @@ async fn the_owners_reaction_refused_in_his_own_voice_goes_in_the_rooms_own_unle
   let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
 
   front.standing.web.linking(OWNER, OWNERS.0.to_owned());
+  // The owner set his messenger account on the road, as anyone may, so his acts are carried there.
+  // The road answers the rooms in its own account too, so a room it holds is not read in the owner's alone.
+  road.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
+  front.standing.owner_speaking_on(&road).await;
 
   for room in [ROOM, READ_ONLY] {
     scratch
@@ -366,6 +372,10 @@ async fn an_act_a_provider_holds_no_copy_of_or_refuses_is_named_as_not_carried_a
   let front = stood_on(&scratch, OWNER, vec![road.clone(), refused_road.clone()]).await;
 
   front.standing.web.linking(OWNER, OWNERS.0.to_owned());
+  // The owner set his messenger account on the road, as anyone may, so his acts are carried there.
+  front.standing.owner_speaking_on(&road).await;
+  refused_road.moding(ChatVoice::BotAccount, ChatModeStanding::Active);
+  front.standing.owner_speaking_on(&refused_road).await;
 
   // The room's line: one message the road holds under its own number, one kept on the record alone that never
   // went out, and one the other road holds and refuses every reaction on.

@@ -29,8 +29,7 @@ of its own.
 - **Auth.** Every route needs `Authorization: Bearer <token>` and answers 401 without it. Two tokens are taken:
   the receiver's own, which every unit calling it and every shell of the machine holds, and the console's, the
   credential the configuration names under `[console]` for the console relay alone (`docs/boundary-api.md`,
-  「Configuration」). Either reaches every route but the routes that file a person's words: `POST /owner/messages`,
-  `POST /owner/message-files`, `POST /owner/instructions`, `POST /rooms/{roomId}/words`,
+  「Configuration」). Either reaches every route but the routes that file a person's words: `POST /rooms/{roomId}/words`,
   `POST /rooms/{roomId}/word-files`, an edit (`PATCH /rooms/{roomId}/messages/{messageId}`) and a forward
   (`POST /rooms/{roomId}/messages/{messageId}/forwards`). Those take the console's token alone, and a call under the
   receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
@@ -149,10 +148,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms/{roomId}/accounts/{account}/grants` | `by`, the account asking | `account`, its rights `letIn` and `takeOut` over the room's people (each false where none is granted), and `mayWrite`, whether `by` governs the room and so writes such rights; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none |
 | `PUT /rooms/{roomId}/accounts/{account}/grants` | `by`, the account granting; `right`, `let-in` or `take-out` | the member's rights as they now stand, `letIn` and `takeOut`; the same rights where it holds the right already; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
 | `DELETE /rooms/{roomId}/accounts/{account}/grants` | `by`, the account taking back; `right`, `let-in` or `take-out` | 204; `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) for no `right` or another one |
-| `GET /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account asking | `muted`, whether the account's words wake no agent in the room, and `mayWrite`, whether `by` governs the room and so writes mutes there; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none |
+| `GET /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account asking | `muted`, whether the account's words wake no agent in the room, `mutable`, false for the owner, whom no room mutes, and `mayWrite`, whether `by` governs the room and so writes mutes there; `not-found` (404) for a room the receiver does not hold, `bad-request` (400) for a key that is none |
 | `PUT /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account muting | `muted`, true; the same where the account is muted already; `owner-not-muted` (403) for the owner's account, `not-room-leader` (403) where `by` governs the room no way named, `not-found` (404), `bad-request` (400) |
 | `DELETE /rooms/{roomId}/accounts/{account}/mutes` | `by`, the account lifting it | `muted`, false; the same where the account was not muted; refused as the `PUT` is |
-| `GET /rooms/{roomId}/members/{person}/mutes` | `by`, the account asking | `muted` and `mayWrite`, as for an account, of the person the room's lines carry under that number; refused as for an account |
+| `GET /rooms/{roomId}/members/{person}/mutes` | `by`, the account asking | `muted`, `mutable` and `mayWrite`, as for an account, of the person the room's lines carry under that number; refused as for an account |
 | `PUT /rooms/{roomId}/members/{person}/mutes` | `by`, the account muting | `muted`, true; refused as for an account, `owner-not-muted` (403) for the owner's number |
 | `DELETE /rooms/{roomId}/members/{person}/mutes` | `by`, the account lifting it | `muted`, false; refused as the `PUT` is |
 | `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand |
@@ -363,8 +362,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   where it does not stand; a read or a `DELETE` of an account with none answers it unmuted and makes none.
   `/rooms/{roomId}/members/{person}/mutes` reaches a person a chat service lists by the number the room's lines
   carry them under, the `person` of `GET /rooms/{roomId}/members`. Every call carries `by`, the asking account, in
-  the query of a `GET` and a `DELETE` and in the body of a `PUT`. A `GET` answers `muted` and `mayWrite`, whether
-  `by` governs the room, read from `by` alone and never from the member asked about. A `PUT` mutes and a `DELETE`
+  the query of a `GET` and a `DELETE` and in the body of a `PUT`. A `GET` answers `muted`; `mutable`, false for the owner alone;
+  and `mayWrite`, whether `by` governs the room, read from `by` alone and never from the member asked about. A `PUT` mutes and a `DELETE`
   lifts the mute, each answering `muted` as it now stands, and the same answer where it stood so already. The
   owner is muted nowhere: a write naming the owner's account or the owner's number is refused 403
   `owner-not-muted` before anything else is asked of `by`; any other write by an account that does not govern the
@@ -619,7 +618,6 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `line?` | 201, `{id}` |
 | `GET /instructions/{instructionId}` | | `id`, `state` (`pending`, `handed` or `delivered`); 404 where the row was let go — withdrawn, replaced, or ended without a turn carrying it (`docs/bmo-window.md`, 「Quiet instruction」) — though the row stays kept |
 | `DELETE /instructions/{instructionId}` | | 204 |
-| `POST /owner/instructions` | `chatId`, `text` | 204 |
 
 - **An instruction** is queued for the agent's session in the room, and a `kind` replaces the pending instruction
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the room's
@@ -663,14 +661,12 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 |---|---|---|
 | `POST /sends` | `asker` (`room?`, `via?`, `agentName?`, `began?`, `by?`, `job`, `from?`), `tool`, `input`; the `say`, `photo`, `file`, `voice`, `sticker` and `talk` acts take an optional `replyTo`, the message in the room the send replies to | `lines`, what the act said, and `refusal` where it ended in one; `handed`, the instruction's number, where it was handed to the room's supervisor |
 | `GET /rooms/{roomId}/send-verbs` | `via` | a page of the verbs of the road a send naming `via` goes out on in the room |
-| `POST /owner/messages` | `chatId`, `text`, `replyTo?` | `id`, the message kept or sent |
 | `POST /rooms/{roomId}/words` | `account`, `name` (the account's shown name), `text`, `replyTo?` | 201, `id`, the message kept |
-| `POST /rooms/{roomId}/word-files` | a form as `POST /owner/message-files` takes but for `chatId`, which the path gives, with `account` and `name` | the answer `POST /owner/message-files` gives |
-| `POST /owner/message-files` | a form: `chatId`, `text?` (the caption), `replyTo?`, up to ten `file` fields, and `voice?` (`true` to send the one file as a voice note) | `id`, `sent` (each `name`, `id`), `checking`, `failed` (each `name` and `reason`, a `FileUnsent` of `docs/codes.md`) |
+| `POST /rooms/{roomId}/word-files` | a form: `account`, `name`, `text?` (the caption), `replyTo?`, up to ten `file` fields, and `voice?` (`true` to send the one file as a voice note) | `id`, `sent` (each `name`, `id`), `checking`, `failed` (each `name` and `reason`, a `FileUnsent` of `docs/codes.md`) |
 | `POST /rooms/{roomId}/messages/{messageId}/forwards` | `to`, the room it is forwarded into; `account`, the account forwarding it, and `name?`, its shown name | 201, `room` and `id`, the copy kept there, its stored picture kept again under it |
 
 - **A route that takes files sets no ceiling of its own** on a file's size, on how many files a form carries or
-  on the body. `POST /owner/message-files` and `POST /rooms/{roomId}/word-files` read their form as it arrives,
+  on the body. `POST /rooms/{roomId}/word-files` reads their form as it arrives,
   each file written to the disk as its bytes come rather than held whole in memory (`docs/store.md`, 「The data
   root's folders」); `PUT /avatars/{kind}/{subject}` reads its one picture whole, since the picture is drawn anew.
   The one limit is the room's: **the largest file a room takes is the smallest `fileBytes` any chat service on its
@@ -744,26 +740,24 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   one, or one that is no sound is refused 400 `bad-request`; a file past the largest the room takes is refused 413
   `too-large`.
 - **An account's words** (`POST /rooms/{roomId}/words`, `POST /rooms/{roomId}/word-files`) are filed under the
-  owner's sender for the owner's account and under the account's record identity for any other, and from there are
-  the words the owner's routes below take, kept, woken on and carried as any message, whether they are the owner's
-  read off the sender (`docs/receiver.md`, 「Console rooms and accounts」). Their refusals are those of the owner's
-  routes, and beside them: words from any account but its own in a private room 403 `private-room`, an `account`
-  or `name` missing 400 `bad-request`, and a web unit that cannot say which account is the owner's 502
-  `upstream-failed`. `POST /owner/messages`, `POST /owner/message-files` and `POST /owner/instructions` are the
-  owner's road, which the console takes for the owner's account alone. Every one of these routes is the console
+  owner's sender for the owner's account and under the account's record identity for any other, under the name the
+  call gives, and from there are kept, woken on and carried as any message, whether they are the owner's read off
+  the sender (`docs/receiver.md`, 「Console rooms and accounts」, 「Words from the console」). On a messenger they go
+  in the account's own messenger account where its person set one there and in the provider's own voice naming it
+  otherwise, the owner's as anyone's. Words from any account but its own in a private room are refused 403
+  `private-room`, an `account` or `name` missing 400 `bad-request`, and a web unit that cannot say which account is
+  the owner's 502 `upstream-failed`. Every one of these routes is the console
   relay's alone, under the console's token (「Auth」 above), and refused 403 `forbidden` under the receiver's own.
-- **The owner's words** from the console are archived in the room under a console number, the owner's number and
-  the owner's own name, handed to the room's conversations as any of the owner's words are, and carried to the
-  room's other chat providers as every kept message is. A file past the largest the room takes is refused 413
+- **Words from the console** are archived in the room under a console number. A file past the largest the room takes is refused 413
   `too-large`; a `replyTo` the archive does not hold is refused 409.
-- **Words the room kept are answered with their number.** `POST /owner/messages` and `POST /rooms/{roomId}/words`
-  answer the `id` the words stand under once the room has kept them, whatever follows: a wake of the agents they
+- **Words the room kept are answered with their number.** `POST /rooms/{roomId}/words`
+  answers the `id` the words stand under once the room has kept them, whatever follows: a wake of the agents they
   call for, or their carry to the room's other providers, that then fails is written to the service's log and never
   into the answer, and is not tried again. So a send the console repeats on a failure never puts the words into the
   room twice. A setting command among the owner's words is settled with the keep, and a failure in settling it is
   answered as any failure is.
-- **A file the room kept is answered as sent.** `POST /owner/message-files` and `POST /rooms/{roomId}/word-files`
-  keep each file as its own message, and a file that stands in the room is answered under `sent` whatever follows
+- **A file the room kept is answered as sent.** `POST /rooms/{roomId}/word-files`
+  keeps each file as its own message, and a file that stands in the room is answered under `sent` whatever follows
   it: a wake of the agents it calls for, or its carry to the room's other providers, that then fails is written to
   the service's log and never into the answer, and is not tried again. So a send the console repeats on a failure
   never puts a second copy of a file into the room. A file the room could not keep is answered under `failed`, its

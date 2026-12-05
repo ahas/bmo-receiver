@@ -8,7 +8,7 @@ use bmo_chat_client::{ChatPresence, PresenceChange, TYPING_MARK_LASTS_MS, Typing
 use serde_json::Value;
 
 use super::{Mark, Source, Who};
-use crate::accounts::{self, Speaker};
+use crate::accounts;
 use crate::receiver::{Inbound, Receiver, reads};
 use crate::roads::providers::{self, SaidBy};
 use crate::{Fault, all};
@@ -189,19 +189,9 @@ pub async fn console_typing(receiver: &Receiver, room: i64, account: i64, on: bo
     },
   );
 
-  let said_by = match accounts::speaker(receiver, account).await {
-    Ok(Speaker::Owner) => SaidBy::Owner {
-      account: Some(account),
-    },
-    Ok(Speaker::Account { .. }) => SaidBy::Account {
-      account,
-      name: String::new(),
-    },
-    Err(why) => {
-      eprintln!("chat {room}: account {account}'s typing goes to no chat service: {why}");
-
-      return Ok(());
-    }
+  let said_by = SaidBy::Account {
+    account,
+    name: String::new(),
   };
   let receiver = receiver.clone();
 

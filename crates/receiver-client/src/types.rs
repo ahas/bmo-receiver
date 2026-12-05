@@ -975,11 +975,13 @@ pub struct MemberGrants {
 }
 
 /// `GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one
-/// member is muted in the room, and whether the asking account may write mutes there.
+/// member is muted in the room, whether a mute may stand on them at all (the owner takes none), and whether the
+/// asking account may write mutes there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomMemberMute {
   pub muted: bool,
+  pub mutable: bool,
   pub may_write: bool,
 }
 
@@ -1376,24 +1378,6 @@ pub struct SendAnswer {
   pub refusal: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub handed: Option<i64>,
-}
-
-/// The owner's words typed on a screen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OwnerMessage {
-  pub chat_id: i64,
-  pub text: String,
-  #[serde(default)]
-  pub reply_to: Option<i64>,
-}
-
-/// Words the owner typed for a room's session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct OwnerInstruction {
-  pub chat_id: i64,
-  pub text: String,
 }
 
 /// A turn of a talk.

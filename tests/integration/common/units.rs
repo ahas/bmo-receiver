@@ -8,17 +8,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bmo_chat_client::{
-  AccountRoomsQuery, AlbumItem, AttachedQuery, AvatarsQuery, ChatAttached, ChatAvatar, ChatAvatarKind,
-  ChatCapability, ChatContact, ChatContactKind, ChatDeclaration, ChatDialectDeclaration, ChatDialectLimits,
-  ChatHealth, ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount, ChatModeStanding,
-  ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode, ChatReceiver,
-  ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice, ClientFailure,
-  ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, ProviderRoom, RoomKind,
-  RoomQuery,
+  AccountRoomsQuery, AlbumItem, AttachedQuery, AvatarsQuery, ChatAccountWay, ChatAttached, ChatAvatar,
+  ChatAvatarKind, ChatCapability, ChatContact, ChatContactKind, ChatDeclaration, ChatDialectDeclaration,
+  ChatDialectLimits, ChatHealth, ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount,
+  ChatModeStanding, ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode,
+  ChatReceiver, ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice,
+  ClientFailure, ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, ProviderRoom,
+  RoomKind, RoomQuery,
 };
 
 use bmo_receiver::chat::conversation::Answering;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::receiver::chain::Messengers;
 use bmo_receiver::receiver::{
   Deployment, How, Inbound, News, NotReceived, Receiver, Room, Runner, Units, Wake,
 };
@@ -3083,6 +3084,27 @@ pub struct Standing {
 }
 
 impl Standing {
+  /// The owner's own messenger account set on the road, which declares the reader's voice, as anyone sets one: his
+  /// words go out in it there, and his acts are carried there.
+  pub async fn owner_speaking_on(&self, road: &StandInChat) {
+    road.moding(ChatVoice::HumanReader, ChatModeStanding::Active);
+    self.web.setting_messenger(
+      OWNERS_ACCOUNT,
+      &road.key,
+      Some(ChatMessengerAccount {
+        mode: ChatAccountWay::Node,
+        handle: None,
+        node: Some("node-a".to_owned()),
+      }),
+    );
+    self
+      .receiver
+      .roads()
+      .with_messengers(Arc::new(Messengers::new(self.web.clone(), Duration::from_secs(60))));
+    // The receiver reads the declaration afresh, as a service that changed it tells it.
+    self.receiver.roads().declaration_now(&road.key).await;
+  }
+
   /// Why each round that sent nothing says it sent nothing, in the order the rounds ended: the `detail` of each
   /// `skipped` judgement the gate was handed, and of each `skipped` event the stream was told.
   pub fn silences(&self) -> (Vec<Option<String>>, Vec<Option<String>>) {

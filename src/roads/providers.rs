@@ -330,9 +330,7 @@ impl Carried {
 /// providers」, 「Console rooms and accounts」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaidBy {
-  /// The owner, with the account linked to him; none where it is not known.
-  Owner { account: Option<i64> },
-  /// An account other than the owner's, in the console: its key and the name it is shown by.
+  /// An account in the console, the owner's as any other: its key and the name it is shown by.
   Account { account: i64, name: String },
   /// Another person a chat service handed over, linked to the account.
   Person { account: i64 },
@@ -589,7 +587,7 @@ fn parts(files: Vec<Weighed>, most: Option<u64>) -> Vec<Vec<Weighed>> {
 }
 
 /// The sends the files a message carried go as, each with the files it holds, named and measured as they were
-/// weighed (docs/receiver.md, 「The owner's words」). Where the service takes an album they stand the way a phone
+/// weighed (docs/receiver.md, 「Words from the console」). Where the service takes an album they stand the way a phone
 /// sends several at once: pictures and videos as one album, sounds as another and each document on its own, an
 /// album no larger than the number the room's dialect gives one and divided into several past it. Where it takes
 /// no album, each file goes on its own as the verb of that service standing under its kind. The caption stands
@@ -902,7 +900,7 @@ async fn message_agent(db: &DatabaseConnection, chat_id: i64, message_id: i64) -
 /// An act on a kept message carried to each of the room's other providers where the message stands under a number
 /// of the provider's own (docs/messages.md, 「What an agent can send back」): the act sent with that number, in the
 /// own voice and account of the person `by` names, and in the room's own voice for an agent's act, which names none.
-/// A person other than the owner acts only on a provider they set a messenger account on. A provider that refuses a
+/// A person, the owner as anyone, acts only on a provider they set a messenger account on. A provider that refuses a
 /// person's act in their own voice is handed it again in the voice it answers the room by, where that is another
 /// voice and the provider does not read the room in the owner's account alone. Every provider the act was taken to,
 /// and every one that did not take it, is answered, each provider that did not take it said in the log as not
@@ -1097,7 +1095,19 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
       }
     };
 
-    for way in ways {
+    let last = ways.len().saturating_sub(1);
+
+    for (place, way) in ways.into_iter().enumerate() {
+      // The last way has none after it to hand a refusal on to, so what it is refused stays refused and is named.
+      let way = if place == last {
+        Way {
+          yields: Yields::Never,
+          ..way
+        }
+      } else {
+        way
+      };
+
       if way.named.is_some() && !delivery.carried.nameable() {
         name(&key, Carriage::NoVoice("it has no words to name its speaker by".to_owned()));
 
@@ -1153,12 +1163,10 @@ pub async fn keep_undelivered(
 }
 
 // The way a person's own words and acts go out in their own account (docs/receiver.md, 「A person's messenger
-// account」): the owner's where his words name his account, and another person's where they set a messenger account
-// on a service that declares the voice; none for everyone else, the owner's words naming no account among them,
-// since no account stands in for his, and why where the person's setting could not be read.
+// account」): a person's, the owner's as anyone's, where they set a messenger account on a service that declares
+// the voice; none for everyone else, and why where the person's setting could not be read.
 async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Option<Way>, String> {
   let account = match said_by {
-    SaidBy::Owner { account } => return Ok(account.map(|account| Way::persons(Some(account)))),
     SaidBy::Account { account, .. } | SaidBy::Person { account } => *account,
     SaidBy::Agent { .. } | SaidBy::Room => return Ok(None),
   };
@@ -1178,17 +1186,13 @@ async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Optio
 }
 
 // The ways one chat service is handed what someone said, each taken where the one before it yields, or why there is
-// none: a person's own account first, as `persons_way` gives it, the owner's words going no other way; then, for an
+// none: a person's own account first, as `persons_way` gives it; then, for an
 // account in the console, the provider's own voice and that account, naming the account as the speaker where the
 // provider takes speakers and its shown name before the words otherwise; and for everyone else the voice the service
 // answers the room by, in the account of the person or of the agent's owner where that voice is a person's. A
 // service that reads the room in the owner's account alone is handed people's own accounts alone.
 async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, String> {
   let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
-
-  if matches!(said_by, SaidBy::Owner { .. }) {
-    return some_way(ways, "the owner's words name no account of his to go out in");
-  }
 
   if roads.reads_only(key, chat_id).await {
     return some_way(ways, "it reads the room in the owner's account alone");
@@ -1231,7 +1235,7 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
         ..Way::voiced(voice)
       });
     }
-    SaidBy::Owner { .. } | SaidBy::Room => {
+    SaidBy::Room => {
       ways.push(Way::voiced(added::voice_in(roads, key, chat_id).await));
     }
   }

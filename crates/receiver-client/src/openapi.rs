@@ -1011,25 +1011,6 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "failed"]
   );
   add!(
-    "POST",
-    "/owner/instructions",
-    "ownerInstruction",
-    "Instructions",
-    "The owner's words queued for a room's session.",
-    vec![parameter("account", "integer", false)],
-    Some(generator.subschema_for::<OwnerInstruction>()),
-    vec![(204, empty_answer())],
-    vec![
-      "unauthorized",
-      "bad-request",
-      "not-found",
-      "forbidden",
-      "private-room",
-      "upstream-failed",
-      "failed"
-    ]
-  );
-  add!(
     "GET",
     "/rooms/{roomId}/audience",
     "roomAudience",
@@ -1439,26 +1420,6 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "bad-request", "failed"]
   );
   add!(
-    "POST",
-    "/owner/messages",
-    "ownerMessage",
-    "Sends",
-    "The owner's words typed into a room on a screen.",
-    vec![parameter("account", "integer", false)],
-    Some(generator.subschema_for::<OwnerMessage>()),
-    vec![(200, json_answer::<Created>(&mut generator))],
-    vec![
-      "unauthorized",
-      "forbidden",
-      "bad-request",
-      "not-found",
-      "conflict",
-      "private-room",
-      "upstream-failed",
-      "failed"
-    ]
-  );
-  add!(
     "GET",
     "/rooms/{roomId}/pins",
     "pins",
@@ -1660,26 +1621,6 @@ pub fn openapi() -> Value {
       "bad-request",
       "not-found",
       "conflict",
-      "private-room",
-      "upstream-failed",
-      "failed"
-    ]
-  );
-  add!(
-    "POST",
-    "/owner/message-files",
-    "ownerMessageFiles",
-    "Sends",
-    "The owner's files sent into a room on a screen, as a form.",
-    vec![parameter("account", "integer", false)],
-    Some(generator.subschema_for::<Value>()),
-    vec![(200, json_answer::<Value>(&mut generator))],
-    vec![
-      "unauthorized",
-      "forbidden",
-      "bad-request",
-      "not-found",
-      "too-large",
       "private-room",
       "upstream-failed",
       "failed"

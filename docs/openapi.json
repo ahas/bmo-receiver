@@ -2519,49 +2519,6 @@
         ],
         "type": "object"
       },
-      "OwnerInstruction": {
-        "description": "Words the owner typed for a room's session.",
-        "properties": {
-          "chatId": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "chatId",
-          "text"
-        ],
-        "type": "object"
-      },
-      "OwnerMessage": {
-        "description": "The owner's words typed on a screen.",
-        "properties": {
-          "chatId": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "replyTo": {
-            "default": null,
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "chatId",
-          "text",
-          "replyTo"
-        ],
-        "type": "object"
-      },
       "OwnerSpoke": {
         "description": "Whether the person is the owner, and whether the owner spoke in the span.",
         "properties": {
@@ -3978,9 +3935,12 @@
         "type": "object"
       },
       "RoomMemberMute": {
-        "description": "`GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one\nmember is muted in the room, and whether the asking account may write mutes there.",
+        "description": "`GET /rooms/{roomId}/accounts/{account}/mutes` and `GET /rooms/{roomId}/members/{person}/mutes`: whether one\nmember is muted in the room, whether a mute may stand on them at all (the owner takes none), and whether the\nasking account may write mutes there.",
         "properties": {
           "mayWrite": {
+            "type": "boolean"
+          },
+          "mutable": {
             "type": "boolean"
           },
           "muted": {
@@ -3989,6 +3949,7 @@
         },
         "required": [
           "muted",
+          "mutable",
           "mayWrite"
         ],
         "type": "object"
@@ -6612,177 +6573,6 @@
         ],
         "x-codes": [
           "unauthorized",
-          "failed"
-        ]
-      }
-    },
-    "/owner/instructions": {
-      "post": {
-        "operationId": "ownerInstruction",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerInstruction"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Done; no content."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, bad-request, not-found, forbidden, private-room, upstream-failed, failed"
-          }
-        },
-        "summary": "The owner's words queued for a room's session.",
-        "tags": [
-          "Instructions"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "not-found",
-          "forbidden",
-          "private-room",
-          "upstream-failed",
-          "failed"
-        ]
-      }
-    },
-    "/owner/message-files": {
-      "post": {
-        "operationId": "ownerMessageFiles",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": true
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": true
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, not-found, too-large, private-room, upstream-failed, failed"
-          }
-        },
-        "summary": "The owner's files sent into a room on a screen, as a form.",
-        "tags": [
-          "Sends"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "forbidden",
-          "bad-request",
-          "not-found",
-          "too-large",
-          "private-room",
-          "upstream-failed",
-          "failed"
-        ]
-      }
-    },
-    "/owner/messages": {
-      "post": {
-        "operationId": "ownerMessage",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account",
-            "required": false,
-            "schema": {
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OwnerMessage"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Created"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, not-found, conflict, private-room, upstream-failed, failed"
-          }
-        },
-        "summary": "The owner's words typed into a room on a screen.",
-        "tags": [
-          "Sends"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "forbidden",
-          "bad-request",
-          "not-found",
-          "conflict",
-          "private-room",
-          "upstream-failed",
           "failed"
         ]
       }

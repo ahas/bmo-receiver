@@ -23,7 +23,6 @@ mod name_tags;
 mod notices;
 mod owner_road;
 mod owner_sends;
-mod owner_words;
 mod person_reads;
 mod platform;
 mod presence;

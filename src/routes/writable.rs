@@ -31,13 +31,10 @@ enum Actor {
 }
 
 /// Who a write acts for and what it carries: the one way a write route reads its body, so no route that changes a
-/// room reads one without the guard. A write on the owner's own road, `POST /owner/messages` and its kin, writes in
-/// his private room always, and elsewhere for the account it names, or for his account where it names none. A body
-/// of words is read whole; a multipart form is left unread, for its route to read as it arrives (docs/api.md,
-/// 「Sends」).
+/// room reads one without the guard. A body of words is read whole; a multipart form is left unread, for its route to
+/// read as it arrives (docs/api.md, 「Sends」).
 pub(super) struct Writer {
   actor: Actor,
-  owners_road: bool,
   body: Bytes,
   /// The form left unread, held so the writer is shared across the handler's waits.
   form: Mutex<Option<Body>>,
@@ -154,13 +151,6 @@ impl Writer {
     &self.body
   }
 
-  /// The write on the owner's own road.
-  pub fn owners(mut self) -> Self {
-    self.owners_road = true;
-
-    self
-  }
-
   /// The write for the account a form names where the request named none, refused where it named another.
   pub fn for_account(mut self, account: Option<i64>) -> Result<Self, Refusal> {
     match (self.actor, account) {
@@ -176,34 +166,17 @@ impl Writer {
   }
 
   /// A room the write changes, refused 403 `private-room` where it is another account's private room, or a sealed
-  /// one, for any account. The owner's own road writes in his private room always, and in a room private to an
-  /// account only where the web unit links that account to his sender, asked only then; the platform grant is
-  /// refused nowhere.
+  /// one, for any account; the platform grant is refused nowhere.
   pub async fn room(&self, receiver: &Receiver, room: i64) -> Result<(), Refusal> {
-    if self.owners_road && accounts::owners_room(receiver, room).await {
+    let Actor::Account(account) = self.actor else {
       return Ok(());
-    }
-
-    if !self.owners_road && self.actor == Actor::Platform {
-      return Ok(());
-    }
-
-    let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
-    let account = match (self.actor, privacy) {
-      (_, Privacy::Shared) => return Ok(()),
-      (Actor::Account(account), _) => Some(account),
-      (Actor::Platform, Privacy::Of(_)) => accounts::owner_account(receiver).await.map_err(reached)?,
-      (Actor::Platform, Privacy::Sealed) => None,
     };
 
-    if matches!(privacy, Privacy::Of(own) if account == Some(own)) {
-      return Ok(());
+    match accounts::privacy(receiver, room).await.map_err(reached)? {
+      Privacy::Shared => Ok(()),
+      Privacy::Of(own) if own == account => Ok(()),
+      Privacy::Of(_) | Privacy::Sealed => Err(code(&RoomAccountRefusal::PrivateRoom { room, account })),
     }
-
-    Err(code(&RoomAccountRefusal::PrivateRoom {
-      room,
-      account: account.unwrap_or_default(),
-    }))
   }
 
   /// The multipart form the write carries, to be read as it arrives under the ceiling its route sets; a body of
@@ -246,7 +219,6 @@ impl FromRequest<Served> for Writer {
 
     Ok(Self {
       actor,
-      owners_road: false,
       body,
       form: Mutex::new(form),
       kind: headers.get(CONTENT_TYPE).cloned(),

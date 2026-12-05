@@ -164,8 +164,8 @@ and when a room sees it typing.
   providers, in what a turn is handed and in what the console's live events and pages read. So are the words of an
   edit, a file's caption, every string of the payload a chat service hands over beside a message and of the fields
   of a line it hands over as one, what the listening tool heard in a voice note, the new words a person's edit from the console
-  carries, and the words and captions the owner puts in a room or says to a room's session from the console
-  (`docs/receiver.md`, 「The owner's words」), the progress lines a working turn's picture carries
+  carries, and the words and captions an account puts in a room from the console
+  (`docs/receiver.md`, 「Words from the console」), the progress lines a working turn's picture carries
   (`docs/receiver.md`, 「The event stream」), and the thinking block that picture carries (「A working turn's
   thinking」 below).
 - **The shapes are the base library `bmo-secret-shapes`'s** (bmo-chat's `docs/secret-shapes.md`), read in the order
@@ -374,8 +374,8 @@ that room's supervisor, whose round there writes them as its message, its stages
   the room it went to is armed to relay its next answer to the waiting room as a quiet instruction (sort `relay`,
   `docs/bmo-window.md`, 「Quiet instruction」); a round that sends nothing arms nothing, and a waiting room that has
   already asked the most rooms one room may ask within the stretch arms no more.
-- **A person's own words are not handed:** what the owner puts in a room from the console, forwards there or does
-  to a message is his own (`docs/receiver.md`, 「The owner's words」), and a line the receiver says as the service
+- **A person's own words are not handed:** what a person puts in a room from the console, forwards there or does
+  to a message is their own (`docs/receiver.md`, 「Words from the console」), and a line the receiver says as the service
   is the system's own (`docs/voiced-notices.md`, 「System notices」 and 「Lines that stay fixed」).
 
 ## Typing

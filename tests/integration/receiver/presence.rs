@@ -304,8 +304,8 @@ async fn the_consoles_typing_is_told_and_handed_to_the_room_in_the_writers_own_v
 
   assert_eq!(
     handed,
-    [(Some(ChatVoice::HumanReader), Some(OWNERS)), (Some(ChatVoice::BotAccount), Some(BEA))],
-    "the owner's in his own voice, another account's in the service's own voice naming it"
+    [(Some(ChatVoice::BotAccount), Some(OWNERS)), (Some(ChatVoice::BotAccount), Some(BEA))],
+    "each in the service's own voice naming it, the owner's as anyone's who set no messenger account"
   );
 
   let (status, answer) =

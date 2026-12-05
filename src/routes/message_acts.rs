@@ -1,9 +1,9 @@
 //! A signed-in person's acts on a room's message from the console (docs/api.md, 「Messages」; docs/messages.md,
 //! 「What an agent can send back」): a reaction of their own, a pin, an edit and a delete of their own message, the
 //! delete of any by one who governs the room, a sticker of the record's set, and the room's pinned messages. The
-//! record keeps each act and tells `message.changed`; the owner's acts go on in his own voice where the message
-//! stands on the room's other providers, in the room's own where a provider refuses his, and a member's stand on
-//! the record alone. An act a provider did not carry is named under `notCarried` beside the message's own fields,
+//! record keeps each act and tells `message.changed`; every account's acts, the owner's among them, go on where the message
+//! stands on the room's other providers, in the account's own messenger account where it set one and in the
+//! provider's own voice otherwise. An act a provider did not carry is named under `notCarried` beside the message's own fields,
 //! and the record keeps the act the same. Every act reaches its room through the write guard, so none is taken in
 //! another account's private room.
 
@@ -43,15 +43,9 @@ impl Caller {
   }
 
   // Who the caller is as the room's other providers are handed their words and acts, under the name they are shown
-  // by; none for a user the web unit keys by no number, who is no account.
+  // by, the owner as any account; none for a user the web unit keys by no number, who is no account.
   fn said_by(&self, name: &str) -> Option<SaidBy> {
-    let account = self.user.parse::<i64>().ok();
-
-    if self.owner {
-      return Some(SaidBy::Owner { account });
-    }
-
-    account.map(|account| SaidBy::Account {
+    self.user.parse::<i64>().ok().map(|account| SaidBy::Account {
       account,
       name: name.to_owned(),
     })

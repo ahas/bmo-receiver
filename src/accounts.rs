@@ -465,23 +465,15 @@ pub async fn private_rooms_of(receiver: &Receiver, account: i64) -> Result<Vec<i
   )
 }
 
-/// Who an account's words in the console stand under: the owner's sender where the web unit links the account to
-/// it, and the account's record identity otherwise, made where it is missing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Speaker {
-  Owner,
-  Account { sender: i64 },
-}
-
-/// The sender an account speaks as in the console.
-pub async fn speaker(receiver: &Receiver, account: i64) -> Result<Speaker, NotReceived> {
+/// The sender an account's words in the console stand under: the owner's own sender for the account the web unit
+/// links to it, so whatever the receiver reads as the owner's (his commands, the agents his words wake) holds for
+/// them, and the account's record identity, made where it is missing, for every other.
+pub async fn speaker(receiver: &Receiver, account: i64) -> Result<i64, NotReceived> {
   if owner_account(receiver).await? == Some(account) {
-    return Ok(Speaker::Owner);
+    return Ok(receiver.owner_id());
   }
 
-  Ok(Speaker::Account {
-    sender: identity(receiver.db(), account).await?,
-  })
+  Ok(identity(receiver.db(), account).await?)
 }
 
 /// The rooms the record keeps as the account's private rooms, in room order: never a sealed one, which names none.

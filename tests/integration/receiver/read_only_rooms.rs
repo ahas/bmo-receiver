@@ -19,7 +19,7 @@ use tower::ServiceExt;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::as_console;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, registration, standing, woken,
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
@@ -182,11 +182,19 @@ async fn a_call_by_name_in_a_read_only_room_starts_no_turn_and_is_kept_while_the
 async fn the_owners_console_words_go_out_in_his_own_voice_in_a_read_only_room_and_an_agents_send_is_refused()
  {
   let (scratch, _data, standing, road) = stood().await;
-  let port = routes(standing.receiver.clone(), as_console(TOKEN));
-  let (status, answer) =
-    asked(&port, "/owner/messages", json!({ "chatId": READER_ROOM, "text": "The game begins." })).await;
 
-  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  // A room read in the owner's account alone takes a person's words in their own messenger account alone, his too.
+  standing.owner_speaking_on(&road).await;
+
+  let port = routes(standing.receiver.clone(), as_console(TOKEN));
+  let (status, answer) = asked(
+    &port,
+    &format!("/rooms/{READER_ROOM}/words"),
+    json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "The game begins." }),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED, "{answer:?}");
   assert_eq!(
     road.sent().iter().map(|held| (held.room_id, held.mode)).collect::<Vec<_>>(),
     [(READER_ROOM, Some(ChatVoice::HumanReader))],

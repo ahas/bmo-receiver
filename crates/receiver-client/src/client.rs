@@ -701,11 +701,6 @@ impl ReceiverClient {
     Self::nothing(self.request(Method::DELETE, &["instructions", &instruction_id.to_string()])).await
   }
 
-  /// `POST /owner/instructions`.
-  pub async fn owner_instruction(&self, instruction: &OwnerInstruction) -> Answer<()> {
-    Self::nothing(self.send(Method::POST, &["owner", "instructions"], instruction)).await
-  }
-
   /// `PUT /room-holders/{holderName}`.
   pub async fn declare_holder(&self, holder_name: &str, holder: &RoomHolder) -> Answer<()> {
     Self::nothing(self.send(Method::PUT, &["room-holders", holder_name], holder)).await
@@ -714,11 +709,6 @@ impl ReceiverClient {
   /// `POST /sends`.
   pub async fn send_tool(&self, request: &SendRequest) -> Answer<SendAnswer> {
     Self::answered(self.send(Method::POST, &["sends"], request)).await
-  }
-
-  /// `POST /owner/messages`.
-  pub async fn owner_message(&self, message: &OwnerMessage) -> Answer<Created> {
-    Self::answered(self.send(Method::POST, &["owner", "messages"], message)).await
   }
 
   /// `POST /talks`.

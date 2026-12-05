@@ -67,7 +67,7 @@ async fn an_account_is_muted_by_its_record_identity_and_a_write_repeated_answers
   let (status, read) = get(&front, &format!("{}?by={ADMIN}", account_path(MEMBER))).await;
 
   assert_eq!(status.as_u16(), 200, "{read}");
-  assert_eq!(read, json!({ "muted": false, "mayWrite": true }));
+  assert_eq!(read, json!({ "muted": false, "mutable": true, "mayWrite": true }));
   assert_eq!(
     scratch
       .texts(r#"SELECT "user_id" FROM "provider_users" WHERE "user_id" = 'account:55'"#)
@@ -111,7 +111,7 @@ async fn a_listed_person_is_muted_by_their_number_in_the_room() {
   assert_eq!(muted_senders(&scratch).await, vec![PERSON.to_string()]);
   assert_eq!(
     get(&front, &format!("{}?by={ADMIN}", person_path(PERSON))).await.1,
-    json!({ "muted": true, "mayWrite": true })
+    json!({ "muted": true, "mutable": true, "mayWrite": true })
   );
 
   let (status, lifted) = remove(&front, &format!("{}?by={ADMIN}", person_path(PERSON))).await;
@@ -133,7 +133,10 @@ async fn the_owner_is_muted_nowhere_by_his_account_or_his_number() {
     let (status, refused) = remove(&front, &format!("{path}?by={ADMIN}")).await;
 
     assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("owner-not-muted")), "{refused}");
-    assert_eq!(get(&front, &format!("{path}?by={ADMIN}")).await.1["muted"], json!(false));
+    let read = get(&front, &format!("{path}?by={ADMIN}")).await.1;
+
+    // The read says so, so the console offers no switch for him.
+    assert_eq!((&read["muted"], &read["mutable"]), (&json!(false), &json!(false)), "{read}");
   }
 
   assert_eq!(muted_senders(&scratch).await, Vec::<String>::new());

@@ -1,7 +1,6 @@
-//! Words and files typed into a room on the screen (docs/receiver.md, 「The owner's words」, 「Console rooms and
-//! accounts」): in every room they are kept under a console number and under who speaks them, the owner on his road
-//! or an account on its own, handed to the room's conversations as any words are, and carried to the room's other
-//! providers as who said them goes. A room the receiver does not hold is refused before anything is written.
+//! Words and files typed into a room on the screen (docs/receiver.md, 「Console rooms and accounts」): in every room
+//! they are kept under a console number and under the account that speaks them, handed to the room's conversations
+//! as any words are, and carried to the room's other providers as who said them goes. A room the receiver does not hold is refused before anything is written.
 
 use axum::{
   Json,
@@ -15,11 +14,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::accounts::speaker;
-use super::writable::{WritableRoom, Writer};
+use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, store};
 use crate::data_root::{DataRoot, room_path};
 use crate::now_ms;
-use crate::presence::taken::linked;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::{Arriving, Incoming};
 use crate::receiver::speech::NotSaid;
@@ -28,16 +26,6 @@ use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
 use crate::roads::{Road, record};
 use crate::routes::message_files::inside;
 use crate::secrets;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SayBody {
-  chat_id: i64,
-  text: String,
-
-  #[serde(default)]
-  reply_to: Option<Value>,
-}
 
 // A number written as words is read as far as its digits go, the way a browser's parseInt reads one.
 fn leading_integer(text: &str) -> Option<i64> {
@@ -106,33 +94,6 @@ pub(super) struct Speaking {
   pub sender_id: i64,
   pub name: String,
   pub said_by: SaidBy,
-}
-
-impl Speaking {
-  /// The owner, under his number and the name the room shows him by, in the account linked to him.
-  pub async fn owner(receiver: &Receiver, chat_id: i64) -> Self {
-    Self {
-      sender_id: receiver.owner_id(),
-      name: receiver.owner_name(chat_id).await,
-      said_by: SaidBy::Owner {
-        account: linked(receiver, receiver.owner_id()).await,
-      },
-    }
-  }
-}
-
-/// `POST /owner/messages`: the owner's words, on his own road, which writes in no other account's private room.
-pub async fn say(State(served): State<Served>, writer: Writer) -> Answered {
-  let asked = read::<SayBody>(writer.body())?;
-  let receiver: Receiver = (*served.receiver).clone();
-
-  writer.owners().room(&receiver, asked.chat_id).await?;
-
-  let text = speakable(&receiver, asked.chat_id, &asked.text).await?;
-  let speaking = Speaking::owner(&receiver, asked.chat_id).await;
-  let id = said(&receiver, asked.chat_id, &text, asked.reply_to.as_ref(), speaking).await?;
-
-  answered(json!({ "id": id }))
 }
 
 /// Words to put into a room, their secret-shaped runs taken out: refused where nothing is left, where the receiver
@@ -242,12 +203,11 @@ async fn carried(
   Ok(())
 }
 
-/// A form of files put into a room on the screen, as it was read: its room and the account speaking where the form
-/// names them, the caption, the message it answers, whether it is a voice note, and the files, each written to the
-/// disk as it arrived.
+/// A form of files put into a room on the screen, as it was read: the account speaking where the form names it, the
+/// caption, the message it answers, whether it is a voice note, and the files, each written to the disk as it
+/// arrived.
 #[derive(Default)]
 pub(super) struct FilesForm {
-  pub chat_id: Option<i64>,
   pub account: Option<i64>,
   pub name: Option<String>,
   caption: String,
@@ -277,7 +237,6 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
     let name = field.name().unwrap_or_default().to_owned();
 
     match name.as_str() {
-      "chatId" => read.chat_id = leading_integer(&field.text().await.map_err(unreadable)?),
       "account" => read.account = leading_integer(&field.text().await.map_err(unreadable)?),
       "name" => read.name = Some(field.text().await.map_err(unreadable)?),
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,
@@ -318,22 +277,6 @@ pub(super) async fn sendable(receiver: &Receiver, chat_id: i64, form: &FilesForm
   }
 
   locked(receiver, chat_id).await
-}
-
-pub async fn say_file(State(served): State<Served>, writer: Writer) -> Answered {
-  let receiver: Receiver = (*served.receiver).clone();
-  let mut writer = writer.owners();
-  let form = files_form(writer.form().await?, receiver.data_root()).await?;
-  let Some(chat_id) = form.chat_id else {
-    return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "chatId (number) and file are required"));
-  };
-
-  writer.room(&receiver, chat_id).await?;
-  sendable(&receiver, chat_id, &form).await?;
-
-  let speaking = Speaking::owner(&receiver, chat_id).await;
-
-  files_said(&receiver, chat_id, form, speaking).await
 }
 
 /// The files of a form kept in a room under who speaks them, each as its own message with the caption beside it,
@@ -638,16 +581,11 @@ pub struct ForwardBody {
 
 // Who a forward is kept as: who the account speaks as, under the shown name the call gives, else the name its
 // identity last went by, else its key.
-async fn forwarder(
-  receiver: &Receiver,
-  room: i64,
-  account: i64,
-  name: Option<&str>,
-) -> Result<Speaking, Refusal> {
+async fn forwarder(receiver: &Receiver, account: i64, name: Option<&str>) -> Result<Speaking, Refusal> {
   let given = name.map(str::trim).filter(|name| !name.is_empty());
-  let speaking = speaker(receiver, room, account, given.unwrap_or_default()).await?;
+  let speaking = speaker(receiver, account, given.unwrap_or_default()).await?;
 
-  if given.is_some() || matches!(speaking.said_by, SaidBy::Owner { .. }) {
+  if given.is_some() {
     return Ok(speaking);
   }
 
@@ -717,7 +655,7 @@ pub async fn forward(
     sender_id,
     name,
     said_by,
-  } = forwarder(&receiver, asked.to, account, asked.name.as_deref()).await?;
+  } = forwarder(&receiver, account, asked.name.as_deref()).await?;
   let kept = record::Kept {
     chat_id: asked.to,
     number: None,

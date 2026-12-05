@@ -355,18 +355,6 @@ pub struct Typing {
   pub every_ms: u64,
 }
 
-/// The owner's words from the console to a room's session, as the quiet instruction they go in as.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Console {
-  pub sort: String,
-  /// The marker the owner's console words carry, their text as data, and the rule the marker stands for in the
-  /// room's block.
-  pub marker: String,
-  pub instruction: Vec<String>,
-  pub rule: String,
-}
-
 /// A line typed into the default answerer's program: the number it is shown under and the lead ahead of its round.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -409,7 +397,6 @@ pub struct ChatRound {
   pub typing: Typing,
   pub instructions: Instructions,
   pub backlog: Backlog,
-  pub console: Console,
   pub typed: Typed,
   pub reference: Reference,
   pub situation: Situation,

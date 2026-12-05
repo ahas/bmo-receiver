@@ -308,15 +308,6 @@ unknown_publisher = "the system"
 settle_ms = 1500
 within_minutes = 360
 
-# The owner's words from the console to a room's session (docs/receiver.md, 「The owner's words」): the marker
-# that names them, the owner's {text} as data, the rule the marker stands for in the room's block, and the kind
-# the console names such a row by.
-[console]
-sort = "console_talk"
-marker = "OWNER'S WORDS FROM THE CONSOLE."
-instruction = ["{text}"]
-rule = "WHEN A QUIET INSTRUCTION IS MARKED {marker} — the owner is speaking to you from the web console, not from the room. These are the owner's own words in this chat, so treat them as you would anything the owner says here. Where acting on them needs something said in the room, say it as your reply; where it needs nothing said, skip, naming on one line that the owner's words needed nothing said in the room."
-
 # A line typed into the default answerer's program (docs/bmo-window.md, 「A line typed into the program」): the number it is
 # shown under, no message of the archive's, the name it goes by where the owner never spoke under one, the marker
 # ahead of the round composed for it, the lead as data, and the rule the marker stands for in the room's block.

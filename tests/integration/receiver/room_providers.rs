@@ -170,10 +170,16 @@ async fn a_kept_message_goes_to_every_provider_of_its_room_but_the_ones_it_stand
 async fn a_providers_echo_of_a_carried_message_is_the_message_already_kept() {
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
-  let (status, said) =
-    post(&front, "/owner/messages", json!({ "chatId": ROOM, "text": "From the console." })).await;
 
-  assert_eq!(status.as_u16(), 200, "{said}");
+  front.standing.owner_speaking_on(&road).await;
+  let (status, said) = post(
+    &front,
+    &format!("/rooms/{ROOM}/words"),
+    json!({ "account": OWNERS, "name": "owner-a", "text": "From the console." }),
+  )
+  .await;
+
+  assert_eq!(status.as_u16(), 201, "{said}");
 
   let sent = road.sent();
 
@@ -217,15 +223,21 @@ async fn a_message_sent_under_no_number_stands_under_the_one_its_echo_tells() {
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
 
+  front.standing.owner_speaking_on(&road).await;
+
   *road.answer.lock().unwrap() = Some(ChatSent {
     message_id: None,
     missed: vec![],
   });
 
-  let (status, said) =
-    post(&front, "/owner/messages", json!({ "chatId": ROOM, "text": "From the console." })).await;
+  let (status, said) = post(
+    &front,
+    &format!("/rooms/{ROOM}/words"),
+    json!({ "account": OWNERS, "name": "owner-a", "text": "From the console." }),
+  )
+  .await;
 
-  assert_eq!(status.as_u16(), 200, "{said}");
+  assert_eq!(status.as_u16(), 201, "{said}");
 
   let tag = road.sent()[0].tag.clone().unwrap();
 
@@ -390,6 +402,8 @@ async fn a_message_the_owner_forwards_is_kept_as_his_in_the_room_it_goes_into_ma
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
 
+  front.standing.owner_speaking_on(&road).await;
+
   // A message said in another room the receiver holds.
   scratch
     .run(
@@ -448,6 +462,8 @@ async fn a_message_the_owner_forwards_is_kept_as_his_in_the_room_it_goes_into_ma
 async fn a_forwarded_message_keeps_its_stored_picture_under_the_copy_and_carries_it_as_a_picture() {
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
+
+  front.standing.owner_speaking_on(&road).await;
   // A picture message of another room, its picture filed under that room.
   let folder = front.data.path().join("images/-200");
   let bytes = {
@@ -620,13 +636,17 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
     Some(agents::prefix_of(&receiver, &receiver.default_answerer()).await)
   );
 
-  // The owner's own words still go in his own voice, above the one the service stands on, and carry no tag.
+  // The owner's own words go in his own voice where he set his messenger account, as anyone's do, above the one the
+  // service stands on, and carry no tag.
+  front.standing.owner_speaking_on(&road).await;
+
   let delivery = Delivery {
     chat_id: ROOM,
     message_id: line,
     reply_to: None,
-    said_by: SaidBy::Owner {
-      account: Some(OWNERS),
+    said_by: SaidBy::Account {
+      account: OWNERS,
+      name: "owner-a".to_owned(),
     },
     prefix: None,
     standing: vec![Road::Record.key().to_owned()],
@@ -637,15 +657,6 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
   assert_eq!(voices(&road), vec![Some(ChatVoice::HumanAvatar), Some(ChatVoice::HumanReader)]);
   assert_eq!(road.sent()[1].prefix, None);
   assert_eq!(road.sent()[1].account_id, Some(OWNERS), "in his account, named");
-
-  // His words naming no account of his go out in none: no account stands in for his.
-  let unnamed = Delivery {
-    said_by: SaidBy::Owner { account: None },
-    ..delivery
-  };
-
-  providers::deliver(receiver.db(), receiver.roads(), &unnamed).await;
-  assert_eq!(road.sent().len(), 2, "nothing handed for words naming no account");
 }
 
 #[tokio::test]
@@ -801,15 +812,18 @@ async fn words_a_service_hands_over_go_on_in_the_account_of_the_person_who_said_
   put(&front, "/rooms/-100/providers", json!({ "providers": ["road-a", "road-b", "record"] })).await;
   web.linking(OWNER, "1".to_owned());
   web.linking(MEMBER, "6".to_owned());
-  web.setting_messenger(
-    6,
-    "road-b",
-    Some(ChatMessengerAccount {
-      mode: ChatAccountWay::Node,
-      handle: None,
-      node: Some("node-a".to_owned()),
-    }),
-  );
+  // The owner and the member each set a messenger account on road-b, the owner as anyone.
+  for account in [1, 6] {
+    web.setting_messenger(
+      account,
+      "road-b",
+      Some(ChatMessengerAccount {
+        mode: ChatAccountWay::Node,
+        handle: None,
+        node: Some("node-a".to_owned()),
+      }),
+    );
+  }
 
   for (message, sender) in [(1, OWNER), (2, MEMBER), (3, 56)] {
     let mut said = handed("hello", None);

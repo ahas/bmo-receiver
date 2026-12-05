@@ -24,7 +24,6 @@ mod message_files;
 mod mutes;
 mod notice_switches;
 mod openings;
-mod owner_words;
 mod presence;
 mod room_moves;
 mod room_removal;
@@ -59,8 +58,6 @@ use receiver_ports::http::PortFailure;
 
 use crate::Fault;
 use crate::receiver::Receiver;
-use crate::routes::owner_words::instruct;
-use crate::routes::say::{say, say_file};
 use crate::routes::sends::sends;
 use crate::routes::talks::talk;
 
@@ -395,11 +392,8 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("POST", "/instructions", post(instructions::queue_instruction)),
     ("GET", "/instructions/{instructionId}", get(instructions::instruction_state)),
     ("DELETE", "/instructions/{instructionId}", delete(instructions::withdraw)),
-    ("POST", "/owner/instructions", persons_words(post(instruct))),
     ("PUT", "/room-holders/{holderName}", put(instructions::declare)),
     ("POST", "/sends", post(sends)),
-    ("POST", "/owner/messages", persons_words(post(say))),
-    ("POST", "/owner/message-files", persons_words(taking_files(post(say_file)))),
     ("POST", "/rooms/{roomId}/words", persons_words(post(accounts::words))),
     (
       "POST",

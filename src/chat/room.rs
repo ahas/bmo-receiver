@@ -380,7 +380,6 @@ pub async fn room_context(
     fill_marks(&CHAT_ROUND.push.rule, &[("marker", &CHAT_ROUND.push.marker)]),
     fill_marks(&CHAT_ROUND.relay.rule, &[("marker", &CHAT_ROUND.relay.marker)]),
     fill_marks(&CHAT_ROUND.handed.rule, &[("marker", &CHAT_ROUND.handed.marker)]),
-    fill_marks(&CHAT_ROUND.console.rule, &[("marker", &CHAT_ROUND.console.marker)]),
     fill_marks(&CHAT_ROUND.typed.rule, &[("marker", &CHAT_ROUND.typed.marker)]),
     CHAT_ROUND.voice.summary_rule_stated(),
     CHAT_ROUND.voice.reading_rule_stated(),

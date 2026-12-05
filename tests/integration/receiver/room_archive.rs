@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, led_by, led_by_unit, post, put, stood_on};
-use crate::integration::common::units::{AGENT, OWNER, StandInChat, registration};
+use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, registration};
 
 const ROOM: i64 = -100;
 // The administrator's account, which can own a supervisor and so lead a room.
@@ -70,7 +70,12 @@ async fn the_administrator_locks_a_room_no_account_leads_and_opens_it_again_and_
 
   // Words typed into the locked room are refused before anything is kept.
   let before = kept(&scratch).await;
-  let (status, refused) = post(&front, "/owner/messages", json!({ "chatId": ROOM, "text": "Hello" })).await;
+  let (status, refused) = post(
+    &front,
+    &format!("/rooms/{ROOM}/words"),
+    json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "Hello" }),
+  )
+  .await;
 
   assert_eq!((status.as_u16(), refused["code"].as_str()), (409, Some("room-archived")), "{refused}");
   assert_eq!(kept(&scratch).await, before);
@@ -81,9 +86,14 @@ async fn the_administrator_locks_a_room_no_account_leads_and_opens_it_again_and_
   assert_eq!(status.as_u16(), 200, "{opened}");
   assert_eq!(opened["archivedAt"], json!(null));
 
-  let (status, said) = post(&front, "/owner/messages", json!({ "chatId": ROOM, "text": "Hello" })).await;
+  let (status, said) = post(
+    &front,
+    &format!("/rooms/{ROOM}/words"),
+    json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "Hello" }),
+  )
+  .await;
 
-  assert_eq!(status.as_u16(), 200, "{said}");
+  assert_eq!(status.as_u16(), 201, "{said}");
 }
 
 #[tokio::test]

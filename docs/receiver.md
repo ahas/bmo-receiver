@@ -7,7 +7,7 @@ What the receiver is, what it carries, and how it stands among the units around 
 ```mermaid
 flowchart TD
   CS[Chat services<br/>through bmo-chat] -->|POST /message, /attachment, /edited, /gathered| Rx[Receiver: rooms, wake, roads]
-  Console[Console] -->|an account's words, members, the owner's road, reads| Rx
+  Console[Console] -->|an account's words, members, reads| Rx
   Rx --> DB[(The receiver's database)]
   Rx --> Conv[The one runner:<br/>each agent's conversations]
   Pass[The instruction pass] --> Conv
@@ -65,9 +65,8 @@ flowchart TD
     every agent's rows of the instruction pass, and the words the room sessions left untaken taken up as the
     receiver starts, each answer handed back to the receiver like any word filed in the room;
   - the console's road in (「Console rooms and accounts」 below): an account's words and files said in a room
-    (`POST /rooms/{roomId}/words`, `POST /rooms/{roomId}/word-files`), a room's members by account, and the
-    record identity of each account; and the owner's road, `POST /owner/messages` and `POST /owner/message-files`
-    into any room it holds, the second with `voice` for a recording;
+    (`POST /rooms/{roomId}/words`, `POST /rooms/{roomId}/word-files`, the second with `voice` for a recording),
+    the owner's as anyone's, a room's members by account, and the sender each account's words stand under;
   - the delivery of every kept message to the room's chat providers (「A room's chat providers」 below);
   - the words' form of its own sends: the scaffolding guard, the dash net, and the words handed to the room's chat
     service in the form its dialect reads; refused where nothing but scaffolding is left;
@@ -488,15 +487,18 @@ flowchart TD
   room, or the room added so the service reads it through the owner's account, which the room's platform and the
   addition give.
 
-## The owner's words
+## Words from the console
 
-- **`POST /owner/messages` and `POST /owner/message-files` put the owner's words into a room from the console.**
+- **`POST /rooms/{roomId}/words` and `POST /rooms/{roomId}/word-files` put an account's words into a room from the
+  console,** the owner's as anyone's.
   - The words, and the caption a file or a voice note carries, are read for secret-shaped runs before anything
     is kept (`docs/messages.md`, 「Secrets taken out」); words that are nothing but markers are kept and wake no
     agent.
   - The words are archived in the room under a console number (`docs/unified-bmo.md`, 「The cases」), under the
-    owner's number and the owner's own name, and handed to the room's conversations as any of the owner's words
-    are; then they go to the room's other providers as every kept message does, in the owner's own voice.
+    sender the account's words stand under (「Console rooms and accounts」) and the name the call gives, and handed
+    to the room's conversations as any words of that sender are; then they go to the room's other providers as
+    every kept message does, in the account's own messenger account where its person set one and in the provider's
+    own voice naming it otherwise (「Console rooms and accounts」, 「An account's words on a messenger」).
   - A `replyTo` names the archived message the words answer; one the archive does not hold is refused 409 and
     nothing is kept.
   - Files are archived each as its own message with the words typed beside them. They go to each provider in the
@@ -524,11 +526,6 @@ flowchart TD
     caption beside it, and handed to the room's other providers as a voice message with that caption. The
     console records it; no reading of it is made, so what it says stands only in the recording. A call with
     no file, more than one, or one that is no sound is refused 400, and a file past the room's limit 413.
-- **`POST /owner/instructions` says the owner's words to a room's session**, marked as the owner speaking from the
-  console and carrying his text as data, read for secret-shaped runs first (`docs/messages.md`, 「Secrets taken
-  out」) and delivered as a quiet instruction, with the rule the marker stands for in the room's block, so the
-  room sees nothing but the answer it leads to; a chat the archive has never seen is refused.
-
 ## Console rooms and accounts
 
 The console comes first and a provider only supplies chat and connects it; in the console a person is their
@@ -546,15 +543,16 @@ flowchart TD
   R --> P
 ```
 
-- **The console's road is not the owner's road.** What is granted to the owner hangs on his sender, which the web
+- **Coming through the console grants nothing.** What is granted to the owner hangs on his sender, which the web
   unit links to his account, and never on words having come through the console: his commands, his wake in his
   private chat, the owner's directive a round owes an answer to, the turn marked his
-  that files work as asked by the owner, his answer to a job's open question, `sender-is-owner` and `owner-spoke`,
-  and his own voice on a messenger. `POST /owner/messages`, `POST /owner/message-files` and
-  `POST /owner/instructions` are the owner's road; the console uses them for the owner's account alone.
+  that files work as asked by the owner, his answer to a job's open question, `sender-is-owner` and `owner-spoke`.
+  The console has one road for every account's words, his among them: `POST /rooms/{roomId}/words` and
+  `POST /rooms/{roomId}/word-files`, naming the account that speaks; on a messenger his words go out as anyone's.
 - **An account's record identity** is the number its words stand under on the record, the console's road: a row
-  of the record's numbered people keyed by the account, made the first time it is asked for
-  (`PUT /accounts/{account}/identity`) and the same one ever after. The same call may name it, and so does each of
+  of the record's numbered people keyed by the account, made the first time it is asked for and the same one ever
+  after. `PUT /accounts/{account}/identity` answers the sender the account's words stand under: the owner's sender
+  for the account the web unit links to it, and the record identity for every other. The same call may name it, and so does each of
   the account's words, files or forwards that carries a name: the latest is kept in `people_names`, and every
   reading of the person's name answers it, so the console tells the record a changed name without any words. The
   web unit links it to the account's user
@@ -563,8 +561,8 @@ flowchart TD
   (`docs/wake.md`, 「Who reaches the session」).
 - **An account's words** (`POST /rooms/{roomId}/words`, `POST /rooms/{roomId}/word-files`) are filed under the
   owner's sender where the account is the one the web unit links to the owner's sender, and under the account's
-  record identity otherwise, made where it is missing; under the owner's name in the room for the owner, as his
-  words from the console always stood, and under the shown name the console gives for any other account. From
+  record identity otherwise, made where it is missing; under the shown name the console gives, the owner's
+  account as any other. From
   there they are kept, judged, woken on and carried exactly as any message, whether the sender is the owner read
   off the sender as for every message. A web unit that cannot say which account the owner's is refuses the words
   502 `upstream-failed` and nothing is kept.
@@ -649,15 +647,9 @@ flowchart TD
   keeps its private rooms as they stand. The account reads its room while it exists, and no other account reads or
   writes in it; nothing removes another account's private room but
   that account's removal (「An account's removal」).
-- **The owner's own road writes as the owner:** `POST /owner/messages`, `POST /owner/message-files` and
-  `POST /owner/instructions` write in his own private room always, whether or not an account is linked to his
-  sender yet, and in a room no account's private room always; a room the record keeps nothing of is no one's, and
-  the web unit is not asked of it. In a room private to an account they write where the call names that account,
-  or, naming none, where the web unit links that account to the owner's sender, asked only then; in a sealed room
-  other than his own they never write. So while no account is linked to his sender the owner speaks as before in
-  his own private room and in every group room, from the console's owner road and from a chat service alike, and
-  writes in no account's private room, his own BMO's among them, until the link names his account. A chat
-  service's hand-over of his words is a unit's and judged nowhere.
+- **The owner writes as any account:** his console words name his account, and a room private to another
+  account refuses them as it refuses anyone's. A chat service's hand-over of his words is a unit's and judged
+  nowhere.
 - **A unit acting as itself names no account,** under the receiver's token, and is refused in no room: this is the
   deployment's own platform grant (「Who governs a room」), the one every such call stands on: an agent's
   own acts through its tools (`POST /sends`, a handoff, a handover, a talk), a unit's instruction or notice into a
@@ -673,10 +665,7 @@ flowchart TD
   - an account's words go in `human-reader`, naming that account, where its person set a messenger account on that
     service (「A person's messenger account」) and the service declares the mode. The setting is read the one same way
     for everyone; where it cannot be read, the words are not carried there and the journal says why;
-  - the owner's words go in `human-reader`, naming his account, where he set none as well, and a service that cannot
-    act in his account refuses them; words of his that name no account of his go out nowhere, since no account
-    stands in for his;
-  - another account's words, where its person set none there or the service refuses them in that person's account,
+  - an account's words, the owner's as anyone's, where its person set none there or the service refuses them in that person's account,
     go in the provider's own voice, a `bot-account` or `own-account` mode it declares
     active, and name that account as the one they go out in (`accountId`), never the room's leader's, so a
     provider that holds an account for each person sends them in that person's own or refuses them. A provider

@@ -320,28 +320,18 @@ async fn words_another_account_says_carry_nothing_granted_to_the_owner() {
 }
 
 #[tokio::test]
-async fn the_owners_account_through_the_console_keeps_all_his_own_road_gives_him() {
+async fn the_owners_account_through_the_console_speaks_as_his_own_sender_and_the_owner() {
   let stood = stood(false).await;
   let room = group(&stood.port, OWNERS).await;
   let through_account = said(&stood.port, room, OWNERS, "Owner", "good morning").await;
-  let (status, through_road) = asked(
-    &stood.port,
-    "POST",
-    "/owner/messages",
-    Some(json!({ "chatId": room, "text": "good evening" })),
-  )
-  .await;
-  let through_road = through_road["id"].as_i64().unwrap();
 
-  assert_eq!(status, StatusCode::OK);
-  assert_eq!(
-    kept_as(&stood, room, through_account).await,
-    kept_as(&stood, room, through_road).await,
-    "the same sender and the same name his road files"
-  );
   assert_eq!(kept_as(&stood, room, through_account).await.0, OWNER);
+  assert_eq!(
+    identity(&stood.port, OWNERS).await,
+    OWNER,
+    "his identity is the sender his words stand under"
+  );
   assert_eq!(woken_as_owner(&stood.standing, room, through_account), Some(true));
-  assert_eq!(woken_as_owner(&stood.standing, room, through_road), Some(true));
   assert!(joins_round(true, &[OWNER], OWNER));
 
   said(&stood.port, room, OWNERS, "Owner", "photos:on").await;
@@ -356,8 +346,8 @@ async fn the_owners_account_through_the_console_keeps_all_his_own_road_gives_him
 
   assert_eq!(
     carried(&stood.linked),
-    [("hello there".to_owned(), Some(ChatVoice::HumanReader), None)],
-    "on a messenger in his own voice, as his road carries it"
+    [("Owner: hello there".to_owned(), Some(ChatVoice::BotAccount), None)],
+    "on a messenger his words go as anyone's do who set no messenger account of their own"
   );
 }
 
@@ -1329,15 +1319,6 @@ fn named_elsewhere(route: &str, room: i64) -> Option<Write> {
     "DELETE /pinned-rooms/{room}" => ("DELETE", format!("/pinned-rooms/{room}"), None),
     "PUT /avatars/{kind}/{subject}" => ("PUT", format!("/avatars/room/{room}"), form("")),
     "DELETE /avatars/{kind}/{subject}" => ("DELETE", format!("/avatars/room/{room}"), None),
-    "POST /owner/messages" => {
-      ("POST", "/owner/messages".to_owned(), Some(json!({ "chatId": room, "text": "hi" })))
-    }
-    "POST /owner/instructions" => (
-      "POST",
-      "/owner/instructions".to_owned(),
-      Some(json!({ "chatId": room, "text": "do it" })),
-    ),
-    "POST /owner/message-files" => ("POST", "/owner/message-files".to_owned(), form(&format!("{room}"))),
     _ => return None,
   })
 }
@@ -1860,74 +1841,6 @@ async fn an_addition_whose_room_half_fails_asks_the_agency_nothing() {
     0,
     "and the room made for it is taken back"
   );
-}
-
-// The owner's own road into a room, as the console's owner login hands it over, naming an account where one is
-// given.
-async fn owners_words(stood: &Stood, room: i64, account: Option<i64>) -> (StatusCode, Value) {
-  let body = json!({ "chatId": room, "text": "the owner speaks" });
-
-  match account {
-    Some(account) => {
-      relayed(
-        &stood.port,
-        ("POST", "/owner/messages".to_owned(), Some(body)),
-        account,
-        "administrator",
-      )
-      .await
-    }
-    None => asked(&stood.port, "POST", "/owner/messages", Some(body)).await,
-  }
-}
-
-#[tokio::test]
-async fn while_no_account_is_linked_to_the_owner_he_speaks_on_his_own_road_as_before() {
-  let stood = stood_linked(false, false).await;
-  let room = group(&stood.port, BEA).await;
-
-  for account in [None, Some(OWNERS)] {
-    assert_eq!(
-      owners_words(&stood, OWNER, account).await.0,
-      StatusCode::OK,
-      "his private room, {account:?}"
-    );
-    assert_eq!(owners_words(&stood, room, account).await.0, StatusCode::OK, "a group room, {account:?}");
-  }
-
-  let (status, refusal) = owners_words(&stood, BEAS_ROOM, None).await;
-
-  assert_eq!(
-    (status, refusal["code"].clone()),
-    (StatusCode::FORBIDDEN, json!("private-room")),
-    "{refusal}"
-  );
-  assert_eq!(
-    says(&stood.port, OWNER, OWNERS, "Owner", "as an account").await.0,
-    StatusCode::FORBIDDEN,
-    "an account's words in his sealed room are refused until the link names it"
-  );
-
-  stood.standing.web.linking(OWNER, OWNERS.to_string());
-
-  assert_eq!(owners_words(&stood, OWNER, None).await.0, StatusCode::OK);
-  assert_eq!(says(&stood.port, OWNER, OWNERS, "Owner", "as his account").await.0, StatusCode::CREATED);
-  assert_eq!(
-    asked(&stood.port, "GET", &format!("/rooms/{OWNER}"), None).await.1["privateOf"],
-    json!(OWNERS)
-  );
-}
-
-#[tokio::test]
-async fn the_owners_road_into_a_room_of_no_account_asks_no_web_unit() {
-  let stood = stood(false).await;
-  let room = group(&stood.port, BEA).await;
-
-  stood.standing.web.going_down();
-
-  assert_eq!(owners_words(&stood, room, None).await.0, StatusCode::OK, "a group room is no one's");
-  assert_eq!(owners_words(&stood, OWNER, None).await.0, StatusCode::OK, "his own private room is his");
-  assert_eq!(asked(&stood.port, "GET", "/rooms", None).await.0, StatusCode::OK);
 }
 
 #[tokio::test]

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::say::{Speaking, files_form, files_said, said, sendable, speakable};
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, query, read, refused, store};
-use crate::accounts::{self, Member, Privacy, Speaker};
+use crate::accounts::{self, Member, Privacy};
 use crate::receiver::{NotReceived, Receiver};
 use crate::roads::providers::SaidBy;
 use crate::routes::say::known;
@@ -80,8 +80,9 @@ pub struct Naming {
   name: Option<String>,
 }
 
-/// `PUT /accounts/{account}/identity`: the account's record identity, made where it does not stand, and named where
-/// the body gives a name; a missing body is an empty one.
+/// `PUT /accounts/{account}/identity`: the sender the account's words stand under, as `accounts::speaker` gives it,
+/// the owner's sender for the owner's account and its record identity, made where it does not stand, for any other;
+/// named where the body gives a name, and a missing body is an empty one.
 pub async fn identity(State(served): State<Served>, Path(account): Path<String>, body: Bytes) -> Answered {
   let account = account_key(&account)?;
   let asked = if body.iter().all(u8::is_ascii_whitespace) {
@@ -99,7 +100,7 @@ pub async fn identity(State(served): State<Served>, Path(account): Path<String>,
     }
     given => given,
   };
-  let sender = accounts::identity(served.receiver.db(), account).await.map_err(store)?;
+  let sender = accounts::speaker(&served.receiver, account).await.map_err(reached)?;
 
   if let Some(name) = name {
     accounts::name_identity(served.receiver.db(), sender, name).await.map_err(store)?;
@@ -423,30 +424,23 @@ pub async fn take_out(
   Ok(StatusCode::NO_CONTENT)
 }
 
-/// Who an account speaks as in a room: the owner on his own sender for the owner's account, and the account under
-/// its record identity and the shown name the console gives for any other, which the identity goes by from then.
-pub(super) async fn speaker(
-  receiver: &Receiver,
-  room: i64,
-  account: i64,
-  name: &str,
-) -> Result<Speaking, Refusal> {
-  Ok(match accounts::speaker(receiver, account).await.map_err(reached)? {
-    Speaker::Owner => Speaking::owner(receiver, room).await,
-    Speaker::Account { sender } => {
-      if !name.is_empty() {
-        accounts::name_identity(receiver.db(), sender, name).await.map_err(store)?;
-      }
+/// Who an account speaks as in a room: the sender `accounts::speaker` gives, under the shown name the console gives,
+/// which the sender goes by from then; carried to the room's other providers as that account's words, the owner's
+/// as anyone's.
+pub(super) async fn speaker(receiver: &Receiver, account: i64, name: &str) -> Result<Speaking, Refusal> {
+  let sender = accounts::speaker(receiver, account).await.map_err(reached)?;
 
-      Speaking {
-        sender_id: sender,
-        name: name.to_owned(),
-        said_by: SaidBy::Account {
-          account,
-          name: name.to_owned(),
-        },
-      }
-    }
+  if !name.is_empty() {
+    accounts::name_identity(receiver.db(), sender, name).await.map_err(store)?;
+  }
+
+  Ok(Speaking {
+    sender_id: sender,
+    name: name.to_owned(),
+    said_by: SaidBy::Account {
+      account,
+      name: name.to_owned(),
+    },
   })
 }
 
@@ -474,14 +468,13 @@ pub async fn words(
   let (account, name) = named(asked.account, asked.name.as_deref())?;
   let receiver: Receiver = (*served.receiver).clone();
   let text = speakable(&receiver, room, &asked.text).await?;
-  let speaking = speaker(&receiver, room, account, &name).await?;
+  let speaking = speaker(&receiver, account, &name).await?;
   let id = said(&receiver, room, &text, asked.reply_to.as_ref(), speaking).await?;
 
   Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 
-/// `POST /rooms/{roomId}/word-files`: files an account sent in the console, as `POST /owner/message-files` takes
-/// them, kept and carried as any message.
+/// `POST /rooms/{roomId}/word-files`: files an account sent in the console, kept and carried as any message.
 pub async fn word_files(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -493,7 +486,7 @@ pub async fn word_files(State(served): State<Served>, writable: WritableRoom) ->
   writer.for_account(Some(account))?.room(&receiver, room).await?;
   sendable(&receiver, room, &form).await?;
 
-  let speaking = speaker(&receiver, room, account, &name).await?;
+  let speaking = speaker(&receiver, account, &name).await?;
 
   files_said(&receiver, room, form, speaking).await
 }

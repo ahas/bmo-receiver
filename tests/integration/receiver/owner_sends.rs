@@ -1,11 +1,11 @@
-//! What the console sends in the owner's own name (docs/receiver.md, 「The owner's words」): a line typed into any
-//! room kept under a console number and the name the room's own service shows him by, else his registered name,
-//! handed to the room's session and carried to the room's chat service in his own voice, files put in with the
-//! words carried as the albums the road takes with the caption on the first of them, words and files the room kept
-//! answered as kept and carried though the agency fails after, a file of any size kept and carried whole where no
-//! provider of the room declares a limit and one past a declared limit refused with it, a send asked of the
-//! receiver carried as its asker, and the owner's words taken under the console relay's credential alone, never
-//! under the receiver's own token (docs/api.md, 「Auth」).
+//! What the owner's account says in the console, on the road every account says words on (docs/receiver.md,
+//! 「Console rooms and accounts」): a line typed into any room kept under a console number, his own sender and the
+//! name the console gives, handed to the room's session and carried to the room's chat service in the messenger
+//! account he set, as anyone's words are, files put in with the words carried as the albums the road takes with the
+//! caption on the first of them, words and files the room kept answered as kept and carried though the agency fails
+//! after, a file of any size kept and carried whole where no provider of the room declares a limit and one past a
+//! declared limit refused with it, a send asked of the receiver carried as its asker, and the owner's words taken
+//! under the console relay's credential alone, never under the receiver's own token (docs/api.md, 「Auth」).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -66,6 +66,9 @@ async fn standing_on(road: StandInChat, data: &Path) -> (Scratch, Standing, Arc<
 
   agent.row.insert("role".to_owned(), serde_json::json!("chat"));
   standing.agency.registering([agent].to_vec());
+
+  // The owner set his own messenger account on the road, so his words go out in it, as anyone's do who set one.
+  standing.owner_speaking_on(&road).await;
 
   (scratch, standing, road)
 }
@@ -132,13 +135,13 @@ async fn a_line_the_owner_typed_in_his_own_chat_is_kept_under_a_console_number_a
   let (scratch, port, road) = stood(&[ROOM]).await;
   let (status, answer) = asked(
     &port,
-    "/owner/messages",
+    &format!("/rooms/{OWNER}/words"),
     TOKEN,
-    json_post(json!({ "chatId": OWNER, "text": "  Later, please.  "})),
+    json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "  Later, please.  "})),
   )
   .await;
 
-  assert_eq!(status, StatusCode::OK);
+  assert_eq!(status, StatusCode::CREATED);
   assert!(answer["id"].is_i64(), "{answer:?}");
   assert_eq!(
     road
@@ -166,18 +169,20 @@ async fn a_line_the_owner_typed_in_his_own_chat_is_kept_under_a_console_number_a
     scratch
       .texts(r#"SELECT "sender_name" FROM "messages" WHERE "chat_id" = 42 AND "via" = 'record'"#)
       .await,
-    [OWNERS_ACCOUNT.to_string()],
-    "a chat whose service never showed the owner files him under his account's number, never the agent's name",
+    ["owner-a".to_owned()],
+    "the owner's words stand under the name the console gives, never the agent's name",
   );
 }
 
 #[tokio::test]
 async fn the_owners_words_under_the_receivers_own_token_are_refused_and_the_console_relays_are_filed() {
   let (scratch, port, road) = stood(&[ROOM]).await;
-  let words = json_post(json!({ "chatId": OWNER, "text": "Spoken as the owner." }));
+  let words =
+    json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "Spoken as the owner." }));
+  let path = format!("/rooms/{OWNER}/words");
   let kept = r#"SELECT "text" FROM "messages" WHERE "chat_id" = 42 AND "via" = 'record'"#;
 
-  let (status, answer) = asked(&port, "/owner/messages", RECEIVER_TOKEN, words.clone()).await;
+  let (status, answer) = asked(&port, &path, RECEIVER_TOKEN, words.clone()).await;
 
   assert_eq!(
     (status, answer["code"].clone()),
@@ -187,74 +192,10 @@ async fn the_owners_words_under_the_receivers_own_token_are_refused_and_the_cons
   assert!(scratch.texts(kept).await.is_empty(), "nothing is filed under the receiver's own token");
   assert!(road.sent().is_empty(), "nothing is carried under the receiver's own token");
 
-  let (status, answer) = asked(&port, "/owner/messages", TOKEN, words).await;
+  let (status, answer) = asked(&port, &path, TOKEN, words).await;
 
-  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(status, StatusCode::CREATED, "{answer:?}");
   assert_eq!(scratch.texts(kept).await, ["Spoken as the owner.".to_owned()]);
-}
-
-#[tokio::test]
-async fn the_owners_console_line_stands_under_his_registered_name_where_no_service_showed_him() {
-  let scratch = Scratch::new().await;
-  let data = tempdir().unwrap();
-  let road = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER));
-  let standing = standing(scratch.db(), DataRoot::new(data.path()), [road].to_vec());
-
-  standing.web.users.lock().unwrap().insert(OWNER, "owner-user".to_owned());
-
-  let port = routes(standing.receiver.clone(), as_console(TOKEN));
-  let (status, answer) =
-    asked(&port, "/owner/messages", TOKEN, json_post(json!({ "chatId": OWNER, "text": "Hello." }))).await;
-
-  assert_eq!(status, StatusCode::OK, "{answer:?}");
-  assert_eq!(
-    scratch
-      .texts(&format!(
-        r#"SELECT "sender_name" FROM "messages" WHERE "chat_id" = 42 AND "message_id" = {}"#,
-        answer["id"]
-      ))
-      .await,
-    ["owner-user".to_owned()],
-  );
-}
-
-#[tokio::test]
-async fn the_owners_console_line_stands_under_the_name_his_chats_own_service_last_showed_him_by() {
-  let (scratch, port, _road) = stood(&[ROOM]).await;
-
-  for (message, name, via, at) in [
-    (1, "Owner Then", "road-a", 1_000),
-    (2, "Owner Now", "road-a", 2_000),
-    (-50, SENDER, "record", 3_000),
-  ] {
-    scratch
-      .run(
-        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
-           VALUES ($1, $2, $1, $3, $4, 'words', $5)"#,
-        vec![OWNER.into(), i64::from(message).into(), name.into(), i64::from(at).into(), via.into()],
-      )
-      .await;
-  }
-
-  let (status, answer) = asked(
-    &port,
-    "/owner/messages",
-    TOKEN,
-    json_post(json!({ "chatId": OWNER, "text": "Now, then." })),
-  )
-  .await;
-
-  assert_eq!(status, StatusCode::OK, "{answer:?}");
-  assert_eq!(
-    scratch
-      .texts(&format!(
-        r#"SELECT "sender_name" FROM "messages" WHERE "chat_id" = 42 AND "message_id" = {}"#,
-        answer["id"]
-      ))
-      .await,
-    ["Owner Now".to_owned()],
-    "the console's own rows, the agent's name among them, are never read for it",
-  );
 }
 
 #[tokio::test]
@@ -269,13 +210,13 @@ async fn a_line_the_owner_typed_in_another_room_is_kept_as_his_and_carried_to_it
   assert_eq!(
     asked(
       &port,
-      "/owner/messages",
+      &format!("/rooms/{ROOM}/words"),
       TOKEN,
-      json_post(json!({ "chatId": ROOM, "text": "The game begins."}))
+      json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "The game begins."}))
     )
     .await
     .0,
-    StatusCode::OK
+    StatusCode::CREATED
   );
   assert!(
     road.sent().iter().all(|held| held.mode == Some(ChatVoice::HumanReader)),
@@ -285,8 +226,8 @@ async fn a_line_the_owner_typed_in_another_room_is_kept_as_his_and_carried_to_it
     scratch
       .texts(r#"SELECT "sender_name" FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record'"#)
       .await,
-    [OWNERS_ACCOUNT.to_string()],
-    "the room keeps the words as the owner's, under his account",
+    ["owner-a".to_owned()],
+    "the room keeps the words as the owner's, under the name the console gives",
   );
   assert_eq!(
     road.sent().iter().map(|held| held.send.clone()).collect::<Vec<ChatSend>>(),
@@ -298,15 +239,25 @@ async fn a_line_the_owner_typed_in_another_room_is_kept_as_his_and_carried_to_it
     .to_vec(),
   );
   assert_eq!(
-    asked(&port, "/owner/messages", TOKEN, json_post(json!({ "chatId": -7, "text": "Hello"})))
-      .await
-      .0,
+    asked(
+      &port,
+      "/rooms/-7/words",
+      TOKEN,
+      json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "Hello"}))
+    )
+    .await
+    .0,
     StatusCode::NOT_FOUND
   );
   assert_eq!(
-    asked(&port, "/owner/messages", TOKEN, json_post(json!({ "chatId": ROOM, "text": " "})))
-      .await
-      .0,
+    asked(
+      &port,
+      &format!("/rooms/{ROOM}/words"),
+      TOKEN,
+      json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": " "}))
+    )
+    .await
+    .0,
     StatusCode::BAD_REQUEST
   );
 }
@@ -327,13 +278,13 @@ async fn words_the_rooms_chat_service_refuses_are_kept_with_why_and_the_screens_
 
   let (status, _) = asked(
     &port,
-    "/owner/messages",
+    &format!("/rooms/{ROOM}/words"),
     TOKEN,
-    json_post(json!({ "chatId": ROOM, "text": "The game begins." })),
+    json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "The game begins." })),
   )
   .await;
 
-  assert_eq!(status, StatusCode::OK, "the room keeps the words all the same");
+  assert_eq!(status, StatusCode::CREATED, "the room keeps the words all the same");
 
   let (_, line) = read(&port, "/rooms/-100/messages").await;
   let kept = &line["items"][0];
@@ -359,7 +310,13 @@ async fn words_in_a_room_no_road_carries_say_so() {
   scratch
     .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
     .await;
-  asked(&port, "/owner/messages", TOKEN, json_post(json!({ "chatId": ROOM, "text": "Anyone?" }))).await;
+  asked(
+    &port,
+    &format!("/rooms/{ROOM}/words"),
+    TOKEN,
+    json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "Anyone?" })),
+  )
+  .await;
 
   let (_, line) = read(&port, "/rooms/-100/messages").await;
 
@@ -388,9 +345,9 @@ async fn a_reply_to_a_message_the_room_does_not_hold_is_refused_and_one_it_holds
   assert_eq!(
     asked(
       &port,
-      "/owner/messages",
+      &format!("/rooms/{ROOM}/words"),
       TOKEN,
-      json_post(json!({ "chatId": ROOM, "text": "words", "replyTo": 999}))
+      json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "words", "replyTo": 999}))
     )
     .await
     .0,
@@ -399,13 +356,13 @@ async fn a_reply_to_a_message_the_room_does_not_hold_is_refused_and_one_it_holds
   assert_eq!(
     asked(
       &port,
-      "/owner/messages",
+      &format!("/rooms/{ROOM}/words"),
       TOKEN,
-      json_post(json!({ "chatId": ROOM, "text": "words", "replyTo": 7}))
+      json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "words", "replyTo": 7}))
     )
     .await
     .0,
-    StatusCode::OK
+    StatusCode::CREATED
   );
   assert_eq!(
     road.sent().iter().map(|held| held.send.clone()).collect::<Vec<ChatSend>>(),
@@ -439,7 +396,8 @@ async fn files_the_owner_put_in_a_room_go_as_the_albums_the_road_takes_with_the_
 
   let body = form(
     &[
-      ("chatId".to_owned(), "-100".to_owned()),
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
       ("text".to_owned(), "Two pictures\nand a paper".to_owned()),
     ],
     &[
@@ -448,7 +406,7 @@ async fn files_the_owner_put_in_a_room_go_as_the_albums_the_road_takes_with_the_
       ("application/pdf".to_owned(), "paper.pdf".to_owned(), "pdf".to_owned()),
     ],
   );
-  let (status, answer) = form_asked(&port, "/owner/message-files", body).await;
+  let (status, answer) = form_asked(&port, "/rooms/-100/word-files", body).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   assert_eq!(answer["sent"].as_array().map(Vec::len), Some(3), "{answer:?}");
@@ -503,14 +461,17 @@ async fn a_message_whose_files_the_road_turned_down_keeps_which_ones_and_how_lar
     .await;
 
   let body = form(
-    &[("chatId".to_owned(), "-100".to_owned())],
+    &[
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
+    ],
     &[
       ("image/jpeg".to_owned(), "one.jpg".to_owned(), "jpeg".to_owned()),
       ("image/png".to_owned(), "two.png".to_owned(), "png".to_owned()),
       ("application/pdf".to_owned(), "paper.pdf".to_owned(), "pdf".to_owned()),
     ],
   );
-  let (status, answer) = form_asked(&port, "/owner/message-files", body).await;
+  let (status, answer) = form_asked(&port, "/rooms/-100/word-files", body).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   // The road keeps what it took, not what it turned down: the paper went on its own, and no picture went with it or
@@ -566,13 +527,16 @@ async fn files_the_room_kept_are_answered_sent_and_carried_though_the_agency_the
   standing.agency.rest_unreadable();
 
   let body = form(
-    &[("chatId".to_owned(), "-100".to_owned())],
+    &[
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
+    ],
     &[
       ("image/jpeg".to_owned(), "one.jpg".to_owned(), "jpeg".to_owned()),
       ("application/pdf".to_owned(), "paper.pdf".to_owned(), "pdf".to_owned()),
     ],
   );
-  let (status, answer) = form_asked(&port, "/owner/message-files", body).await;
+  let (status, answer) = form_asked(&port, "/rooms/-100/word-files", body).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   assert_eq!(
@@ -615,13 +579,13 @@ async fn words_the_room_kept_are_answered_with_their_number_and_carried_though_t
 
   let (status, answer) = asked(
     &port,
-    "/owner/messages",
+    &format!("/rooms/{ROOM}/words"),
     TOKEN,
-    json_post(json!({ "chatId": ROOM, "text": "The game begins." })),
+    json_post(json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "The game begins." })),
   )
   .await;
 
-  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(status, StatusCode::CREATED, "{answer:?}");
   assert_eq!(
     scratch
       .texts(
@@ -644,13 +608,14 @@ async fn a_voice_note_the_owner_recorded_is_kept_as_a_sound_and_carried_as_a_voi
 
   let body = form(
     &[
-      ("chatId".to_owned(), "-100".to_owned()),
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
       ("text".to_owned(), "The news".to_owned()),
       ("voice".to_owned(), "true".to_owned()),
     ],
     &[("audio/ogg".to_owned(), "voice.ogg".to_owned(), "OggSvoice".to_owned())],
   );
-  let (status, answer) = form_asked(&port, "/owner/message-files", body).await;
+  let (status, answer) = form_asked(&port, "/rooms/-100/word-files", body).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   assert_eq!(answer["sent"].as_array().map(Vec::len), Some(1), "{answer:?}");
@@ -694,26 +659,47 @@ async fn a_voice_note_with_more_than_one_file_or_no_sound_is_refused() {
   let (_scratch, port, _road) = stood(&[ROOM]).await;
 
   let two = form(
-    &[("chatId".to_owned(), OWNER.to_string()), ("voice".to_owned(), "true".to_owned())],
+    &[
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
+      ("voice".to_owned(), "true".to_owned()),
+    ],
     &[
       ("audio/ogg".to_owned(), "one.ogg".to_owned(), "OggSone".to_owned()),
       ("audio/ogg".to_owned(), "two.ogg".to_owned(), "OggStwo".to_owned()),
     ],
   );
 
-  assert_eq!(form_asked(&port, "/owner/message-files", two).await.0, StatusCode::BAD_REQUEST);
+  assert_eq!(
+    form_asked(&port, &format!("/rooms/{OWNER}/word-files"), two).await.0,
+    StatusCode::BAD_REQUEST
+  );
 
   let paper = form(
-    &[("chatId".to_owned(), OWNER.to_string()), ("voice".to_owned(), "true".to_owned())],
+    &[
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
+      ("voice".to_owned(), "true".to_owned()),
+    ],
     &[("application/pdf".to_owned(), "paper.pdf".to_owned(), "pdf".to_owned())],
   );
 
-  assert_eq!(form_asked(&port, "/owner/message-files", paper).await.0, StatusCode::BAD_REQUEST);
+  assert_eq!(
+    form_asked(&port, &format!("/rooms/{OWNER}/word-files"), paper).await.0,
+    StatusCode::BAD_REQUEST
+  );
 }
 
 #[tokio::test]
 async fn a_send_asked_of_the_receiver_is_carried_as_its_asker() {
-  let (scratch, port, _road) = stood(&[ROOM]).await;
+  let (scratch, standing, road) = standing_over(&[ROOM]).await;
+
+  // The road declares no person's voice here, so the room is not read in the owner's account alone and the send
+  // goes into it.
+  road.modes.lock().unwrap().clear();
+  standing.receiver.roads().declaration_now(&road.key).await;
+
+  let port = routes(standing.receiver.clone(), as_console(TOKEN));
 
   scratch
     .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
@@ -745,9 +731,15 @@ async fn papers_sent(port: &Router, sizes: &[usize]) -> (StatusCode, Value) {
     .enumerate()
     .map(|(at, bytes)| ("text/plain".to_owned(), format!("paper-{at}.txt"), "a".repeat(*bytes)))
     .collect::<Vec<(String, String, String)>>();
-  let body = form(&[("chatId".to_owned(), ROOM.to_string())], &papers);
+  let body = form(
+    &[
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
+    ],
+    &papers,
+  );
 
-  form_asked(port, "/owner/message-files", body).await
+  form_asked(port, &format!("/rooms/{ROOM}/word-files"), body).await
 }
 
 #[tokio::test]

@@ -18,7 +18,7 @@ use tower::ServiceExt;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::as_console;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, SENDER, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, registration, standing, woken,
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::roads::{Road, providers};
@@ -70,10 +70,12 @@ async fn stood() -> (Scratch, TempDir, Standing, Arc<StandInChat>, Router) {
 }
 
 async fn said(port: &Router, chat_id: i64, text: &str) -> (StatusCode, Value) {
-  let request = Request::post("/owner/messages")
+  let request = Request::post(format!("/rooms/{chat_id}/words"))
     .header("authorization", format!("Bearer {TOKEN}"))
     .header("content-type", "application/json")
-    .body(Body::from(json!({ "chatId": chat_id, "text": text }).to_string()))
+    .body(Body::from(
+      json!({ "account": OWNERS_ACCOUNT, "name": "owner-a", "text": text }).to_string(),
+    ))
     .unwrap();
   let answer = port.clone().oneshot(request).await.unwrap();
   let status = answer.status();
@@ -94,7 +96,7 @@ async fn the_owners_words_in_a_room_on_the_record_alone_wake_its_answerer_and_as
   for chat_id in [CHOSEN, NUMBERED] {
     let (status, answer) = said(&port, chat_id, "What day is it today?").await;
 
-    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
   }
 
   let woken: Vec<(String, i64)> = standing
@@ -159,6 +161,6 @@ async fn a_room_a_road_may_hold_still_asks_that_road() {
 
   let (status, answer) = said(&port, TITLED, "What day is it today?").await;
 
-  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(status, StatusCode::CREATED, "{answer}");
   assert!(road.rooms_asked.load(Ordering::SeqCst) > 0, "the road is asked of the room it may hold");
 }

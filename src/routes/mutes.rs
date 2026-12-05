@@ -80,7 +80,8 @@ fn owner_not_muted() -> Refusal {
   refused(StatusCode::FORBIDDEN, "owner-not-muted", "the owner is muted nowhere")
 }
 
-// Whether the member is muted in the room, and whether the asking account may write mutes there.
+// Whether the member is muted in the room, whether a mute may stand on them at all (the owner, muted nowhere, takes
+// none), and whether the asking account may write mutes there.
 async fn read_mute(served: &Served, room: i64, member: Member, raw: RawQuery) -> Answered {
   let asked = query::<Asked>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
@@ -93,8 +94,9 @@ async fn read_mute(served: &Served, room: i64, member: Member, raw: RawQuery) ->
   };
   let by = queried_account("by", &asked.by)?.map(|by| by.to_string()).unwrap_or_default();
   let may_write = governs_room(&receiver, &by, room).await?;
+  let mutable = !member.is_owner(&receiver).await?;
 
-  answered(json!({ "muted": muted, "mayWrite": may_write }))
+  answered(json!({ "muted": muted, "mutable": mutable, "mayWrite": may_write }))
 }
 
 // The member muted or let wake the room again by whoever governs it, answered with the mute as it now stands.
