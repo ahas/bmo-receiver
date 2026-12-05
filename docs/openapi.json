@@ -3507,16 +3507,20 @@
       "Road": {
         "description": "A room's road.",
         "properties": {
-          "kind": {
-            "description": "`owner` or `group`.",
-            "type": "string"
-          },
           "oneToOne": {
             "type": "boolean"
+          },
+          "privateTo": {
+            "description": "The sender number of the one person the room is private to; null for a room of several or one whose person\nis not known.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
-          "kind",
+          "privateTo",
           "oneToOne"
         ],
         "type": "object"
@@ -11357,7 +11361,7 @@
             "description": "A refusal or failure: unauthorized, failed"
           }
         },
-        "summary": "A room's road: the owner's own or a group, and whether a one-to-one.",
+        "summary": "A room's road: whom the room is private to, and whether a one-to-one.",
         "tags": [
           "Rooms"
         ],

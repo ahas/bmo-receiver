@@ -147,7 +147,7 @@ async fn the_gates_calls_answer_as_its_document_states_them() {
   assert_eq!(get(&front, "/rooms/7/messages/2").await.1["code"], "not-found");
 
   // The facts read by room and whether a text waits.
-  assert_eq!(keys(&get(&front, "/rooms/7/roads").await.1), ["kind", "oneToOne"]);
+  assert_eq!(keys(&get(&front, "/rooms/7/roads").await.1), ["oneToOne", "privateTo"]);
   assert_eq!(
     keys(
       &get(&front, &format!("/rooms/7/owner-spoke?person={OWNER}&before=5000&windowMs=10000"))

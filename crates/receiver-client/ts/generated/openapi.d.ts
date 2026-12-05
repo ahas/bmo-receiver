@@ -1466,7 +1466,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A room's road: the owner's own or a group, and whether a one-to-one. */
+        /** A room's road: whom the room is private to, and whether a one-to-one. */
         get: operations["road"];
         put?: never;
         post?: never;
@@ -3351,9 +3351,13 @@ export interface components {
         };
         /** @description A room's road. */
         Road: {
-            /** @description `owner` or `group`. */
-            kind: string;
             oneToOne: boolean;
+            /**
+             * Format: int64
+             * @description The sender number of the one person the room is private to; null for a room of several or one whose person
+             *     is not known.
+             */
+            privateTo: number | null;
         };
         /** @description One room, as the room list and one room's read answer it. */
         Room: {

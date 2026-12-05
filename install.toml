@@ -11,7 +11,7 @@ what = "PostgreSQL, the server the receiver's store stands on, reached on its lo
 
 [[needs]]
 program = "systemctl"
-what = "systemd's user manager, which runs the receiver's unit and restarts it once its owner's room is named: part of systemd."
+what = "systemd's user manager, which runs the receiver's unit and restarts it once the owner's private room is stood up: part of systemd."
 
 [[port]]
 name = "receiver.server"

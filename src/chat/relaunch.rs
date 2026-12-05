@@ -155,7 +155,9 @@ impl Briefings {
     let Some(roots) = &self.roots else {
       return;
     };
-    let Some(owner) = receiver.owner_room() else {
+    // The deployment concerns the owner, whose private room is found as anyone's is; with none found the
+    // briefing's moment stays, so it is written once his room is found.
+    let Some(owner) = receiver.owners_room_now().await else {
       return;
     };
 

@@ -129,7 +129,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `DELETE /rooms/{roomId}/supervisors/{supervisorName}` | | `supervisors`, the list as it now stands, the others the room names left as they were, and `runningWork` (below) |
 | `PUT /rooms/{roomId}/supervisors` | `supervisors`, the whole list, each a supervisor's name | `supervisors`, the list as it now stands, and `runningWork` (below); `unknown-supervisor` (404) for a name the agency does not register |
 | `GET /answerers` | `room` (optional) | a page of `{room, agents}`: every room's agents answering it, or one room's |
-| `GET /rooms/{roomId}/roads` | | `kind` (`owner` or `group`) and `oneToOne` |
+| `GET /rooms/{roomId}/roads` | | `privateTo`, the sender the room is private to (null for a room of several or one whose person is not known), and `oneToOne` |
 | `GET /rooms/{roomId}/own-number` | `agentName` | `number` (or null), the sender an agent's own words stand under: the number the room's road gave it, else the sender its newest own words in the room's record are archived under |
 | `GET /rooms/{roomId}/spoke-between` | `person`, `from`, `to` (epoch milliseconds) | `spoke`, whether the person spoke in that span |
 | `GET /rooms/{roomId}/people` | `ids`, comma-separated | a page of `Person`: those among `ids` who have stood as a sender in the room |

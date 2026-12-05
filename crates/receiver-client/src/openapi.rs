@@ -828,7 +828,7 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/roads",
     "road",
     "Rooms",
-    "A room's road: the owner's own or a group, and whether a one-to-one.",
+    "A room's road: whom the room is private to, and whether a one-to-one.",
     vec![path_parameter("roomId")],
     None,
     vec![(200, json_answer::<Road>(&mut generator))],

@@ -296,14 +296,14 @@ pub async fn waits(State(_served): State<Served>, body: axum::body::Bytes) -> An
   answered(json!({ "waits": waits_on_happening(&asked.text) }))
 }
 
-/// The room's road: whether it is the owner's own, and whether the room is a one-to-one.
+/// The room's road: whom the room is private to, and whether the room is a one-to-one. The owner's private room is
+/// told as anyone's is, by its person.
 pub async fn roads(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
   let facts = receiver.roads().room_facts(room).await;
-  let owner_room = receiver.roads().is_owner_room(room).await;
 
   answered(json!({
-    "kind": if owner_room { "owner" } else { "group" },
+    "privateTo": facts.private_to,
     "oneToOne": facts.one_to_one(),
   }))
 }

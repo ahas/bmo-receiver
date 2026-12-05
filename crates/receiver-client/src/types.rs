@@ -1149,8 +1149,9 @@ pub struct ChangeRoomTitle {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Road {
-  /// `owner` or `group`.
-  pub kind: String,
+  /// The sender number of the one person the room is private to; null for a room of several or one whose person
+  /// is not known.
+  pub private_to: Option<i64>,
   pub one_to_one: bool,
 }
 

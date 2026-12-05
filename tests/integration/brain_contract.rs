@@ -88,7 +88,7 @@ async fn a_rooms_record_answers_the_fields_the_api_names() {
   );
   assert_eq!(
     get(&front, "/rooms/7/roads").await,
-    (StatusCode::OK, json!({ "kind": "group", "oneToOne": false })),
+    (StatusCode::OK, json!({ "privateTo": null, "oneToOne": false })),
   );
 
   // The people.

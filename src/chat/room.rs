@@ -70,9 +70,11 @@ pub struct RoomContext {
 static CAPABILITY: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"^CAPABILITY ([A-Za-z]+): (.+)$").expect("a capability heading"));
 
-/// What the room is: the owner's own chat, or a group.
+/// What the room is: somebody's private chat, the owner's among them, or a group.
 pub async fn room_kind(receiver: &Receiver, chat_id: i64) -> Result<&'static str, Fault> {
-  Ok(if receiver.roads().is_owner_room(chat_id).await { "owner" } else { "group" })
+  let facts = receiver.roads().room_facts(chat_id).await;
+
+  Ok(if facts.owner_room || facts.one_to_one() { "private" } else { "group" })
 }
 
 /// What BMO's own server says of itself for the chat line: the digest of what it shows and the record each
