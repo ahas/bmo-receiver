@@ -107,8 +107,13 @@ async fn kept(scratch: &Scratch, room: i64) -> Vec<Option<i64>> {
 // What the receiver answers a service that asks whether it is to read one account: its status and, where it is
 // asked to, the account.
 async fn asked(front: &Front, account: i64) -> (u16, Value) {
+  asked_on(front, account, ROAD).await
+}
+
+// What the receiver answers the service `via` that asks of one account.
+async fn asked_on(front: &Front, account: i64, via: &str) -> (u16, Value) {
   let chat = routes(front.standing.receiver.clone(), CHAT_TOKEN);
-  let asked = Request::get(format!("/chat/accounts/{account}?via={ROAD}"))
+  let asked = Request::get(format!("/chat/accounts/{account}?via={via}"))
     .header("authorization", format!("Bearer {CHAT_TOKEN}"))
     .body(Body::empty())
     .unwrap();
@@ -311,6 +316,25 @@ async fn an_account_a_service_asks_to_read_is_answered_with_the_rooms_of_it() {
   assert_eq!(
     asked(&front, ADMINISTRATOR).await,
     (200, json!({ "accountId": ADMINISTRATOR, "mode": "node", "node": "node-b" }))
+  );
+}
+
+#[tokio::test]
+async fn a_service_read_on_a_node_that_no_chat_service_is_answered_with_the_node_its_person_chose() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  front.standing.web.setting_messenger(PERSON, "desk-app", Some(on_node("node-c")));
+
+  assert_eq!(
+    asked_on(&front, PERSON, "desk-app").await,
+    (200, json!({ "accountId": PERSON, "mode": "node", "node": "node-c" })),
+    "a service the receiver lists no road for is answered with the node set for it, not the one set on a chat service"
+  );
+  assert_eq!(
+    asked_on(&front, BLANK, "desk-app").await.0,
+    404,
+    "a person who chose no node for it is asked of nothing, so its reader falls back on its own"
   );
 }
 
