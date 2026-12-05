@@ -817,6 +817,9 @@ pub struct Provider {
   pub lists_rooms: bool,
   #[serde(default)]
   pub lists_contacts: bool,
+  /// Whether it finds people on its platform by name, beyond the contacts of its account.
+  #[serde(default)]
+  pub finds_people: bool,
   /// Whether it starts a one-to-one with a contact.
   #[serde(default)]
   pub starts_chats: bool,

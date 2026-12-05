@@ -27,6 +27,8 @@ pub struct Kept {
   pub pages_seconds: u64,
   /// How long one listing of the receiver's own is allowed to run, in seconds.
   pub listing_ask_seconds: u64,
+  /// How long a search for people by name on a chat service is waited for, in seconds.
+  pub people_search_seconds: u64,
   /// How long a screen's listing is waited for where nothing is kept, in seconds.
   pub listing_wait_seconds: u64,
   /// How old a kept listing may be before it answers nothing at all, in seconds.

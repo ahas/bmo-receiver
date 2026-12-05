@@ -122,6 +122,7 @@ family. No code carries a sentence in a room's language.
 | `room-unknown` | 409 | `label`, `room` | the provider does not say the room is its own |
 | `room-added` | 409 | `room` | the room was already added |
 | `contacts-unlisted` | 409 | `label` | the provider does not declare that it lists the contacts of its account |
+| `people-unsearched` | 409 | `label` | the provider does not declare that it finds people by name beyond the contacts of its account |
 | `chats-unstarted` | 409 | `label` | the provider does not declare that it starts a conversation of the shape asked |
 | `contact-unknown` | 409 | `label` | the provider does not know a contact the start names |
 | `start-refused` | 409 | `label`, `detail` | the provider refused to start the conversation, for its own reason |

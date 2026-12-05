@@ -24,9 +24,13 @@ async fn front(scratch: &Scratch) -> (Front, Arc<StandInChat>, Arc<StandInChat>)
       .contacting(51, "Contact One", Some(-100))
       .contacting(52, "Contact Two", None)
       .contacting(53, "Contact Three", None)
+      // Two people under one name beyond the contacts, as a platform's search offers them.
+      .offering(61, "Far Person", None)
+      .offering(62, "Far Person", None)
       .canning(&[
         ChatCapability::RoomList,
         ChatCapability::ContactList,
+        ChatCapability::FindPeople,
         ChatCapability::StartChat,
         ChatCapability::StartGroup,
       ]),
@@ -62,22 +66,31 @@ async fn each_provider_offers_what_it_declares_and_the_record_offers_nothing() {
   assert_eq!(can(0), Facts::record().can.into_iter().collect::<BTreeSet<String>>());
   assert_eq!(
     can(1),
-    verbs(&["text", "delete", "pin", "roomList", "contactList", "startChat", "startGroup"])
+    verbs(&[
+      "text",
+      "delete",
+      "pin",
+      "roomList",
+      "contactList",
+      "findPeople",
+      "startChat",
+      "startGroup"
+    ])
   );
   assert_eq!(can(2), verbs(&["text", "delete", "pin"]));
   assert_eq!(
     every["items"],
     json!([
       { "key": "record", "label": every["items"][0]["label"], "can": every["items"][0]["can"],
-        "listsRooms": false, "listsContacts": false,
+        "listsRooms": false, "listsContacts": false, "findsPeople": false,
         "startsChats": false, "startsGroups": false, "fileBytes": null, "registration": null, "nodeProbe": null,
         "signIn": null, "accountWays": [] },
       { "key": "road-a", "label": "the road-a road", "can": every["items"][1]["can"],
-        "listsRooms": true, "listsContacts": true,
+        "listsRooms": true, "listsContacts": true, "findsPeople": true,
         "startsChats": true, "startsGroups": true, "fileBytes": null, "registration": null, "nodeProbe": null,
         "signIn": null, "accountWays": [] },
       { "key": "road-b", "label": "the road-b road", "can": every["items"][2]["can"],
-        "listsRooms": false, "listsContacts": false,
+        "listsRooms": false, "listsContacts": false, "findsPeople": false,
         "startsChats": false, "startsGroups": false, "fileBytes": null, "registration": null, "nodeProbe": null,
         "signIn": null, "accountWays": [] },
     ])
@@ -466,6 +479,75 @@ async fn the_contacts_of_an_account_are_relayed_with_their_room_held_or_not() {
     listing.contacts_asked.lock().unwrap().iter().map(|query| query.account_id).collect();
 
   assert_eq!(accounts, [None, Some(77)]);
+}
+
+#[tokio::test]
+async fn people_beyond_the_contacts_are_found_by_name_for_the_asking_account_and_one_chosen_is_started() {
+  let scratch = Scratch::new().await;
+  let (front, listing, _plain) = front(&scratch).await;
+
+  // Everyone under the name, each a contact of their own; nothing is started by a search.
+  let (status, page) = get(&front, "/providers/road-a/people?name=%20far%20person%20&accountId=77").await;
+
+  assert_eq!(status.as_u16(), 200, "{page}");
+  assert_eq!(
+    page,
+    json!({
+      "items": [
+        { "id": 61, "name": "Far Person", "kind": "person", "roomId": null, "held": false, "added": false },
+        { "id": 62, "name": "Far Person", "kind": "person", "roomId": null, "held": false, "added": false },
+      ],
+      "more": false,
+    })
+  );
+  assert!(listing.started().is_empty(), "a search starts nothing");
+
+  // The name goes trimmed, in the asking account alone.
+  let asked: Vec<(String, Option<i64>)> = listing
+    .people_asked
+    .lock()
+    .unwrap()
+    .iter()
+    .map(|query| (query.name.clone(), query.account_id))
+    .collect();
+
+  assert_eq!(asked, [("far person".to_owned(), Some(77))]);
+
+  // A name nobody answers to is an empty page, not a refusal.
+  let (status, page) = get(&front, "/providers/road-a/people?name=Nobody&accountId=77").await;
+
+  assert_eq!((status.as_u16(), page), (200, json!({ "items": [], "more": false })));
+
+  // The one chosen is started as any contact is, by their number.
+  let start = json!({ "provider": "road-a", "contactId": 62, "accountId": 77 });
+  let (status, room) = post(&front, "/rooms", start).await;
+
+  assert_eq!(status.as_u16(), 201, "{room}");
+  assert_eq!((room["id"].as_i64(), room["title"].as_str()), (Some(62), Some("Far Person")));
+
+  let started: Vec<(String, Option<i64>)> = listing
+    .started()
+    .iter()
+    .map(|start| (format!("{:?}", start.start), start.account_id))
+    .collect();
+
+  assert_eq!(
+    started,
+    [(format!("{:?}", bmo_chat_client::ChatStart::OneToOne { contact_id: 62 }), Some(77))]
+  );
+
+  for (path, status, code) in [
+    ("/providers/road-b/people?name=Far", 409, "people-unsearched"),
+    ("/providers/record/people?name=Far", 409, "people-unsearched"),
+    ("/providers/road-z/people?name=Far", 404, "not-found"),
+    ("/providers/road-a/people?name=%20%20", 400, "bad-request"),
+    ("/providers/road-a/people", 400, "bad-request"),
+    ("/providers/road-a/people?name=Far&accountId=seven", 400, "bad-request"),
+  ] {
+    let (answered, body) = get(&front, path).await;
+
+    assert_eq!((answered.as_u16(), body["code"].as_str()), (status, Some(code)), "{path}: {body}");
+  }
 }
 
 #[tokio::test]

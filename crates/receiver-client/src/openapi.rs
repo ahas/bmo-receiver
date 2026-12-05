@@ -775,6 +775,21 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/providers/{key}/people",
+    "findPeople",
+    "Rooms",
+    "The people a provider finds on its platform under `name` for the account `accountId` names, beyond its contacts, asked now and answered whole as one page, each a contact a one-to-one start takes, with whether the receiver holds that one-to-one and whether it added it; an empty page found nobody. Nothing is opened.",
+    vec![
+      name_parameter("key"),
+      parameter("name", "string", true),
+      parameter("accountId", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<Page<AccountContact>>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "conflict", "upstream-failed", "failed"]
+  );
+  add!(
+    "GET",
     "/rooms/{roomId}/providers",
     "roomProviders",
     "Rooms",

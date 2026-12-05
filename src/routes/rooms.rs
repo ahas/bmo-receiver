@@ -13,9 +13,10 @@ use axum::{
 };
 use bmo_chat_client::{
   AccountRoomsQuery, ChatCapability, ChatContactKind, ChatDeclaration, ChatMessengerAccount, ChatStart,
-  ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode, ProviderRoom,
+  ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode, PeopleQuery, ProviderRoom,
 };
 use receiver_codes::{RoomAdditionRefusal, RoomMembersRefusal};
+use receiver_policy::kept::KEPT;
 use receiver_ports::chat::Chat;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -260,6 +261,7 @@ pub async fn providers(State(served): State<Served>) -> Answered {
         "can": provider.can,
         "listsRooms": provider.lists_rooms,
         "listsContacts": provider.lists_contacts,
+        "findsPeople": provider.finds_people,
         "startsChats": provider.starts_chats,
         "startsGroups": provider.starts_groups,
         "fileBytes": provider.file_bytes,
@@ -514,6 +516,88 @@ pub async fn contacts(State(served): State<Served>, Path(key): Path<String>, raw
   }
 
   answered(json!({ "items": items, "more": page.more, "listedAt": listed_at }))
+}
+
+/// The people a provider finds on its platform by name, beyond the contacts of the account, asked now in that
+/// account alone, through the messenger account its person set, and waited on within the search's bound. Each is a
+/// contact a one-to-one start takes, with whether the receiver holds that one-to-one and whether it added it; an
+/// empty page found nobody. Nothing is opened and nothing is kept: the person chooses one and starts it. Refused
+/// where no provider stands under the key, where the provider does not declare that it finds people, and for a
+/// blank name.
+pub async fn people(State(served): State<Served>, Path(key): Path<String>, raw: RawQuery) -> Answered {
+  let asked = query::<PeopleQuery>(raw)?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  if asked.name.trim().is_empty() {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "A search for people names no one to find.",
+    ));
+  }
+
+  if !providers::stands(receiver.roads(), &key) {
+    return Err(refused(StatusCode::NOT_FOUND, "not-found", &format!("No provider stands under {key}.")));
+  }
+
+  let Some(service) = receiver.roads().chats().road(&key) else {
+    let label = receiver.roads().facts(&Road::Record).await.label;
+
+    return Err(code(&RoomAdditionRefusal::PeopleUnsearched { label }));
+  };
+  let declared = declared_now(&receiver, &key).await?;
+
+  if !added::can(&declared, ChatCapability::FindPeople) {
+    return Err(code(&RoomAdditionRefusal::PeopleUnsearched {
+      label: declared.label,
+    }));
+  }
+
+  // The search goes through the messenger account its person set, never one the caller names.
+  let messenger = messenger_of(&receiver, asked.account_id, &key).await?;
+  let asked = PeopleQuery {
+    name: asked.name.trim().to_owned(),
+    ..asked
+  }
+  .through(messenger.as_ref());
+  let bound = std::time::Duration::from_secs(KEPT.people_search_seconds);
+  let found = match tokio::time::timeout(bound, service.people(&asked)).await {
+    Ok(Ok(page)) => page,
+    Ok(Err(failure)) => {
+      return Err(match failure.code() {
+        Some(ErrorCode::UnsupportedCapability | ErrorCode::NoRoute) => {
+          code(&RoomAdditionRefusal::PeopleUnsearched {
+            label: declared.label,
+          })
+        }
+        _ => unanswered(&key, failure),
+      });
+    }
+    Err(_) => return Err(unanswered(&key, format!("no answer came within {} s", bound.as_secs()))),
+  };
+  let added = added::every(receiver.db()).await.map_err(store)?;
+  let mut items: Vec<Value> = Vec::with_capacity(found.items.len());
+
+  for person in &found.items {
+    let held = match person.room_id {
+      Some(room) => holds(&receiver, room, &added).await?,
+      None => false,
+    };
+
+    items.push(json!({
+      "id": person.id,
+      "name": person.name,
+      "kind": match person.kind {
+        ChatContactKind::Person => "person",
+        ChatContactKind::Bot => "bot",
+      },
+      "roomId": person.room_id,
+      "held": held,
+      "added": person.room_id.is_some_and(|room| added.contains(&room)),
+    }));
+  }
+
+  answered(json!({ "items": items, "more": false }))
 }
 
 /// A room to add: the chat service it is chosen on, and one of the room as that service numbers it, a

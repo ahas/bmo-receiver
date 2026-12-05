@@ -658,6 +658,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/{key}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people a provider finds on its platform under `name` for the account `accountId` names, beyond its contacts, asked now and answered whole as one page, each a contact a one-to-one start takes, with whether the receiver holds that one-to-one and whether it added it; an empty page found nobody. Nothing is opened. */
+        get: operations["findPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers/{key}/rooms": {
         parameters: {
             query?: never;
@@ -3021,26 +3038,31 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page10: {
-            items: components["schemas"]["RoundPipeline"][];
+            items: components["schemas"]["RoundOpening"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page11: {
-            items: components["schemas"]["InstructionChain"][];
+            items: components["schemas"]["RoundPipeline"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page12: {
-            items: components["schemas"]["InstructionText"][];
+            items: components["schemas"]["InstructionChain"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page13: {
-            items: components["schemas"]["SupervisorRoom"][];
+            items: components["schemas"]["InstructionText"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page14: {
+            items: components["schemas"]["SupervisorRoom"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page15: {
             items: components["schemas"]["RoomMoved"][];
             more: boolean;
         };
@@ -3066,22 +3088,22 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page6: {
-            items: components["schemas"]["Person"][];
+            items: components["schemas"]["AccountContact"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page7: {
-            items: components["schemas"]["RoomReadCount"][];
+            items: components["schemas"]["Person"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page8: {
-            items: components["schemas"]["Notice"][];
+            items: components["schemas"]["RoomReadCount"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page9: {
-            items: components["schemas"]["RoundOpening"][];
+            items: components["schemas"]["Notice"][];
             more: boolean;
         };
         /** @description One person. */
@@ -3260,6 +3282,11 @@ export interface components {
              * @default null
              */
             fileBytes: number | null;
+            /**
+             * @description Whether it finds people on its platform by name, beyond the contacts of its account.
+             * @default false
+             */
+            findsPeople: boolean;
             key: string;
             label: string;
             /** @default false */
@@ -4613,7 +4640,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page11"];
+                    "application/json": components["schemas"]["Page12"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -4708,7 +4735,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page12"];
+                    "application/json": components["schemas"]["Page13"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -5121,7 +5148,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page6"];
+                    "application/json": components["schemas"]["Page7"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -5436,6 +5463,40 @@ export interface operations {
             };
         };
     };
+    findPeople: {
+        parameters: {
+            query: {
+                name: string;
+                accountId?: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page6"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     accountRooms: {
         parameters: {
             query?: {
@@ -5490,7 +5551,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page7"];
+                    "application/json": components["schemas"]["Page8"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -5552,7 +5613,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page14"];
+                    "application/json": components["schemas"]["Page15"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -7239,7 +7300,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page8"];
+                    "application/json": components["schemas"]["Page9"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -7414,7 +7475,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page6"];
+                    "application/json": components["schemas"]["Page7"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -8268,7 +8329,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page9"];
+                    "application/json": components["schemas"]["Page10"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -8334,7 +8395,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page10"];
+                    "application/json": components["schemas"]["Page11"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
@@ -8559,7 +8620,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page13"];
+                    "application/json": components["schemas"]["Page14"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */

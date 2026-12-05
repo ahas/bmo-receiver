@@ -417,7 +417,11 @@ flowchart TD
     the one-to-one the service's account already has with it, marked held as a room is. A one-to-one is started
     with one contact where the service declares `startChat`, and a group with several under a title where it
     declares `startGroup`; the service starts it, and the room it comes to is added as a room chosen from the
-    list is. What the started room is, read-only or answered, is the service's answer for it.
+    list is. What the started room is, read-only or answered, is the service's answer for it;
+  - people beyond the contacts are found by name on a service that declares `findPeople`: the search is asked
+    now, in the asking person's account alone and through the messenger account they set, waited on within its
+    own bound and kept nowhere. Everyone found under the name is offered, each a contact a one-to-one start takes,
+    and the person chooses one; a search opens nothing, and an empty answer found nobody.
 - **A room is added through the person's account it is chosen from,** the account the addition names: the rooms
   and the contacts offered are that person's messenger account's on the service, listed through the account they
   set there (「A person's messenger account」), and the room is kept as added through that account, whose messenger

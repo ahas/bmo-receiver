@@ -430,6 +430,20 @@ impl ReceiverClient {
     Self::answered(self.get(&["providers", key, "contacts"], &given)).await
   }
 
+  /// `GET /providers/{key}/people`: the people the service finds by name for the account `account_id` names, beyond
+  /// its contacts, each a contact a one-to-one start takes; an empty page found nobody.
+  pub async fn find_people(
+    &self,
+    key: &str,
+    name: &str,
+    account_id: Option<i64>,
+  ) -> Answer<Page<AccountContact>> {
+    let mut given = vec![("name", name.to_owned())];
+    given.extend(account_id.map(|account| ("accountId", account.to_string())));
+
+    Self::answered(self.get(&["providers", key, "people"], &given)).await
+  }
+
   /// `GET /rooms/{roomId}/providers`.
   pub async fn room_providers(&self, room_id: i64) -> Answer<RoomProviders> {
     Self::answered(self.request(Method::GET, &["rooms", &room_id.to_string(), "providers"])).await

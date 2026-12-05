@@ -2615,7 +2615,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RoundPipeline"
+              "$ref": "#/components/schemas/RoundOpening"
             },
             "type": "array"
           },
@@ -2634,7 +2634,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/InstructionChain"
+              "$ref": "#/components/schemas/RoundPipeline"
             },
             "type": "array"
           },
@@ -2653,7 +2653,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/InstructionText"
+              "$ref": "#/components/schemas/InstructionChain"
             },
             "type": "array"
           },
@@ -2672,7 +2672,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/SupervisorRoom"
+              "$ref": "#/components/schemas/InstructionText"
             },
             "type": "array"
           },
@@ -2687,6 +2687,25 @@
         "type": "object"
       },
       "Page14": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SupervisorRoom"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page15": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -2786,7 +2805,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Person"
+              "$ref": "#/components/schemas/AccountContact"
             },
             "type": "array"
           },
@@ -2805,7 +2824,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RoomReadCount"
+              "$ref": "#/components/schemas/Person"
             },
             "type": "array"
           },
@@ -2824,7 +2843,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Notice"
+              "$ref": "#/components/schemas/RoomReadCount"
             },
             "type": "array"
           },
@@ -2843,7 +2862,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/RoundOpening"
+              "$ref": "#/components/schemas/Notice"
             },
             "type": "array"
           },
@@ -3261,6 +3280,11 @@
               "null"
             ]
           },
+          "findsPeople": {
+            "default": false,
+            "description": "Whether it finds people on its platform by name, beyond the contacts of its account.",
+            "type": "boolean"
+          },
           "key": {
             "type": "string"
           },
@@ -3291,6 +3315,7 @@
           "can",
           "listsRooms",
           "listsContacts",
+          "findsPeople",
           "startsChats",
           "startsGroups",
           "fileBytes"
@@ -5987,7 +6012,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page11"
+                  "$ref": "#/components/schemas/Page12"
                 }
               }
             },
@@ -6125,7 +6150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page12"
+                  "$ref": "#/components/schemas/Page13"
                 }
               }
             },
@@ -6744,7 +6769,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page6"
+                  "$ref": "#/components/schemas/Page7"
                 }
               }
             },
@@ -7263,6 +7288,71 @@
         ]
       }
     },
+    "/providers/{key}/people": {
+      "get": {
+        "operationId": "findPeople",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "accountId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page6"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
+          }
+        },
+        "summary": "The people a provider finds on its platform under `name` for the account `accountId` names, beyond its contacts, asked now and answered whole as one page, each a contact a one-to-one start takes, with whether the receiver holds that one-to-one and whether it added it; an empty page found nobody. Nothing is opened.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "conflict",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
     "/providers/{key}/rooms": {
       "get": {
         "operationId": "accountRooms",
@@ -7355,7 +7445,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page7"
+                  "$ref": "#/components/schemas/Page8"
                 }
               }
             },
@@ -7440,7 +7530,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page14"
+                  "$ref": "#/components/schemas/Page15"
                 }
               }
             },
@@ -10592,7 +10682,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page8"
+                  "$ref": "#/components/schemas/Page9"
                 }
               }
             },
@@ -10900,7 +10990,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page6"
+                  "$ref": "#/components/schemas/Page7"
                 }
               }
             },
@@ -12388,7 +12478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page9"
+                  "$ref": "#/components/schemas/Page10"
                 }
               }
             },
@@ -12504,7 +12594,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page10"
+                  "$ref": "#/components/schemas/Page11"
                 }
               }
             },
@@ -12855,7 +12945,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page13"
+                  "$ref": "#/components/schemas/Page14"
                 }
               }
             },

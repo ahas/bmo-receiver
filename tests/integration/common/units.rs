@@ -13,8 +13,8 @@ use bmo_chat_client::{
   ChatDialectLimits, ChatHealth, ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount,
   ChatModeStanding, ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode,
   ChatReceiver, ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice,
-  ClientFailure, ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, ProviderRoom,
-  RoomQuery,
+  ClientFailure, ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, PeopleQuery,
+  ProviderRoom, RoomQuery,
 };
 
 use bmo_receiver::chat::conversation::Answering;
@@ -138,6 +138,10 @@ pub struct StandInChat {
   /// Whether it was built before the protocol carried the members route, so no route answers there.
   pub routeless_members: bool,
   pub contacts_asked: Mutex<Vec<ContactsQuery>>,
+  /// The people its platform offers beyond the contacts, found by a part of their name, and every search for them
+  /// it was asked for.
+  pub people: Vec<ChatContact>,
+  pub people_asked: Mutex<Vec<PeopleQuery>>,
   pub starts: Mutex<Vec<ChatStartRequest>>,
   /// The person number every messenger account attaches as, where it tells one, and every asking of it.
   pub attaches_as: Option<i64>,
@@ -354,6 +358,17 @@ impl StandInChat {
   /// A contact of its account, a person, with the one-to-one the account has with it where it has one.
   pub fn contacting(mut self, id: i64, name: &str, room_id: Option<i64>) -> Self {
     self.contacts.push(ChatContact {
+      id,
+      name: name.to_owned(),
+      kind: ChatContactKind::Person,
+      room_id,
+    });
+    self
+  }
+
+  /// A person its platform offers beyond the contacts of its account, found by name.
+  pub fn offering(mut self, id: i64, name: &str, room_id: Option<i64>) -> Self {
+    self.people.push(ChatContact {
       id,
       name: name.to_owned(),
       kind: ChatContactKind::Person,
@@ -910,6 +925,32 @@ impl Chat for StandInChat {
     })
   }
 
+  /// The people offered whose name holds the one searched for, whatever its case; refused where it does not declare
+  /// that it finds people.
+  fn people<'a>(&'a self, query: &'a PeopleQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
+    Box::pin(async move {
+      self.people_asked.lock().unwrap().push(query.clone());
+
+      if !self.cans.lock().unwrap().contains(&ChatCapability::FindPeople) {
+        return Err(answered_with(
+          422,
+          bmo_chat_client::ErrorCode::UnsupportedCapability,
+          "The stand-in cannot find people by name.",
+        ));
+      }
+
+      let name = query.name.to_lowercase();
+      let items = self
+        .people
+        .iter()
+        .filter(|person| person.name.to_lowercase().contains(&name))
+        .cloned()
+        .collect();
+
+      Ok(Page { items, more: false })
+    })
+  }
+
   /// A one-to-one comes to the contact's room, or to a room numbered by the contact, read-only; a group to room
   /// -700, read as any room of the service's; a group titled "Refused" is refused by the platform.
   fn start_chat<'a>(&'a self, request: &'a ChatStartRequest) -> BoxFuture<'a, ChatAnswer<ProviderRoom>> {
@@ -921,7 +962,9 @@ impl Chat for StandInChat {
 
       match &request.start {
         ChatStart::OneToOne { contact_id } => {
-          let contact = contact(*contact_id).ok_or_else(unknown)?;
+          // A person a search found is a contact a one-to-one start takes, as the protocol numbers them.
+          let found = self.people.iter().find(|person| person.id == *contact_id);
+          let contact = contact(*contact_id).or(found).ok_or_else(unknown)?;
 
           Ok(ProviderRoom {
             id: contact.room_id.unwrap_or(contact.id),

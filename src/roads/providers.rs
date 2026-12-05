@@ -22,7 +22,7 @@ use super::{Facts, Road, Roads};
 use crate::{Fault, all, now_ms, one, run};
 
 /// A provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms and the
-/// contacts of its account and starts a one-to-one or a group (docs/receiver.md, 「Adding a room」), and the largest file it takes, where it declares one (docs/api.md, 「Sends」).
+/// contacts of its account, finds people by name beyond them, and starts a one-to-one or a group (docs/receiver.md, 「Adding a room」), and the largest file it takes, where it declares one (docs/api.md, 「Sends」).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Provider {
   pub key: String,
@@ -30,6 +30,7 @@ pub struct Provider {
   pub can: Vec<String>,
   pub lists_rooms: bool,
   pub lists_contacts: bool,
+  pub finds_people: bool,
   pub starts_chats: bool,
   pub starts_groups: bool,
   pub file_bytes: Option<u64>,
@@ -53,6 +54,7 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
     can: record.can,
     lists_rooms: false,
     lists_contacts: false,
+    finds_people: false,
     starts_chats: false,
     starts_groups: false,
     file_bytes: record.file_bytes,
@@ -73,6 +75,9 @@ pub async fn every(roads: &Roads) -> Vec<Provider> {
       lists_contacts: declared
         .as_ref()
         .is_some_and(|declared| added::can(declared, ChatCapability::ContactList)),
+      finds_people: declared
+        .as_ref()
+        .is_some_and(|declared| added::can(declared, ChatCapability::FindPeople)),
       starts_chats: declared
         .as_ref()
         .is_some_and(|declared| added::can(declared, ChatCapability::StartChat)),

@@ -350,6 +350,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/rooms/{roomId}/own-program", put(rooms::set_own_program)),
     ("PUT", "/rooms/{roomId}/brief", put(rooms::set_brief)),
     ("GET", "/providers/{key}/contacts", get(rooms::contacts)),
+    ("GET", "/providers/{key}/people", get(rooms::people)),
     ("GET", "/rooms/{roomId}/providers", get(rooms::room_providers)),
     ("PUT", "/rooms/{roomId}/providers", put(rooms::choose_providers)),
     ("GET", "/rooms/{roomId}/members", get(rooms::room_members)),

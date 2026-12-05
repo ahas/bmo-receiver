@@ -13,7 +13,7 @@ use bmo_chat_client::{
   AccountRoomsQuery, AttachedQuery, AvatarsQuery, ChatAttached, ChatAvatar, ChatAvatarKind, ChatContact,
   ChatDeclaration, ChatHealth, ChatMediaRequest, ChatMembers, ChatPatience, ChatPicture,
   ChatProviderClient, ChatSendRequest, ChatSent, ChatStartRequest, ClientFailure, ContactsQuery,
-  DialectChecked, DialectReading, MessageFile, Page, ProviderRoom, RealClock,
+  DialectChecked, DialectReading, MessageFile, Page, PeopleQuery, ProviderRoom, RealClock,
 };
 use futures_util::future::BoxFuture;
 
@@ -54,6 +54,10 @@ pub trait Chat: Send + Sync {
   /// A page of the contacts of the service's account; refused where the service does not declare
   /// `contactList`.
   fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>>;
+
+  /// The people the service's platform offers under a name, beyond the contacts, answered whole as one page; an
+  /// empty page found nobody. Refused where the service does not declare `findPeople`.
+  fn people<'a>(&'a self, query: &'a PeopleQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>>;
 
   /// The members of a room, whole; refused where the service does not declare `memberList`, and answered
   /// `not-found` with the service's reason where it holds none of them.
@@ -142,6 +146,10 @@ impl Chat for ChatProviderClient {
 
   fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
     Box::pin(ChatProviderClient::contacts(self, query))
+  }
+
+  fn people<'a>(&'a self, query: &'a PeopleQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
+    Box::pin(ChatProviderClient::people(self, query))
   }
 
   fn members(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ChatMembers>> {

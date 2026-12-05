@@ -43,6 +43,11 @@ pages_seconds = 30
 # seconds. A listing asked beside a call has no reader waiting on it, so this is the ceiling on the ask alone.
 listing_ask_seconds = 15
 
+# How long a search for people by name on a chat service is waited for, in seconds. The search runs in the asking
+# person's own account on their node, typing the name and waiting on what the platform offers, so it takes longer
+# than a listing; past this bound the person is told the service did not answer.
+people_search_seconds = 45
+
 # How long a screen's listing is waited for where nothing is kept to answer it with, in seconds, before the screen
 # is told the list is being read.
 listing_wait_seconds = 8

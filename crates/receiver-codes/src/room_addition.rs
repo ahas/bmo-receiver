@@ -18,6 +18,9 @@ pub enum RoomAdditionRefusal {
   /// The provider does not declare that it lists the contacts of its account.
   #[error("{label} does not list the contacts of its account")]
   ContactsUnlisted { label: String },
+  /// The provider does not declare that it finds people by name beyond the contacts of its account.
+  #[error("{label} does not find people by name")]
+  PeopleUnsearched { label: String },
   /// The provider does not declare that it starts a conversation of the shape asked.
   #[error("{label} does not start a conversation of that kind")]
   ChatsUnstarted { label: String },
@@ -39,6 +42,7 @@ impl RoomAdditionRefusal {
       | Self::RoomUnknown { .. }
       | Self::RoomAdded { .. }
       | Self::ContactsUnlisted { .. }
+      | Self::PeopleUnsearched { .. }
       | Self::ChatsUnstarted { .. }
       | Self::ContactUnknown { .. }
       | Self::StartRefused { .. }
