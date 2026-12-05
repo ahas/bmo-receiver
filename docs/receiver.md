@@ -526,6 +526,7 @@ flowchart TD
     caption beside it, and handed to the room's other providers as a voice message with that caption. The
     console records it; no reading of it is made, so what it says stands only in the recording. A call with
     no file, more than one, or one that is no sound is refused 400, and a file past the room's limit 413.
+
 ## Console rooms and accounts
 
 The console comes first and a provider only supplies chat and connects it; in the console a person is their

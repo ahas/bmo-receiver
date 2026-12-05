@@ -27,13 +27,12 @@ use crate::roads::providers::{self, ActCarriage, Carried, Delivery, SaidBy};
 use crate::roads::{Road, record};
 use crate::secrets;
 
-/// Who the console relay names: the user, the number the person acts under in the room, every sender the web unit
-/// links to them, and whether they are the owner.
+/// Who the console relay names: the user, the number the person acts under in the room, and every sender the web
+/// unit links to them.
 struct Caller {
   user: String,
   number: i64,
   senders: Vec<i64>,
-  owner: bool,
 }
 
 impl Caller {
@@ -82,7 +81,6 @@ async fn caller(receiver: &Receiver, asked: &HeaderMap, room: i64) -> Result<Cal
   Ok(Caller {
     user: user.to_owned(),
     number,
-    owner: senders.contains(&receiver.owner_id()),
     senders,
   })
 }
@@ -358,15 +356,10 @@ pub async fn sticker(
     return Err(code(&MessageActRefusal::UnknownSticker { emoji }));
   }
 
-  let name = if by.owner {
-    receiver.owner_name(room).await
-  } else {
-    let shown = rows::shown_name(receiver.db(), room, by.number, Road::Record.key())
-      .await
-      .map_err(store)?;
-
-    shown.unwrap_or_else(|| by.number.to_string())
-  };
+  let name = rows::shown_name(receiver.db(), room, by.number, Road::Record.key())
+    .await
+    .map_err(store)?
+    .unwrap_or_else(|| by.number.to_string());
   let kept = record::Kept {
     chat_id: room,
     number: None,
