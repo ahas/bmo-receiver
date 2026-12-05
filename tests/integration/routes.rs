@@ -1,9 +1,9 @@
 //! The receiver's routes standing as one service (docs/boundary-api.md, 「Routes served」 and 「The receiver's
-//! own error shape」): every route of the table answers something of its own rather than the no-route refusal,
-//! a request that carries no token is turned away before any route reads it, a path no route answers is refused
-//! `no-route` naming the method and the path, a route whose needs are not met is refused naming what is
-//! missing, and the routes that file a person's words are taken under the console relay's credential alone
-//! (docs/api.md, 「Auth」).
+//! own error shape」): every route of the table answers something of its own rather than the no-route
+//! refusal, a request that carries no token is turned away before any route reads it, a token is taken bare
+//! as before or with the install's prefix, a path no route answers is refused `no-route` naming the method
+//! and the path, a route whose needs are not met is refused naming what is missing, and the routes that
+//! file a person's words are taken under the console relay's credential alone (docs/api.md, 「Auth」).
 
 use axum::{
   Router,
@@ -202,6 +202,21 @@ async fn a_request_without_the_token_is_turned_away_before_any_route_reads_it() 
       ),
       "{path}",
     );
+  }
+}
+
+#[tokio::test]
+async fn a_token_is_taken_bare_as_before_or_with_the_installs_prefix_and_compared_whole() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let (bare, prefixed) = ("ab".repeat(32), format!("sk-bmo-{}", "cd".repeat(32)));
+  let routes = routes(front.receiver(), Bearers::new(bare.as_str()).console(Some(prefixed.as_str())));
+
+  for token in [&bare, &prefixed] {
+    assert_eq!(under(&routes, token, "GET", "/health").await.0, StatusCode::OK);
+  }
+  for near in [format!("sk-bmo-{bare}"), "cd".repeat(32)] {
+    assert_eq!(under(&routes, &near, "GET", "/health").await.0, StatusCode::UNAUTHORIZED);
   }
 }
 
