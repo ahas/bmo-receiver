@@ -118,9 +118,11 @@ pub async fn speaks_in_its_own_account(roads: &Roads, key: &str, chat_id: i64) -
 }
 
 /// Whether a room is one where nothing can be said in a chat service's own voice (docs/receiver.md, 「Console rooms
-/// and accounts」): at least one road the room admits holds it, and no road holding it speaks there with an account
-/// of its own ([`speaks_in_its_own_account`]), so a notice sent there could go out only in a person's own account.
-/// A room the record holds alone, or one no road answers for, is not such a room: nothing says it is.
+/// and accounts」): at least one road the room admits holds it, and every road holding it states the voices it has
+/// there, in its answer for the room or in its declaration, with no account of its own among them
+/// ([`speaks_in_its_own_account`]), so a notice sent there could go out only in a person's own account. A room the
+/// record holds alone, one no road answers for, and one a road holding it states no voices of are not such rooms:
+/// nothing says they are.
 pub async fn speechless(roads: &Roads, chat_id: i64) -> bool {
   let mut held = false;
 
@@ -129,7 +131,7 @@ pub async fn speechless(roads: &Roads, chat_id: i64) -> bool {
       continue;
     }
 
-    if speaks_in_its_own_account(roads, key, chat_id).await {
+    if !states_voices(roads, key, chat_id).await || speaks_in_its_own_account(roads, key, chat_id).await {
       return false;
     }
 
@@ -137,6 +139,16 @@ pub async fn speechless(roads: &Roads, chat_id: i64) -> bool {
   }
 
   held
+}
+
+// Whether the chat service under `key` states the voices it has in a room: its answer for the room names them, or
+// its declaration lists modes.
+async fn states_voices(roads: &Roads, key: &str, chat_id: i64) -> bool {
+  if roads.room_of(key, chat_id).await.flatten().is_some_and(|room| room.modes.is_some()) {
+    return true;
+  }
+
+  roads.declaration(key).await.is_some_and(|declared| !declared.modes.is_empty())
 }
 
 /// Why an agent with no account of its own in a room cannot answer it in the owner's account on one of its chat
