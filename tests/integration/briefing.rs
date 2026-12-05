@@ -197,16 +197,10 @@ async fn launch(front: &Front, message: i64, briefings: usize) {
 }
 
 #[tokio::test]
-async fn a_briefing_line_goes_to_the_owners_private_room_even_where_a_notices_room_is_named() {
-  const NOTICES: i64 = -9;
-
+async fn a_briefing_line_goes_to_the_owners_private_room() {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
-  let mut given = deployment();
-
-  given.notices_room = Some(NOTICES);
-
-  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], given);
+  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
 
   standing.agency.registering(vec![voiced(Some(VOICE))]);
   bmo_receiver::chat::briefing::set(&standing.receiver, bmo_receiver::chat::briefing::SWITCH, false)

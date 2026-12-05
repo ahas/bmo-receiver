@@ -11,7 +11,7 @@ use crate::run;
 use crate::store::{Fault, settings};
 
 /// The settings key the room stood up is kept under, so a second run finds it.
-const MADE: &str = "owner_room_made";
+pub const MADE: &str = "owner_room_made";
 
 /// The owner's private room: the one stood up before, else one stood up now under `title`, `agent` given its
 /// number there; answered with its number and whether it was stood up now.

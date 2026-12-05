@@ -49,12 +49,12 @@ pub async fn is_registered<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<b
   )
 }
 
-/// Where work kept from a room is told: the room it was filed from, or the owner's private chat once that room's
+/// Where work kept from a room is told: the room it was filed from, or the owner's private room once that room's
 /// registration is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptWorkRoom {
-  /// The chat told.
-  pub chat_id: i64,
+  /// The chat told; none where the room is removed and the owner has no private room to be told in.
+  pub chat_id: Option<i64>,
   /// The room it was filed from, where that room's registration is gone and the owner is told instead.
   pub removed: Option<i64>,
 }
@@ -65,18 +65,18 @@ pub struct KeptWorkRoom {
 pub async fn kept_work_room<C: ConnectionTrait>(
   db: &C,
   chat_id: i64,
-  owner_room: i64,
+  owner_room: Option<i64>,
 ) -> Result<KeptWorkRoom, Fault> {
   Ok(KeptWorkRoom::of(chat_id, owner_room, is_registered(db, chat_id).await?))
 }
 
 impl KeptWorkRoom {
   /// Where work filed from a room is told, for a room whose registration is known to stand or to be gone.
-  pub fn of(chat_id: i64, owner_room: i64, registered: bool) -> Self {
-    let removed = chat_id != owner_room && !registered;
+  pub fn of(chat_id: i64, owner_room: Option<i64>, registered: bool) -> Self {
+    let removed = owner_room != Some(chat_id) && !registered;
 
     Self {
-      chat_id: if removed { owner_room } else { chat_id },
+      chat_id: if removed { owner_room } else { Some(chat_id) },
       removed: removed.then_some(chat_id),
     }
   }

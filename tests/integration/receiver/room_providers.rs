@@ -77,7 +77,7 @@ fn handed(text: &str, tag: Option<&str>) -> Value {
     "album": null,
     "mode": "bot-account",
     "context": { "tag": tag },
-    "room": { "kind": "group" },
+    "room": {},
   })
 }
 

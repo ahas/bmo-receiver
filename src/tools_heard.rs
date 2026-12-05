@@ -91,9 +91,12 @@ pub async fn tell(
       ..Queued::default()
     };
 
-    queue(receiver.db(), agent, receiver.notices_room(), &text, &queued)
-      .await
-      .map_err(|why| why.to_string())?;
+    let concerned = crate::accounts::concerned_with(receiver, agent).await;
+    let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a tool's change").await else {
+      continue;
+    };
+
+    queue(receiver.db(), agent, room, &text, &queued).await.map_err(|why| why.to_string())?;
   }
 
   Ok(told)

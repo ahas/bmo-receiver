@@ -287,7 +287,10 @@ pub async fn answer(
   request: &TalkRequest,
 ) -> Result<Option<String>, TalkFailure> {
   // Every use here is the owner's private room: the talk runs as a round of it.
-  let owners = conversations.owner_room();
+  let owners = conversations
+    .owners_room()
+    .await
+    .ok_or_else(|| TalkFailure::Other("the owner has no private room".into()))?;
   let receiver = conversations.receiver();
 
   // The talk is a round of the owner's chat, so the rest is read off the default answerer's own road: a turn on

@@ -13,7 +13,7 @@ use bmo_chat_client::{
   AccountRoomsQuery, AttachedQuery, AvatarsQuery, ChatAttached, ChatAvatar, ChatAvatarKind, ChatContact,
   ChatDeclaration, ChatHealth, ChatMediaRequest, ChatMembers, ChatPatience, ChatPicture,
   ChatProviderClient, ChatSendRequest, ChatSent, ChatStartRequest, ClientFailure, ContactsQuery,
-  DialectChecked, DialectReading, MessageFile, Page, ProviderRoom, RealClock, RoomKind,
+  DialectChecked, DialectReading, MessageFile, Page, ProviderRoom, RealClock,
 };
 use futures_util::future::BoxFuture;
 
@@ -76,16 +76,13 @@ pub trait Chat: Send + Sync {
   /// The sender number the agent's own words carry in the room.
   fn room_identity(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
 
-  /// Whether the room is the owner's or a group.
-  fn room_kind(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<RoomKind>>;
-
   /// The one person in a one-to-one with the agent.
   fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
 
   fn room_title(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<String>>>;
 
-  /// The room the owner is reached in unprompted.
-  fn owner_room(&self) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
+  /// The room a person, by their number on the service, is reached in unprompted.
+  fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>>;
 
   /// A page of the profile pictures the service keeps, oldest taken first. A service that keeps none answers an
   /// empty page, which is what one that is asked nothing answers too.
@@ -173,10 +170,6 @@ impl Chat for ChatProviderClient {
     Box::pin(async move { ChatProviderClient::room(self, chat_id).await.map(|room| room.identity) })
   }
 
-  fn room_kind(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<RoomKind>> {
-    Box::pin(async move { ChatProviderClient::room(self, chat_id).await.map(|room| room.kind) })
-  }
-
   fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
     Box::pin(async move { ChatProviderClient::room(self, chat_id).await.map(|room| room.private_to) })
   }
@@ -191,8 +184,8 @@ impl Chat for ChatProviderClient {
     })
   }
 
-  fn owner_room(&self) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    Box::pin(async move { self.owner().await.map(|owner| owner.room_id) })
+  fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
+    Box::pin(async move { ChatProviderClient::private_room(self, person).await.map(|room| room.room_id) })
   }
 
   fn avatars<'a>(&'a self, query: &'a AvatarsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatAvatar>>> {

@@ -437,11 +437,6 @@ pub struct Deployment {
   pub addresses: Vec<String>,
   /// The infrastructure room, where the configuration names one.
   pub infra_room: Option<i64>,
-  /// The owner's private room, a room on the record alone, where the configuration names one.
-  pub owner_room: Option<i64>,
-  /// The room the system's notices to the owner go to, where the configuration names one. A briefing never
-  /// follows it: a briefing goes to the owner's private room alone.
-  pub notices_room: Option<i64>,
   /// The language the rooms are spoken in, which a fixed line is rendered in.
   pub language: String,
 }
@@ -528,6 +523,9 @@ pub struct Receiver {
   present: crate::presence::Present,
   // The lines whose full reading's script is being written now (docs/voiced-notices.md, 「The voice briefing」).
   scripting: crate::chat::briefing::Scripting,
+  // The owner's private room as last found, the way anyone's is (docs/receiver.md, 「Identity, and reaching the
+  // owner」): none until it is found.
+  owners_room: Arc<std::sync::RwLock<Option<i64>>>,
   moves: Arc<crate::room_moves::Moves>,
 }
 
@@ -574,7 +572,10 @@ impl Receiver {
 
     units.roads.with_store(db.clone());
 
-    units.roads.with_owner_room(deployment.owner_room.unwrap_or(deployment.owner_id));
+    let owners_room: Arc<std::sync::RwLock<Option<i64>>> = Arc::default();
+
+    units.roads.with_owner(deployment.owner_id);
+    units.roads.with_owners_room(owners_room.clone());
     units.roads.with_messengers(Arc::new(chain::Messengers::new(
       units.web.clone(),
       Duration::from_secs(KEPT.agents_seconds),
@@ -625,6 +626,7 @@ impl Receiver {
       ),
       scripting: crate::chat::briefing::Scripting::default(),
       moves: Arc::default(),
+      owners_room,
     }
   }
 
@@ -932,23 +934,67 @@ impl Receiver {
     self.deployment.owner_id
   }
 
-  /// The owner's private room (docs/receiver.md, 「Identity, and reaching the owner」): the configuration's
-  /// `owner_room` where it names one, else the chat service's one-to-one with him, which that service numbers as
-  /// his own number.
-  pub fn owner_room(&self) -> i64 {
-    self.deployment.owner_room.unwrap_or(self.deployment.owner_id)
+  /// The owner's private room as last found (docs/receiver.md, 「Identity, and reaching the owner」): the private
+  /// room of his account, found as anyone's is ([`crate::accounts::private_room_of`]); none until it is found.
+  pub fn owner_room(&self) -> Option<i64> {
+    *self.owners_room.read().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
-  /// Whether the configuration names the owner's private room, so a chat service's `kind` of `owner` is not read.
-  pub fn owner_room_named(&self) -> bool {
-    self.deployment.owner_room.is_some()
+  /// The owner's private room kept as found, where another way than `find_owners_room` found it.
+  pub fn keep_owners_room(&self, room: Option<i64>) {
+    *self.owners_room.write().unwrap_or_else(std::sync::PoisonError::into_inner) = room;
   }
 
-  /// The owner's notices room (docs/boundary-api.md, 「Configuration」): the room the system's notices to the
-  /// owner go to, the tool host's changes and a rest's among them, but never a briefing's; his
-  /// private room where the configuration names none. A briefing goes to [`Self::owner_room`] alone.
-  pub fn notices_room(&self) -> i64 {
-    self.deployment.notices_room.unwrap_or_else(|| self.owner_room())
+  /// Whether a room is the owner's private room as last found.
+  pub fn is_owners_room(&self, chat_id: i64) -> bool {
+    self.owner_room() == Some(chat_id)
+  }
+
+  /// The owner's private room found afresh where none was found yet, and kept: his account read off the web unit's
+  /// link of his sender, its private room read off the record.
+  pub async fn owners_room_now(&self) -> Option<i64> {
+    if let Some(room) = self.owner_room() {
+      return Some(room);
+    }
+
+    self.find_owners_room().await
+  }
+
+  /// The owner's private room found afresh and kept, none where his account or its private room is not found.
+  /// While his sender is linked to no account yet, the room `owner-room` stood up for him on the record is his,
+  /// where it stood one up (docs/receiver.md, 「Identity, and reaching the owner」).
+  pub async fn find_owners_room(&self) -> Option<i64> {
+    let account = match crate::accounts::owner_account(self).await {
+      Ok(Some(account)) => account,
+      Ok(None) => {
+        let stood_up = match crate::store::settings::get(&self.db, crate::owner_room::MADE).await {
+          Ok(held) => held.and_then(|held| held.trim().parse::<i64>().ok()),
+          Err(why) => {
+            println!("bmo-receiver: the room stood up for the owner was not read: {why}");
+            None
+          }
+        };
+
+        *self.owners_room.write().unwrap_or_else(std::sync::PoisonError::into_inner) = stood_up;
+
+        return stood_up;
+      }
+      Err(why) => {
+        println!("bmo-receiver: the owner's account was not read, so his private room is not found: {why}");
+        return None;
+      }
+    };
+    let room = match crate::accounts::private_room_found(self, account).await {
+      Ok(room) => room,
+      Err(why) => {
+        println!("bmo-receiver: the private room of account {account} was not read: {why}");
+        return None;
+      }
+    };
+
+    *self.owners_room.write().unwrap_or_else(std::sync::PoisonError::into_inner) = room;
+
+    room
   }
 
   /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one

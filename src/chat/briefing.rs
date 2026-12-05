@@ -68,8 +68,14 @@ pub async fn set(receiver: &Receiver, key: &str, value: bool) -> Result<(), NotR
       rides_ms: None,
     };
 
-    queue_notice(receiver, receiver.owner_room(), &notice).await?;
-    super::restart::kick(receiver);
+    let what = "the voice briefing's switch";
+
+    if let Some(room) =
+      crate::accounts::concerned_room(receiver, crate::accounts::Concerned::Owner, what).await
+    {
+      queue_notice(receiver, room, &notice).await?;
+      super::restart::kick(receiver);
+    }
   }
 
   Ok(())

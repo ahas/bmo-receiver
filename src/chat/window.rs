@@ -14,7 +14,7 @@ use receiver_policy::fill_marks;
 use regex::Regex;
 use serde::Serialize;
 
-use receiver_ports::gate::{Entry, Envelope, RoomKind, Situation, Source, TurnEvent};
+use receiver_ports::gate::{Entry, Envelope, Situation, Source, TurnEvent};
 
 use super::thread::{ThreadMark, thread_entry};
 use crate::Fault;
@@ -411,7 +411,7 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
       speaker_ids: speakers,
       situation: Some(Situation {
         agent_name: material.agent.to_owned(),
-        room_kind: if material.room.owner_room { RoomKind::Owner } else { RoomKind::Group },
+        private_to: material.room.private_to,
         events: material.events.to_vec(),
         now_at: now_ms(),
       }),

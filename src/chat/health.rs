@@ -40,7 +40,8 @@ pub async fn road_rests(receiver: &Receiver, agent: &str) -> bool {
 
 /// The order a broken run of `agent`'s raises for `answerer`, the default answerer, as a quiet instruction row the
 /// round opens on: in the room it broke in where the answerer answers that room, by the wake's rule of who answers
-/// a room; else in the owner's private room, naming the agent and the room, under a kind of that room's own so one
+/// a room; else in the private room of the person the agent concerns, the account that owns it or the owner, naming
+/// the agent and the room, under a kind of that room's own so one
 /// room's order never replaces another's (docs/voiced-notices.md, 「What each path says」). It carries the room's
 /// title and the cause, never the room's words.
 pub async fn raise_order(
@@ -69,7 +70,13 @@ pub async fn raise_order(
   let (room, kind) = if answered {
     (chat_id, ORDER_KIND.to_owned())
   } else {
-    (receiver.owner_room(), format!("{ORDER_KIND}:{chat_id}"))
+    let concerned = crate::accounts::concerned_with(receiver, agent).await;
+    let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a broken run's order").await
+    else {
+      return Ok(());
+    };
+
+    (room, format!("{ORDER_KIND}:{chat_id}"))
   };
   let row = Queued {
     kind: Some(&kind),
@@ -218,14 +225,29 @@ impl crate::chat::conversation::Orders for FailureOrders {
       )
         .await
         .ok().unwrap_or_default();
-      let owner = receiver.notices_room();
       let oldest = now_ms() - CHAT_HEALTH.order.check_seconds as i64 * 1_000;
+      let concerned = crate::accounts::concerned_with(&receiver, &agent).await;
+      let mut told = None;
 
       for row in due {
         let chat_id = row.try_get::<i64>("", "chat_id").ok().unwrap_or(0);
         let created = row.try_get::<i64>("", "created_at").ok().unwrap_or(0);
 
-        if chat_id == owner || created > oldest {
+        if created > oldest {
+          continue;
+        }
+
+        if told.is_none() {
+          told = Some(
+            crate::accounts::concerned_room(&receiver, concerned, "a broken run nobody took up").await,
+          );
+        }
+
+        let Some(Some(owner)) = told else {
+          continue;
+        };
+
+        if owner == chat_id {
           continue;
         }
 

@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use bmo_chat_client::{
   AttachedQuery, ChatAttached, ChatDeclaration, ChatMessengerAccount, ChatModeStanding, ChatSendRequest,
-  ChatSent, ChatVoice, ClientFailure, ProviderRoom, RoomKind,
+  ChatSent, ChatVoice, ClientFailure, ProviderRoom,
 };
 use futures_util::future::BoxFuture;
 use receiver_policy::kept::KEPT;
@@ -171,9 +171,12 @@ pub struct Roads {
   answer_within: Duration,
   // The receiver's store, which says which rooms stand on the record alone; given once the receiver stands.
   store: Arc<OnceLock<sea_orm::DatabaseConnection>>,
-  // The owner's private room: the configuration's `owner_room`, else the room numbered as his own number; given
+  // The owner's sender, his number on every road, by which his one-to-one is told as anyone's is; given once the
+  // receiver stands.
+  owner: Arc<OnceLock<i64>>,
+  // The owner's private room as the receiver last found it, by which a room on the record alone is told his; given
   // once the receiver stands.
-  owners: Arc<OnceLock<i64>>,
+  owners_room: Arc<OnceLock<Arc<std::sync::RwLock<Option<i64>>>>>,
   // Where the account a send goes out in is read; given once the receiver stands, and the last given stands.
   accounts: Arc<Mutex<Option<Arc<dyn SendingAccount>>>>,
   // Where a person's messenger account is read; given once the receiver stands, and the last given stands.
@@ -213,7 +216,8 @@ impl Roads {
       silent: Kept::new(Duration::from_secs(KEPT.road_silent_seconds)),
       answer_within: Duration::from_secs(KEPT.road_answer_seconds),
       store: Arc::default(),
-      owners: Arc::default(),
+      owner: Arc::default(),
+      owners_room: Arc::default(),
       accounts: Arc::default(),
       messengers: Arc::default(),
       attached: Kept::new(Duration::from_secs(KEPT.attached_seconds)),
@@ -242,34 +246,49 @@ impl Roads {
     }
   }
 
-  /// The owner's private room (docs/receiver.md, 「Identity, and reaching the owner」); the first given stands.
-  pub fn with_owner_room(&self, room: i64) {
-    let _ = self.owners.set(room);
+  /// The owner's sender (docs/receiver.md, 「Identity, and reaching the owner」); the first given stands.
+  pub fn with_owner(&self, sender: i64) {
+    let _ = self.owner.set(sender);
   }
 
-  /// Whether a room is the owner's private chat: the owner's private room alone, a chat service's `kind` of
-  /// `owner` read for no room; where the roads were given none, what the service says, `said`.
-  pub fn owners_room(&self, chat_id: i64, said: bool) -> bool {
-    match self.owners.get() {
-      Some(room) => *room == chat_id,
-      None => said,
-    }
+  /// Where the receiver keeps the owner's private room as last found; the first given stands.
+  pub fn with_owners_room(&self, found: Arc<std::sync::RwLock<Option<i64>>>) {
+    let _ = self.owners_room.set(found);
   }
 
-  /// Whether a chat service says a room is the owner's private chat, whatever room the configuration names his own.
-  pub async fn said_owner_room(&self, chat_id: i64) -> bool {
-    // A room the record holds alone no chat service carries, so none is asked of it.
+  // Whether a room on the record alone is the owner's private room as the receiver last found it.
+  fn found_owners(&self, chat_id: i64) -> bool {
+    self.owners_room() == Some(chat_id)
+  }
+
+  /// The owner's private room as the receiver last found it, none before it found one.
+  pub fn owners_room(&self) -> Option<i64> {
+    self
+      .owners_room
+      .get()
+      .and_then(|found| *found.read().unwrap_or_else(std::sync::PoisonError::into_inner))
+  }
+
+  /// Whether a room one-to-one with `private_to` is the owner's: his one-to-one is told as anyone's is, by the
+  /// person it is with.
+  pub fn owners(&self, private_to: Option<i64>) -> bool {
+    private_to.is_some() && private_to == self.owner.get().copied()
+  }
+
+  /// Whose one-to-one with the account a chat service says a room is, by the person's sender: none for a room the
+  /// record holds alone, which no chat service carries, and for every room no service says is one.
+  pub async fn said_private_to(&self, chat_id: i64) -> Option<i64> {
     if self.record_alone(chat_id).await {
-      return false;
+      return None;
     }
 
     for key in self.chats.names() {
       if let Some(Some(room)) = self.room_of(key, chat_id).await {
-        return room.kind == RoomKind::Owner;
+        return room.private_to;
       }
     }
 
-    false
+    None
   }
 
   /// The roads reading the account each send goes out in from `accounts`; the last given stands.
@@ -709,7 +728,9 @@ impl Roads {
 
   /// What the road a room is on says of it: whether it is the owner's private chat, who the agent is there, and
   /// whose one-to-one with the agent it is. Each road's answer is kept for the span, and the road that holds the
-  /// room answers all three. A room no road holds is the owner's private chat where it is his private room, and,
+  /// room answers all three; a room is the owner's private chat where it is one-to-one with his sender, as anyone's
+  /// is told by the person it is with. A room no road holds is the owner's private chat where it is the private
+  /// room of his account the receiver last found, and,
   /// where it stands on the record alone as a BMO's private room, one-to-one with its account's record identity, or
   /// sealed where that identity cannot be read.
   pub async fn room_facts(&self, chat_id: i64) -> Room {
@@ -717,26 +738,26 @@ impl Roads {
       let Some(Some(room)) = self.room_of(key, chat_id).await else { continue };
 
       return Room {
-        owner_room: self.owners_room(chat_id, room.kind == RoomKind::Owner),
+        owner_room: self.owners(room.private_to),
         identity: room.identity,
         private_to: room.private_to,
         sealed: false,
       };
     }
 
-    let owner_room = self.owners_room(chat_id, false);
     let privacy = self.privacy.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let private = match privacy {
-      Some(privacy) if !owner_room && self.record_alone(chat_id).await => privacy.private_to(chat_id).await,
+      Some(privacy) if self.record_alone(chat_id).await => privacy.private_to(chat_id).await,
       _ => RecordPrivate::Shared,
+    };
+    let private_to = match private {
+      RecordPrivate::To(person) => Some(person),
+      RecordPrivate::Shared | RecordPrivate::Sealed => None,
     };
 
     Room {
-      owner_room,
-      private_to: match private {
-        RecordPrivate::To(person) => Some(person),
-        RecordPrivate::Shared | RecordPrivate::Sealed => None,
-      },
+      owner_room: self.owners(private_to) || self.found_owners(chat_id),
+      private_to,
       sealed: private == RecordPrivate::Sealed,
       ..Room::default()
     }
@@ -791,7 +812,8 @@ impl Roads {
     self.room_facts(chat_id).await.identity
   }
 
-  // Whether a chat service reaches a room: one of its own, or the owner's room it reaches beyond its own rooms.
+  // Whether a chat service reaches a room: one of its own, or the owner's one-to-one it reaches beyond its own rooms,
+  // asked by his sender as anyone's would be.
   async fn reaches(&self, key: &str, chat_id: i64) -> bool {
     let Some(service) = self.service(key) else { return false };
 
@@ -799,9 +821,35 @@ impl Roads {
       return false;
     }
 
+    let Some(owner) = self.owner.get().copied() else {
+      return self.holds(key, chat_id).await;
+    };
+
     self.holds(key, chat_id).await
       || (self.afresh
-        && self.within(key, "the owner's room", service.owner_room()).await.flatten() == Some(chat_id))
+        && self
+          .within(key, "the owner's private room", service.private_room(owner))
+          .await
+          .flatten()
+          == Some(chat_id))
+  }
+
+  /// The one-to-one a chat service holds with a person, by the person's sender, the first service in the
+  /// configuration's order that names one; none where none does or none answers in time.
+  pub async fn one_to_one_with(&self, person: i64) -> Option<i64> {
+    for key in self.chats.names() {
+      let Some(service) = self.service(key) else { continue };
+
+      if let Some(room) = self
+        .within(key, "a person's private room", service.private_room(person))
+        .await
+        .flatten()
+      {
+        return Some(room);
+      }
+    }
+
+    None
   }
 
   /// Whether the record is where a line nobody asked for goes in a room: a road reaching the room shows its whole

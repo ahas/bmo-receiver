@@ -2,6 +2,7 @@
 //! that answered on a lesser model, named by its role and its repository with the checkout it ran in beside
 //! it, voiced to the owner by the default answerer.
 
+use crate::accounts::Concerned;
 use futures_util::future::BoxFuture;
 use receiver_policy::fill_marks;
 use receiver_policy::owner_facts::OWNER_FACTS;
@@ -98,10 +99,12 @@ impl Workers {
       return Ok(());
     };
 
-    queue_notice(&self.receiver, self.receiver.notices_room(), &notice)
-      .await
-      .map(drop)
-      .map_err(told)
+    let what = "a job's run downgraded";
+    let Some(room) = crate::accounts::concerned_room(&self.receiver, Concerned::Owner, what).await else {
+      return Ok(());
+    };
+
+    queue_notice(&self.receiver, room, &notice).await.map(drop).map_err(told)
   }
 }
 

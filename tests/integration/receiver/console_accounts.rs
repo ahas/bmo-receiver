@@ -83,7 +83,7 @@ async fn stood(waking: bool) -> Stood {
 async fn stood_linked(waking: bool, linked_owner: bool) -> Stood {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
-  let linked = StandInChat::new("road-a").holding(&[LINKED]).agent_in(LINKED, 900);
+  let linked = StandInChat::new("road-a").holding(&[LINKED]).agent_in(LINKED, 900).owners(OWNER);
   let spoken = StandInChat::new("road-b")
     .holding(&[SPOKEN])
     .agent_in(SPOKEN, 901)
@@ -344,9 +344,13 @@ async fn the_owners_account_through_the_console_speaks_as_his_own_sender_and_the
 
   said(&stood.port, LINKED, OWNERS, "Owner", "hello there").await;
 
+  // His own chat is the messenger's one-to-one with him, so his words there are carried on it as well.
   assert_eq!(
     carried(&stood.linked),
-    [("Owner: hello there".to_owned(), Some(ChatVoice::BotAccount), None)],
+    [
+      ("Owner: the answer is yes".to_owned(), Some(ChatVoice::BotAccount), None),
+      ("Owner: hello there".to_owned(), Some(ChatVoice::BotAccount), None)
+    ],
     "on a messenger his words go as anyone's do who set no messenger account of their own"
   );
 }
@@ -1860,7 +1864,7 @@ async fn the_owners_private_chat_on_a_chat_service_is_his_private_room() {
 
   let port = routes(standing.receiver.clone(), as_console(TOKEN));
 
-  assert_ne!(DM, standing.receiver.owner_room(), "the configured owner's room is another");
+  assert_ne!(Some(DM), standing.receiver.owner_room(), "the owner's room found is another");
   assert_eq!(asked(&port, "GET", &format!("/rooms/{DM}"), None).await.1["privateOf"], json!(OWNERS));
 
   let (status, refusal) = says(&port, DM, BEA, "Bea", "hello").await;
@@ -1884,7 +1888,7 @@ async fn the_dry_run_writes_nothing_and_says_how_every_room_would_settle() {
     agency: Some(units.agency.as_ref()),
     web: Some(units.web.as_ref()),
   };
-  let settled = private_rooms::settle(stood.scratch.db(), (OWNER, OWNER), asked, false).await.unwrap();
+  let settled = private_rooms::settle(stood.scratch.db(), OWNER, asked, false).await.unwrap();
   let line = |room: i64| settled.iter().find(|one| one.room == room).map(|one| one.verdict.clone());
 
   assert_eq!(everything(&stood.scratch).await, before, "nothing written");
@@ -1895,9 +1899,7 @@ async fn the_dry_run_writes_nothing_and_says_how_every_room_would_settle() {
   assert_eq!(line(RETIREDS_ROOM), Some(private_rooms::Verdict::Seal));
   assert_eq!(line(LINKED), Some(private_rooms::Verdict::Shared));
 
-  let unasked = private_rooms::settle(stood.scratch.db(), (OWNER, OWNER), Asked::default(), false)
-    .await
-    .unwrap();
+  let unasked = private_rooms::settle(stood.scratch.db(), OWNER, Asked::default(), false).await.unwrap();
 
   assert_eq!(
     unasked.iter().find(|one| one.room == RETIREDS_ROOM).map(|one| one.verdict.clone()),

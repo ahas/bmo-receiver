@@ -563,7 +563,7 @@ async fn the_chat_services_hand_overs_are_taken_behind_the_token_and_read_as_the
     "album": null,
     "mode": "bot-account",
     "context": { "roomTitle": "a room" },
-    "room": { "kind": "group", "identity": AGENT_NUMBER },
+    "room": { "identity": AGENT_NUMBER },
   });
   let taken_path = "/chat/rooms/-110/messages/1";
   let put = |path: &str, token: &str, body: String| {

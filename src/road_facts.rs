@@ -1,6 +1,6 @@
-//! A supervisor's or a role's road the agency moved, returned or found closed, told to the owner
-//! (docs/wake.md, 「Quiet instructions」, 「A road's change」): each `road.changed` one instruction for the
-//! default answerer's session in the owner's private chat, a newer fact of the same supervisor or role in place
+//! A supervisor's or a role's road the agency moved, returned or found closed, told to the person it concerns
+//! (docs/wake.md, 「Quiet instructions」, 「A road's change」): each `road.changed` one instruction for the session of
+//! the voice of that person's private room, the account that owns the supervisor or the owner for a role, a newer fact of the same supervisor or role in place
 //! of one still waiting, asking for one sentence in the owner's language, a reopening command set apart
 //! exactly as the agency wrote it.
 
@@ -15,6 +15,7 @@ use crate::chat::instructions::{Queued, queue};
 use crate::chat::restart::kick;
 use crate::hearing::Hearer;
 use crate::receiver::Receiver;
+use crate::receiver::wake::agents::voice_of;
 
 /// The kind the agency publishes a road's change under.
 pub const ROAD_CHANGED: &str = "road.changed";
@@ -221,8 +222,9 @@ impl RoadChanges {
     RoadChanges { receiver }
   }
 
-  /// One fact queued for the default answerer's session in the owner's private chat, in place of one of the same
-  /// supervisor or role still waiting; its instruction's id.
+  /// One fact queued for the voice of the private room of the person it concerns, the account that owns the
+  /// supervisor or the owner for a role, in place of one of the same supervisor or role still waiting; its
+  /// instruction's id.
   pub async fn told(&self, data: &Value) -> Result<i64, String> {
     let fact = serde_json::from_value::<RoadFact>(data.clone()).map_err(|why| why.to_string())?;
     let said = &OWNER_FACTS.road;
@@ -233,16 +235,20 @@ impl RoadChanges {
       ..Queued::default()
     };
     let receiver = &self.receiver;
+    let concerned = match named(&fact.row().supervisor) {
+      Some(supervisor) => crate::accounts::concerned_with(receiver, supervisor).await,
+      None => crate::accounts::Concerned::Owner,
+    };
+    let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a road's change").await else {
+      return Err(format!("{concerned}, whom the road's change concerns, has no private room"));
+    };
+    let voice = voice_of(receiver, room, crate::listings::Asked::Notice)
+      .await
+      .map_err(|why| why.to_string())?;
 
-    queue(
-      receiver.db(),
-      &receiver.default_answerer(),
-      receiver.owner_room(),
-      &fact.instruction(),
-      &queued,
-    )
-    .await
-    .map_err(|why| why.to_string())
+    queue(receiver.db(), &voice, room, &fact.instruction(), &queued)
+      .await
+      .map_err(|why| why.to_string())
   }
 }
 

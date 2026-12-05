@@ -78,8 +78,8 @@ impl Lane {
 
   /// The room a turn of the lane answers where nothing names one: the own room for an own lane, `otherwise` for the
   /// main lane.
-  pub fn home(&self, otherwise: i64) -> i64 {
-    self.own_room.unwrap_or(otherwise)
+  pub fn home(&self, otherwise: Option<i64>) -> Option<i64> {
+    self.own_room.or(otherwise)
   }
 
   /// The scope the lane's session is started at: an own room's for an own lane, whatever the supervisor's own scope,

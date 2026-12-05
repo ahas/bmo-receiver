@@ -3,13 +3,15 @@
 //! answerers, its messages and its line walked by a cursor the reader holds. Each test stands on a scratch
 //! archive of its own.
 
+use std::sync::Arc;
+
 use axum::http::StatusCode;
 use bmo_receiver::receiver::rows;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{get, stood};
-use crate::integration::common::units::{AGENT, OWNER, registration};
+use crate::integration::common::queue::{get, stood, stood_on};
+use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, registration};
 
 #[tokio::test]
 async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
@@ -440,4 +442,52 @@ async fn a_page_tells_an_agents_messages_from_a_persons_by_the_record_not_the_na
   let (_, both) = get(&front, &format!("/rooms/{ROOM}/messages?limit=10")).await;
 
   assert_eq!(ids(&both), [-1, -2, -3], "with no `by` the page holds both");
+}
+
+#[tokio::test]
+async fn a_persons_private_room_is_found_the_same_way_for_the_owner_and_anyone_else() {
+  let scratch = Scratch::new().await;
+  let road = StandInChat::new("road-a").owners(OWNER).privating(-500, 5_005);
+  let front = stood_on(&scratch, OWNER, vec![Arc::new(road)]).await;
+  let web = front.standing.web.clone();
+
+  web.linking(OWNER, OWNERS_ACCOUNT.to_string());
+  web.linking(5_005, "55".to_owned());
+
+  assert_eq!(
+    get(&front, &format!("/accounts/{OWNERS_ACCOUNT}/private-room")).await,
+    (StatusCode::OK, json!({ "account": OWNERS_ACCOUNT, "room": OWNER })),
+  );
+  assert_eq!(
+    get(&front, &format!("/senders/{OWNER}/private-room")).await,
+    (StatusCode::OK, json!({ "account": OWNERS_ACCOUNT, "room": OWNER })),
+  );
+
+  // Anyone else's is the one-to-one a service answers for one of the account's senders.
+  assert_eq!(
+    get(&front, "/senders/5005/private-room").await,
+    (StatusCode::OK, json!({ "account": 55, "room": -500 })),
+  );
+
+  // A person no service reaches one to one has no private room, and nothing stands in for it.
+  web.linking(7_007, "77".to_owned());
+
+  let (status, refusal) = get(&front, "/accounts/77/private-room").await;
+  assert_eq!(
+    (status, refusal["code"].clone()),
+    (StatusCode::NOT_FOUND, json!("private-room-missing"))
+  );
+
+  let (status, refusal) = get(&front, "/senders/7007/private-room").await;
+  assert_eq!(
+    (status, refusal["code"].clone()),
+    (StatusCode::NOT_FOUND, json!("private-room-missing"))
+  );
+
+  // A sender linked to no account has none either.
+  let (status, refusal) = get(&front, "/senders/8008/private-room").await;
+  assert_eq!(
+    (status, refusal["code"].clone()),
+    (StatusCode::NOT_FOUND, json!("private-room-missing"))
+  );
 }

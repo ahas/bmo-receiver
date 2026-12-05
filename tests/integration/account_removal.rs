@@ -47,11 +47,9 @@ async fn bench() -> (Scratch, Front) {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let chats = vec![Arc::new(StandInChat::new("road-a").holding(&[OWNERS]).owners(OWNERS))];
-  let mut given = deployment();
+  let standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, deployment());
 
-  given.owner_room = Some(OWNERS);
-
-  let standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, given);
+  standing.receiver.keep_owners_room(Some(OWNERS));
   let place: Arc<str> = scratch.address().into();
 
   standing.receiver.hold_place(place);

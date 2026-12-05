@@ -37,7 +37,7 @@ async fn hand(front: &Front, room: i64, message: i64, text: &str) -> u16 {
     "album": null,
     "mode": "bot-account",
     "context": { "tag": null },
-    "room": { "kind": "group" },
+    "room": {},
   });
   let asked = Request::put(format!("/chat/rooms/{room}/messages/{message}"))
     .header("authorization", format!("Bearer {TOKEN}"))

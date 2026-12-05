@@ -65,10 +65,14 @@ pub struct Config {
   pub sender_name: String,
   #[serde(default)]
   pub infra_room: Option<i64>,
+  /// No room is configured as the owner's (docs/boundary-api.md, 「Configuration」): his private room is found as
+  /// anyone's is, so a file that still names `owner_room` loads, and the value is read by nothing.
   #[serde(default)]
-  pub owner_room: Option<i64>,
+  pub owner_room: Option<serde::de::IgnoredAny>,
+  /// No room is configured for the owner's notices: a notice goes to the private room of the person it concerns,
+  /// so a file that still names `notices_room` loads, and the value is read by nothing.
   #[serde(default)]
-  pub notices_room: Option<i64>,
+  pub notices_room: Option<serde::de::IgnoredAny>,
   pub language: String,
   /// No room tone layer stands any more (docs/boundary-api.md, 「Configuration」): a file that still names `tones`
   /// loads, and the value is read by nothing.
@@ -157,8 +161,6 @@ impl Config {
       sender_name: self.sender_name.clone(),
       addresses: call_names,
       infra_room: self.infra_room,
-      owner_room: self.owner_room,
-      notices_room: self.notices_room,
       language: self.language.clone(),
     }
   }

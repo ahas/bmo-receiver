@@ -155,7 +155,9 @@ impl Briefings {
     let Some(roots) = &self.roots else {
       return;
     };
-    let owner = receiver.owner_room();
+    let Some(owner) = receiver.owner_room() else {
+      return;
+    };
 
     match agents::answers(receiver, agent, owner, crate::listings::Asked::Notice).await {
       Ok(true) => {}

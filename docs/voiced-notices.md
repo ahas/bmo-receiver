@@ -6,13 +6,14 @@ agent that answers the room says the line.
 
 ## The rule
 
+- **A notice goes to the private room of the person it concerns,** found as every person's private room is
+  (`docs/api.md`, 「The owner」): a supervisor's to the account that owns it, a run's or a role's or the
+  deployment's to the owner, whose room is one of them. No room is configured for notices.
+- **Where that person keeps no private room, the notice goes nowhere** and the journal says so; no other room,
+  the owner's included, stands in for it.
 - **A briefing goes to the owner's private room, and to no other room unless that room's own setting asks for
   it.** The deployment briefing, a notice turn's summary, the voice briefing's switch line and a deployment's
-  going-down and back lines are briefings; the configuration's `notices_room` never moves one.
-- **Every other system notice to the owner stands in his notices room:** the room the configuration's
-  `notices_room` names (`docs/boundary-api.md`, 「Configuration」), his private chat where it names none. The tool
-  host's changes, a rest's notices, a job's run's fall, a lost handoff and a run past its time go
-  there; a notice below said to go to the owner's private chat goes to his notices room where one is named.
+  going-down and back lines are briefings.
 
 - **Every line the system says in a chat on its own account is a voiced notice.** The receiver does not send a
   sentence. It hands the room's voice a quiet instruction carrying the facts, and the session says it in one
@@ -59,9 +60,10 @@ agent that answers the room says the line.
 - **Through the instruction queue, always.** A notice is a queued instruction row, never a direct hand-off to a
   live session: the queue holds a row while the rest closes its agent's road, where a direct hand-off to a
   session that cannot take a turn would be lost. The agency queues the job queue's notices with `POST /instructions`, as `bmo job ask` does a job's
-  question from the job's own process; a unit that tells the owner a fact as a code and its parameters, with
-  no words of its own, queues it with `POST /instructions` as a fact in the owner's private room, which it reads
-  off `GET /owner`.
+  question from the job's own process; a unit that tells a person a fact as a code and its parameters, with
+  no words of its own, queues it with `POST /instructions` as a fact in that person's private room, which it
+  reads off `GET /senders/{sender}/private-room` or `GET /accounts/{account}/private-room`, the owner's off
+  `GET /owner`, and tells nobody where none is found.
 - **Delivered at once, unless it rides.** The instruction pass delivers pending rows on its regular tick; a
   notice queued through a route or by the receiver itself also asks for a pass straight away, so it does not wait
   for the tick. A notice queued to ride waits for the next round its room opens for something else instead
@@ -114,14 +116,14 @@ agent that answers the room says the line.
      instruction writes the brief; a turn the owner's own words opened answers him first. A release that failed
      its checks or never went live has no deployment record and is named in no brief; the deployment outcome
      notice tells that release's outcome as it happened.
-- **Rest and a run's fall.** Going to rest is a fixed line (see below), said in the owner's notices room as the
+- **Rest and a run's fall.** Going to rest is a fixed line (see below), said in the owner's private room as the
   agency's `rest.changed` comes: `rest-begins` with its end for a limit, carried as `until` so the line names
   until when it rests, `provider-down` for an outage. Coming back (the rest lifted, the outage over, the provider
   answering again, a downgraded answer) is voiced. Both the line and the lifting's notice stand under the owner's
   private chat's `rest` switch. A supervisor
   stands on one road, so no stand-in answers for it while that road is closed and no notice tells of one. The
   agency publishes a job's run's fall as an event (`worker.changed`) and the receiver queues its notice for the
-  owner's notices room: the role the run ran as and the repository it ran in, with the checkout of it beside it,
+  owner's private room: the role the run ran as and the repository it ran in, with the checkout of it beside it,
   the model it fell to and the one it was launched on, its job, and whether the session its role keeps there was
   dropped or kept. A checkout no repository holds any longer is named by the checkout alone.
 - **A login's end.** The agency's `account.changed` carries its `notice`, the words its policy composes
@@ -133,8 +135,8 @@ agent that answers the room says the line.
   answerer's session as an order: the facts read where it broke, and an instruction to find the cause and fix it
   at the root. A chat turn's order stands in the room it broke in where the default answerer answers that room;
   a turn that broke in a room it does not answer — a person's own supervisor's in their room, a group's own BMO's —
-  is ordered in the owner's private room, naming the agent and the room by its title, under a kind of that room's
-  own, as a job that failed in another room is told to the owner (the agency's `docs/agent-control.md`, 「An
+  is ordered in the private room of the person the agent concerns (the account that owns it, else the owner),
+  naming the agent and the room by its title, under a kind of that room's own, as a job that failed in another room is told to the owner (the agency's `docs/agent-control.md`, 「An
   item's change is told to its orderer」): the platform's operator keeps every room's broken runs in view. The
   order carries the agent, the room's title and the cause the agency gave, never the room's words. The agent tells
   the owner in its own words; the receiver sends a fixed line only when the agent cannot answer at all. A turn
@@ -145,7 +147,7 @@ agent that answers the room says the line.
   failure.
 - **A turn past its clock.** A supervisor's turn past its clock gets no
   holding line in any room: the console shows the answering agent at work. The order below is for a worker's job
-  alone, in the notices room. A worker's turn that reached its bound (the agency's `overtime-request.created`) is
+  alone, in the owner's private room. A worker's turn that reached its bound (the agency's `overtime-request.created`) is
   handed to the agent's session in the owner's chat as an order to decide on, keep or cut, never as a line to
   say; the order is withdrawn where `overtime-request.changed` comes first.
   - The order carries the ask's number, what the run is doing, its agent and run, how long it has run and since

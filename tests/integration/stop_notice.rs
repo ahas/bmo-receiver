@@ -38,7 +38,7 @@ async fn a_deployments_stop_line_names_its_items_where_a_fresh_record_stands() {
   record(&scratch, json!({ "purpose": "why", "commit": "abc", "items": [1358, 1360], "at": NOW })).await;
 
   assert_eq!(
-    stop_line(&receiver, NOW + 5_000).await,
+    stop_line(&receiver, OWNER, NOW + 5_000).await,
     Some(FixedLine::GoingDownForUpdate {
       items: vec![1358, 1360]
     }),
@@ -48,7 +48,7 @@ async fn a_deployments_stop_line_names_its_items_where_a_fresh_record_stands() {
   record(&scratch, json!({ "purpose": "why", "commit": "abc", "items": [], "at": NOW })).await;
 
   assert_eq!(
-    stop_line(&receiver, NOW + 5_000).await,
+    stop_line(&receiver, OWNER, NOW + 5_000).await,
     Some(FixedLine::GoingDownForUpdate { items: vec![] })
   );
   // The record stands for the start to spend.
@@ -68,12 +68,12 @@ async fn the_unannounced_stop_line_stands_without_a_fresh_record_and_none_where_
   let receiver = standing(scratch.db(), DataRoot::new(data.path()), vec![]).receiver;
   let unannounced = Some(FixedLine::GoingDown);
 
-  assert_eq!(stop_line(&receiver, NOW).await, unannounced);
+  assert_eq!(stop_line(&receiver, OWNER, NOW).await, unannounced);
 
   record(&scratch, json!({ "purpose": "why", "commit": "abc", "items": [7], "at": NOW })).await;
 
   assert_eq!(
-    stop_line(&receiver, NOW + RESTART.fresh_minutes * 60_000 + 1).await,
+    stop_line(&receiver, OWNER, NOW + RESTART.fresh_minutes * 60_000 + 1).await,
     unannounced,
     "a record older than the policy's fresh stretch speaks for no stop"
   );
@@ -85,7 +85,7 @@ async fn the_unannounced_stop_line_stands_without_a_fresh_record_and_none_where_
     )
     .await;
 
-  assert_eq!(stop_line(&receiver, NOW).await, None);
+  assert_eq!(stop_line(&receiver, OWNER, NOW).await, None);
   assert!(!notice_enabled(scratch.db(), OWNER, "restart").await);
 }
 
@@ -121,16 +121,10 @@ async fn the_stop_line_is_kept_in_the_owners_room_as_a_fixed_line_and_carried_as
 }
 
 #[tokio::test]
-async fn the_restart_back_notice_goes_to_the_owners_private_room_where_a_notices_room_is_named() {
-  const NOTICES: i64 = -9;
-
+async fn the_restart_back_notice_goes_to_the_owners_private_room() {
   let scratch = Scratch::new().await;
   let data = TempDir::new().unwrap();
-  let mut given = deployment();
-
-  given.notices_room = Some(NOTICES);
-
-  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], given);
+  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
 
   standing.agency.registering(vec![registration(AGENT, "Agent A", vec![], None)]);
   queue_back_notice(&standing.receiver).await;
@@ -141,13 +135,6 @@ async fn the_restart_back_notice_goes_to_the_owners_private_room_where_a_notices
       .await,
     [format!("restart-back {OWNER}")],
     "the back notice stands in the owner's private room"
-  );
-  assert_eq!(
-    scratch
-      .count(r#"SELECT COUNT(*) FROM "instructions" WHERE "chat_id" = -9"#, vec![])
-      .await,
-    0,
-    "the notices room hears nothing of it"
   );
 }
 

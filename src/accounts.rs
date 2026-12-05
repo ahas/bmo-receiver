@@ -320,9 +320,136 @@ pub async fn room_of_supervisor(db: &DatabaseConnection, name: &str) -> Result<O
 
 /// The account the web unit links to the owner's sender, where it links one.
 pub async fn owner_account(receiver: &Receiver) -> Result<Option<i64>, NotReceived> {
-  let user = receiver.units().web.user_of_sender(receiver.owner_id()).await?;
+  account_of_sender(receiver, receiver.owner_id()).await
+}
+
+/// The account the web unit links to a sender, where it links one: the owner's sender as anyone's.
+pub async fn account_of_sender(receiver: &Receiver, sender: i64) -> Result<Option<i64>, NotReceived> {
+  let user = receiver.units().web.user_of_sender(sender).await?;
 
   Ok(user.and_then(|user| user.trim().parse::<i64>().ok()))
+}
+
+/// The one private room of an account, found the same way for everyone (docs/receiver.md, 「Console rooms and
+/// accounts」): among the rooms the record keeps private to it, a room of the person's own before the own room of a
+/// BMO the account owns, and the lowest number within each; none where the record keeps none.
+pub async fn private_room_of(db: &DatabaseConnection, account: i64) -> Result<Option<i64>, Fault> {
+  one(
+    db,
+    r#"SELECT k."chat_id" FROM "private_rooms" k WHERE k."account" = $1
+       ORDER BY EXISTS (SELECT 1 FROM "provider_rooms" p
+                         WHERE p."provider" = $2 AND p."chat_id" = k."chat_id"
+                           AND p."room_id" <> k."chat_id"::text AND p."room_id" NOT LIKE 'owner-room:%'),
+                k."chat_id"
+       LIMIT 1"#,
+    vec![account.into(), Road::Record.key().into()],
+  )
+  .await?
+  .map(|row| row.try_get::<i64>("", "chat_id"))
+  .transpose()
+  .map_err(Fault::from)
+}
+
+/// An account's one private room found the same way for everyone: the room the record keeps (`private_room_of`),
+/// else a one-to-one a chat service holds with one of the senders the web unit links to the account, kept as the
+/// account's once [`privacy`] reads it so; none where neither stands.
+pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Option<i64>, String> {
+  if let Some(room) = private_room_of(receiver.db(), account).await.map_err(|why| why.detail)? {
+    return Ok(Some(room));
+  }
+
+  let senders = receiver
+    .units()
+    .web
+    .senders_of_user(&account.to_string())
+    .await
+    .map_err(|why| why.to_string())?;
+
+  for sender in senders {
+    let Some(room) = receiver.roads().one_to_one_with(sender).await else { continue };
+
+    if privacy(receiver, room).await.map_err(|why| why.to_string())? == Privacy::Of(account) {
+      return Ok(Some(room));
+    }
+  }
+
+  Ok(None)
+}
+
+/// The person a notice concerns, by whom their private room is found (docs/voiced-notices.md, 「The rule」).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Concerned {
+  /// An account, by its number.
+  Account(i64),
+  /// A sender, by the account the web unit links it to.
+  Sender(i64),
+  /// The owner, by his sender, the way anyone's sender is read: what concerns the deployment as a whole.
+  Owner,
+}
+
+impl std::fmt::Display for Concerned {
+  fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::Account(account) => write!(out, "account {account}"),
+      Self::Sender(sender) => write!(out, "sender {sender}"),
+      Self::Owner => out.write_str("the owner"),
+    }
+  }
+}
+
+/// The private room of the person a notice concerns, found the same way for everyone; none where it is not found,
+/// which the journal says with what the notice was, and never another person's room in its place.
+pub async fn concerned_room(receiver: &Receiver, who: Concerned, what: &str) -> Option<i64> {
+  let account = match who {
+    Concerned::Owner => return found(receiver.owners_room_now().await, who, what),
+    Concerned::Account(account) => Ok(Some(account)),
+    Concerned::Sender(sender) => account_of_sender(receiver, sender).await,
+  };
+  let room = match account {
+    Ok(Some(account)) => private_room_found(receiver, account).await,
+    Ok(None) => Ok(None),
+    Err(why) => Err(why.to_string()),
+  };
+
+  match room {
+    Ok(room) => found(room, who, what),
+    Err(why) => {
+      println!(
+        "bmo-receiver: {what} concerns {who}, whose private room was not read, so it goes nowhere: {why}"
+      );
+
+      None
+    }
+  }
+}
+
+/// The person what befalls a supervisor concerns: the account that owns it, where the agency names one, and the
+/// owner otherwise, whose deployment it stands in.
+pub async fn concerned_with(receiver: &Receiver, agent: &str) -> Concerned {
+  let owning = match receiver.agents().await {
+    Ok(listed) => listed
+      .agents
+      .iter()
+      .map(|named| Designated::of(named, ""))
+      .find(|named| named.name == agent),
+    Err(why) => {
+      println!("bmo-receiver: whose supervisor {agent} is was not read: {why}");
+      None
+    }
+  };
+
+  owning
+    .and_then(|named| named.owner_account)
+    .map_or(Concerned::Owner, Concerned::Account)
+}
+
+// A private room found, or the journal's line that none was.
+fn found(room: Option<i64>, who: Concerned, what: &str) -> Option<i64> {
+  if room.is_none() {
+    println!("bmo-receiver: {what} concerns {who}, who has no private room, so it goes nowhere");
+  }
+
+  room
 }
 
 /// Whose private room a room is (docs/receiver.md, 「Console rooms and accounts」).
@@ -405,20 +532,12 @@ pub async fn keep_private(
   Ok(written > 0)
 }
 
-/// Whether a room is the owner's private room: the one the configuration names, the one numbered as his sender, as
-/// a chat service numbers his private chat, and the one a chat service says is his private chat with the agent,
-/// whichever room the configuration names.
-pub async fn owners_room(receiver: &Receiver, chat_id: i64) -> bool {
-  chat_id == receiver.owner_room()
-    || chat_id == receiver.owner_id()
-    || receiver.roads().said_owner_room(chat_id).await
-}
-
 /// Whose private room a room is: the record's own row (docs/receiver.md, 「Console rooms and accounts」). No read
 /// assigns a room to an account on what the agency lists: a BMO's own room is assigned by the addition that makes it
-/// and by the one pass after the record began keeping rooms, and the owner's private room by the web unit's link of
-/// his sender alone, asked only while the record keeps no account of it and kept once it answers. While the web
-/// unit links none, or does not answer, the owner's private room is sealed.
+/// and by the one pass after the record began keeping rooms. A room a chat service says is one person's one-to-one
+/// with the account is that person's private room once the web unit links the person's sender to an account, the
+/// owner's sender as anyone's, and is kept from then on; while it links none, or does not answer, the room is
+/// sealed: private, and nobody's to write in.
 pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotReceived> {
   let kept = kept_privacy(receiver.db(), chat_id).await?;
 
@@ -426,19 +545,29 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
     return Ok(Privacy::Of(account));
   }
 
-  if !owners_room(receiver, chat_id).await {
+  let Some(person) = receiver.roads().said_private_to(chat_id).await else {
     return Ok(kept.unwrap_or(Privacy::Shared));
-  }
+  };
 
-  match owner_account(receiver).await {
-    Ok(account) => {
-      keep_private(receiver.db(), chat_id, account).await?;
+  match account_of_sender(receiver, person).await {
+    Ok(Some(account)) => {
+      keep_private(receiver.db(), chat_id, Some(account)).await?;
 
-      Ok(Privacy::kept(account))
+      // The owner's room found again from the record, where this one may now come first.
+      if person == receiver.owner_id() {
+        receiver.keep_owners_room(private_room_of(receiver.db(), account).await?);
+      }
+
+      Ok(Privacy::Of(account))
+    }
+    Ok(None) => {
+      keep_private(receiver.db(), chat_id, None).await?;
+
+      Ok(Privacy::Sealed)
     }
     Err(why) => {
       println!(
-        "chat {chat_id}: the owner's private room reads sealed, since his account was not read: {why}"
+        "chat {chat_id}: the one-to-one reads sealed, since the web unit did not answer whose it is: {why}"
       );
 
       Ok(Privacy::Sealed)
@@ -451,11 +580,9 @@ pub async fn private_account(receiver: &Receiver, chat_id: i64) -> Result<Option
   Ok(privacy(receiver, chat_id).await?.account())
 }
 
-/// The private rooms of an account the record keeps: the own rooms of the supervisors it owns, and the owner's
-/// private room for the owner's account once the web unit links it.
+/// The private rooms of an account the record keeps: the own rooms of the supervisors it owns, and the one-to-ones
+/// its person's linked senders hold with the account, as [`privacy`] keeps them.
 pub async fn private_rooms_of(receiver: &Receiver, account: i64) -> Result<Vec<i64>, NotReceived> {
-  privacy(receiver, receiver.owner_room()).await?;
-
   Ok(
     kept_private_rooms(receiver.db())
       .await?
@@ -631,4 +758,16 @@ pub async fn take_account_rows(
 // A count of rows written, as the answer numbers it.
 fn wrote(rows: u64) -> i64 {
   i64::try_from(rows).unwrap_or(i64::MAX)
+}
+
+/// The room a lane's turn answers where nothing names one: its own room, else the private room of the person its
+/// agent concerns, none where that person has none.
+pub async fn home_of(receiver: &Receiver, lane: &crate::chat::lane::Lane) -> Option<i64> {
+  if let Some(room) = lane.own_room() {
+    return Some(room);
+  }
+
+  let concerned = concerned_with(receiver, lane.agent()).await;
+
+  concerned_room(receiver, concerned, "a session's room").await
 }

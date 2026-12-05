@@ -140,10 +140,6 @@
               "null"
             ]
           },
-          "kind": {
-            "description": "`owner` or `group`.",
-            "type": "string"
-          },
           "privateTo": {
             "description": "The one person of a one-to-one with the account.",
             "format": "int64",
@@ -162,7 +158,6 @@
         "required": [
           "id",
           "title",
-          "kind",
           "privateTo",
           "held",
           "added",
@@ -2502,11 +2497,14 @@
         "type": "object"
       },
       "Owner": {
-        "description": "`GET /owner`: the deployment's owner as a sender, and the owner's private room.",
+        "description": "`GET /owner`: the deployment's owner as a sender, and his private room found the way anyone's is, none where\nhe has none.",
         "properties": {
           "room": {
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "senderId": {
             "format": "int64",
@@ -3170,6 +3168,24 @@
           "offline"
         ],
         "type": "string"
+      },
+      "PrivateRoom": {
+        "description": "`GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the\nprivate room that account keeps.",
+        "properties": {
+          "account": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "room": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "room"
+        ],
+        "type": "object"
       },
       "PromiseAsk": {
         "description": "The body `POST /promise-readings` takes.",
@@ -5050,6 +5066,54 @@
         ]
       }
     },
+    "/accounts/{account}/private-room": {
+      "get": {
+        "operationId": "privateRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateRoom"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, private-room-missing, upstream-failed, failed"
+          }
+        },
+        "summary": "An account's private room, found the same way for everyone.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "private-room-missing",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
     "/accounts/{account}/removal": {
       "get": {
         "operationId": "accountRemoval",
@@ -6149,7 +6213,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, private-room-missing, upstream-failed, failed"
           }
         },
         "summary": "An instruction queued for an agent's session in a room.",
@@ -6159,6 +6223,7 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "private-room-missing",
           "upstream-failed",
           "failed"
         ]
@@ -6290,7 +6355,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, conflict, upstream-failed"
+            "description": "A refusal or failure: unauthorized, bad-request, conflict, private-room-missing, upstream-failed"
           }
         },
         "summary": "A fixed line another unit composes kept in the agent's owner's private room, in its record alone and sent to no chat service.",
@@ -6301,6 +6366,7 @@
           "unauthorized",
           "bad-request",
           "conflict",
+          "private-room-missing",
           "upstream-failed"
         ]
       }
@@ -6361,7 +6427,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized"
+            "description": "A refusal or failure: unauthorized, private-room-missing"
           }
         },
         "summary": "The owner's private chat's two notice switches, the restart's and the rest's, as they stand.",
@@ -6369,7 +6435,8 @@
           "Notices"
         ],
         "x-codes": [
-          "unauthorized"
+          "unauthorized",
+          "private-room-missing"
         ]
       }
     },
@@ -6415,7 +6482,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-found, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room-missing, failed"
           }
         },
         "summary": "One of the owner's private chat's notice switches moved, answered with both as they now stand.",
@@ -6426,6 +6493,7 @@
           "unauthorized",
           "bad-request",
           "not-found",
+          "private-room-missing",
           "failed"
         ]
       }
@@ -6567,7 +6635,7 @@
             "description": "A refusal or failure: unauthorized, failed"
           }
         },
-        "summary": "The deployment's owner as a sender, and the owner's private room.",
+        "summary": "The deployment's owner as a sender, and his private room found the way anyone's is, null where he has none.",
         "tags": [
           "Rooms"
         ],
@@ -12379,6 +12447,54 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "failed"
+        ]
+      }
+    },
+    "/senders/{sender}/private-room": {
+      "get": {
+        "operationId": "senderPrivateRoom",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sender",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateRoom"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, private-room-missing, upstream-failed, failed"
+          }
+        },
+        "summary": "A sender's private room: the private room of the account the sender is linked to.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "private-room-missing",
+          "upstream-failed",
           "failed"
         ]
       }

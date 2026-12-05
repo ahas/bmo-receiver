@@ -44,8 +44,6 @@ fn stood_deployment(board: i64) -> Deployment {
   let mut given = deployment();
 
   given.infra_room = Some(board);
-  // The administrator's private chat is the room the configuration names as his.
-  given.owner_room = Some(OWNERS);
   given
 }
 
@@ -58,6 +56,9 @@ async fn bench() -> (Scratch, Front, Events) {
   let chats = vec![Arc::new(StandInChat::new("road-a").holding(&[ROOM, OTHER, OWNERS]).owners(OWNERS))];
   let news = Events::new();
   let mut standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, stood_deployment(BOARD));
+
+  // The administrator's private room as the receiver found it.
+  standing.receiver.keep_owners_room(Some(OWNERS));
   let place: Arc<str> = scratch.address().into();
 
   standing.receiver.hold_place(place);

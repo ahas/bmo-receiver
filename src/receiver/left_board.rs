@@ -34,7 +34,11 @@ pub async fn take_down(receiver: &Receiver) {
   numbers.sort_unstable();
   numbers.dedup();
 
-  let owner = receiver.owner_room();
+  let Some(owner) = receiver.owners_room_now().await else {
+    eprintln!("bmo-receiver: the owner has no private room, so the boards left pinned there wait");
+
+    return;
+  };
   // A road the room's chosen providers do not name is sent nothing of it, a take-out among them.
   let road = match receiver.roads().room_road(owner).await {
     Some(road) if receiver.roads().admits(owner, &road).await => Some(road),

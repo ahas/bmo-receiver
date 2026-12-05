@@ -22,6 +22,7 @@ use super::notices;
 use super::notices::Voiced;
 use super::relaunch::{Deployed, deployment};
 use super::runner::Runner;
+use crate::accounts::{Concerned, concerned_room};
 use crate::receiver::wake::{self, rest, standing};
 use crate::receiver::{Inbound, Receiver, Room, rows};
 use crate::store::{Fault, settings};
@@ -90,8 +91,13 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
 
   println!("rest lifted");
 
-  if kind == Some(RestKind::Limit)
-    && notice_enabled(receiver.db(), receiver.owner_room(), rest::NOTICE).await
+  let owner = match kind {
+    Some(RestKind::Limit) => concerned_room(receiver, Concerned::Owner, "the rest's lifting").await,
+    _ => None,
+  };
+
+  if let Some(owner) = owner
+    && notice_enabled(receiver.db(), owner, rest::NOTICE).await
   {
     let said = &CHAT_HEALTH.rest_lifted;
     let notice = Voiced {
@@ -104,7 +110,7 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
       rides_ms: None,
     };
 
-    let _ = notices::queue_notice(receiver, receiver.notices_room(), &notice).await;
+    let _ = notices::queue_notice(receiver, owner, &notice).await;
     kick(receiver);
   }
 
@@ -162,12 +168,10 @@ pub fn own_deployment() -> Option<Deployed> {
   })
 }
 
-/// The going-down line as it stands at a moment, kept as the fixed line it is said from; none where the room turned
-/// restart notices off.
-pub async fn stop_line(receiver: &Receiver, at: i64) -> Option<FixedLine> {
-  let owner = receiver.owner_room();
-
-  if !notice_enabled(receiver.db(), owner, "restart").await {
+/// The going-down line as it stands at a moment for a room, kept as the fixed line it is said from; none where the
+/// room turned restart notices off.
+pub async fn stop_line(receiver: &Receiver, room: i64, at: i64) -> Option<FixedLine> {
+  if !notice_enabled(receiver.db(), room, "restart").await {
     return None;
   }
 
@@ -193,11 +197,14 @@ pub async fn stop_line(receiver: &Receiver, at: i64) -> Option<FixedLine> {
 /// down costs more than the line is worth and no session outlives the stop to say it afterwards. It is said as a
 /// fixed line, so the room's record keeps it under that kind and a screen stands it as a system line.
 pub async fn say_stop(receiver: &Receiver) {
-  let Some(line) = stop_line(receiver, now_ms()).await else {
+  let Some(room) = concerned_room(receiver, Concerned::Owner, "the going-down line").await else {
+    return;
+  };
+  let Some(line) = stop_line(receiver, room, now_ms()).await else {
     return;
   };
 
-  if let Err(why) = receiver.speech().say_line(receiver.owner_room(), &line).await {
+  if let Err(why) = receiver.speech().say_line(room, &line).await {
     eprintln!("the stop notice was not said: {why}");
   }
 }
@@ -302,13 +309,17 @@ pub async fn queue_back_notice(receiver: &Receiver) {
     }
   }
 
-  if !notice_enabled(db, receiver.owner_room(), "restart").await {
+  let Some(room) = concerned_room(receiver, Concerned::Owner, "the back notice").await else {
+    return;
+  };
+
+  if !notice_enabled(db, room, "restart").await {
     return;
   }
 
   let notice = back_notice(reason.as_ref());
 
-  let _ = notices::queue_notice(receiver, receiver.owner_room(), &notice).await;
+  let _ = notices::queue_notice(receiver, room, &notice).await;
   kick(receiver);
 }
 

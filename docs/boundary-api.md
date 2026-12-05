@@ -37,12 +37,10 @@ given. It reaches every route, and it alone reaches the routes that file a perso
 caller. It stands in the configuration file and never in `env/receiver.env`, the file the send tool and every
 shell read the receiver's own token from.
 
-The deployment's names are read from the same file: the owner; `agent`, the registration name of the supervisor
+The deployment's names are read from the same file: the owner, his sender, whose private room is found as
+anyone's is (`docs/api.md`, 「The owner」), no file naming a room as his or as his notices'; `agent`, the registration name of the supervisor
 the default answerer setting is seeded with where the store holds none (`docs/api.md`, 「Supervisors」),
-whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; the owner's private room, `owner_room`, where
-one is named in place of the room numbered as the owner's own number, a room `owner-room` below stands up on the
-record alone among what it may name (`docs/receiver.md`, 「Identity, and reaching the owner」); the owner's notices room, `notices_room`, the room the system's other notices to the owner go to, never a briefing's, which goes to his private room;
-the owner's private room where none is named; the language the rooms are spoken in, which
+whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; the language the rooms are spoken in, which
 a fixed line is rendered in; the brain
 root, where the brain's documents stand; the document tree, where the documents that ship with the agents' code
 stand; the deploy roots, the folder every unit's deploy root stands in as `bmo-<unit>`, the account's
@@ -88,11 +86,11 @@ no room carries a tone layer.
   named on its own line, and 2 where the agency or the store did not answer, so a caller tells work under way
   from a quiet that could not be read.
 - **`owner-room --title <words>`** stands up the owner's private room once, on the record alone, under that
-  title, and prints its number for the configuration's `owner_room`: numbered as a console room is, below every room the receiver has numbered, with
+  title, and prints its number: numbered as a console room is, below every room the receiver has numbered, with
   the record as its one provider, the owner and the default answerer its members and the default answerer's number there one
   of the console's own. Run again, it prints the room it stood up before and stands up nothing. It writes the
-  store and never the configuration, and the room is the owner's private room once the configuration names it
-  and the service starts on it.
+  store and never the configuration, and the service's next start keeps the room as the owner's account's
+  private room.
 - **`private-rooms`** prints how every room the store holds would be settled as a private room, one a line: its
   number, `private to <account>`, `sealed` or `shared` (each `kept` where the record keeps it so already and `to be
   kept` where the start would keep it), `unknown` where what would settle it was not read, its title and why
@@ -499,7 +497,8 @@ Every provider route of bmo-chat's `docs/protocol.md`, through `bmo-chat-client`
 `GET /health`, `POST /sends`, `GET /rooms/{roomId}/messages/{messageId}/files` (a replied-to picture, and a row
 filled in later, `docs/room-files.md`, 「Files filled in later」), `POST /dialect/readings`,
 `POST /dialect/checks`, the room routes, `GET /rooms` for the rooms of a service's account, `GET /contacts` for
-its contacts, `POST /rooms` to start a conversation on it, `GET /owner`, and `GET /avatars`,
+its contacts, `POST /rooms` to start a conversation on it, `GET /people/{personId}/private-room` for a person's
+one-to-one with the service's account, and `GET /avatars`,
 `GET /attached-person` for the sender a person's messenger account attaches as (`docs/receiver.md`, 「A person's
 messenger account」), `GET /rooms/{roomId}/avatar` and `GET /people/{personId}/avatar` for the profile pictures the receiver takes
 on a service's word that they changed, walks as it starts and asks for each subject that holds none

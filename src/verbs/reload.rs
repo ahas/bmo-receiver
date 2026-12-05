@@ -388,9 +388,9 @@ pub async fn chats_concerned(receiver: &Receiver, places: &Places, path: &str) -
   match parts.as_slice() {
     ["docs", "lore", ..] => sessions.clone(),
     ["agents", "chat", ..] if named == "rules" => {
-      sessions.iter().filter(|chat| **chat != receiver.owner_room()).copied().collect()
+      sessions.iter().filter(|chat| !receiver.is_owners_room(**chat)).copied().collect()
     }
-    ["agents", "chat", ..] if named == "owner" => only(vec![receiver.owner_room()]),
+    ["agents", "chat", ..] if named == "owner" => only(receiver.owner_room().into_iter().collect()),
     ["agents", "chat", ..] => sessions.clone(),
     _ if CHAT_DOCUMENTS.contains(&parts.join("/").as_str()) => sessions.clone(),
     _ => vec![],

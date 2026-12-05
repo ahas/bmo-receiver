@@ -88,7 +88,7 @@ fn line(text: &str, private_to: Option<i64>) -> Value {
     "album": null,
     "mode": "human-reader",
     "context": {},
-    "room": { "kind": "group", "identity": PERSON, "privateTo": private_to },
+    "room": { "identity": PERSON, "privateTo": private_to },
   })
 }
 

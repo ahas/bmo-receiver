@@ -191,17 +191,11 @@ fn a_record_missing_its_commit_or_message_is_named_by_what_it_holds() {
 }
 
 #[tokio::test]
-async fn the_briefing_goes_to_the_owners_private_room_where_a_notices_room_is_named() {
-  const NOTICES: i64 = -9;
-
+async fn the_briefing_goes_to_the_owners_private_room() {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let roots = tempdir().unwrap();
-  let mut given = deployment();
-
-  given.notices_room = Some(NOTICES);
-
-  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], given);
+  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
   let receiver = standing.receiver.clone();
 
   deployed(
@@ -215,22 +209,19 @@ async fn the_briefing_goes_to_the_owners_private_room_where_a_notices_room_is_na
     .await;
 
   assert_eq!(rows(&scratch, OWNER).await.len(), 1, "the briefing stands in the owner's private room");
-  assert!(rows(&scratch, NOTICES).await.is_empty(), "the notices room hears nothing of it");
 }
 
 #[tokio::test]
-async fn the_briefing_goes_to_the_owners_private_room_where_one_is_named_and_no_notices_room_is() {
+async fn the_briefing_goes_to_the_owners_private_room_as_found_and_not_to_the_services_one_to_one() {
   const PRIVATE: i64 = -11;
 
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let roots = tempdir().unwrap();
-  let mut given = deployment();
-
-  given.owner_room = Some(PRIVATE);
-
-  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], given);
+  let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
   let receiver = standing.receiver.clone();
+
+  receiver.keep_owners_room(Some(PRIVATE));
 
   deployed(
     roots.path(),

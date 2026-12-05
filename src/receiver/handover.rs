@@ -15,8 +15,8 @@ use async_trait::async_trait;
 use bmo_chat_client::{
   AccountQuery, AccountsQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch,
   HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, OwnNode, PresenceChange,
-  ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomKind, RoomMove, RoomQuery, RoomsQuery,
-  TypingMark, WireError, receiver_router,
+  ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomMove, RoomQuery, RoomsQuery, TypingMark,
+  WireError, receiver_router,
 };
 use serde_json::{Value, json};
 
@@ -167,7 +167,7 @@ impl Receiver {
     }
 
     Room {
-      owner_room: self.roads().owners_room(room_id, facts.kind == Some(RoomKind::Owner)),
+      owner_room: self.roads().owners(facts.private_to),
       identity: facts.identity,
       private_to: facts.private_to,
       sealed: false,
@@ -425,7 +425,6 @@ impl ChatReceiver for Receiver {
       &inbound,
       patch.files,
       RoomFacts {
-        kind: Some(if room.owner_room { RoomKind::Owner } else { RoomKind::Group }),
         identity: room.identity,
         private_to: room.private_to,
       },

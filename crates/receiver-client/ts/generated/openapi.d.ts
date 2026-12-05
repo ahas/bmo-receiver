@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account}/private-room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An account's private room, found the same way for everyone. */
+        get: operations["privateRoom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account}/removal": {
         parameters: {
             query?: never;
@@ -476,7 +493,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The deployment's owner as a sender, and the owner's private room. */
+        /** The deployment's owner as a sender, and his private room found the way anyone's is, null where he has none. */
         get: operations["owner"];
         put?: never;
         post?: never;
@@ -1733,6 +1750,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/senders/{sender}/private-room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A sender's private room: the private room of the account the sender is linked to. */
+        get: operations["senderPrivateRoom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sends": {
         parameters: {
             query?: never;
@@ -1963,8 +1997,6 @@ export interface components {
              * @default null
              */
             keep: boolean | null;
-            /** @description `owner` or `group`. */
-            kind: string;
             /**
              * Format: int64
              * @description The one person of a one-to-one with the account.
@@ -2920,10 +2952,13 @@ export interface components {
         OwnProgram: {
             ownProgram: boolean;
         };
-        /** @description `GET /owner`: the deployment's owner as a sender, and the owner's private room. */
+        /**
+         * @description `GET /owner`: the deployment's owner as a sender, and his private room found the way anyone's is, none where
+         *     he has none.
+         */
         Owner: {
             /** Format: int64 */
-            room: number;
+            room: number | null;
             /** Format: int64 */
             senderId: number;
         };
@@ -3160,6 +3195,16 @@ export interface components {
          * @enum {string}
          */
         PresenceState: "online" | "away" | "offline";
+        /**
+         * @description `GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the
+         *     private room that account keeps.
+         */
+        PrivateRoom: {
+            /** Format: int64 */
+            account: number;
+            /** Format: int64 */
+            room: number;
+        };
         /** @description The body `POST /promise-readings` takes. */
         PromiseAsk: {
             text: string;
@@ -3958,6 +4003,37 @@ export interface operations {
             };
         };
     };
+    privateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateRoom"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, private-room-missing, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     accountRemoval: {
         parameters: {
             query?: never;
@@ -4668,7 +4744,7 @@ export interface operations {
                     "application/json": components["schemas"]["Created"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, private-room-missing, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4763,7 +4839,7 @@ export interface operations {
                     "application/json": components["schemas"]["KeptLine"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, conflict, upstream-failed */
+            /** @description A refusal or failure: unauthorized, bad-request, conflict, private-room-missing, upstream-failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4821,7 +4897,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoticeSwitches"];
                 };
             };
-            /** @description A refusal or failure: unauthorized */
+            /** @description A refusal or failure: unauthorized, private-room-missing */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -4856,7 +4932,7 @@ export interface operations {
                     "application/json": components["schemas"]["NoticeSwitches"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, private-room-missing, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -8196,6 +8272,37 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    senderPrivateRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sender: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateRoom"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, private-room-missing, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

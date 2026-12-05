@@ -150,7 +150,13 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
   };
   let agency = receiver.units().agency.clone();
   let lane = Lane::of_key(agent);
-  let chat_id = lane.home(receiver.owner_room());
+  let Some(chat_id) = crate::accounts::home_of(receiver, &lane).await else {
+    eprintln!(
+      "{agent}: the replacement owed ({reason}) waits, since no room names the session it replaces"
+    );
+
+    return false;
+  };
   let scope = lane.scope(unified_session(receiver, agent).await, chat_id);
   let old = match agency.start(lane.agent(), scope).await {
     Ok(standing) => standing.id,
@@ -417,7 +423,12 @@ impl Carry {
     let unified = unified_session(receiver, agent).await;
     let lane = Lane::of_key(agent);
     // A lane of a room keeping a program of its own answers that room alone, never the owner's private chat.
-    let chat_id = asked.room.unwrap_or_else(|| lane.home(receiver.owner_room()));
+    let chat_id = match asked.room {
+      Some(room) => room,
+      None => crate::accounts::home_of(receiver, &lane)
+        .await
+        .ok_or_else(|| Failure::Failed(format!("no room names the session of {agent} to hand over")))?,
+    };
     let scope = lane.scope(unified, chat_id);
     // The line of the one session across rooms, told once the asking is done; a room's own session's is the
     // agency's to ask for.
@@ -499,9 +510,9 @@ impl Carry {
     let db = receiver.db();
     let agent = held.lane.as_str();
     let chat_id = asking.chat_id;
-    // The picture of a turn working in the owner's private chat carries the run's last thinking block; no other
+    // The picture of a turn working in the owner's private room carries the run's last thinking block; no other
     // room's does (docs/messages.md, 「A working turn's thinking」).
-    let thinking_shown = chat_id == receiver.owner_room();
+    let thinking_shown = receiver.is_owners_room(chat_id);
 
     pace_first_launch(receiver, chat_id).await;
 

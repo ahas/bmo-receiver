@@ -154,10 +154,8 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let owner_room = receiver.roads().is_owner_room(room.chat_id).await;
     let privacy = match private.get(&room.chat_id) {
       Some(Privacy::Of(account)) => Privacy::Of(*account),
-      // The owner's private chat on a chat service is his private room as the configured one is.
-      _ if accounts::owners_room(&receiver, room.chat_id).await => {
-        accounts::privacy(&receiver, room.chat_id).await.unwrap_or(Privacy::Sealed)
-      }
+      // A one-to-one with the owner that the record keeps no account of yet is asked whose it is.
+      _ if owner_room => accounts::privacy(&receiver, room.chat_id).await.unwrap_or(Privacy::Sealed),
       kept => kept.copied().unwrap_or(Privacy::Shared),
     };
     let title = reads::title(db, room.chat_id).await.map_err(store)?;
@@ -168,7 +166,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
     let standing = Standing {
-      owner_room: owner_room || room.chat_id == receiver.owner_room(),
+      owner_room: owner_room || receiver.is_owners_room(room.chat_id),
       allowed: listen_list.contains(&room.chat_id),
       denied: denied.contains(&room.chat_id),
       added: added.contains(&room.chat_id),
@@ -198,20 +196,9 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
   answered(json!({ "items": items, "more": false }))
 }
 
-// Every private room as the record keeps it, asking no other unit, but for the owner's private room where the record
-// keeps no account of it yet: private whatever is kept, it is asked of the web unit, and read as sealed where that
-// cannot say whose it is.
+// Every private room as the record keeps it, asking no other unit.
 async fn private_rooms(receiver: &Receiver) -> Result<BTreeMap<i64, Privacy>, Fault> {
-  let mut private = accounts::kept_private_rooms(receiver.db()).await?;
-  let owner_room = receiver.owner_room();
-
-  if !matches!(private.get(&owner_room), Some(Privacy::Of(_))) {
-    let privacy = accounts::privacy(receiver, owner_room).await.unwrap_or(Privacy::Sealed);
-
-    private.insert(owner_room, privacy);
-  }
-
-  Ok(private)
+  accounts::kept_private_rooms(receiver.db()).await
 }
 
 /// A room's name, as the room list gives it.

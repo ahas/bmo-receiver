@@ -201,7 +201,12 @@ pub fn lines(candidates: &Candidates) -> Vec<String> {
         None => "(no title)".to_owned(),
       };
 
-      lines.push(format!("- {} {title}, {}, {}", room.id, room.kind, addition(room.held, room.added)));
+      let kind = match room.private_to {
+        Some(person) => format!("one-to-one with {person}"),
+        None => "group".to_owned(),
+      };
+
+      lines.push(format!("- {} {title}, {kind}, {}", room.id, addition(room.held, room.added)));
     }
   } else {
     lines.push("rooms: not listed by this chat service".to_owned());

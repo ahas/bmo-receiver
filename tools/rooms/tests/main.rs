@@ -247,8 +247,7 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
           "items": [{
             "id": 1,
             "title": "Bongboss",
-            "kind": "owner",
-            "privateTo": null,
+            "privateTo": 9,
             "held": false,
             "added": false,
           }],
@@ -285,7 +284,7 @@ async fn a_room_not_named_exactly_lists_the_providers_rooms_and_contacts_by_name
   let said = answered.plain();
 
   assert!(said.contains("Bongboss"), "{said}");
-  assert!(said.contains("- 1 \"Bongboss\", owner, not added"), "{said}");
+  assert!(said.contains("- 1 \"Bongboss\", one-to-one with 9, not added"), "{said}");
   assert!(said.contains("- 9 Bongboss, bot, room 1, not added"), "{said}");
   assert!(
     taken(&book).iter().all(|(path, _)| path != "/rooms"),

@@ -14,7 +14,7 @@ use bmo_chat_client::{
   ChatModeStanding, ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode,
   ChatReceiver, ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice,
   ClientFailure, ContactsQuery, DialectChecked, DialectReading, FileBody, MessageFile, Page, ProviderRoom,
-  RoomKind, RoomQuery,
+  RoomQuery,
 };
 
 use bmo_receiver::chat::conversation::Answering;
@@ -72,7 +72,6 @@ pub struct StandInChat {
   pub key: String,
   pub shows: Option<String>,
   pub owns: BTreeSet<i64>,
-  pub owner_rooms: BTreeSet<i64>,
   pub identities: BTreeMap<i64, i64>,
   /// Whether a room it holds that names no identity of its own is answered by none rather than its own account.
   pub no_own_identity: bool,
@@ -88,7 +87,7 @@ pub struct StandInChat {
   pub self_silent: bool,
   /// How often it was asked what it declares, and whose room it says it owns.
   pub declarations_asked: AtomicUsize,
-  pub owner_rooms_asked: AtomicUsize,
+  pub private_rooms_asked: AtomicUsize,
   /// Whether nothing listens at its address, and how often it was offered a request while nothing did.
   pub down: bool,
   /// Whether it takes a question of a room, or a listing of members, rooms or contacts, and never answers it, as
@@ -271,10 +270,10 @@ impl StandInChat {
     self
   }
 
-  /// The service's own room that is the owner's private chat.
+  /// The service's own room that is the owner's private chat: private to his sender.
   pub fn owners(mut self, room: i64) -> Self {
     self.owns.insert(room);
-    self.owner_rooms.insert(room);
+    self.private.insert(room, OWNER);
     self.reaches_owner = Some(room);
     self
   }
@@ -740,7 +739,6 @@ impl Chat for StandInChat {
 
     let owns = self.owns.contains(&chat_id);
     let identity = self.identity_of(chat_id);
-    let kind = if self.owner_rooms.contains(&chat_id) { RoomKind::Owner } else { RoomKind::Group };
     let private_to = self.private.get(&chat_id).copied();
     let title = self.titles.get(&chat_id).cloned();
     let modes = self.room_modes.get(&chat_id).cloned();
@@ -766,7 +764,6 @@ impl Chat for StandInChat {
         id: chat_id,
         owns,
         identity,
-        kind,
         private_to,
         title,
         modes,
@@ -930,7 +927,6 @@ impl Chat for StandInChat {
             id: contact.room_id.unwrap_or(contact.id),
             owns: true,
             identity: None,
-            kind: RoomKind::Group,
             private_to: Some(contact.id),
             title: Some(contact.name.clone()),
             modes: Some(vec![ChatVoice::HumanReader]),
@@ -953,7 +949,6 @@ impl Chat for StandInChat {
             id: -700,
             owns: true,
             identity: None,
-            kind: RoomKind::Group,
             private_to: None,
             title: Some(title.clone()),
             modes: None,
@@ -975,12 +970,6 @@ impl Chat for StandInChat {
     Box::pin(async move { Ok(identity) })
   }
 
-  fn room_kind(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<RoomKind>> {
-    let kind = if self.owner_rooms.contains(&chat_id) { RoomKind::Owner } else { RoomKind::Group };
-
-    Box::pin(async move { Ok(kind) })
-  }
-
   fn room_private_of(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
     let person = self.private.get(&chat_id).copied();
 
@@ -991,18 +980,21 @@ impl Chat for StandInChat {
     Box::pin(async { Ok(None) })
   }
 
-  fn owner_room(&self) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    if let Some(refused) = self.refusing("owner") {
+  fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
+    if let Some(refused) = self.refusing(&format!("people/{person}/private-room")) {
       return refused;
     }
 
-    self.owner_rooms_asked.fetch_add(1, Ordering::SeqCst);
+    self.private_rooms_asked.fetch_add(1, Ordering::SeqCst);
 
     if self.self_silent {
       return Box::pin(std::future::pending());
     }
 
-    let reaches = self.reaches_owner;
+    let reaches = match person {
+      OWNER => self.reaches_owner,
+      _ => self.private.iter().find(|(_, to)| **to == person).map(|(room, _)| *room),
+    };
 
     Box::pin(async move { Ok(reaches) })
   }
@@ -1583,8 +1575,6 @@ pub fn deployment() -> Deployment {
     sender_name: SENDER.to_owned(),
     addresses: vec![ADDRESS.to_owned()],
     infra_room: None,
-    owner_room: None,
-    notices_room: None,
     language: "en".to_owned(),
   }
 }
@@ -3200,6 +3190,10 @@ pub fn unrun(
     .with_situation_updates(false)
     .with_instruction_gate(false)
     .stopping_voice_every(Duration::from_millis(2));
+
+  // The owner's private room is the one-to-one with his sender, as a deployment finds it once the record keeps it
+  // his; a test of the finding clears it.
+  receiver.keep_owners_room(Some(OWNER));
 
   Standing {
     receiver,

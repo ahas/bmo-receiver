@@ -56,17 +56,20 @@ pub async fn tell(receiver: &Receiver, chat_id: i64, line: &FixedLine) {
 }
 
 /// The line for a replacement of the agent's one session the receiver made for `reason`: into the room the asking
-/// named, else the room of the round behind which it was made (`behind`), else the owner's private room. A handover
+/// named, else the room of the round behind which it was made (`behind`), else the lane's home (`accounts::home_of`),
+/// and nowhere where it has none. A handover
 /// asked through the route is taken here, so its line names the asker's words and who asked; a replacement made
 /// for another reason while one was asked answers that asking too.
 pub async fn replaced(receiver: &Receiver, agent: &str, reason: SessionReason, behind: Option<i64>) {
   let asked = take_asked(receiver.db(), agent).await;
   let lane = Lane::of_key(agent);
-  let room = asked
-    .as_ref()
-    .and_then(|asked| asked.room)
-    .or(behind)
-    .unwrap_or_else(|| lane.home(receiver.owner_room()));
+  let room = match asked.as_ref().and_then(|asked| asked.room).or(behind) {
+    Some(room) => room,
+    None => match crate::accounts::home_of(receiver, &lane).await {
+      Some(room) => room,
+      None => return,
+    },
+  };
   let line = match asked {
     Some(asked) => FixedLine::SessionHandedOver {
       agent: lane.agent().to_owned(),
@@ -92,7 +95,7 @@ pub async fn let_go(receiver: &Receiver, agent: &str) {
 
 /// The line for a handover the agency asked about (docs/api.md, 「Handoffs」), for the cause and the asker it
 /// named: into `room`, the room the asking named or the room of the round behind which it was asked, else the
-/// owner's private room.
+/// lane's home (`accounts::home_of`), and nowhere where it has none.
 pub async fn handed_off(
   receiver: &Receiver,
   agent: &str,
@@ -101,7 +104,13 @@ pub async fn handed_off(
   by: Option<i64>,
 ) {
   let lane = Lane::of_key(agent);
-  let room = room.unwrap_or_else(|| lane.home(receiver.owner_room()));
+  let room = match room {
+    Some(room) => room,
+    None => match crate::accounts::home_of(receiver, &lane).await {
+      Some(room) => room,
+      None => return,
+    },
+  };
   let line = FixedLine::SessionHandedOver {
     agent: lane.agent().to_owned(),
     cause,

@@ -357,7 +357,7 @@ async fn owner_room(config: &Config, title: &str) -> Result<u8, String> {
   if made {
     println!("{room}");
     eprintln!(
-      "bmo-receiver: the owner's private room stood up as {room}; name it owner_room in the configuration"
+      "bmo-receiver: the owner's private room stood up as {room}; it is his once the web unit links his sender"
     );
   } else {
     println!("{room}");
@@ -375,8 +375,7 @@ async fn private_rooms(config: &Config, ask_agency: bool, ask_web: bool) -> Resu
     agency: ask_agency.then_some(units.agency.as_ref()),
     web: ask_web.then_some(units.web.as_ref()),
   };
-  let owner = (config.owner, config.owner_room.unwrap_or(config.owner));
-  let settled = bmo_receiver::private_rooms::settle(&db, owner, asked, false)
+  let settled = bmo_receiver::private_rooms::settle(&db, config.owner, asked, false)
     .await
     .map_err(|why| why.detail.to_owned())?;
 

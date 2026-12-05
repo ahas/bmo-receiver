@@ -18,7 +18,9 @@ use serde_json::{Value, json};
 use receiver_codes::{Code, FixedLine};
 use receiver_policy::chat_round::CHAT_ROUND;
 
+use super::rooms::no_private_room;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
+use crate::accounts;
 use crate::chat::instructions::{Cause, Queued, queue, queue_told};
 use crate::receiver::notices::frame;
 use crate::receiver::wake::agents;
@@ -147,51 +149,70 @@ enum Effect {
 }
 
 // Where a job's status notice goes: the room's answerer, then the requester's private room, then the default answerer.
-// An `agentName` that answers the room is kept, and one that does not is replaced by this order.
+// An `agentName` that answers the room is kept, and one that does not is replaced by this order: the room's voice,
+// then the private room of the person the asker concerns, in its voice or the default answerer's. None where that
+// person keeps no private room: the notice never falls back to another person's room.
 async fn destination(
   receiver: &Receiver,
-  room: &rows::KeptWorkRoom,
+  said: i64,
   asked: Option<&str>,
-) -> Result<(i64, String), NotReceived> {
-  let said = room.chat_id;
-
+) -> Result<Option<(i64, String)>, NotReceived> {
   if let Some(agent) = asked
     && agents::answers(receiver, agent, said, crate::listings::Asked::Instruction).await?
   {
-    return Ok((said, agent.to_owned()));
+    return Ok(Some((said, agent.to_owned())));
   }
 
   if agents::answerer(receiver, said, crate::listings::Asked::Instruction).await?.is_some() {
-    return Ok((said, agents::voice_of(receiver, said, crate::listings::Asked::Instruction).await?));
+    return Ok(Some((
+      said,
+      agents::voice_of(receiver, said, crate::listings::Asked::Instruction).await?,
+    )));
   }
 
-  let private = receiver.owner_room();
+  let concerned = match asked {
+    Some(agent) => accounts::concerned_with(receiver, agent).await,
+    None => accounts::Concerned::Owner,
+  };
+
+  let Some(private) = accounts::concerned_room(receiver, concerned, "a job's status notice").await else {
+    return Ok(None);
+  };
 
   if private != said
     && agents::answerer(receiver, private, crate::listings::Asked::Instruction)
       .await?
       .is_some()
   {
-    return Ok((private, agents::voice_of(receiver, private, crate::listings::Asked::Instruction).await?));
+    return Ok(Some((
+      private,
+      agents::voice_of(receiver, private, crate::listings::Asked::Instruction).await?,
+    )));
   }
 
-  Ok((private, receiver.default_answerer()))
+  Ok(Some((private, receiver.default_answerer())))
 }
 
 /// The instruction queued, answered with its id. A job's status notice goes to the room's answerer; where the
-/// room names none, to the requester's private room, and where that names none, to the default answerer. Every other
-/// instruction keeps the room it names. One for a room whose registration is gone goes to the owner's private
-/// room, opening with the room's number (docs/receiver.md, 「Removing a room's registration」), and one for a number
+/// room names none, to the private room of the person the requester concerns, answered there by its voice or the
+/// default answerer, refused `private-room-missing` where that person keeps none. Every other instruction keeps the room it names; one that names none goes to the owner's
+/// private room, refused `private-room-missing` where he has none. One for a room whose registration is gone goes
+/// to the owner's private room, opening with the room's number (docs/receiver.md, 「Removing a room's registration」), and one for a number
 /// that leads to another room goes there (「A room given another number」).
 pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Accepted {
   let asked = read::<Instruction>(&body)?;
   let line = asked.line.clone().map(asked_line).transpose()?;
   let receiver: Receiver = (*served.receiver).clone();
-  let room_id = asked.room.unwrap_or(receiver.owner_room());
+  let owners_room = receiver.owners_room_now().await;
+  let room_id = match asked.room {
+    Some(room) => room,
+    None => owners_room.ok_or_else(|| no_private_room("the owner"))?,
+  };
   let room_id = led(&receiver, room_id).await.map_err(store)?.unwrap_or(room_id);
-  let room = rows::kept_work_room(receiver.db(), room_id, receiver.owner_room())
-    .await
-    .map_err(store)?;
+  let room = rows::kept_work_room(receiver.db(), room_id, owners_room).await.map_err(store)?;
+  let told = room
+    .chat_id
+    .ok_or_else(|| no_private_room("the owner, told of a removed room's work,"))?;
   let mut text = said(&asked.said);
   let mut queued = Queued {
     kind: asked.kind.as_deref(),
@@ -220,24 +241,27 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   // A job's status notice follows the requester; every other instruction keeps the room it names, whose voice is
   // the room's answerer or the default answerer.
   let (chat_id, agent) = if asked.sort == "job" && asked.said.order.is_some() {
-    destination(&receiver, &room, asked.agent_name.as_deref()).await.map_err(reached)?
+    destination(&receiver, told, asked.agent_name.as_deref())
+      .await
+      .map_err(reached)?
+      .ok_or_else(|| no_private_room("the person the job's status concerns"))?
   } else {
     let agent = match room.removed {
       None => match asked.agent_name.clone() {
-        None => voice(&receiver, room.chat_id).await.map_err(reached)?,
+        None => voice(&receiver, told).await.map_err(reached)?,
         Some(asker)
-          if agents::answers(&receiver, &asker, room.chat_id, crate::listings::Asked::Instruction)
+          if agents::answers(&receiver, &asker, told, crate::listings::Asked::Instruction)
             .await
             .map_err(reached)? =>
         {
           asker
         }
-        Some(_) => voice(&receiver, room.chat_id).await.map_err(reached)?,
+        Some(_) => voice(&receiver, told).await.map_err(reached)?,
       },
-      Some(_) => voice(&receiver, room.chat_id).await.map_err(reached)?,
+      Some(_) => voice(&receiver, told).await.map_err(reached)?,
     };
 
-    (room.chat_id, agent)
+    (told, agent)
   };
   let (id, written) = queue_told(receiver.db(), &agent, chat_id, &text, &queued).await.map_err(store)?;
 

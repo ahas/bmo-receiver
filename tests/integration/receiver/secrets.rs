@@ -91,7 +91,7 @@ async fn a_secret_a_chat_service_hands_over_is_kept_and_carried_as_the_marker() 
     "album": null,
     "mode": "bot-account",
     "context": { "metadata": { "text": words, "id": 7 } },
-    "room": { "kind": "group" },
+    "room": {},
   });
   let kept = format!("the key is {0} and the token {0}", marker());
 
@@ -124,7 +124,7 @@ async fn a_secret_a_chat_service_hands_over_is_kept_and_carried_as_the_marker() 
     "via": "road-a",
     "album": null,
     "mode": "bot-account",
-    "room": { "kind": "group" },
+    "room": {},
   });
 
   hand(&routes, 5, edit).await;

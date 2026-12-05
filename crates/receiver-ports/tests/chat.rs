@@ -27,12 +27,11 @@ async fn a_road_named_in_the_configuration_is_reached_through_the_chat_client() 
       "id": -7,
       "owns": true,
       "identity": null,
-      "kind": "group",
       "privateTo": null,
       "title": "a room"
     }),
   );
-  unit.answer("GET /owner", 200, json!({ "roomId": -7 }));
+  unit.answer("GET /people/42/private-room", 200, json!({ "roomId": -7 }));
 
   assert!(chats.road("road-b").is_none(), "a road the configuration does not list is none");
   assert_eq!(chats.names().collect::<Vec<_>>(), ["road-a"]);
@@ -42,7 +41,7 @@ async fn a_road_named_in_the_configuration_is_reached_through_the_chat_client() 
   assert_eq!(road.health().await.unwrap(), ChatHealth::ready("0.1.0"));
   assert!(road.room_owns(-7).await.unwrap());
   assert_eq!(road.room_title(-7).await.unwrap().as_deref(), Some("a room"));
-  assert_eq!(road.owner_room().await.unwrap(), Some(-7));
+  assert_eq!(road.private_room(42).await.unwrap(), Some(-7));
 
   assert_eq!(
     unit.took(),
@@ -50,7 +49,7 @@ async fn a_road_named_in_the_configuration_is_reached_through_the_chat_client() 
       call("GET /health", "", None),
       call("GET /rooms/-7", "", None),
       call("GET /rooms/-7", "", None),
-      call("GET /owner", "", None),
+      call("GET /people/42/private-room", "", None),
     ]
   );
   assert!(
@@ -120,7 +119,7 @@ async fn a_run_of_calls_on_a_road_goes_over_the_one_connection_its_client_keeps(
   unit.answer(
     "GET /rooms/-7",
     200,
-    json!({ "id": -7, "owns": true, "identity": null, "kind": "group", "privateTo": null, "title": "a room" }),
+    json!({ "id": -7, "owns": true, "identity": null, "privateTo": null, "title": "a room" }),
   );
   unit.answer("POST /sends", 200, json!({ "messageId": 7 }));
 

@@ -217,11 +217,33 @@ pub fn openapi() -> Value {
     "/owner",
     "owner",
     "Rooms",
-    "The deployment's owner as a sender, and the owner's private room.",
+    "The deployment's owner as a sender, and his private room found the way anyone's is, null where he has none.",
     vec![],
     None,
     vec![(200, json_answer::<Owner>(&mut generator))],
     vec!["unauthorized", "failed"]
+  );
+  add!(
+    "GET",
+    "/accounts/{account}/private-room",
+    "privateRoom",
+    "Rooms",
+    "An account's private room, found the same way for everyone.",
+    vec![path_parameter("account")],
+    None,
+    vec![(200, json_answer::<PrivateRoom>(&mut generator))],
+    vec!["unauthorized", "private-room-missing", "upstream-failed", "failed"]
+  );
+  add!(
+    "GET",
+    "/senders/{sender}/private-room",
+    "senderPrivateRoom",
+    "Rooms",
+    "A sender's private room: the private room of the account the sender is linked to.",
+    vec![path_parameter("sender")],
+    None,
+    vec![(200, json_answer::<PrivateRoom>(&mut generator))],
+    vec!["unauthorized", "private-room-missing", "upstream-failed", "failed"]
   );
   add!(
     "GET",
@@ -986,7 +1008,7 @@ pub fn openapi() -> Value {
     vec![],
     Some(generator.subschema_for::<InstructionRequest>()),
     vec![(201, json_answer::<Created>(&mut generator))],
-    vec!["unauthorized", "bad-request", "upstream-failed", "failed"]
+    vec!["unauthorized", "bad-request", "private-room-missing", "upstream-failed", "failed"]
   );
   add!(
     "GET",
@@ -1668,7 +1690,7 @@ pub fn openapi() -> Value {
     vec![name_parameter("agentName")],
     Some(generator.subschema_for::<KeptLineAsked>()),
     vec![(201, json_answer::<KeptLine>(&mut generator))],
-    vec!["unauthorized", "bad-request", "conflict", "upstream-failed"]
+    vec!["unauthorized", "bad-request", "conflict", "private-room-missing", "upstream-failed"]
   );
   add!(
     "GET",
@@ -1701,7 +1723,7 @@ pub fn openapi() -> Value {
     vec![],
     None,
     vec![(200, json_answer::<NoticeSwitches>(&mut generator))],
-    vec!["unauthorized"]
+    vec!["unauthorized", "private-room-missing"]
   );
   add!(
     "PUT",
@@ -1712,7 +1734,7 @@ pub fn openapi() -> Value {
     vec![name_parameter("kind")],
     Some(generator.subschema_for::<NoticeSwitch>()),
     vec![(200, json_answer::<NoticeSwitches>(&mut generator))],
-    vec!["unauthorized", "bad-request", "not-found", "failed"]
+    vec!["unauthorized", "bad-request", "not-found", "private-room-missing", "failed"]
   );
   add!(
     "POST",

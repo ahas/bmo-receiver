@@ -148,7 +148,7 @@ async fn a_room_on_no_list_is_kept_wakes_nobody_and_is_answered_as_not_listened(
 #[tokio::test]
 async fn the_owners_private_room_is_listened_to_with_nothing_on_a_list_naming_it() {
   let (scratch, _data, standing) = stood().await;
-  let own = standing.receiver.owner_room();
+  let own = standing.receiver.owner_room().unwrap();
 
   assert!(
     scratch.texts(r#"SELECT CAST("chat_id" AS TEXT) FROM "allowed_chats""#).await.is_empty(),

@@ -229,7 +229,7 @@ pub async fn roster(receiver: &Receiver) -> Result<String, Fault> {
   let mut named = vec![words.roster_owner_room.clone()];
 
   for room in rooms {
-    if room == owners {
+    if Some(room) == owners {
       continue;
     }
 

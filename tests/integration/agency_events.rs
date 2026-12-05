@@ -22,7 +22,9 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::session::StandInSession;
-use crate::integration::common::units::{AGENT, OWNER, StandInChat, Standing, registration, standing};
+use crate::integration::common::units::{
+  AGENT, OWNER, StandInChat, Standing, owned_by, registration, standing,
+};
 
 /// The other agent a reset is of.
 const OTHER: &str = "agent-c";
@@ -59,18 +61,28 @@ struct Heard {
 
 impl Heard {
   async fn on() -> Self {
+    Heard::on_road(StandInChat::new("road-a").owners(OWNER), None).await
+  }
+
+  // The same, on the chat service given, the other agent owned by the account given where one is.
+  async fn on_road(chat: StandInChat, others_owner: Option<i64>) -> Self {
     let scratch = Scratch::new().await;
     crate::integration::common::session::no_stages(scratch.db()).await;
     let data = tempfile::tempdir().unwrap();
-    let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
+    let chat = Arc::new(chat);
     let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()]);
     let session = Arc::new(StandInSession::new("agent-a@agent", "unused"));
     let mut agent = registration(AGENT, "Agent A", vec!["agent-a"], None);
 
     agent.row.insert("sessionScope".to_owned(), json!("agent"));
-    standing
-      .agency
-      .registering(vec![agent, registration(OTHER, "Agent C", vec!["agent-c"], None)]);
+
+    let other = registration(OTHER, "Agent C", vec!["agent-c"], None);
+    let other = match others_owner {
+      Some(account) => owned_by(other, account),
+      None => other,
+    };
+
+    standing.agency.registering(vec![agent, other]);
     standing.agency.carrying_on(session.clone());
 
     let receiver = &standing.receiver;
@@ -479,6 +491,59 @@ async fn a_closed_road_is_told_to_the_owner_once_its_command_set_apart_exactly_a
       .await,
     0,
     "no other room hears of it"
+  );
+}
+
+#[tokio::test]
+async fn a_supervisors_road_is_told_in_the_private_room_of_the_account_owning_it_and_nowhere_else() {
+  // The other agent's owning account reaches its person one to one in room -500; the owner keeps his own room.
+  let heard =
+    Heard::on_road(StandInChat::new("road-a").owners(OWNER).privating(-500, 5_005), Some(55)).await;
+
+  heard.standing.web.linking(5_005, "55".to_owned());
+  heard.session.told(
+    ROAD_CHANGED,
+    json!({
+      "fact": "road-closed", "supervisor": OTHER, "role": null,
+      "reasons": [{ "provider": "claude-code", "reason": "the login is gone" }],
+    }),
+  );
+
+  let rows = heard.kept(&format!("road-changed:supervisor:{OTHER}"), 1).await;
+
+  assert_eq!(rows[0].chat_id, -500, "it goes to the owning account's private room");
+  assert_eq!(
+    heard.count(&format!(r#"SELECT 1 FROM "instructions" WHERE "chat_id" = {OWNER}"#)).await,
+    0,
+    "the owner's room is not its stand-in"
+  );
+}
+
+#[tokio::test]
+async fn a_supervisors_road_whose_owning_account_keeps_no_private_room_is_told_nowhere() {
+  let heard = Heard::on_road(StandInChat::new("road-a").owners(OWNER), Some(55)).await;
+
+  heard.session.told(
+    ROAD_CHANGED,
+    json!({
+      "fact": "road-closed", "supervisor": OTHER, "role": null,
+      "reasons": [{ "provider": "claude-code", "reason": "the login is gone" }],
+    }),
+  );
+  // A later fact of a role, told in the owner's room, stands as the mark that the first was handled.
+  heard.session.told(
+    ROAD_CHANGED,
+    json!({
+      "fact": "road-closed", "supervisor": null, "role": "builder",
+      "reasons": [{ "provider": "claude-code", "reason": "the login is gone" }],
+    }),
+  );
+  heard.kept("road-changed:role:builder", 1).await;
+
+  assert_eq!(
+    heard.count(r#"SELECT 1 FROM "instructions""#).await,
+    1,
+    "no room stands in for the missing one"
   );
 }
 

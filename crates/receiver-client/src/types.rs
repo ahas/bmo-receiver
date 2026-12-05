@@ -17,11 +17,21 @@ pub struct Health {
   pub version: String,
 }
 
-/// `GET /owner`: the deployment's owner as a sender, and the owner's private room.
+/// `GET /owner`: the deployment's owner as a sender, and his private room found the way anyone's is, none where
+/// he has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Owner {
   pub sender_id: i64,
+  pub room: Option<i64>,
+}
+
+/// `GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the
+/// private room that account keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivateRoom {
+  pub account: i64,
   pub room: i64,
 }
 
@@ -125,8 +135,6 @@ pub enum RoomAddition {
 pub struct AccountRoom {
   pub id: i64,
   pub title: Option<String>,
-  /// `owner` or `group`.
-  pub kind: String,
   /// The one person of a one-to-one with the account.
   pub private_to: Option<i64>,
   /// Whether the receiver holds the room: its own, one it keeps a title or a message of, or one added.

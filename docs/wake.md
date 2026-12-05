@@ -81,9 +81,8 @@ its rounds.
   rule, every supervisor alike, over every word filed in the room, a person's or an agent's, and never wakes an
   agent with its own words.
 - **A user's own private chat needs no name and no open window,** the owner's and every other user's alike.
-  - The owner's private chat is his private room alone, the room numbered as his own number or the one the
-    configuration's `owner_room` names (`docs/receiver.md`, 「Identity, and reaching the owner」); a chat
-    service's `kind` of `owner` is read for no other room.
+  - The owner's private chat is his private room alone, found as anyone's is (`docs/receiver.md`, 「Identity, and
+    reaching the owner」).
   - A user's own private chat is a room its chat service says is a one-to-one with the agent (its `privateTo`),
     with a person whose sender is linked to that user (`GET /senders/{sender}/user` on the web unit), so it holds
     only once the account model links them. The owner's own one-to-one on a messenger is such a chat, his sender
@@ -512,15 +511,16 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   removed, each entry by its full name, how it is reached (`call` or `act`) and the first sentence of its
   description. The rule the marker stands for — that a tool is read with `bmo use <tool> --describe` before it
   is called, and that nothing needs saying in any room — stands once in the room's block, never in the notice.
-- **It rides and wakes nobody** (`docs/bmo-window.md`, 「Rows that ride」): it is queued in the owner's notices room
+- **It rides and wakes nobody** (`docs/bmo-window.md`, 「Rows that ride」): it is queued in the owner's private room
   under the kind `tools-changed:<agent>:<tool>`, so a later change of the same tool replaces the agent's one not
   yet handed over, and rides for good in a round of any room the agent's session answers. It is marked as an
   agent-only notice: a round carrying only it sends no room message (`docs/bmo-window.md`, 「Quiet instruction」).
 
 ### A road's change
 
-- **The agency's `road.changed` is told to the owner once,** through the default answerer's session in his private
-  chat, as the deployment briefing is (the agency's `docs/api.md`, 「Events」): one instruction an event, in the
+- **The agency's `road.changed` is told once to the person it concerns,** the account owning the supervisor, else
+  the owner for a role, through the session of the voice of that person's private room, and nowhere where that
+  person keeps none, as the deployment briefing is (the agency's `docs/api.md`, 「Events」): one instruction an event, in the
   owner facts' words (`policy/owner-facts.toml`, `[road]`), under the kind `road-changed:supervisor:<name>` or
   `road-changed:role:<name>`, so a newer fact of the same supervisor or role replaces one still waiting and none
   is said twice.
@@ -548,7 +548,7 @@ opens a round there like any instruction:
   past its clock」).
 - **No session at all:** the deployment resting, told in its fixed line, and a login's end, said as the agency
   words it; neither wakes anyone.
-- **A road's change:** `road.changed`, told to the owner as 「Quiet instructions」 above states.
+- **A road's change:** `road.changed`, told to the person it concerns as 「Quiet instructions」 above states.
 - **A session ended:** `session.deleted` wakes nobody by itself; it brings the instruction pass forward, so a room
   reply owed to the agent starts its turn on a fresh session at once.
 

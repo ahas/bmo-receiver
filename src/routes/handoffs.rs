@@ -124,12 +124,21 @@ async fn told_alone(receiver: &crate::receiver::Receiver, agent: &str, reason: &
 }
 
 // The agent's fresh session marked to start clean, of the session the asking names: its one session, or its
-// session of the room named, the own room's or else the owner's private room where none is.
+// session of the room named, the own room's or else the private room of the person the agent concerns where none is.
 async fn kept_clean(receiver: &crate::receiver::Receiver, agent: &str, request: Request) {
   let unified = unified_session(receiver, agent).await;
-  let chat_id = request.room.unwrap_or_else(|| Lane::of_key(agent).home(receiver.owner_room()));
+  let chat_id = match request.room {
+    Some(room) => Some(room),
+    None => crate::accounts::home_of(receiver, &Lane::of_key(agent)).await,
+  };
 
-  handoff::keep_clean(receiver, agent, (!unified).then_some(chat_id)).await;
+  if !unified && chat_id.is_none() {
+    eprintln!("{agent}: no room names the session to start clean, so none is marked");
+
+    return;
+  }
+
+  handoff::keep_clean(receiver, agent, chat_id.filter(|_| !unified)).await;
 }
 
 // The handoff asked in the agent's line: the standing session's file, the one kept where it was asked within the

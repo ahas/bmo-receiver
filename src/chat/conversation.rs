@@ -999,9 +999,9 @@ impl Conversations {
     self.0.receiver.owner_id()
   }
 
-  /// The owner's private room.
-  pub fn owner_room(&self) -> i64 {
-    self.0.receiver.owner_room()
+  /// The owner's private room, found where it was not yet; none where he has none.
+  pub async fn owners_room(&self) -> Option<i64> {
+    self.0.receiver.owners_room_now().await
   }
 
   /// Every event of a room goes out as the agent's own: under the speaker its turns there are shown as.
@@ -2790,7 +2790,7 @@ impl Conversations {
     let agents = rows::agent_message_ids(self.0.receiver.db(), chat_id, &batch).await.unwrap_or_default();
 
     if let Some(sent) = &sent
-      && chat_id == self.owner_room()
+      && self.0.receiver.is_owners_room(chat_id)
       && !super::briefing::somebody_spoke(&batch, &agents)
       && !instructions.is_empty()
       && super::briefing::speaks(&receiver, self.agent()).await
@@ -2903,7 +2903,7 @@ impl Conversations {
       marked.remove(&message.message_id);
     }
 
-    alone && instructions == 0 && !room.owner_room && chat_id != self.owner_room()
+    alone && instructions == 0 && !room.owner_room && !self.0.receiver.is_owners_room(chat_id)
   }
 
   // The situation notes the agent owes written before a round goes on in `entering` (docs/instruction.md, 「The
@@ -3672,7 +3672,7 @@ impl Conversations {
     let receiver = self.receiver();
     let db = receiver.db();
     let owner = self.owner();
-    let room_id = self.owner_room();
+    let room_id = self.owners_room().await.ok_or_else(|| Fault::new("the owner has no private room"))?;
     let name = crate::receiver::reads::display_name(db, owner)
       .await?
       .unwrap_or_else(|| CHAT_ROUND.typed.nameless.clone());
@@ -3747,7 +3747,11 @@ impl Conversations {
 
     // The talk is one person's words, his own, in his own room, so it is carried as his turn: the speaker is the
     // one the room's words are his under, and his tools stand open to it for as long as it runs.
-    let _answering = self.begin_answering(Answering::of(self.owner_room()).holding([self.owner()]));
+    let owners = self
+      .owners_room()
+      .await
+      .ok_or_else(|| TalkFailure::Other("the owner has no private room".into()))?;
+    let _answering = self.begin_answering(Answering::of(owners).holding([self.owner()]));
 
     super::talk::answer(self, request).await
   }

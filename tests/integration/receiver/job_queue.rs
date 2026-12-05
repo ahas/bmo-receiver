@@ -618,3 +618,47 @@ async fn an_instruction_carrying_a_line_no_unit_may_ask_for_is_refused_and_write
   assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
   assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "messages""#, vec![]).await, 0);
 }
+
+#[tokio::test]
+async fn an_instruction_naming_no_room_is_refused_while_the_owner_keeps_no_private_room() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  // No account is linked to the owner's sender, so no private room of his is found, and none is configured.
+  front.receiver().keep_owners_room(None);
+
+  let (status, refusal) = post(
+    &front,
+    "/instructions",
+    json!({ "said": { "order": "the job ended whole." }, "sort": "job" }),
+  )
+  .await;
+
+  assert_eq!(
+    (status, refusal["code"].clone()),
+    (StatusCode::NOT_FOUND, json!("private-room-missing"))
+  );
+  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
+}
+
+#[tokio::test]
+async fn a_job_status_for_a_room_with_no_answerer_is_refused_where_its_person_keeps_no_private_room() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  registered(&scratch, 8).await;
+  front.receiver().keep_owners_room(None);
+
+  let (status, refusal) = post(
+    &front,
+    "/instructions",
+    json!({ "room": 8, "said": { "order": "an item with no room's voice ended." }, "sort": "job" }),
+  )
+  .await;
+
+  assert_eq!(
+    (status, refusal["code"].clone()),
+    (StatusCode::NOT_FOUND, json!("private-room-missing"))
+  );
+  assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
+}

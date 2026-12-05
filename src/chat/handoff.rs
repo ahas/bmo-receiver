@@ -259,7 +259,8 @@ pub async fn fallback(receiver: &Receiver, agent: &str, room: Option<i64>, reaso
   }
 }
 
-/// The owner told, once in the private chat, that nothing of a replaced session could be carried over.
+/// The person the supervisor concerns told, once in their private room, that nothing of a replaced session could be
+/// carried over.
 pub async fn tell_lost(receiver: &Receiver, agent: &str, reason: SessionReason) {
   let said = &HANDOVER.lost_notice;
   let notice = Voiced {
@@ -276,8 +277,13 @@ pub async fn tell_lost(receiver: &Receiver, agent: &str, reason: SessionReason) 
     rides_ms: None,
   };
 
-  if let Err(why) = notices::queue_notice(receiver, receiver.notices_room(), &notice).await {
-    eprintln!("{agent}: the owner was not told the handoff was lost: {why}");
+  let concerned = crate::accounts::concerned_with(receiver, agent).await;
+  let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a lost handoff").await else {
+    return;
+  };
+
+  if let Err(why) = notices::queue_notice(receiver, room, &notice).await {
+    eprintln!("{agent}: {concerned} was not told the handoff was lost: {why}");
   }
 }
 

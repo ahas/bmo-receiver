@@ -2,21 +2,13 @@
 //! written and a supervisor's gate options copied (`docs/boundary-api.md`, 「The gate」). The bodies are the gate's
 //! published shapes (`docs/api.md`): camelCase keys, epoch milliseconds, and the gate's own names — `roomId`,
 //! `messageId`, `speakerIds`, `peopleSpoke`, `gateName`, `agentName` and `fromAgentName`, with the situation road
-//! carrying `agentName`, `roomKind`, its events and `nowAt`.
+//! carrying `agentName`, `privateTo`, its events and `nowAt`.
 
 use futures_util::future::BoxFuture;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
 use crate::http::{Answer, Caller, Peer};
-
-/// What kind of room a turn is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RoomKind {
-  Owner,
-  Group,
-}
 
 /// An event a turn carries: its kind, and the item it is about where it is about one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,13 +19,16 @@ pub struct TurnEvent {
   pub item_id: Option<i64>,
 }
 
-/// The situation a turn is read in: the agent whose turn it is, the room's kind, the events it carries and the
-/// moment it is read at, in epoch milliseconds.
+/// The situation a turn is read in: the agent whose turn it is, whose one-to-one the room is, the events it carries
+/// and the moment it is read at, in epoch milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Situation {
   pub agent_name: String,
-  pub room_kind: RoomKind,
+  /// The sender number of the one person a one-to-one room is with, the same for everyone; null for a room of
+  /// several.
+  #[serde(default)]
+  pub private_to: Option<i64>,
   pub events: Vec<TurnEvent>,
   pub now_at: i64,
 }

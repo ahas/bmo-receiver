@@ -56,6 +56,7 @@ of its own.
 | 403 | `forbidden` | the asker may not do this, as the account model says |
 | 404 | `no-route` | no route answers this method and path |
 | 404 | `not-found` | the room, message, instruction, run or agent named does not exist |
+| 404 | `private-room-missing` | the person a call concerns keeps no private room; nothing is sent to another room in its place |
 | 409 | `conflict` | the request contradicts what stands; the answer carries the refusal's own code |
 | 413 | `too-large` | a file is past the largest file a chat provider of the room declares it takes |
 | 429 | `limit` | a talk's provider limit is reached |
@@ -95,8 +96,16 @@ placeholder that never moves; the package is never taken from a registry, and no
 
 | Route | Answers |
 |---|---|
-| `GET /owner` | `senderId`, the owner as a sender, and `room`, the owner's private room: the configuration's `owner_room` where it names one, else the room numbered as the owner's own number |
+| `GET /owner` | `senderId`, the owner as a sender, and `room`, his private room found as anyone's is (below), null where none is found |
+| `GET /accounts/{account}/private-room` | `account` and `room`, the account's private room; `private-room-missing` (404) where none is found, `upstream-failed` (502) where the web unit or a chat service could not be read |
+| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room; `private-room-missing` (404) where no account is linked or no room is found |
 
+- **Every person's private room is found one way, the owner's among them:** the room the receiver keeps as the
+  account's (`private_rooms`), else a one-to-one a chat service answers for one of the account's senders and that
+  is private to the account, kept from then on. No room is configured as the owner's.
+- **A notice goes to the private room of the person it concerns,** the owner's being one of them; where that
+  person keeps none it goes nowhere and the journal says so, and a call that asks for it is refused
+  `private-room-missing`.
 - **`GET /owner` names the owner's sender and room to reach them there,** where a unit posts a line for the owner;
   it is not an identity a caller acts as. Whose account a supervisor's verbs act as is `GET /acting-account`
   (「Supervisors」), never read off the owner.
@@ -264,8 +273,8 @@ placeholder that never moves; the package is never taken from a registry, and no
     `docs/contract.md`, 「Capabilities」), the record's own verbs for the record and none for a chat service that
     does not answer its declaration. It is the one read of what a provider performs, whatever room it is asked
     for, so a screen tells two providers of one room apart by it.
-  - An `AccountRoom` is the room as the service answers it, `id`, `title` (or null), `kind` (`owner` or
-    `group`) and `privateTo` (or null), with `held`, whether the receiver already holds the room (its own, one it
+  - An `AccountRoom` is the room as the service answers it, `id`, `title` (or null) and `privateTo`
+    (or null), the one person of a one-to-one, with `held`, whether the receiver already holds the room (its own, one it
     keeps a title or a message of, or one added), and `added`, whether the receiver added it. A room held and never
     added is `held` and not `added`. The page and its `more` are the service's; `after` and
     `limit` are handed to it as they came.
@@ -621,12 +630,14 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 - **An instruction** is queued for the agent's session in the room, and a `kind` replaces the pending instruction
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the room's
-  answerer; where the room names no answerer, to the requester's private room; where that names none, to the
-  default answerer. An `agentName` that answers the room is kept; one that does not is replaced by this order. Every
+  answerer; where the room names no answerer, to the private room of the person the requester concerns (the
+  account owning it, else the owner), answered there by its voice or the default answerer; where that person
+  keeps no private room, it is refused `private-room-missing`. An `agentName` that answers the room is kept; one that does not is replaced by this order. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). An instruction for a room whose registration is gone
-  goes to the owner's private room instead, naming the room, and never into the platform room.
+  goes to the owner's private room instead, naming the room, and never into the platform room. One that names no
+  room goes to the owner's private room; where he keeps none, it is refused `private-room-missing`.
 - **Its `publisher`** names the unit or source that published the row, kept with it and carried into every turn
   it rides. A row that names none is read by the first word of its `kind`; one that names neither stands as
   `the system` (`docs/bmo-window.md`, 「Quiet instruction」).

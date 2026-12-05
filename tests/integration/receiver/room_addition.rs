@@ -95,7 +95,7 @@ async fn the_rooms_of_an_account_are_relayed_page_by_page_and_refused_where_the_
   assert_eq!(
     json!({ "items": page["items"], "more": page["more"] }),
     json!({
-      "items": [{ "id": -200, "title": "Second Room", "kind": "group", "privateTo": null, "held": false,
+      "items": [{ "id": -200, "title": "Second Room", "privateTo": null, "held": false,
         "added": false, "keep": null }],
       "more": true,
     })

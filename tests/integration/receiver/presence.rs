@@ -42,14 +42,15 @@ struct Stood {
   port: Router,
 }
 
-// A receiver holding one group room a chat service carries with the agent's own account in it, the service showing
+// A receiver holding one group room a chat service carries with the agent's own account in it, and the owner's
+// one-to-one, the service showing
 // typing and telling marks and
 // presence, its readiness looked at every few milliseconds and no person's link kept, the owner's account linked to
 // his sender and Bea's to one of the service's people.
 async fn stood() -> Stood {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
-  let road = StandInChat::new(ROAD).holding(&[ROOM]).agent_in(ROOM, 900).canning(&[
+  let road = StandInChat::new(ROAD).holding(&[ROOM]).agent_in(ROOM, 900).owners(OWNER).canning(&[
     ChatCapability::Typing,
     ChatCapability::PeopleTyping,
     ChatCapability::Presence,
@@ -130,7 +131,7 @@ async fn spoken(stood: &Stood, message: i64, person: i64) {
     "album": null,
     "mode": "bot-account",
     "context": {},
-    "room": { "kind": "group" },
+    "room": {},
   });
   let (status, answer) =
     asked(&stood.port, "PUT", &format!("/chat/rooms/{ROOM}/messages/{message}"), handed).await;

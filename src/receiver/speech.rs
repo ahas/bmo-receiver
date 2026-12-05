@@ -187,9 +187,13 @@ impl Speech {
     }
   }
 
-  /// A line said straight to the owner, in the owner's own chat where a line nobody asked for goes there.
+  /// A line said straight to the owner, in his private room; `NoRoad` where he has none.
   pub async fn say_to_owner(&self, text: &str) -> Result<Option<i64>, NotSaid> {
-    self.say(self.deployment.owner_room.unwrap_or(self.deployment.owner_id), text).await
+    let room = self.units.roads.owners_room().ok_or(NotSaid::NoRoad {
+      chat_id: self.deployment.owner_id,
+    })?;
+
+    self.say(room, text).await
   }
 
   /// A room just shut told so, in the one fixed line; nothing where no sentence can be made of it.

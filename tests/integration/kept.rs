@@ -39,6 +39,8 @@ async fn a_rooms_facts_are_asked_once_within_the_span_and_again_after_it() {
   let roads =
     Roads::keeping_for(ChatServices::of([("chat-a".to_owned(), chat.clone() as Arc<dyn Chat>)]), SPAN);
 
+  roads.with_owner(OWNER);
+
   assert!(roads.room_facts(HELD).await.owner_room);
   assert_eq!(roads.identity_in(HELD).await, Some(7));
   assert!(roads.is_owner_room(HELD).await);
@@ -98,10 +100,13 @@ async fn a_service_that_answers_nothing_of_itself_is_waited_for_a_span_and_asked
   let roads =
     Roads::keeping_for(ChatServices::of([("chat-a".to_owned(), hung.clone() as Arc<dyn Chat>)]), SPAN)
       .waiting_within(ANSWER);
+
+  roads.with_owner(OWNER);
+
   let asked = || {
     (
       hung.declarations_asked.load(Ordering::SeqCst),
-      hung.owner_rooms_asked.load(Ordering::SeqCst),
+      hung.private_rooms_asked.load(Ordering::SeqCst),
     )
   };
 

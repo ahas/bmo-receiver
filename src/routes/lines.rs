@@ -1,7 +1,7 @@
 //! A line another unit asks to be kept in an agent's owner's private room (docs/api.md, 「Kept lines」): one fixed
 //! line that unit composes, kept in that room's record alone and sent to no chat service, so a screen reading the
 //! room shows it and no person is messaged. The room is the agent's own room on the record, where it has one,
-//! else the owner's private room.
+//! else the private room of the account that owns the agent, refused `private-room-missing` where it has none.
 
 use axum::{
   body::Bytes,
@@ -47,10 +47,16 @@ pub async fn keep(
     }
   };
   let receiver = served.receiver.as_ref();
-  let room = room_of_supervisor(receiver.db(), &agent)
-    .await
-    .map_err(store)?
-    .unwrap_or_else(|| receiver.owner_room());
+  let room = match room_of_supervisor(receiver.db(), &agent).await.map_err(store)? {
+    Some(room) => room,
+    None => {
+      let concerned = crate::accounts::concerned_with(receiver, &agent).await;
+
+      crate::accounts::concerned_room(receiver, concerned, "a supervisor's line")
+        .await
+        .ok_or_else(|| super::rooms::no_private_room(&concerned.to_string()))?
+    }
+  };
 
   match receiver.speech().keep_line(room, &line).await {
     Ok(number) => {

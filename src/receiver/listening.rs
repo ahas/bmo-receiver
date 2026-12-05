@@ -39,8 +39,8 @@ impl Standing {
     self.owner_room || self.allowed || self.denied || self.added || self.supervised || self.pinned
   }
 
-  /// What the record says of one room, `owner_room` being the deployment's private room.
-  pub async fn of(db: &DatabaseConnection, owner_room: i64, chat_id: i64) -> Result<Self, Fault> {
+  /// What the record says of one room, `owner_room` being the owner's private room as found.
+  pub async fn of(db: &DatabaseConnection, owner_room: Option<i64>, chat_id: i64) -> Result<Self, Fault> {
     let held = |table: &'static str| async move {
       Ok::<bool, Fault>(
         one(
@@ -54,7 +54,7 @@ impl Standing {
     };
 
     Ok(Self {
-      owner_room: chat_id == owner_room,
+      owner_room: owner_room == Some(chat_id),
       allowed: held("allowed_chats").await?,
       denied: held("denied_chats").await?,
       added: held("added_rooms").await?,
@@ -65,8 +65,12 @@ impl Standing {
 }
 
 /// Whether the receiver listens to a room, `owner_room` being the deployment's private room.
-pub async fn listens(db: &DatabaseConnection, owner_room: i64, chat_id: i64) -> Result<bool, Fault> {
-  if chat_id == owner_room {
+pub async fn listens(
+  db: &DatabaseConnection,
+  owner_room: Option<i64>,
+  chat_id: i64,
+) -> Result<bool, Fault> {
+  if owner_room == Some(chat_id) {
     return Ok(true);
   }
 

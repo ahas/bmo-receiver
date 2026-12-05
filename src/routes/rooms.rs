@@ -1,4 +1,4 @@
-//! A room as the receiver holds it (`docs/api.md`, 「Rooms」): the deployment's owner, one room, the agents
+//! A room as the receiver holds it (`docs/api.md`, 「Rooms」): a person's private room, one room, the agents
 //! answering it, one message, the chat providers it is on, and a room added on a chat service in a mode. Any chat
 //! reads as a room; one never registered reads as one whose registration is gone, and the work filed from it
 //! reaches the owner's private chat instead. What a provider offers a room added on it, the rooms and the contacts
@@ -13,7 +13,7 @@ use axum::{
 };
 use bmo_chat_client::{
   AccountRoomsQuery, ChatCapability, ChatContactKind, ChatDeclaration, ChatMessengerAccount, ChatStart,
-  ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode, ProviderRoom, RoomKind,
+  ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode, ProviderRoom,
 };
 use receiver_codes::{RoomAdditionRefusal, RoomMembersRefusal};
 use receiver_ports::chat::Chat;
@@ -43,11 +43,44 @@ fn reached(why: NotReceived) -> Refusal {
   refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string())
 }
 
-/// The deployment's owner: the owner as a sender, and the owner's private chat.
+// The refusal of a private room not found: the record keeps none for the account, or no account is linked to the
+// sender; never another person's room in its place.
+// A private room not found because a unit the finding asks did not answer.
+fn unfound(why: String) -> Refusal {
+  refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why)
+}
+
+pub fn no_private_room(what: &str) -> Refusal {
+  refused(StatusCode::NOT_FOUND, "private-room-missing", &format!("{what} has no private room"))
+}
+
+/// The deployment's owner: the owner as a sender, and his private room found the way anyone's is, null where he
+/// has none (`docs/api.md`, 「Private rooms」).
 pub async fn owner(State(served): State<Served>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
-  answered(json!({ "senderId": receiver.owner_id(), "room": receiver.owner_room() }))
+  answered(json!({ "senderId": receiver.owner_id(), "room": receiver.owners_room_now().await }))
+}
+
+/// An account's private room, found the same way for everyone (`docs/api.md`, 「Private rooms」).
+pub async fn private_room(State(served): State<Served>, Path(account): Path<i64>) -> Answered {
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = accounts::private_room_found(&receiver, account).await.map_err(unfound)?;
+  let room = room.ok_or_else(|| no_private_room(&format!("account {account}")))?;
+
+  answered(json!({ "account": account, "room": room }))
+}
+
+/// A sender's private room: the private room of the account the web unit links the sender to, the owner's sender as
+/// anyone's (`docs/api.md`, 「Private rooms」).
+pub async fn sender_private_room(State(served): State<Served>, Path(sender): Path<i64>) -> Answered {
+  let receiver: Receiver = (*served.receiver).clone();
+  let account = accounts::account_of_sender(&receiver, sender).await.map_err(reached)?;
+  let account = account.ok_or_else(|| no_private_room(&format!("sender {sender}")))?;
+  let room = accounts::private_room_found(&receiver, account).await.map_err(unfound)?;
+  let room = room.ok_or_else(|| no_private_room(&format!("account {account}")))?;
+
+  answered(json!({ "account": account, "room": room }))
 }
 
 /// What a room is to the deployment, in the shape the room list answers.
@@ -63,7 +96,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let owner_room = receiver.roads().is_owner_room(room).await;
   let registered = rows::is_registered(db, room).await.map_err(store)?;
   let listened = owner_room || receiver.listens(room).await.map_err(store)?;
-  let work = rows::KeptWorkRoom::of(room, receiver.owner_room(), registered);
+  let work = rows::KeptWorkRoom::of(room, receiver.owners_room_now().await, registered);
   let shown = reads::shown(db).await.map_err(store)?;
   let line = shown.iter().find(|line| line.chat_id == room);
   let pinned = crate::receiver::pinned::pinned(db).await.map_err(store)?;
@@ -380,10 +413,6 @@ pub async fn account_rooms(
     items.push(json!({
       "id": room.id,
       "title": room.title,
-      "kind": match room.kind {
-        RoomKind::Owner => "owner",
-        RoomKind::Group => "group",
-      },
       "privateTo": room.private_to,
       "held": holds(&receiver, room.id, &added).await?,
       "added": added.contains(&room.id),

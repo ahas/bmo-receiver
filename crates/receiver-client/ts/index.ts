@@ -11,6 +11,7 @@ type Schemas = components["schemas"];
 
 export type Health = Schemas["Health"];
 export type Owner = Schemas["Owner"];
+export type PrivateRoom = Schemas["PrivateRoom"];
 export type RemovalCounts = Schemas["RemovalCounts"];
 export type RemovalTaken = Schemas["RemovalTaken"];
 export type Room = Schemas["Room"];
@@ -161,6 +162,16 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /owner`. */
     async owner(): Promise<Owner> {
       return answered(await client.GET("/owner"));
+    },
+
+    /** `GET /accounts/{account}/private-room`. */
+    async privateRoom(account: number): Promise<PrivateRoom> {
+      return answered(await client.GET("/accounts/{account}/private-room", { params: { path: { account } } }));
+    },
+
+    /** `GET /senders/{sender}/private-room`. */
+    async senderPrivateRoom(sender: number): Promise<PrivateRoom> {
+      return answered(await client.GET("/senders/{sender}/private-room", { params: { path: { sender } } }));
     },
 
     /** `GET /rooms`. */

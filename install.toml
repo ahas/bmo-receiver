@@ -29,7 +29,7 @@ file = "env/receiver-console.token"
 
 [[input]]
 name = "receiver.owner-sender"
-what = "The owner's own number on the chat service installed beside the console, which the receiver files the owner's words under: the same number given as telegram.owner-id (the owner's Telegram user id) or discord.owner-id (the owner's Discord user id); 0 where the owner talks to BMO in the console alone."
+what = "The owner's own number on the chat service installed beside the console, which the receiver files the owner's words under and finds his private room by, as anyone's: the same number given as telegram.owner-id (the owner's Telegram user id) or discord.owner-id (the owner's Discord user id); 0 where the owner talks to BMO in the console alone."
 file = "install/inputs/receiver.owner-sender"
 default = "0"
 
@@ -101,8 +101,9 @@ key = "RECEIVER_TOKEN"
 value = "{{token.receiver.console}}"
 
 # The owner's private room stood up on the record alone (docs/boundary-api.md, `owner-room`), titled with the
-# agent's label, named as `owner_room` at the head of the configuration, ahead of every table, and the service
-# restarted on it.
+# agent's label, and the service restarted so its start keeps the room as the owner's account's private room. The
+# command stands a room up once and answers the same room on every later run; no configuration names it, and the
+# number it printed is kept beside the install's inputs so a rerun skips the step.
 [[after]]
 id = "owner-room"
 run = '''
@@ -110,16 +111,12 @@ set -eu
 settings="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/receiver.toml"
 deploy="$BMO_INSTALL_PREFIX/bmo-receiver/deploy"
 title="$(sed -n 's/^sender_name = "\(.*\)"$/\1/p' "$settings")"
-room="$("$deploy/bin/bmo-receiver" --config "$deploy/settings.toml" owner-room --title "$title")"
-if ! grep -q '^owner_room *=' "$settings"; then
-  written="$(mktemp "$settings.XXXXXX")"
-  { printf 'owner_room = %s\n' "$room"; cat "$settings"; } > "$written"
-  chmod 600 "$written"
-  mv "$written" "$settings"
-fi
+marked="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/install/receiver-owner-room"
+mkdir -p "$(dirname "$marked")"
+"$deploy/bin/bmo-receiver" --config "$deploy/settings.toml" owner-room --title "$title" > "$marked"
 systemctl --user restart bmo-receiver.service
 '''
-done = '''grep -q '^owner_room *=' "${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/receiver.toml"'''
+done = '''test -s "${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/install/receiver-owner-room"'''
 
 [[verify]]
 id = "owner-room-say"

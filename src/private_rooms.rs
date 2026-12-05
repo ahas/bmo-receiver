@@ -1,6 +1,7 @@
 //! Whose private room each room is, settled on the record at start and shown by the dry run without writing
-//! (docs/receiver.md, 「Console rooms and accounts」). The owner's private room is assigned from the web unit's link
-//! of his sender alone. A BMO's own room is assigned from the agency's listing once, on the first start that reads it
+//! (docs/receiver.md, 「Console rooms and accounts」). The room `owner-room` stood up on the record alone is assigned
+//! from the web unit's link of the owner's sender alone; a chat service's one-to-one is assigned as it is read, from
+//! the link of the sender it is with, the same for everyone. A BMO's own room is assigned from the agency's listing once, on the first start that reads it
 //! after the record began keeping private rooms; every start after only seals the own rooms no registered supervisor
 //! claims, and never assigns one.
 
@@ -97,7 +98,8 @@ async fn held(db: &DatabaseConnection, kept_at_all: bool) -> Result<Vec<Held>, F
     .map_err(Fault::from)
 }
 
-// The owner's private room, settled from the web unit's link of his sender alone.
+// The private room `owner-room` stood up on the record alone, settled from the web unit's link of the owner's sender
+// alone, as a chat service's one-to-one is settled from the link of the sender it is with.
 async fn owners(kept: Option<Privacy>, owner: i64, web: Option<&dyn Web>) -> (Verdict, String) {
   if let Some(Privacy::Of(account)) = kept {
     return (Verdict::Kept(Privacy::Of(account)), "the owner's private room, kept".to_owned());
@@ -174,7 +176,7 @@ pub fn owner_from_name(name: &str) -> Option<i64> {
 /// Writing, a read of the agency marks the one adopting pass done.
 pub async fn settle(
   db: &DatabaseConnection,
-  (owner, owner_room): (i64, i64),
+  owner: i64,
   asked: Asked<'_>,
   write: bool,
 ) -> Result<Vec<Settled>, Fault> {
@@ -198,22 +200,16 @@ pub async fn settle(
   };
   let mut settled = Vec::new();
 
-  let mut rooms = held(db, kept_at_all).await?;
+  let rooms = held(db, kept_at_all).await?;
 
-  // The owner's private room is settled whether or not the store holds anything of it yet.
-  for room in [owner_room, owner] {
-    if !rooms.iter().any(|held| held.room == room) {
-      rooms.push(Held {
-        room,
-        title: None,
-        own_name: None,
-      });
-    }
-  }
+  // The room `owner-room` stood up, where it stood one up; a chat service's one-to-one is settled as it is read.
+  let stood_up = settings::get(db, crate::owner_room::MADE)
+    .await?
+    .and_then(|held| held.trim().parse::<i64>().ok());
 
   for room in rooms {
     let now = kept.get(&room.room).copied();
-    let (verdict, why) = if room.room == owner_room || room.room == owner {
+    let (verdict, why) = if Some(room.room) == stood_up {
       owners(now, owner, asked.web).await
     } else if let Some(privacy) = now {
       (Verdict::Kept(privacy), "kept on the room's record".to_owned())
@@ -258,7 +254,11 @@ pub async fn at_start(receiver: &Receiver) -> Result<Vec<Settled>, Fault> {
     web: Some(units.web.as_ref()),
   };
 
-  settle(receiver.db(), (receiver.owner_id(), receiver.owner_room()), asked, true).await
+  let settled = settle(receiver.db(), receiver.owner_id(), asked, true).await?;
+
+  receiver.find_owners_room().await;
+
+  Ok(settled)
 }
 
 impl Settled {
