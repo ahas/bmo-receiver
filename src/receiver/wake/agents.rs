@@ -900,9 +900,36 @@ async fn unanswered_group(receiver: &Receiver, chat_id: i64) -> Result<bool, Not
   Ok(group_room(room) && on_chat_service(receiver, chat_id).await)
 }
 
-/// The first agent a room records as its answerer, where it records one; none where it records nobody. The
-/// instruction a job's status notice queues goes to this agent, then to the requester's private room, then to the
-/// default answerer (docs/api.md, 「Instructions」).
+/// The first of the rooms given, in their order, that the agent answers; none where it answers none of them.
+pub async fn first_answered(
+  receiver: &Receiver,
+  agent: &str,
+  rooms: &[i64],
+  asked: Asked,
+) -> Result<Option<i64>, NotReceived> {
+  for &room in rooms {
+    if answers(receiver, agent, room, asked).await? {
+      return Ok(Some(room));
+    }
+  }
+
+  Ok(None)
+}
+
+/// The rooms that name a supervisor among their answerers, by number, whether it is turned off there or not.
+pub async fn rooms_naming(db: &DatabaseConnection, agent: &str) -> Result<Vec<i64>, NotReceived> {
+  let rows = all(
+    db,
+    r#"SELECT "chat_id" FROM "room_supervisors" WHERE "supervisor" = $1 ORDER BY "chat_id""#,
+    vec![agent.into()],
+  )
+  .await
+  .map_err(NotReceived::from)?;
+
+  Ok(rows.iter().filter_map(|row| row.try_get::<i64>("", "chat_id").ok()).collect())
+}
+
+/// The first agent a room records as its answerer, where it records one; none where it records nobody.
 pub async fn answerer(
   receiver: &Receiver,
   chat_id: i64,

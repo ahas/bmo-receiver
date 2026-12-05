@@ -162,10 +162,11 @@ agent that answers the room says the line.
     handed over, and the ask's closing withdraws only an order no round has taken.
 - **A job's end.** The job's report is the worker's English, written to the agent, and carries the system:
   commits, test and suite counts, file counts, worker and model names, paths, commands. The receiver sends it to
-  nobody: the agent that filed the item tells it. An item another agent filed is told to that agent in the room it
-  was filed in, where the agent still answers it, as the one fact below, report and all, and the room hears no
-  line of it besides; every other item, the default answerer's own and one whose agent no longer answers its room, is
-  told by the default answerer as follows.
+  nobody: the agent that filed the item tells it. An item another agent filed is told to that agent as the one
+  fact below, report and all: in the room it was filed in where the agent answers it, else in a room the agent
+  answers, else in the owner's private room by its voice (`docs/api.md`, 「Instructions」), and the item's room
+  hears no line of it besides; the default answerer's own items, and those whose fact names no agent, are told
+  by the default answerer as follows.
   1. **The agent writes the owner the report.** The ending fact is told in the owner's own room the report
      belongs to (the room that asked where that is one of the owner's own, the owner's private chat otherwise)
      and carries the worker's report whole. The agent writes the owner the report in its own words there: the

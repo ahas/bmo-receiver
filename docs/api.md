@@ -643,10 +643,13 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `DELETE /instructions/{instructionId}` | | 204 |
 
 - **An instruction** is queued for the agent's session in the room, and a `kind` replaces the pending instruction
-  of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the room's
-  answerer; where the room names no answerer, to the private room of the person the requester concerns (the
-  account owning it, else the owner), answered there by its voice or the default answerer; where that person
-  keeps no private room, it is refused `private-room-missing`. An `agentName` that answers the room is kept; one that does not is replaced by this order. Every
+  of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the supervisor
+  its `agentName` names, the one that ordered the item: in the room it names where that supervisor answers it;
+  else in a room the supervisor answers, its owner's private room first, which wakes it there, turned off in
+  the item's room or not; else, where it answers no room, to the owner's private room in that room's voice. It
+  never goes to another supervisor because the one named does not answer the room. One that names no
+  `agentName` goes to the room's voice where the room names an answerer, else to the owner's private room; where
+  no private room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). An instruction for a room whose registration is gone

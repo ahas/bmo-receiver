@@ -106,7 +106,7 @@ async fn an_order_queued_for_a_room_writes_its_row_and_is_read_back_as_pending()
 }
 
 #[tokio::test]
-async fn a_job_status_goes_to_the_rooms_answerer_then_the_requester_private_room_then_the_chat_agent() {
+async fn a_job_status_naming_no_supervisor_goes_to_the_rooms_voice_then_the_owners_private_room() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -661,4 +661,68 @@ async fn a_job_status_for_a_room_with_no_answerer_is_refused_where_its_person_ke
     (StatusCode::NOT_FOUND, json!("private-room-missing"))
   );
   assert_eq!(rows(&scratch, r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await, 0);
+}
+
+// Where an instruction row was queued: its agent and room.
+async fn queued_at(scratch: &Scratch, queued: &serde_json::Value) -> Vec<String> {
+  let id = queued["id"].as_i64().unwrap();
+
+  texts(
+    scratch,
+    &format!(r#"SELECT "agent" || '|' || "chat_id" FROM "instructions" WHERE "id" = {id}"#),
+  )
+  .await
+}
+
+#[tokio::test]
+async fn a_job_status_follows_the_supervisor_that_ordered_its_item_and_never_another_one() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  // Room 7 names agent-b, turned off there, and agent-c, its voice; agent-b answers room 9 as well.
+  for room in [7, 9] {
+    registered(&scratch, room).await;
+  }
+  answering(&front, &scratch, OWNER, &[AGENT], &[]).await;
+  answering(&front, &scratch, 7, &["agent-b", "agent-c"], &[]).await;
+  answering(&front, &scratch, 9, &["agent-b"], &[]).await;
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors_off" ("chat_id", "supervisor") VALUES (7, 'agent-b')"#,
+      vec![],
+    )
+    .await;
+
+  let order = |text: &str| json!({ "agentName": "agent-b", "room": 7, "said": { "order": text }, "sort": "job", "kind": text });
+  let (_, woken) = post(&front, "/instructions", order("an item agent-b ordered ended.")).await;
+
+  assert_eq!(
+    queued_at(&scratch, &woken).await,
+    ["agent-b|9"],
+    "the orderer is woken where it answers"
+  );
+
+  // Once it answers no room at all, the owner's private room is told, in that room's voice.
+  scratch
+    .run(
+      r#"DELETE FROM "room_supervisors" WHERE "chat_id" = 9 AND "supervisor" = 'agent-b'"#,
+      vec![],
+    )
+    .await;
+
+  let (_, owners) = post(&front, "/instructions", order("another item agent-b ordered ended.")).await;
+
+  assert_eq!(queued_at(&scratch, &owners).await, [format!("{AGENT}|{OWNER}")]);
+
+  // Turned on again, it hears the notice in the item's room itself.
+  scratch.run(r#"DELETE FROM "room_supervisors_off""#, vec![]).await;
+
+  let (_, own) = post(&front, "/instructions", order("a third item agent-b ordered ended.")).await;
+
+  assert_eq!(queued_at(&scratch, &own).await, ["agent-b|7"]);
+  assert_eq!(
+    rows(&scratch, r#"SELECT COUNT(*) FROM "instructions" WHERE "agent" = 'agent-c'"#, vec![]).await,
+    0,
+    "the room's voice never takes a notice its orderer is named on"
+  );
 }

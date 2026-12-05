@@ -279,9 +279,10 @@ that session without the room hearing it.
   launch gap: each first launch takes the next free moment on one schedule, the gap after the last moment taken,
   and waits for that moment alone. Nothing else waits on the schedule: a run of a chat already launched goes at
   once, and a first launch never holds back another chat's turn while it waits.
-- **A job's status notice reaches the item's requester, not the launcher:** it is queued in the requester's
-  room, which is the room's answerer first, the requester's private room where the room names no answerer, and
-  the default answerer where neither does. The report stands whole on the item, and the requester hears its relay in
+- **A job's status notice reaches the supervisor that ordered the item, not the launcher:** it is queued for
+  that supervisor in the item's room where it answers there, else in a room it answers, else in the owner's
+  private room in that room's voice (`docs/api.md`, 「Instructions」); the room's voice speaks it only where it
+  names no supervisor. The report stands whole on the item, and the requester hears its relay in
   its room. The launcher still gets the queue fact — a worker free, an item's state — in its own room, without
   the report's relay. None of them says what to do. The session reads the queue and the running state and
   chooses, as its procedure for the queue says; it runs another item where the owner tells it to.
