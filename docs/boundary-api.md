@@ -45,9 +45,8 @@ shape keeps working. `bmo install --rotate receiver.service` (or `receiver.conso
 file, carries the value into every install-declared settings and line file holding the old one (this
 configuration, the web console's `RECEIVER_TOKEN` for the relay's, and the settings of each unit calling the
 receiver), and restarts each live repository reading it, the agency and the gate among them, whose settings name
-`env/receiver.token`. `env/receiver.env` is written by `tool-env`, not by the install, so after a rotation of
-`receiver.service` the send tool and the shells read the old token there until the deploy tree's
-`bin/bmo-receiver --config settings.toml tool-env` runs again or the next deployment writes it.
+`env/receiver.token`. The rotation also carries the new value into `env/receiver.env`, which `tool-env` writes,
+since it stands among the data root's files the install's rotation reaches.
 
 The deployment's names are read from the same file: the owner, his sender, whose private room is found as
 anyone's is (`docs/api.md`, 「The owner」), no file naming a room as his or as his notices'; `agent`, the registration name of the supervisor
