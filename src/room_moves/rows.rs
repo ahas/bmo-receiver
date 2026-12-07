@@ -22,6 +22,7 @@ pub const MESSAGE_COLUMNS: &[(&str, &str)] = &[
   ("message_file_asks", "message_id"),
   ("message_metadata", "message_id"),
   ("message_reactions", "message_id"),
+  ("message_read_counts", "message_id"),
   ("message_undelivered", "message_id"),
   ("people_reads", "message_id"),
   ("random_draws", "message_id"),

@@ -513,7 +513,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `situation` (the room's situation note as it stood when the round that judged this message opened — its `text`,
   and `changed`, which is false since no round writes the note, the owner's private chat's messages included — or
   null on a message no round judged under a note; `docs/instruction.md`, 「The situation note」), and `files`, each a `KeptFile` (`kind`, `source`,
-  `storedPath`, `summary`, `collectedAt`). `undelivered` is the chat services a message said on this side did not go
+  `storedPath`, `summary`, `collectedAt`). `readCount` is how many people other than its sender have read the message, every chat service of
+  its room that tells reads counted together, or null where none told a count (`docs/messages.md`, 「Read counts」).
+  `undelivered` is the chat services a message said on this side did not go
   to, empty on any other message: each entry its `provider` key, empty where no road of the room carries words; its
   `reason` (`refused` where the service turned it down or did not answer, `no-voice` where it has no voice to say the
   words in, `no-service` where no chat service stands under that provider, `no-road` where no road carries the room);
@@ -863,8 +865,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the agent and the moment it closed, a verdict the receiver wrote of a round as `judgement.created`, carrying the
   room, the message it stands under or null, the stage, the verdict and its detail, a room whose registration was
   removed as `room.deleted`, a room that is another one now as `room-moved`, carrying `chatId`, the number it was
-  under, and `toRoomId`, the one it is, an act the record kept on a message, a reaction, a pin, an edit or a delete, as
-  `message.changed`, carrying the room and the message, the picture
+  under, and `toRoomId`, the one it is, an act the record kept on a message, a reaction, a pin, an edit or a delete, or a
+  chat service's new read count of it, as `message.changed`, carrying the room and the message, the picture
   whenever it changes as `live.changed`, a typing mark as `typing` and a presence as `presence` (「Typing and
   presence」 below), and what `POST /events` says: `message.created`, `briefing.created` or `avatars.changed`.
 - **A turn's events name whose turn it is.** Every event a conversation tells of its room's turn — `run-started`,
@@ -1254,6 +1256,7 @@ states it; it is repeated here only so one document holds every route the receiv
 | `POST /chat/deletions` | tells of messages of one room deleted on the platform |
 | `POST /chat/typing-marks` | tells that a person is writing in a room, or has stopped; the receiver holds the mark and tells it on the stream, and passes over one about a room it holds nothing of or whose chosen list does not name the service, answering each as taken (「Typing and presence」) |
 | `POST /chat/presence-changes` | tells whether people are reachable; the receiver holds each person's presence and tells it on the stream in the rooms the person stands in, and passes over a person it holds in no room, answering the change as taken (「Typing and presence」) |
+| `POST /chat/read-changes` | tells how many people other than each message's sender have read messages of a room; the receiver keeps each service's newest count beside the message, found by the number the service gave its copy where it was carried there, passes over a message it does not hold, and tells each changed one as `message.changed` (`docs/messages.md`, 「Read counts」) |
 
 The receiver serves the protocol's shapes as `bmo-chat-client` defines them: the client is the published one, and
 the receiver holds no hand-written copy of them. What differs between providers is read from what each declares.

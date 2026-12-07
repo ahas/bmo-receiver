@@ -24,7 +24,7 @@ use crate::integration::common::units::OWNER;
 use bmo_receiver::routes::{Bearers, routes, served};
 
 // The routes the base library's own router serves, mounted under `/chat` beside the receiver's table.
-const HANDOVERS: [&str; 13] = [
+const HANDOVERS: [&str; 14] = [
   "GET /chat/rooms",
   "GET /chat/rooms/{room_id}",
   "GET /chat/accounts",
@@ -38,6 +38,7 @@ const HANDOVERS: [&str; 13] = [
   "POST /chat/room-moves",
   "POST /chat/typing-marks",
   "POST /chat/presence-changes",
+  "POST /chat/read-changes",
 ];
 
 // The receiving side of the chat protocol as its published contract states it, which the base library's router

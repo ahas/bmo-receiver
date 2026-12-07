@@ -1,7 +1,7 @@
 # Messages in and out
 
-What becomes of a message a chat service hands in (how it is archived, what each kind turns into, how far an
-agent has read), what an agent can send back, how words anything else wants said reach the room's supervisor,
+What becomes of a message a chat service hands in (how it is archived, what each kind turns into, how many have
+read it, how far an agent has read), what an agent can send back, how words anything else wants said reach the room's supervisor,
 and when a room sees it typing.
 
 ## The archive
@@ -402,6 +402,22 @@ that room's supervisor, whose round there writes them as its message, its stages
   to send the state never touches the turn.
 - **The console's stream tells the same moments** as the answerer's `typing` mark in the room, on when the room is
   first shown typing and off when it stops (`docs/receiver.md`, 「Typing and presence」).
+
+## Read counts
+
+- **Every message keeps how many people other than its sender have read it,** as each chat service of its room
+  tells it on `POST /chat/read-changes` (bmo-chat's `docs/contract.md`, 「Read counts」). Each service turns its
+  platform's own way into that one count, an unread count taken from the room's people among them, so nothing here
+  reads a platform's way.
+- **A service's newest count stands over its last,** kept beside the message by the service that told it; a message
+  carried to a service is found by the number that service gave its copy, and one the room does not hold is passed
+  over.
+- **A message's count is every telling service's counted together,** and none where no service told one: a room
+  whose services tell no reads leaves its messages with none, never nought. It is no message and no act: it wakes
+  nobody, moves no read marker and stands in no turn, and a change of it is told on the stream as the message's
+  `message.changed`.
+- **The console colours its sent mark by it:** a message of this side that one person or more has read shows its
+  mark read.
 
 ## Read marker
 

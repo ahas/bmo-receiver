@@ -316,6 +316,7 @@ fn listed(messages: Vec<reads::Message>) -> Vec<Value> {
         "deletedAt": Value::Null,
         "pinnedAt": Value::Null,
         "reactions": [],
+        "readCount": Value::Null,
         "forwardedFrom": Value::Null,
         "situation": Value::Null,
         "files": [],
@@ -580,6 +581,7 @@ pub(super) async fn message_shape(
     "forwardedFrom": forwarded_from(&page.forwarded),
     "situation": situation_json(page.situation.as_ref()),
     "undelivered": reads::undelivered(receiver.db(), room, page.message_id).await?,
+    "readCount": reads::readers(receiver.db(), room, page.message_id).await?,
     "files": files,
   }))
 }

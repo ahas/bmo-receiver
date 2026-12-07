@@ -2869,6 +2869,13 @@ export interface components {
             reactions: components["schemas"]["Reaction"][];
             /**
              * Format: int64
+             * @description How many people other than its sender have read the message, every chat service of its room that tells reads
+             *     counted together; null where none told a count, as on a room whose services tell no reads.
+             * @default null
+             */
+            readCount: number | null;
+            /**
+             * Format: int64
              * @description The person's account whose messenger account carried the line in, where a chat service read the room
              *     through that person's own account; null for every line a service read through its own account
              *     (`docs/receiver.md`, 「A room read through a person's account」).

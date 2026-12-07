@@ -487,6 +487,7 @@ pub fn served() -> Vec<String> {
         "POST /chat/room-moves",
         "POST /chat/typing-marks",
         "POST /chat/presence-changes",
+        "POST /chat/read-changes",
         "POST /warmer/ping",
       ]
       .into_iter()

@@ -1262,7 +1262,7 @@ async fn a_forward_stands_under_the_account_that_forwards_it() {
 // The routes that change something and act for no account but a unit's own under the receiver's token, or for the
 // administrator alone by his standing, each with why no account's private room is judged there; every other write
 // names its room and is judged by the write guard.
-const UNIT_WRITES: [(&str, &str); 36] = [
+const UNIT_WRITES: [(&str, &str); 37] = [
   ("POST /rooms", "a room added is no one's yet"),
   ("POST /sends", "an agent's own act through its tools"),
   ("POST /instructions", "a unit's instruction"),
@@ -1311,6 +1311,7 @@ const UNIT_WRITES: [(&str, &str); 36] = [
   ("POST /chat/room-moves", "a chat service's hand-over"),
   ("POST /chat/typing-marks", "a chat service's hand-over"),
   ("POST /chat/presence-changes", "a chat service's hand-over"),
+  ("POST /chat/read-changes", "a chat service's hand-over"),
 ];
 
 // The writes that name their room in the body or under another name than `roomId`, each as it is asked of `room`.

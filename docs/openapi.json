@@ -2188,6 +2188,15 @@
             },
             "type": "array"
           },
+          "readCount": {
+            "default": null,
+            "description": "How many people other than its sender have read the message, every chat service of its room that tells reads\ncounted together; null where none told a count, as on a room whose services tell no reads.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "readerAccount": {
             "default": null,
             "description": "The person's account whose messenger account carried the line in, where a chat service read the room\nthrough that person's own account; null for every line a service read through its own account\n(`docs/receiver.md`, 「A room read through a person's account」).",
@@ -2321,7 +2330,8 @@
           "voiceSeconds",
           "voiceState",
           "files",
-          "undelivered"
+          "undelivered",
+          "readCount"
         ],
         "type": "object"
       },

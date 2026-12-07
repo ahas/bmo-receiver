@@ -15,8 +15,8 @@ use async_trait::async_trait;
 use bmo_chat_client::{
   AccountQuery, AccountsQuery, AvatarChange, ChatReceiver, Deletion, ErrorCode, FileItem, GatheredPatch,
   HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin, OwnNode, PresenceChange,
-  ReactionChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomMove, RoomQuery, RoomsQuery, TypingMark,
-  WireError, receiver_router,
+  ReactionChange, ReadChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomMove, RoomQuery, RoomsQuery,
+  TypingMark, WireError, receiver_router,
 };
 use serde_json::{Value, json};
 
@@ -487,6 +487,48 @@ impl ChatReceiver for Receiver {
     }
 
     self.news().publish(&crate::events::message_changed(change.room_id, message_id));
+
+    Ok(())
+  }
+
+  async fn reads_changed(&self, change: ReadChange) -> Result<(), WireError> {
+    let store = |why: crate::Fault| {
+      WireError::new(ErrorCode::Failed, format!("The read counts were not kept: {why}."))
+    };
+
+    for read in &change.reads {
+      // A message the account knows by no number the room holds is found by who sent it and when, and a number the
+      // service gave its copy of a kept message names that message.
+      let message_id = match read.stamp {
+        Some(stamp) => {
+          crate::receiver::platform::stamped(self.db(), change.room_id, stamp.sender_id, stamp.sent_at)
+            .await
+            .map_err(store)?
+        }
+        None => Some(
+          providers::copied(self.db(), change.room_id, &change.via, read.message_id)
+            .await
+            .map_err(store)?
+            .unwrap_or(read.message_id),
+        ),
+      };
+      let Some(message_id) = message_id else {
+        continue;
+      };
+
+      if crate::receiver::platform::read_count(
+        self.db(),
+        change.room_id,
+        message_id,
+        &change.via,
+        read.readers,
+      )
+      .await
+      .map_err(store)?
+      {
+        self.news().publish(&crate::events::message_changed(change.room_id, message_id));
+      }
+    }
 
     Ok(())
   }

@@ -93,6 +93,30 @@ pub async fn deleted(
   Ok(marked)
 }
 
+/// How many people other than its sender have read a message, as the chat service `provider` tells it now: the
+/// newest count of that service stands over the one it told before (docs/messages.md, 「Read counts」). Whether the
+/// count changed; a message the room does not hold keeps nothing and reads as unchanged.
+pub async fn read_count(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  provider: &str,
+  readers: u32,
+) -> Result<bool, Fault> {
+  let changed = run(
+    db,
+    r#"INSERT INTO "message_read_counts" ("chat_id", "message_id", "provider", "readers", "at")
+       SELECT $1, $2, $3, $4, $5 WHERE EXISTS
+         (SELECT 1 FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2)
+       ON CONFLICT ("chat_id", "message_id", "provider") DO UPDATE SET "readers" = excluded."readers", "at" = excluded."at"
+         WHERE "message_read_counts"."readers" <> excluded."readers""#,
+    vec![chat_id.into(), message_id.into(), provider.into(), i64::from(readers).into(), now_ms().into()],
+  )
+  .await?;
+
+  Ok(changed > 0)
+}
+
 /// The message of the room sent by `sender_id` at `sent_at`, as the hand-over carried them, where the account that
 /// names it knows it by no number the room holds; none where the room holds no such message.
 pub async fn stamped(

@@ -1,10 +1,13 @@
 //! What a chat service says happened to a message on its platform (docs/messages.md): its reactions, each listed
-//! person's taking what the change gives them and, where the change is the whole set, the rest taken off; and its
-//! deletion there, which marks the message and keeps its words.
+//! person's taking what the change gives them and, where the change is the whole set, the rest taken off; its
+//! deletion there, which marks the message and keeps its words; and how many have read it, each service's newest
+//! count standing and every service's counted together.
 
 use std::sync::Arc;
 
-use bmo_chat_client::{ChatReceiver, Deletion, ErrorCode, PersonReactions, ReactionChange};
+use bmo_chat_client::{
+  ChatReceiver, Deletion, ErrorCode, MessageReads, PersonReactions, ReactionChange, ReadChange,
+};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Room;
 
@@ -150,4 +153,67 @@ async fn a_message_known_by_another_number_is_found_by_who_sent_it_and_when() {
       .await,
     ["true"]
   );
+}
+
+fn reads(via: &str, counts: &[(i64, u32)]) -> ReadChange {
+  ReadChange {
+    via: via.into(),
+    room_id: ROOM,
+    reads: counts
+      .iter()
+      .map(|(message_id, readers)| MessageReads {
+        message_id: *message_id,
+        stamp: None,
+        readers: *readers,
+      })
+      .collect(),
+  }
+}
+
+async fn read_count(standing: &Standing, message_id: i64) -> Option<i64> {
+  bmo_receiver::receiver::reads::readers(standing.receiver.db(), ROOM, message_id)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_read_count_stands_newest_per_service_and_every_services_are_counted_together() {
+  let (scratch, _data, standing) = stood().await;
+
+  said(&standing, 1, "read by some").await;
+  said(&standing, 2, "read by none told").await;
+  assert_eq!(read_count(&standing, 1).await, None, "no service told a count");
+
+  standing.receiver.reads_changed(reads("road-a", &[(1, 1), (99, 4)])).await.unwrap();
+  assert_eq!(read_count(&standing, 1).await, Some(1));
+  standing.receiver.reads_changed(reads("road-a", &[(1, 3)])).await.unwrap();
+  assert_eq!(read_count(&standing, 1).await, Some(3), "the newest count of a service stands");
+  standing.receiver.reads_changed(reads("road-b", &[(1, 2), (2, 0)])).await.unwrap();
+
+  assert_eq!(read_count(&standing, 1).await, Some(5), "every service's count is counted together");
+  assert_eq!(read_count(&standing, 2).await, Some(0), "nought told stands apart from none told");
+  assert_eq!(
+    scratch
+      .texts(&format!(r#"SELECT "message_id"::text FROM "message_read_counts" WHERE "chat_id" = {ROOM} AND "message_id" = 99"#))
+      .await,
+    Vec::<String>::new(),
+    "a message the room does not hold keeps nothing"
+  );
+}
+
+#[tokio::test]
+async fn a_read_count_named_by_the_number_a_service_gave_its_copy_counts_the_kept_message() {
+  let (scratch, _data, standing) = stood().await;
+
+  said(&standing, 5, "carried there").await;
+  scratch
+    .run(
+      r#"INSERT INTO "room_deliveries" ("chat_id", "message_id", "provider", "provider_message_id", "delivered_at")
+         VALUES ($1, 5, 'road-b', 7005, 1)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+  standing.receiver.reads_changed(reads("road-b", &[(7005, 2)])).await.unwrap();
+
+  assert_eq!(read_count(&standing, 5).await, Some(2));
 }

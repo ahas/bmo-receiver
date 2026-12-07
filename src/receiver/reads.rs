@@ -326,6 +326,23 @@ pub async fn undelivered(
   .collect()
 }
 
+/// How many people other than its sender have read a message, every chat service of its room that told a count
+/// counted together; none where no service told one (docs/messages.md, 「Read counts」).
+pub async fn readers(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<Option<i64>, Fault> {
+  Ok(
+    one(
+      db,
+      r#"SELECT CAST(SUM("readers") AS bigint) AS "readers" FROM "message_read_counts"
+         WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![chat_id.into(), message_id.into()],
+    )
+    .await?
+    .map(|row| row.try_get::<Option<i64>>("", "readers"))
+    .transpose()?
+    .flatten(),
+  )
+}
+
 /// How many of a room's messages an agent has marked, of the ones that still stand.
 pub async fn read_count(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Result<i64, Fault> {
   Ok(
