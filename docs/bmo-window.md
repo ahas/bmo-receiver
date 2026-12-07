@@ -483,7 +483,7 @@ Beside the reference, a turn carries the room's messages the agent has not read:
   the agent's program takes it between tool calls.
   - **What it carries.** The room's words the room queue handed over since the turn went out, and the quiet
     instructions delivered meanwhile, in one paragraph: the short marker that names the push, what arrived as
-    data, the messages as a round's block renders them, each with its sender, its words and its number, the
+    data, the messages as a round's block renders them, each line with its time, its room, its number, its sender and its words, the
     numbers named as added to the turn's scope, then the instructions in their own block. A push that carries
     quiet instructions and none of the room's words adds one line to its opening (`kept`): the message written
     before it stands and goes out unless the turn writes a new one, so writing nothing keeps it. No other

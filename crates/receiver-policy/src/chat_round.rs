@@ -101,6 +101,7 @@ pub struct Reads {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
+  pub room: String,
   pub unknown: String,
   pub owner_tag: String,
   pub album: String,
@@ -439,7 +440,6 @@ pub struct Supervisor {
   pub rule: String,
   pub structure: String,
   pub head: String,
-  pub recent: String,
   pub judged: String,
   pub question: String,
   pub name: String,

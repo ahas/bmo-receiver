@@ -19,6 +19,7 @@ fn a_line_names_its_sender_and_tags_the_owner() {
   let notes = vec!["[a note]".to_owned()];
   let line = shape_line(&ShapeLine {
     sent_at: 0,
+    chat_id: 42,
     message_id: 7,
     sender_name: "Owner",
     owner: true,
@@ -26,7 +27,10 @@ fn a_line_names_its_sender_and_tags_the_owner() {
     notes: &notes,
   });
 
-  assert_eq!(line, format!("[01-01 00:00Z] #7 Owner{}: hello [a note]", CHAT_ROUND.shape.owner_tag),);
+  assert_eq!(
+    line,
+    format!("[01-01 00:00Z] chat 42 #7 Owner{}: hello [a note]", CHAT_ROUND.shape.owner_tag),
+  );
 }
 
 #[test]

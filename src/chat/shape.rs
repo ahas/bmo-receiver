@@ -123,9 +123,10 @@ pub fn clip_quote(text: &str) -> String {
   format!("{}{}", String::from_utf16_lossy(&units), shape.quote_cut)
 }
 
-/// One message's line in the room shape.
+/// One message's line in the room shape: when it was said, in which room, its number, who said it and its words.
 pub struct ShapeLine<'a> {
   pub sent_at: i64,
+  pub chat_id: i64,
   pub message_id: i64,
   pub sender_name: &'a str,
   pub owner: bool,
@@ -139,7 +140,15 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
   let tag = if line.owner { shape.owner_tag.as_str() } else { "" };
   let notes = if line.notes.is_empty() { String::new() } else { format!(" {}", line.notes.join(" ")) };
 
-  format!("[{}] #{} {}{tag}: {}{notes}", clock(line.sent_at), line.message_id, sender, line.text)
+  let room = fill_marks(&shape.room, &[("chat", &line.chat_id.to_string())]);
+
+  format!(
+    "[{}] {room} #{} {}{tag}: {}{notes}",
+    clock(line.sent_at),
+    line.message_id,
+    sender,
+    line.text
+  )
 }
 
 /// Whether the agent looks at the pictures of a room: the room's own switch, the deployment's otherwise.
@@ -420,6 +429,7 @@ impl Reading<'_> {
 
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,
+      chat_id: message.chat_id,
       message_id: message.message_id,
       sender_name: &message.sender_name,
       owner: message.sender_id == Some(self.owner) && message.agents_own != Some(true),

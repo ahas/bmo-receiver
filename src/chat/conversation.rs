@@ -2960,8 +2960,9 @@ impl Conversations {
 
   // The agent's own judgement of whether to answer words that did not name it (docs/wake.md, 「The room's queue and
   // the round」): one turn of the same session carrying the room's situation note where the session has not
-  // read it, the room's recent words and the words judged, in the room shape; no reference and no gate. Its row stands in the
-  // round log of its own kind. Answers the passing over where the agent passed the words over.
+  // read it and the words judged, in the room shape, and nothing of the room's earlier words; no reference and no
+  // gate. Its row stands in the round log of its own kind. Answers the passing over where the agent passed the words
+  // over.
   async fn supervise(
     &self,
     chat_id: i64,
@@ -2972,23 +2973,13 @@ impl Conversations {
   ) -> Result<Option<Passed>, Failure> {
     let receiver = self.receiver();
     let said = &CHAT_ROUND.supervisor;
-    let judged: HashSet<i64> = batch.iter().map(|message| message.message_id).collect();
-    let recent: Vec<Inbound> =
-      rows::recent_messages(receiver.db(), chat_id, CHAT_ROUND.recent_messages, "")
-        .await
-        .map_err(|why| Failure::Failed(why.detail))?
-        .into_iter()
-        .filter(|message| !judged.contains(&message.message_id))
-        .collect();
-    let shown: HashSet<i64> =
-      recent.iter().map(|message| message.message_id).chain(judged.iter().copied()).collect();
+    let shown: HashSet<i64> = batch.iter().map(|message| message.message_id).collect();
     let reading = Reading {
       receiver: &receiver,
       owner: self.owner(),
       fetch_on_demand: false,
       shown: &shown,
     };
-    let recent_lines = reading.lines(&recent).await.map_err(|why| Failure::Failed(why.detail))?;
     let judged_lines = reading.lines(batch).await.map_err(|why| Failure::Failed(why.detail))?;
     // A session reads a room's note once: its place is filled where the session holds none of this room.
     let mut parts = vec![
@@ -2998,9 +2989,6 @@ impl Conversations {
       String::new(),
     ];
 
-    parts.push(said.recent.clone());
-    parts.extend(recent_lines);
-    parts.push(String::new());
     parts.push(said.judged.clone());
     parts.extend(judged_lines);
 

@@ -3,7 +3,5 @@ SUPERVISOR ROUND.
 The room's situation note as it was last written, which this session reads once:
 Here.
 
-The room's recent words:
-
 The words to judge:
-[01-21 08:53Z] #1 member: are you there
+[01-21 08:53Z] chat -500 #1 member: are you there
