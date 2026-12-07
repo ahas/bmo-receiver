@@ -620,11 +620,15 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
     "jpeg two",
     "the pictures keep the order they were put in, a file between them taking no place"
   );
-  let woken = standing.waking.woken();
-
-  assert!(
-    matches!(woken.as_slice(), [Woken::File { chat_id: ROOM, message_id, owner: true, .. }] if *message_id == id),
-    "the agent is woken once, for the one message: {woken:?}"
+  assert_eq!(
+    standing.waking.woken(),
+    [Woken::File {
+      chat_id: ROOM,
+      message_id: id,
+      owner: true,
+      caption: "Both trips.".to_owned()
+    }],
+    "the agent is woken once, for the one message, on the words put in with its files"
   );
 
   let (_, line) = read(&port, "/rooms/-100/messages").await;
@@ -653,6 +657,30 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
   assert_eq!(read_line[0].matches("Both trips.").count(), 1, "{read_line:?}");
   assert_eq!(read_line[0].matches("attached file plan.pdf").count(), 2, "{read_line:?}");
   assert_eq!(read_line[0].matches("an image is attached").count(), 2, "{read_line:?}");
+
+  // An agent that looks at the room's pictures is handed each of them on the same line.
+  scratch
+    .run(r#"INSERT INTO "photo_chats" ("chat_id", "look") VALUES (-100, 1)"#, vec![])
+    .await;
+
+  let message = bmo_receiver::receiver::rows::message(standing.receiver.db(), ROOM, id, "record")
+    .await
+    .unwrap()
+    .unwrap();
+  let looked = bmo_receiver::chat::shape::Reading {
+    receiver: &standing.receiver,
+    owner: 55,
+    fetch_on_demand: false,
+    shown: &shown,
+  }
+  .lines(&[message])
+  .await
+  .unwrap();
+
+  assert_eq!(looked.len(), 1, "{looked:?}");
+  for picture in &pictures {
+    assert_eq!(looked[0].matches(picture.to_str().unwrap()).count(), 1, "{looked:?}");
+  }
   assert_eq!(
     scratch
       .texts(&format!(

@@ -786,7 +786,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   answered as any failure is.
 - **A file the room kept is answered as sent.** `POST /rooms/{roomId}/word-files`
   keeps the files that stood as one message, the caption once on it and every file in the order the form gave
-  them, and wakes the agents it calls for once. Each file that stands in the room is answered under `sent` with that
+  them, and wakes the agents it calls for once, judged on the caption as a voice note is. Each file that stands in the room is answered under `sent` with that
   message's number whatever follows it: a wake of the agents it calls for, or its carry to the room's other
   providers, that then fails is written to the service's log and never into the answer, and is not tried again. So a
   send the console repeats on a failure never puts a second copy of a file into the room. A file past the room's

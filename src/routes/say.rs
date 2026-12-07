@@ -357,8 +357,10 @@ pub(super) async fn files_said(
     reader_account: None,
     album: None,
   };
+  // The wake is judged on the words put in with the files, as a voice note's is on its caption.
   let context = Context {
     carries_file: true,
+    spoken_text: (!caption.trim().is_empty()).then(|| caption.clone()),
     ..Context::default()
   };
 
