@@ -263,17 +263,16 @@ async fn a_line_that_resumes_an_earlier_thread_with_the_agent_is_answered_with_i
   assert!(judging.starts_with(&CHAT_ROUND.supervisor.marker), "{judging}");
   assert!(judging.contains("and when will it arrive?"), "{judging}");
   assert!(
-    judging.contains(&format!(
-      "{}\nThey asked you to send the file; you promised it.",
-      CHAT_ROUND.situation.front
-    )),
-    "the judgement carries the earlier thread's note whole: {judging}"
+    !judging.contains("They asked you to send the file; you promised it"),
+    "the judgement carries its marker and the words judged alone: {judging}"
   );
   assert!(prompts[1].contains("TURN SCOPE"), "{}", prompts[1]);
   assert!(
-    !prompts[1].contains("They asked you to send the file; you promised it")
-      && !prompts[1].contains(&CHAT_ROUND.situation.unchanged),
-    "the session read the note in its judgement, and the message turn carries none of it: {}",
+    prompts[1].contains(&format!(
+      "{}\nThey asked you to send the file; you promised it.",
+      CHAT_ROUND.situation.front
+    )),
+    "the chat turn the judgement opens carries the earlier thread's note whole: {}",
     prompts[1]
   );
 }
@@ -383,7 +382,7 @@ async fn the_turn_carries_the_gates_core_whole_beside_the_brains_index() {
 }
 
 #[tokio::test]
-async fn a_note_read_once_rides_no_later_turn_and_a_memory_reference_rides_as_its_mark() {
+async fn a_note_read_once_rides_no_later_turn_and_a_reference_holding_nothing_new_rides_none() {
   let round = Group::new(
     StandInSession::new(SESSION, "unused").answering(&["the first answer", "the second answer"]),
   )
@@ -410,8 +409,8 @@ async fn a_note_read_once_rides_no_later_turn_and_a_memory_reference_rides_as_it
   assert!(prompts[0].contains("BODY OF THE DUE MEMORIES"), "{}", prompts[0]);
   assert!(prompts[0].contains("the room is quiet"), "{}", prompts[0]);
   assert!(
-    prompts[1].contains("[memories/-500] (already loaded)"),
-    "the memory reference rides as its mark: {}",
+    !prompts[1].contains("[memories/-500]") && !prompts[1].contains(&CHAT_ROUND.blocks.reference_end),
+    "a reference block whose every document the session holds goes out of the turn whole: {}",
     prompts[1]
   );
   assert!(
@@ -511,14 +510,13 @@ async fn a_line_that_asks_the_agent_is_answered_with_the_situation_note() {
 
   assert!(prompts.len() >= 2, "{prompts:#?}");
   assert!(
-    judging.contains(&format!("{}\nThey asked you to send the file.", CHAT_ROUND.situation.front)),
-    "the judgement reads the room's note: {judging}"
+    !judging.contains("They asked you to send the file."),
+    "the judgement carries its marker and the words judged alone: {judging}"
   );
   assert!(prompts[1].contains("TURN SCOPE"), "{}", prompts[1]);
   assert!(
-    !prompts[1].contains("They asked you to send the file.")
-      && !prompts[1].contains(&CHAT_ROUND.situation.unchanged),
-    "the note is read once, and the message turn carries none of it: {}",
+    prompts[1].contains(&format!("{}\nThey asked you to send the file.", CHAT_ROUND.situation.front)),
+    "the chat turn the judgement opens reads the room's note: {}",
     prompts[1]
   );
   assert_eq!(
@@ -552,7 +550,7 @@ async fn a_line_that_asks_the_agent_is_answered_with_the_situation_note() {
 }
 
 #[tokio::test]
-async fn a_line_between_two_people_is_left_alone_though_the_note_names_them() {
+async fn a_line_between_two_people_is_judged_from_its_line_alone() {
   let round = Group::new(
     StandInSession::new(SESSION, "unused").answering(&["<<SKIP: the two of them are talking>>"]),
   )
@@ -566,8 +564,9 @@ async fn a_line_between_two_people_is_left_alone_though_the_note_names_them() {
 
   assert_eq!(prompts.len(), 1, "{prompts:#?}");
   assert!(
-    prompts[0].contains("Mina and Joon are talking about the match"),
-    "the judgement reads the note: {}",
+    !prompts[0].contains("Mina and Joon are talking about the match")
+      && prompts[0].contains("Mina, did Joon see the match?"),
+    "the judgement carries the line judged and nothing of the room's note: {}",
     prompts[0]
   );
   assert_eq!(

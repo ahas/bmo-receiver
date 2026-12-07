@@ -440,7 +440,6 @@ pub struct Supervisor {
   pub rule: String,
   pub structure: String,
   pub head: String,
-  pub judged: String,
   pub question: String,
   pub name: String,
 }

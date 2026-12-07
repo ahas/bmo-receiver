@@ -340,11 +340,11 @@ its rounds.
   a room that is not the owner's private chat, a round whose every message reached the session on its open window
   alone — none of them names the agent (「The names and the window」), replies to its words or stands in a private
   chat — opens with the agent's own judgement of whether to answer, before every pregate. The
-  judgement is one turn of the same session carrying a marker, the room's situation note where the session
-  has not read it (`docs/instruction.md`, 「The situation note」), and the words being judged as data, one line each
-  naming its time, room, number and sender — whether they are said to it or want its answer. It carries nothing of
-  the room's earlier words: the session holds what earlier turns handed it, and reads the room with
-  `bmo message list` where it needs more. What the marker asks is the round policy's head and question (`chat-round.toml`, `[supervisor]`), said in
+  judgement is one turn of the same session carrying a marker and the words being judged as data, one line each
+  naming its time, room, number and sender — whether they are said to it or want its answer. It carries nothing
+  else of the room: the room's situation note goes in with the chat turn the judgement opens, where the session has
+  not read it (`docs/instruction.md`, 「The situation note」), and the session holds what earlier turns handed it and
+  reads the room with `bmo message list` where it needs more. What the marker asks is the round policy's head and question (`chat-round.toml`, `[supervisor]`), said in
   the room's block. The turn carries no reference and no index,
   and nothing of it passes any gate. A skip in the round's form (`<<SKIP: <reason>>>`, `docs/instruction.md`, 「What
   it is」) ends the round there: nothing is sent, the words are

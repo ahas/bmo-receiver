@@ -19,6 +19,7 @@ use super::thread::{ThreadMark, remember_mark};
 use crate::receiver::Receiver;
 use crate::{Fault, one, run};
 use receiver_policy::chat_line::CHAT_LINE;
+use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 
 // The wrapping a document rides in until the session it goes to is settled (`window::once_block`).
@@ -224,7 +225,33 @@ pub fn opened(prompt: &str, loaded: &HashMap<String, String>) -> String {
     println!("reference: chat {chat} in full: {}; already loaded: {}", paths(false), paths(true));
   }
 
+  // A reference block whose every document the session holds already brings nothing new, so it goes out of the
+  // turn whole, its heading and its end with it (docs/bmo-window.md, 「What every turn carries」).
+  if !sent.is_empty() && sent.iter().all(|one| one.1) {
+    return without_block(
+      &text,
+      &fill_marks(&CHAT_ROUND.blocks.reference, &[("count", &sent.len().to_string())]),
+    );
+  }
+
   text
+}
+
+// The text with the reference block that opens on its heading taken out, through its end line, and the blank line
+// before it with it.
+fn without_block(text: &str, heading: &str) -> String {
+  let lines: Vec<&str> = text.split('\n').collect();
+  let Some(start) = lines.iter().position(|line| *line == heading) else {
+    return text.to_owned();
+  };
+  let Some(end) = lines[start..].iter().position(|line| *line == CHAT_ROUND.blocks.reference_end) else {
+    return text.to_owned();
+  };
+  let from = if start > 0 && lines[start - 1].is_empty() { start - 1 } else { start };
+  let mut kept: Vec<&str> = lines[..from].to_vec();
+
+  kept.extend_from_slice(&lines[start + end + 1..]);
+  kept.join("\n")
 }
 
 /// What the turn was handed, each reference document marked with how it goes in: the same comparison the

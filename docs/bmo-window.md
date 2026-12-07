@@ -383,7 +383,8 @@ otherwise.
 
 **What the gate answers is the turn's core and goes in whole.** Each entry goes to the session in full once per
 version, then as a mark naming it while the session holds that version, in one reference block with a person's
-own thread.
+own thread. A block whose every entry the session holds brings nothing new and goes out of the turn whole, so a
+turn of a conversation already talking carries its lines alone.
 
 The brain's index is not carried by a turn. It rides the room's block, the session's system prompt, when the
 block goes in full — the session's opening on that room — and the agent reads anything more it needs itself:

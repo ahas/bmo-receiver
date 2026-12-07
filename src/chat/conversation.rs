@@ -2959,10 +2959,9 @@ impl Conversations {
   }
 
   // The agent's own judgement of whether to answer words that did not name it (docs/wake.md, 「The room's queue and
-  // the round」): one turn of the same session carrying the room's situation note where the session has not
-  // read it and the words judged, in the room shape, and nothing of the room's earlier words; no reference and no
-  // gate. Its row stands in the round log of its own kind. Answers the passing over where the agent passed the words
-  // over.
+  // the round」): one turn of the same session carrying its marker and the words judged, a line each, and nothing
+  // else of the room; no reference and no gate. Its row stands in the round log of its own kind. Answers the passing
+  // over where the agent passed the words over.
   async fn supervise(
     &self,
     chat_id: i64,
@@ -2981,15 +2980,10 @@ impl Conversations {
       shown: &shown,
     };
     let judged_lines = reading.lines(batch).await.map_err(|why| Failure::Failed(why.detail))?;
-    // A session reads a room's note once: its place is filled where the session holds none of this room.
-    let mut parts = vec![
-      said.marker.clone(),
-      String::new(),
-      super::situation::first_reading(chat_id),
-      String::new(),
-    ];
+    // The marker and the words judged, a line each: the room's note goes in with the chat turn the judgement opens,
+    // where the session holds none of this room.
+    let mut parts = vec![said.marker.clone()];
 
-    parts.push(said.judged.clone());
     parts.extend(judged_lines);
 
     let started = now_ms();
