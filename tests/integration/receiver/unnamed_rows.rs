@@ -1,8 +1,10 @@
 //! Naming the agent on rows kept before the record marked whose a line is (docs/messages.md, 「The archive」): an
 //! unnamed row under a number the record names one agent under takes that agent; the owner's number, a number the
-//! web unit links to a user, a number two agents stand under and a row heard through a person's account are left
-//! as they stand; a number the web unit cannot be asked about is left until it can; and the pass asked again
-//! writes nothing.
+//! web unit links to a user, a number two agents stand under, a row heard through a person's account and a row
+//! under a name the agent's own rows never stand under are left as they stand; a number the web unit cannot be
+//! asked about waits until it can; and the pass asked again writes nothing.
+
+use std::sync::atomic::Ordering;
 
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::unnamed_rows;
@@ -22,6 +24,17 @@ const SHARED: i64 = 8_800;
 const OTHER_AGENT: &str = "agent-b";
 
 async fn row(scratch: &Scratch, message: i64, sender: i64, agent: Option<&str>, reader: Option<i64>) {
+  named_row(scratch, message, sender, "sender-name", agent, reader).await;
+}
+
+async fn named_row(
+  scratch: &Scratch,
+  message: i64,
+  sender: i64,
+  name: &str,
+  agent: Option<&str>,
+  reader: Option<i64>,
+) {
   scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name", "reader_account")
@@ -30,7 +43,7 @@ async fn row(scratch: &Scratch, message: i64, sender: i64, agent: Option<&str>, 
         ROOM.into(),
         message.into(),
         sender.into(),
-        "sender-name".into(),
+        name.into(),
         (1_760_000_000_000 + message).into(),
         "words".into(),
         ROAD.into(),
@@ -63,6 +76,8 @@ async fn old_rows_under_an_agents_own_number_take_its_name_and_no_persons_row_do
   row(&scratch, 2, BOT, None, None).await;
   row(&scratch, 3, BOT, None, None).await;
   row(&scratch, 4, BOT, None, Some(ACCOUNT)).await;
+  // A line under the same number filed under a name the agent's own rows there never carry.
+  named_row(&scratch, 5, BOT, "member-of-the-room", None, None).await;
   // The owner's number, where the agent once answered through his account: his own lines stay his.
   row(&scratch, 10, OWNER, Some(AGENT), None).await;
   row(&scratch, 11, OWNER, None, None).await;
@@ -74,10 +89,12 @@ async fn old_rows_under_an_agents_own_number_take_its_name_and_no_persons_row_do
   row(&scratch, 31, SHARED, Some(OTHER_AGENT), None).await;
   row(&scratch, 32, SHARED, None, None).await;
 
-  let named = unnamed_rows::name(&stand.receiver).await.unwrap();
+  let pass = unnamed_rows::name(&stand.receiver).await.unwrap();
 
+  assert!(pass.waiting.is_empty());
   assert_eq!(
-    named
+    pass
+      .named
       .iter()
       .map(|number| (number.sender, number.agent.as_str(), number.rows))
       .collect::<Vec<_>>(),
@@ -91,6 +108,7 @@ async fn old_rows_under_an_agents_own_number_take_its_name_and_no_persons_row_do
       "2|agent-a",
       "3|agent-a",
       "4|~",
+      "5|~",
       "10|agent-a",
       "11|~",
       "20|agent-a",
@@ -99,16 +117,17 @@ async fn old_rows_under_an_agents_own_number_take_its_name_and_no_persons_row_do
       "31|agent-b",
       "32|~"
     ],
-    "the row heard through an account, the persons' rows and the shared number's row stand as they were"
+    "the row heard through an account, the row under another name, the persons' rows and the shared number's row \
+     stand as they were"
   );
 
   let again = unnamed_rows::name(&stand.receiver).await.unwrap();
 
-  assert!(again.is_empty(), "asked again, the pass writes nothing");
+  assert!(again.named.is_empty(), "asked again, the pass writes nothing");
 }
 
 #[tokio::test]
-async fn a_number_the_web_unit_cannot_be_asked_about_waits_for_it() {
+async fn a_number_the_web_unit_cannot_be_asked_about_waits_until_it_answers() {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let stand = standing(scratch.db(), DataRoot::new(data.path()), vec![StandInChat::new(ROAD).into()]);
@@ -118,9 +137,20 @@ async fn a_number_the_web_unit_cannot_be_asked_about_waits_for_it() {
 
   stand.web.linking_nothing();
 
-  assert!(
-    unnamed_rows::name(&stand.receiver).await.unwrap().is_empty(),
-    "a number that may be a linked person's is never named"
-  );
+  let waiting = unnamed_rows::name(&stand.receiver).await.unwrap();
+
+  assert!(waiting.named.is_empty(), "a number that may be a linked person's is never named");
+  assert_eq!(waiting.waiting, [BOT], "and it is said to wait");
   assert_eq!(agents(&scratch).await, ["1|agent-a", "2|~"]);
+
+  stand.web.links_down.store(false, Ordering::SeqCst);
+
+  let answered = unnamed_rows::name(&stand.receiver).await.unwrap();
+
+  assert!(answered.waiting.is_empty());
+  assert_eq!(
+    agents(&scratch).await,
+    ["1|agent-a", "2|agent-a"],
+    "once the web unit answers, the row is named"
+  );
 }

@@ -51,8 +51,9 @@ and when a room sees it typing.
 - **Rows kept before the record marked whose a line is take the agent named under their number** as the receiver
   starts: an unnamed row under a number the record names exactly one agent under, which is none of the readings of
   a person (the deployment's owner, an account's record identity, a sender the web unit links, or any number while
-  the web unit cannot be asked), and which was not heard through a person's account. A named row is never
-  touched, so the pass writes nothing once it has run.
+  the web unit cannot be asked, which the pass asks again a minute later), under a name the agent's own rows there
+  stand under, and which was not heard through a person's account. A named row is never touched, so the pass
+  writes nothing once it has run.
 - **A name tag is the chat service's mark, never the record's words.** An agent's words that go out in the owner's
   own account carry its name tag before them (`docs/receiver.md`, 「A room's chat providers」), so a reader of the
   room tells them from the owner's; the record keeps the words alone and the speaking agent beside them, and the

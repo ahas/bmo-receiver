@@ -259,17 +259,7 @@ async fn serve(config: &Config) -> Result<(), String> {
     let receiver = standing.receiver.clone();
 
     tokio::spawn(async move {
-      match bmo_receiver::receiver::unnamed_rows::name(&receiver).await {
-        Ok(named) => {
-          for number in named {
-            println!(
-              "bmo-receiver: {} old row(s) under {} named as {}'s",
-              number.rows, number.sender, number.agent
-            );
-          }
-        }
-        Err(why) => println!("bmo-receiver: the old rows were not named: {}", why.detail),
-      }
+      bmo_receiver::receiver::unnamed_rows::at_start(&receiver, Duration::from_secs(60), 60).await;
     })
   };
 
