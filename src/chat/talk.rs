@@ -183,8 +183,8 @@ pub fn item_state(item: &ItemTopic) -> String {
   if item.approved { item.status.clone() } else { states.waiting.clone() }
 }
 
-/// The talk about one item: its record is not copied in, since the session reads it with the TODO verb as it
-/// stands now.
+/// The talk about one item: its record is not copied in, since the session reads it with the queue tool's
+/// `todo_show` as it stands now.
 pub fn item_request(item: &ItemTopic, turns: Vec<SaidTurn>, said: String) -> TalkRequest {
   let id = item.id.to_string();
   let state = item_state(item);
