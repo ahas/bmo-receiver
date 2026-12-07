@@ -208,7 +208,7 @@ async fn an_instruction_round_leaves_out_words_that_called_nobody_and_the_next_c
 }
 
 #[tokio::test]
-async fn an_instruction_round_opening_the_session_carries_its_instruction_alone() {
+async fn an_instruction_round_opening_the_session_shows_words_that_called_nobody_as_background_only() {
   let room = OwnersChat::new(StandInSession::new(SESSION, "Here.")).await;
 
   room.uncalled(1).await;
@@ -217,11 +217,8 @@ async fn an_instruction_round_opening_the_session_carries_its_instruction_alone(
 
   let opening = &room.session.prompts()[0];
 
-  assert!(opening.contains("A job of the room ended."), "{opening}");
-  assert!(
-    !opening.contains(BACKGROUND) && !opening.contains(UNCALLED) && !opening.contains(ARCHIVED),
-    "no word that called nobody rides the instruction's turn, even as background: {opening}"
-  );
+  assert!(opening.contains(BACKGROUND) && opening.contains(UNCALLED), "{opening}");
+  assert!(!opening.contains(ARCHIVED), "{opening}");
 }
 
 #[tokio::test]

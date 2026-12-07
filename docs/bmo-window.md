@@ -174,9 +174,9 @@ that session without the room hearing it.
   such a quiet turn works, a send its agent asks into the room is refused (`quiet-turn`), until a push puts words
   into it.
 - **A round no room's words opened answers its instructions alone.** It carries none of the room's words that
-  called nobody, not even as background on a turn that opens a session or returns to a room: they wait past the
-  read mark for the next round somebody's words open. Its answer is pinned to no message past the read mark that
-  the round does not hold.
+  called nobody, which wait past the read mark for the next round somebody's words open; a turn of it that opens
+  a session or returns to a room shows them as background under a head saying the turn answers none of them; and
+  its answer is pinned to no message past the read mark that the round does not hold.
 - **A row waits for a turn to take it.** A row carries no expiry: it is delivered with the round it is handed
   to, however long it waited, and a newer row of the same kind in the chat replaces one not yet handed.
 - **A row moves through one lifecycle, and no row is ever deleted.** It is pending until the pass hands it to a
