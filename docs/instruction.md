@@ -170,7 +170,8 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   as every line an agent reads; the console sets a supervisor's text over it (「The routes」 below), in the words the
   person sets. A stage's name is a lowercase word of letters, digits and dashes opening on a letter (of at most 40
   characters), never `message`, `arrived` or the audit's `audit`, which the round's fixed turns go by; its text is not
-  empty and at most 4,000 characters. The policy's default chain is the single `review` stage, and its text asks of the
+  empty and at most 4,000 characters. The policy's default chain is empty, so a supervisor the console set no chain for
+  sends its message unchecked; the policy still holds the `review` stage for the console to chain, and its text asks of the
   last answer, for every person it answers or names, whether it addresses them by the form the brain holds for them and
   in the right register and writes in their language; whether the brain was read for what the answer needs and every
   statement about live system state comes from a read made in this turn; whether it answers only what was asked without
@@ -224,7 +225,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   so no sheet, memory, holder row, errand or woken row is attached; a person's own thread, which is the room's record,
   still goes in.
 - **The tools that reach the brain are the agency's to leave out** of the supervisor's session record under the same switch
-  (the agency's `docs/supervisors.md`). A stage that asks the brain (like the default `review`) still runs while the brain
+  (the agency's `docs/supervisors.md`). A stage that asks the brain (like the `review` stage) still runs while the brain
   is off; the agent answers it with what it holds.
 
 ## The situation note

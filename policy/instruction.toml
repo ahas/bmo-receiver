@@ -38,8 +38,9 @@ handed = "[{path}] (handed in this turn)"
 room_handed = "The room's words {ids} were handed in this turn; only the lines after them are new."
 
 # The default chain, in the order its instructions are asked once the message stands; a supervisor with no chain of
-# its own follows it, and an empty chain sends the message as the message turn wrote it.
-chain = ["review"]
+# its own follows it. It is empty, so such a supervisor sends the message as the message turn wrote it; the `review`
+# stage below stays in the catalogue for the console to put in a supervisor's own chain.
+chain = []
 
 # The audit of the people the message answers, a fixed system instruction asked before the chain on every round
 # whose session has read nothing from the brain about one of them (docs/instruction.md, 「The audit before the

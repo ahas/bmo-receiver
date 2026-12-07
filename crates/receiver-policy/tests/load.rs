@@ -111,14 +111,12 @@ fn the_instruction_stages_are_a_default_chain_with_their_texts() {
   ] {
     assert!(line.contains("<<SKIP: <why>>>"), "{line}");
   }
-  // The default chain's stages each have a text, and the chain is asked once the message stands.
+  // The default chain is empty, so a supervisor with no chain of its own sends its message unchecked, and the
+  // `review` stage stays in the catalogue for the console to chain.
   let chain = &INSTRUCTION.chain;
 
-  assert!(
-    chain.iter().all(|stage| INSTRUCTION.stages.contains_key(stage)),
-    "every default chain stage has its text: {chain:?}"
-  );
-  assert!(!chain.is_empty());
+  assert!(chain.is_empty(), "the default chain runs no stage: {chain:?}");
+  assert!(INSTRUCTION.stages.contains_key("review"));
   // The block's rules for reading a message, an instruction and answering a stage are each present and English.
   assert!(!INSTRUCTION.message_rule.is_empty() && !INSTRUCTION.instruction_rule.is_empty());
   let answer_rule = &INSTRUCTION.answer_rule;
