@@ -367,6 +367,9 @@ pub async fn brain_reaches(receiver: &Receiver, agent: &str) -> bool {
 /// settled with nothing of them read (docs/boundary-api.md, 「The gate」).
 pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Selection, Fault> {
   let chat_id = material.chat_id;
+  // How long the selection's two reads take, said in the journal for every turn, so a turn slow to go out names
+  // which of them held it (docs/wake.md, 「The room's queue and the round」).
+  let started = std::time::Instant::now();
   // Whose every message of the turn is, the rows say, and the speakers of the round are the people's among them
   // (docs/messages.md, 「The archive」).
   let agents = rows::agent_message_ids(receiver.db(), chat_id, material.messages).await?;
@@ -403,6 +406,7 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
 
   // A supervisor whose brain or reference is off is handed nothing the gate would attach from it, and the room is
   // read for no audience.
+  let reference_started = std::time::Instant::now();
   let asked = if brain_reaches(receiver, material.agent).await {
     let envelope = Envelope {
       room_id: chat_id,
@@ -427,6 +431,7 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
   } else {
     Ok(vec![])
   };
+  let reference_ms = reference_started.elapsed().as_millis();
   let entries = match asked {
     Ok(entries) => entries,
     Err(why) if !material.events.is_empty() => {
@@ -446,7 +451,16 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
   let mut held = Vec::new();
   let mut thread_mark = None;
 
-  match thread_entry(receiver, chat_id).await {
+  let thread_started = std::time::Instant::now();
+  let thread = thread_entry(receiver, chat_id).await;
+  let thread_ms = thread_started.elapsed().as_millis();
+
+  println!(
+    "selection: chat {chat_id}: the gate's reference {reference_ms} ms, the person's thread {thread_ms} ms, in all {} ms",
+    started.elapsed().as_millis()
+  );
+
+  match thread {
     Ok(Some(thread)) => {
       if let Some(entry) = thread.entry {
         core.push(entry);

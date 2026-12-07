@@ -308,6 +308,8 @@ its rounds.
   conversation already talking, together with whatever else landed in the same instant. Words that land once the
   round's turn works join that turn (`docs/bmo-window.md`, 「The openings」, `push`), so nothing is held back to be
   gathered.
+- **Each turn says in the journal how long its selection took:** the gate's reference, the person's thread and the
+  whole, so a turn slow to reach the agent's program names which read held it.
 - **The queues can be held.** Whoever holds an agent's conversations may hold every room's queue: a timer that
   fires while the hold stands waits until it is let go, and everything gathered by then is handed over as one.
 - **An empty queue has no timer,** so a quiet room costs nothing, and a busy one's words join the turn already
