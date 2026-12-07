@@ -48,8 +48,8 @@ named = "{name}: {text}"
 
 # What an agent's words carry before them where they go out in the owner's own account, so a reader of the room
 # tells them from his: the agent's own name tag where its registration names one, else this, its label {name} in
-# it; the send hands it to the chat service as the send's prefix, a space after it (docs/receiver.md, 「A room's
-# chat providers」).
+# it; the send hands it to the chat service as the send's prefix, a line break after it (docs/receiver.md,
+# 「A room's chat providers」).
 [name_tag]
 default = "🤖 {name}"
 

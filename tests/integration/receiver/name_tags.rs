@@ -47,28 +47,35 @@ fn room() -> Room {
 }
 
 #[test]
-fn the_longest_tag_standing_alone_names_the_agent_and_comes_off_with_one_space() {
+fn the_longest_tag_standing_alone_names_the_agent_and_comes_off_with_the_line_break_after_it() {
   let tags = vec![
     ("a".to_owned(), "\u{1F916} Agent".to_owned()),
     ("b".to_owned(), "\u{1F916} Agent B".to_owned()),
   ];
 
+  // The line break a send puts after the tag names the agent the same a space does.
+  assert_eq!(
+    tag_beginning(&tags, "\u{1F916} Agent B\nhello").map(|(agent, _)| agent.as_str()),
+    Some("b")
+  );
+  assert_eq!(
+    tag_beginning(&tags, "\u{1F916} Agent\nhello").map(|(agent, _)| agent.as_str()),
+    Some("a")
+  );
+  // A tag run on into a longer word is no tag, and neither is the emoji alone.
+  assert_eq!(tag_beginning(&tags, "\u{1F916} Agents\nhello"), None);
+  assert_eq!(tag_beginning(&tags, "\u{1F916} hello"), None);
+
+  assert_eq!(untagged("\u{1F916} Agent B", "\u{1F916} Agent B\ntwo lines"), "two lines");
+  // Lines from before the line break, tagged with a space, are read the same way.
   assert_eq!(
     tag_beginning(&tags, "\u{1F916} Agent B hello").map(|(agent, _)| agent.as_str()),
     Some("b")
   );
-  assert_eq!(
-    tag_beginning(&tags, "\u{1F916} Agent hello").map(|(agent, _)| agent.as_str()),
-    Some("a")
-  );
-  // A tag run on into a longer word is no tag, and neither is the emoji alone.
-  assert_eq!(tag_beginning(&tags, "\u{1F916} Agents hello"), None);
-  assert_eq!(tag_beginning(&tags, "\u{1F916} hello"), None);
-
   assert_eq!(untagged("\u{1F916} Agent B", "\u{1F916} Agent B  two spaces"), " two spaces");
   // A placeholder the service writes before the typed words stays, and the tag after it comes off.
   assert_eq!(
-    words_untagged("\u{1F916} Agent B", "\u{1F916} Agent B hi", "[Attachment 9] \u{1F916} Agent B hi"),
+    words_untagged("\u{1F916} Agent B", "\u{1F916} Agent B\nhi", "[Attachment 9] \u{1F916} Agent B\nhi"),
     "[Attachment 9] hi"
   );
 }
@@ -88,15 +95,18 @@ async fn a_line_read_back_is_filed_as_the_agent_its_tag_names_without_the_tag() 
   let receiver = &standing.receiver;
   let default_tag = bmo_receiver::receiver::wake::agents::default_name_tag(SENDER);
   let typed = Context {
-    spoken_text: Some(format!("{OTHER_TAG} under a file")),
+    spoken_text: Some(format!("{OTHER_TAG}\nunder a file")),
     ..Context::default()
   };
 
+  // Lines handed back with the line break after the tag, as the service puts it.
   for (inbound, context) in [
-    (line(1, &format!("{OTHER_TAG} on my way")), Context::default()),
-    (line(2, &format!("{default_tag} here")), Context::default()),
-    (line(3, &format!("[Attachment 9] {OTHER_TAG} under a file")), typed),
+    (line(1, &format!("{OTHER_TAG}\non my way")), Context::default()),
+    (line(2, &format!("{default_tag}\nhere")), Context::default()),
+    (line(3, &format!("[Attachment 9] {OTHER_TAG}\nunder a file")), typed),
     (line(4, "no tag at all"), Context::default()),
+    // A line from before the line break, tagged with a space, is read the same way.
+    (line(5, &format!("{OTHER_TAG} with a space")), Context::default()),
   ] {
     receiver.message(&inbound, &context, room()).await.unwrap();
   }
@@ -106,7 +116,7 @@ async fn a_line_read_back_is_filed_as_the_agent_its_tag_names_without_the_tag() 
   receiver.message(&line(1, "on my way"), &Context::default(), room()).await.unwrap();
   // An edit of the agent's line read back with its tag on is kept without it.
   receiver
-    .edited(&line(2, &format!("{default_tag} here, edited")), &Context::default(), room())
+    .edited(&line(2, &format!("{default_tag}\nhere, edited")), &Context::default(), room())
     .await
     .unwrap();
 
@@ -124,6 +134,7 @@ async fn a_line_read_back_is_filed_as_the_agent_its_tag_names_without_the_tag() 
       &format!("2|{AGENT}|{SENDER}|here, edited"),
       "3|agent-b|Agent B|[Attachment 9] under a file",
       &format!("4|{AGENT}|{SENDER}|no tag at all"),
+      "5|agent-b|Agent B|with a space",
     ]
   );
 }

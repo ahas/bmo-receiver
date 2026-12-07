@@ -355,8 +355,8 @@ pub struct Delivery {
   pub said_by: SaidBy,
   pub standing: Vec<String>,
   pub carried: Carried,
-  /// The speaking agent's name tag with its space, which its words carry where they go out in the owner's own
-  /// account; none for a person's words.
+  /// The speaking agent's name tag with its line break, which its words carry where they go out in the owner's
+  /// own account; none for a person's words.
   pub prefix: Option<String>,
 }
 

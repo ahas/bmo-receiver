@@ -191,9 +191,10 @@ flowchart TD
     The leaders are read as the agency's list of agents is kept (「What is kept for a moment」); where that list
     cannot be read, the send names no account.
   - Every send an agent makes, an answer of its round or a line its tools put in the room, hands the chat service
-    the agent's name tag as its `prefix`, a space after it: the tag its registration names, else the policy's
-    default made of its label (`roads.toml`, `[name_tag]`), `🤖 <label>`. A service puts it before the words only
-    where they go out in a person's own account, the agent's owner's (bmo-chat's `docs/contract.md`, 「Sends」), so a reader of the room
+    the agent's name tag as its `prefix`, a line break after it, so the tag stands on its own line and the words
+    start on the next: the tag its registration names, else the policy's default made of its label (`roads.toml`,
+    `[name_tag]`), `🤖 <label>`. A service puts it before the words only where they go out in a person's own
+    account, the agent's owner's (bmo-chat's `docs/contract.md`, 「Sends」), so a reader of the room
     tells the agent's words from that person's; a send naming its own prefix keeps it. Every chat service marks a
     person's account's words this one way, from the send's `prefix` alone, and hands a line it reads back with the tag on;
     the record keeps the words without it and names the agent by it (`docs/messages.md`, 「The archive」).

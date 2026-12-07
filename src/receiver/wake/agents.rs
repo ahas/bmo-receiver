@@ -51,8 +51,8 @@ pub fn default_name_tag(name: &str) -> String {
 }
 
 /// The name tag a line's words begin with among `tags`, each an agent's name and its tag, compared as written: the
-/// longest that stands alone, followed by a space or by nothing, with the agent it names (docs/messages.md, 「The
-/// archive」).
+/// longest that stands alone, followed by white space or by nothing, with the agent it names (docs/messages.md,
+/// 「The archive」).
 pub fn tag_beginning<'a>(tags: &'a [(String, String)], words: &str) -> Option<&'a (String, String)> {
   tags
     .iter()
@@ -60,7 +60,7 @@ pub fn tag_beginning<'a>(tags: &'a [(String, String)], words: &str) -> Option<&'
     .max_by_key(|(_, tag)| tag.len())
 }
 
-/// Whether `words` begin with the name tag `tag` standing alone, followed by a space or by nothing.
+/// Whether `words` begin with the name tag `tag` standing alone, followed by white space or by nothing.
 pub fn begins_with_tag(tag: &str, words: &str) -> bool {
   !tag.is_empty()
     && words
@@ -68,7 +68,8 @@ pub fn begins_with_tag(tag: &str, words: &str) -> bool {
       .is_some_and(|rest| rest.chars().next().is_none_or(char::is_whitespace))
 }
 
-/// `words` without the name tag `tag` they begin with and the one space after it.
+/// `words` without the name tag `tag` they begin with and the one white space character after it, the line break
+/// a send puts there.
 pub fn untagged<'a>(tag: &str, words: &'a str) -> &'a str {
   let rest = words.strip_prefix(tag).unwrap_or(words);
   let mut after = rest.chars();
@@ -126,8 +127,8 @@ pub async fn name_tags(receiver: &Receiver) -> Vec<(String, String)> {
     .unwrap_or_default()
 }
 
-/// What an agent's words carry before them in the owner's own account, a space after it: its registration's name
-/// tag, else the default made of its name where the agency cannot be read (docs/receiver.md, 「A room's chat
+/// What an agent's words carry before them in the owner's own account, a line break after it: its registration's
+/// name tag, else the default made of its name where the agency cannot be read (docs/receiver.md, 「A room's chat
 /// providers」).
 pub async fn prefix_of(receiver: &Receiver, agent: &str) -> String {
   let tag = match registered(receiver, agent).await {
@@ -135,7 +136,7 @@ pub async fn prefix_of(receiver: &Receiver, agent: &str) -> String {
     _ => default_name_tag(agent),
   };
 
-  format!("{tag} ")
+  format!("{tag}\n")
 }
 
 /// The same prefix read off the name tags `name_tags` gives, each an agent's name and its tag.
@@ -145,7 +146,7 @@ pub fn prefix_in(tags: &[(String, String)], agent: &str) -> String {
     .find(|(name, _)| name == agent)
     .map_or_else(|| default_name_tag(agent), |(_, tag)| tag.clone());
 
-  format!("{tag} ")
+  format!("{tag}\n")
 }
 
 /// The same prefix read off the agency's list of agents as it was answered, for what holds no receiver.
@@ -154,7 +155,7 @@ pub fn prefix_among(listed: Option<&Agents>, agent: &str) -> String {
     .and_then(|listed| listed.agents.iter().find(|one| one.name == agent))
     .map_or_else(|| default_name_tag(agent), |one| Designated::of(one, "").name_tag);
 
-  format!("{tag} ")
+  format!("{tag}\n")
 }
 
 /// The account that owns an agent, as the agency's list registers it: the one its words go out in where they go in a

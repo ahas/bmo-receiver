@@ -611,7 +611,7 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
         .await
         .unwrap();
     } else {
-      let typed = if kind.tagged { format!("{tag} answered") } else { "answered".to_owned() };
+      let typed = if kind.tagged { format!("{tag}\nanswered") } else { "answered".to_owned() };
 
       receiver
         .message(&line(kind, AGENT_LINE, &typed, false, true), &said, room)
@@ -786,7 +786,7 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
     assert_eq!(receiver.present().writing_in(kind.room).len(), 1, "the mark stands in {kind:?}");
 
     receiver
-      .message(&line(kind, AGENT_TYPING, &format!("{tag} answered again"), false, true), &said, room)
+      .message(&line(kind, AGENT_TYPING, &format!("{tag}\nanswered again"), false, true), &said, room)
       .await
       .unwrap();
 
@@ -1276,7 +1276,7 @@ async fn the_agents_answer_sent_through_a_persons_account_stays_its_own_beside_t
 
   receiver
     .message(
-      &read_through(COPY, OWNER, SENDER, &format!("{tag} answered"), "human-avatar"),
+      &read_through(COPY, OWNER, SENDER, &format!("{tag}\nanswered"), "human-avatar"),
       &said,
       room,
     )

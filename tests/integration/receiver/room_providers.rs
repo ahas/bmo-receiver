@@ -765,11 +765,11 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
     .standing
     .agency
     .registering(vec![owned_by(registration("agent-b", "agent-b", vec!["agent-b"], None), 88)]);
-  // The agent wrote its own tag before its words, as the service would put it.
+  // The agent wrote its own tag before its words, with the line break the service puts there.
   let answer = OutgoingReply {
     agent: Some("agent-b".to_owned()),
     chat_id: ROOM,
-    text: "\u{1F916} agent-b hello".to_owned(),
+    text: "\u{1F916} agent-b\nhello".to_owned(),
     via: Some("road-a".to_owned()),
     ..OutgoingReply::default()
   };
@@ -779,7 +779,7 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
   // An agent whose registration names no tag is tagged by the policy's default made of its label.
   let prefixes: Vec<Option<String>> = road.sent().iter().map(|held| held.prefix.clone()).collect();
 
-  assert_eq!(prefixes, [Some("\u{1F916} agent-b ".to_owned())]);
+  assert_eq!(prefixes, [Some("\u{1F916} agent-b\n".to_owned())]);
   // The record keeps the words alone, the tag being the service's mark (docs/messages.md, 「The archive」).
   assert_eq!(
     scratch

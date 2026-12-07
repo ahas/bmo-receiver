@@ -66,10 +66,11 @@ and when a room sees it typing.
   - An edit handed back of a line the decision keeps as an agent's is read the same way, so the record's words
     stay without the tag.
   - A line standing under the room's `identity` is read against every registered agent's name tag, compared as
-    written, its emoji included: the longest one the line's typed words begin with, followed by a space or by
-    nothing, names the agent, and it is taken off with the one space after it, from the typed words and from the
-    message's words alike, a placeholder the service writes before the typed words left as it stands. A line
-    beginning with no tag is taken as it stands, so a service that took the tag off itself is read the same way.
+    written, its emoji included: the longest one the line's typed words begin with, followed by white space (the
+    line break a send puts there, or a space on lines kept from before it) or by nothing, names the agent, and it
+    is taken off with the one white space character after it, from the typed words and from the message's words
+    alike, a placeholder the service writes before the typed words left as it stands. A line beginning with no tag
+    is taken as it stands, so a service that took the tag off itself is read the same way.
   - **The tag says which agent, never whether one:** it is read on a line standing under the number the agent's
     words go under in that room, and on no other. A tag typed by a member of a group, or by a stranger to the
     room, marks nothing and is kept as it was typed, and their line wakes on it as any other word does. A line
