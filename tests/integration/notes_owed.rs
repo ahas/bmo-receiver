@@ -1,5 +1,5 @@
 //! The room's situation note written when the agent's one session leaves a room (docs/instruction.md, 「The situation
-//! note」): no round writes it; words in another room write the note of the room last answered in first, a handoff
+//! note」): no round writes it or waits on it; words in another room go on at once, leaving the rooms answered in owed, a handoff
 //! and a keepalive touch write the note of every room answered in, and a session reads a room's note once.
 
 use std::sync::Arc;
@@ -29,7 +29,6 @@ const ROOM: i64 = -500;
 const IDENTITY: i64 = 7;
 
 const OWNERS_NOTE: &str = "The owner asked what the plan holds; nothing is open.";
-const ROOMS_NOTE: &str = "A member asked whether the agent is there; nothing is open.";
 
 fn said(chat_id: i64, sender: i64, message_id: i64, text: &str) -> Inbound {
   Inbound {
@@ -167,13 +166,11 @@ fn is_note_turn(prompt: &str) -> bool {
 }
 
 #[tokio::test]
-async fn words_in_another_room_write_the_note_of_the_room_last_answered_in_first() {
+async fn words_in_another_room_go_on_at_once_and_leave_the_rooms_answered_in_owed() {
   let two = Two::on(StandInSession::new(SESSION, "unused").answering(&[
     "answer one",
     "answer two",
-    OWNERS_NOTE,
     "answer in the group",
-    ROOMS_NOTE,
     "answer three",
   ]))
   .await;
@@ -182,50 +179,37 @@ async fn words_in_another_room_write_the_note_of_the_room_last_answered_in_first
   two.owner(1, "what does the plan hold", 1).await;
   two.owner(2, "and what after that", 2).await;
 
-  let prompts = two.session.prompts();
-
-  assert_eq!(prompts.len(), 2, "a round in the room last answered in is its one turn: {prompts:#?}");
-  assert!(
-    !prompts.iter().any(|prompt| is_note_turn(prompt)),
-    "no round writes the note: {prompts:#?}"
-  );
   assert!(two.note_of(OWNER).await.is_empty());
   assert_eq!(owed(db, AGENT).await, [OWNER], "the room answered in is owed its note");
 
-  // Words in another room: the note of the room last answered in is written first, in that room.
-  two.group(3, "agent-a are you there", 4).await;
+  // Words in another room go on at once: no note's turn stands before their round.
+  two.group(3, "agent-a are you there", 3).await;
 
   let prompts = two.session.prompts();
   let rooms = two.session.rooms();
+
+  assert_eq!(prompts.len(), 3, "{prompts:#?}");
+  assert!(
+    !prompts.iter().any(|prompt| is_note_turn(prompt)),
+    "no round writes a note or waits on one: {prompts:#?}"
+  );
+  assert_eq!(rooms[2], Some(ROOM));
+  assert!(prompts[2].contains("agent-a are you there"), "{}", prompts[2]);
+  assert!(two.note_of(OWNER).await.is_empty());
+  assert_eq!(
+    owed(db, AGENT).await,
+    [OWNER, ROOM],
+    "both rooms answered in stay owed, the room last answered in last"
+  );
+
+  // Back in the first room, nothing stands before the round either.
+  two.owner(4, "back to the plan", 4).await;
+
+  let prompts = two.session.prompts();
 
   assert_eq!(prompts.len(), 4, "{prompts:#?}");
-  assert!(is_note_turn(&prompts[2]), "{}", prompts[2]);
-  assert_eq!(rooms[2], Some(OWNER), "the note's turn is a turn of the room the note is of");
-  assert!(
-    prompts[2].contains("what does the plan hold") && prompts[2].contains("answer two"),
-    "the update reads the room's record, the agent's own answers among it: {}",
-    prompts[2]
-  );
-  assert_eq!(rooms[3], Some(ROOM), "then the round goes on in the new room");
-  assert!(prompts[3].contains("agent-a are you there") && !is_note_turn(&prompts[3]));
-  assert_eq!(two.note_of(OWNER).await, [OWNERS_NOTE]);
-  assert_eq!(owed(db, AGENT).await, [ROOM], "the room left is owed none, and the room answered in is");
-
-  // Back in the first room: the group's note is written first, and the session reads no note it wrote itself.
-  two.owner(4, "back to the plan", 6).await;
-
-  let prompts = two.session.prompts();
-  let rooms = two.session.rooms();
-
-  assert_eq!(prompts.len(), 6, "{prompts:#?}");
-  assert!(is_note_turn(&prompts[4]) && rooms[4] == Some(ROOM), "{}", prompts[4]);
-  assert_eq!(two.note_of(ROOM).await, [ROOMS_NOTE]);
-  assert!(
-    !prompts[5].contains(OWNERS_NOTE) && !prompts[5].contains(&CHAT_ROUND.situation.front),
-    "a session holds the note it wrote and is handed it by no round: {}",
-    prompts[5]
-  );
-  assert_eq!(owed(db, AGENT).await, [OWNER]);
+  assert!(!is_note_turn(&prompts[3]) && prompts[3].contains("back to the plan"), "{}", prompts[3]);
+  assert_eq!(owed(db, AGENT).await, [ROOM, OWNER]);
 }
 
 const HANDOFF: &str = "In the middle of the owner's question about the plan.";
@@ -338,11 +322,11 @@ async fn a_room_whose_record_holds_nothing_past_its_note_is_owed_none_and_asked_
   owe(db, AGENT, ROOM).await;
   assert_eq!(owed(db, AGENT).await, [OWNER, ROOM], "the rooms stand in the order of the last answer");
 
-  let written = two.runner.of(AGENT).owed_notes(Some(OWNER), None).await.unwrap();
+  let written = two.runner.of(AGENT).owed_notes(None).await.unwrap();
 
   assert_eq!(written, 0, "an empty record is updated by no turn");
   assert!(two.session.prompts().is_empty());
-  assert_eq!(owed(db, AGENT).await, [OWNER], "the room a round stays in is left owed");
+  assert!(owed(db, AGENT).await.is_empty(), "a room with nothing past its note is owed none");
 }
 
 #[tokio::test]

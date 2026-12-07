@@ -244,8 +244,9 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   when it changes, with the row of the room's record it has read to. It is the room's live state, not the agent's long-term
   memory: the brain's `situation` rows are rules for a situation, while this note is written and read by the receiver alone.
   It is no reference document and stands nowhere in the turn's core.
-- **The note is written when a session leaves a room, never by a round.** Three moments write it, each one turn a room on the
-  agent's one session across rooms: another room's words; a handoff; a keepalive touch. A room is owed a note from the agent's
+- **The note is written when no room waits on the session, never by a round.** Two moments write it, each one turn a room on
+  the agent's one session across rooms: a handoff and a keepalive touch. A round in another room never waits on one: the note
+  is context for a later opening, while the words waiting are owed their answer now. A room is owed a note from the agent's
   answer in it until its note is updated, kept in `<agent>_notes_owed` (`docs/store.md`), the last of them the room last
   answered in.
 - **The update turn reads only what the note has not.** The note's instruction stands in the room's block, the session's

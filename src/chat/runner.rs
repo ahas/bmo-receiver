@@ -155,7 +155,7 @@ impl crate::receiver::Runner for Runner {
 
   fn owed_notes<'a>(&'a self, agent: &'a str, session: &'a str) -> BoxFuture<'a, ()> {
     Box::pin(async move {
-      if let Err(why) = self.of(agent).owed_notes(None, Some(session)).await {
+      if let Err(why) = self.of(agent).owed_notes(Some(session)).await {
         eprintln!("{agent}: the situation notes owed before the handoff were not all written: {why:?}");
       }
     })

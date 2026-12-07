@@ -2416,11 +2416,10 @@ impl Conversations {
     let _answering = self.begin_answering(answering);
     let mut via = self.road_of(chat_id, &batch, &roads).await;
 
-    // A round with words in a room other than the one the agent last answered in writes that room's situation
-    // note first (docs/instruction.md, 「The situation note」); the note of this room as it stands is kept on the
-    // messages the round judges, for the console's record.
+    // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
+    // round writes a note or waits on one: the rooms answered in stay owed theirs until a handoff or a keepalive
+    // touch writes them (docs/instruction.md, 「The situation note」).
     if !batch.is_empty() && receiver.situation_updates() {
-      self.leave_notes(chat_id, &held).await?;
       self.note_judged(chat_id, &batch).await;
     }
 
@@ -2906,26 +2905,13 @@ impl Conversations {
     alone && instructions == 0 && !room.owner_room && !self.0.receiver.is_owners_room(chat_id)
   }
 
-  // The situation notes the agent owes written before a round goes on in `entering` (docs/instruction.md, 「The
-  // situation note」): each room it answered in since that room's note was last updated, other than the room the
-  // round is in, updated by one turn of the agent's one session, in that room. A turn whose run failed leaves
-  // its room owed and the round goes on; a stop ends the round.
-  async fn leave_notes(&self, entering: i64, held: &Held) -> Result<(), Failure> {
-    self.owed_notes(Some(entering), held.session.as_deref()).await.map(drop)
-  }
-
   /// The situation notes the agent owes written, each by one turn of its one session in the room the note
-  /// is of: every room it answered in since that room's note was last updated, but `staying`, the room a round is
-  /// about to go on in. A turn whose run failed leaves its room owed and the rest go on; a stop ends them. How
-  /// many turns went in.
-  pub async fn owed_notes(&self, staying: Option<i64>, session: Option<&str>) -> Result<usize, Failure> {
+  /// is of: every room it answered in since that room's note was last updated. A turn whose run failed leaves its
+  /// room owed and the rest go on; a stop ends them. How many turns went in.
+  pub async fn owed_notes(&self, session: Option<&str>) -> Result<usize, Failure> {
     let receiver = self.receiver();
     let agent = self.lane();
-    let left: Vec<i64> = super::situation::owed(receiver.db(), agent)
-      .await
-      .into_iter()
-      .filter(|room| Some(*room) != staying)
-      .collect();
+    let left: Vec<i64> = super::situation::owed(receiver.db(), agent).await;
 
     if left.is_empty() || !receiver.situation_updates() || !unified_session(&receiver, agent).await {
       return Ok(0);

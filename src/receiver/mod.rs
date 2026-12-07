@@ -506,8 +506,9 @@ pub struct Receiver {
   handing_at_agency: Arc<tokio::sync::watch::Sender<std::collections::HashMap<String, usize>>>,
   // Whether the service was told to stop: a request that waits without a bound ends on it.
   stop: Arc<tokio::sync::watch::Sender<bool>>,
-  // Whether every round with words first updates the room's situation note: on for the service, off where a test
-  // stands the receiver without that turn.
+  // Whether the agent's session writes the situation notes it owes, at a handoff and a keepalive touch, and a
+  // round keeps the room's note on the messages it judges: on for the service, off where a test stands the receiver
+  // without those turns.
   situation_updates: bool,
   // Whether a round runs its instruction stages: on for the service, off where a test stands the receiver with the
   // message sent unchecked.
