@@ -167,7 +167,10 @@ impl Speech {
       line: Some(&kept),
     };
 
-    record::keep(&self.db, self.news.as_ref(), kept).await.map(Some).map_err(NotSaid::from)
+    record::keep(&self.db, self.news.as_ref(), &self.people(), kept)
+      .await
+      .map(Some)
+      .map_err(NotSaid::from)
   }
 
   // A line in a room as `say` says it, kept as the fixed line `line` names where it names one.
@@ -363,7 +366,7 @@ impl Speech {
       line,
     };
 
-    let message_id = record::keep(&self.db, self.news.as_ref(), kept).await?;
+    let message_id = record::keep(&self.db, self.news.as_ref(), &self.people(), kept).await?;
     let mut standing = vec![Road::Record.key().to_owned()];
 
     if let Some((road, copy)) = sent {
@@ -411,6 +414,11 @@ impl Speech {
   /// The name an agent's words stand under in a room's record, whichever way they came to it: the label its own
   /// registration carries, as the console shows it; where it carries none, the deployment's sender name for the
   /// configured agent and its registration name for every other.
+  // What the receiver reads a person by, for the picture an agent's kept line puts on its number.
+  fn people(&self) -> super::agent_pictures::People<'_> {
+    super::agent_pictures::People::new(self.deployment.owner_id, self.units.web.as_ref())
+  }
+
   pub async fn name_of(&self, agent: &str) -> String {
     let listed = self.units.agency.supervisors().await.ok();
     let label = listed

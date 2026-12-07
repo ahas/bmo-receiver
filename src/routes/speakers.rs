@@ -88,7 +88,9 @@ pub async fn change_speaker(
     .map_err(store)?;
 
   if let Some(number) = kept.sender_id {
-    agent_pictures::worn_by(receiver.db(), receiver.news(), agent, &[number]).await;
+    let people = agent_pictures::People::of(&receiver);
+
+    agent_pictures::worn_by(receiver.db(), receiver.news(), &people, agent, Some(room), &[number]).await;
   }
   receiver.news().publish(&crate::events::message_changed(room, message));
 

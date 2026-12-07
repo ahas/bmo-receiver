@@ -22,6 +22,7 @@ use super::rooms::message_shape;
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, store};
 use crate::all;
+use crate::receiver::agent_pictures::People;
 use crate::receiver::{Receiver, reads, rows};
 use crate::roads::providers::{self, ActCarriage, Carried, Delivery, SaidBy};
 use crate::roads::{Road, record};
@@ -372,7 +373,9 @@ pub async fn sticker(
     voice: None,
     line: None,
   };
-  let message = record::keep(receiver.db(), receiver.news(), kept).await.map_err(store)?;
+  let message = record::keep(receiver.db(), receiver.news(), &People::of(&receiver), kept)
+    .await
+    .map_err(store)?;
 
   record::mark_sticker(receiver.db(), room, message).await.map_err(store)?;
 

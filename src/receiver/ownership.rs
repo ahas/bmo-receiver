@@ -6,6 +6,8 @@
 //! mark (`docs/wake.md`, 「Who reaches the session」), never a sender's number.
 
 use bmo_chat_client::ChatVoice;
+use receiver_ports::web::Web;
+use sea_orm::DatabaseConnection;
 
 use super::{Context, Inbound, NotReceived, Receiver, Room};
 use crate::one;
@@ -129,12 +131,24 @@ pub async fn a_persons_number(receiver: &Receiver, number: i64) -> Result<bool, 
 /// asked and nothing else named the number: a writer that must never take a person's number for an agent's waits
 /// on that answer.
 pub async fn persons_number_reading(receiver: &Receiver, number: i64) -> Result<Option<bool>, Fault> {
-  if number == receiver.deployment().owner_id {
+  persons_reading(receiver.db(), receiver.deployment().owner_id, receiver.units().web.as_ref(), number)
+    .await
+}
+
+/// The reading `persons_number_reading` makes, of the parts it reads: the deployment's owner's number, the record,
+/// and the web unit.
+pub async fn persons_reading(
+  db: &DatabaseConnection,
+  owner: i64,
+  web: &dyn Web,
+  number: i64,
+) -> Result<Option<bool>, Fault> {
+  if number == owner {
     return Ok(Some(true));
   }
 
   let held = one(
-    receiver.db(),
+    db,
     r#"SELECT 1 AS "one" FROM "provider_users" WHERE "user_id" LIKE $1 AND "sender_id" = $2 LIMIT 1"#,
     vec![format!("{ACCOUNT_KEY}%").into(), number.into()],
   )
@@ -145,9 +159,7 @@ pub async fn persons_number_reading(receiver: &Receiver, number: i64) -> Result<
   }
 
   Ok(
-    receiver
-      .units()
-      .web
+    web
       .user_of_sender(number)
       .await
       .ok()

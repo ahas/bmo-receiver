@@ -12,6 +12,7 @@ use axum::{
   extract::Request,
   http::StatusCode,
 };
+use bmo_receiver::receiver::agent_pictures::People;
 use bmo_receiver::roads::record;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -301,21 +302,94 @@ async fn where_a_set_and_a_handed_over_picture_were_taken_at_one_moment_the_set_
 
 // A line the agent says in a room, kept on the record under its number.
 async fn said_by(front: &Front, agent: &str, number: i64) {
+  said_in(front, -100, agent, number, None).await;
+}
+
+// A line kept in `room` under `number`: the agent's where one is named, a person's otherwise.
+async fn said_in(front: &Front, room: i64, agent: &str, number: i64, voice: Option<&str>) {
+  kept_line(front, room, Some(agent), number, voice).await;
+}
+
+async fn kept_line(front: &Front, room: i64, agent: Option<&str>, number: i64, voice: Option<&str>) {
   let receiver = &front.standing.receiver;
   let line = record::Kept {
-    chat_id: -100,
+    chat_id: room,
     number: None,
     text: "hello",
     reply_to: None,
     via: "record",
     sender_id: Some(number),
     name: "Agent",
-    agent: Some(agent),
-    voice: None,
+    agent,
+    voice,
     line: None,
   };
 
-  record::keep(receiver.db(), receiver.news(), line).await.unwrap();
+  record::keep(receiver.db(), receiver.news(), &People::of(receiver), line).await.unwrap();
+}
+
+async fn worn_path(scratch: &Scratch, number: i64) -> Vec<String> {
+  scratch
+    .texts(&format!(
+      r#"SELECT "path" FROM "avatar_sets" WHERE "kind" = 'person' AND "subject_id" = {number}"#
+    ))
+    .await
+}
+
+#[tokio::test]
+async fn an_agents_answer_under_a_persons_number_leaves_the_person_their_face_while_a_bot_number_wears_the_agents()
+ {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  // A room read through the owner's own account, and one through another person's account whom nothing links.
+  let through_owner = -201;
+  let through_member = -202;
+  let member = 77;
+  let bot_room = -203;
+  let bot = 88;
+
+  // The owner's own picture, set before the agent's.
+  assert_eq!(
+    put(&front, &format!("/avatars/person/{OWNER}"), form("picture", &png())).await.0,
+    StatusCode::OK
+  );
+  let owners_own = worn_path(&scratch, OWNER).await;
+
+  assert_eq!(put(&front, "/avatars/agent/agent-a", form("picture", &png())).await.0, StatusCode::OK);
+
+  // The agent answers through each person's account, under that person's number; the member's own line came first.
+  said_in(&front, through_owner, "agent-a", OWNER, Some("human-avatar")).await;
+  kept_line(&front, through_member, None, member, None).await;
+  said_in(&front, through_member, "agent-a", member, Some("human-avatar")).await;
+  // And in a group under the bot's own number.
+  said_in(&front, bot_room, "agent-a", bot, Some("bot-account")).await;
+
+  assert_eq!(worn_path(&scratch, OWNER).await, owners_own, "the owner keeps his own picture");
+  assert!(
+    worn_path(&scratch, member).await.is_empty(),
+    "the member's number wears no agent picture"
+  );
+  assert_eq!(worn_path(&scratch, bot).await.len(), 1, "the bot's number wears the agent's picture");
+  assert!(worn_path(&scratch, bot).await[0].contains("/set/agent/"), "and it is the agent's file");
+
+  // Set again, the agent's picture goes on its own numbers alone.
+  let (status, answer) = put(&front, "/avatars/agent/agent-a", form("picture", &png())).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  let worn: Vec<i64> = answer["items"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .filter_map(|item| item["id"].as_i64())
+    .collect();
+
+  assert_eq!(worn, [bot], "worn under the bot's number alone: {answer}");
+  assert_eq!(worn_path(&scratch, OWNER).await, owners_own);
+
+  // Let go, it takes the agent's file off the bot's number and leaves the owner's own picture where it stands.
+  assert_eq!(delete(&front, "/avatars/agent/agent-a").await.0, StatusCode::OK);
+  assert_eq!(worn_path(&scratch, OWNER).await, owners_own, "the owner's own picture stays");
+  assert!(worn_path(&scratch, bot).await.is_empty());
 }
 
 #[tokio::test]

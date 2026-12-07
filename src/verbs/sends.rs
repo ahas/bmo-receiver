@@ -20,6 +20,7 @@ use receiver_policy::roles::ROLES;
 use sea_orm::DatabaseConnection;
 
 use crate::Fault;
+use crate::receiver::agent_pictures::People;
 use crate::receiver::speech::KeptLine;
 use crate::receiver::wake::agents::{begins_with_tag, untagged};
 use crate::receiver::{Receiver, files, rows, speech, wake};
@@ -397,7 +398,10 @@ impl Sends {
       voice: None,
       line: None,
     };
-    let message_id = record::keep(self.receiver.db(), self.receiver.news(), line).await.map_err(kept)?;
+    let message_id =
+      record::keep(self.receiver.db(), self.receiver.news(), &People::of(&self.receiver), line)
+        .await
+        .map_err(kept)?;
 
     if let Err(why) = self.keep_sent_files(Road::Record.key(), request, message_id, &[]).await {
       eprintln!("chat {}: a file kept in the record was not kept: {}", request.room_id, why.detail);

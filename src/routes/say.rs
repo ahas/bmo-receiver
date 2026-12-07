@@ -18,6 +18,7 @@ use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, store};
 use crate::data_root::{DataRoot, room_path};
 use crate::now_ms;
+use crate::receiver::agent_pictures::People;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::{Arriving, Incoming};
 use crate::receiver::{Context, Inbound, NotReceived, Receiver, reads, rows};
@@ -640,7 +641,9 @@ pub async fn forward(
     voice: None,
     line: None,
   };
-  let copy = record::keep(receiver.db(), receiver.news(), kept).await.map_err(store)?;
+  let copy = record::keep(receiver.db(), receiver.news(), &People::of(&receiver), kept)
+    .await
+    .map_err(store)?;
   // The picture the message stores is kept again under the copy, and goes on to the room's other providers
   // with it; a file no longer there leaves the copy with the words alone.
   let picture = source.image_path.as_deref().and_then(|stored| stored_picture(&receiver, room, stored));

@@ -324,7 +324,9 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
     Ok(number) => {
       let numbers: Vec<i64> = number.into_iter().collect();
 
-      agent_pictures::worn_by(receiver.db(), receiver.news(), &asked.name, &numbers).await;
+      let people = agent_pictures::People::of(&receiver);
+
+      agent_pictures::worn_by(receiver.db(), receiver.news(), &people, &asked.name, None, &numbers).await;
     }
     Err(why) => eprintln!("supervisors: the number of {} was not read for its picture: {why}", asked.name),
   }

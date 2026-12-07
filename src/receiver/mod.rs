@@ -1099,7 +1099,17 @@ impl Receiver {
       rows::save_message(&self.db, &line, Some(&agent), inbound.mode.as_deref()).await?;
 
       if let Some(number) = inbound.sender_id {
-        agent_pictures::worn_by(&self.db, self.news.as_ref(), &agent, &[number]).await;
+        let people = agent_pictures::People::of(self);
+
+        agent_pictures::worn_by(
+          &self.db,
+          self.news.as_ref(),
+          &people,
+          &agent,
+          Some(line.chat_id),
+          &[number],
+        )
+        .await;
       }
     } else {
       rows::save_message(&self.db, inbound, None, None).await?;

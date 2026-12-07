@@ -169,10 +169,15 @@ receiver keeps the pictures and decides what a session is shown.
   archives, a line under the room's own number, a speaker set on a kept message) or gives the agent a number in a
   room added for it. Each number then holds a `person` row in `avatar_sets` naming the agent's file, set at that
   moment, so the console is told with `avatars.changed` and the picture stands over one a chat service handed over
-  before. A number whose own picture was set from the console after the agent's keeps its own. Setting the
-  agent's picture sets it anew under every number that wears it or that the agent stands under; letting it go lets
-  the console-set picture go under each of those numbers and drops the agent's row and file. Letting a person's picture go never removes the file an agent's
-  picture holds.
+  before. A number whose own picture was set from the console after the agent's keeps its own. A number a person
+  speaks under never wears it: the deployment's owner's, an account's record identity, a sender the web unit links
+  or one it cannot be asked about now, and one the record holds a person's line under (in the room the agent's
+  words were filed in, where they were filed in one). So in a room read through a person's own account, where
+  the agent's answers stand under that person's number, the person keeps their face. Setting the agent's picture
+  sets it anew under every number that wears it or that the agent stands under, a person's number left out;
+  letting it go lets the console-set picture go under each of those numbers, a person's number giving up the
+  agent's file alone, and drops the agent's row and file. Letting a person's picture go never removes the file an
+  agent's picture holds.
 - **The newer one stands:** a room's and a person's picture is the newer of the one its chat service handed over
   and the one set from the console, on every route that serves one (`GET /rooms/{roomId}/avatar`,
   `GET /people/{personId}/avatar`) and in `GET /avatars`, which lists each subject once, `takenAt` the moment its

@@ -82,7 +82,12 @@ pub struct Kept<'a> {
 
 /// Words kept in a room's record under the number their road gave them, else under the record's next number, and
 /// the room's screen told: the number they were kept as.
-pub async fn keep(db: &DatabaseConnection, news: &dyn News, kept: Kept<'_>) -> Result<i64, Fault> {
+pub async fn keep(
+  db: &DatabaseConnection,
+  news: &dyn News,
+  people: &agent_pictures::People<'_>,
+  kept: Kept<'_>,
+) -> Result<i64, Fault> {
   let message_id = match kept.number {
     Some(number) => number,
     None => next_number(db, kept.chat_id).await?,
@@ -117,7 +122,7 @@ pub async fn keep(db: &DatabaseConnection, news: &dyn News, kept: Kept<'_>) -> R
   news.message(message.chat_id, message.message_id);
 
   if let (Some(agent), Some(number)) = (kept.agent, message.sender_id) {
-    agent_pictures::worn_by(db, news, agent, &[number]).await;
+    agent_pictures::worn_by(db, news, people, agent, Some(message.chat_id), &[number]).await;
   }
 
   Ok(message.message_id)

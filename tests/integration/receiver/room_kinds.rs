@@ -1235,6 +1235,13 @@ async fn the_agents_answer_sent_through_a_persons_account_stays_its_own_beside_t
   };
   let said = Context::default();
   let tag = default_name_tag(SENDER);
+  // The agent's picture, set before it answers: it never goes on the owner's number its answers stand under.
+  scratch
+    .run(
+      r#"INSERT INTO "agent_avatar_sets" ("agent_name", "path", "set_at") VALUES ($1, $2, $3)"#,
+      vec![AGENT.into(), "/avatars/set/agent/agent.jpg".into(), 1.into()],
+    )
+    .await;
 
   // The owner's words put in on the console, kept on the record under his own number.
   let console = Inbound {
@@ -1345,5 +1352,14 @@ async fn the_agents_answer_sent_through_a_persons_account_stays_its_own_beside_t
     line(21),
     (21, None, PERSON_NAME.to_owned(), OWNER),
     "the owner's messenger line is his, under no agent"
+  );
+  assert!(
+    scratch
+      .texts(&format!(
+        r#"SELECT "path" FROM "avatar_sets" WHERE "kind" = 'person' AND "subject_id" = {OWNER}"#
+      ))
+      .await
+      .is_empty(),
+    "the agent's answers through his account, sent and read back, leave the owner's number its own face"
   );
 }
