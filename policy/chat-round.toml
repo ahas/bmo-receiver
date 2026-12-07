@@ -59,7 +59,6 @@ archived = "Archived messages since your last reply ({count}):"
 archived_end = "END OF ARCHIVED MESSAGES"
 # The archived block's head on a turn no room's words opened, which carries the room's unread messages as
 # background alone: none of them called the agent, and the turn answers its quiet instructions only.
-uncalled = "Messages of this room that called nobody, since your last reply ({count}) - background only: this turn answers its quiet instructions, so give none of these an answer, a reply mark or a send:"
 # The line under the archived block's head where more were unread than it carries: {count} older ones left out.
 archived_left_out = "{count} older unread messages of this room are left out of this block; they stand in the room's archive, where your tools can read them."
 waited = "Messages you waited on with <<WAIT>>, still unanswered ({count}):"
