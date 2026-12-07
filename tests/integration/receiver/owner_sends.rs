@@ -551,17 +551,80 @@ async fn files_the_room_kept_are_answered_sent_and_carried_though_the_agency_the
   );
   assert!(answer["failed"].as_array().unwrap().is_empty(), "{answer:?}");
 
-  let mut kept = scratch
-    .texts(
-      r#"SELECT CAST("message_id" AS TEXT) FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record'"#,
-    )
-    .await;
-  let mut answered = [answer["sent"][0]["id"].to_string(), answer["sent"][1]["id"].to_string()];
-
-  kept.sort();
-  answered.sort();
-  assert_eq!(kept, answered, "each file stands in the room once, under the number the answer gives");
+  assert_eq!(answer["sent"][0]["id"], answer["sent"][1]["id"], "{answer:?}");
+  assert_eq!(
+    scratch
+      .texts(
+        r#"SELECT CAST("message_id" AS TEXT) FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record'"#,
+      )
+      .await,
+    [answer["id"].to_string()],
+    "the files stand in the room as one message, under the number the answer gives",
+  );
   assert_eq!(road.sent().len(), 2, "the kept files still go on to the room's other providers");
+}
+
+#[tokio::test]
+async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_every_file_and_the_words_once()
+{
+  let (scratch, standing, _road) = standing_over(&[ROOM]).await;
+  let port = routes(standing.receiver.clone(), as_console(TOKEN));
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+  bmo_receiver::receiver::rows::allow_chat(scratch.db(), ROOM).await.unwrap();
+
+  let body = form(
+    &[
+      ("account".to_owned(), OWNERS_ACCOUNT.to_string()),
+      ("name".to_owned(), "owner-a".to_owned()),
+      ("caption".to_owned(), "Both trips.".to_owned()),
+    ],
+    &[
+      ("image/jpeg".to_owned(), "one.jpg".to_owned(), "jpeg one".to_owned()),
+      ("application/pdf".to_owned(), "plan.pdf".to_owned(), "first plan".to_owned()),
+      ("image/jpeg".to_owned(), "two.jpg".to_owned(), "jpeg two".to_owned()),
+      ("application/pdf".to_owned(), "plan.pdf".to_owned(), "second plan".to_owned()),
+    ],
+  );
+  let (status, answer) = form_asked(&port, "/rooms/-100/word-files", body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(answer["sent"].as_array().map(Vec::len), Some(4), "{answer:?}");
+  assert!(
+    answer["sent"].as_array().unwrap().iter().all(|one| one["id"] == answer["id"]),
+    "every file answers the one message it stands on: {answer:?}"
+  );
+  assert_eq!(
+    scratch
+      .texts(r#"SELECT "text" FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record'"#)
+      .await,
+    ["Both trips.".to_owned()],
+    "the press stands as one message with the words once",
+  );
+
+  let id = answer["id"].as_i64().unwrap();
+  let first = scratch
+    .texts(&format!(
+      r#"SELECT "image_path" FROM "messages" WHERE "chat_id" = -100 AND "message_id" = {id}"#
+    ))
+    .await;
+
+  assert_eq!(
+    bmo_receiver::receiver::files::pictures_of(&first[0], id).len(),
+    2,
+    "both pictures stand on the message, the first named on its row"
+  );
+  assert_eq!(
+    scratch
+      .texts(&format!(
+        r#"SELECT "source" FROM "collected_items" WHERE "chat_id" = -100 AND "message_id" = {id} ORDER BY "id""#
+      ))
+      .await,
+    ["plan.pdf".to_owned(), "plan.pdf".to_owned()],
+    "two files of one name stand on the message apart"
+  );
 }
 
 #[tokio::test]

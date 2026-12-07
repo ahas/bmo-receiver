@@ -118,18 +118,31 @@ pub async fn file(
   Ok(if asked.download { saved_as(bytes, &file.source) } else { bytes })
 }
 
-/// The bytes of the picture a message stored.
+#[derive(Deserialize, Default)]
+pub struct PictureAsked {
+  #[serde(default)]
+  place: usize,
+}
+
+/// The bytes of a picture a message stored: its first, or the one at the place asked, from 0, among its pictures in
+/// their order (`docs/pictures.md`, 「A picture an agent sent」).
 pub async fn picture(
   State(served): State<Served>,
   Path((chat, message)): Path<(i64, i64)>,
+  Query(asked): Query<PictureAsked>,
   request: Request,
 ) -> Result<Response, Refusal> {
   let receiver: Receiver = (*served.receiver).clone();
   let page = reads::message_of(receiver.db(), chat, message).await.map_err(store)?;
   let folder = room_path(&receiver.data_root().images(), chat);
-  let Some(real) = page.and_then(|page| page.image_path).and_then(|stored| inside(&folder, &stored)) else {
+  let stored = page
+    .and_then(|page| page.image_path)
+    .filter(|first| !first.is_empty())
+    .and_then(|first| crate::receiver::files::pictures_of(&first, message).into_iter().nth(asked.place));
+  let Some(real) = stored.and_then(|stored| inside(&folder, &stored.to_string_lossy())) else {
     return Err(nothing_held(&format!(
-      "The receiver keeps no picture of message {message} in room {chat}."
+      "The receiver keeps no picture {} of message {message} in room {chat}.",
+      asked.place
     )));
   };
 

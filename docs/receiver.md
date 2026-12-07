@@ -506,7 +506,9 @@ flowchart TD
     own voice naming it otherwise (「Console rooms and accounts」, 「An account's words on a messenger」).
   - A `replyTo` names the archived message the words answer; one the archive does not hold is refused 409 and
     nothing is kept.
-  - Files are archived each as its own message with the words typed beside them. They go to each provider in the
+  - The files of one call are archived as one message carrying every file in the order the call gave them and the
+    words typed with them once, so the agents it calls for are woken once and read it as one message. They go to each
+    provider in the
     shape that provider declares of itself, read anew for every send: one album of the pictures
     and videos and one of the sounds where it takes albums and each document on its own, an album no larger than the
     number its dialect gives one and a larger group divided at that number; or each file as a send of its own, in the

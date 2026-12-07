@@ -186,6 +186,18 @@ async fn a_messages_picture_is_served_from_the_rooms_own_folder_alone() {
   assert_eq!(header_of(&answer, header::CONTENT_TYPE).as_deref(), Some("image/jpeg"));
   assert_eq!(bytes_of(answer).await, b"\xFF\xD8\xFFpicture");
 
+  // A message of several pictures serves each by its place among them, and none past the last.
+  written(&root, &format!("images/{ROOM}/{MESSAGE}-1.jpg"), b"\xFF\xD8\xFFsecond");
+
+  let second = fetched(&front, &format!("/rooms/{ROOM}/messages/{MESSAGE}/picture?place=1"), &[]).await;
+
+  assert_eq!(second.status(), StatusCode::OK);
+  assert_eq!(bytes_of(second).await, b"\xFF\xD8\xFFsecond");
+  assert_eq!(
+    get(&front, &format!("/rooms/{ROOM}/messages/{MESSAGE}/picture?place=2")).await.0,
+    StatusCode::NOT_FOUND
+  );
+
   scratch.message(ROOM, 5, OWNER).await;
 
   // A picture kept for another room, a message that stored none, and one the record does not hold.

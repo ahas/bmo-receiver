@@ -458,7 +458,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `GET /rooms/{roomId}/messages/{messageId}/sender-is-owner` | | `owner` |
 | `GET /rooms/{roomId}/messages/{messageId}/files` | | a page of `FileEntry` |
 | `GET /rooms/{roomId}/messages/{messageId}/files/{place}` | `download` | the file's bytes |
-| `GET /rooms/{roomId}/messages/{messageId}/picture` | | the picture's bytes |
+| `GET /rooms/{roomId}/messages/{messageId}/picture` | `place?` (from 0, the first where absent) | the bytes of the picture at that place among the message's pictures |
 | `POST /rooms/{roomId}/file-fills` | `FileFill`: `rows`, `dryRun` | `FileFills` |
 | `POST /rooms/{roomId}/line-mends` | `LineMend`: `dryRun`, `fetchFiles` | `LineMends` |
 | `GET /rooms/{roomId}/day-start` | `from` (epoch milliseconds) | `messageId`, the first message a person said at or after it, or null |
@@ -592,7 +592,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **The metadata is opaque:** it is kept and handed back unread, so what it holds is the chat service's to state;
   only its strings are read, each for secret-shaped runs as a message's words are (`docs/messages.md`, 「Secrets
   taken out」).
-- **A `Picture`** is `id`, `album`, `senderName`, `sentAt`, `text` and `file` (`name`, `bytes`, `type`), null where
+- **A `Picture`** is `id`, `album`, `pictures` (how many the message holds), `senderName`, `sentAt`, `text` and `file` (`name`, `bytes`, `type`), null where
   the stored picture is gone. `at` answers that picture alone, `before` the stretch ending before it, `after` the
   stretch past it, and none the newest.
 - **A sticker is no picture of the room's:** a message of kind `sticker` stands in no page, in no `before` and in
@@ -785,13 +785,13 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   room twice. A setting command among the owner's words is settled with the keep, and a failure in settling it is
   answered as any failure is.
 - **A file the room kept is answered as sent.** `POST /rooms/{roomId}/word-files`
-  keeps each file as its own message, and a file that stands in the room is answered under `sent` whatever follows
-  it: a wake of the agents it calls for, or its carry to the room's other providers, that then fails is written to
-  the service's log and never into the answer, and is not tried again. So a send the console repeats on a failure
-  never puts a second copy of a file into the room. A file the room could not keep is answered under `failed`, its
-  `name` and the `reason`, a `FileUnsent` naming its kind and, for one refused, the refusal's code, beside the files it
-  did keep; a form of which the room kept none is refused as the first
-  of them failed, and carries nothing.
+  keeps the files that stood as one message, the caption once on it and every file in the order the form gave
+  them, and wakes the agents it calls for once. Each file that stands in the room is answered under `sent` with that
+  message's number whatever follows it: a wake of the agents it calls for, or its carry to the room's other
+  providers, that then fails is written to the service's log and never into the answer, and is not tried again. So a
+  send the console repeats on a failure never puts a second copy of a file into the room. A file past the room's
+  limit is answered under `failed`, its `name` and the `reason`, a `FileUnsent` naming its kind, beside the files it
+  did keep; a form whose message the room could not keep is refused as the keeping failed, and carries nothing.
 - **The signed-in person's acts on a message** come through the console relay, which names the caller by
   `Owner-Key`, the login's user id, as a picture's setting does (`docs/pictures.md`, 「Profile pictures」), so a
   person acts only as themselves. The account an act is for is the `account` the call names, else

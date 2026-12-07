@@ -2920,6 +2920,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "pictures": {
+            "description": "How many pictures the message holds, each served by its place among them.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "senderName": {
             "type": "string"
           },
@@ -2935,6 +2941,7 @@
         "required": [
           "id",
           "album",
+          "pictures",
           "senderName",
           "sentAt",
           "text",
@@ -10162,6 +10169,14 @@
               "format": "int64",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "place",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -10187,7 +10202,7 @@
             "description": "A refusal or failure: unauthorized, not-found"
           }
         },
-        "summary": "The bytes of a message's picture.",
+        "summary": "The bytes of a message's picture: its first, or the one at `place`, from 0, among its pictures.",
         "tags": [
           "Messages"
         ],

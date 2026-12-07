@@ -55,6 +55,7 @@ impl Arriving {
     self.file.sync_data().await?;
 
     Ok(Incoming {
+      id: "1".to_owned(),
       name,
       mime,
       kind: None,
@@ -67,6 +68,7 @@ impl Arriving {
 /// A file a form carried, whole on the disk: its name, its type, what it is sent as, where it stands and its size.
 /// Its bytes are removed as it is dropped.
 pub struct Incoming {
+  id: String,
   name: String,
   mime: String,
   kind: Option<ChatFileKind>,
@@ -75,6 +77,14 @@ pub struct Incoming {
 }
 
 impl Incoming {
+  /// The file as the one at `place`, from 0, among the files one message carries, which is its id there, so two
+  /// files of one message never stand for each other.
+  pub fn at_place(mut self, place: usize) -> Self {
+    self.id = (place + 1).to_string();
+
+    self
+  }
+
   /// The file handed over as what `kind` names, as a voice note is.
   pub fn as_kind(mut self, kind: ChatFileKind) -> Self {
     self.kind = Some(kind);
@@ -94,9 +104,9 @@ impl Incoming {
 }
 
 impl Handed for Incoming {
-  /// The record hands each file a form carried over as its own message's one file, identified by that place.
+  /// The record hands the files a form carried over as one message's files, each identified by its place there.
   fn id(&self) -> &str {
-    "1"
+    &self.id
   }
 
   fn name(&self) -> &str {

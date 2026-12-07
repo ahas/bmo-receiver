@@ -20,7 +20,6 @@ use crate::data_root::{DataRoot, room_path};
 use crate::now_ms;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::{Arriving, Incoming};
-use crate::receiver::speech::NotSaid;
 use crate::receiver::{Context, Inbound, NotReceived, Receiver, reads, rows};
 use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
 use crate::roads::{Road, record};
@@ -279,8 +278,8 @@ pub(super) async fn sendable(receiver: &Receiver, chat_id: i64, form: &FilesForm
   locked(receiver, chat_id).await
 }
 
-/// The files of a form kept in a room under who speaks them, each as its own message with the caption beside it,
-/// and carried to the room's other providers as one send of files; or one recording, where the form is a voice note.
+/// The files of a form kept in a room under who speaks them as one message with the caption on it, and carried to
+/// the room's other providers as one send of files; or one recording, where the form is a voice note.
 /// A file past the largest the room takes is turned away by its name, and a form none of whose files stood is
 /// refused as the first of them was (docs/api.md, 「Sends」).
 pub(super) async fn files_said(
@@ -334,69 +333,48 @@ pub(super) async fn files_said(
     });
   }
 
-  let mut sent: Vec<Value> = vec![];
-  let mut kept: Vec<Incoming> = vec![];
-  let mut first: Option<Inbound> = None;
-  let mut unkept: Option<Refusal> = None;
-
-  for file in standing {
-    let message = Inbound {
-      chat_id,
-      message_id: 0,
-      sender_id: Some(speaking.sender_id),
-      sender_name: speaking.name.clone(),
-      sent_at: now_ms(),
-      text: caption.clone(),
-      image_path: None,
-      image_state: None,
-      transcript: None,
-      voice_seconds: None,
-      voice_state: None,
-      reply_to_message_id: if first.is_none() { reply } else { None },
-      via: Road::Record.key().to_owned(),
-      mode: None,
-      via_reader: None,
-      agents_own: None,
-      reader_account: None,
-      album: None,
-    };
-    let context = Context {
-      carries_file: true,
-      ..Context::default()
-    };
-
-    match kept_and_woken(receiver, message, &context, &file).await {
-      Ok(message) => {
-        sent.push(json!({ "name": file.name(), "id": message.message_id }));
-        kept.push(file);
-        first.get_or_insert(message);
-      }
-      Err(why) => {
-        let road_code = road_refusal_code(&why);
-        let why = failed(why);
-        let unsent = FileUnsent::Refused {
-          name: file.name().to_owned(),
-          code: road_code.unwrap_or_else(|| why.code.clone()),
-          reason: why.error.clone(),
-        };
-
-        turned_away.push(json!({ "name": file.name(), "reason": unsent }));
-        unkept.get_or_insert(why);
-      }
-    }
-  }
-
-  // A form none of whose files the room could keep left nothing in it, and is refused as the first of them was.
-  let Some(first) = first else {
-    return Err(unkept.unwrap_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "no file stood")));
+  // The files that stood go as one message: one number, the caption once, every file on it in the order it was
+  // attached, and one wake for the agents it calls for (docs/api.md, 「Sends」).
+  let standing: Vec<Incoming> =
+    standing.into_iter().enumerate().map(|(place, file)| file.at_place(place)).collect();
+  let message = Inbound {
+    chat_id,
+    message_id: 0,
+    sender_id: Some(speaking.sender_id),
+    sender_name: speaking.name.clone(),
+    sent_at: now_ms(),
+    text: caption.clone(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: reply,
+    via: Road::Record.key().to_owned(),
+    mode: None,
+    via_reader: None,
+    agents_own: None,
+    reader_account: None,
+    album: None,
+  };
+  let context = Context {
+    carries_file: true,
+    ..Context::default()
   };
 
+  // A form whose files the room could not keep left nothing in it, and is refused as the keeping was.
+  let kept = kept_and_woken(receiver, message, &context, &standing).await.map_err(failed)?;
+  let sent: Vec<Value> = standing
+    .iter()
+    .map(|file| json!({ "name": file.name(), "id": kept.message_id }))
+    .collect();
+
   // The files go on to the room's other providers as one send of files, the way they were put in together.
-  if let Some(files) = carried_files(receiver, chat_id, &kept).await {
-    carried_after_keeping(receiver, &first, speaking.said_by, Carried::Files { files, caption }).await;
+  if let Some(files) = carried_files(receiver, chat_id, &standing).await {
+    carried_after_keeping(receiver, &kept, speaking.said_by, Carried::Files { files, caption }).await;
   }
 
-  answered(json!({ "id": first.message_id, "sent": sent, "checking": [], "failed": turned_away }))
+  answered(json!({ "id": kept.message_id, "sent": sent, "checking": [], "failed": turned_away }))
 }
 
 // A file the room's limit turned away, as the kind a screen says it by (docs/codes.md, 「FileUnsent」).
@@ -418,16 +396,6 @@ fn limit_unsent(name: &str, refusal: &OwnerSendRefusal) -> FileUnsent {
       code: other.code().to_owned(),
       reason: other.to_string(),
     },
-  }
-}
-
-// The refusal code a chat road answered a file with, where a road refused it: bmo-chat's code, kebab-case.
-fn road_refusal_code(why: &NotReceived) -> Option<String> {
-  match why {
-    NotReceived::Said(NotSaid::Refused { code, .. }) => {
-      serde_json::to_value(code).ok().and_then(|code| code.as_str().map(str::to_owned))
-    }
-    _ => None,
   }
 }
 
@@ -459,20 +427,20 @@ async fn carried_files(receiver: &Receiver, chat_id: i64, kept: &[Incoming]) -> 
   )
 }
 
-// One message carrying a file kept in the room under the next console number, and the agents it calls for woken:
+// One message carrying the files of a form kept in the room under the next console number, and the agents it calls
+// for woken once:
 // the message as it was kept. Once it stands in the room a wake that fails leaves it kept and answered as sent, so
 // the failure is written to the log (docs/api.md, 「Sends」).
 async fn kept_and_woken(
   receiver: &Receiver,
   mut message: Inbound,
   context: &Context,
-  item: &Incoming,
+  items: &[Incoming],
 ) -> Result<Inbound, NotReceived> {
   message.message_id = record::next_number(receiver.db(), message.chat_id).await?;
 
   let room = receiver.roads().room_facts(message.chat_id).await;
-  let Some(kept) = receiver.attachment_kept(&message, context, room, std::slice::from_ref(item)).await?
-  else {
+  let Some(kept) = receiver.attachment_kept(&message, context, room, items).await? else {
     return Ok(message);
   };
 
@@ -545,7 +513,9 @@ async fn say_voice(
     spoken_text: (!caption.trim().is_empty()).then(|| caption.clone()),
     ..Context::default()
   };
-  let message = kept_and_woken(receiver, message, &context, &file).await.map_err(failed)?;
+  let message = kept_and_woken(receiver, message, &context, std::slice::from_ref(&file))
+    .await
+    .map_err(failed)?;
   let message_id = message.message_id;
 
   if let Some(audio) = carried_files(receiver, chat_id, std::slice::from_ref(&file))

@@ -392,6 +392,7 @@ pub async fn pictures(State(served): State<Served>, Path(room): Path<i64>, raw: 
       json!({
         "id": page.message_id,
         "album": page.album,
+        "pictures": crate::receiver::files::pictures_of(stored, page.message_id).len(),
         "senderName": page.sender_name,
         "sentAt": page.sent_at,
         "text": page.text,

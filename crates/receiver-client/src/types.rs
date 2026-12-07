@@ -690,6 +690,8 @@ pub struct FileFills {
 pub struct Picture {
   pub id: i64,
   pub album: Option<i64>,
+  /// How many pictures the message holds, each served by its place among them.
+  pub pictures: u32,
   pub sender_name: String,
   /// Epoch milliseconds.
   pub sent_at: i64,

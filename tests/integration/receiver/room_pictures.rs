@@ -85,6 +85,7 @@ async fn the_newest_pictures_are_walked_with_their_place_among_the_rooms() {
     json!({
       "id": 6,
       "album": 5,
+      "pictures": 1,
       "senderName": "someone",
       "sentAt": 1_760_000_006_000_i64,
       "text": "line 6",
@@ -92,6 +93,20 @@ async fn the_newest_pictures_are_walked_with_their_place_among_the_rooms() {
     }),
   );
   assert_eq!(page["items"][1]["file"], Value::Null, "a picture whose file is gone stands without one");
+}
+
+#[tokio::test]
+async fn a_message_of_several_pictures_says_how_many_and_each_counts_in_the_rooms_place() {
+  let (_scratch, front) = bench().await;
+  let folder = front.data.path().join("images").join(ROOM.to_string());
+
+  std::fs::write(folder.join("3-1.jpg"), [0_u8; 4]).unwrap();
+  std::fs::write(folder.join("3-2.jpg"), [0_u8; 4]).unwrap();
+
+  let page = walked(&front, "?limit=2").await;
+
+  assert_eq!(shape(&page), (vec![6, 7], true, 5, 7), "message 3's three pictures count three");
+  assert_eq!(walked(&front, "?at=3").await["items"][0]["pictures"], 3);
 }
 
 #[tokio::test]

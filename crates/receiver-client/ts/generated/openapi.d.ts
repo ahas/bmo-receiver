@@ -1223,7 +1223,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The bytes of a message's picture. */
+        /** The bytes of a message's picture: its first, or the one at `place`, from 0, among its pictures. */
         get: operations["messagePicture"];
         put?: never;
         post?: never;
@@ -3119,6 +3119,11 @@ export interface components {
             file: components["schemas"]["PictureFile"] | null;
             /** Format: int64 */
             id: number;
+            /**
+             * Format: uint32
+             * @description How many pictures the message holds, each served by its place among them.
+             */
+            pictures: number;
             senderName: string;
             /**
              * Format: int64
@@ -7034,7 +7039,9 @@ export interface operations {
     };
     messagePicture: {
         parameters: {
-            query?: never;
+            query?: {
+                place?: number;
+            };
             header?: never;
             path: {
                 roomId: number;

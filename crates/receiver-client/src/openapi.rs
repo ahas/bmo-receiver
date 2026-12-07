@@ -481,8 +481,12 @@ pub fn openapi() -> Value {
     "/rooms/{roomId}/messages/{messageId}/picture",
     "messagePicture",
     "Messages",
-    "The bytes of a message's picture.",
-    vec![path_parameter("roomId"), path_parameter("messageId")],
+    "The bytes of a message's picture: its first, or the one at `place`, from 0, among its pictures.",
+    vec![
+      path_parameter("roomId"),
+      path_parameter("messageId"),
+      parameter("place", "integer", false)
+    ],
     None,
     vec![(200, bytes_answer())],
     vec!["unauthorized", "not-found"]

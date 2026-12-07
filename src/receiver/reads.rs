@@ -769,19 +769,27 @@ pub async fn pictures(
   Ok(all(db, &sql, values).await?.iter().map(Page::of).collect::<Result<_, _>>()?)
 }
 
-/// How many of the room's pictures stand before the picture message given, and how many it holds.
+/// How many of the room's pictures stand before the picture message given, and how many it holds: every picture of
+/// a message of several counted, its later ones among them (docs/pictures.md, 「The console's picture viewer」).
 pub async fn pictures_counted(
   db: &DatabaseConnection,
   chat_id: i64,
   first: Option<i64>,
 ) -> Result<(i64, i64), Fault> {
   let counted = |sql: String, values: Vec<sea_orm::Value>| async move {
-    let row = one(db, &sql, values).await?;
+    let mut count = 0;
 
-    Ok::<i64, Fault>(row.map(|row| row.try_get::<i64>("", "n")).transpose()?.unwrap_or(0))
+    for row in all(db, &sql, values).await? {
+      let message_id: i64 = row.try_get("", "message_id")?;
+      let first: String = row.try_get("", "image_path")?;
+
+      count += i64::try_from(crate::receiver::files::pictures_of(&first, message_id).len()).unwrap_or(1);
+    }
+
+    Ok::<i64, Fault>(count)
   };
   let total = counted(
-    format!(r#"SELECT COUNT(*) AS "n" FROM "messages" "m" WHERE "m"."chat_id" = $1 AND {PICTURED}"#),
+    format!(r#"SELECT "m"."message_id", "m"."image_path" FROM "messages" "m" WHERE "m"."chat_id" = $1 AND {PICTURED}"#),
     vec![chat_id.into()],
   )
   .await?;
@@ -789,7 +797,8 @@ pub async fn pictures_counted(
     Some(message) => {
       counted(
         format!(
-          r#"SELECT COUNT(*) AS "n" FROM "messages" "m" WHERE "m"."chat_id" = $1 AND {PICTURED} AND {BEFORE_CURSOR}"#
+          r#"SELECT "m"."message_id", "m"."image_path" FROM "messages" "m"
+             WHERE "m"."chat_id" = $1 AND {PICTURED} AND {BEFORE_CURSOR}"#
         ),
         vec![chat_id.into(), message.into()],
       )
