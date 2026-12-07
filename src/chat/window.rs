@@ -407,7 +407,16 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
   // A supervisor whose brain or reference is off is handed nothing the gate would attach from it, and the room is
   // read for no audience.
   let reference_started = std::time::Instant::now();
-  let asked = if brain_reaches(receiver, material.agent).await {
+  let reaches = brain_reaches(receiver, material.agent).await;
+  let switches_ms = reference_started.elapsed().as_millis();
+  let mut audience_ms = 0;
+  let mut gate_ms = 0;
+  let asked = if reaches {
+    let audience_started = std::time::Instant::now();
+    let audience = audience(receiver, chat_id, material.agent).await;
+
+    audience_ms = audience_started.elapsed().as_millis();
+
     let envelope = Envelope {
       room_id: chat_id,
       message_id,
@@ -424,10 +433,13 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
       people_spoke: spoke,
       answered,
       records: true,
-      audience: audience(receiver, chat_id, material.agent).await,
+      audience,
     };
+    let gate_started = std::time::Instant::now();
+    let asked = receiver.units().gate.reference(&envelope).await;
 
-    receiver.units().gate.reference(&envelope).await
+    gate_ms = gate_started.elapsed().as_millis();
+    asked
   } else {
     Ok(vec![])
   };
@@ -456,7 +468,7 @@ pub async fn select(receiver: &Receiver, material: &Material<'_>) -> Result<Sele
   let thread_ms = thread_started.elapsed().as_millis();
 
   println!(
-    "selection: chat {chat_id}: the gate's reference {reference_ms} ms, the person's thread {thread_ms} ms, in all {} ms",
+    "selection: chat {chat_id}: the gate's reference {reference_ms} ms (the switches {switches_ms} ms, the audience {audience_ms} ms, the gate {gate_ms} ms), the person's thread {thread_ms} ms, in all {} ms",
     started.elapsed().as_millis()
   );
 
