@@ -140,9 +140,11 @@ cut = "…"
 
 # How the conversations keep time (docs/wake.md): how long the room queue gathers a room's words before a
 # round reads them, how long a <<WAIT>> holds the words it took, in milliseconds, and how long a room the chat
-# agent woke keeps it listening where the agent's row names no `windowSeconds`, in seconds.
+# agent woke keeps it listening where the agent's row names no `windowSeconds`, in seconds. The room queue gathers
+# nothing: a room's words go to a round the moment they land, and words that land once the round's turn works join
+# that turn.
 [conversation]
-queue_ms = 5000
+queue_ms = 0
 wait_ms = 10000
 window_seconds = 180
 

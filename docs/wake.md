@@ -303,14 +303,15 @@ its rounds.
 
 ## The room's queue and the round
 
-- **A message that is to reach the session does not wake it by itself:** it joins its room's queue, the first
-  message into an empty queue starts that room's five-second timer (the round policy's `queue_ms`), and when it
-  fires everything gathered meanwhile is handed over at once: woken as one batch, or forwarded to the
-  conversation already talking.
+- **A message that is to reach the session goes through its room's queue, which holds it no time:** the round
+  policy's `queue_ms` is zero, so the message is handed over the moment it lands, woken or forwarded to the
+  conversation already talking, together with whatever else landed in the same instant. Words that land once the
+  round's turn works join that turn (`docs/bmo-window.md`, 「The openings」, `push`), so nothing is held back to be
+  gathered.
 - **The queues can be held.** Whoever holds an agent's conversations may hold every room's queue: a timer that
   fires while the hold stands waits until it is let go, and everything gathered by then is handed over as one.
-- **An empty queue has no timer,** so a quiet room costs nothing and a busy one costs one run per five seconds
-  instead of one per message.
+- **An empty queue has no timer,** so a quiet room costs nothing, and a busy one's words join the turn already
+  working rather than each opening a run of its own.
 - **Quiet instructions, touches and the start-up backlog do not queue.** The start-up backlog is one turn per room
   and agent its unread lines wake, in a room the receiver listens to, handed in room order by the backlog's rule
   (`docs/messages.md`, 「Backlog」); its lines are read as the turn goes out, a room with nothing waiting is not
