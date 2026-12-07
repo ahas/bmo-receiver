@@ -45,6 +45,7 @@ mod room_titles;
 mod secrets;
 mod send_kinds;
 mod sender_matching;
+mod unnamed_rows;
 mod voice;
 mod worker_settings;
 

@@ -29,6 +29,7 @@ pub mod reads;
 pub mod rows;
 pub mod senders;
 pub mod speech;
+pub mod unnamed_rows;
 pub mod wake;
 
 use std::sync::{Arc, OnceLock};

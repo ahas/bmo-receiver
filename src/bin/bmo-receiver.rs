@@ -253,6 +253,26 @@ async fn serve(config: &Config) -> Result<(), String> {
     })
   };
 
+  // The rows kept before the record marked whose a line is take the agent named under their number, beside the
+  // serve (docs/messages.md, 「The archive」).
+  let _named_rows = {
+    let receiver = standing.receiver.clone();
+
+    tokio::spawn(async move {
+      match bmo_receiver::receiver::unnamed_rows::name(&receiver).await {
+        Ok(named) => {
+          for number in named {
+            println!(
+              "bmo-receiver: {} old row(s) under {} named as {}'s",
+              number.rows, number.sender, number.agent
+            );
+          }
+        }
+        Err(why) => println!("bmo-receiver: the old rows were not named: {}", why.detail),
+      }
+    })
+  };
+
   // The tool host's catalogue is heard where a control socket can be named (docs/boundary-api.md, 「The tool
   // host」).
   if let Some((socket, token_file)) = config.tool_host() {

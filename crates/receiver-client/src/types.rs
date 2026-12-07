@@ -361,8 +361,9 @@ pub struct Message {
   /// (`docs/receiver.md`, 「A room read through a person's account」).
   #[serde(default)]
   pub reader_account: Option<i64>,
-  /// The registration name of the agent whose words these are, set on a send the receiver archived itself and
-  /// null on a message that came in from a provider.
+  /// The registration name of the agent whose words these are, the one mark of whose a line is: set on every line
+  /// the receiver kept as an agent's, whichever road or number carried it, and null on a person's line, even one
+  /// under the same number as the agent's (`docs/messages.md`, 「The archive」).
   pub agent_name: Option<String>,
   /// The voice the send went out in (`bot-account`, `human-avatar`, `human-reader`), set beside `agentName` and
   /// null on a message that came in from a provider.

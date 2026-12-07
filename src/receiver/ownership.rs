@@ -122,6 +122,17 @@ pub fn reader_voice() -> Option<String> {
 /// still a person. A messenger number none of the three names is no person's number to the receiver, which holds
 /// no route of its own for which number an account it reads through stands under on that chat service.
 pub async fn a_persons_number(receiver: &Receiver, number: i64) -> Result<bool, Fault> {
+  reads_as_person(receiver, number, false).await
+}
+
+/// Whether a number reads as a person's the way `a_persons_number` reads it, where a web unit that cannot be
+/// asked counts as linking the number: the naming of old rows writes on its answer, and writes only on a number
+/// every reading clears.
+pub async fn maybe_a_persons_number(receiver: &Receiver, number: i64) -> Result<bool, Fault> {
+  reads_as_person(receiver, number, true).await
+}
+
+async fn reads_as_person(receiver: &Receiver, number: i64, unasked_is_person: bool) -> Result<bool, Fault> {
   if number == receiver.deployment().owner_id {
     return Ok(true);
   }
@@ -143,9 +154,7 @@ pub async fn a_persons_number(receiver: &Receiver, number: i64) -> Result<bool, 
       .web
       .user_of_sender(number)
       .await
-      .ok()
-      .flatten()
-      .is_some_and(|user| !user.trim().is_empty()),
+      .map_or(unasked_is_person, |user| user.is_some_and(|user| !user.trim().is_empty())),
   )
 }
 

@@ -48,6 +48,11 @@ and when a room sees it typing.
   provider did not take for its echo still stands as the agent's line, and like every word of the agent's own it
   wakes nobody. The lines the receiver says itself in a room, asked by nobody or fixed, are kept with the agent that
   says them: the default answerer's where a line names none.
+- **Rows kept before the record marked whose a line is take the agent named under their number** as the receiver
+  starts: an unnamed row under a number the record names exactly one agent under, which is none of the readings of
+  a person (the deployment's owner, an account's record identity, a sender the web unit links, or any number while
+  the web unit cannot be asked), and which was not heard through a person's account. A named row is never
+  touched, so the pass writes nothing once it has run.
 - **A name tag is the chat service's mark, never the record's words.** An agent's words that go out in the owner's
   own account carry its name tag before them (`docs/receiver.md`, 「A room's chat providers」), so a reader of the
   room tells them from the owner's; the record keeps the words alone and the speaking agent beside them, and the

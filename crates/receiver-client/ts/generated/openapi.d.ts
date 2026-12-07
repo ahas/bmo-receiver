@@ -2796,8 +2796,9 @@ export interface components {
         };
         Message: {
             /**
-             * @description The registration name of the agent whose words these are, set on a send the receiver archived itself and
-             *     null on a message that came in from a provider.
+             * @description The registration name of the agent whose words these are, the one mark of whose a line is: set on every line
+             *     the receiver kept as an agent's, whichever road or number carried it, and null on a person's line, even one
+             *     under the same number as the agent's (`docs/messages.md`, 「The archive」).
              */
             agentName: string | null;
             /** Format: int64 */
