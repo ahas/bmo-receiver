@@ -1030,8 +1030,11 @@ impl Stager {
     run.standing = message.is_some();
 
     // Once the message stands, the room's words that waited since the last answer are shown in one more system
-    // instruction, so the message answers them as well (docs/instruction.md, 「What came in meanwhile」).
+    // instruction, so the message answers them as well (docs/instruction.md, 「What came in meanwhile」), unless
+    // another room waits for the lane: then the message goes out as it stands, and those words open this room's next
+    // round behind the rooms already waiting, so one busy room does not keep the agent from the others.
     if let Some(standing) = &message
+      && !run.conversations.others_wait(chat)
       && let Some((block, took)) = run.arrived().await
     {
       let asked = closing_words(&block);

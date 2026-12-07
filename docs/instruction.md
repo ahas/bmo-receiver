@@ -281,8 +281,11 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   works, and words that came while the push was held back wait in the room's buffer. Once the message turn's answer comes back, the
   receiver takes what waited and shows it in the closing check as one block, composed as a push's paragraph is but for the rule each
   message is judged by, which the room's block states: each message stands with its number.
-- **Once the message stands, one closing check.** Where words waited when the message came to stand, and the session is asked once
-  more before the stages: the marker that names the check (`arrived_marker`), then the block of what arrived; the message is the
+- **A busy room does not keep the lane.** Where another room waits for the lane when the message comes to stand, no closing
+  check is asked: the message goes out as it stands, and the words that waited open this room's next round, which takes the lane
+  after the rooms already waiting for it.
+- **Once the message stands, one closing check.** Where words waited when the message came to stand and no other room waits for the
+  lane, the session is asked once more before the stages: the marker that names the check (`arrived_marker`), then the block of what arrived; the message is the
   last one the session wrote, and the turn carries it no more (「What reaches an agent」 above).
   What the check does stands in the room's block (`instruction.toml`, `arrived`). The answer, marks taken out, is the whole message as
   it should now go out, answering the words that arrived as well, and it takes the standing message's place, unless it carries the

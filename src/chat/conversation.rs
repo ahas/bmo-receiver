@@ -3243,6 +3243,16 @@ impl Conversations {
     took
   }
 
+  /// Whether a room other than this one waits for the lane: words or quiet instructions gathered for it that no round
+  /// has taken yet (docs/instruction.md, 「What came in meanwhile」).
+  pub fn others_wait(&self, chat_id: i64) -> bool {
+    self
+      .state()
+      .active
+      .iter()
+      .any(|(other, conv)| *other != chat_id && (!conv.buffer.is_empty() || !conv.instructions.is_empty()))
+  }
+
   /// The room's turn in the live picture moved on to messages its round took while it works, pushed into a turn or
   /// shown under a question (docs/receiver.md, 「The event stream」).
   pub fn took_meanwhile(&self, chat_id: i64, messages: &[Inbound]) {

@@ -53,7 +53,8 @@ flowchart TB
 - **A room's words do not wait for the round that is working.** Words the room queue hands over while a turn of
   that room's round works go into that turn at its next look, in one paragraph with any quiet instruction pushed
   with them (「The openings」, `push`), and the agent judges each itself; what no push puts in waits for the
-  round's closing check (`docs/instruction.md`, 「What came in meanwhile」).
+  round's closing check, or, where another room waits for the lane, for this room's next round behind it
+  (`docs/instruction.md`, 「What came in meanwhile」).
 
 ## Every road into the agent
 
@@ -68,7 +69,7 @@ is written.
 | Unread words at start-up, every room's | backlog | room queue | `round` | opens | — |
 | A quiet instruction arriving while a turn works | instruction pass | instruction table | `push` | joins the working one | the pushed rows' |
 | A room's words arriving while a round's turn works | room queue | room queue | `push` | joins the working one, the agent judging each message | — |
-| A room's words no push put in: arriving between the round's turns, refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `question` | in the round's closing check (`docs/instruction.md`, 「What came in meanwhile」) | — |
+| A room's words no push put in: arriving between the round's turns, refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `question` | in the round's closing check, or in the room's next round where another room waits for the lane (`docs/instruction.md`, 「What came in meanwhile」) | — |
 | A job's end and its report, a dead pane's among them | the agency's `POST /instructions` | instruction table | `round` | opens | `job-ended` |
 | A change of an item or a job told to the supervisor that ordered it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, an item moved under its running job or closed by another, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the owner's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
 | A job's question for the supervisor to judge — settle it itself, talk it over with the job or put it to the owner — withdrawn once it is settled or put to the owner | `POST /instructions`, from `bmo job ask` in the job's own process | instruction table | `round` | opens | `question-for-supervisor` |

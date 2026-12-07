@@ -256,6 +256,59 @@ async fn words_said_while_the_turn_works_wait_and_the_closing_check_shows_them()
   assert!(sent[0].contains(ANSWER), "the closing check's answer is what goes back to the room");
 }
 
+// Another room waiting for the lane when the message comes to stand takes the lane first: the round asks no closing
+// check, its message goes out as it stands, and the words said meanwhile open the room's next round after the other
+// room's (docs/instruction.md, 「What came in meanwhile」).
+#[tokio::test]
+async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile() {
+  const OTHER: i64 = OWNER + 1;
+  let other_words = "words of the other room".to_owned();
+
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  round
+    .runner
+    .of(AGENT)
+    .enqueue(
+      Inbound {
+        chat_id: OTHER,
+        ..said(3, &other_words)
+      },
+      owners_room(),
+      false,
+      false,
+    )
+    .await;
+  until("the other room waiting for the lane", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;
+  round.hear(2, LATER).await;
+  until("the words said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
+  // A look at the working turn passes, and the stand-in agency takes nothing pushed into it.
+  tokio::time::sleep(Duration::from_millis(50)).await;
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  let prompts = round.session.prompts();
+
+  assert_eq!(
+    prompts.len(),
+    3,
+    "the room's turn, the other room's, then the room's next: {prompts:#?}"
+  );
+  assert!(prompts[0].contains(FIRST) && !prompts[0].contains(LATER), "{}", prompts[0]);
+  assert!(prompts[1].contains(&other_words), "the other room goes next: {}", prompts[1]);
+  assert!(
+    prompts[2].contains(LATER),
+    "the words said meanwhile open the room's next round: {}",
+    prompts[2]
+  );
+  assert!(
+    prompts.iter().all(|prompt| !prompt.contains(&INSTRUCTION.arrived_marker)),
+    "no closing check is asked while another room waits"
+  );
+}
+
 // An answer the delegation chain keeps from the chat service its room is answered on is not sent, whatever opened
 // its turn: the round ends as a silent one does (docs/wake.md, 「Who reaches the session」).
 #[tokio::test]
