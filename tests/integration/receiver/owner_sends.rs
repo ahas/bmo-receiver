@@ -24,7 +24,8 @@ use tower::ServiceExt;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{RECEIVER_TOKEN, as_console};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, SENDER, StandInChat, Standing, Woken, registration, standing,
+  woken,
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::routes::routes;
@@ -582,10 +583,10 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
       ("caption".to_owned(), "Both trips.".to_owned()),
     ],
     &[
-      ("image/jpeg".to_owned(), "one.jpg".to_owned(), "jpeg one".to_owned()),
       ("application/pdf".to_owned(), "plan.pdf".to_owned(), "first plan".to_owned()),
-      ("image/jpeg".to_owned(), "two.jpg".to_owned(), "jpeg two".to_owned()),
+      ("image/jpeg".to_owned(), "one.jpg".to_owned(), "jpeg one".to_owned()),
       ("application/pdf".to_owned(), "plan.pdf".to_owned(), "second plan".to_owned()),
+      ("image/jpeg".to_owned(), "two.jpg".to_owned(), "jpeg two".to_owned()),
     ],
   );
   let (status, answer) = form_asked(&port, "/rooms/-100/word-files", body).await;
@@ -611,11 +612,47 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
     ))
     .await;
 
+  let pictures = bmo_receiver::receiver::files::pictures_of(&first[0], id);
+
+  assert_eq!(pictures.len(), 2, "both pictures stand on the message, the first named on its row");
   assert_eq!(
-    bmo_receiver::receiver::files::pictures_of(&first[0], id).len(),
-    2,
-    "both pictures stand on the message, the first named on its row"
+    std::fs::read_to_string(&pictures[1]).unwrap(),
+    "jpeg two",
+    "the pictures keep the order they were put in, a file between them taking no place"
   );
+  let woken = standing.waking.woken();
+
+  assert!(
+    matches!(woken.as_slice(), [Woken::File { chat_id: ROOM, message_id, owner: true, .. }] if *message_id == id),
+    "the agent is woken once, for the one message: {woken:?}"
+  );
+
+  let (_, line) = read(&port, "/rooms/-100/messages").await;
+  let kept = line["items"].as_array().unwrap().iter().find(|one| one["id"] == json!(id)).unwrap();
+
+  assert_eq!(kept["pictures"].as_array().map(Vec::len), Some(2), "{kept}");
+  assert_eq!(kept["files"].as_array().map(Vec::len), Some(2), "{kept}");
+
+  // The agent reads the one message as one line naming every file it carries.
+  let message = bmo_receiver::receiver::rows::message(standing.receiver.db(), ROOM, id, "record")
+    .await
+    .unwrap()
+    .unwrap();
+  let shown = std::collections::HashSet::new();
+  let read_line = bmo_receiver::chat::shape::Reading {
+    receiver: &standing.receiver,
+    owner: 55,
+    fetch_on_demand: false,
+    shown: &shown,
+  }
+  .lines(&[message])
+  .await
+  .unwrap();
+
+  assert_eq!(read_line.len(), 1, "{read_line:?}");
+  assert_eq!(read_line[0].matches("Both trips.").count(), 1, "{read_line:?}");
+  assert_eq!(read_line[0].matches("attached file plan.pdf").count(), 2, "{read_line:?}");
+  assert_eq!(read_line[0].matches("an image is attached").count(), 2, "{read_line:?}");
   assert_eq!(
     scratch
       .texts(&format!(
