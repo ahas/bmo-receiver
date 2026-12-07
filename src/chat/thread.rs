@@ -274,6 +274,44 @@ impl Hearers {
   }
 }
 
+// The user's lines in one room of the thread, each with whom it was said to: none in a one-to-one room, since those are
+// no group's, and none in a room the agent does not answer, which is another agent's, since what the user says there
+// is said to it; in a room the agent shares with one, what the user says to that agent stays out too.
+async fn room_lines(
+  receiver: &Receiver,
+  other: i64,
+  bmo: &str,
+  senders: &[i64],
+  since: i64,
+) -> Result<Vec<ThreadLine>, Fault> {
+  let facts = receiver.roads().room_facts(other).await;
+
+  if facts.one_to_one() {
+    return Ok(Vec::new());
+  }
+
+  let (answerers, _) = wake::agents::room_designated(receiver, other, facts, crate::listings::Asked::Turn)
+    .await
+    .unwrap_or_default();
+
+  if !answerers.iter().any(|agent| agent.name == bmo) {
+    return Ok(Vec::new());
+  }
+
+  let recent: Vec<Inbound> = rows::recent_messages(receiver.db(), other, CHAT_ROUND.thread.lookback, "")
+    .await?
+    .into_iter()
+    .filter(|message| message.sent_at >= since)
+    .collect();
+
+  Ok(match hearers(receiver, other, bmo).await? {
+    Some(hearers) => exchanges(other, &recent, senders, &receiver.deployment().sender_name, |message| {
+      hearers.said(message, &recent)
+    }),
+    None => exchanges(other, &recent, senders, &receiver.deployment().sender_name, |_| Said::ToBmo),
+  })
+}
+
 /// The thread for a turn in a room, or none where the room is no user's private room, the model of users is not
 /// in force, the setting turns it off, or the user said nothing in a group room lately. The thread's own mark says
 /// which line it was last handed.
@@ -320,44 +358,18 @@ pub async fn thread_entry(receiver: &Receiver, chat_id: i64) -> Result<Option<Th
       .map(|agent| agent.name)
       .unwrap_or(receiver.default_answerer());
 
-    for row in rooms {
-      let other: i64 = row.try_get("", "chat_id")?;
+    let others = rooms
+      .iter()
+      .map(|row| row.try_get::<i64>("", "chat_id"))
+      .collect::<Result<Vec<i64>, _>>()?;
+    // Every room is read at once: each asks the store and the room's listings several times, and read one after
+    // another they held a turn's selection for seconds.
+    let read = futures_util::future::try_join_all(
+      others.iter().map(|other| room_lines(receiver, *other, &bmo, &senders, since)),
+    )
+    .await?;
 
-      // Every one-to-one apart, since those are no group's.
-      if receiver.roads().room_facts(other).await.one_to_one() {
-        continue;
-      }
-
-      // A room the agent does not answer is another agent's: what the user says there is said to it, not to the
-      // agent. In a room it shares with one, what the user says to that agent stays out too.
-      let (answerers, _) = wake::agents::room_designated(
-        receiver,
-        other,
-        receiver.roads().room_facts(other).await,
-        crate::listings::Asked::Turn,
-      )
-      .await
-      .unwrap_or_default();
-
-      if !answerers.iter().any(|agent| agent.name == bmo) {
-        continue;
-      }
-
-      let recent: Vec<Inbound> = rows::recent_messages(db, other, thread.lookback, "")
-        .await?
-        .into_iter()
-        .filter(|message| message.sent_at >= since)
-        .collect();
-
-      lines.extend(match hearers(receiver, other, &bmo).await? {
-        Some(hearers) => {
-          exchanges(other, &recent, &senders, &receiver.deployment().sender_name, |message| {
-            hearers.said(message, &recent)
-          })
-        }
-        None => exchanges(other, &recent, &senders, &receiver.deployment().sender_name, |_| Said::ToBmo),
-      });
-    }
+    lines.extend(read.into_iter().flatten());
   }
 
   // Oldest first, and the room and message number break a tie, so a mark names one line on every reading.
