@@ -39,6 +39,7 @@ async fn a_room_reads_as_the_deployment_sees_it() {
         "privateOf": null,
         "sealed": false,
         "ownProgram": false,
+        "listed": true,
         "brief": null,
       })
     ),
@@ -62,6 +63,7 @@ async fn a_room_reads_as_the_deployment_sees_it() {
         "privateOf": null,
         "sealed": false,
         "ownProgram": false,
+        "listed": true,
         "brief": null,
       })
     ),

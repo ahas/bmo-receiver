@@ -1059,6 +1059,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/listed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets whether a room stands on the console's room list: a room left off it belongs to another unit's screen. */
+        put: operations["setListed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/members": {
         parameters: {
             query?: never;
@@ -2130,6 +2147,8 @@ export interface components {
          *     member the account `opened_by` names where one opens it.
          */
         AgentRoom: {
+            /** @description Whether the room stands on the console's room list; unnamed, it does. */
+            listed?: boolean | null;
             /** Format: int64 */
             openedBy?: number | null;
             supervisors: string[];
@@ -2692,6 +2711,10 @@ export interface components {
              */
             briefingId: number | null;
             state: string;
+        };
+        /** @description Whether a room stands on the console's room list. */
+        Listed: {
+            listed: boolean;
         };
         /**
          * @description A page of a chat service's listing: its members, and whether anything stands past the last of them, beside the
@@ -3419,6 +3442,11 @@ export interface components {
              * @description Epoch milliseconds; null where the room holds no message.
              */
             lastMessageAt: number | null;
+            /**
+             * @description Whether the room stands on the console's room list; a room left off it belongs to another unit's screen.
+             * @default true
+             */
+            listed: boolean;
             /**
              * @description Whether the room stands on the listen list, the rooms the owner allowed with his allow command and has not
              *     denied since.
@@ -6547,6 +6575,43 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setListed: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Listed"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listed"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

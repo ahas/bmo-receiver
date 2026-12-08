@@ -19,6 +19,7 @@ export type AccountRoom = Schemas["AccountRoom"];
 export type ServiceKeeping = Schemas["ServiceKeeping"];
 export type RoomKeeping = Schemas["RoomKeeping"];
 export type OwnProgram = Schemas["OwnProgram"];
+export type Listed = Schemas["Listed"];
 export type RoomBrief = Schemas["RoomBrief"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
@@ -398,6 +399,11 @@ export function receiverClient(options: ReceiverOptions) {
     /** `PUT /rooms/{roomId}/own-program`. */
     async setOwnProgram(roomId: number, body: OwnProgram): Promise<OwnProgram> {
       return answered(await client.PUT("/rooms/{roomId}/own-program", { params: { path: { roomId } }, body }));
+    },
+
+    /** `PUT /rooms/{roomId}/listed`. */
+    async setListed(roomId: number, body: Listed): Promise<Listed> {
+      return answered(await client.PUT("/rooms/{roomId}/listed", { params: { path: { roomId } }, body }));
     },
 
     /** `PUT /rooms/{roomId}/brief`. */

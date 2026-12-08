@@ -82,6 +82,7 @@ takes it outright: the table holds no default agent.
 | `account_keeping` | a person's own choice whether the rooms a chat service reads through their messenger account, standing on no list, are kept, over the service's | person's account and chat service |
 | `room_keeping` | the choice whether one room that stands on no list is kept, over its readers' and its service's; a room with none follows them | room |
 | `room_own_programs` | a room that keeps a program of its own, its supervisors' turns there going on a lane and a session of the room's own, and when it was set; a room with none keeps none (`docs/unified-bmo.md`, 「A room with a program of its own」) | room |
+| `unlisted_rooms` | a room that stands off the console's room list, since another unit's screen shows it, and when it was set; a room with none is listed (`docs/api.md`, 「Rooms」) | room |
 | `room_briefs` | a room's brief, as the service holding the room set it, and when; a room with none has no brief (`docs/bmo-window.md`, 「What every turn carries」) | room |
 | `room_providers` | a chat provider a room is on, by its key, and its place in the room's list; a room with none stands on its default (`docs/receiver.md`, 「A room's chat providers」) | room and provider |
 | `room_deliveries` | a kept message carried to one of the room's providers, or standing on the road a send of the receiver's went out on: the provider, the number it gave its copy once it answers, and when it went; its number is the send's tag | its number |

@@ -733,6 +733,17 @@ pub fn openapi() -> Value {
   );
   add!(
     "PUT",
+    "/rooms/{roomId}/listed",
+    "setListed",
+    "Rooms",
+    "Sets whether a room stands on the console's room list: a room left off it belongs to another unit's screen.",
+    vec![path_parameter("roomId"), parameter("account", "integer", false)],
+    Some(generator.subschema_for::<Listed>()),
+    vec![(200, json_answer::<Listed>(&mut generator))],
+    vec!["unauthorized", "bad-request", "private-room", "failed"]
+  );
+  add!(
+    "PUT",
     "/rooms/{roomId}/brief",
     "setRoomBrief",
     "Rooms",

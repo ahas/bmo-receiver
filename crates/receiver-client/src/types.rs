@@ -60,9 +60,17 @@ pub struct Room {
   /// the room's own.
   #[serde(default)]
   pub own_program: bool,
+  /// Whether the room stands on the console's room list; a room left off it belongs to another unit's screen.
+  #[serde(default = "on_the_list")]
+  pub listed: bool,
   /// The room's brief, null where it has none.
   #[serde(default)]
   pub brief: Option<String>,
+}
+
+// A room in an answer that predates the field is listed.
+fn on_the_list() -> bool {
+  true
 }
 
 /// `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is
@@ -106,6 +114,9 @@ pub struct AgentRoom {
   pub supervisors: Vec<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub opened_by: Option<i64>,
+  /// Whether the room stands on the console's room list; unnamed, it does.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub listed: Option<bool>,
 }
 
 /// The body of `POST /rooms`: a room of a chat service's account, a conversation the service starts, or an agent
@@ -158,6 +169,13 @@ pub struct RoomKeeping {
 #[serde(rename_all = "camelCase")]
 pub struct OwnProgram {
   pub own_program: bool,
+}
+
+/// Whether a room stands on the console's room list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+  pub listed: bool,
 }
 
 /// A room's brief: null where it has none.

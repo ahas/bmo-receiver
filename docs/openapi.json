@@ -436,6 +436,13 @@
       "AgentRoom": {
         "description": "`POST /rooms` with no chat service: an agent room on the record alone, answered by `supervisors`, its first\nmember the account `opened_by` names where one opens it.",
         "properties": {
+          "listed": {
+            "description": "Whether the room stands on the console's room list; unnamed, it does.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "openedBy": {
             "format": "int64",
             "type": [
@@ -1857,6 +1864,18 @@
         "required": [
           "state",
           "briefingId"
+        ],
+        "type": "object"
+      },
+      "Listed": {
+        "description": "Whether a room stands on the console's room list.",
+        "properties": {
+          "listed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listed"
         ],
         "type": "object"
       },
@@ -3600,6 +3619,11 @@
               "null"
             ]
           },
+          "listed": {
+            "default": true,
+            "description": "Whether the room stands on the console's room list; a room left off it belongs to another unit's screen.",
+            "type": "boolean"
+          },
           "listened": {
             "description": "Whether the room stands on the listen list, the rooms the owner allowed with his allow command and has not\ndenied since.",
             "type": "boolean"
@@ -3676,6 +3700,7 @@
           "privateOf",
           "sealed",
           "ownProgram",
+          "listed",
           "brief"
         ],
         "type": "object"
@@ -9233,6 +9258,72 @@
           "bad-request",
           "private-room",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/listed": {
+      "put": {
+        "operationId": "setListed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Listed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listed"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, private-room, failed"
+          }
+        },
+        "summary": "Sets whether a room stands on the console's room list: a room left off it belongs to another unit's screen.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "private-room",
           "failed"
         ]
       }

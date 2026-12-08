@@ -115,7 +115,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | Route | Body or query | Answers |
 |---|---|---|
 | `GET /rooms` | | a page of `Room`, the pinned ones first |
-| `POST /rooms` | `provider`, a chat service's key; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional, the person's account the room is added through: the room of their messenger account `roomId` names, or the conversation started in it with `contactId` or `contactIds` (`docs/receiver.md`, 「Adding a room」); with a `provider`, the relay's `Owner-Key` names the account adding it, which owns it, and an addition naming none is refused 400 `bad-request`. With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, and `openedBy`, optional, the account that opens it and is its first member | 201, the `Room` added |
+| `POST /rooms` | `provider`, a chat service's key; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional, the person's account the room is added through: the room of their messenger account `roomId` names, or the conversation started in it with `contactId` or `contactIds` (`docs/receiver.md`, 「Adding a room」); with a `provider`, the relay's `Owner-Key` names the account adding it, which owns it, and an addition naming none is refused 400 `bad-request`. With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, `openedBy`, optional, the account that opens it and is its first member, and `listed`, optional, false to add it off the console's room list; a `listed` with a `provider` is refused 400 `bad-request` | 201, the `Room` added |
 | `GET /rooms/{roomId}` | | one `Room` |
 | `GET /rooms/{roomId}/registration` | `by` (a platform administrator, in a room they govern) | the room's registration: `added`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
 | `GET /rooms/{roomId}/leaders` | | `room`, `leaders`, the accounts that own a supervisor answering the room, and `units`, the organisation units one is filed under, each once, in order; the supervisors are those governing reads (`docs/receiver.md`, 「Who governs a room」): the ones the room names and the ones present through their chat account, less the ones the room turned off; standing through a chat account is read off the last listing of the room's members, which no reading of this route waits on, and off nothing else: the people a room's own record names there stand it in no leader (`docs/receiver.md`, 「A listing is read beside the call」) |
@@ -142,6 +142,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /providers/{key}/keeping` | `account?`; `keep` | `keep`, as it now stands: the service's choice, or the person's own where `account` names one |
 | `PUT /rooms/{roomId}/keeping` | `keep`, true, false or null to follow its readers' and its service's | `keep`, the room's own choice as it now stands |
 | `PUT /rooms/{roomId}/own-program` | `ownProgram`, true or false | `ownProgram`, as it now stands; `bad-request` (400) for a body without a boolean `ownProgram`, `private-room` (403) in another account's private room |
+| `PUT /rooms/{roomId}/listed` | `listed`, true or false | `listed`, as it now stands; `bad-request` (400) for a body without a boolean `listed`, `private-room` (403) in another account's private room |
 | `PUT /rooms/{roomId}/brief` | `brief`, the room's brief, or null to take it away | `brief`, as it now stands, null where the room has none; `bad-request` (400) for a `brief` that is neither text nor null, `private-room` (403) in another account's private room |
 | `GET /providers/{key}/contacts` | `after` (a contact number), `limit`, `accountId` (the account whose contacts are listed) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`), `more`, and `listedAt`, the moment the provider last listed that page: the contacts of the provider's account, or of the account `accountId` names, answered off the last listing the same way the rooms of it are, per the messenger account the page was read through and by the provider's own refusal in place of a page it listed before |
 | `GET /providers/{key}/people` | `name` (the name searched for, not blank), `accountId` (the account the search is for) | a page of `AccountContact` (`id`, `name`, `kind`, `roomId`, `held`, `added`) with `more` false: the people the provider finds on its platform under the name beyond the contacts, asked now in that account through the messenger account its person set, waited on within the search's bound and kept nowhere; each is a contact `POST /rooms` starts a one-to-one with, and an empty page found nobody |
@@ -194,8 +195,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   questions and answers of work filed from it are told, the room itself, or null once its registration is gone, and `added`, whether it was added from a chat service
   (`docs/receiver.md`, 「Adding a room」). Every room is answered by the one rule, added or not: each agent in its
   own account where that is in the room, and in its owner's account where it is not (`docs/receiver.md`, 「A room's
-  chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, and `brief`, the
-  room's brief or null (below).
+  chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, `listed`, whether it
+  stands on the console's room list, and `brief`, the room's brief or null (below).
 - **`privateOf`** is the key of the account whose private room the room is, or null for every other room: a BMO's
   own room on the record is its supervisor's owner account's, and a one-to-one or the room `owner-room` stood up
   the account's the web unit links to its person's sender, the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
@@ -211,6 +212,9 @@ placeholder that never moves; the package is never taken from a registry, and no
   so a turn there never waits on a turn of another room and none of another room waits on it. A change holds
   from the room's next turn and cuts no turn running. The service that holds the room writes it, as it writes the
   room's supervisors and its keeping choice.
+- **A room may stand off the console's room list.** `PUT /rooms/{roomId}/listed` sets it, true where it was never
+  set; a room off the list belongs to another unit's screen, which shows it in a page of its own. Every room answer,
+  the room list's among them, still carries the room, with `listed` false, and the console leaves it out.
 - **A room's brief** is a text the service that holds the room sets for it with `PUT /rooms/{roomId}/brief`: what
   the room is for, read by every supervisor that answers there. It rides that room's turns alone, never the
   system prompt: whole after the room's block where a session opens on the room, and as one line saying it changed,

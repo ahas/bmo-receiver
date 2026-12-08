@@ -159,6 +159,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let registered = rows::is_registered(db, room.chat_id).await.map_err(store)?;
     let work = rows::KeptWorkRoom::of(room.chat_id, None, registered);
     let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
+    let on_list = crate::roads::listed::listed(db, room.chat_id).await.map_err(store)?;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
     let standing = Standing {
       allowed: listen_list.contains(&room.chat_id),
@@ -182,6 +183,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "privateOf": privacy.account(),
       "sealed": privacy.sealed(),
       "ownProgram": own_program,
+      "listed": on_list,
       "brief": brief,
     }));
   }

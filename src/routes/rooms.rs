@@ -28,7 +28,7 @@ use crate::listings::Read;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::{Road, providers};
-use crate::roads::{added, brief, keeping, own_program};
+use crate::roads::{added, brief, keeping, listed, own_program};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
 
@@ -99,6 +99,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let added = added::is_added(db, room).await.map_err(store)?;
   let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
   let own_program = own_program::own_program(db, room).await.map_err(store)?;
+  let on_list = listed::listed(db, room).await.map_err(store)?;
   let brief = brief::brief(db, room).await.map_err(store)?;
 
   Ok(json!({
@@ -116,6 +117,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "privateOf": privacy.account(),
     "sealed": privacy.sealed(),
     "ownProgram": own_program,
+    "listed": on_list,
     "brief": brief,
   }))
 }
@@ -610,6 +612,9 @@ struct Adding {
   /// The account that opens an agent room, its first member.
   #[serde(default)]
   opened_by: Option<i64>,
+  /// Whether an agent room stands on the console's room list; unnamed, it does.
+  #[serde(default)]
+  listed: Option<bool>,
 }
 
 /// What a room to add is chosen as: a room of the account, or a conversation to start.
@@ -705,6 +710,14 @@ pub async fn add_room(State(served): State<Served>, headers: HeaderMap, body: By
 
   if asked.provider.is_none() {
     return agent_room(served, asked).await;
+  }
+
+  if asked.listed.is_some() {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "Only an agent room is added with `listed`.",
+    ));
   }
 
   let chosen = asked.chosen()?;
@@ -842,6 +855,10 @@ async fn agent_room(served: Served, asked: Adding) -> Accepted {
   // The account that opened it is its first member, let in by itself, and no line is said of it.
   if let Some(opener) = asked.opened_by {
     crate::accounts::let_in(receiver.db(), room, opener, opener).await.map_err(store)?;
+  }
+
+  if let Some(on_list) = asked.listed {
+    listed::set(receiver.db(), room, on_list, crate::now_ms()).await.map_err(store)?;
   }
 
   // The room is registered now, so its owners and members are written.
@@ -1182,6 +1199,12 @@ struct OwnProgramBody {
   own_program: bool,
 }
 
+/// Whether a room stands on the console's room list, as a write carries it.
+#[derive(Deserialize)]
+struct ListedBody {
+  listed: bool,
+}
+
 /// A room's brief as a write carries it: null takes it away.
 #[derive(Deserialize)]
 struct BriefBody {
@@ -1262,6 +1285,18 @@ pub async fn set_own_program(State(served): State<Served>, writable: WritableRoo
     .map_err(store)?;
 
   answered(json!({ "ownProgram": asked.own_program }))
+}
+
+/// `PUT /rooms/{roomId}/listed`: whether the room stands on the console's room list; a room left off it belongs to
+/// another unit's screen (docs/api.md, 「Rooms」).
+pub async fn set_listed(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let room = writable.room;
+  let asked = read::<ListedBody>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  listed::set(receiver.db(), room, asked.listed, crate::now_ms()).await.map_err(store)?;
+
+  answered(json!({ "listed": asked.listed }))
 }
 
 /// `PUT /rooms/{roomId}/brief`: the room's brief, or none where it is null or blank (docs/bmo-window.md, 「What

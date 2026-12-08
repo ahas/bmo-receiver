@@ -109,6 +109,10 @@ async fn fill(scratch: &Scratch, data: &std::path::Path, room: i64) {
     ),
     (r#"INSERT INTO "photo_chats" ("chat_id", "look") VALUES ($1, 1)"#, vec![room.into()]),
     (
+      r#"INSERT INTO "unlisted_rooms" ("chat_id", "set_at") VALUES ($1, 1)"#,
+      vec![room.into()],
+    ),
+    (
       r#"INSERT INTO "random_draw_rooms" ("chat_id", "next_seed", "next_commitment") VALUES ($1, 's', 'c')"#,
       vec![room.into()],
     ),
@@ -218,6 +222,11 @@ async fn a_room_is_shown_then_taken_whole_as_shown_and_every_other_room_left_sta
   assert_eq!(shown_rows(&goes, "message_metadata"), 1);
   assert_eq!(shown_rows(&goes, "avatars"), 1);
   assert_eq!(shown_rows(&goes, "run_records"), 1);
+  assert_eq!(
+    shown_rows(&goes, "unlisted_rooms"),
+    1,
+    "a room left off the list is swept by its chat_id"
+  );
   assert!(shown["stays"].as_array().unwrap().is_empty());
   assert_eq!(shown["pictures"].as_array().unwrap().len(), 1);
   assert_eq!(shown["folders"].as_array().unwrap().len(), 3);

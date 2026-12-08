@@ -405,6 +405,11 @@ impl ReceiverClient {
     Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "own-program"], own)).await
   }
 
+  /// `PUT /rooms/{roomId}/listed`.
+  pub async fn set_listed(&self, room_id: i64, listed: &Listed) -> Answer<Listed> {
+    Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "listed"], listed)).await
+  }
+
   /// `PUT /rooms/{roomId}/brief`.
   pub async fn set_brief(&self, room_id: i64, brief: &RoomBrief) -> Answer<RoomBrief> {
     Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "brief"], brief)).await
