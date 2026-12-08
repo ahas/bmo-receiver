@@ -378,8 +378,7 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
 }
 
 #[tokio::test]
-async fn a_members_words_refused_in_their_own_account_go_named_in_the_services_own_voice_and_unread_ones_nowhere()
- {
+async fn a_members_words_refused_in_their_own_account_stay_refused_and_unread_ones_carry_nowhere() {
   let scratch = Scratch::new().await;
   let (front, chat) = stood_in_rooms(
     &scratch,
@@ -389,7 +388,7 @@ async fn a_members_words_refused_in_their_own_account_go_named_in_the_services_o
   let words = format!("/rooms/{NAMING_NONE}/words");
 
   post(&front, &words, json!({ "account": MEMBER, "name": "Mem", "text": "hi" })).await;
-  // A sticker has no words to put the name before, so it goes in no one else's voice.
+  // A sticker is carried in no voice of the service's own either.
   acts(
     &front,
     MEMBER,
@@ -398,7 +397,7 @@ async fn a_members_words_refused_in_their_own_account_go_named_in_the_services_o
     json!({ "emoji": "👍" }),
   )
   .await;
-  // The owner's words refused in his own account go named in the service's own voice, as anyone's do.
+  // The owner's words refused in his own account stay refused, as anyone's do.
   post(
     &front,
     &format!("/rooms/{NAMING_NONE}/words"),
@@ -410,13 +409,9 @@ async fn a_members_words_refused_in_their_own_account_go_named_in_the_services_o
 
   let sent = chat.sent();
 
-  assert_eq!(sent.len(), 2, "{sent:?}");
-  assert_eq!((sent[0].mode, sent[0].account_id), (Some(ChatVoice::BotAccount), Some(MEMBER)));
-  assert!(matches!(&sent[0].send, ChatSend::Text { text, .. } if text == "Mem: hi"), "{sent:?}");
-  assert_eq!((sent[1].mode, sent[1].account_id), (Some(ChatVoice::BotAccount), Some(OWNERS_ACCOUNT)));
   assert!(
-    matches!(&sent[1].send, ChatSend::Text { text, .. } if text == "owner-a: his"),
-    "{sent:?}"
+    sent.is_empty(),
+    "a refusal in the person's own account stays a refusal and the unread ones go nowhere, carried in the service's own voice to nobody: {sent:?}"
   );
 }
 

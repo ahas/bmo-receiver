@@ -7,13 +7,10 @@
 use std::path::Path;
 
 use bmo_chat_client::{
-  AlbumItem, ChatCapability, ChatDeclaration, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice,
-  ClientFailure, ErrorCode, FileBody, FileItem,
+  AlbumItem, ChatCapability, ChatSend, ChatSendRequest, ChatVoice, ClientFailure, FileBody, FileItem,
 };
 use receiver_client::UnsentFile;
 use receiver_codes::OwnerSendRefusal;
-use receiver_policy::fill_marks;
-use receiver_policy::roads::ROADS;
 use receiver_ports::chat::Chat;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
@@ -300,35 +297,6 @@ impl Carried {
       fold: false,
     })
   }
-
-  /// The same words with the speaker's shown name before them, as the policy writes a relay in a provider's own
-  /// voice (docs/receiver.md, 「Console rooms and accounts」): the words of a send, or the caption of files and of
-  /// a voice; a send carrying neither goes as it stands.
-  pub fn named(&self, name: &str) -> Self {
-    let named = |text: &str| fill_marks(&ROADS.relay.named, &[("name", name), ("text", text)]);
-
-    match self {
-      Self::Send(ChatSend::Text { text, silent, fold }) => Self::Send(ChatSend::Text {
-        text: named(text),
-        silent: *silent,
-        fold: *fold,
-      }),
-      Self::Send(send) => Self::Send(send.clone()),
-      Self::Files { files, caption } => Self::Files {
-        files: files.clone(),
-        caption: named(caption),
-      },
-      Self::Voice { audio, caption } => Self::Voice {
-        audio: audio.clone(),
-        caption: named(caption),
-      },
-    }
-  }
-
-  // Whether `named` has words to put a name before.
-  fn nameable(&self) -> bool {
-    matches!(self, Self::Send(ChatSend::Text { .. }) | Self::Files { .. } | Self::Voice { .. })
-  }
 }
 
 /// Who said a kept message, as its carriage to a chat service reads it (docs/receiver.md, 「A room's chat
@@ -366,8 +334,6 @@ struct Way {
   voice: Option<ChatVoice>,
   speaker: Option<String>,
   account: Option<i64>,
-  /// The name put before the words, where nothing else of the send says whose they are.
-  named: Option<String>,
   yields: Yields,
 }
 
@@ -376,8 +342,6 @@ struct Way {
 enum Yields {
   /// None: what is refused stays refused.
   Never,
-  /// The speaker it names not taken.
-  ToSpeaker,
   /// Any refusal the service answers.
   ToAny,
 }
@@ -386,9 +350,6 @@ impl Yields {
   fn to(self, failure: &ClientFailure) -> bool {
     match self {
       Self::Never => false,
-      Self::ToSpeaker => {
-        matches!(failure.code(), Some(ErrorCode::SpeakerNotAllowed | ErrorCode::SpeakerUnnumbered))
-      }
       Self::ToAny => matches!(
         failure,
         ClientFailure::Answered {
@@ -415,21 +376,9 @@ impl Way {
       voice,
       speaker: None,
       account: None,
-      named: None,
       yields: Yields::Never,
     }
   }
-}
-
-/// The voice a provider speaks in as itself: a `bot-account` or `own-account` mode it declares active, never a
-/// person's account; none where it declares neither.
-fn own_voice(declared: &ChatDeclaration) -> Option<ChatVoice> {
-  declared
-    .modes
-    .iter()
-    .filter(|mode| mode.standing == ChatModeStanding::Active)
-    .map(|mode| mode.voice)
-    .find(|voice| matches!(voice, ChatVoice::BotAccount | ChatVoice::OwnAccount))
 }
 
 /// What a file is to a road.
@@ -1113,12 +1062,6 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
         way
       };
 
-      if way.named.is_some() && !delivery.carried.nameable() {
-        name(&key, Carriage::NoVoice("it has no words to name its speaker by".to_owned()));
-
-        break;
-      }
-
       match carry(db, roads, service.as_ref(), &key, delivery, &way).await {
         Went::NextWay => {}
         Went::As(took) => {
@@ -1191,11 +1134,11 @@ async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Optio
 }
 
 // The ways one chat service is handed what someone said, each taken where the one before it yields, or why there is
-// none: a person's own account first, as `persons_way` gives it; then, for an
-// account in the console, the provider's own voice and that account, naming the account as the speaker where the
-// provider takes speakers and its shown name before the words otherwise; and for everyone else the voice the service
-// answers the room by, in the account of the person or of the agent's owner where that voice is a person's. A
-// service that reads the room in the owner's account alone is handed people's own accounts alone.
+// none: a person's own account first, as `persons_way` gives it; and for everyone else the voice the service answers
+// the room by, in the account of the person or of the agent's owner where that voice is a person's. A console
+// account's words go in their own messenger account alone: with no way of the person's there, the message is held
+// back and the console is told why, never carried in the provider's own voice naming the account. A service that
+// reads the room in the owner's account alone is handed people's own accounts alone.
 async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, String> {
   let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
 
@@ -1204,29 +1147,10 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
   }
 
   match said_by {
-    SaidBy::Account { account, name } => {
-      let declared = roads.declaration(key).await;
-
-      if let Some((declared, voice)) = declared.and_then(|it| own_voice(&it).map(|voice| (it, voice))) {
-        let own = || Way {
-          account: Some(*account),
-          ..Way::voiced(Some(voice))
-        };
-
-        if declared.speakers {
-          ways.push(Way {
-            speaker: Some(crate::accounts::identity_key(*account)),
-            yields: Yields::ToSpeaker,
-            ..own()
-          });
-        }
-
-        ways.push(Way {
-          named: Some(name.clone()),
-          ..own()
-        });
-      }
-    }
+    // An account's console words go in their own messenger account alone, the way `persons_way` above gave; nothing
+    // of the provider's own voice is added here, so with no way of the person's the message is held back and the
+    // console is told why, never sent in the provider's voice naming the account.
+    SaidBy::Account { .. } => {}
     SaidBy::Person { .. } | SaidBy::Agent { .. } => {
       let account = match said_by {
         SaidBy::Person { account } => Some(*account),
@@ -1305,10 +1229,7 @@ async fn carry(
     Some(target) => number_on(db, chat_id, target, key).await,
     None => None,
   };
-  let carried = match &way.named {
-    Some(name) => &delivery.carried.named(name),
-    None => &delivery.carried,
-  };
+  let carried = &delivery.carried;
   let sends: Vec<FileSend> = match carried {
     Carried::Send(send) => vec![FileSend {
       send: send.clone(),

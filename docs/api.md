@@ -770,8 +770,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   owner's sender for the owner's account and under the account's record identity for any other, under the name the
   call gives, and from there are kept, woken on and carried as any message, whether they are the owner's read off
   the sender (`docs/receiver.md`, 「Console rooms and accounts」, 「Words from the console」). On a messenger they go
-  in the account's own messenger account where its person set one there and in the provider's own voice naming it
-  otherwise, the owner's as anyone's. Words from any account but its own in a private room are refused 403
+  in the account's own messenger account where its person set one there and the service declares the mode, the
+  owner's as anyone's; where there is no such way the words are not carried and the console is told the reason
+  beside the message, never in the provider's own voice naming the account. Words from any account but its own in a private room are refused 403
   `private-room`, an `account` or `name` missing 400 `bad-request`, and a web unit that cannot say which account is
   the owner's 502 `upstream-failed`. Every one of these routes is the console
   relay's alone, under the console's token (「Auth」 above), and refused 403 `forbidden` under the receiver's own.

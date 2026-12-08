@@ -535,8 +535,9 @@ flowchart TD
   - The words are archived in the room under a console number (`docs/unified-bmo.md`, 「The cases」), under the
     sender the account's words stand under (「Console rooms and accounts」) and the name the call gives, and handed
     to the room's conversations as any words of that sender are; then they go to the room's other providers as
-    every kept message does, in the account's own messenger account where its person set one and in the provider's
-    own voice naming it otherwise (「Console rooms and accounts」, 「An account's words on a messenger」).
+    every kept message does, in the account's own messenger account where its person set one there and the service
+    declares the mode; where there is no such way the words are not carried and the console is told the reason
+    beside the message (「Console rooms and accounts」, 「An account's words on a messenger」).
   - A `replyTo` names the archived message the words answer; one the archive does not hold is refused 409 and
     nothing is kept.
   - The files of one call are archived as one message carrying every file in the order the call gave them and the
@@ -702,20 +703,14 @@ flowchart TD
   for the owner's account and its record identity for any other, and is carried as that account's words are; a
   forward naming no account is refused, never kept as the owner's.
 - **An account's words on a messenger.** The room's chat services are handed the words as every kept message is
-  (「A room's chat providers」), each provider deciding by what it declares how the speaker reaches its room:
-  - an account's words go in `human-reader`, naming that account, where its person set a messenger account on that
-    service (「A person's messenger account」) and the service declares the mode. The setting is read the one same way
-    for everyone; where it cannot be read, the words are not carried there and the journal says why;
-  - an account's words, the owner's as anyone's, where its person set none there or the service refuses them in that person's account,
-    go in the provider's own voice, a `bot-account` or `own-account` mode it declares
-    active, and name that account as the one they go out in (`accountId`), never the room's leader's, so a
-    provider that holds an account for each person sends them in that person's own or refuses them. A provider
-    that declares `speakers` is handed the account as the speaker, `account:<account>`, and speaks as the identity
-    it links to that account where it holds one; where it refuses that speaker, or declares no `speakers`, the
-    words go in its own voice with the speaker's shown name before them, as the policy's `[relay]` form writes it
-    (`roads.toml`). A sticker has no words to put a name before, so it does not go that way;
-  - a provider with no voice of its own active is handed nothing of another account's words, and the journal says
-    so, so no account's words go out in another person's account.
+  (「A room's chat providers」). An account's words go in that account's own messenger account alone: in
+  `human-reader`, naming that account, where its person set a messenger account on that service (「A person's
+  messenger account」) and the service declares the mode. The setting is read the one same way for everyone, the
+  owner's as anyone's. Where there is no such way — the person set none on that service, the service declares no
+  such mode, or the service refuses them in that person's account — the words are not carried there: the reason is
+  kept beside the message (`message_undelivered`), the console is told and shows it next to the message, and a
+  refusal in that person's account stays a refusal with the service's own code. They go in no voice of the
+  provider's and in no speaker's, so no account's words go out in another person's account or in the provider's own.
 
 ## Whether someone outside the company sits in a room
 
@@ -979,13 +974,11 @@ flowchart TD
   `private-room`. The mark stands for the base's six seconds unless the console tells it again, and is told on the
   stream as any mark.
 - **The mark goes to the room's chat services as a `typing` send in the writer's own voice,** as an account's words
-  would (「Console rooms and accounts」), to each provider on the room's list that declares the `typing` verb: the
-  owner's, and that of a person who set a messenger account there, in `human-reader`, naming the writer's account
-  as `accountId`; another account's in the service's own voice naming that account, and as `speaker`
-  `account:<account>` where the service declares `speakers`, never in another person's account. A service with no
-  voice of its own, or one that reads the room in the owner's account alone, is handed no mark in its own voice. A
-  service that refuses lets it go: the receiver says nothing of it and the mark goes nowhere else. Off is handed
-  once, as the console tells it.
+  go (「Console rooms and accounts」), to each provider on the room's list that declares the `typing` verb: in
+  `human-reader`, naming the writer's account as `accountId`, where the writer set a messenger account on that
+  service and the service declares the mode, the owner's as anyone's. An account that set none is handed no mark,
+  and the mark goes in no voice of the service's own and as no `speaker`. A service that refuses lets it go: the
+  receiver says nothing of it and the mark goes nowhere else. Off is handed once, as the console tells it.
 
 ### A read made unseen
 

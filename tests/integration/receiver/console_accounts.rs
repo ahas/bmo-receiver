@@ -311,14 +311,23 @@ async fn words_another_account_says_carry_nothing_granted_to_the_owner() {
   assert_eq!(status, StatusCode::FORBIDDEN);
   assert_eq!(refusal["code"], "private-room");
 
-  // On a messenger her words go in the road's own voice with her name before them, never in the owner's.
+  // On a messenger her words go in her own account alone; she set none, so they are not carried and the reason is
+  // kept beside the message, never in the road's own voice.
   said(&stood.port, LINKED, BEA, "Bea", "hello there").await;
 
-  assert_eq!(
-    carried(&stood.linked),
-    [("Bea: hello there".to_owned(), Some(ChatVoice::BotAccount), None)]
+  assert!(
+    carried(&stood.linked).is_empty(),
+    "she set no messenger account, so her words go out in no voice, never the road's own"
   );
-  assert_eq!(stood.linked.sent()[0].account_id, Some(BEA), "in her account, not the room's leader's");
+
+  let (_, line) = asked(&stood.port, "GET", &format!("/rooms/{LINKED}/messages"), None).await;
+  let und = line["items"][0]["undelivered"].as_array().unwrap();
+  assert_eq!(und.len(), 1, "one undelivered line kept beside the held-back words: {line}");
+  assert_eq!(
+    (und[0]["reason"].clone(), und[0]["provider"].clone()),
+    (json!("no-voice"), json!("road-a")),
+    "the line says why: no messenger account of hers, on the road that could not carry them"
+  );
 }
 
 #[tokio::test]
@@ -346,31 +355,25 @@ async fn the_owners_account_through_the_console_speaks_as_his_own_sender_and_the
 
   said(&stood.port, LINKED, OWNERS, "Owner", "hello there").await;
 
-  // His own chat is the messenger's one-to-one with him, so his words there are carried on it as well.
-  assert_eq!(
-    carried(&stood.linked),
-    [
-      ("Owner: the answer is yes".to_owned(), Some(ChatVoice::BotAccount), None),
-      ("Owner: hello there".to_owned(), Some(ChatVoice::BotAccount), None)
-    ],
-    "on a messenger his words go as anyone's do who set no messenger account of their own"
+  // His own chat is the messenger's one-to-one with him, but he set no messenger account, so his words there are
+  // not carried either: the reason is kept beside each, never in the road's own voice.
+  assert!(
+    carried(&stood.linked).is_empty(),
+    "he set no messenger account, so his words go out in no voice, the owner's as anyone's"
   );
 }
 
 #[tokio::test]
-async fn a_provider_that_takes_speakers_speaks_as_the_account_it_knows_and_names_any_other() {
+async fn a_provider_that_takes_speakers_speaks_as_no_account_and_names_no_one_for_console_words_without_a_messenger_account()
+ {
   let stood = stood(false).await;
 
   said(&stood.port, SPOKEN, CAL, "Cal", "from Cal").await;
   said(&stood.port, SPOKEN, BEA, "Bea", "from Bea").await;
 
-  assert_eq!(
-    carried(&stood.spoken),
-    [
-      ("from Cal".to_owned(), Some(ChatVoice::BotAccount), Some("account:8".to_owned())),
-      ("Bea: from Bea".to_owned(), Some(ChatVoice::BotAccount), None),
-    ],
-    "Cal's words as Cal; Bea's, refused as a speaker it has no number for, named in its own voice"
+  assert!(
+    carried(&stood.spoken).is_empty(),
+    "the room's speakers and the provider's own voice carry no account's console words that set no messenger account"
   );
 }
 
@@ -851,7 +854,8 @@ async fn a_messengers_member_with_no_console_membership_is_answered_as_before() 
 }
 
 #[tokio::test]
-async fn files_another_account_sends_stand_under_its_identity_and_go_out_in_the_roads_own_voice() {
+async fn files_another_account_sends_stand_under_its_identity_and_are_held_back_without_a_messenger_account()
+ {
   let stood = stood(false).await;
   let beas = identity(&stood.port, BEA).await;
   let body = format!(
@@ -874,10 +878,10 @@ async fn files_another_account_sends_stand_under_its_identity_and_go_out_in_the_
   assert_eq!(status, StatusCode::OK, "{answer}");
   assert_eq!(kept_as(&stood, LINKED, answer["id"].as_i64().unwrap()).await, (beas, "Bea".to_owned()));
 
-  let sent = carried(&stood.linked);
-
-  assert!(sent.iter().all(|(_, voice, _)| *voice == Some(ChatVoice::BotAccount)), "{sent:?}");
-  assert!(sent.iter().any(|(words, _, _)| words.contains("Bea: look")), "{sent:?}");
+  assert!(
+    carried(&stood.linked).is_empty(),
+    "she set no messenger account, so her words and files are carried in no voice"
+  );
 }
 
 const MEBIBYTE: usize = 1024 * 1024;

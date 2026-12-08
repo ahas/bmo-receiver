@@ -267,7 +267,7 @@ async fn a_service_that_stops_being_ready_ends_its_marks_and_leaves_its_presence
 }
 
 #[tokio::test]
-async fn the_consoles_typing_is_told_and_handed_to_the_room_in_the_writers_own_voice() {
+async fn the_consoles_typing_of_an_account_without_a_messenger_account_is_told_but_carried_nowhere() {
   let stood = stood().await;
 
   for account in [OWNERS, BEA] {
@@ -297,16 +297,11 @@ async fn the_consoles_typing_is_told_and_handed_to_the_room_in_the_writers_own_v
       .collect::<Vec<_>>()
   };
 
-  until("both marks handed to the room", || typed().len() == 2).await;
-
-  let mut handed = typed();
-
-  handed.sort_by_key(|(_, account)| *account);
-
-  assert_eq!(
-    handed,
-    [(Some(ChatVoice::BotAccount), Some(OWNERS)), (Some(ChatVoice::BotAccount), Some(BEA))],
-    "each in the service's own voice naming it, the owner's as anyone's who set no messenger account"
+  // Neither account set a messenger account, so neither typing mark is handed to the room: the console is told
+  // them, and the road is handed none, just as their words are carried nowhere.
+  assert!(
+    typed().is_empty(),
+    "an account that set no messenger account has its typing carried to the room nowhere"
   );
 
   let (status, answer) =

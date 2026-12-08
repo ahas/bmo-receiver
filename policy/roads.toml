@@ -40,12 +40,6 @@ writing = "This room shows your markdown as you wrote it: the marks stand as mar
 picture = "[사진]"
 voice = "[음성]"
 
-# How another account's words said in the console go to a chat service that cannot speak as that account's own
-# identity there: in its own voice, the account's shown name {name} before the words {text}
-# (docs/receiver.md, 「Console rooms and accounts」).
-[relay]
-named = "{name}: {text}"
-
 # What an agent's words carry before them where they go out in the owner's own account, so a reader of the room
 # tells them from his: the agent's own name tag where its registration names one, else this, its label {name} in
 # it; the send hands it to the chat service as the send's prefix, a line break after it (docs/receiver.md,

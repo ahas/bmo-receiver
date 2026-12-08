@@ -87,14 +87,6 @@ pub struct Filling {
   pub most_rows: u32,
 }
 
-/// How another account's words said in the console go to a chat service that cannot speak as that account there.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Relay {
-  /// The words as they go, the shown name `{name}` before the words `{text}`.
-  pub named: String,
-}
-
 /// What an agent's words carry before them where they go out in the owner's own account (docs/receiver.md, 「A
 /// room's chat providers」).
 #[derive(Debug, Deserialize)]
@@ -109,7 +101,6 @@ pub struct NameTag {
 pub struct Roads {
   pub record: Record,
   pub marks: Marks,
-  pub relay: Relay,
   pub name_tag: NameTag,
   pub pictures: Pictures,
   pub gathering: Gathering,
