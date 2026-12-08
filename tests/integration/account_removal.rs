@@ -20,6 +20,7 @@ use tower::ServiceExt;
 
 use bmo_receiver::accounts::identity;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::relations;
 use bmo_receiver::routes::routes;
 
 use crate::integration::common::Scratch;
@@ -139,6 +140,8 @@ async fn no_one_removes_another_accounts_private_room_or_a_sealed_one_the_admini
 
   private_room(&scratch, &data, OWN_A, Some(LEAVING)).await;
   private_room(&scratch, &data, SEALED, None).await;
+  // The store holds the leaving account its room's owner, as the receiver writes it on keeping the room private.
+  relations::room_synced(&front.standing.receiver, OWN_A).await.unwrap();
 
   let (status, refused) =
     asked(&front, "DELETE", &format!("/rooms/{OWN_A}?by={LEAVING}"), TOKEN, &[]).await;

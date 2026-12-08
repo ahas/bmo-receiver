@@ -90,7 +90,7 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
 // How far the asker of a send reaches on this machine: the reach of the account the supervisor it names acts as,
 // which is the one rule every call that names a path is judged by (docs/room-files.md, 「Tools that take a
-// path」). A send whose asker names no supervisor is the deployment's own hand and reaches everywhere.
+// path」). A send whose asker names no supervisor acts as no account and is refused, reaching nothing.
 async fn reach(receiver: &Receiver, asker: &Asker) -> Result<Reach, VerbError> {
   super::supervisors::reach(receiver, asker.agent_name.as_deref())
     .await

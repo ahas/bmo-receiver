@@ -480,6 +480,8 @@ pub struct Receiver {
   leaders: Arc<wake::agents::Leaders>,
   listings: Arc<crate::listings::Listings>,
   admin_senders: Arc<crate::relations::AdminSenders>,
+  // How permissions are judged, read once as the service starts (`crate::platform_mode`).
+  platform_mode: crate::platform_mode::PlatformMode,
   speech: Speech,
   news: Arc<dyn News>,
   wake: Arc<dyn Wake>,
@@ -592,6 +594,7 @@ impl Receiver {
       leaders,
       listings,
       admin_senders: Arc::default(),
+      platform_mode: crate::platform_mode::PlatformMode::default(),
       news,
       wake: Arc::new(Nobody),
       pass: Arc::default(),
@@ -726,6 +729,19 @@ impl Receiver {
       Some(told) => told.insert(chat_id),
       None => false,
     }
+  }
+
+  /// The same receiver, judging permissions in the platform mode given (`crate::platform_mode`) rather than as
+  /// console mode.
+  pub fn in_platform_mode(mut self, mode: crate::platform_mode::PlatformMode) -> Self {
+    self.platform_mode = mode;
+    self.admin_senders = Arc::new(crate::relations::AdminSenders::new(mode));
+    self
+  }
+
+  /// How the receiver judges permissions.
+  pub fn platform_mode(&self) -> crate::platform_mode::PlatformMode {
+    self.platform_mode
   }
 
   /// The same receiver, with the situation update turn on or off.

@@ -24,6 +24,9 @@ Beside its own listen address, its token and its database it names, for each uni
 address and the token that unit takes. A chat service's base address names the receiver's `/chat` prefix, where
 the protocol's receiving-side routes stand.
 
+How permissions are judged is no setting of this file: the platform mode is read once at start from
+`env/platform-mode` under the data root it names (`docs/receiver.md`, 「Who may do what」).
+
 The address is one of the two roads the receiver answers. The other is the machine's Unix socket standing beside
 that address's port (`bmo-app-transport`, whose document is the base's `docs/transport.md`), and that is the road
 a caller within the machine takes; a caller on another machine finds no socket beside the address and is answered

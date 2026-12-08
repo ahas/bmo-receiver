@@ -36,6 +36,7 @@ mod notice_switches;
 mod owed_replies;
 mod own_programs;
 mod owner_room;
+mod platform_mode;
 mod private_thread;
 mod quiet_turns;
 mod reattach;

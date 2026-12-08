@@ -649,7 +649,28 @@ async fn rows_message(
 
 /// The chat services' receiving-side routes over this receiver, answering only a request that carries the
 /// receiver's token. They stand under `/chat`, so a provider's base address names that prefix and the
-/// receiver's own `/rooms` stays its own.
+/// receiver's own `/rooms` stays its own. An empty token is no credential: under one every request is refused, an
+/// empty bearer among them.
 pub fn routes(receiver: Receiver, token: impl Into<String>) -> axum::Router {
-  axum::Router::new().nest("/chat", receiver_router(Arc::new(receiver), token))
+  let token = token.into();
+  let empty = token.trim().is_empty();
+  let routes = axum::Router::new().nest("/chat", receiver_router(Arc::new(receiver), token));
+
+  if empty {
+    return routes.layer(axum::middleware::from_fn(no_credential));
+  }
+
+  routes
+}
+
+// Every request refused, as one carrying no token the receiver knows.
+async fn no_credential(
+  _request: axum::extract::Request,
+  _next: axum::middleware::Next,
+) -> axum::response::Response {
+  use axum::response::IntoResponse;
+
+  let error = WireError::new(ErrorCode::Unauthorized, "The bearer token is missing or wrong.");
+
+  (axum::http::StatusCode::UNAUTHORIZED, axum::Json(error)).into_response()
 }

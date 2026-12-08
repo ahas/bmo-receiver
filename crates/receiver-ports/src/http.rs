@@ -92,6 +92,8 @@ pub enum PortFailure {
   Undecodable { url: String, why: String },
   /// The call failed after it may have reached a listener, so it is not offered again.
   Transport { url: String, why: String },
+  /// The unit was given no token, so a call that is to carry one was not made.
+  NoToken { base: String },
 }
 
 impl PortFailure {
@@ -134,6 +136,7 @@ impl fmt::Display for PortFailure {
         write!(f, "{url} answered in a shape the call does not have: {why}")
       }
       Self::Transport { url, why } => write!(f, "The call to {url} failed: {why}"),
+      Self::NoToken { base } => write!(f, "{base} was given no token, so the call was not made"),
     }
   }
 }
@@ -187,6 +190,18 @@ impl Caller {
       patience: Patience::default(),
       client,
     }
+  }
+
+  /// Nothing where the unit was given a token, else the failure of a call that is to carry one, which is then not
+  /// made: an empty token is no credential.
+  pub fn token_given(&self) -> Answer<()> {
+    if self.token.trim().is_empty() {
+      return Err(PortFailure::NoToken {
+        base: self.base.clone(),
+      });
+    }
+
+    Ok(())
   }
 
   pub fn with_patience(mut self, patience: Patience) -> Self {

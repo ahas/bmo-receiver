@@ -110,7 +110,8 @@ pub async fn ping(State(served): State<Served>, query: Query<Tokened>, body: Byt
   let asked = read::<Ping>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
 
-  if query.token != *served.token {
+  // An empty token is no credential, so a receiver configured with none answers no hook.
+  if served.token.is_empty() || query.token != *served.token {
     return Err(refused(
       StatusCode::UNAUTHORIZED,
       "unauthorized",

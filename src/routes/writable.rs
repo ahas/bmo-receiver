@@ -17,7 +17,7 @@ use axum::{
 use receiver_codes::RoomAccountRefusal;
 use serde_json::Value;
 
-use super::{Refusal, Served, code, refused, store};
+use super::{Refusal, Served, code, refused, store, unit};
 use crate::accounts::{self, Privacy};
 use crate::receiver::{NotReceived, Receiver};
 
@@ -166,16 +166,26 @@ impl Writer {
   }
 
   /// A room the write changes, refused 403 `private-room` where it is another account's private room, or a sealed
-  /// one, for any account; the platform grant is refused nowhere.
+  /// one, for any account; the platform grant is refused nowhere. A private room is the account's own where the
+  /// record keeps it private to that account and the relation store holds the account its owner, the tuple the
+  /// receiver writes as it keeps the room private (`crate::relations::room_synced`); a store that does not answer
+  /// refuses 502 `upstream-failed`.
   pub async fn room(&self, receiver: &Receiver, room: i64) -> Result<(), Refusal> {
     let Actor::Account(account) = self.actor else {
       return Ok(());
     };
+    let refusal = || code(&RoomAccountRefusal::PrivateRoom { room, account });
 
     match accounts::privacy(receiver, room).await.map_err(reached)? {
       Privacy::Shared => Ok(()),
-      Privacy::Of(own) if own == account => Ok(()),
-      Privacy::Of(_) | Privacy::Sealed => Err(code(&RoomAccountRefusal::PrivateRoom { room, account })),
+      Privacy::Of(own) if own == account => {
+        if crate::relations::owns_room(receiver, account, room).await.map_err(unit)? {
+          Ok(())
+        } else {
+          Err(refusal())
+        }
+      }
+      Privacy::Of(_) | Privacy::Sealed => Err(refusal()),
     }
   }
 

@@ -29,6 +29,8 @@ pub fn unreachable(why: &PortFailure) -> bool {
     PortFailure::Unreachable { .. } | PortFailure::Transport { .. } => true,
     PortFailure::Answered { status, .. } => (502..=504).contains(status),
     PortFailure::NotAnAddress { .. } | PortFailure::Undecodable { .. } => false,
+    // A call never made heard nothing, and making it again makes it no more.
+    PortFailure::NoToken { .. } => false,
   }
 }
 

@@ -358,6 +358,16 @@ flowchart TD
   `docs/accounts.md`, its relation calls). The receiver keeps no permission rule of its own: it asks the store
   with the service's token and reads its yes or no. A store that does not answer refuses the act, 502
   `upstream-failed`, and no rule of the receiver's stands in for it.
+- **The platform mode decides whether the store is asked at all,** read once at start from `env/platform-mode`
+  under the data root (bmo-web's install input `platform.mode`). `console` is the mode beside the web console: an
+  act is allowed only where a tuple the store holds says so, and a web unit named no address or token, one that
+  does not answer, answers unreadably or answers a batch of another count refuses it. `standalone` judges nothing:
+  every relation check is allowed without asking the store, every account is a platform administrator and every
+  sender's words carry that standing, and no tuple is written or removed. A file missing, unreadable, empty or
+  naming any other word is console mode, said on one line at start; nothing else decides the mode.
+- **The receiver's own token is the deployment's own grant** in both modes, and an empty one matches nothing: a
+  receiver configured with none lets no request in under it, on its own routes, the chat services' hand-over
+  routes and the warmer's hook alike.
 - **The calls:** `POST /relations/check {subject, relation, object}` answering `{allowed}`, `POST
   /relations/checks {checks}` answering `{allowed}` in the same order, `POST /relations/subjects {relation,
   object}` answering the `{subjects}` holding that relation, and `PUT` or `DELETE /relations` with one tuple. A
@@ -377,7 +387,9 @@ flowchart TD
 - **A platform administrator** is an account holding `admin` on `platform:root`. Several may hold it, and none
   is marked in any configuration, room or header. The receiver asks the store for one account's standing when a
   call names it, and lists every holder where it needs them all: the senders whose words carry an administrator's
-  standing are the ones the web unit links to those accounts, read afresh as words arrive and a round opens.
+  standing are the ones the web unit links to those accounts, read afresh as words arrive and a round opens, and a
+  read that fails leaves none holding it until one answers. In standalone mode the holders are the accounts the
+  record keeps a private room for.
 - **What concerns the deployment as a whole and is only told** (the back, stop and rest notices, a login's end,
   a run downgraded, a road's change, the briefing's switch) goes to every platform administrator's private room,
   each as that room's own notice switches allow. What stands in one room belongs to one
@@ -623,7 +635,8 @@ flowchart TD
   is let into and cleared of members by the rule the web unit's entry check applies, and these rights are the
   manager's to extend beyond it. Who may write them is whoever governs the room (「Who governs a room」), the
   standing that locks it. The receiver judges no other right of an account here,
-  holding only that nothing in a private room is written by another account. The console offers the switches on its
+  holding only that nothing in a private room is written by another account, and that its own account writes in
+  it while the relation store holds that account the room's `owner`. The console offers the switches on its
   members list and the entry check reads what the receiver keeps, so a right a manager grants takes effect for that
   person.
 - **A BMO's private room is the record room written when the supervisor was added,** naming it alone: its own

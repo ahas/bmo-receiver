@@ -23,6 +23,7 @@ use sea_orm::DatabaseConnection;
 use serde::Deserialize;
 
 use crate::data_root::DataRoot;
+use crate::platform_mode::PlatformMode;
 use crate::receiver::{Deployment, Receiver, Units};
 use crate::roads::Roads;
 use crate::room_moves::elsewhere::Stores;
@@ -235,6 +236,11 @@ impl Config {
     })
   }
 
+  /// How the receiver judges permissions: the platform mode kept under the data root (`crate::platform_mode`).
+  pub fn platform_mode(&self) -> PlatformMode {
+    PlatformMode::read(&self.data_root)
+  }
+
   /// The data root the configuration names, with the stores under it.
   pub fn roots(&self) -> DataRoot {
     DataRoot::new(self.data_root.clone())
@@ -277,7 +283,8 @@ impl Config {
   /// A receiver on the database, for this configuration's deployment and units, with its database's place
   /// held for the reads that open a database by place rather than through the pool.
   pub fn receiver(&self, db: DatabaseConnection, call_names: Vec<String>) -> Receiver {
-    let receiver = Receiver::new(db, self.roots(), self.deployment(call_names), self.units());
+    let receiver = Receiver::new(db, self.roots(), self.deployment(call_names), self.units())
+      .in_platform_mode(self.platform_mode());
     let place: Arc<str> = self.database.clone().into();
 
     receiver.hold_place(place);

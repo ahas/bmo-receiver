@@ -462,13 +462,14 @@ pub fn routes(receiver: Receiver, bearers: impl Into<Bearers>) -> Router {
 }
 
 /// A request that carries neither the receiver's token nor the console relay's is answered with `unauthorized`;
-/// one that does is let in with the credential it carried left on it.
+/// one that does is let in with the credential it carried left on it. An empty token is no credential, so a receiver
+/// configured with none lets nothing in under it.
 async fn authorized(State(served): State<Served>, mut request: Request, next: Next) -> Response {
   let bearer = request.headers().typed_get::<Authorization<Bearer>>();
   let carried = bearer.as_ref().map(|Authorization(bearer)| bearer.token());
   let credential = match carried {
     Some(token) if served.console.as_deref() == Some(token) => Some(Credential::Console),
-    Some(token) if token == &*served.token => Some(Credential::Receiver),
+    Some(token) if !token.is_empty() && token == &*served.token => Some(Credential::Receiver),
     _ => None,
   };
 

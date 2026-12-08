@@ -1,9 +1,11 @@
 //! The configuration as the binary reads it (docs/boundary-api.md, 「Configuration」): where the brain answers,
-//! named in the file or else read off the brain's own env file under the data root.
+//! named in the file or else read off the brain's own env file under the data root; and the platform mode, read off
+//! its own file there.
 
 use std::path::Path;
 
 use bmo_receiver::config::Config;
+use bmo_receiver::platform_mode::PlatformMode;
 use receiver_ports::Peer;
 
 // A configuration whose data root is `data`, with `extra` after its units.
@@ -71,4 +73,27 @@ fn the_brain_is_the_one_the_file_names_else_the_one_its_env_file_names_else_none
     None,
     "an env file naming no address names no brain"
   );
+}
+
+#[test]
+fn the_platform_mode_is_the_word_kept_under_the_data_root_and_console_mode_for_anything_else() {
+  let data = tempfile::tempdir().unwrap();
+  let config = configured(data.path(), "");
+  let kept = data.path().join(bmo_receiver::platform_mode::FILE);
+
+  assert_eq!(config.platform_mode(), PlatformMode::Console, "a missing file is console mode");
+
+  std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+
+  for (word, mode) in [
+    ("standalone\n", PlatformMode::Standalone),
+    (" console \n", PlatformMode::Console),
+    ("", PlatformMode::Console),
+    ("Standalone", PlatformMode::Console),
+    ("open", PlatformMode::Console),
+  ] {
+    std::fs::write(&kept, word).unwrap();
+
+    assert_eq!(config.platform_mode(), mode, "{word:?}");
+  }
 }

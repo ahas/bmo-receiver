@@ -2,6 +2,7 @@
 //! 「The web unit」).
 
 use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
+use receiver_ports::http::{Peer, PortFailure};
 use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Relation, Render, User, Web};
 use serde_json::{Map, json};
 
@@ -337,4 +338,62 @@ async fn the_relation_calls_go_out_in_the_account_services_shape() {
       call("DELETE /relations", "", Some(tuple)),
     ]
   );
+}
+
+#[tokio::test]
+async fn a_relation_call_with_no_token_is_not_made_and_refuses() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer(""));
+  let room = Relation {
+    subject: "user:7".to_owned(),
+    relation: "owner".to_owned(),
+    object: "receiver/room:-1001".to_owned(),
+  };
+
+  unit.answer("POST /relations/check", 200, json!({ "allowed": true }));
+  unit.answer("POST /relations/checks", 200, json!({ "allowed": [true] }));
+  unit.answer("POST /relations/subjects", 200, json!({ "subjects": ["user:7"] }));
+  unit.answer_empty("PUT /relations", 204);
+  unit.answer_empty("DELETE /relations", 204);
+
+  assert!(matches!(web.relation_allowed(&room).await, Err(PortFailure::NoToken { .. })));
+  assert!(web.relations_allowed(std::slice::from_ref(&room)).await.is_err());
+  assert!(web.relation_holders("owner", "receiver/room:-1001").await.is_err());
+  assert!(web.relation_written(&room).await.is_err());
+  assert!(web.relation_removed(&room).await.is_err());
+  assert_eq!(unit.took(), [], "no call goes out without a token");
+
+  let unnamed = HttpWeb::new(&Peer {
+    base: String::new(),
+    token: "t".to_owned(),
+  });
+
+  assert!(matches!(unnamed.relation_allowed(&room).await, Err(PortFailure::NotAnAddress { .. })));
+}
+
+#[tokio::test]
+async fn a_relation_check_answered_with_a_failure_an_unreadable_body_or_the_wrong_count_refuses() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+  let room = Relation {
+    subject: "user:7".to_owned(),
+    relation: "owner".to_owned(),
+    object: "receiver/room:-1001".to_owned(),
+  };
+
+  unit.answer("POST /relations/check", 503, json!({ "code": "not-ready", "error": "Not yet." }));
+  unit.answer("POST /relations/checks", 200, json!({ "allowed": [true, true] }));
+
+  assert!(web.relation_allowed(&room).await.is_err(), "a store that does not answer refuses");
+  assert!(
+    matches!(
+      web.relations_allowed(std::slice::from_ref(&room)).await,
+      Err(PortFailure::Undecodable { .. })
+    ),
+    "two answers to one check are no answer"
+  );
+
+  unit.answer("POST /relations/check", 200, json!({ "allowed": "yes" }));
+
+  assert!(matches!(web.relation_allowed(&room).await, Err(PortFailure::Undecodable { .. })));
 }

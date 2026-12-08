@@ -20,6 +20,7 @@ pub mod kept;
 pub mod listings;
 pub mod open_files;
 pub mod owner_room;
+pub mod platform_mode;
 pub mod presence;
 pub mod private_rooms;
 pub mod quiet;

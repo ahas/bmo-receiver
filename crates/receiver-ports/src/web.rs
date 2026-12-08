@@ -467,6 +467,8 @@ impl Web for HttpWeb {
 
   fn relation_allowed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
     Box::pin(async move {
+      self.caller.token_given()?;
+
       let checked: UnitAllowed = self.caller.post(&["relations", "check"], relation).await?;
 
       Ok(checked.allowed)
@@ -479,10 +481,20 @@ impl Web for HttpWeb {
         return Ok(Vec::new());
       }
 
+      self.caller.token_given()?;
+
       let checked: RelationsAllowed = self
         .caller
         .post(&["relations", "checks"], &RelationChecks { checks: relations })
         .await?;
+
+      // An answer of another count than the checks asked is no answer to them.
+      if checked.allowed.len() != relations.len() {
+        return Err(PortFailure::Undecodable {
+          url: self.caller.url(&["relations", "checks"])?.to_string(),
+          why: format!("{} checks were asked and {} answered", relations.len(), checked.allowed.len()),
+        });
+      }
 
       Ok(checked.allowed)
     })
@@ -494,6 +506,8 @@ impl Web for HttpWeb {
     object: &'a str,
   ) -> BoxFuture<'a, Answer<Vec<String>>> {
     Box::pin(async move {
+      self.caller.token_given()?;
+
       let held: Holders =
         self.caller.post(&["relations", "subjects"], &HoldersOf { relation, object }).await?;
 
@@ -502,11 +516,17 @@ impl Web for HttpWeb {
   }
 
   fn relation_written<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move { self.caller.done(Method::PUT, &["relations"], relation).await })
+    Box::pin(async move {
+      self.caller.token_given()?;
+      self.caller.done(Method::PUT, &["relations"], relation).await
+    })
   }
 
   fn relation_removed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
-    Box::pin(async move { self.caller.done(Method::DELETE, &["relations"], relation).await })
+    Box::pin(async move {
+      self.caller.token_given()?;
+      self.caller.done(Method::DELETE, &["relations"], relation).await
+    })
   }
 
   fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {
