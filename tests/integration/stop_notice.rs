@@ -252,3 +252,35 @@ async fn a_start_with_no_recorded_reason_tells_its_own_fresh_deployment_and_neve
   );
   assert_eq!(take_reason(scratch.db(), None).await, None);
 }
+
+#[tokio::test]
+async fn the_stop_line_is_kept_in_every_administrators_private_room() {
+  const SECOND_ACCOUNT: i64 = 4_242;
+  const SECOND_ROOM: i64 = -9_000_000_000_020;
+
+  let scratch = Scratch::new().await;
+  let data = TempDir::new().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").holding(&[SECOND_ROOM]).owners(OWNER));
+  let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+
+  standing.web.admin(SECOND_ACCOUNT.to_string());
+  bmo_receiver::accounts::keep_private(scratch.db(), SECOND_ROOM, Some(SECOND_ACCOUNT))
+    .await
+    .unwrap();
+  bmo_receiver::receiver::rows::allow_chat(scratch.db(), SECOND_ROOM).await.unwrap();
+
+  say_stop(&standing.receiver).await;
+
+  for room in [OWNER, SECOND_ROOM] {
+    assert_eq!(
+      scratch
+        .count(
+          r#"SELECT COUNT(*) FROM "messages" WHERE "chat_id" = $1 AND "kind" = 'fixed-line'"#,
+          vec![room.into()],
+        )
+        .await,
+      1,
+      "the line is kept in the room {room}"
+    );
+  }
+}

@@ -446,8 +446,7 @@ read again at every connection. Where no socket can be named, nothing is heard o
 ### The web unit
 
 Its `docs/boundary.md` and `docs/openapi.json`, in the common format: the account model, a sender's user, a user
-and its senders, whether a user is the administrator (`GET /users/{user}`, read for `administrator`, the one place
-the receiver learns that standing, asked for the account a call names), which account is the platform
+and its senders, which account is the platform
 administrator the agent verbs of a call naming no supervisor act as as the deployment's own hand
 (`GET /accounts/administrator`, read for its `user`, 404 where none stands), whether the entry check lets one user let another into a room or take them out
 (`POST /checks/entry` with `room`, `actor`, `user` and `act`, read for `allowed`, relayed by
@@ -479,6 +478,18 @@ sender, which links nothing. The people who could set a messenger account are re
 `Owner-Key` the platform administrator's user and its `Owner-Role` `administrator`, whose list it is, read for
 each of its `users`' `user`, an account's key as decimal text, to tell each chat service whose accounts it is to
 read (`docs/receiver.md`, 「A person's messenger account」).
+
+Its relation store, the one place the receiver learns who may do what (`docs/receiver.md`, 「Who may do what」),
+each call under the receiver's token: `POST /relations/check` with `subject`, `relation` and `object`, read for
+`allowed`; `POST /relations/checks` with `checks`, read for `allowed` in the same order; `POST /relations/subjects`
+with `relation` and `object`, read for `subjects`, the subjects holding it by a tuple of their own and by no rule;
+and `PUT` and `DELETE /relations` with one tuple, answering 204. A platform administrator is a `user:<account>`
+holding `admin` on `platform:root`. The receiver's own object kind is `receiver/room:<chat>`, the chat id signed as
+the record keeps it, on which it writes `owner` tuples of `user:<account>` and `unit:<unit>`; the store's rules
+give `admin` on such a room to its `user` owners, to a head of an owner's unit or of one above it, to a head of an
+owning unit or of one above it, and, on a room with no owner, to a platform administrator. A unit's members hold
+no `admin` on a room the unit owns. Any failure of these calls, a 404 among them, refuses the act it was asked for
+as a call that did not reach.
 
 ### The voice engine
 

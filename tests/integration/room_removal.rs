@@ -368,29 +368,49 @@ async fn anyone_but_the_administrator_is_refused_and_nothing_is_written() {
 }
 
 #[tokio::test]
-async fn the_administrator_removes_another_accounts_room_and_its_owners_leave_the_store() {
+async fn the_administrator_removes_another_accounts_room_only_where_he_heads_its_leaders_unit() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+  led_by(&front, ROOM, LEADER).await;
+
+  let before = rows_of(&scratch, ROOM).await;
+
+  // Another account's room is not the administrator's, shown or taken, and nothing is written.
+  for dry_run in ["&dryRun=true", ""] {
+    let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}{dry_run}")).await;
+
+    assert_eq!(
+      (status, refused["code"].as_str()),
+      (StatusCode::FORBIDDEN, Some("not-room-leader")),
+      "{refused}"
+    );
+  }
+
+  assert_eq!(rows_of(&scratch, ROOM).await, before, "a refusal writes nothing");
+
+  // Heading the leader's unit, he governs the room and removes it, its owners going with its registration.
+  front.standing.web.heads.lock().unwrap().insert((ADMIN.to_owned(), LEADER.to_string()));
+
   let owner = bmo_receiver::relations::tuple(
     bmo_receiver::relations::user(LEADER),
     bmo_receiver::relations::OWNER,
     bmo_receiver::relations::room(ROOM),
   );
 
-  fill(&scratch, &data, ROOM).await;
-  led_by(&front, ROOM, LEADER).await;
-
-  // A platform administrator holds admin on every room by the store's rules; the governing check writes the
-  // room's leader its owner first.
   assert_eq!(remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}&dryRun=true")).await.0, StatusCode::OK);
-  assert!(front.standing.web.relations.lock().unwrap().contains(&owner));
+  assert!(
+    front.standing.web.relations.lock().unwrap().contains(&owner),
+    "the leader is written the room's owner"
+  );
 
   let (status, taken) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
 
   assert_eq!(status, StatusCode::OK, "{taken}");
   assert!(
     !front.standing.web.relations.lock().unwrap().contains(&owner),
-    "the room's owners go with its registration"
+    "the room's owners are let go"
   );
 }
 

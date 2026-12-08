@@ -483,8 +483,7 @@ async fn a_member_sets_his_own_picture_alone_whatever_role_the_relay_says_and_a_
 }
 
 #[tokio::test]
-async fn what_an_account_owns_is_the_administrators_to_picture_only_where_he_heads_that_accounts_unit_and_a_room_always()
- {
+async fn what_an_account_owns_is_the_administrators_to_picture_only_where_he_heads_that_accounts_unit() {
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
 
@@ -492,13 +491,7 @@ async fn what_an_account_owns_is_the_administrators_to_picture_only_where_he_hea
   led_by(&front, -100, 81).await;
   front.standing.web.linking(81, LEADER.0.to_owned());
 
-  // A room is governed by the relation store, which gives a platform administrator admin on every room.
-  assert_eq!(
-    put_as(&front, "/avatars/room/-100", form("picture", &png()), ADMINISTRATOR).await.0,
-    StatusCode::OK
-  );
-
-  let subjects = ["/avatars/agent/agent-l", "/avatars/person/81"];
+  let subjects = ["/avatars/room/-100", "/avatars/agent/agent-l", "/avatars/person/81"];
 
   for path in subjects {
     let (status, answer) = put_as(&front, path, form("picture", &png()), ADMINISTRATOR).await;

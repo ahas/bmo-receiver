@@ -378,7 +378,8 @@ flowchart TD
 ## Who governs a room
 
 - **A room is governed by whoever holds `admin` on it in the relation store** (「Who may do what」): its owners,
-  a head of an owner's unit or of one above it, and every platform administrator, by the store's own rules. The
+  a head of an owner's unit or of one above it, and, on a room no one owns, a platform administrator, by the
+  store's own rules. The
   receiver writes the room's owners before it asks: each leader, an account that owns a supervisor the room names,
   as `user:<account>`, and each organisation unit the agency files such a supervisor under, its `ownerUnit`, as
   `unit:<unit>`, each `owner` on `receiver/room:<chat>`; an owner no longer among them is removed, and a room's
@@ -391,13 +392,18 @@ flowchart TD
   judged off a listing of its members within its span alone, as whose audience a turn is said before is: a listing
   past its span is waited out within the road's own bound rather than taken for an answer, and the people a room's
   record names there, who need never stand in it, govern nothing (「A listing is read beside the call」 below).
+- **A platform administrator governs a room as any account does, and the platform's own rooms besides:** where
+  they lead it or head a unit that leads it, and where none of the room's named supervisors stands under an
+  account or a unit, so the room has no owner. Another account's room, or a unit's, is not theirs, whatever their
+  standing.
 - **Whether an account governs a room is the relation store's to say**, and nothing else the receiver reads of an
   account's standing decides it. A store that does not answer is a call that did not reach, refused 502
   `upstream-failed`.
 - **What governing a room grants:** locking and opening it (「An archived room」), writing a member's rights in it
   (「Console rooms and accounts」), muting a member in it (`docs/rooms.md`, 「Mute」), deleting another person's message in it and setting or letting go its picture
   (`docs/pictures.md`, 「Profile pictures」). Reading its registration (「Reading a room's registration」) and removing it
-  (「Removing a room's registration」) are a platform administrator's acts, and theirs only in a room they govern.
+  (「Removing a room's registration」) are a platform administrator's acts, and theirs only in a room they
+  govern.
 - **What an account or a unit owns is governed the same way:** by that account and by a head of its unit, or by a
   head of the unit, and, where neither an account nor a unit owns it, by the administrator. An agent is its owner
   account's or its owner unit's, as its registration names; a person is the account the web unit links the

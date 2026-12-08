@@ -53,7 +53,7 @@ impl Member {
   async fn is_admin(self, receiver: &Receiver) -> Result<bool, Refusal> {
     match self {
       Self::Account(account) => {
-        super::web_says(crate::relations::platform_admin(receiver, &account.to_string()).await)
+        super::store_says(crate::relations::platform_admin(receiver, &account.to_string()).await)
       }
       Self::Person(person) => {
         receiver.admin_senders().read(receiver).await;

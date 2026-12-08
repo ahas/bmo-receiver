@@ -139,11 +139,17 @@ fn web_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
   }
 }
 
+// A yes or no the relation store answers: any failure, a 4xx among them (a route not served, an object kind the
+// store does not know), is 502 `upstream-failed`, never read as no, so a store not ready says so.
+fn store_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
+  answer.map_err(unit)
+}
+
 /// Whether the web unit's relation store says the named console user is a platform administrator
 /// (`crate::relations`): the one place that standing is read, never off a header the caller sets. A call naming no
 /// one is no administrator, and the store is not asked.
 async fn is_administrator(receiver: &Receiver, by: &str) -> Result<bool, Refusal> {
-  web_says(crate::relations::platform_admin(receiver, by).await)
+  store_says(crate::relations::platform_admin(receiver, by).await)
 }
 
 // Whether two names are one account: the same text, or the same number written either way.
@@ -217,7 +223,7 @@ async fn governs_room(receiver: &Receiver, by: &str, room: i64) -> Result<bool, 
   owners.sort();
   owners.dedup();
 
-  web_says(crate::relations::governs_room(receiver, by, room, &owners).await)
+  store_says(crate::relations::governs_room(receiver, by, room, &owners).await)
 }
 
 /// The refusal of an act on a room by an account that does not govern it, the act named as a clause.
@@ -226,7 +232,7 @@ fn not_room_leader(act: &str) -> Refusal {
     StatusCode::FORBIDDEN,
     "not-room-leader",
     &format!(
-      "{act} by whoever governs the room: its leader, a head of a unit that leads it, or a platform administrator"
+      "{act} by whoever governs the room: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads"
     ),
   )
 }

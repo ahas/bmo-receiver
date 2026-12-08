@@ -1164,6 +1164,8 @@ pub struct StandInWeb {
   pub admins: Mutex<BTreeSet<String>>,
   // The relation tuples its relation store holds, exactly as written.
   pub relations: Mutex<BTreeSet<Relation>>,
+  // Whether it serves no relation route yet, answering each 404 as a web unit before them does.
+  pub relations_unserved: Mutex<bool>,
   pub watched: Mutex<Vec<i64>>,
   // The machine each user's account is bound to, and whether it is attached.
   pub nodes: Mutex<BTreeMap<String, UserNode>>,
@@ -1203,6 +1205,7 @@ impl StandInWeb {
       model: Mutex::default(),
       admins: Mutex::default(),
       relations: Mutex::default(),
+      relations_unserved: Mutex::default(),
       watched: Mutex::default(),
       nodes: Mutex::default(),
       unread_nodes: Mutex::default(),
@@ -1291,7 +1294,7 @@ impl StandInWeb {
   }
 
   // The rules the web unit holds for a room of the receiver's: `admin` on it is held by its owners, by a
-  // head of an owner's unit or of an owning unit, and by a platform administrator.
+  // head of an owner's unit or of an owning unit, and, on a room no one owns, by a platform administrator.
   fn derived(&self, asked: &Relation) -> bool {
     if asked.relation != relations::ADMIN || !asked.object.starts_with("receiver/room:") {
       return false;
@@ -1302,9 +1305,12 @@ impl StandInWeb {
     };
     let held = self.relations.lock().unwrap();
     let platform = relations::tuple(asked.subject.as_str(), relations::ADMIN, relations::PLATFORM);
+    let owned = held
+      .iter()
+      .any(|owned| owned.relation == relations::OWNER && owned.object == asked.object);
 
-    if held.contains(&platform) {
-      return true;
+    if !owned {
+      return held.contains(&platform);
     }
 
     let heads = self.heads.lock().unwrap();
@@ -1369,6 +1375,14 @@ impl StandInWeb {
 }
 
 // What a web unit that is down answers a call on the path.
+fn unserved(path: &str) -> PortFailure {
+  PortFailure::Answered {
+    url: format!("http://web.invalid/{path}"),
+    status: 404,
+    answer: None,
+  }
+}
+
 fn unanswered(path: &str) -> PortFailure {
   PortFailure::Answered {
     url: format!("http://web.invalid/{path}"),
@@ -1414,6 +1428,10 @@ impl Web for StandInWeb {
       return Box::pin(async move { Err(unanswered("relations/check")) });
     }
 
+    if *self.relations_unserved.lock().unwrap() {
+      return Box::pin(async move { Err(unserved("relations/check")) });
+    }
+
     let direct = self.relations.lock().unwrap().contains(relation);
     let held = direct || self.derived(relation);
 
@@ -1427,6 +1445,10 @@ impl Web for StandInWeb {
   ) -> BoxFuture<'a, Answer<Vec<String>>> {
     if *self.down.lock().unwrap() {
       return Box::pin(async move { Err(unanswered("relations/subjects")) });
+    }
+
+    if *self.relations_unserved.lock().unwrap() {
+      return Box::pin(async move { Err(unserved("relations/subjects")) });
     }
 
     let held = self
