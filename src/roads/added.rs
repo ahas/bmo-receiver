@@ -34,24 +34,28 @@ pub async fn is_added<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<bool, 
   )
 }
 
-/// Every room added through the person's account `account`; a room recorded with no account stands as added through
-/// the platform administrator's, `administrator`, the one account rooms were added through before the account was
-/// recorded (docs/receiver.md, 「Adding a room」).
-pub async fn through(
-  db: &DatabaseConnection,
-  account: i64,
-  administrator: Option<i64>,
-) -> Result<BTreeSet<i64>, Fault> {
+/// Every room added through the person's account `account` (docs/receiver.md, 「Adding a room」).
+pub async fn through(db: &DatabaseConnection, account: i64) -> Result<BTreeSet<i64>, Fault> {
   all(
     db,
-    r#"SELECT "chat_id" FROM "added_rooms"
-       WHERE "added_through" = $1 OR ("added_through" IS NULL AND $1 = $2)"#,
-    vec![account.into(), administrator.into()],
+    r#"SELECT "chat_id" FROM "added_rooms" WHERE "added_through" = $1"#,
+    vec![account.into()],
   )
   .await?
   .iter()
   .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
   .collect()
+}
+
+/// Once at start, every room recorded before the record named whose account added it given the one account rooms
+/// were added through then: `account`, the one the web unit links to the deployment's own sender. The rows filled.
+pub async fn unrecorded_filled(db: &DatabaseConnection, account: i64) -> Result<u64, Fault> {
+  run(
+    db,
+    r#"UPDATE "added_rooms" SET "added_through" = $1 WHERE "added_through" IS NULL"#,
+    vec![account.into()],
+  )
+  .await
 }
 
 /// Every room added from a chat service.

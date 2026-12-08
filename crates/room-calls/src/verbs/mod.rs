@@ -330,8 +330,8 @@ impl Receiver {
     })
   }
 
-  /// The account a supervisor's verbs act as: its own owner account alone, or the administrator's for a call
-  /// naming no supervisor, the deployment's own hand (`GET /acting-account`).
+  /// The account an agent's verbs act as: its own owner account alone; a call naming no agent acts as none
+  /// (`GET /acting-account`).
   pub async fn actor(&self, supervisor: Option<&str>) -> Result<Actor, Refusal> {
     let mut call = Call::get(&["acting-account"]);
 
@@ -341,10 +341,8 @@ impl Receiver {
 
     let acting = self.ask(call).await.map_err(|why| {
       why.refusal(
-        "a supervisor acts as its own owner account alone, and only a call naming no supervisor acts as the \
-         platform administrator's",
-        "have the supervisor's owner account registered in the console, or have the administrator made by the web \
-         unit's account move where the call names no supervisor",
+        "an agent acts as its own owner account alone, and a call naming no agent acts as no account",
+        "have the agent's owner account registered in the console, and call from the agent's own turn",
       )
     })?;
     let account = acting.get("account").and_then(Value::as_i64).ok_or_else(|| {

@@ -35,7 +35,7 @@ const UNKEPT: i64 = -912;
 // The supervisor standing with its owner account, the web unit naming the administrator.
 fn supervisor(front: &Front) {
   front.standing.agency.registering(vec![agent(AGENT, None), agent(OWNED, Some(ACCOUNT))]);
-  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
   front.standing.web.admin("1".to_owned());
 }
 
@@ -51,13 +51,8 @@ async fn asked(front: &Front, carrying: Option<Answering>) -> Value {
 }
 
 // The room kept as an account's own private one.
-async fn private_to(scratch: &Scratch, room: i64, account: i64) {
-  scratch
-    .run(
-      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, $2, 1)"#,
-      vec![room.into(), account.into()],
-    )
-    .await;
+async fn private_to(front: &Front, room: i64, account: i64) {
+  crate::integration::common::kept_private_to(&front.standing.receiver, room, account).await;
 }
 
 fn agent(name: &str, owner: Option<i64>) -> Agent {
@@ -82,7 +77,7 @@ async fn a_named_supervisor_acts_as_its_own_owner_account_alone() {
   let front = stood(&scratch, OWNER).await;
 
   front.standing.agency.registering(vec![agent(AGENT, None), agent(OWNED, Some(88))]);
-  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
   front.standing.web.admin("1".to_owned());
 
   let (status, owned) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
@@ -103,22 +98,6 @@ async fn a_named_supervisor_acts_as_its_own_owner_account_alone() {
   );
 }
 
-#[tokio::test]
-async fn a_call_naming_no_supervisor_is_the_deployment_s_own_hand_and_acts_as_the_administrator() {
-  let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
-
-  front.standing.agency.registering(vec![agent(AGENT, None)]);
-  front.standing.web.administering("1");
-  front.standing.web.admin("1".to_owned());
-
-  let (status, deployment) = get(&front, "/acting-account").await;
-
-  assert_eq!(status, StatusCode::OK, "{deployment}");
-  // A call naming no supervisor stands in no turn and is answered without the field at all.
-  assert_eq!(deployment, json!({ "supervisor": null, "account": 1, "administrator": true }));
-}
-
 /// The room an account is a member of in the console, kept as its row.
 async fn member_of(scratch: &Scratch, room: i64, account: i64) {
   scratch
@@ -137,7 +116,7 @@ async fn an_account_standing_in_rooms_is_answered_their_folders_beside_its_own()
   supervisor(&front);
   member_of(&scratch, GROUP, ACCOUNT).await;
   member_of(&scratch, -913, 99).await;
-  private_to(&scratch, PRIVATE, ACCOUNT).await;
+  private_to(&front, PRIVATE, ACCOUNT).await;
 
   let answer = asked(&front, None).await;
   let root = front.data.path();
@@ -173,7 +152,7 @@ async fn the_administrator_s_own_supervisor_is_answered_no_ground() {
   let front = stood(&scratch, OWNER).await;
 
   front.standing.agency.registering(vec![agent("agent-admin", Some(1))]);
-  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
   front.standing.web.admin("1".to_owned());
 
   let (status, answer) = get(&front, "/acting-account?supervisor=agent-admin").await;
@@ -243,7 +222,7 @@ async fn a_turn_of_no_peoples_words_is_a_person_s_own_only_in_his_own_private_ro
   let front = stood(&scratch, OWNER).await;
 
   supervisor(&front);
-  private_to(&scratch, PRIVATE, ACCOUNT).await;
+  private_to(&front, PRIVATE, ACCOUNT).await;
 
   // A notice, a quiet instruction or an agent's line answers the person whose room it is his alone.
   let own = asked(&front, Some(Answering::of(PRIVATE))).await;
@@ -266,7 +245,7 @@ async fn a_turn_holding_a_word_brought_in_from_elsewhere_is_nobody_s_own_in_any_
   let front = stood(&scratch, OWNER).await;
 
   supervisor(&front);
-  private_to(&scratch, PRIVATE, ACCOUNT).await;
+  private_to(&front, PRIVATE, ACCOUNT).await;
   front.standing.web.linking(HIS, ACCOUNT.to_string());
 
   // The room is the account's own and the only speaker his: the word carried in from another room settles it.
@@ -285,7 +264,7 @@ async fn a_turn_holding_a_word_no_sender_names_is_nobody_s_own_in_any_room() {
   let front = stood(&scratch, OWNER).await;
 
   supervisor(&front);
-  private_to(&scratch, PRIVATE, ACCOUNT).await;
+  private_to(&front, PRIVATE, ACCOUNT).await;
   front.standing.web.linking(HIS, ACCOUNT.to_string());
 
   // The one speaker is his and the room is his own private one: a word the record gives no sender to answers for
@@ -414,7 +393,7 @@ async fn a_supervisor_with_no_owner_account_is_refused_rather_than_acting_as_the
 
   // The supervisor owns no account, so it is never handed the administrator standing behind the web unit.
   front.standing.agency.registering(vec![agent(AGENT, None)]);
-  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
   front.standing.web.admin("1".to_owned());
 
   let (status, ownerless) = get(&front, &format!("/acting-account?supervisor={AGENT}")).await;
@@ -425,23 +404,24 @@ async fn a_supervisor_with_no_owner_account_is_refused_rather_than_acting_as_the
 }
 
 #[tokio::test]
-async fn an_unknown_supervisor_and_a_web_unit_naming_no_administrator_are_refused() {
+async fn an_unknown_supervisor_and_a_call_naming_no_agent_are_refused() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
   front.standing.agency.registering(vec![agent(AGENT, None)]);
-  *front.standing.web.administrator.lock().unwrap() = None;
 
   let (status, unknown) = get(&front, "/acting-account?supervisor=agent-z").await;
 
   assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
   assert_eq!(unknown["code"], "unknown-supervisor");
 
-  // Only a call naming no supervisor reaches for the administrator; with none standing the call is refused.
+  // A call naming no agent acts as no account, whoever administers the platform.
+  front.standing.web.admin("1".to_owned());
+
   let (status, none) = get(&front, "/acting-account").await;
 
   assert_eq!(status, StatusCode::CONFLICT, "{none}");
-  assert_eq!(none["code"], "no-administrator");
+  assert_eq!(none["code"], "no-agent");
 }
 
 #[tokio::test]
@@ -487,7 +467,7 @@ async fn a_supervisor_filed_under_a_unit_acts_as_no_account() {
 
   filed.row.insert("ownerUnit".to_owned(), json!(12));
   front.standing.agency.registering(vec![agent(AGENT, None), filed]);
-  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
 
   let (status, answer) = get(&front, &format!("/acting-account?supervisor={OWNED}")).await;
 

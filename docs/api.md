@@ -40,10 +40,9 @@ of its own.
   relay's `Owner-Key`, each written as the account's number; one of them holding anything else is refused 400
   `bad-request`. A call naming no account is the deployment's own platform grant (`docs/receiver.md`, 「Who governs
   a room」).
-- **Whether that account is the administrator is the web unit's answer for it** (`GET /users/{user}`, its
-  `administrator`), and whether it heads another's unit is the web unit's unit check; the call's own headers say
-  nothing of either. A web unit that refuses the user answers no, and one that does not answer is 502
-  `upstream-failed`.
+- **What that account may do is the relation store's answer** (`docs/receiver.md`, 「Who may do what」): `admin`
+  on the object the call acts on, and `admin` on `platform:root` for a platform administrator's act; the call's own
+  headers say nothing of either. A store that does not answer is 502 `upstream-failed`.
 - **No sentence a person reads goes out of the receiver.** What a room is told is a code and its fields, which the
   agent speaking for the room puts in its own words. Error sentences are English and are for a machine's reader.
 
@@ -92,28 +91,24 @@ placeholder that never moves; the package is never taken from a registry, and no
 |---|---|
 | `GET /health` | `ready`, `reason` (null when ready) and `version` |
 
-## The owner
+## Private rooms
 
 | Route | Answers |
 |---|---|
-| `GET /owner` | `senderId`, the owner as a sender, and `room`, the private room of the account the web unit names its administrator, found as anyone's is (below), null where none is found |
 | `GET /accounts/{account}/private-room` | `account` and `room`, the account's private room; `private-room-missing` (404) where none is found, `upstream-failed` (502) where the web unit or a chat service could not be read |
-| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room, the owner's sender's as anyone's; `private-room-missing` (404) where no account is linked or no room is found |
+| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room; `private-room-missing` (404) where no account is linked or no room is found |
 
-- **Every person's private room is found one way, the owner's among them:** the room the receiver keeps as the
-  account's (`private_rooms`), else a one-to-one a chat service answers for one of the account's senders and that
-  is private to the account, kept from then on. No room is configured or marked as the owner's or the
-  administrator's.
+- **Every person's private room is found one way:** the room the receiver keeps as the account's
+  (`private_rooms`) where the relation store says the account owns it, else a one-to-one a chat service answers for
+  one of the account's senders and that is private to the account, kept from then on. No room is configured or
+  marked as anyone's in particular.
 - **Of several rooms kept as one account's, the one a notice can reach is its private room:** a room no chat
   service holding it speaks in with an account of its own, only in a person's account or only read, is passed
   over; among the rest a room of the person's own comes before a BMO's own room, and the lower number first. Where
   every one is such a room, the first of them stands.
-- **A notice goes to the private room of the person it concerns,** the owner's being one of them; where that
-  person keeps none it goes nowhere and the journal says so, and a call that asks for it is refused
-  `private-room-missing`.
-- **`GET /owner` names the owner's sender and room to reach them there,** where a unit posts a line for the owner;
-  it is not an identity a caller acts as. Whose account a supervisor's verbs act as is `GET /acting-account`
-  (「Supervisors」), never read off the owner.
+- **A notice goes to the private room of the person it concerns;** where that person keeps none it goes nowhere
+  and the journal says so, and a call that asks for it is refused `private-room-missing`. Whose account an agent's
+  verbs act as is `GET /acting-account` (「Supervisors」).
 
 ## Rooms
 
@@ -122,10 +117,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `GET /rooms` | | a page of `Room`, the pinned ones first |
 | `POST /rooms` | `provider`, a chat service's key; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional, the person's account the room is added through: the room of their messenger account `roomId` names, or the conversation started in it with `contactId` or `contactIds` (`docs/receiver.md`, 「Adding a room」). With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, and `openedBy`, optional, the account that opens it and is its first member | 201, the `Room` added |
 | `GET /rooms/{roomId}` | | one `Room` |
-| `GET /rooms/{roomId}/registration` | `by` (the administrator, in a room he governs) | the room's registration: `added`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
+| `GET /rooms/{roomId}/registration` | `by` (a platform administrator, in a room they govern) | the room's registration: `added`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
 | `GET /rooms/{roomId}/leaders` | | `room`, `leaders`, the accounts that own a supervisor answering the room, and `units`, the organisation units one is filed under, each once, in order; the supervisors are those governing reads (`docs/receiver.md`, 「Who governs a room」): the ones the room names and the ones present through their chat account, less the ones the room turned off; standing through a chat account is read off the last listing of the room's members, which no reading of this route waits on, and off nothing else: the people a room's own record names there stand it in no leader (`docs/receiver.md`, 「A listing is read beside the call」) |
 | `GET /rooms/{roomId}/archive` | | `room`, `archivedAt` and `archivedBy`, both null for a room that is not archived |
-| `PUT /rooms/{roomId}/archive` | `by` (an account that governs the room: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads); `archived` | the archive as it now stands; `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold |
+| `PUT /rooms/{roomId}/archive` | `by` (an account that governs the room, by the relation store's rules); `archived` | the archive as it now stands; `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold |
 | `GET /rooms/{roomId}/title` | | `title`, or null |
 | `PUT /rooms/{roomId}/title` | `title`, the name the room is to stand under | the `title` it now stands under; `bad-request` (400) for an empty one, `not-found` (404) for a room the receiver does not hold, `titled-by-service` (409) for a room a chat service carries, whose title is its service's |
 | `GET /rooms/{roomId}/answerers` | | `default`, `voice`, and a page of `Answerer`, every supervisor standing in the room, named or by its account there, the ones turned off among them: `agentName`, `defaultAnswerer` (whether it is the supervisor the receiver's default answerer setting names), `named` (the room names it), `byAccount` (one of its accounts is a member of the room, read off the last listing of its members), `on` (it answers there) and `voice` (`own-account` where its words go out through its own account in the room or in the service's own voice, the account the service answers the room by being one it holds, `owner-account` where they go in the account of the person who owns it, `none` where it has neither and so speaks and is woken nowhere there, with `voiceless` saying why: `no-owner-account` where its registration names no owner account, `unregistered` where the agency registers no such agent and `agency-unread` where the agency's list could not be read, `record` in a room on the record alone, where no chat account carries them and they stand under the agent's own number); and `ownerVoice`, whether an agent with no account of its own in the room can answer it in the owner's account: null where it can, else why not, `code` and the chat service's `provider`, `label` and `reason` (below) |
@@ -181,7 +176,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `POST /pinned-rooms` | `room`, one room stood last; `account?` | `roomIds` |
 | `DELETE /pinned-rooms/{roomId}` | `account?` | `roomIds` |
 | `PUT /room-holders/{holderName}` | `address`, `holdings` (each `name` and `effect`: `kept` or `warns`) | 204 |
-| `DELETE /rooms/{roomId}` | `by` (the administrator, in a room he governs), `dryRun` | what the removal would do, or what it took |
+| `DELETE /rooms/{roomId}` | `by` (a platform administrator, in a room they govern), `dryRun` | what the removal would do, or what it took |
 
 - **A change of a room's supervisors cuts no round running in it.** A round of a supervisor the room named before
   the change, or names after it, finishes as it started, and the list holds from the room's next round. So the
@@ -196,21 +191,20 @@ placeholder that never moves; the package is never taken from a registry, and no
   allowed with his allow command and has not denied since, and the owner has not denied it (`denied_chats`). Every room's messages are kept whether it is
   listened to or not; a room that is not wakes no agent and starts no session (`docs/wake.md`, 「Who reaches the
   session」), and a chat service asking about it is answered that it is not listened to; `workRoom`, where the news,
-  questions and answers of work filed from it are told, and `added`, whether it was added from a chat service
+  questions and answers of work filed from it are told, the room itself, or null once its registration is gone, and `added`, whether it was added from a chat service
   (`docs/receiver.md`, 「Adding a room」). Every room is answered by the one rule, added or not: each agent in its
   own account where that is in the room, and in its owner's account where it is not (`docs/receiver.md`, 「A room's
   chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, and `brief`, the
   room's brief or null (below).
 - **`privateOf`** is the key of the account whose private room the room is, or null for every other room: a BMO's
-  own room on the record is its supervisor's owner account's, and the administrator's private room his account's,
-  the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
+  own room on the record is its supervisor's owner account's, and a one-to-one or the room `owner-room` stood up
+  the account's the web unit links to its person's sender, the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
   one and how the record keeps it. **`sealed`** is true for a private room whose account is not known yet, a
   one-to-one before the web unit links an account to its person's sender, and false for every other room; its
   `privateOf` is null. A room is written in for account A only where it is not `sealed` and its `privateOf` is null
-  or A. The receiver answers both from the room's record, never from a room's members or providers, so a group room
-  every other member has left reads null and not sealed. No read asks the agency for them, and the web unit is
-  asked only for the administrator's private room until its account is kept, the room read as sealed where it does not
-  answer.
+  or A. The receiver answers both from the room's record, confirmed by the relation store (the account must hold `owner`
+  on the room; a store that does not answer finds none), never from a room's members or providers, so a group room
+  every other member has left reads null and not sealed. No read asks the agency for them.
 - **A room may keep a program of its own** (`docs/unified-bmo.md`, 「A room with a program of its own」).
   `PUT /rooms/{roomId}/own-program` sets it, false where it was never set: every supervisor's turns in such a
   room go on a session and a serial lane of the room's own, beside that supervisor's turns in its other rooms,
@@ -229,17 +223,17 @@ placeholder that never moves; the package is never taken from a registry, and no
   sticker, a forward (its own room and `to` both), a line's reading, the pinned order, a room's picture, its
   registration, archive, providers, supervisors, own program, brief, notices, read marks and file fills, its removal, its members by
   account, an account's words and files (`account` there, required), and the owner's routes, which act for the
-  owner's account. In a room whose `privateOf` is set, a write for any other account, the administrator's among
-  them, is refused 403 `private-room` (`room`, `account`) before anything is written; the room's own account's go
-  through. A sealed private room, `privateOf` null though it is one (the administrator's private room while no account is linked
-  to his sender), refuses every account's write, the room's removal among them. The whole pinned order is a write in each room it pins or unpins. A write naming no account is a unit
+  owner's account. In a room whose `privateOf` is set, a write for any other account, a platform administrator's
+  among them, is refused 403 `private-room` (`room`, `account`) before anything is written; the room's own account's go
+  through. A sealed private room, `privateOf` null though it is one (a one-to-one while no account is linked to its person's
+  sender), refuses every account's write, the room's removal among them. The whole pinned order is a write in each room it pins or unpins. A write naming no account is a unit
   acting as itself and is refused nowhere.
-- **A room's registration is read by the administrator alone,** `by` naming him by his account's number, and
-  only in a room he governs (`docs/receiver.md`, 「Who governs a room」). `GET /rooms/{roomId}/registration` answers
+- **A room's registration is read by a platform administrator alone,** `by` naming them by their account's number,
+  and only in a room they govern (`docs/receiver.md`, 「Who governs a room」). `GET /rooms/{roomId}/registration` answers
   `room`, `added`, `providers`, `chosen`, `answerers`, `readOnly`, whether every chat service on the list reads
   the room in the owner's account alone,
-  and `readOnlyBy`, those services. A room the receiver does not hold is 404 `not-found`; anyone but the
-  administrator 403 `not-administrator`; and a read by the administrator in a room he does not govern 403
+  and `readOnlyBy`, those services. A room the receiver does not hold is 404 `not-found`; anyone the
+  relation store names no platform administrator 403 `not-administrator`; and a read in a room the caller does not govern 403
   `not-room-leader`. Nothing on a registration is written: who answers a room is the supervisors standing in it,
   and whether its words wake anyone is the listen list's.
 - **A room's `ownerVoice` says who may be called into it** (`docs/receiver.md`, 「A room's chat providers」): an agent
@@ -250,8 +244,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   does not stand active, with the service's own `reason` for it, or `room-read-only` where its answer for the room
   states modes without `human-avatar`, the room read in the owner's account alone or never answered in that
   account; `provider` is the service's key and `label` its label.
-- **Any chat reads as a room.** One never registered reads as one whose registration is gone, and work filed from
-  it reaches the administrator's private room instead.
+- **Any chat reads as a room.** One never registered reads as one whose registration is gone, and an instruction
+  for it reaches the private room of the account owning the agent that queues it instead (「Instructions」).
 - **The answerers** listed are the awake agents the room names; `default` is the default answerer setting, and
   `voice` is the agent that speaks for the room (`docs/voiced-notices.md`, 「The rule」).
 - **The figures' `agents`** hold each answering agent's `agentName`, messages, `lastAnswerAt`, the session it keeps
@@ -352,8 +346,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   that does not answer, for the unit or for whether one of its people has left, 502 `upstream-failed`, with
   nobody let in. `GET /rooms/{roomId}/accounts` of a
   private room answers its own account alone. `GET /accounts/{account}/rooms` answers the rooms the account is a
-  member of now with its private rooms: those of the supervisors it owns, and the administrator's private room for the
-  owner's account. The rooms it reaches through a chat service's identities are
+  member of now with its private rooms: those of the supervisors it owns and every other room kept as its
+  private room. The rooms it reaches through a chat service's identities are
   `GET /accounts/{account}/linked-rooms`'s, read from the senders the web unit links to the account
   (`GET /users/{account}/senders`): the receiver keeps no such link of its own, and refuses the read where the web
   unit does not answer rather than read it as no senders. The agent verbs put the two together (`docs/verbs.md`);
@@ -373,9 +367,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   unit's entry check. `GET /rooms/{roomId}/accounts/{account}/grants` answers the member's `letIn` and `takeOut` (each
   false where none is granted) and `mayWrite`, whether the asking `by` governs the room; `PUT` grants and `DELETE`
   takes back the one `right` named, `let-in` or `take-out`, the `PUT` answering the rights as they now stand and the
-  `DELETE` answering 204. Who may write is whoever governs the room, the standing that locks it: its leader, a
-  head of a unit that leads it, or the administrator in a room no account or unit leads (`docs/receiver.md`, 「Who
-  governs a room」). Anyone else is
+  `DELETE` answering 204. Who may write is whoever governs the room, the standing that locks it: whoever holds `admin` on the room in the relation store (`docs/receiver.md`, 「Who governs a room」). Anyone else is
   refused 403 `not-room-leader`; the room is no one's private room, the guard every write in a room meets among them.
   These roads stand outside the published client, the console asking them on the receiver's address.
 - **A member's mute** is the one `docs/rooms.md` 「Mute」 states, read and written over HTTP by either of the two
@@ -391,16 +383,17 @@ placeholder that never moves; the package is never taken from a registry, and no
   `owner-not-muted` before anything else is asked of `by`; any other write by an account that does not govern the
   room is refused 403 `not-room-leader`, on the same standing the grants are written with. These roads stand
   outside the published client too.
-- **A room's removal** asks the record what it would take, each declared holder and the agency, and is the
-  administrator's in a room he governs (`by` names who removes it by his account's number; `docs/receiver.md`,
-  「Who governs a room」). In another account's private room or a sealed one every caller is refused 403
-  `private-room` first, as every write is, the administrator among them; then any other caller 403
-  `not-administrator`, and the administrator in a room he does not govern 403 `not-room-leader`. The refusals of `docs/codes.md` (`RoomRemovalRefusal`) stand for the administrator too. `dryRun=true` answers the preview and writes nothing; the answer names
+- **A room's removal** asks the record what it would take, each declared holder and the agency, and is a
+  platform administrator's in a room they govern (`by` names who removes it by their account's number;
+  `docs/receiver.md`, 「Who governs a room」). In another account's private room or a sealed one every caller is
+  refused 403 `private-room` first, as every write is; then anyone the relation store names no platform
+  administrator 403 `not-administrator`, and one in a room they do not govern 403 `not-room-leader`. The refusals
+  of `docs/codes.md` (`RoomRemovalRefusal`) stand for them too. `dryRun=true` answers the preview and writes nothing; the answer names
   `goes`, `stays`, `pictures`, `settings`, `folders`, `warned` (each a `RoomRemovalWarning` of `docs/codes.md`, its
   `code` beside its fields), `warns` (each declared holder's answer), `units` and, for the removal itself, `taken`,
   `cleared`, `holders` and `couldNot` (each a `RemovalLeft` of `docs/codes.md`). No field of either answer carries a
   sentence a screen shows; a holder's or a unit's `failure` is the English sentence for the log.
-- **An account's removal** is the administrator's alone (`docs/receiver.md`, 「An account's removal」): each of the
+- **An account's removal** is a platform administrator's alone (`docs/receiver.md`, 「An account's removal」): each of the
   four routes is answered only under the console's token with an `Owner-Key` the relation store names a
   platform administrator (`docs/receiver.md`, 「Who may do what」); no header the caller sets stands in for the
   store. Any other caller is refused 403 `forbidden`, and a store that does not answer 502 `upstream-failed`. `{account}`, `{unit}` and `company` are positive decimal
@@ -627,13 +620,15 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body | Answers |
 |---|---|---|
-| `GET /notice-switches` | | `restart` and `rest`, the owner's private chat's two notice switches as they stand |
-| `PUT /notice-switches/{kind}` | `on`, a boolean | `restart` and `rest`, as they now stand |
+| `GET /notice-switches` | `Owner-Key` | `restart` and `rest`, the two notice switches of the account's private room as they stand |
+| `PUT /notice-switches/{kind}` | `Owner-Key`; `on`, a boolean | `restart` and `rest`, as they now stand |
 
-- **The notice switches** are the owner's private chat's (`docs/voiced-notices.md`, 「Operating notices per
-  chat」): `restart`, the going-down line and the back notice, and `rest`, the line a rest begins with and the
-  notice of its lifting. Each is on unless it was set off. A kind that is neither is refused 404 `not-found`,
-  and a body whose `on` is not a boolean 400 `bad-request`.
+- **The notice switches** are each account's own, kept on its private room (`docs/voiced-notices.md`, 「Operating
+  notices per chat」): `restart`, the going-down line and the back notice, and `rest`, the line a rest begins with
+  and the notice of its lifting. The account is the one `Owner-Key` names; a call naming none is refused 400
+  `bad-request`, and an account keeping no private room 404 `private-room-missing`. Each is on unless it was set
+  off. A kind that is neither is refused 404 `not-found`, and a body whose `on` is not a boolean 400
+  `bad-request`.
 
 ## Instructions
 
@@ -647,15 +642,16 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the supervisor
   its `agentName` names, the one that ordered the item: in the room it names where that supervisor answers it;
   else in a room the supervisor answers, its owner's private room first, which wakes it there, turned off in
-  the item's room or not; else, where it answers no room, to the administrator's private room in that room's voice. It
+  the item's room or not; else, where it answers no room, to its owner account's private room in that room's voice. It
   never goes to another supervisor because the one named does not answer the room. One that names no
-  `agentName` goes to the room's voice where the room names an answerer, else to the administrator's private room; where
-  no private room stands for it, it is refused `private-room-missing`. Every
+  `agentName` goes to the room's voice where the room names an answerer, and nowhere otherwise, since it belongs to
+  no account; where no room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). An instruction for a room whose registration is gone
-  goes to the administrator's private room instead, naming the room, and never into the platform room. One that names no
-  room goes to the administrator's private room; where he keeps none, it is refused `private-room-missing`.
+  goes instead to the private room of the account owning the agent its `agentName` names, naming the room, and never
+  into the platform room. One that names no room goes to that same private room. Where it names no agent or that
+  account keeps none, it is refused `private-room-missing`.
 - **Its `publisher`** names the unit or source that published the row, kept with it and carried into every turn
   it rides. A row that names none is read by the first word of its `kind`; one that names neither stands as
   `the system` (`docs/bmo-window.md`, 「Quiet instruction」).
@@ -728,8 +724,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   unit the words came through, which the handed words carry.
 - **A path an act names is judged by the account the asker's supervisor acts as**, the one rule every caller
   naming a path is held to (`docs/room-files.md`, 「Tools that take a path」): the folders this route answers for
-  that account, and the whole machine for the administrator's account and for a send naming no supervisor, the
-  deployment's own hand. A path beyond the ground is answered in the `refusal` line with the one sentence, saying
+  that account, and the whole machine for an account the relation store names a platform administrator. A send
+  naming a path and no supervisor acts as no account and is refused `no-agent`. A path beyond the ground is answered in the `refusal` line with the one sentence, saying
   nothing of whether the file stands, and a supervisor the agency registers with no owner account is refused the
   send outright (`docs/codes.md`, `SupervisorRefusal`).
 - **`began`** is the moment the asking turn took its words, in epoch milliseconds. A send whose
@@ -968,7 +964,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   round gave back, go to the fresh session's first turn in their room. A session already in a turn the receiver
   did not send is waited for: the receiver waits for that turn's end on the agency's event stream and asks again,
   however long it takes. The handoff turn answers `room`, carrying its block, and where none is named the
-  room of a room's own session, else the owner's private chat. `reason` names why a fresh session is coming, for the receiver's journal.
+  room of a room's own session, else the agent's own room or the private room of the account owning it. `reason` names why a fresh session is coming, for the receiver's journal.
 - **`clean: true` starts the fresh session clean.** The standing session is asked one turn, marked `CLEAN CLOSE.`,
   in which it consolidates its brain and tells the brain it folds exactly as the handoff turn does, and writes
   no handoff file and nothing else; it writes no owed situation note either. Nothing is kept for the fresh
@@ -987,8 +983,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the account key of the person who asked, is named by the line where given. An asking of the agent's one
   session across rooms tells it once the asking is done, whether or not a standing session was there to ask
   and whether or not it wrote anything: in `room`, else the room of the round under way the asking stood behind,
-  else the owner's private chat. An asking with `ask: false` tells it for either kind of session: in `room`,
-  else the owner's private chat. An asking of a room's own session with `ask` true tells nothing, since the
+  else the agent's own room or the private room of the account owning it. An asking with `ask: false` tells it for either kind of session: in `room`,
+  else the agent's own room or the private room of the account owning it. An asking of a room's own session with `ask` true tells nothing, since the
   agency tells that handover with `ask: false` once it has made it. An asking answered by the handoff kept within
   `again_minutes`, and one made from inside the handoff under way, tell nothing. Nothing of the room's record is
   deleted or hidden.
@@ -1024,7 +1020,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **The room is told once the replacement is made,** in one `session-handed-over` line with the cause `asked`, kept
   in the room's record alone and sent to no chat service (`docs/unified-bmo.md`, 「The room's line」): in `room`, a
   room number, where the asking names one, else the room of the round behind which the replacement is made, else
-  the owner's private chat. `by`, the account key of the person who asked, is the line's `by`; an asking that
+  the agent's own room or the private room of the account owning it. `by`, the account key of the person who asked, is the line's `by`; an asking that
   names none, as the `handoff` command's, names no one. A `room` the receiver holds no road for is refused 404
   `not-found`. A second asking before the replacement replaces the first's words, room and asker.
 - **Only the session is replaced.** No message, file or minutes of any room is deleted or hidden.
@@ -1046,7 +1042,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the road's own voice, with the kind `fixed-line` and the line it was said from, the screens reading the room told,
   and nothing sent to any chat service, so no person is messaged and no session is woken.
 - **The room is the agent's owner's private room:** the agent's own room on the record, where one was made for it
-  (「Supervisors」), else the administrator's private room. An archived room, or one no road holds, keeps nothing and is
+  (「Supervisors」), else the private room of the account that owns the agent; where that account keeps none, it
+  is refused `private-room-missing`. An archived room, or one no road holds, keeps nothing and is
   answered 409 `conflict`; a road that fails is answered 502 `upstream-failed`.
 
 ## Rounds
@@ -1109,7 +1106,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
-| `GET /acting-account` | `supervisor` (optional) | `supervisor`, `account`, the account the supervisor's agent verbs act as, `administrator`, whether the web unit answers that account as the platform administrator, for a call naming a supervisor `personalTurn`, whether the turn that supervisor carries now answers that account's own words and nobody else's, and for a call whose account is not the platform administrator's `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-administrator` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalTurn`, whether the turn that agent carries now answers that account's own words and nobody else's, and for an account no platform administrator's `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
@@ -1130,19 +1127,19 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   call of their own supervisor reaches no supervisor outside the list, and an empty list is that setting left
   unset (`docs/wake.md`, 「Who reaches the session」).
 - **The account an agent's verbs act as** (`GET /acting-account`) is the account the agency registers as the
-  named supervisor's owner, its `ownerAccount`, and never another's: a supervisor the agency registers with no owner
+  named supervisor's owner, its `ownerAccount`, or the named agent's where it is no supervisor, and never
+  another's: a supervisor the agency registers with no owner
   account is refused, not handed some other account to act as. One it files under an organisation unit and no
   account is refused 409 `units-supervisor` (it is its unit's, which no account stands for, and never the
-  platform's), and one it registers with neither an owner account nor a unit 409 `no-owner-account`. Only a call
-  naming no supervisor acts as the platform administrator the web unit names (`GET /accounts/administrator`), the
-  deployment's own hand, a web unit naming none refused 409 `no-administrator`. `administrator` is the web unit's
-  answer for that
-  account (`GET /users/{user}`), never a header the caller sets. A supervisor the agency does not register is
+  platform's), and one it registers with neither an owner account nor a unit 409 `no-owner-account`. A call
+  naming no agent acts as no account and is refused 409 `no-agent`: it is called from an agent's own turn.
+  `administrator` is the relation store's answer for that account (`admin` on `platform:root`), never a header
+  the caller sets. A supervisor the agency does not register is
   refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
   (`docs/verbs.md`).
-- **The folders that are an account's own ground** (`folders`) are answered for every account that is not the
-  platform administrator's. The administrator's account is answered none, since a caller keeping the machine whole
-  reaches every folder. They are what the agency answers of the account, its isolation home and the work folder of every
+- **The folders that are an account's own ground** (`folders`) are answered for every account that is no
+  platform administrator. A platform administrator's account is answered none, since a caller keeping the machine
+  whole reaches every folder. They are what the agency answers of the account, its isolation home and the work folder of every
   agent whose owner account it is (its `GET /person-ground/{ownerAccount}`), and beside them the three folders of
   every room the account stands in here, its kept files, its pictures and its outbox, each named by the room's
   number. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.
@@ -1182,9 +1179,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   briefing, a situation note written on its own and a line read aloud. A supervisor carrying no turn now, typed or
   carried, answers false, and so does the same supervisor to another receiver process than the one carrying the
   turn, which holds no record of it.
-- **A call naming no supervisor is answered without the field,** being the deployment's own hand, standing in no
-  turn. **A caller that finds no `personalTurn` takes it as false.** Every supervisor is judged the same way for the
-  account it acts as, and nothing here is the platform administrator's alone.
+- **Every answer carries `personalTurn`,** and every supervisor is judged the same way for the account it acts
+  as; nothing here is a platform administrator's alone.
 - **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
   moves: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it
@@ -1199,9 +1195,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `upstream-failed`). A name the agency registers already is refused `name-taken` before anything is written, and
   so is a name whose room the record keeps as another account's private room, which stays that account's. With
   `ownerAccount` the room is kept on its record as that account's private room from the start. A call whose
-  `Owner-Key` names an account other than `ownerAccount` adds it only where that caller heads the named account's
-  unit (`docs/receiver.md`, 「Who governs a room」), else 403 `not-owners-account` before anything is written,
-  the administrator's call among them; a call naming no caller is the deployment's own and is not judged. With
+  `Owner-Key` names an account other than `ownerAccount` adds it only where that caller holds `admin` on
+  `receiver/person:<ownerAccount>` (`docs/receiver.md`, 「Who may do what」), else 403 `not-owners-account` before
+  anything is written; a call naming no caller is the deployment's own and is not judged. With
   `ownerUnit` the
   agency files the supervisor under that unit, and its room is no one's private room; whether the caller may file
   under the unit is judged by the console before it calls, the unit's heads alone, so the receiver passes the unit on

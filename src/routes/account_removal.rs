@@ -180,8 +180,19 @@ pub async fn remove(
   // The console's word on the account's presence is taken back while its rooms still name it.
   console_presence(&receiver, account, None).await.map_err(store)?;
 
+  let memberships = accounts::rooms_of(receiver.db(), account).await.map_err(store)?;
   let (rows, files) = accounts::take_account_rows(receiver.db(), account).await.map_err(store)?;
   let left = pictures_taken_down(&receiver, files).await;
+
+  // The store lets go of the account as its rooms' member and as its own person; a failure is logged and the
+  // rooms are written again at the next start.
+  for room in memberships {
+    crate::relations::room_changed(&receiver, room).await;
+  }
+
+  if let Err(why) = crate::relations::person_let_go(&receiver, account).await {
+    println!("bmo-receiver: account {account}'s own relation was not let go in the relation store: {why}");
+  }
 
   if rows.pictures > 0 {
     receiver.news().publish(&crate::events::avatars());

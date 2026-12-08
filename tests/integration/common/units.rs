@@ -1181,8 +1181,6 @@ pub struct StandInWeb {
   pub organisation: Mutex<BTreeMap<i64, OrganisationUnit>>,
   // The company each user stands in, by the user.
   pub companies: Mutex<BTreeMap<String, i64>>,
-  // The account the agent verbs of an agent of no account act as, where one stands.
-  pub administrator: Mutex<Option<String>>,
   // Each entry its entry check lets through.
   pub entries: Mutex<Vec<EntryCheck>>,
   // The chat services the delegation chain leaves each account a link narrows them for; none for an account whose
@@ -1191,8 +1189,8 @@ pub struct StandInWeb {
   // The messenger account each account set on each chat service, by account and service; none for one whose
   // chain it cannot read.
   pub messenger_accounts: Mutex<BTreeMap<(i64, String), Option<ChatMessengerAccount>>>,
-  // Each sender linked to a user, with the user and the administrator it was linked as, and word of each link.
-  pub linked: Mutex<Vec<(String, i64, String)>>,
+  // Each sender linked to a user, with the user, and word of each link.
+  pub linked: Mutex<Vec<(String, i64)>>,
   pub link_heard: tokio::sync::Notify,
   // Whether it answers no sender's user while every other read of it stands.
   pub links_down: std::sync::atomic::AtomicBool,
@@ -1214,7 +1212,6 @@ impl StandInWeb {
       down: Mutex::default(),
       organisation: Mutex::default(),
       companies: Mutex::default(),
-      administrator: Mutex::default(),
       entries: Mutex::default(),
       chat_services: Mutex::default(),
       messenger_accounts: Mutex::default(),
@@ -1234,11 +1231,6 @@ impl StandInWeb {
     let services = services.map(|keys| keys.iter().map(|key| (*key).to_owned()).collect());
 
     self.chat_services.lock().unwrap().insert(account, services);
-  }
-
-  /// The account the web unit names its administrator from now on.
-  pub fn administering(&self, user: &str) {
-    *self.administrator.lock().unwrap() = Some(user.to_owned());
   }
 
   /// One entry its entry check lets through from now on.
@@ -1293,10 +1285,11 @@ impl StandInWeb {
     self.relations.lock().unwrap().insert(relation);
   }
 
-  // The rules the web unit holds for a room of the receiver's: `admin` on it is held by its owners, by a
-  // head of an owner's unit or of an owning unit, and, on a room no one owns, by a platform administrator.
+  // The rules the web unit holds for what the receiver and the agency name (a room, a person, a supervisor, an
+  // agent): `admin` on it is held by its owners, by a head of an owner's unit or of an owning unit, and, on what no
+  // one owns, by a platform administrator.
   fn derived(&self, asked: &Relation) -> bool {
-    if asked.relation != relations::ADMIN || !asked.object.starts_with("receiver/room:") {
+    if asked.relation != relations::ADMIN || asked.object == relations::PLATFORM {
       return false;
     }
 
@@ -1514,26 +1507,6 @@ impl Web for StandInWeb {
     Box::pin(async move { Ok(node) })
   }
 
-  fn heads_unit_of<'a>(&'a self, head: &'a str, user: &'a str) -> BoxFuture<'a, Answer<bool>> {
-    if *self.down.lock().unwrap() {
-      return Box::pin(async move { Err(unanswered("checks/unit")) });
-    }
-
-    let heads = self.heads.lock().unwrap().contains(&(head.to_owned(), user.to_owned()));
-
-    Box::pin(async move { Ok(heads) })
-  }
-
-  fn heads_unit<'a>(&'a self, head: &'a str, unit: i64) -> BoxFuture<'a, Answer<bool>> {
-    if *self.down.lock().unwrap() {
-      return Box::pin(async move { Err(unanswered("checks/unit")) });
-    }
-
-    let heads = self.unit_heads.lock().unwrap().contains(&(head.to_owned(), unit));
-
-    Box::pin(async move { Ok(heads) })
-  }
-
   fn organisation_unit(&self, unit: i64) -> BoxFuture<'_, Answer<Option<OrganisationUnit>>> {
     let held = self.organisation.lock().unwrap().get(&unit).cloned();
 
@@ -1544,16 +1517,6 @@ impl Web for StandInWeb {
     let company = self.companies.lock().unwrap().get(user).copied();
 
     Box::pin(async move { Ok(company) })
-  }
-
-  fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
-    if *self.down.lock().unwrap() {
-      return Box::pin(async move { Err(unanswered("accounts/administrator")) });
-    }
-
-    let administrator = self.administrator.lock().unwrap().clone();
-
-    Box::pin(async move { Ok(administrator) })
   }
 
   fn entry_allowed<'a>(&'a self, entry: &'a EntryCheck) -> BoxFuture<'a, Answer<bool>> {
@@ -1576,25 +1539,21 @@ impl Web for StandInWeb {
     Box::pin(async move { answer })
   }
 
-  fn link_sender<'a>(
-    &'a self,
-    user: &'a str,
-    sender: i64,
-    administrator: &'a str,
-  ) -> BoxFuture<'a, Answer<()>> {
-    self.linked.lock().unwrap().push((user.to_owned(), sender, administrator.to_owned()));
+  fn link_sender<'a>(&'a self, user: &'a str, sender: i64) -> BoxFuture<'a, Answer<()>> {
+    self.linked.lock().unwrap().push((user.to_owned(), sender));
     self.link_heard.notify_one();
 
     Box::pin(async { Ok(()) })
   }
 
-  // Every account it knows: the administrator, each account a messenger account is set for and each user it holds.
-  fn users<'a>(&'a self, _administrator: &'a str) -> BoxFuture<'a, Answer<Vec<String>>> {
+  // Every account it knows: each platform administrator, each account a messenger account is set for and each user
+  // it holds.
+  fn users(&self) -> BoxFuture<'_, Answer<Vec<String>>> {
     if *self.down.lock().unwrap() {
       return Box::pin(async move { Err(unanswered("users")) });
     }
 
-    let mut users: BTreeSet<String> = self.administrator.lock().unwrap().iter().cloned().collect();
+    let mut users: BTreeSet<String> = self.admins.lock().unwrap().iter().cloned().collect();
 
     users.extend(self.messenger_accounts.lock().unwrap().keys().map(|(account, _)| account.to_string()));
     users.extend(self.users.lock().unwrap().keys().map(i64::to_string));
@@ -1769,11 +1728,17 @@ pub fn owned_by(mut agent: Agent, account: i64) -> Agent {
   agent
 }
 
-/// An agent as the agency registers it.
+/// An agent as the agency registers it: the deployment's default answerer, `AGENT`, owned by the owner's account
+/// as a deployment registers it, so what its sessions and rounds are told reaches his private room; any other
+/// agent owned by no account unless a test says so.
 pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i64>) -> Agent {
   let mut row = serde_json::Map::<String, Value>::new();
 
   row.insert("aliases".to_owned(), serde_json::json!(words.join(",")));
+
+  if name == AGENT {
+    row.insert("ownerAccount".to_owned(), serde_json::json!(OWNERS_ACCOUNT));
+  }
 
   if let Some(window) = window {
     row.insert("windowSeconds".to_owned(), serde_json::json!(window));
@@ -1992,6 +1957,11 @@ impl StandInAgency {
 
   pub fn registering(&self, agents: Vec<Agent>) {
     *self.agents.lock().unwrap() = agents.clone();
+  }
+
+  /// The agents it registers now.
+  pub fn agents(&self) -> Vec<Agent> {
+    self.agents.lock().unwrap().clone()
   }
 
   pub fn answering_on_their_roads(&self, agents: Vec<String>) {
@@ -3245,10 +3215,7 @@ impl Standing {
         node: Some("node-a".to_owned()),
       }),
     );
-    self
-      .receiver
-      .roads()
-      .with_messengers(Arc::new(Messengers::new(self.web.clone(), Duration::from_secs(60))));
+    self.receiver.roads().with_messengers(Arc::new(Messengers::new(self.web.clone())));
     // The receiver reads the declaration afresh, as a service that changed it tells it.
     self.receiver.roads().declaration_now(&road.key).await;
   }
@@ -3347,11 +3314,16 @@ pub fn unrun(
     .with_instruction_gate(false)
     .stopping_voice_every(Duration::from_millis(2));
 
-  // The owner's account is the one the web unit names its administrator, so what concerns the deployment reaches
-  // the private room of that account, found as anyone's is.
-  web.administering(&OWNERS_ACCOUNT.to_string());
-  // And the relation store holds his account a platform administrator, which his sender's words carry.
+  // The relation store holds the owner's account a platform administrator, which his sender's words carry, so what
+  // concerns every administrator reaches the private room of that account, found as anyone's is.
   web.admin(OWNERS_ACCOUNT.to_string());
+  // And it holds his account the owner of his one-to-one, as the start's pass writes it for the room `Scratch::new`
+  // keeps private to him; a room the record does not keep private is no one's private room for the tuple alone.
+  web.relating(relations::tuple(
+    relations::user(OWNERS_ACCOUNT),
+    relations::OWNER,
+    relations::room(OWNER),
+  ));
   // The owner's sender is linked to his console account, as a deployment holds it, so his words name his account
   // and his one-to-one is his account's private chat.
   web.linking(OWNER, OWNERS_ACCOUNT.to_string());

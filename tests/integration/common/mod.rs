@@ -22,6 +22,13 @@ use sqlx::postgres::{PgConnectOptions, PgConnection};
 use sqlx::{Connection as _, Executor};
 
 use scratch::alive;
+
+/// A room kept private to an account as a registration keeps it: the record's row, and the owner tuples the receiver
+/// writes for the room into the relation store.
+pub async fn kept_private_to(receiver: &bmo_receiver::receiver::Receiver, room: i64, account: i64) {
+  bmo_receiver::accounts::keep_private(receiver.db(), room, Some(account)).await.unwrap();
+  bmo_receiver::relations::room_synced(receiver, room).await.unwrap();
+}
 pub use scratch::test_address;
 
 static MADE: AtomicU32 = AtomicU32::new(0);

@@ -4,14 +4,12 @@
 //! the chat service's stands again.
 
 use axum::extract::{Multipart, Path, State};
-use axum::http::StatusCode;
 use receiver_codes::AvatarRefusal;
 use serde_json::{Value, json};
 
 use super::writable::Writer;
-use super::{Answered, Owners, Refusal, Served, answered, code, refused, store, unit};
-use crate::receiver::wake::agents;
-use crate::receiver::{NotReceived, Receiver, agent_pictures, avatars};
+use super::{Answered, Refusal, Served, answered, code, store, unit};
+use crate::receiver::{Receiver, agent_pictures, avatars};
 use crate::store::Fault;
 use crate::{now_ms, one, run};
 
@@ -69,10 +67,9 @@ enum Subject<'a> {
 }
 
 // Whether the write's caller may set or let go the subject's picture (docs/pictures.md, 「Profile pictures」): the
-// account the write names, as `account` or the relay's `Owner-Key`, where it governs the subject: a room's where it
-// governs the room, an agent's where it governs the account or heads the unit the agent is filed under, a person's
-// where it governs the account the person's sender is linked to, and what neither an account nor a unit owns where
-// the web unit answers it as the administrator. A write naming no account is the deployment's own platform grant.
+// account the write names, as `account` or the relay's `Owner-Key`, where the relation store says it governs the
+// subject: the room, the supervisor or agent by its registration name, or the person the sender is linked to. A
+// write naming no account is the deployment's own platform grant.
 async fn allowed(
   receiver: &Receiver,
   writer: &Writer,
@@ -85,23 +82,28 @@ async fn allowed(
   let by = account.to_string();
   let governs = match subject {
     Subject::Room(room) => super::governs_room(receiver, &by, room).await?,
-    Subject::Person(person) => {
-      let linked = receiver.units().web.user_of_sender(person).await.map_err(unit)?;
+    Subject::Person(person) => match receiver.units().web.user_of_sender(person).await.map_err(unit)? {
+      Some(linked) => {
+        let linked = linked.trim();
 
-      super::governs_owned(receiver, &by, &Owners::accounts(linked)).await?
-    }
+        // The person's own tuple is written first, as this is a write.
+        if let Ok(account) = linked.parse::<i64>() {
+          crate::relations::person_owned(receiver, account).await.map_err(unit)?;
+        }
+
+        super::governs(receiver, &by, &crate::relations::person(linked)).await?
+      }
+      // A sender linked to no account is no person the store knows, so nobody governs its picture.
+      None => false,
+    },
     Subject::Agent(agent) => {
-      let found = agents::registered(receiver, agent).await.map_err(reached)?;
-      let owners = Owners {
-        accounts: found
-          .iter()
-          .filter_map(|one| one.owner_account)
-          .map(|account| account.to_string())
-          .collect(),
-        units: found.iter().filter_map(|one| one.owner_unit).collect(),
+      let object = if receiver.units().agency.supervisor(agent).await.map_err(unit)?.is_some() {
+        crate::relations::supervisor(agent)
+      } else {
+        crate::relations::agent(agent)
       };
 
-      super::governs_owned(receiver, &by, &owners).await?
+      super::governs(receiver, &by, &object).await?
     }
   };
 
@@ -112,11 +114,6 @@ async fn allowed(
   Err(code(&AvatarRefusal::PictureForbidden {
     kind: kind.to_owned(),
   }))
-}
-
-// An agency that did not answer which agent the name is.
-fn reached(why: NotReceived) -> Refusal {
-  refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string())
 }
 
 // The picture's rooms or people each judged: a room's picture is a write in the room, refused in another account's

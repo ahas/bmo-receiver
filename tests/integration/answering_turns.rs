@@ -605,7 +605,8 @@ async fn a_console_talk_is_recorded_as_the_speaker_s_own_words() {
   assert_eq!(
     turns.runner.default_answerer().answering(),
     Some(
-      Answering::of(turns.standing.receiver.administrators_private_room().await.unwrap()).holding([OWNER])
+      Answering::of(turns.standing.receiver.administrators_private_rooms().await.first().copied().unwrap())
+        .holding([OWNER])
     ),
     "the talk is one person's own words in his own room"
   );

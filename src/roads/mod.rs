@@ -109,9 +109,6 @@ pub trait MessengerAccounts: Send + Sync {
   /// read.
   fn people(&self) -> BoxFuture<'_, Result<Vec<i64>, String>>;
 
-  /// The platform administrator's account, where one stands; why where it could not be read.
-  fn administrator_account(&self) -> BoxFuture<'_, Result<Option<i64>, String>>;
-
   /// The machine the person `account` is bound to, the node their own PC stands as; none where they are bound to
   /// none, and why where it could not be read.
   fn own_machine(&self, account: i64) -> BoxFuture<'_, Result<Option<String>, String>>;
@@ -330,15 +327,6 @@ impl Roads {
     let Some(messengers) = messengers else { return Ok(Vec::new()) };
 
     messengers.people().await
-  }
-
-  /// The platform administrator's account: none where none stands or the roads were given no reading of it, and why
-  /// where it could not be read.
-  pub async fn administrator_account(&self) -> Result<Option<i64>, String> {
-    let messengers = self.messengers.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
-    let Some(messengers) = messengers else { return Ok(None) };
-
-    messengers.administrator_account().await
   }
 
   // The sender the messenger account `messenger` attaches as on the chat service `road`, asked of the service and

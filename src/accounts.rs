@@ -349,12 +349,19 @@ pub async fn private_room_candidates(db: &DatabaseConnection, account: i64) -> R
   .collect()
 }
 
-/// The one private room of an account the record keeps, found the same way for everyone (docs/receiver.md,
-/// 「Console rooms and accounts」): the first of [`private_room_candidates`] that is not speechless, one where no
-/// chat service holding it speaks with an account of its own ([`crate::roads::added::speechless`]), else the first
-/// of them all; none where the record keeps none.
+/// The one private room of an account, found the same way for everyone (docs/receiver.md, 「Console rooms and
+/// accounts」): among the rooms the record keeps private to it ([`private_room_candidates`]), those the relation
+/// store says the account owns; the first of them that is not speechless, one where no chat service holding it
+/// speaks with an account of its own ([`crate::roads::added::speechless`]), else the first of them all; none where
+/// none stands. A store that does not answer finds none, as a room whose account is not known reads sealed.
 pub async fn private_room_of(receiver: &Receiver, account: i64) -> Result<Option<i64>, Fault> {
-  let candidates = private_room_candidates(receiver.db(), account).await?;
+  let mut candidates = Vec::new();
+
+  for room in private_room_candidates(receiver.db(), account).await? {
+    if owned_by(receiver, account, room).await {
+      candidates.push(room);
+    }
+  }
 
   for room in &candidates {
     if !crate::roads::added::speechless(receiver.roads(), *room).await {
@@ -467,9 +474,15 @@ impl std::fmt::Display for Concerned {
 }
 
 /// The private room of the person a notice concerns, found the same way for everyone; none where it is not found,
-/// which the journal says with what the notice was, and never another person's room in its place. Where it
-/// concerns the administrators, the first of their rooms, for what stands in one room: an order, a session's room.
+/// which the journal says with what the notice was, and never another person's room in its place. What stands in
+/// one room (an order, a session's room) belongs to one account: where it concerns the administrators as a whole,
+/// no one room stands for them and it goes nowhere.
 pub async fn concerned_room(receiver: &Receiver, who: Concerned, what: &str) -> Option<i64> {
+  if who == Concerned::Administrator {
+    println!("bmo-receiver: {what} concerns no one account, so no one room is told");
+    return None;
+  }
+
   concerned_rooms(receiver, who, what).await.into_iter().next()
 }
 
@@ -507,8 +520,31 @@ pub async fn concerned_rooms(receiver: &Receiver, who: Concerned, what: &str) ->
   }
 }
 
-/// The person what befalls a supervisor concerns: the account that owns it, where the agency names one, and the
-/// administrator otherwise, whose deployment it stands in.
+/// The private room of the account an agent belongs to, the account the agency registers as its owner: none where it
+/// names no account or the account has none (docs/receiver.md, 「Who may do what」).
+pub async fn agents_private_room(receiver: &Receiver, agent: &str) -> Option<i64> {
+  match concerned_with(receiver, agent).await {
+    Concerned::Account(account) => private_room_found(receiver, account).await.unwrap_or_else(|why| {
+      println!("bmo-receiver: the private room of {agent}'s owner was not read: {why}");
+      None
+    }),
+    Concerned::Sender(_) | Concerned::Administrator => None,
+  }
+}
+
+/// The private room an agent's work is told in: its owner account's, where the agency names one, else the
+/// default answerer's owner account's, the account a supervisor no one owns acts as.
+pub async fn agents_or_deployments_private_room(receiver: &Receiver, agent: &str) -> Option<i64> {
+  match concerned_with(receiver, agent).await {
+    Concerned::Account(_) => agents_private_room(receiver, agent).await,
+    Concerned::Sender(_) | Concerned::Administrator => {
+      agents_private_room(receiver, &receiver.default_answerer()).await
+    }
+  }
+}
+
+/// The person what befalls a supervisor concerns: the account that owns it, where the agency names one, and
+/// `Administrator` otherwise, no account's, whose matters go to no single private room.
 pub async fn concerned_with(receiver: &Receiver, agent: &str) -> Concerned {
   let owning = match receiver.agents().await {
     Ok(listed) => listed
@@ -639,7 +675,9 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
 
   match account_of_sender(receiver, person).await {
     Ok(Some(account)) => {
-      keep_private(receiver.db(), chat_id, Some(account)).await?;
+      if keep_private(receiver.db(), chat_id, Some(account)).await? {
+        crate::relations::room_changed(receiver, chat_id).await;
+      }
 
       Ok(Privacy::Of(account))
     }
@@ -673,9 +711,24 @@ pub async fn private_to_administrator(receiver: &Receiver, chat_id: i64) -> bool
     })
 }
 
-/// The account a room is private to, where one is known.
+/// The account a room is private to, where one is known: the account the record keeps it private to, where the
+/// relation store says that account owns it (docs/receiver.md, 「Who may do what」).
 pub async fn private_account(receiver: &Receiver, chat_id: i64) -> Result<Option<i64>, NotReceived> {
-  Ok(privacy(receiver, chat_id).await?.account())
+  let Some(account) = privacy(receiver, chat_id).await?.account() else {
+    return Ok(None);
+  };
+
+  Ok(owned_by(receiver, account, chat_id).await.then_some(account))
+}
+
+// Whether the relation store says the account owns the room; a store that does not answer says no, logged.
+async fn owned_by(receiver: &Receiver, account: i64, chat_id: i64) -> bool {
+  crate::relations::owns_room(receiver, account, chat_id).await.unwrap_or_else(|why| {
+    println!(
+      "chat {chat_id}: whether account {account} owns the room was not read, so it reads as not its: {why}"
+    );
+    false
+  })
 }
 
 /// The private rooms of an account the record keeps: the own rooms of the supervisors it owns, and the one-to-ones

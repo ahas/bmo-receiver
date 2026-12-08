@@ -2,7 +2,7 @@
 
 Seven entries work the rooms and their messages the way a person does in the console, each through one grammar of
 steps: `list`, `show`, `add`, `set` and `remove`. Every call acts as your account: the account you are registered
-to, or the platform administrator's if you are registered to none. You never name the account; the receiver says
+to. You never name the account; the receiver says
 whose it is. What that account may not do in the console, you may not do here.
 
 Every entry takes one object:
@@ -19,9 +19,9 @@ Every entry takes one object:
 ## bmo/room
 
 - `list`: the rooms you read.
-- `show` with `key`: the room, its archive, and for the administrator its chat services.
-- `set` with `key` and `set`: `title`, `archived` (true locks the room), `pinned` (the administrator's alone).
-- `remove` with `key`: the administrator's alone. Call it first as it is, read the preview, then again with
+- `show` with `key`: the room, its archive, and for a platform administrator its chat services.
+- `set` with `key` and `set`: `title`, `archived` (true locks the room), `pinned` (the platform administrator's alone).
+- `remove` with `key`: the platform administrator's alone. Call it first as it is, read the preview, then again with
   `dryRun: false`.
 
     bmo use bmo/room --json '{"step": "set", "key": <room>, "set": {"title": "<title>"}}'
@@ -43,7 +43,7 @@ To open a room, use `bmo/room_open`; to add a chat-service room, `bmo/room_add`.
 ## bmo/room_answerer
 
 - `list` with `room`: every supervisor standing in the room, and whether it answers there.
-- `set` with `room`, `key` (the supervisor) and `set: {"on": false}` or `true`: the administrator's alone.
+- `set` with `room`, `key` (the supervisor) and `set: {"on": false}` or `true`: the platform administrator's alone.
 
 ## bmo/avatar
 
@@ -53,11 +53,11 @@ To open a room, use `bmo/room_open`; to add a chat-service room, `bmo/room_add`.
 
 ## bmo/notice_switch
 
-The administrator's alone. `list`; `set` with `key` (`restart` or `rest`) and `set: {"on": true}` or `false`.
+The switches of your owner account's own private room. `list`; `set` with `key` (`restart` or `rest`) and `set: {"on": true}` or `false`.
 
 ## bmo/default_answerer
 
-`show`; `set` with `set: {"supervisor": "<name>"}`, the administrator's alone.
+`show`; `set` with `set: {"supervisor": "<name>"}`, the platform administrator's alone.
 
 ## bmo/message
 
@@ -84,7 +84,7 @@ it and where.
 | `... is the platform administrator's alone ...` | Tell the owner; the administrator does it in the console. |
 | `the web unit's entry check does not let ...` | Tell the owner who may let the person in, as the refusal names them. |
 | `the receiver refused <route> (<status> <code>): ...` | Read `Who may:` and `Next:`; correct the room, key or field, or tell the owner. |
-| `... no-administrator ...` | The deployment has no administrator yet. Say so; do not retry. |
+| `... no-agent ...` | The call stands in no agent's turn; say so, do not retry. |
 | `... units-supervisor ...` | You are filed under an organisation unit and no account, so these steps are not yours. Tell the owner a head of the unit acts in the console. |
 | `... no-owner-account ...` | Your registration names no owner account, so these steps are not yours. Tell the owner to have your owner account registered in the console. |
 | `... this call stands in no agent's turn ...` | Call it from your own turn. |

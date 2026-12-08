@@ -103,11 +103,6 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["health"])).await
   }
 
-  /// `GET /owner`.
-  pub async fn owner(&self) -> Answer<Owner> {
-    Self::answered(self.request(Method::GET, &["owner"])).await
-  }
-
   /// `GET /accounts/{account}/private-room`.
   pub async fn private_room(&self, account: i64) -> Answer<PrivateRoom> {
     Self::answered(self.request(Method::GET, &["accounts", &account.to_string(), "private-room"])).await
@@ -916,7 +911,7 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["supervisors", name, "rooms"])).await
   }
 
-  /// `GET /acting-account`: the named supervisor's own owner account, or the administrator's for a call naming none.
+  /// `GET /acting-account`: the named agent's own owner account; a call naming none is refused `no-agent`.
   pub async fn acting_account(&self, supervisor: Option<&str>) -> Answer<ActingAccount> {
     let query: Vec<(&str, String)> =
       supervisor.map(|name| ("supervisor", name.to_owned())).into_iter().collect();

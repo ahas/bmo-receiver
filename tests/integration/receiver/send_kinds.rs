@@ -47,7 +47,7 @@ async fn stood(
   agent.row.insert("role".to_owned(), serde_json::json!("chat"));
   agent.row.insert("ownerAccount".to_owned(), serde_json::json!(KEEPER));
   standing.agency.registering([agent].to_vec());
-  standing.web.administering(&KEEPER.to_string());
+  standing.web.admin(KEEPER.to_string());
   standing.web.admin(KEEPER.to_string());
 
   let port = routes(standing.receiver.clone(), TOKEN);

@@ -10,7 +10,7 @@ use strum::{IntoStaticStr, VariantNames};
 pub enum SupervisorRefusal {
   #[error(
     "the agency registers no supervisor {supervisor}; name one GET /supervisors lists, or have the \
-     administrator or the account it is to belong to register it in the console first"
+     account it is to belong to register it in the console first"
   )]
   UnknownSupervisor { supervisor: String },
   #[error(
@@ -39,19 +39,16 @@ pub enum SupervisorRefusal {
   Action,
   #[error("a supervisor is added for account {account} by that account or a head of its unit alone")]
   NotOwnersAccount { account: i64 },
-  #[error(
-    "the web unit names no platform administrator, so a call naming no supervisor acts as no account; the \
-     administrator is made by the web unit's account move"
-  )]
-  NoAdministrator,
+  #[error("a call naming no agent acts as no account; call it from an agent's own turn")]
+  NoAgent,
   #[error(
     "{supervisor} is filed under organisation unit {unit} and no account, so its verbs act as no account; a head \
      of the unit acts in the console"
   )]
   UnitsSupervisor { supervisor: String, unit: i64 },
   #[error(
-    "the agency registers {supervisor} with no owner account, so its verbs act as no account; the administrator or \
-     the account it is to belong to registers its owner in the console"
+    "the agency registers {supervisor} with no owner account, so its verbs act as no account; the account it is to \
+     belong to registers its owner in the console"
   )]
   NoOwnerAccount { supervisor: String },
 }
@@ -65,7 +62,7 @@ impl SupervisorRefusal {
       | Self::Seeded { .. }
       | Self::DefaultAnswerer { .. }
       | Self::Running { .. }
-      | Self::NoAdministrator
+      | Self::NoAgent
       | Self::UnitsSupervisor { .. }
       | Self::NoOwnerAccount { .. } => StatusCode::CONFLICT,
       Self::Name

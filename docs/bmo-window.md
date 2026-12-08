@@ -34,9 +34,9 @@ flowchart TB
   the job queue: a job's end, and each change of an item or a job told to the
   supervisor that ordered the work or to the owner (the agency's `docs/agent-control.md`, 「An item's change is
   told to its orderer」); bmo-job's service calls no unit, and its `bmo job ask` queues a job's question for the
-  supervisor from the job's own process, and reads the row back while the job waits. A unit that tells the owner
-  a fact as a code and its parameters, with no words of its own, reads the administrator's private room off `GET /owner`
-  and posts `POST /instructions` there, said as a fact, its kind its code. The receiver's own
+  supervisor from the job's own process, and reads the row back while the job waits. A unit that tells a person
+  a fact as a code and its parameters, with no words of its own, reads that person's private room off
+  `GET /accounts/{account}/private-room` and posts `POST /instructions` there, said as a fact, its kind its code. The receiver's own
   producers (its rest and fallback notices, its failure orders, the agency's events) write the row themselves.
   The instruction store is the one writer of the table.
 - **One pass delivers the table.** The instruction pass reads the pending rows and hands each to its room's
@@ -71,11 +71,11 @@ is written.
 | A room's words arriving while a round's turn works | room queue | room queue | `push` | joins the working one, the agent judging each message | — |
 | A room's words no push put in: arriving between the round's turns, refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `question` | in the round's closing check, or in the room's next round where another room waits for the lane (`docs/instruction.md`, 「What came in meanwhile」) | — |
 | A job's end and its report, a dead pane's among them | the agency's `POST /instructions` | instruction table | `round` | opens | `job-ended` |
-| A change of an item or a job told to the supervisor that ordered it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, an item moved under its running job or closed by another, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the administrator's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
+| A change of an item or a job told to the supervisor that ordered it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, an item moved under its running job or closed by another, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the orderer's owner account's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
 | A job's question for the supervisor to judge — settle it itself, talk it over with the job or put it to the owner — withdrawn once it is settled or put to the owner | `POST /instructions`, from `bmo job ask` in the job's own process | instruction table | `round` | opens | `question-for-supervisor` |
 | A question put to the owner that he has not been told of, for the supervisor to put to him, withdrawn once a reply settles it | `POST /instructions`, from `bmo job ask` for a question whose notice to the supervisor was let go untaken, or from the agency for one asked any other way | instruction table | `round` | opens | `question-awaits-answer` |
-| A fact a unit tells the owner as a code and its parameters, with no words of its own: a chat service's road standing down, an event of the testbed's | that unit's `POST /instructions` in the administrator's private room `GET /owner` names | instruction table | `round` | opens | the unit's own, named by its kind |
-| A failure order for a broken chat turn, the default answerer's: in the room the turn broke in where it answers that room and a chat service speaks there with its own account, else in the administrator's private room naming the agent and the room, and nowhere where that is the room itself (`docs/voiced-notices.md`, 「What each path says」) | the conversation's failure check | instruction table | `round` | opens | `failure-order`, and `failure-order:<room>` in the administrator's private room for another room's |
+| A fact a unit tells a person as a code and its parameters, with no words of its own: a chat service's road standing down, an event of the testbed's | that unit's `POST /instructions` in the private room `GET /accounts/{account}/private-room` names | instruction table | `round` | opens | the unit's own, named by its kind |
+| A failure order for a broken chat turn, the default answerer's: in the room the turn broke in where it answers that room and a chat service speaks there with its own account, else in the private room of the account owning the agent, naming the agent and the room, and nowhere where that is the room itself (`docs/voiced-notices.md`, 「What each path says」) | the conversation's failure check | instruction table | `round` | opens | `failure-order`, and `failure-order:<room>` in that private room for another room's |
 | The back-up line after a deployment | start-up | instruction table | `round` | rides, for the restart's while | — |
 | The back-up line after a restart no deployment announced | start-up | instruction table | `round` | opens | — |
 | The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the round's start | instruction table | `round` | rides, the owner's next round | — |
@@ -325,7 +325,7 @@ round.
     fixed」).
   - The deployment briefing rides the owner's next round, written just before that round asks for its riders, for
     the restart's while. A round of another room that finds deployments since the last briefing writes the row for
-    the owner's chat and does not carry it. Only an agent that answers the owner's chat, as the wake reads who
+    the private room of the account owning the agent and does not carry it. Only an agent that answers that room, as the wake reads who
     answers a room (`docs/wake.md`, 「Who reaches the session」), writes the briefing; a round of an agent that does not,
     a person's own supervisor in their room among them, writes none.
 - **What never rides:** anything the owner must not hear late (a job's ending, a failure, a road that moved or
@@ -580,9 +580,9 @@ flowchart TD
   it is composed as the owner's: the owner's id with the owner mark, with the privilege of the owner's own
   room. While the program answers it, the turn is the owner's own for his own data's tools, as the agency reads
   it (`docs/api.md`, 「Supervisors」).
-- **Which room:** the owner's private chat, the room a console talk runs as. The session is the program's own,
+- **Which room:** the private room of the account owning the agent, the room a console talk runs as. The session is the program's own,
   which the reference documents and the room's block are settled against.
-- **What it is handed:** what a round of the owner's private chat would carry for one new message of the
+- **What it is handed:** what a round of that private room would carry for one new message of the
   owner's, made by the round's own prompt builder and the window's own selection, then opened the way a round's
   run is opened on its way out:
   - the reference selected over the line, each document in full or as a mark as the session holds it, and the

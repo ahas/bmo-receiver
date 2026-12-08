@@ -1,6 +1,6 @@
-//! The administrator's private room (docs/receiver.md, 「Reaching the administrator」): the private room of the
-//! account the web unit names its administrator, found the way anyone's is; no room is marked his, none is found where
-//! his account keeps none, and the command stands one up once, reached while no account is named administrator.
+//! The private rooms of the accounts the relation store names platform administrators, found the way anyone's is:
+//! a room the record keeps private to an account and the store says it owns; no room is marked theirs, none is
+//! found where an account keeps none, and the command stands one up once on the record.
 
 use std::sync::Arc;
 
@@ -11,6 +11,8 @@ use bmo_receiver::accounts::{keep_private, private_to_administrator};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::owner_room::stand_up;
 use bmo_receiver::private_rooms::at_start;
+use bmo_receiver::receiver::Receiver;
+use bmo_receiver::relations::room_synced;
 use bmo_receiver::store::settings;
 
 use crate::integration::common::Scratch;
@@ -18,8 +20,14 @@ use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInCha
 
 const PRIVATE: i64 = -9_000_000_000_010;
 
+// A room kept private to an account, as a registration keeps it: on the record, and its owner tuple in the store.
+async fn kept_private_to(receiver: &Receiver, room: i64, account: i64) {
+  keep_private(receiver.db(), room, Some(account)).await.unwrap();
+  room_synced(receiver, room).await.unwrap();
+}
+
 #[tokio::test]
-async fn the_administrators_room_is_his_accounts_private_room_found_as_anyones() {
+async fn an_administrators_room_is_his_accounts_private_room_found_as_anyones() {
   let scratch = Scratch::unseeded().await;
   let data = tempdir().unwrap();
   let road = || vec![Arc::new(StandInChat::new("road-a").holding(&[OWNER]).owners(OWNER))];
@@ -27,10 +35,10 @@ async fn the_administrators_room_is_his_accounts_private_room_found_as_anyones()
   let receiver = found.receiver.clone();
 
   found.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
-  keep_private(scratch.db(), PRIVATE, Some(OWNERS_ACCOUNT)).await.unwrap();
+  kept_private_to(&receiver, PRIVATE, OWNERS_ACCOUNT).await;
 
   assert_eq!(
-    receiver.administrators_private_room().await,
+    receiver.administrators_private_rooms().await.first().copied(),
     Some(PRIVATE),
     "his account's private room"
   );
@@ -46,7 +54,7 @@ async fn the_administrators_room_is_his_accounts_private_room_found_as_anyones()
   none.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
 
   assert_eq!(
-    none.receiver.administrators_private_room().await,
+    none.receiver.administrators_private_rooms().await.first().copied(),
     None,
     "no room is made up where he keeps none and no service holds a one-to-one with him"
   );
@@ -57,7 +65,7 @@ async fn the_administrators_room_is_his_accounts_private_room_found_as_anyones()
   asked.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
 
   assert_eq!(
-    asked.receiver.administrators_private_room().await,
+    asked.receiver.administrators_private_rooms().await.first().copied(),
     Some(OWNER),
     "where the record keeps none, the service's one-to-one with his sender is found"
   );
@@ -93,18 +101,18 @@ async fn a_private_room_no_service_speaks_in_with_its_own_voice_is_passed_over_w
   let receiver = found.receiver.clone();
 
   found.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
-  keep_private(scratch.db(), READ_ALONE, Some(OWNERS_ACCOUNT)).await.unwrap();
+  kept_private_to(&receiver, READ_ALONE, OWNERS_ACCOUNT).await;
 
   assert_eq!(
-    receiver.administrators_private_room().await,
+    receiver.administrators_private_rooms().await.first().copied(),
     Some(READ_ALONE),
     "the one private room kept stands, though no service speaks there with its own voice"
   );
 
-  keep_private(scratch.db(), OWNER, Some(OWNERS_ACCOUNT)).await.unwrap();
+  kept_private_to(&receiver, OWNER, OWNERS_ACCOUNT).await;
 
   assert_eq!(
-    receiver.administrators_private_room().await,
+    receiver.administrators_private_rooms().await.first().copied(),
     Some(OWNER),
     "the room a service speaks in with its own voice comes first, though its number is higher"
   );
@@ -208,15 +216,16 @@ async fn the_room_the_command_stood_up_is_found_at_start_linked_or_not() {
     )
   };
 
-  // While the web unit names no administrator, the room stood up on the record is where he is reached.
+  // While no account is linked to the deployment's sender, the stood-up room is nobody's and no one's room is found.
   let unnamed = start().await;
 
-  *unnamed.web.administrator.lock().unwrap() = None;
+  unnamed.web.unlinking(OWNER);
   at_start(&unnamed.receiver).await.unwrap();
+  bmo_receiver::relations::at_start(&unnamed.receiver).await;
   assert_eq!(
-    unnamed.receiver.administrators_private_room().await,
-    Some(room),
-    "the stood-up room, while no account is named administrator"
+    unnamed.receiver.administrators_private_rooms().await.first().copied(),
+    None,
+    "no room stands in for an account no sender is linked to"
   );
 
   // Once his sender is linked, the start keeps the room as his account's and finds it as anyone's.
@@ -224,8 +233,9 @@ async fn the_room_the_command_stood_up_is_found_at_start_linked_or_not() {
 
   linked.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
   at_start(&linked.receiver).await.unwrap();
+  bmo_receiver::relations::at_start(&linked.receiver).await;
   assert_eq!(
-    linked.receiver.administrators_private_room().await,
+    linked.receiver.administrators_private_rooms().await.first().copied(),
     Some(room),
     "his account's private room"
   );
@@ -295,9 +305,9 @@ async fn every_account_the_store_names_an_administrator_is_reached_in_its_own_pr
   let receiver = found.receiver.clone();
 
   found.web.admin(SECOND_ACCOUNT.to_string());
-  keep_private(scratch.db(), PRIVATE, Some(OWNERS_ACCOUNT)).await.unwrap();
-  keep_private(scratch.db(), SECOND_ROOM, Some(SECOND_ACCOUNT)).await.unwrap();
-  keep_private(scratch.db(), OTHER_ROOM, Some(OTHER_ACCOUNT)).await.unwrap();
+  kept_private_to(&receiver, PRIVATE, OWNERS_ACCOUNT).await;
+  kept_private_to(&receiver, SECOND_ROOM, SECOND_ACCOUNT).await;
+  kept_private_to(&receiver, OTHER_ROOM, OTHER_ACCOUNT).await;
 
   let mut rooms = receiver.administrators_private_rooms().await;
 

@@ -201,7 +201,7 @@ async fn a_send_is_judged_by_the_account_the_supervisor_it_names_acts_as() {
 
   front.standing.agency.registering([owned(AGENT, ACCOUNT)].to_vec());
   front.standing.agency.grounding(ACCOUNT, &[home.path()]);
-  front.standing.web.administering("1");
+  front.standing.web.admin("1".to_owned());
   front.standing.web.admin("1".to_owned());
 
   let mine = wrote(&home.path().join("notes.txt"), b"mine");

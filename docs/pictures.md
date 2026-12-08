@@ -188,14 +188,12 @@ receiver keeps the pictures and decides what a session is shown.
   `DELETE /avatars/{kind}/{subject}` lets the console-set picture go, so the chat service's stands where one is
   kept and the row's `set` goes back to false.
 - **Who may set one** is the account the call names, as `account` or the console relay's `Owner-Key`, the
-  signed-in login's user id, judged as a room is governed (`docs/receiver.md`, 「Who governs a room」): a room's
-  picture is set or let go by whoever governs the room, in no other account's private room; an agent's by its
-  owner account, the one its registration names, and a head of that account's unit, or, where its registration
-  files it under an organisation unit, by a head of that unit, and an agent neither an account nor a unit owns by
-  the administrator; a person's by the user whose own senders, as the web unit's account model links them to
-  the user, hold that person, a head of that user's unit, and a person linked to no user by the administrator.
-  Whether the caller is the administrator is the web unit's answer for the user; anyone else is refused 403
-  `picture-forbidden`. A call naming no account is the deployment's own platform grant and is judged by no
+  signed-in login's user id, judged as a room is governed (`docs/receiver.md`, 「Who governs a room」), by whether
+  the relation store gives it `admin` on the subject's object: a room's picture by whoever governs
+  `receiver/room:<chat>`, in no other account's private room; a supervisor's by whoever governs
+  `agency/supervisor:<name>`, another agent's `agency/agent:<name>`; a person's by whoever governs
+  `receiver/person:<account>`, the account the web unit links the person's sender to, and a person linked to no
+  account by nobody. Anyone else is refused 403 `picture-forbidden`. A call naming no account is the deployment's own platform grant and is judged by no
   standing.
 
 ## Whether an agent looks

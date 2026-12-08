@@ -5,7 +5,7 @@ note. Run it with `bmo use --async` so the turn goes on and the call's end wakes
 the memory you gave it.
 
 Name the room the wake is for with `--room <room>` and yourself with `--agent <name>`. A call that names no room,
-from a shell that carries no turn room, is kept with no room: its wake goes to the owner's private chat, and the
+from a shell that carries no turn room, is kept with no room: its wake goes to the private room of your agent's owner account, and the
 console cannot show it under the room it was for.
 
 A deployment of the tool host ends every wait as it restarts, and you are woken with the failure saying the host

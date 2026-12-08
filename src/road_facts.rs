@@ -239,16 +239,22 @@ impl RoadChanges {
       Some(supervisor) => crate::accounts::concerned_with(receiver, supervisor).await,
       None => crate::accounts::Concerned::Administrator,
     };
-    let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a road's change").await else {
-      return Err(format!("{concerned}, whom the road's change concerns, has no private room"));
-    };
-    let voice = voice_of(receiver, room, crate::listings::Asked::Notice)
-      .await
-      .map_err(|why| why.to_string())?;
+    // A role's change concerns the deployment as a whole, so each administrator's private room is told.
+    let rooms = crate::accounts::concerned_rooms(receiver, concerned, "a road's change").await;
+    let mut first = None;
 
-    queue(receiver.db(), &voice, room, &fact.instruction(), &queued)
-      .await
-      .map_err(|why| why.to_string())
+    for room in rooms {
+      let voice = voice_of(receiver, room, crate::listings::Asked::Notice)
+        .await
+        .map_err(|why| why.to_string())?;
+      let id = queue(receiver.db(), &voice, room, &fact.instruction(), &queued)
+        .await
+        .map_err(|why| why.to_string())?;
+
+      first.get_or_insert(id);
+    }
+
+    first.ok_or_else(|| format!("{concerned}, whom the road's change concerns, has no private room"))
   }
 }
 

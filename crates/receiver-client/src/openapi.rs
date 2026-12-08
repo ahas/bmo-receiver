@@ -214,17 +214,6 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
-    "/owner",
-    "owner",
-    "Rooms",
-    "The deployment's owner as a sender, and his private room found the way anyone's is, null where he has none.",
-    vec![],
-    None,
-    vec![(200, json_answer::<Owner>(&mut generator))],
-    vec!["unauthorized", "failed"]
-  );
-  add!(
-    "GET",
     "/accounts/{account}/private-room",
     "privateRoom",
     "Rooms",
@@ -2034,7 +2023,7 @@ pub fn openapi() -> Value {
     "/acting-account",
     "actingAccount",
     "Supervisors",
-    "The account the agent verbs of a supervisor act as: the named supervisor's own owner account alone, or the platform administrator's for a call naming no supervisor; and whether that account is the administrator's.",
+    "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator.",
     vec![parameter("supervisor", "string", false)],
     None,
     vec![(200, json_answer::<ActingAccount>(&mut generator))],

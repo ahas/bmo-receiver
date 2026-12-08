@@ -16,7 +16,7 @@ use receiver_ports::http::{Answer, PortFailure, WireError};
 use receiver_ports::tool_host::{Change, Entry, StandingSession, ToolEvent, ToolEvents, ToolHost};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::units::{OWNER, registration, standing};
+use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, owned_by, registration, standing};
 
 fn event(id: i64, kind: &str, tool: &str, namespaces: &[&str], replaced: bool) -> ToolEvent {
   ToolEvent {
@@ -130,7 +130,8 @@ async fn each_event_is_one_riding_fact_per_agent_and_a_stale_cursor_hears_the_st
   let data = tempfile::tempdir().unwrap();
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
   let chat = registration("agent-a", "Agent A", vec![], None);
-  let other = registration("agent-b", "Agent B", vec![], None);
+  // Each agent's notice is told in its owner account's private room.
+  let other = owned_by(registration("agent-b", "Agent B", vec![], None), OWNERS_ACCOUNT);
 
   standing.agency.registering(vec![chat, other]);
 

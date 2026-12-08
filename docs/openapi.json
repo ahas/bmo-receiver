@@ -237,15 +237,15 @@
         "type": "object"
       },
       "ActingAccount": {
-        "description": "`GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform\nadministrator's.",
+        "description": "`GET /acting-account`: the account the agent verbs of an agent act as, and whether the relation store names it a\nplatform administrator.",
         "properties": {
           "account": {
-            "description": "The account it acts as: the named supervisor's own owner account, or the platform administrator's for a call\nnaming none.",
+            "description": "The account it acts as: the named agent's own owner account.",
             "format": "int64",
             "type": "integer"
           },
           "administrator": {
-            "description": "Whether the web unit answers the account as the platform administrator.",
+            "description": "Whether the relation store names the account a platform administrator.",
             "type": "boolean"
           },
           "folders": {
@@ -266,7 +266,7 @@
             ]
           },
           "supervisor": {
-            "description": "The supervisor asked for; null for a call naming none, the deployment's own hand.",
+            "description": "The agent asked for; a call naming none is refused `no-agent`, so an answer always names one.",
             "type": [
               "string",
               "null"
@@ -2532,27 +2532,6 @@
         ],
         "type": "object"
       },
-      "Owner": {
-        "description": "`GET /owner`: the deployment's owner as a sender, and the private room of the account the web unit names its\nadministrator, found the way anyone's is, none where it keeps none.",
-        "properties": {
-          "room": {
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "senderId": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "senderId",
-          "room"
-        ],
-        "type": "object"
-      },
       "OwnerSpoke": {
         "description": "Whether the person is the owner, and whether the owner spoke in the span.",
         "properties": {
@@ -3674,9 +3653,12 @@
             ]
           },
           "workRoom": {
-            "description": "The room where work filed from this one is told.",
+            "description": "The room where work filed from this one is told: the room itself while its registration stands, null once it\nis gone, since a removed room's work goes to the private room of the account it belongs to.",
             "format": "int64",
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -5364,7 +5346,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
           }
         },
-        "summary": "The account the agent verbs of a supervisor act as: the named supervisor's own owner account alone, or the platform administrator's for a call naming no supervisor; and whether that account is the administrator's.",
+        "summary": "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator.",
         "tags": [
           "Supervisors"
         ],
@@ -6725,41 +6707,6 @@
           "forbidden",
           "bad-request",
           "upstream-failed"
-        ]
-      }
-    },
-    "/owner": {
-      "get": {
-        "operationId": "owner",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Owner"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, failed"
-          }
-        },
-        "summary": "The deployment's owner as a sender, and his private room found the way anyone's is, null where he has none.",
-        "tags": [
-          "Rooms"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "failed"
         ]
       }
     },

@@ -82,7 +82,7 @@ family. No code carries a sentence in a room's language.
 |---|---|---|---|
 | `seeded-room` | 409 | | a room the agent room seeds declare |
 | `infrastructure` | 409 | | the infrastructure room the configuration names |
-| `not-administrator` | 403 | | anyone but the administrator asked |
+| `not-administrator` | 403 | | anyone the relation store names no platform administrator asked |
 | `chat` | 400 | | the room's number is not a room's number |
 
 ### SendRefusal
@@ -131,7 +131,7 @@ family. No code carries a sentence in a room's language.
 
 | Code | Status | Fields | When |
 |---|---|---|---|
-| `private-room` | 403 | `room`, `account` | the room is one account's private room with its BMO, or the administrator's private room: any write in it for another account, every route that changes a room, a message in it or what is kept of it judged alike, or for any account where the room is sealed; and a member let in or taken out by any account (`docs/receiver.md`, 「Console rooms and accounts」) |
+| `private-room` | 403 | `room`, `account` | the room is one account's private room, a BMO's own room or a one-to-one the record keeps as the account's and the relation store confirms: any write in it for another account, every route that changes a room, a message in it or what is kept of it judged alike, or for any account where the room is sealed; and a member let in or taken out by any account (`docs/receiver.md`, 「Console rooms and accounts」) |
 
 ### RoomMembersRefusal
 
@@ -172,9 +172,9 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `seeded` | 409 | `label` | a supervisor the deployment seeds asked to be removed |
 | `default-answerer` | 409 | `label` | the supervisor the default answerer setting names asked to be removed |
 | `running` | 409 | `label` | a supervisor a turn holds now asked to be removed without `force` |
-| `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, by a caller who does not head that account's unit |
+| `not-owners-account` | 403 | `account` | an addition naming `ownerAccount` for another account than the one `Owner-Key` names, by a caller who holds no `admin` on `receiver/person:<ownerAccount>` |
 | `action` | 400 | | an action the route does not take |
-| `no-administrator` | 409 | | the deployment's own hand asked the account a call naming no supervisor acts as, and the web unit names no platform administrator |
+| `no-agent` | 409 | | the account a call naming no agent acts as asked: such a call acts as no account, and is called from an agent's own turn |
 | `units-supervisor` | 409 | `supervisor`, `unit` | the account a named supervisor acts as asked, and the agency files it under an organisation unit and no account, so it stands for no account |
 | `no-owner-account` | 409 | `supervisor` | the account a named supervisor acts as asked, and the agency registers it with neither an `ownerAccount` nor an `ownerUnit`, so it stands for no account |
 

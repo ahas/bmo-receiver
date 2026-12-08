@@ -197,7 +197,7 @@ async fn launch(front: &Front, message: i64, briefings: usize) {
 }
 
 #[tokio::test]
-async fn a_briefing_line_goes_to_the_administrators_private_room() {
+async fn a_briefing_line_goes_to_every_administrators_private_room() {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());

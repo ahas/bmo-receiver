@@ -9,7 +9,6 @@ use std::time::Duration;
 use serde_json::json;
 use tempfile::tempdir;
 
-use bmo_receiver::accounts::keep_private;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Hooks;
 use bmo_receiver::chat::relaunch::{Briefings, deployments, instruction};
@@ -192,7 +191,7 @@ fn a_record_missing_its_commit_or_message_is_named_by_what_it_holds() {
 }
 
 #[tokio::test]
-async fn the_briefing_goes_to_the_administrators_private_room() {
+async fn the_briefing_goes_to_every_administrators_private_room() {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let roots = tempdir().unwrap();
@@ -213,8 +212,8 @@ async fn the_briefing_goes_to_the_administrators_private_room() {
 }
 
 #[tokio::test]
-async fn the_briefing_goes_to_the_administrators_private_room_as_found_and_not_to_the_services_one_to_one()
-{
+async fn the_briefing_goes_to_every_administrators_private_room_as_found_and_not_to_the_services_one_to_one()
+ {
   const PRIVATE: i64 = -11;
 
   let scratch = Scratch::new().await;
@@ -223,7 +222,7 @@ async fn the_briefing_goes_to_the_administrators_private_room_as_found_and_not_t
   let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
   let receiver = standing.receiver.clone();
 
-  keep_private(scratch.db(), PRIVATE, Some(OWNERS_ACCOUNT)).await.unwrap();
+  crate::integration::common::kept_private_to(&receiver, PRIVATE, OWNERS_ACCOUNT).await;
 
   deployed(
     roots.path(),

@@ -7,13 +7,12 @@ use std::sync::Arc;
 use bmo_chat_client::ChatVoice;
 use tempfile::tempdir;
 
-use bmo_receiver::accounts::keep_private;
 use bmo_receiver::chat::health::raise_order;
 use bmo_receiver::data_root::DataRoot;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
-  AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun,
+  AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun,
 };
 
 // A person's room their own supervisor answers, which the default answerer does not.
@@ -41,7 +40,7 @@ async fn a_turn_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered
 
   standing.agency.registering(vec![
     registration(AGENT, "Agent A", vec!["a"], None),
-    registration(PERSONS_AGENT, PERSONS_AGENT, vec![PERSONS_AGENT], None),
+    owned_by(registration(PERSONS_AGENT, PERSONS_AGENT, vec![PERSONS_AGENT], None), OWNERS_ACCOUNT),
   ]);
   scratch
     .run(
@@ -74,7 +73,7 @@ async fn a_turn_broken_in_a_room_the_default_answerer_does_not_answer_is_ordered
         "{OPEN_ROOM} | failure-order | {AGENT} | a chat turn of your own in {OPEN_ROOM} | the engine failed"
       ),
     ],
-    "the person's room holds no order the default answerer is never handed; the administrator's private room names it instead",
+    "the person's room holds no order the default answerer is never handed; its owner account's private room names it instead",
   );
 
   // A second such room's order stands beside the first in the administrator's private room rather than replacing it.
@@ -112,7 +111,7 @@ async fn a_turn_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_orde
   let receiver = standing.receiver.clone();
 
   standing.agency.registering(vec![registration(AGENT, "Agent A", vec!["a"], None)]);
-  keep_private(scratch.db(), OWNER, Some(OWNERS_ACCOUNT)).await.unwrap();
+  crate::integration::common::kept_private_to(&receiver, OWNER, OWNERS_ACCOUNT).await;
 
   raise_order(&receiver, AGENT, AGENT, READ_ALONE, Some("the send was refused"))
     .await
@@ -129,7 +128,7 @@ async fn a_turn_broken_in_a_room_no_service_speaks_in_with_its_own_voice_is_orde
 
   // Where that room is the administrator's private room itself, no order is raised at all, so none comes back for ever.
   scratch.run(r#"DELETE FROM "private_rooms""#, vec![]).await;
-  keep_private(scratch.db(), READ_ALONE, Some(OWNERS_ACCOUNT)).await.unwrap();
+  crate::integration::common::kept_private_to(&receiver, READ_ALONE, OWNERS_ACCOUNT).await;
   raise_order(&receiver, AGENT, AGENT, READ_ALONE, Some("the send was refused"))
     .await
     .unwrap();

@@ -1,6 +1,6 @@
 //! A person's messenger account (`docs/receiver.md`, 「A person's messenger account」): a call that acts in a
 //! person's own account carries the account they set on that chat service, every other call carries none, a
-//! setting that cannot be read stops the call, and the administrator's own account hands his as anyone's does; and
+//! setting that cannot be read stops the call, and every account hands its own the same way; and
 //! the sender that account attaches as on the service is linked to the person beside the call, once a span. A
 //! person's own words and acts name that person, and an agent's in a person's voice its owner, whatever supervisors
 //! the room names (`docs/receiver.md`, 「A room's chat providers」).
@@ -25,7 +25,7 @@ use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat, Stan
 
 const ROAD: &str = "chat-a";
 const ROOM: i64 = -810;
-const ADMINISTRATOR: i64 = 1;
+const ANOTHER: i64 = 1;
 
 fn on_node(node: &str) -> ChatMessengerAccount {
   ChatMessengerAccount {
@@ -39,7 +39,7 @@ fn on_node(node: &str) -> ChatMessengerAccount {
 fn roads(chat: &Arc<StandInChat>, web: &Arc<StandInWeb>) -> Roads {
   let roads = Roads::new(ChatServices::of([(ROAD.to_owned(), chat.clone() as Arc<dyn Chat>)]));
 
-  roads.with_messengers(Arc::new(Messengers::new(web.clone(), Duration::from_secs(60))));
+  roads.with_messengers(Arc::new(Messengers::new(web.clone())));
   roads
 }
 
@@ -64,9 +64,8 @@ async fn a_send_in_a_persons_own_voice_carries_their_messenger_account_and_no_ot
   let chat = Arc::new(StandInChat::new(ROAD));
   let web = Arc::new(StandInWeb::new());
 
-  web.administering(&ADMINISTRATOR.to_string());
   web.setting_messenger(7, ROAD, Some(on_node("node-a")));
-  web.setting_messenger(ADMINISTRATOR, ROAD, Some(on_node("node-b")));
+  web.setting_messenger(ANOTHER, ROAD, Some(on_node("node-b")));
 
   let roads = roads(&chat, &web);
   let sends = [
@@ -75,7 +74,7 @@ async fn a_send_in_a_persons_own_voice_carries_their_messenger_account_and_no_ot
     said(Some(7), Some(ChatVoice::BotAccount), None),
     said(Some(7), Some(ChatVoice::HumanAvatar), Some("agent-a")),
     said(Some(8), Some(ChatVoice::HumanAvatar), None),
-    said(Some(ADMINISTRATOR), Some(ChatVoice::HumanAvatar), None),
+    said(Some(ANOTHER), Some(ChatVoice::HumanAvatar), None),
   ];
 
   for send in &sends {
@@ -95,7 +94,7 @@ async fn a_send_in_a_persons_own_voice_carries_their_messenger_account_and_no_ot
       None,
       Some(on_node("node-b"))
     ],
-    "the administrator's own voice goes through the account he set, as anyone's does"
+    "another account's voice goes through the account it set, as anyone's does"
   );
   // A send for a person who set nothing goes out exactly as it was handed.
   assert_eq!(chat.sent()[4], sends[4]);
@@ -159,9 +158,8 @@ async fn the_sender_a_persons_messenger_account_attaches_as_is_linked_to_them_on
   let chat = Arc::new(StandInChat::new(ROAD).attaching_as(8_000_000_000_042));
   let web = Arc::new(StandInWeb::new());
 
-  web.administering(&ADMINISTRATOR.to_string());
   web.setting_messenger(7, ROAD, Some(on_node("node-a")));
-  web.setting_messenger(ADMINISTRATOR, ROAD, Some(on_node("node-b")));
+  web.setting_messenger(ANOTHER, ROAD, Some(on_node("node-b")));
 
   let roads = roads(&chat, &web);
 
@@ -173,13 +171,13 @@ async fn the_sender_a_persons_messenger_account_attaches_as_is_linked_to_them_on
     .await
     .expect("the link is made");
   // Within the span neither the same person's next call nor one for a person who set none asks again; the
-  // administrator's account is linked as anyone's is.
+  // second person's account is linked as anyone's is.
   roads
     .send(ROAD, chat.as_ref(), &said(Some(7), Some(ChatVoice::HumanAvatar), None))
     .await
     .unwrap();
   roads
-    .send(ROAD, chat.as_ref(), &said(Some(ADMINISTRATOR), Some(ChatVoice::HumanAvatar), None))
+    .send(ROAD, chat.as_ref(), &said(Some(ANOTHER), Some(ChatVoice::HumanAvatar), None))
     .await
     .unwrap();
   roads
@@ -190,22 +188,19 @@ async fn the_sender_a_persons_messenger_account_attaches_as_is_linked_to_them_on
   while web.linked.lock().unwrap().len() < 2 {
     tokio::time::timeout(Duration::from_secs(10), web.link_heard.notified())
       .await
-      .expect("the administrator's link is made");
+      .expect("the second link is made");
   }
 
   assert_eq!(
     *chat.attached_asked.lock().unwrap(),
     [
       AttachedQuery::of(Some(7), &on_node("node-a")),
-      AttachedQuery::of(Some(ADMINISTRATOR), &on_node("node-b"))
+      AttachedQuery::of(Some(ANOTHER), &on_node("node-b"))
     ]
   );
   assert_eq!(
     *web.linked.lock().unwrap(),
-    [
-      ("7".to_owned(), 8_000_000_000_042, ADMINISTRATOR.to_string()),
-      (ADMINISTRATOR.to_string(), 8_000_000_000_042, ADMINISTRATOR.to_string())
-    ]
+    [("7".to_owned(), 8_000_000_000_042), (ANOTHER.to_string(), 8_000_000_000_042)]
   );
 }
 
@@ -217,7 +212,7 @@ const ROOMS: [i64; 3] = [NAMING_NONE, NAMING_ONE, NAMING_TWO];
 const MEMBER: i64 = 6;
 const MEMBERS_SENDER: i64 = 606;
 
-// The service with the rooms above, the owner linked to the administrator's account and a member to theirs, both
+// The service with the rooms above, the owner linked to one account and a member to theirs, both
 // having set a messenger account on it.
 async fn stood_in_rooms(scratch: &Scratch, chat: StandInChat) -> (Front, Arc<StandInChat>) {
   let chat = ROOMS.iter().fold(chat.holding(&ROOMS), |chat, room| chat.agent_in(*room, 900));
@@ -256,9 +251,7 @@ async fn stood_in_rooms(scratch: &Scratch, chat: StandInChat) -> (Front, Arc<Sta
       .await;
   }
 
-  for (sender, account, node) in
-    [(OWNER, ADMINISTRATOR, "node-owner"), (MEMBERS_SENDER, MEMBER, "node-member")]
-  {
+  for (sender, account, node) in [(OWNER, ANOTHER, "node-owner"), (MEMBERS_SENDER, MEMBER, "node-member")] {
     front.standing.web.linking(sender, account.to_string());
     front.standing.web.setting_messenger(account, ROAD, Some(on_node(node)));
   }
@@ -291,7 +284,7 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
     stood_in_rooms(&scratch, StandInChat::new(ROAD).canning(&[ChatCapability::Typing])).await;
 
   for room in ROOMS {
-    for (account, node) in [(ADMINISTRATOR, "node-owner"), (MEMBER, "node-member")] {
+    for (account, node) in [(ANOTHER, "node-owner"), (MEMBER, "node-member")] {
       let before = chat.sent().len();
       let message = format!("/rooms/{room}/messages/5");
 
@@ -306,7 +299,7 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
       acts(&front, account, "PUT", &format!("{message}/pin"), json!({ "on": true })).await;
       acts(&front, account, "POST", &format!("/rooms/{room}/stickers"), json!({ "emoji": "👍" })).await;
 
-      if account == ADMINISTRATOR {
+      if account == ANOTHER {
         // The owner says words as anyone does, and only he said the message, so only he edits it.
         post(
           &front,
@@ -358,7 +351,7 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
         .filter(|held| matches!(held.send, ChatSend::Sticker(ChatSticker::Emoji { .. })))
         .count();
 
-      assert_eq!((sent.len(), stickers), (if account == ADMINISTRATOR { 10 } else { 8 }, 1), "{sent:?}");
+      assert_eq!((sent.len(), stickers), (if account == ANOTHER { 10 } else { 8 }, 1), "{sent:?}");
 
       for held in sent {
         assert_eq!(
@@ -369,12 +362,12 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
       }
     }
 
-    acts(&front, ADMINISTRATOR, "DELETE", &format!("/rooms/{room}/messages/5"), json!({})).await;
+    acts(&front, ANOTHER, "DELETE", &format!("/rooms/{room}/messages/5"), json!({})).await;
 
     let deletion = chat.sent().pop().unwrap();
 
     assert!(matches!(deletion.send, ChatSend::Delete { .. }), "{deletion:?}");
-    assert_eq!(deletion.account_id, Some(ADMINISTRATOR));
+    assert_eq!(deletion.account_id, Some(ANOTHER));
   }
 }
 

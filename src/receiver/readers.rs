@@ -33,12 +33,7 @@ pub async fn holds_through(
 /// room read through a person's account」), each with the oldest message it holds of it and `read` true where the
 /// room was added on that service, in ascending order of room number. A room of the account it holds nothing of
 /// stands in no list: the account's being read is the asking for those.
-pub async fn rooms_of(
-  receiver: &Receiver,
-  via: &str,
-  account: i64,
-  administrator: Option<i64>,
-) -> Result<Vec<ReceiverRoom>, Fault> {
+pub async fn rooms_of(receiver: &Receiver, via: &str, account: i64) -> Result<Vec<ReceiverRoom>, Fault> {
   let roads = receiver.roads().kept_alone();
   let mut rooms: BTreeSet<i64> = all(
     receiver.db(),
@@ -50,7 +45,7 @@ pub async fn rooms_of(
   .map(|row| row.try_get::<i64>("", "chat_id"))
   .collect::<Result<_, _>>()?;
 
-  for added in added::through(receiver.db(), account, administrator).await? {
+  for added in added::through(receiver.db(), account).await? {
     if providers::read_asked(receiver.db(), &roads, added, via).await? {
       rooms.insert(added);
     }
@@ -75,8 +70,8 @@ pub async fn rooms_of(
 
 /// Whether the receiver asks one chat service to read one person's messenger account, and which of its rooms: none
 /// where it asks for nothing of the account, which is what it does for a person who set no account on that service
-/// and for any account the chain holds no setting for. Everyone's account is asked of alike, the platform
-/// administrator's among them.
+/// and for any account the chain holds no setting for. Everyone's account is asked of alike: a room is read as
+/// the account it was added through, the one whose node it stands on.
 ///
 /// A chain that cannot be read fails the call rather than answers that nothing is asked, so a service never
 /// stops reading a person's chats on a moment's outage.
@@ -87,14 +82,12 @@ pub async fn one(receiver: &Receiver, via: &str, account: i64) -> Result<Option<
   else {
     return Ok(None);
   };
-  let administrator = receiver.roads().administrator_account().await?;
-
   Ok(Some(ReceiverAccount {
     account_id: account,
     mode: set.mode,
     handle: set.handle,
     node: set.node,
-    rooms: rooms_of(receiver, via, account, administrator).await.map_err(|why| why.to_string())?,
+    rooms: rooms_of(receiver, via, account).await.map_err(|why| why.to_string())?,
   }))
 }
 
@@ -141,4 +134,15 @@ pub async fn every(
   }
 
   Ok(accounts)
+}
+
+/// Once at start, the rooms recorded before the record named whose account added them given the account the web unit
+/// links to the deployment's own sender, the one account rooms were added through then (docs/receiver.md, 「Adding a
+/// room」). Nothing is filled while that account is not known; the next start asks again.
+pub async fn unrecorded_rooms_filled(receiver: &Receiver) -> Result<u64, String> {
+  let Some(account) = crate::accounts::owner_account(receiver).await.map_err(|why| why.to_string())? else {
+    return Ok(0);
+  };
+
+  added::unrecorded_filled(receiver.db(), account).await.map_err(|why| why.detail)
 }

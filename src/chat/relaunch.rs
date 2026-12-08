@@ -155,9 +155,9 @@ impl Briefings {
     let Some(roots) = &self.roots else {
       return;
     };
-    // The deployment concerns the administrator, whose private room is found off his account as anyone's is;
-    // with none found the briefing's moment stays, so it is written once his room is found.
-    let Some(owner) = receiver.administrators_private_room().await else {
+    // The briefing is the agent's owner account's, in that account's private room as anyone's is found; with none
+    // found the briefing's moment stays, so it is written once the room is found.
+    let Some(owner) = crate::accounts::agents_private_room(receiver, agent).await else {
       return;
     };
 

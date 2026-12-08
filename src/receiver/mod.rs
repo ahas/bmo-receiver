@@ -571,10 +571,7 @@ impl Receiver {
     units.roads.with_store(db.clone());
 
     units.roads.with_owner(deployment.owner_id);
-    units.roads.with_messengers(Arc::new(chain::Messengers::new(
-      units.web.clone(),
-      Duration::from_secs(KEPT.agents_seconds),
-    )));
+    units.roads.with_messengers(Arc::new(chain::Messengers::new(units.web.clone())));
 
     let leaders = Self::leaders(&db, &units, Duration::from_secs(KEPT.agents_seconds));
     let listings = Arc::new(crate::listings::Listings::new(db.clone()));
@@ -940,9 +937,9 @@ impl Receiver {
   }
 
   /// The private rooms of every account the relation store names a platform administrator, each found afresh the
-  /// way anyone's is ([`crate::accounts::private_room_found`]), in the order of the accounts' keys; while the store
-  /// names none, the room `owner-room` stood up on the record, where it stood one up (docs/receiver.md, 「Who may
-  /// do what」). No room is marked an administrator's: what reaches them is read off the store each time.
+  /// way anyone's is ([`crate::accounts::private_room_found`]), in the order of the accounts' keys; none while the
+  /// store names none (docs/receiver.md, 「Who may do what」). No room is marked an administrator's: what reaches
+  /// them is read off the store each time.
   pub async fn administrators_private_rooms(&self) -> Vec<i64> {
     let mut accounts = match crate::relations::platform_admins(self).await {
       Ok(accounts) => accounts,
@@ -953,16 +950,6 @@ impl Receiver {
         return Vec::new();
       }
     };
-
-    if accounts.is_empty() {
-      return match crate::store::settings::get(&self.db, crate::owner_room::MADE).await {
-        Ok(held) => held.and_then(|held| held.trim().parse::<i64>().ok()).into_iter().collect(),
-        Err(why) => {
-          println!("bmo-receiver: the room stood up on the record was not read: {why}");
-          Vec::new()
-        }
-      };
-    }
 
     accounts.sort_unstable();
     accounts.dedup();
@@ -978,12 +965,6 @@ impl Receiver {
     }
 
     rooms
-  }
-
-  /// The first of [`Self::administrators_private_rooms`], where a place needs one room to stand in: the default
-  /// room of an instruction that names none, a removed room's work.
-  pub async fn administrators_private_room(&self) -> Option<i64> {
-    self.administrators_private_rooms().await.into_iter().next()
   }
 
   /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one

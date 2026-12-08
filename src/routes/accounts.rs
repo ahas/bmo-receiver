@@ -296,6 +296,10 @@ async fn all_let_in(
     }
   }
 
+  if !let_in.is_empty() {
+    crate::relations::room_changed(receiver, room).await;
+  }
+
   Ok((members, let_in))
 }
 
@@ -424,6 +428,7 @@ pub async fn let_in(
   let (member, now) = accounts::let_in(receiver.db(), room, account, by).await.map_err(store)?;
 
   if now {
+    crate::relations::room_changed(&receiver, room).await;
     told(&receiver, room, FixedLine::AccountLetIn { account, by }).await;
   }
 
@@ -445,6 +450,8 @@ pub async fn take_out(
   changeable(&receiver, room, by).await?;
 
   if accounts::take_out(receiver.db(), room, account, by).await.map_err(store)? {
+    crate::relations::room_changed(&receiver, room).await;
+
     let line = if by == account {
       FixedLine::AccountLeft { account }
     } else {

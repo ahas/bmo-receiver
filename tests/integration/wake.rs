@@ -1242,7 +1242,7 @@ async fn a_supervisor_is_woken_whatever_its_account_s_machine_and_nowhere_once_t
   assert_eq!((woken[0].agent.as_str(), woken[0].message_id), ("agent-c", 1));
 
   // The administrator's account, its machine not attached, is woken the same way.
-  standing.web.administering("82");
+  standing.web.admin("82".to_owned());
   standing
     .receiver
     .message(&inbound(-162, 2, member, "agent-c, sum this up"), &Context::default(), room())

@@ -190,18 +190,16 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
   let asked = read::<Added>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
 
-  // An account adds a supervisor for itself, and for another only where it heads that account's unit
-  // (docs/receiver.md, 「Who governs a room」). A call the relay names no account for is the deployment's own
-  // platform grant, judged by the console before it calls.
-  if let (Some(account), Some(caller)) = (asked.owner_account, keyed_account(&headers)?)
-    && !super::governs_owned(
-      &receiver,
-      &caller.to_string(),
-      &super::Owners::accounts([account.to_string()]),
-    )
-    .await?
-  {
-    return Err(code(&SupervisorRefusal::NotOwnersAccount { account }));
+  // An account adds a supervisor for an account it governs as a person, by the relation store's answer: itself,
+  // or one whose unit it heads (docs/receiver.md, 「Who may do what」). The person's own tuple is written first, as
+  // this is a write. A call the relay names no account for is the deployment's own platform grant, judged by the
+  // console before it calls.
+  if let (Some(account), Some(caller)) = (asked.owner_account, keyed_account(&headers)?) {
+    crate::relations::person_owned(&receiver, account).await.map_err(unit)?;
+
+    if !super::governs(&receiver, &caller.to_string(), &crate::relations::person(account)).await? {
+      return Err(code(&SupervisorRefusal::NotOwnersAccount { account }));
+    }
   }
 
   // What a name may be is the agency's to say: a name it does not take is refused as the field `name`, before
@@ -311,6 +309,9 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
     }
   };
   let default = receiver.default_answerer();
+
+  // The new room's owners and members written now the agency stands its supervisor.
+  crate::relations::room_changed(&receiver, chat_id).await;
 
   if let Err(why) = receiver.units().gate.copy_options(&asked.name, &default).await {
     eprintln!(
@@ -560,6 +561,11 @@ pub async fn remove(State(served): State<Served>, Path(name): Path<String>, raw:
   )
   .await
   .map_err(store)?;
+
+  // Each room that named it leads differently now, so its owners are written as it stands.
+  for room in &removal.rooms {
+    crate::relations::room_changed(&receiver, *room).await;
+  }
   crate::chat::stages::table::forget(receiver.db(), &name).await.map_err(store)?;
 
   Ok((StatusCode::NO_CONTENT, axum::Json(json!({}))))
@@ -773,30 +779,24 @@ async fn round_personal(
   true
 }
 
-/// `GET /acting-account`: the account the agent verbs of a supervisor act as (docs/verbs.md, 「Who may act」): the
-/// account the agency registers as the named supervisor's owner and never another's, and for a call naming no
-/// supervisor the platform administrator the web unit names, the deployment's own hand; whether that account is the
-/// administrator's, the web unit's answer; and for a call naming a supervisor `personalTurn`, whether the turn it
-/// carries now answers that account's own words and nobody else's.
+/// `GET /acting-account`: the account the agent verbs of an agent act as (docs/verbs.md, 「Who may act」): the
+/// account the agency registers as the named agent's owner and never another's, a call naming no agent refused;
+/// whether that account is a platform administrator, the relation store's answer; and `personalTurn`, whether the
+/// turn the agent carries now answers that account's own words and nobody else's.
 pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answered {
   let asked = query::<Acting>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
-  let supervisor = named(asked.supervisor.as_deref());
   let account = acting_as(&receiver, asked.supervisor.as_deref()).await?;
+  let supervisor = named(asked.supervisor.as_deref()).unwrap_or_default();
   let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
+  let personal = personal_turn(&receiver, &supervisor, account).await;
 
-  // Only a call naming a supervisor is answered with the field: a call naming none is the deployment's own hand,
-  // standing in no turn at all. A caller finding no field takes it as false (docs/api.md, 「Supervisors」).
-  let personal = match &supervisor {
-    Some(name) => Some(personal_turn(&receiver, name, account).await),
-    None => None,
-  };
-
-  let mut answer = json!({ "supervisor": supervisor, "account": account, "administrator": administrator });
-
-  if let Some(personal) = personal {
-    answer["personalTurn"] = json!(personal);
-  }
+  let mut answer = json!({
+    "supervisor": supervisor,
+    "account": account,
+    "administrator": administrator,
+    "personalTurn": personal,
+  });
 
   // A caller that keeps the machine whole reaches every folder, so no ground is answered for it. Every other
   // account is answered the folders that are its own, which the unit opening a path a caller names judges the
@@ -813,39 +813,38 @@ fn named(supervisor: Option<&str>) -> Option<String> {
   supervisor.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty())
 }
 
-/// The account a call acts as, in the one place that rule stands (docs/verbs.md, 「Who may act」): the owner
-/// account the agency registers for the named supervisor and never another's, and for a call naming none the
-/// platform administrator the web unit names, the deployment's own hand.
+/// The account a call acts as, in the one place that rule stands (docs/verbs.md, 「Who may act」): the owner account
+/// the agency registers for the named supervisor, or for the named agent where the run's agent is no supervisor,
+/// and never another's. A call naming no agent acts as no account.
 pub(super) async fn acting_as(receiver: &Receiver, supervisor: Option<&str>) -> Result<i64, Refusal> {
-  match named(supervisor) {
-    // The agency files a supervisor under an organisation unit or no owner instead of an account, and such a
-    // supervisor stands for no account, never the platform's.
-    Some(name) => {
-      let designated = agents::Designated::of(&registered(receiver, &name).await?, "");
+  let Some(name) = named(supervisor) else {
+    return Err(code(&SupervisorRefusal::NoAgent));
+  };
+  let designated = match receiver.units().agency.supervisor(&name).await.map_err(unit)? {
+    Some(found) => agents::Designated::of(&found, ""),
+    None => agents::registered(receiver, &name).await.map_err(reached)?.ok_or_else(|| {
+      code(&SupervisorRefusal::UnknownSupervisor {
+        supervisor: name.clone(),
+      })
+    })?,
+  };
 
-      match (designated.owner_account, designated.owner_unit) {
-        (Some(account), _) => Ok(account),
-        (None, Some(unit)) => Err(code(&SupervisorRefusal::UnitsSupervisor {
-          supervisor: name,
-          unit,
-        })),
-        (None, None) => Err(code(&SupervisorRefusal::NoOwnerAccount { supervisor: name })),
-      }
-    }
-    None => {
-      let named = receiver.units().web.administrator().await.map_err(unit)?;
-
-      named
-        .and_then(|user| user.trim().parse::<i64>().ok())
-        .ok_or_else(|| code(&SupervisorRefusal::NoAdministrator))
-    }
+  // The agency files an agent under an organisation unit or no owner instead of an account, and such an agent
+  // stands for no account.
+  match (designated.owner_account, designated.owner_unit) {
+    (Some(account), _) => Ok(account),
+    (None, Some(unit)) => Err(code(&SupervisorRefusal::UnitsSupervisor {
+      supervisor: name,
+      unit,
+    })),
+    (None, None) => Err(code(&SupervisorRefusal::NoOwnerAccount { supervisor: name })),
   }
 }
 
 /// How far a call reaches on this machine, judged by the account it acts as: every folder for the account that
 /// keeps the machine whole, and the folders kept for the account of every other, which is what judges a path the
-/// call names (docs/room-files.md, 「Tools that take a path」). A call the deployment's own hand makes names no
-/// supervisor, acts as the administrator and so reaches everywhere.
+/// call names (docs/room-files.md, 「Tools that take a path」). A call naming no agent acts as no account and
+/// reaches nothing.
 pub(super) async fn reach(receiver: &Receiver, supervisor: Option<&str>) -> Result<Reach, Refusal> {
   let account = acting_as(receiver, supervisor).await?;
 
@@ -944,6 +943,9 @@ pub async fn unname_one_in_room(
 // it named before the change or names now is running in the room: the round finishes as it started, and the list
 // holds from the room's next round (docs/api.md, the rooms' supervisors).
 async fn supervisors_set(receiver: &Receiver, room: i64, before: &[String]) -> Result<Value, Refusal> {
+  // The room's lead changed, so its owners are written as it now stands.
+  crate::relations::room_changed(receiver, room).await;
+
   let supervisors = figures::answerers(receiver.db(), room).await.map_err(store)?;
   let running = before
     .iter()

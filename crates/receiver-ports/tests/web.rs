@@ -232,7 +232,7 @@ async fn a_persons_messenger_account_is_the_one_a_link_of_their_chain_set_and_no
 }
 
 #[tokio::test]
-async fn a_sender_is_linked_to_a_user_as_the_administrator_and_one_another_user_holds_is_refused() {
+async fn a_sender_is_linked_to_a_user_as_that_user_and_one_another_user_holds_is_refused() {
   let unit = StandIn::start().await;
   let web = HttpWeb::new(&unit.peer("t"));
 
@@ -243,8 +243,8 @@ async fn a_sender_is_linked_to_a_user_as_the_administrator_and_one_another_user_
     json!({ "code": "sender-linked", "error": "Another user holds the sender." }),
   );
 
-  web.link_sender("7", 42, "1").await.unwrap();
-  assert!(web.link_sender("7", 43, "1").await.is_err());
+  web.link_sender("7", 42).await.unwrap();
+  assert!(web.link_sender("7", 43).await.is_err());
 
   let linked: Vec<(String, Option<String>, Option<String>)> = unit
     .calls()
@@ -254,7 +254,7 @@ async fn a_sender_is_linked_to_a_user_as_the_administrator_and_one_another_user_
   let made = |sender: i64| {
     (
       format!("PUT /users/7/senders/{sender}"),
-      Some("1".to_owned()),
+      Some("7".to_owned()),
       Some("Bearer t".to_owned()),
     )
   };
@@ -263,7 +263,7 @@ async fn a_sender_is_linked_to_a_user_as_the_administrator_and_one_another_user_
 }
 
 #[tokio::test]
-async fn the_people_are_read_as_the_administrator_in_his_role() {
+async fn the_people_are_read_under_the_service_credential_alone() {
   let unit = StandIn::start().await;
   let web = HttpWeb::new(&unit.peer("t"));
 
@@ -276,13 +276,13 @@ async fn the_people_are_read_as_the_administrator_in_his_role() {
     ] }),
   );
 
-  assert_eq!(web.users("1").await.unwrap(), ["1", "7"]);
+  assert_eq!(web.users().await.unwrap(), ["1", "7"]);
 
   let asked = unit.calls().pop().unwrap();
 
   assert_eq!(
     (asked.route.as_str(), asked.owner_key.as_deref(), asked.owner_role.as_deref()),
-    ("GET /users", Some("1"), Some("administrator"))
+    ("GET /users", None, None)
   );
 }
 

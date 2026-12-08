@@ -1,5 +1,5 @@
 //! A room as the deployment reads it, where `bmo-receiver` serves the routes bmo-job and the console's owner
-//! reach (`docs/boundary-api.md`, 「For bmo-job」 and 「For the web unit's console」): the owner, a room, its
+//! reach (`docs/boundary-api.md`, 「For bmo-job」 and 「For the web unit's console」): a room, its
 //! answerers, its messages and its line walked by a cursor the reader holds. Each test stands on a scratch
 //! archive of its own.
 
@@ -14,14 +14,9 @@ use crate::integration::common::queue::{get, stood, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, registration};
 
 #[tokio::test]
-async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
+async fn a_room_reads_as_the_deployment_sees_it() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
-
-  assert_eq!(
-    get(&front, "/owner").await,
-    (StatusCode::OK, json!({ "senderId": OWNER, "room": OWNER })),
-  );
 
   scratch.message(7, 1, OWNER).await;
 
@@ -62,7 +57,7 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "supervisors": [],
         "registered": false,
         "listened": false,
-        "workRoom": OWNER,
+        "workRoom": null,
         "added": false,
         "privateOf": null,
         "sealed": false,

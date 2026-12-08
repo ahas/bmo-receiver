@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, post, put, remove, stood};
-use crate::integration::common::units::{AGENT, OWNER, registration};
+use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, owned_by, registration};
 
 // How many instruction rows hold every one of these pieces, in whatever order their facts are written.
 async fn told(scratch: &Scratch, pieces: &[String]) -> i64 {
@@ -41,13 +41,13 @@ async fn registered(scratch: &Scratch, chat_id: i64) {
     .await;
 }
 
-// The agents the agency registers, the first the default answerer and every one in `resting` asleep, and the
-// room naming `named` among its answerers.
+// The agents the agency registers, owned by the owner's account, the first the default answerer and every one in
+// `resting` asleep, and the room naming `named` among its answerers.
 async fn answering(front: &Front, scratch: &Scratch, chat_id: i64, named: &[&str], resting: &[&str]) {
   let mut agents = [registration(AGENT, "Agent A", ["a"].to_vec(), None)].to_vec();
 
   for name in ["agent-b", "agent-c"] {
-    let mut agent = registration(name, name, [name].to_vec(), None);
+    let mut agent = owned_by(registration(name, name, [name].to_vec(), None), OWNERS_ACCOUNT);
 
     agent.awake = !resting.contains(&name);
     agents.push(agent);
@@ -106,7 +106,8 @@ async fn an_order_queued_for_a_room_writes_its_row_and_is_read_back_as_pending()
 }
 
 #[tokio::test]
-async fn a_job_status_naming_no_supervisor_goes_to_the_rooms_voice_then_the_administrators_private_room() {
+async fn a_job_status_naming_no_supervisor_goes_to_the_rooms_voice_then_the_default_answerers_owners_private_room()
+ {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 

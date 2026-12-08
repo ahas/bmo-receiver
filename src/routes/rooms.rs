@@ -55,14 +55,6 @@ pub fn no_private_room(what: &str) -> Refusal {
   refused(StatusCode::NOT_FOUND, "private-room-missing", &format!("{what} has no private room"))
 }
 
-/// The deployment's owner as a sender, and the private room of the platform administrator's account found the way
-/// anyone's is, null where he has none (`docs/api.md`, 「Private rooms」).
-pub async fn owner(State(served): State<Served>) -> Answered {
-  let receiver: Receiver = (*served.receiver).clone();
-
-  answered(json!({ "senderId": receiver.owner_id(), "room": receiver.administrators_private_room().await }))
-}
-
 /// An account's private room, found the same way for everyone (`docs/api.md`, 「Private rooms」).
 pub async fn private_room(State(served): State<Served>, Path(account): Path<i64>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
@@ -98,7 +90,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let db = receiver.db();
   let registered = rows::is_registered(db, room).await.map_err(store)?;
   let listened = receiver.listens(room).await.map_err(store)?;
-  let work = rows::KeptWorkRoom::of(room, receiver.administrators_private_room().await, registered);
+  let work = rows::KeptWorkRoom::of(room, None, registered);
   let shown = reads::shown(db).await.map_err(store)?;
   let line = shown.iter().find(|line| line.chat_id == room);
   let pinned = crate::receiver::pinned::pinned(db).await.map_err(store)?;
@@ -771,6 +763,7 @@ pub async fn add_room(State(served): State<Served>, body: Bytes) -> Accepted {
 
   // The service has just said what it holds; what was kept of the room before is read again.
   receiver.roads().forget_room(room);
+  crate::relations::room_changed(&receiver, room).await;
 
   Ok((StatusCode::CREATED, axum::Json(room_read(&receiver, room).await?)))
 }
@@ -840,6 +833,9 @@ async fn agent_room(served: Served, asked: Adding) -> Accepted {
   if let Some(opener) = asked.opened_by {
     crate::accounts::let_in(receiver.db(), room, opener, opener).await.map_err(store)?;
   }
+
+  // The room is registered now, so its owners and members are written.
+  crate::relations::room_changed(&receiver, room).await;
 
   Ok((StatusCode::CREATED, axum::Json(room_read(&receiver, room).await?)))
 }

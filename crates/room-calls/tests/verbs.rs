@@ -172,20 +172,20 @@ async fn the_acting_account_is_asked_of_the_receiver_for_the_turns_supervisor() 
 }
 
 #[tokio::test]
-async fn no_administrator_standing_refuses_with_who_acts_and_the_next_step() {
+async fn a_call_naming_no_agent_refuses_with_who_acts_and_the_next_step() {
   let book = Book::default();
 
   book.answer(
     "GET /acting-account",
     409,
-    json!({ "code": "no-administrator", "error": "none stands" }),
+    json!({ "code": "no-agent", "error": "a call naming no agent acts as no account" }),
   );
 
   let refusal = stood(&book).await.actor(None).await.unwrap_err();
 
-  assert!(refusal.why.contains("409 no-administrator"), "{refusal}");
+  assert!(refusal.why.contains("409 no-agent"), "{refusal}");
   assert!(
-    refusal.to_string().contains("Who may: a supervisor acts as its own owner account"),
+    refusal.to_string().contains("Who may: an agent acts as its own owner account"),
     "{refusal}"
   );
   assert_eq!(book.taken()[0].query, "");
@@ -669,23 +669,27 @@ async fn a_picture_beyond_the_callers_own_folders_is_refused_without_saying_whet
 }
 
 #[tokio::test]
-async fn the_notice_switches_are_read_and_set_by_the_administrator_alone() {
+async fn the_notice_switches_are_the_acting_accounts_own() {
   let book = Book::default();
 
-  let refusal = refused(Noun::NoticeSwitch, MEMBER, request(Step::List), &book).await;
+  worked(Noun::NoticeSwitch, MEMBER, request(Step::List), &book).await;
 
-  assert!(refusal.who.contains("the platform administrator"), "{refusal}");
-  assert!(book.taken().is_empty());
+  assert_eq!(book.taken()[0].owner_key.as_deref(), Some("7"), "listed for the acting account");
 
   let mut asked = keyed(Step::Set, json!("rest"));
 
   asked.set = object(json!({ "on": false }));
-  worked(Noun::NoticeSwitch, ADMINISTRATOR, asked, &book).await;
+  worked(Noun::NoticeSwitch, MEMBER, asked, &book).await;
 
   let writes = book.writes();
 
   assert_eq!(writes[0].route, "PUT /notice-switches/rest");
   assert_eq!(writes[0].body, json!({ "on": false }));
+  assert_eq!(
+    writes[0].owner_key.as_deref(),
+    Some("7"),
+    "set in the acting account's own private room"
+  );
 }
 
 #[tokio::test]

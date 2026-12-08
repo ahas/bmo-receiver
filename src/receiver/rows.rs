@@ -49,13 +49,28 @@ pub async fn is_registered<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<b
   )
 }
 
-/// Where work kept from a room is told: the room it was filed from, or the owner's private room once that room's
-/// registration is gone.
+/// Every room whose registration stands, by the same four rows [`is_registered`] reads.
+pub async fn registered_rooms(db: &DatabaseConnection) -> Result<Vec<i64>, Fault> {
+  all(
+    db,
+    r#"SELECT "chat_id" FROM "provider_rooms" UNION SELECT "chat_id" FROM "chat_titles"
+       UNION SELECT DISTINCT "chat_id" FROM "messages" UNION SELECT "chat_id" FROM "added_rooms"
+       ORDER BY "chat_id""#,
+    vec![],
+  )
+  .await?
+  .iter()
+  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+  .collect()
+}
+
+/// Where work kept from a room is told: the room it was filed from, or a private room found off an account once
+/// that room's registration is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptWorkRoom {
-  /// The chat told; none where the room is removed and the owner has no private room to be told in.
+  /// The chat told; none where the room is removed and no private room stands to be told in.
   pub chat_id: Option<i64>,
-  /// The room it was filed from, where that room's registration is gone and the owner is told instead.
+  /// The room it was filed from, where that room's registration is gone and a private room is told instead.
   pub removed: Option<i64>,
 }
 

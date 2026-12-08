@@ -129,25 +129,12 @@ pub trait Web: Send + Sync {
   /// The machine a user's account is bound to and whether the hub has it attached.
   fn node_of<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<UserNode>>;
 
-  /// Whether one user heads the unit another stands in, through a head grant on it or on a unit above it.
-  fn heads_unit_of<'a>(&'a self, head: &'a str, user: &'a str) -> BoxFuture<'a, Answer<bool>>;
-
-  /// Whether a user heads an organisation unit, through a head grant on it or on a unit above it.
-  fn heads_unit<'a>(&'a self, head: &'a str, unit: i64) -> BoxFuture<'a, Answer<bool>>;
-
   /// An organisation unit and the people standing in it now; none where the web unit holds no such unit.
   fn organisation_unit(&self, unit: i64) -> BoxFuture<'_, Answer<Option<OrganisationUnit>>>;
 
   /// The company a user stands in, by its number; none where the web unit places the user in no unit, which is
   /// also all a web unit that serves no organisation answers.
   fn company_of<'a>(&'a self, _user: &'a str) -> BoxFuture<'a, Answer<Option<i64>>> {
-    Box::pin(async { Ok(None) })
-  }
-
-  /// The account the agent verbs of a call naming no supervisor act as as the deployment's own hand: the platform
-  /// administrator the web unit's account move made; none where none stands, which is also all a web unit that
-  /// keeps no administrator answers.
-  fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
     Box::pin(async { Ok(None) })
   }
 
@@ -163,21 +150,16 @@ pub trait Web: Send + Sync {
     Box::pin(async { Ok(Offered::Unnarrowed) })
   }
 
-  /// The sender `sender` linked to the user `user` as the platform administrator `administrator`
+  /// The sender `sender` linked to the user `user`, asked as that user, whose own sender it is
   /// (`docs/boundary-api.md`, 「The web unit」): done where the link stands, already stood or the web unit keeps no
   /// links, and the failure where another user holds the sender.
-  fn link_sender<'a>(
-    &'a self,
-    _user: &'a str,
-    _sender: i64,
-    _administrator: &'a str,
-  ) -> BoxFuture<'a, Answer<()>> {
+  fn link_sender<'a>(&'a self, _user: &'a str, _sender: i64) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async { Ok(()) })
   }
 
-  /// Every user the web unit holds, by the id each is keyed by, asked as the platform administrator
-  /// `administrator`, whose list it is; none from a web unit that keeps no users.
-  fn users<'a>(&'a self, _administrator: &'a str) -> BoxFuture<'a, Answer<Vec<String>>> {
+  /// Every user the web unit holds, by the id each is keyed by, asked under the receiver's own service
+  /// credential and no person's; none from a web unit that keeps no users.
+  fn users(&self) -> BoxFuture<'_, Answer<Vec<String>>> {
     Box::pin(async { Ok(Vec::new()) })
   }
 
@@ -310,16 +292,6 @@ pub enum EntryAct {
 }
 
 #[derive(Deserialize)]
-struct Administrator {
-  user: String,
-}
-
-#[derive(Deserialize)]
-struct UnitOf {
-  unit: UnitId,
-}
-
-#[derive(Deserialize)]
 struct CompanyOf {
   company: UnitId,
 }
@@ -327,12 +299,6 @@ struct CompanyOf {
 #[derive(Deserialize)]
 struct UnitId {
   id: i64,
-}
-
-#[derive(Serialize)]
-struct UnitCheck<'a> {
-  unit: i64,
-  user: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -370,8 +336,6 @@ pub struct HttpWeb {
 const OWNER_KEY: &str = "Owner-Key";
 
 /// The header naming the role a web unit call is made in, and the role a platform administrator's call names.
-const OWNER_ROLE: &str = "Owner-Role";
-const ADMINISTRATOR_ROLE: &str = "administrator";
 
 #[derive(Deserialize)]
 struct UserList {
@@ -477,25 +441,6 @@ impl Web for HttpWeb {
     Box::pin(async move { self.caller.get(&["users", user, "node"], &[]).await })
   }
 
-  fn heads_unit_of<'a>(&'a self, head: &'a str, user: &'a str) -> BoxFuture<'a, Answer<bool>> {
-    Box::pin(async move {
-      let Some(standing): Option<UnitOf> = self.caller.found(&["users", user, "unit"], &[]).await? else {
-        return Ok(false);
-      };
-
-      self.heads_unit(head, standing.unit.id).await
-    })
-  }
-
-  fn heads_unit<'a>(&'a self, head: &'a str, unit: i64) -> BoxFuture<'a, Answer<bool>> {
-    Box::pin(async move {
-      let checked: UnitAllowed =
-        self.caller.post(&["checks", "unit"], &UnitCheck { unit, user: head }).await?;
-
-      Ok(checked.allowed)
-    })
-  }
-
   fn organisation_unit(&self, unit: i64) -> BoxFuture<'_, Answer<Option<OrganisationUnit>>> {
     Box::pin(async move {
       let found: Option<UnitView> = self.caller.found(&["units", &unit.to_string()], &[]).await?;
@@ -509,14 +454,6 @@ impl Web for HttpWeb {
       let found: Option<CompanyOf> = self.caller.found(&["users", user, "unit"], &[]).await?;
 
       Ok(found.map(|standing| standing.company.id))
-    })
-  }
-
-  fn administrator(&self) -> BoxFuture<'_, Answer<Option<String>>> {
-    Box::pin(async move {
-      let found: Option<Administrator> = self.caller.found(&["accounts", "administrator"], &[]).await?;
-
-      Ok(found.map(|found| found.user))
     })
   }
 
@@ -586,28 +523,22 @@ impl Web for HttpWeb {
     })
   }
 
-  fn users<'a>(&'a self, administrator: &'a str) -> BoxFuture<'a, Answer<Vec<String>>> {
+  fn users(&self) -> BoxFuture<'_, Answer<Vec<String>>> {
     Box::pin(async move {
-      let headers = [(OWNER_KEY, administrator.to_owned()), (OWNER_ROLE, ADMINISTRATOR_ROLE.to_owned())];
-      let listed: UserList = self.caller.get_headed(&["users"], &headers).await?;
+      let listed: UserList = self.caller.get(&["users"], &[]).await?;
 
       Ok(listed.users.into_iter().map(|user| user.user).collect())
     })
   }
 
-  fn link_sender<'a>(
-    &'a self,
-    user: &'a str,
-    sender: i64,
-    administrator: &'a str,
-  ) -> BoxFuture<'a, Answer<()>> {
+  fn link_sender<'a>(&'a self, user: &'a str, sender: i64) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async move {
       self
         .caller
         .without_headed(
           Method::PUT,
           &["users", user, "senders", &sender.to_string()],
-          &[(OWNER_KEY, administrator.to_owned())],
+          &[(OWNER_KEY, user.to_owned())],
         )
         .await
     })

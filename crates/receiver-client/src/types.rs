@@ -17,15 +17,6 @@ pub struct Health {
   pub version: String,
 }
 
-/// `GET /owner`: the deployment's owner as a sender, and the private room of the account the web unit names its
-/// administrator, found the way anyone's is, none where it keeps none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Owner {
-  pub sender_id: i64,
-  pub room: Option<i64>,
-}
-
 /// `GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the
 /// private room that account keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -54,8 +45,9 @@ pub struct Room {
   /// Whether the room stands on the listen list, the rooms the owner allowed with his allow command and has not
   /// denied since.
   pub listened: bool,
-  /// The room where work filed from this one is told.
-  pub work_room: i64,
+  /// The room where work filed from this one is told: the room itself while its registration stands, null once it
+  /// is gone, since a removed room's work goes to the private room of the account it belongs to.
+  pub work_room: Option<i64>,
   /// Whether the room was added from a chat service.
   #[serde(default)]
   pub added: bool,
@@ -1626,17 +1618,16 @@ pub struct DefaultAnswerer {
   pub supervisor: String,
 }
 
-/// `GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform
-/// administrator's.
+/// `GET /acting-account`: the account the agent verbs of an agent act as, and whether the relation store names it a
+/// platform administrator.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActingAccount {
-  /// The supervisor asked for; null for a call naming none, the deployment's own hand.
+  /// The agent asked for; a call naming none is refused `no-agent`, so an answer always names one.
   pub supervisor: Option<String>,
-  /// The account it acts as: the named supervisor's own owner account, or the platform administrator's for a call
-  /// naming none.
+  /// The account it acts as: the named agent's own owner account.
   pub account: i64,
-  /// Whether the web unit answers the account as the platform administrator.
+  /// Whether the relation store names the account a platform administrator.
   pub administrator: bool,
   /// Whether the turn the named supervisor carries now answers this account's own words and nobody else's, which a
   /// tool of the person's own data acts on. Absent for a call naming no supervisor, which stands in no turn; a

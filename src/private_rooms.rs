@@ -276,11 +276,11 @@ impl Settled {
 /// The setting that marks the one carry-over of the administrator's private room onto the listen list as done.
 pub const LISTED: &str = "administrators_room_listed";
 
-/// Once, the administrator's private room as found now put on the listen list, unless it was denied (docs/wake.md,
-/// 「Who reaches the session」). A receiver before this listened to that room for being his; from here on it is held
-/// by the list as any room is, so its removal takes its listening with it and nothing marks it his. The carry-over
-/// is marked done once his room is found, and asked again at the next start otherwise; the room carried, where one
-/// was.
+/// Once, the private room of the account the web unit links to the deployment's own sender, as found now, put on
+/// the listen list unless it was denied (docs/wake.md, 「Who reaches the session」). A receiver before this listened
+/// to that room for its sender; from here on it is held by the list as any room is, so its removal takes its
+/// listening with it and nothing marks it. The carry-over is marked done once the room is found, and asked again at
+/// the next start otherwise; the room carried, where one was.
 pub async fn administrators_room_listed(receiver: &Receiver) -> Result<Option<i64>, Fault> {
   let db = receiver.db();
 
@@ -288,18 +288,19 @@ pub async fn administrators_room_listed(receiver: &Receiver) -> Result<Option<i6
     return Ok(None);
   }
 
-  match receiver.roads().administrator_account().await {
-    Ok(_) => {}
+  let account = match crate::accounts::owner_account(receiver).await {
+    Ok(Some(account)) => account,
+    Ok(None) => return Ok(None),
     Err(why) => {
       println!(
-        "bmo-receiver: the administrator's account was not read, so his room's listening waits: {why}"
+        "bmo-receiver: the deployment sender's account was not read, so its room's listening waits: {why}"
       );
       return Ok(None);
     }
-  }
+  };
 
   // No room found may only mean a chat service has not answered yet, so the carry-over waits for one found.
-  let Some(room) = receiver.administrators_private_room().await else {
+  let Some(room) = crate::accounts::private_room_found(receiver, account).await.ok().flatten() else {
     return Ok(None);
   };
   let carried = if crate::receiver::listening::Standing::of(db, room).await?.denied {

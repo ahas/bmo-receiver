@@ -155,6 +155,8 @@ async fn stood_linked(waking: bool, linked_owner: bool) -> Stood {
     )
     .await;
   private_rooms::at_start(&standing.receiver).await.unwrap();
+  // And the relation store holds what those rooms say, as the start's pass writes it.
+  bmo_receiver::relations::at_start(&standing.receiver).await;
 
   let port = routes(standing.receiver.clone(), as_console(TOKEN));
 
@@ -1869,7 +1871,7 @@ async fn the_owners_private_chat_on_a_chat_service_is_his_private_room() {
 
   assert_ne!(
     Some(DM),
-    standing.receiver.administrators_private_room().await,
+    standing.receiver.administrators_private_rooms().await.first().copied(),
     "the administrator's private room found is another"
   );
   assert_eq!(asked(&port, "GET", &format!("/rooms/{DM}"), None).await.1["privateOf"], json!(OWNERS));

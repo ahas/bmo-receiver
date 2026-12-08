@@ -129,16 +129,6 @@ fn refused(status: StatusCode, code: &str, error: &str) -> Refusal {
   }
 }
 
-// A yes or no the web unit answers: a refusal, any 4xx among them a user it does not hold, is no; a call that did
-// not reach or failed otherwise is 502 `upstream-failed`, never read as no.
-fn web_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
-  match answer {
-    Ok(says) => Ok(says),
-    Err(why) if why.status().is_some_and(|status| (400..500).contains(&status)) => Ok(false),
-    Err(why) => Err(unit(why)),
-  }
-}
-
 // A yes or no the relation store answers: any failure, a 4xx among them (a route not served, an object kind the
 // store does not know), is 502 `upstream-failed`, never read as no, so a store not ready says so.
 fn store_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
@@ -152,78 +142,20 @@ async fn is_administrator(receiver: &Receiver, by: &str) -> Result<bool, Refusal
   store_says(crate::relations::platform_admin(receiver, by).await)
 }
 
-// Whether two names are one account: the same text, or the same number written either way.
-fn same_account(one: &str, other: &str) -> bool {
-  one == other || matches!((one.parse::<i64>(), other.parse::<i64>()), (Ok(one), Ok(other)) if one == other)
-}
-
-/// Who owns what an account's standing over is judged: the accounts and the organisation units it stands under.
-#[derive(Default)]
-pub(super) struct Owners {
-  pub accounts: Vec<String>,
-  pub units: Vec<i64>,
-}
-
-impl Owners {
-  /// What the given accounts own, under no unit.
-  pub fn accounts(accounts: impl IntoIterator<Item = String>) -> Self {
-    Self {
-      accounts: accounts.into_iter().collect(),
-      units: vec![],
-    }
-  }
-}
-
-/// Whether the named account governs what the given owners own (`docs/receiver.md`, 「Who governs a room」): it is
-/// one of the accounts, heads one's unit, or heads one of the units (the web unit's `POST /checks/unit`); what
-/// neither an account nor a unit owns is the platform's, governed by the administrator alone. A call naming no
-/// account governs nothing.
-async fn governs_owned(receiver: &Receiver, by: &str, owners: &Owners) -> Result<bool, Refusal> {
-  let by = by.trim();
-
-  if by.is_empty() {
-    return Ok(false);
-  }
-
-  if owners.accounts.is_empty() && owners.units.is_empty() {
-    return is_administrator(receiver, by).await;
-  }
-
-  let web = &receiver.units().web;
-
-  for owner in &owners.accounts {
-    if same_account(by, owner) || web_says(web.heads_unit_of(by, owner).await)? {
-      return Ok(true);
-    }
-  }
-
-  for unit in &owners.units {
-    if web_says(web.heads_unit(by, *unit).await)? {
-      return Ok(true);
-    }
-  }
-
-  Ok(false)
+/// Whether the relation store says the named account governs an object, holding `admin` on it
+/// (`crate::relations::governs`): a supervisor, an agent or a person, each by the owner tuples written for it and
+/// the store's own rules. A call naming no account governs nothing.
+async fn governs(receiver: &Receiver, by: &str, object: &str) -> Result<bool, Refusal> {
+  store_says(crate::relations::governs(receiver, by, object).await)
 }
 
 /// Whether the named account governs a room, which is who may lock it, write a member's rights in it, delete
-/// another's message in it, set its picture, read its registration and remove it: the relation store's answer
-/// (`crate::relations::governs_room`), the room's owners written first as the leaders and units of the
-/// supervisors it names (`docs/receiver.md`, 「Who governs a room」). A room whose supervisors the agency does not
-/// answer is a call that did not reach; the check says so rather than guessing no one leads it.
+/// another's message in it, set its picture, read its registration and remove it: the relation store's answer on
+/// `admin` over the room, by the owner tuples the receiver writes as a room's registration and lead change
+/// (`crate::relations::room_synced`) and the store's own rules (`docs/receiver.md`, 「Who governs a room」). Asking
+/// writes nothing.
 async fn governs_room(receiver: &Receiver, by: &str, room: i64) -> Result<bool, Refusal> {
-  use crate::receiver::wake::agents;
-
-  let named = agents::named_designated(receiver, room, crate::listings::Asked::Governing)
-    .await
-    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
-  let mut owners: Vec<String> = agents::leaders_of(&named).iter().map(crate::relations::user).collect();
-
-  owners.extend(agents::leading_units(&named).iter().map(crate::relations::unit));
-  owners.sort();
-  owners.dedup();
-
-  store_says(crate::relations::governs_room(receiver, by, room, &owners).await)
+  governs(receiver, by, &crate::relations::room(room)).await
 }
 
 /// The refusal of an act on a room by an account that does not govern it, the act named as a clause.
@@ -284,7 +216,6 @@ async fn console_only(request: Request, next: Next) -> Response {
 fn table() -> Vec<(String, String, MethodRouter<Served>)> {
   [
     ("GET", "/health", get(events::health)),
-    ("GET", "/owner", get(rooms::owner)),
     ("GET", "/accounts/{account}/private-room", get(rooms::private_room)),
     ("GET", "/senders/{sender}/private-room", get(rooms::sender_private_room)),
     ("GET", "/rooms", get(console::rooms)),

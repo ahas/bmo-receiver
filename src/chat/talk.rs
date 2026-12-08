@@ -286,11 +286,11 @@ pub async fn answer(
   conversations: &Conversations,
   request: &TalkRequest,
 ) -> Result<Option<String>, TalkFailure> {
-  // Every use here is the administrator's private room, found off his account: the talk runs as a round of it.
+  // Every use here is the private room of the account the agent belongs to: the talk runs as a round of it.
   let owners = conversations
-    .administrators_room()
+    .own_account_room()
     .await
-    .ok_or_else(|| TalkFailure::Other("the administrator has no private room".into()))?;
+    .ok_or_else(|| TalkFailure::Other("the account the agent belongs to has no private room".into()))?;
   let receiver = conversations.receiver();
 
   // The talk is a round of the owner's chat, so the rest is read off the default answerer's own road: a turn on

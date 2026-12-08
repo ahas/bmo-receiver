@@ -80,7 +80,7 @@ An answer with `isError: true` is a refusal; its text, after `ERROR:`, says why.
 | Refusal | What to do |
 |---|---|
 | `the arguments of <entry> do not read: ...` | Fix the argument it names and call again. |
-| `the receiver refused <path> (404): the agency registers no supervisor <name> ...` | Correct the name to a registered supervisor's and call again. A supervisor not yet registered is registered in the console by the administrator or the account it is to belong to: tell the owner. |
+| `the receiver refused <path> (404): the agency registers no supervisor <name> ...` | Correct the name to a registered supervisor's and call again. A supervisor not yet registered is registered in the console by the account it is to belong to: tell the owner. |
 | `the receiver refused <path> (403): room <room> is one account's private room ...` | Only that account changes the room's supervisors. Tell the owner, or act in a room you share. |
 | `the receiver refused <path> (<status>): ...` for another reason | Correct the room or the name it points at, and call again. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond the folders that are your account's own: your home and your agent's work folder, and the kept files, the pictures and the outbox of the rooms you stand in. It answers the same whether a file stands there or not. Lay the picture in one of those folders and call again. |

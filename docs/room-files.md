@@ -13,7 +13,7 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
 - **A file in one of those folders belongs to that room**, whoever's room it is: the owner's private chat is a
   room like any other, and its files do not go into a group room either.
 - **The folders live as long as the room's registration.** Each store declares its folder as the room's, and the
-  three go only with the administrator's removal of the room's registration, together with the room's rows of
+  three go only with a platform administrator's removal of the room's registration, together with the room's rows of
   kept files (`docs/receiver.md`, 「Removing a room's registration」). No chat service's event, agent's removal
   or clean-up takes them.
 
@@ -216,8 +216,8 @@ flowchart TD
 - **Whose ground a path is judged against** is the account the caller's supervisor acts as (`docs/verbs.md`,
   「Who may act」): the folders `GET /acting-account` answers for that account (docs/api.md, 「Supervisors」), its
   isolation home, the work folder of each agent it owns, and the kept files, the pictures and the outbox of every
-  room it stands in. The platform administrator's account reaches the whole machine, and so does a send naming no
-  supervisor, the deployment's own hand.
+  room it stands in. An account the relation store names a platform administrator reaches the whole machine; a send
+  naming no supervisor acts as no account and is refused `no-agent`.
 - **A path beyond that ground is refused in one sentence**, `path-outside: the path is not one of the caller's
   own`, which says nothing of whether the file stands: another account's file, the owner's file and a file that is
   nowhere are answered alike, and so is a link standing inside the caller's own folder that leads out of it. A

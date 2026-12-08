@@ -46,7 +46,7 @@ async fn bmo_jobs_calls_answer_as_its_document_states_them() {
     (StatusCode::NO_CONTENT, json!({})),
   );
 
-  // A room reads as a room whatever it is; the owner is read once.
+  // A room reads as a room whatever it is.
   assert_eq!(
     get(&front, "/rooms/7")
       .await
@@ -84,17 +84,6 @@ async fn bmo_jobs_calls_answer_as_its_document_states_them() {
       .map(|(key, _)| key.to_owned())
       .collect::<Vec<String>>(),
     ["default", "items", "more", "ownerVoice", "voice"],
-  );
-  assert_eq!(
-    get(&front, "/owner")
-      .await
-      .1
-      .as_object()
-      .unwrap()
-      .iter()
-      .map(|(key, _)| key.to_owned())
-      .collect::<Vec<String>>(),
-    ["room", "senderId"]
   );
 
   // A holder declared answers 204 with no body.

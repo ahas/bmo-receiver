@@ -53,11 +53,19 @@ const PRETENDER: (&str, &str) = ("2", "administrator");
 // An account that owns a supervisor and the person linked to it.
 const LEADER: (&str, &str) = ("81", "member");
 
-// The front, the web unit answering the administrator's user as the administrator.
+// The front, the relation store holding the administrator's user a platform administrator, and the senders the
+// tests picture linked to his own account, so he governs those persons as anyone governs his own.
 async fn front(scratch: &Scratch) -> Front {
   let front = stood(scratch, OWNER).await;
 
   front.standing.web.admin(ADMINISTRATOR.0.to_owned());
+
+  // Every number a test sets a person's picture for is linked to the account that sets it; 88, a bot's number in
+  // most tests, is linked where a test takes it as a person's.
+  for sender in [55, 89, 91] {
+    front.standing.web.linking(sender, ADMINISTRATOR.0.to_owned());
+  }
+
   front
 }
 
@@ -435,7 +443,9 @@ async fn an_agents_picture_set_before_it_ever_spoke_is_worn_from_its_first_line_
 
   assert!(own[0].ends_with("89.jpg"), "{own:?}");
 
-  // A number's picture let go leaves the agent's file for the next number the agent takes.
+  // A number's picture let go by the person it is linked to leaves the agent's file for the next number the agent
+  // takes.
+  front.standing.web.linking(88, ADMINISTRATOR.0.to_owned());
   assert_eq!(delete(&front, "/avatars/person/88").await.0, StatusCode::OK);
   said_by(&front, "agent-new", 90).await;
   assert_eq!(bytes_of(&front, "/people/90/avatar").await.0, StatusCode::OK);

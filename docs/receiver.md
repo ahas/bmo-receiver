@@ -93,8 +93,8 @@ flowchart TD
 - **A row queued for an agent that no longer answers its room goes to the room's voice:** a run's ending whose
   asker was taken off the room or rests is queued for the agent that speaks for the room (`docs/boundary-api.md`,
   「For bmo-job」), so the result is told in the room's own voice. A job's status notice is the exception: it
-  follows the supervisor that ordered its item to a room that supervisor answers, else to the owner's private
-  room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no turn
+  follows the supervisor that ordered its item to a room that supervisor answers, else to its owner account's
+  private room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no turn
   could take.
 
 ## The one hard rule
@@ -251,14 +251,14 @@ flowchart TD
   that cannot be read stops the call, which fails saying why, so no call meant for a person's own account goes out
   in another. A listing or a start a caller asks for carries the setting the person set, never one the caller
   names.
-- **Everyone's account is read the one same way,** the platform administrator's among them: no account is handed,
-  read or kept another way because of whose it is.
+- **Everyone's account is read the one same way:** no account is handed, read or kept another way because of
+  whose it is.
 - **What a chat service does with it is the service's:** one that attaches people's accounts acts through it, and
   one that holds its own account alone refuses the call, through the base, rather than make it in that account.
 - **The receiver tells each chat service whose accounts it is to read** over the protocol's `GET /accounts`
   (bmo-chat's `docs/protocol.md`): every person who set an account on that service, each with the way they set it,
   which for a node is the one node they chose to read it on, and the rooms of theirs it holds. The people are read
-  from the web unit as the platform administrator (`docs/boundary-api.md`, 「The web unit」), and each one's
+  from the web unit under the receiver's own service credential (`docs/boundary-api.md`, 「The web unit」), and each one's
   setting afresh, so a person who sets an account, takes it off or chooses another node is told from the next
   list. `GET /accounts/{accountId}` answers one account the same way, and refuses `not-found` for a person who set
   none, which is what a service reads as nothing to read. A service is told only of the accounts set on it.
@@ -276,7 +276,7 @@ flowchart TD
 - **The sender that account stands under on the service is linked to the person.** Beside a call that hands a
   person's messenger account, never holding it up, the receiver asks the chat service whose account it attaches as
   (bmo-chat's `GET /attached-person`) and links the person number it answers to the person at the web unit
-  (`PUT /users/{user}/senders/{sender}`, as the platform administrator), so the lines that account says on the
+  (`PUT /users/{user}/senders/{sender}`, as that person, since a sender links only to its own account), so the lines that account says on the
   service read as the person's own and the room's contact list names them. It asks once a span for each person,
   service and setting (「What is kept for a moment」). A service that cannot tell, a sender another person already
   holds and a failure anywhere link nothing, are said on the log, and leave the call as it went.
@@ -363,28 +363,41 @@ flowchart TD
 - **The calls:** `POST /relations/check {subject, relation, object}` answering `{allowed}`, `POST
   /relations/checks {checks}` answering `{allowed}` in the same order, `POST /relations/subjects {relation,
   object}` answering the `{subjects}` holding that relation, and `PUT` or `DELETE /relations` with one tuple. A
-  subject is `user:<account>` or `unit:<unit>`; a room of the receiver's is the object `receiver/room:<chat>`.
+  subject is `user:<account>` or `unit:<unit>`.
+- **The objects asked about:** `receiver/room:<chat>` for a room, `agency/supervisor:<name>` and
+  `agency/agent:<name>` for what the agency registers, and `receiver/person:<account>` for a person. An act on one
+  is asked as `admin` on it, which the store's own rules give from the object's tuples. No account, room or call
+  is a special case in the receiver.
+- **Who writes the tuples:** the agency writes the `owner` tuples of its supervisors and agents. The receiver
+  writes `user:<a> owner receiver/person:<a>` for each person, at start and before a write that needs it, and a
+  room's tuples: `owner`, the room's leaders (`user:`), its leading units (`unit:`) and the account the room is
+  kept private to; `member`, the room's accounts. A room's tuples are written only where its registration or lead
+  changes (a room added, an agent's room opened, a supervisor named or unnamed, a member let in or taken out, a
+  room first kept private) and let go with a removed room; an account's removal lets go of its person tuple and
+  its memberships. One pass at start writes every registered and private room. Reads and dry runs write nothing;
+  a failed write is logged and written again at the next start.
 - **A platform administrator** is an account holding `admin` on `platform:root`. Several may hold it, and none
   is marked in any configuration, room or header. The receiver asks the store for one account's standing when a
   call names it, and lists every holder where it needs them all: the senders whose words carry an administrator's
   standing are the ones the web unit links to those accounts, read afresh as words arrive and a round opens.
-- **What concerns the deployment as a whole** (the back, stop and rest notices, a login's end, a run downgraded,
-  the briefing's switch) goes to every administrator's private room. What stands in one room (an order, a
-  session's room, an instruction naming none, the notice switches) takes the first of those rooms by account key.
-- **What the store does not hold yet** is still judged by the reads below: who governs an agent, a person or a
-  supervisor (「Who governs a room」, what an account or a unit owns) is the web unit's unit checks over the owners
-  the agency and the web unit name.
+- **What concerns the deployment as a whole and is only told** (the back, stop and rest notices, a login's end,
+  a run downgraded, a road's change, the briefing's switch) goes to every platform administrator's private room,
+  each as that room's own notice switches allow. What stands in one room belongs to one
+  account: a directive, a session's room, a briefing and a failure order go to the private room of the account
+  owning the agent the turn or run belongs to, and an instruction naming no room to the private room of the
+  account owning the agent that queues it. A notice standing in one room that concerns no account goes nowhere
+  and is logged. The notice switches are each account's own, kept on its private room.
+- **An agent run acts as an account:** the named supervisor's owner account, or the named agent's where it is no
+  supervisor, and that agent's owner account where the run has no supervisor. A call naming no agent acts as no
+  account.
 
 ## Who governs a room
 
-- **A room is governed by whoever holds `admin` on it in the relation store** (「Who may do what」): its owners,
-  a head of an owner's unit or of one above it, and, on a room no one owns, a platform administrator, by the
-  store's own rules. The
-  receiver writes the room's owners before it asks: each leader, an account that owns a supervisor the room names,
-  as `user:<account>`, and each organisation unit the agency files such a supervisor under, its `ownerUnit`, as
-  `unit:<unit>`, each `owner` on `receiver/room:<chat>`; an owner no longer among them is removed, and a room's
-  removal removes them all. A room whose supervisors the agency does not answer is a call that did not reach, refused 502
-  `upstream-failed`, never read as a room no one governs.
+- **A room is governed by whoever holds `admin` on `receiver/room:<chat>` in the relation store** (「Who may do
+  what」), by the store's own rules over the room's `owner` tuples: each leader, an account that owns a supervisor
+  the room names, each organisation unit the agency files such a supervisor under, its `ownerUnit`, and the
+  account the room is kept private to. Asking writes nothing; the tuples are written as the room's registration and
+  lead change.
 - **The supervisors a room's leaders are read of are the ones that answer it** (`docs/wake.md`, 「Who reaches the
   session」): the ones it names and the ones standing in it through their chat account, less the ones it turned
   off. `GET /rooms/{roomId}/leaders` answers the accounts and the units of that same set (`docs/api.md`, 「Rooms」),
@@ -392,10 +405,8 @@ flowchart TD
   judged off a listing of its members within its span alone, as whose audience a turn is said before is: a listing
   past its span is waited out within the road's own bound rather than taken for an answer, and the people a room's
   record names there, who need never stand in it, govern nothing (「A listing is read beside the call」 below).
-- **A platform administrator governs a room as any account does, and the platform's own rooms besides:** where
-  they lead it or head a unit that leads it, and where none of the room's named supervisors stands under an
-  account or a unit, so the room has no owner. Another account's room, or a unit's, is not theirs, whatever their
-  standing.
+- **A platform administrator governs a room as far as the store's rules give it `admin`,** and the receiver
+  adds nothing to them.
 - **Whether an account governs a room is the relation store's to say**, and nothing else the receiver reads of an
   account's standing decides it. A store that does not answer is a call that did not reach, refused 502
   `upstream-failed`.
@@ -404,10 +415,10 @@ flowchart TD
   (`docs/pictures.md`, 「Profile pictures」). Reading its registration (「Reading a room's registration」) and removing it
   (「Removing a room's registration」) are a platform administrator's acts, and theirs only in a room they
   govern.
-- **What an account or a unit owns is governed the same way:** by that account and by a head of its unit, or by a
-  head of the unit, and, where neither an account nor a unit owns it, by the administrator. An agent is its owner
-  account's or its owner unit's, as its registration names; a person is the account the web unit links the
-  person's sender to; a supervisor added for an account is that account's.
+- **What an account or a unit owns is governed the same way,** as `admin` on its object: a supervisor on
+  `agency/supervisor:<name>`, another agent on `agency/agent:<name>`, by the owner tuples the agency writes; a
+  person on `receiver/person:<account>`, the account the web unit links the person's sender to. A sender linked to
+  no account is governed by nobody.
 - **The deployment's own platform grant** is a call naming no account, under the receiver's token or the
   console's: no `by`, `account` or `Owner-Key`, or each of them blank. One holding anything but an account's number
   is refused 400 `bad-request` before anything is read, so a call never stands as the deployment by a name it
@@ -448,8 +459,8 @@ flowchart TD
 - **A room is added through the person's account it is chosen from,** the account the addition names: the rooms
   and the contacts offered are that person's messenger account's on the service, listed through the account they
   set there (「A person's messenger account」), and the room is kept as added through that account, whose messenger
-  account then reads its people's words (「A read-only room」). A room added before the account was recorded stands
-  as added through the platform administrator's, the one account rooms were added through until then. An addition
+  account then reads its people's words (「A read-only room」). A room added before the account was recorded is
+  given, once at start, the account the web unit links to the deployment's own sender. An addition
   naming no account is the service's own account's.
 - **Adding keeps the room on the service and the record:** the room's title and its list of providers set to the
   service it was chosen on and the room's record (「A room's chat providers」 above), so every message said in it
@@ -502,10 +513,10 @@ flowchart TD
 
 ## Reading a room's registration
 
-- **The administrator reads the registration of a room he governs** (「Who governs a room」) through
-  `GET /rooms/{roomId}/registration`, `by` naming him by his account's number: whether it was added, its list of
-  providers and whether that list was chosen, the agents answering it, and whether it is read-only. Another
-  account's room is refused him `not-room-leader`, and anyone but the administrator `not-administrator`. It is
+- **A platform administrator reads the registration of a room they govern** (「Who governs a room」) through
+  `GET /rooms/{roomId}/registration`, `by` naming them by their account's number: whether it was added, its list of
+  providers and whether that list was chosen, the agents answering it, and whether it is read-only. A room they do
+  not govern is refused `not-room-leader`, and anyone but a platform administrator `not-administrator`. It is
   read-only where every chat service on its list reads it in the owner's account alone (「A read-only room」
   above), and `readOnlyBy` names those services.
 - **Nothing on a registration turns a room's answering on or off.** Who answers a room is the supervisors standing
@@ -617,11 +628,12 @@ flowchart TD
 - **A BMO's private room is the record room written when the supervisor was added,** naming it alone: its own
   room under the supervisor's name on the record. It is one-to-one with the supervisor's owner account, the
   account its addition names as `ownerAccount` or, where that named none, the one the agency's registration names;
-  the administrator's private room is one-to-one with the owner's account, the one the web unit links to his sender. That account is its one member and the room's one-to-one person is its record identity
+  the room stood up on the record for the deployment's own sender (`owner-room`) is one-to-one with the account the web unit links to that sender. That account is its one member and the room's one-to-one person is its record identity
   once that stands, so its words wake the supervisor with no name and no open window, as a user's own private chat's do
   (`docs/wake.md`, 「Who reaches the session」), and the room is no group: no member's supervisor reads it.
-- **Whose private room a room is is a fact kept on its record** (`private_rooms`, `docs/store.md`), and no read
-  asks another unit for it but the owner's link. The record keeps one row a room: no row is no private room, a row
+- **Whose private room a room is is the record's row, confirmed by the relation store** (`private_rooms`,
+  `docs/store.md`): the account the row names must hold `owner` on the room, and a store that does not answer finds
+  none. The record keeps one row a room: no row is no private room, a row
   naming an account is that account's private room, and a row naming none is a private room whose account is not
   known, sealed. A row naming none is filled in once its account is known; a row naming an account never changes
   or clears by itself, so a retired BMO's room, a supervisor no longer listed and an account that has left all stay
@@ -642,29 +654,29 @@ flowchart TD
     registered it, and any other ownerless supervisor's room is left no one's. Every start after only seals the own rooms no registered
     supervisor claims and assigns none; a BMO's own room is one standing on the record under a supervisor's name
     whose number on the record stands;
-  - **the administrator's private room by the web unit's link of his sender alone,** asked only while the record keeps no
-    account of it, and kept once the web unit names one: the one a chat service says is his one-to-one with the
-    agent, unless its registration was removed.
+  - **the room stood up for the deployment's own sender by the web unit's link of that sender alone,** asked only
+    while the record keeps no account of it, and kept once the web unit names one: the one a chat service says is
+    that account's one-to-one with the agent, unless its registration was removed.
 - **Which rooms are private is the receiver's to say,** from these rules alone: every room read answers
   `privateOf`, the account whose private room it is, or null, and `sealed`, whether it is a private room whose
   account is not known yet (`docs/api.md`, 「Rooms」). A room is never private by how many members it holds or
   which providers it is on: a group room every other member has left stays a group room, `privateOf` null, and its
   writes are judged as any group room's.
-- **Who reads a private room:** its account alone; no other account reads it, the administrator's among them.
+- **Who reads a private room:** its account alone; no other account reads it, a platform administrator's among them.
   This is the one place the receiver states it. No read route of the receiver keeps anything of who read, so a
   read leaves no mark, no window opened, no wake and no event; and in a private room every write for another
-  account is refused, the administrator's and the room's removal among them.
+  account is refused, a platform administrator's and the room's removal among them.
 - **Nothing in a private room is said or changed by another account.** Every route that changes a room, a message
   in it or what is kept of it reaches the room through one guard, which reads who the write acts for off the
   request and refuses another account's private room before the route holds anything; a route has no other way to
   its room. Who acts is the account the call names, as `account` or `by` in its query or body or as the relay's
   `Owner-Key`, one account wherever it is named and refused 400 `bad-request` where two differ. In a private room a
-  write for any account but its own, the administrator's among them, is refused 403 `private-room`: words and
+  write for any account but its own, a platform administrator's among them, is refused 403 `private-room`: words and
   files, every act on a message, a sticker, a forward out of the room or into it (a forward shares what was said in
   the one and writes in the other), a line's reading aloud (a turn of the line's agent in the room and a briefing
   the voice engine keeps for it), the room pinned or unpinned in the console's pinned order, the room's picture,
   its providers, its archive, the supervisors it names, a unit's notice into it, an agent's read marks in
-  it, its files filled, and its removal. No write reaches a private room past the guard, the administrator's
+  it, its files filled, and its removal. No write reaches a private room past the guard, a platform administrator's
   among them. A member let in or taken out of a private room is refused for every account, its
   own among them.
 - **A sealed private room is written in by no account.** A room kept as no one's whose privacy cannot be asked,
@@ -984,12 +996,12 @@ flowchart TD
 
 ## Removing a room's registration
 
-- **The administrator removes the registration of a room he governs** (「Who governs a room」) through
+- **A platform administrator removes the registration of a room they govern** (「Who governs a room」) through
   `DELETE /rooms/{roomId}`, which with `dryRun` answers what would go and otherwise takes it. Both meet first the
-  guard every write in a private room meets (「Console rooms and accounts」), the administrator's among them, so
-  another account's private room and a sealed one are refused `private-room`; then anyone but the administrator
-  (`GET /users/{user}` on the web unit) is refused `not-administrator`, and the administrator in a room he does not
-  govern `not-room-leader`. The refusals below stand for him all the same. No other act or chat service's event
+  guard every write in a private room meets (「Console rooms and accounts」), so another account's private room and
+  a sealed one are refused `private-room`; then anyone the relation store names no platform administrator is
+  refused `not-administrator`, and one in a room they do not govern `not-room-leader`. The refusals below stand
+  for them all the same. No other act or chat service's event
   removes a room, but an account's removal, which removes each of the account's private rooms the same way past
   these checks (「An account's removal」).
 - **What goes is the room's whole record in the receiver:** every row of every receiver table holding the room's
@@ -1017,7 +1029,7 @@ flowchart TD
   may be its person's number too.
 - **Some rooms are refused,** with the reason and nothing written: a room the agent room seeds declare, which the
   next start would make again; and the infrastructure room the configuration names. No messenger room is refused
-  for being anyone's private chat, the administrator's among them: its removal takes the console's registration
+  for being anyone's private chat: its removal takes the console's registration
   and the record and never the chat service's room, and the room is listed as removed (the `removed_rooms`
   setting), so a notice never takes a chat service's one-to-one up again as a person's private room on the
   service's say alone; the room is registered anew only by words said in it. Each refusal is declared by the code that depends on the room, not kept in one list.
@@ -1031,10 +1043,10 @@ flowchart TD
   agent's conversation there with its timer, its queue and its window, and the receiver's caches kept by room);
   the rows go in one write; once that write stands, the picture and the folders go; and the event stream carries
   one `room-removed` event naming the room.
-- **Kept work whose room is gone reaches the administrator instead:** bmo-job reads a room whose registration is
-  gone as working in the owner's private chat (`GET /rooms/{chat}`, `work_chat`), and an instruction queued for
-  such a room, a run's ending among them, goes to the owner's private chat naming the room it came from
-  (`docs/boundary-api.md`, 「For bmo-job」).
+- **Kept work whose room is gone reaches an account's private room instead:** an instruction queued for such a
+  room, a run's ending among them, goes to the private room of the account owning the agent that queues it, naming
+  the room it came from (`docs/api.md`, 「Instructions」). A room read for its work (`GET /rooms/{chat}`,
+  `work_chat`) whose registration is gone names no room to work in.
 - **A room that speaks again afterwards is a new registration** with an empty record, answered as any room the
   receiver has never seen, numbered as its chat service numbers a room. None of the old record comes back.
 
@@ -1047,8 +1059,7 @@ line written in the old one goes nowhere. The service tells the move, and the tw
 number, the same way whoever's room it is.
 
 - **What is told is kept first** (`room_moves`) and carried out beside the answer, by one move at a time, and taken up
-  again every minute until nothing of it is owed. Nothing is kept of a number the receiver holds no room under, of
-  the administrator's private room, whose number the deployment names, or of a room moved or put back before.
+  again every minute until nothing of it is owed. Nothing is kept of a number the receiver holds no room under, or of a room moved or put back before.
 - **A room at work waits.** The rows move only while no round, no words on their way to one and no briefing stand in
   either room for any agent.
 - **A room another unit's store names and no move carries is not moved.** The stores of the units told of no move are
@@ -1087,20 +1098,20 @@ number, the same way whoever's room it is.
 - **The old number leads to the new room** for as long as no chat stands under it (`docs/api.md`, 「Rooms given another
   number」): a saved link, an open page and a unit that names it reach the new room. A chat that comes to stand under
   it, as a person's private chat with the service's own account does once they write to it, is a room of its own from then on.
-- **A move is undone** by `DELETE /room-moves/{roomId}`, the administrator's: both rooms' rows and files stand as they
+- **A move is undone** by `DELETE /room-moves/{roomId}`, a platform administrator's: both rooms' rows and files stand as they
   did, what was said in the new room since stays there, and each unit told of the move is told it the other way
   about, which makes every row it holds of the new room the old one's. A room put back is not moved again by a
   telling. What a move kept goes with the removal of the room it made.
 
 ## An account's removal
 
-The platform's permanent delete of an account reaches the receiver as one call of the administrator's
+The platform's permanent delete of an account reaches the receiver as one call of a platform administrator's
 (`DELETE /accounts/{account}`, with `GET /accounts/{account}/removal` counting the same with nothing written,
-`docs/api.md`, 「Rooms」). Whether the account may go is not the receiver's to judge: the console's account service
+`docs/api.md`, 「Rooms」). Whether the account may go is not the receiver's to judge: the web unit
 decides that before it calls, and the receiver removes what is keyed to the number it is handed.
 
-- **Only the administrator is answered:** the call comes under the console's token, with an `Owner-Key` the web
-  unit answers as the administrator. A call under the receiver's own token, which every shell holds, is refused
+- **Only a platform administrator is answered:** the call comes under the console's token, with an `Owner-Key`
+  the relation store names a platform administrator. A call under the receiver's own token, which every shell holds, is refused
   whatever it names.
 - **Each of the account's private rooms is removed whole,** one after another, as a room's removal removes
   it (「Removing a room's registration」): its record, its picture, its folders, the agency's part and
@@ -1110,7 +1121,8 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   one whose files could not all be taken, or whose agency part failed once begun, stops it after. What was taken stays taken, and calling again goes on with
   the rooms still standing.
 - **The account goes out of every other room it is a member of,** its rows there taken with no line said in the
-  room, the rooms and every other member standing. The console's word on its presence is taken back first, so the
+  room, the rooms and every other member standing; the relation store lets go of its memberships and its person
+  tuple. The console's word on its presence is taken back first, so the
   rooms it stood in are told it is unknown.
 - **Its record identity goes:** the row of the record's numbered people keyed by the account, the name it goes by,
   its mutes in any room and the pictures set on it with their files, in one write. Its number is never handed to
@@ -1135,16 +1147,16 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   through a person's own account it is that person's number, which their own words share (「A room read through a
   person's account」 above), and whose every line is one is the one decision's (`docs/messages.md`, 「The
   archive」).
-- **Every person's private room is found one way, the administrator's among them** (`docs/api.md`, 「The
-  administrator」): the room kept as the account's, else the one-to-one a chat service answers for one of the
+- **Every person's private room is found one way** (`docs/api.md`, 「Private rooms」): the room kept as the
+  account's and owned by it in the relation store, else the one-to-one a chat service answers for one of the
   account's senders (bmo-chat's `GET /people/{person}/private-room`) that is private to the account, kept from then
   on. No configuration, chat service or flag marks a room as an administrator's: theirs are the private rooms of the
   accounts the relation store names platform administrators, read afresh each time. Where none is found, what would go there
   goes nowhere and the journal says so.
 - **`owner-room` stands up a room on the record alone** (`docs/boundary-api.md`, 「The service and its commands」),
   the owner and the default answerer its members and naming no supervisor, so the default answerer answers it;
-  the service's start keeps it as the linked account's private room, and while the relation store names no
-  administrator it is where the administrator is reached.
+  the service's start keeps it as the private room of the account linked to the deployment's own sender, and it
+  stands in for nothing else.
 - **Whose one-to-one with the agent a room is, is a chat service's question too** (its `privateTo`). The
   receiver turns the answer into a user's private chat only where that person's sender is linked to a user
   (`docs/wake.md`, 「Who reaches the session」); a one-to-one with somebody linked to no user is an ordinary room.
@@ -1156,9 +1168,9 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   whichever room: its words in every room the record numbers stand under it, and its kept picture with them.
 - **Every account holds one number on the record too,** its record identity (「Console rooms and accounts」 above),
   whichever rooms it speaks in; the owner's own words stay under his own number.
-- **Reaching the administrators without naming a transport** (the login notice, the restart notice and a
-  briefing's lines) is each administrator account's private room, kept in its record and carried to the providers
-  its list names (「Who may do what」). A notice that concerns another person goes to that person's private room instead
+- **Reaching an account without naming a transport** is its private room, kept in its record and carried to the
+  providers its list names: a notice concerning the whole deployment goes to each platform administrator's, and
+  a briefing to the account owning the agent that gives it (「Who may do what」). A notice that concerns another person goes to that person's private room instead
   (`docs/voiced-notices.md`). This is a destination alone: the room is listened to, removed, muted and judged as
   any room is, and nothing said in it carries more than its speaker's own account.
 

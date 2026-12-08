@@ -20,6 +20,7 @@ use crate::integration::common::Scratch;
 use crate::integration::common::units::{AGENT, StandInChat, Standing, registration, standing};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Pass, Receiver};
+use bmo_receiver::relations;
 use bmo_receiver::routes::{Bearers, routes};
 
 /// The token a test asks with: the console relay's own credential, which every route takes.
@@ -86,6 +87,15 @@ async fn named_owned(front: &Front, room: i64, field: &str, owner: i64) {
   default.row.insert("accounts".to_owned(), json!([]));
   front.standing.agency.registering(vec![default, owned]);
   front.standing.receiver.forget_agents();
+
+  // The agency writes the supervisor's owner tuple into the relation store, as it registers it.
+  let subject = if field == "ownerUnit" { relations::unit(owner) } else { relations::user(owner) };
+
+  front.standing.web.relating(relations::tuple(
+    subject,
+    relations::OWNER,
+    relations::supervisor("agent-l"),
+  ));
 
   let (status, named) =
     put(front, &format!("/rooms/{room}/supervisors"), json!({ "supervisors": ["agent-l"] })).await;
@@ -236,6 +246,28 @@ pub async fn remove(front: &Front, path: &str) -> (StatusCode, Value) {
 }
 
 /// A PUT asked of the front with the token.
+/// A call carrying the console relay's `Owner-Key`, naming the account that acts.
+pub async fn keyed(
+  front: &Front,
+  account: i64,
+  method: &str,
+  path: &str,
+  body: Option<Value>,
+) -> (StatusCode, Value) {
+  let built = Request::builder()
+    .method(method)
+    .uri(path)
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("owner-key", account.to_string());
+  let request = match body {
+    Some(body) => built.header("content-type", "application/json").body(Body::from(body.to_string())),
+    None => built.body(Body::empty()),
+  };
+  let answer = front.routes.clone().oneshot(request.unwrap()).await.unwrap();
+
+  read(answer).await
+}
+
 pub async fn put(front: &Front, path: &str, body: Value) -> (StatusCode, Value) {
   let answer = front
     .routes

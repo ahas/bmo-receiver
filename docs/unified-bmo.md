@@ -390,7 +390,7 @@
   (`docs/voiced-notices.md`, 「Lines that stay fixed」).
 - **The one session across rooms, replaced by the receiver,** is told once the replacement is made: in the room a
   handover asked through the route named, else the room of the round behind which the replacement was made — the
-  round whose end made it, or the round it was made ahead of — else the administrator's private room. Its cause is
+  round whose end made it, or the round it was made ahead of — else the agent's own room or the private room of the account owning it. Its cause is
   `asked` where a handover asked through the route stands, which the replacement answers whatever reason it was
   made for, with that asking's words and asker; otherwise it follows the reason the replacement was made for:
   `full` for a full window, `road` for a road moved or a model replaced, `documents` for a head moved or the rules
@@ -400,14 +400,14 @@
   told once the agency's asking is done (`docs/api.md`, 「Handoffs」), with the cause and the asker's account the
   asking names, `other` where it names no cause. An asking that asks the standing session tells it whether or not
   a session stood there to ask and whether or not it wrote anything, in the room the asking named, else the room
-  of the round under way the asking stood behind, else the administrator's private room; so a fresh session the agency
+  of the round under way the asking stood behind, else the agent's own room or the private room of the account owning it; so a fresh session the agency
   opens after an old program went down is told all the same. An asking answered by the handoff kept within the
   policy's span, and one made from inside the handoff under way, tell nothing: the asking they repeat tells it.
 - **What the agency hands over itself is told when it says so.** The agency makes the handover or the clean reset
   of a room's own session itself, and opens a fresh one-session program where no standing program was there to
   ask; for each it asks the receiver with `ask: false`, naming the exact cause (`reset`, `road`, `documents`,
   `full` or `other`), the room, and the asker's account where one asked. The receiver asks no session and writes
-  the line at once, in the room named, else the administrator's private room. A generation the agency opens under a
+  the line at once, in the room named, else the agent's own room or the private room of the account owning it. A generation the agency opens under a
   room's own session tells nothing of itself when a turn finds it: that turn releases what the ended generation
   held (「Replacing the session」 above), and the line is the agency's asking's alone, so no handover is told
   twice.

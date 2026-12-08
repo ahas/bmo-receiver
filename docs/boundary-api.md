@@ -49,7 +49,7 @@ receiver), and restarts each live repository reading it, the agency and the gate
 since it stands among the data root's files the install's rotation reaches.
 
 The deployment's names are read from the same file: the owner, his sender, whose private room is found as
-anyone's is (`docs/api.md`, 「The owner」), no file naming a room as his or as his notices'; `agent`, the registration name of the supervisor
+anyone's is (`docs/api.md`, 「Private rooms」), no file naming a room as his or as his notices'; `agent`, the registration name of the supervisor
 the default answerer setting is seeded with where the store holds none (`docs/api.md`, 「Supervisors」),
 whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; the language the rooms are spoken in, which
 a fixed line is rendered in; the brain
@@ -96,19 +96,19 @@ no room carries a tone layer.
   repository, with the checkout it runs in beside it. It ends 0 where none counts, 1 where some does, each one
   named on its own line, and 2 where the agency or the store did not answer, so a caller tells work under way
   from a quiet that could not be read.
-- **`owner-room --title <words>`** stands up the administrator's private room once, on the record alone, under that
+- **`owner-room --title <words>`** stands up a room for the deployment's own sender once, on the record alone, under that
   title, and prints its number: numbered as a console room is, below every room the receiver has numbered, with
   the record as its one provider, the owner and the default answerer its members and the default answerer's number there one
   of the console's own. Run again, it prints the room it stood up before and stands up nothing. It writes the
-  store and never the configuration, and the service's next start keeps the room as the owner's account's
-  private room.
+  store and never the configuration, and the service's next start keeps the room as the private room of the
+  account the web unit links to that sender. It stands in for nothing else.
 - **`private-rooms`** prints how every room the store holds would be settled as a private room, one a line: its
   number, `private to <account>`, `sealed` or `shared` (each `kept` where the record keeps it so already and `to be
   kept` where the start would keep it), `unknown` where what would settle it was not read, its title and why
   (`docs/receiver.md`, 「Console rooms and accounts」). It writes nothing, reads a store from before the private
   rooms were kept as keeping none, and asks no other unit unless named: `--ask-agency` reads the agency's
   supervisors, which settle a BMO's own room the store keeps nothing of (left out, those print `unknown`), and
-  `--ask-web` reads the web unit's link of the owner's sender (left out, the administrator's private room prints sealed).
+  `--ask-web` reads the web unit's link of the owner's sender (left out, the room `owner-room` stood up prints sealed).
   Run it against a copy of the store with `bmo-receiver --config <file> private-rooms [--ask-agency] [--ask-web]`,
   the configuration naming that copy as its database.
 - **`redact-kept`** reads the secret shapes (`docs/messages.md`, 「Secrets taken out」) over the rows the store
@@ -139,8 +139,8 @@ the operations machine's:
 
 | Noun | Words | What it asks |
 |---|---|---|
-| `room say` | `[--chat <id>] [--by <who>] [--reply] [--reply-to <id>] [--text <words>]` | `POST /sends`, the act `say`; the words come from standard input where `--text` names none, and the room is the administrator's private room where `--chat` names none; `--reply-to` names the message the line replies to; `--by` names the chat that set it off, the turn's own room where none is named; `--reply` asks that room's answer back; it answers at once with the line saying to whom the words were handed and the order's number, or the refusal (`words-in-answer` for words asked in the shell's own round into that round's room), and where the receiver has not answered within a minute it ends with an error saying so (`docs/chat-mcp.md`, 「How a call runs」) |
-| `room registration` | `--room <id> --by <administrator>` | `GET /rooms/{roomId}/registration`, printing whether the room was added, the providers and whether the list was chosen, whether the room is read-only and by which chat services, and the answerers |
+| `room say` | `[--chat <id>] [--by <who>] [--reply] [--reply-to <id>] [--text <words>]` | `POST /sends`, the act `say`; the words come from standard input where `--text` names none, and the room is the chat the configuration's owner number names where `--chat` names none; `--reply-to` names the message the line replies to; `--by` names the chat that set it off, the turn's own room where none is named; `--reply` asks that room's answer back; it answers at once with the line saying to whom the words were handed and the order's number, or the refusal (`words-in-answer` for words asked in the shell's own round into that round's room), and where the receiver has not answered within a minute it ends with an error saying so (`docs/chat-mcp.md`, 「How a call runs」) |
+| `room registration` | `--room <id> --by <account>` | `GET /rooms/{roomId}/registration`, printing whether the room was added, the providers and whether the list was chosen, whether the room is read-only and by which chat services, and the answerers |
 | `room add` | `--provider <key> [--room-id <id> \| --contact-id <id> \| --contact-ids <id,…>] [--title <words>]` | `POST /rooms`, carrying `provider` and the one of `roomId`, `contactId` or `contactIds` named, with `title` where one is; a call naming none prints the provider's rooms and contacts by name, each with whether the receiver holds it, through `GET /providers`, `GET /providers/{key}/rooms` and `GET /providers/{key}/contacts`; the room's refusals are the receiver's own. Only the owner's word in the turn is served |
 | `room fill-files` | `--room <id> [--rows <n>] [--dry-run]` | `POST /rooms/{roomId}/file-fills` (`docs/room-files.md`, 「Files filled in later」): one line for each row the pass reached, its number, what the road answered and the kinds and bytes kept, and a last line counting the rows filled and the bytes; `--dry-run` prints the rows it would ask and asks nothing |
 | `room mend-lines` | `--room <id> [--dry-run] [--fetch-files]` | `POST /rooms/{roomId}/line-mends` (`docs/messages.md`, 「The archive」): one line for each misfiled row the pass reached, its number, the agent taken off it and the person's name it takes, with what the road answered and the kinds and bytes where `--fetch-files` asked the files a mended row never kept, one line for each of the room's rows that held neither words nor file `--fetch-files` asked again, and one line for each of the room's voice notes it heard again, what it heard or why it could not; a last line counts the rows mended, the names written, the files fetched and the notes heard; `--dry-run` prints the list and writes nothing |
@@ -160,7 +160,7 @@ the operations machine's:
 | `message` | `message list <room> [--filter q=<words>] [--filter before=<id>] [--filter limit=<n>] [--filter pinned=true]`, `show <room> <message>`, `remove <room> <message>` | `GET /rooms/{roomId}/messages`, `GET /rooms/{roomId}/pins`, `GET /rooms/{roomId}/messages/{messageId}` and `DELETE /rooms/{roomId}/messages/{messageId}` |
 
 - **The room and message nouns act as an account** (`docs/verbs.md`, 「Who may act」): the shell's agent's, read
-  through `GET /acting-account`, and the platform administrator's where the shell stands in no agent's turn. Each
+  through `GET /acting-account`; a shell standing in no agent's turn acts as no account and is refused `no-agent`. Each
   asks the receiver's own routes naming that account, judges first what the console judges, and refuses a step the
   agent road cannot judge with who may do it and the next step; they print the answer as JSON.
 - **`handoff` puts no words into a room.** It asks for the agent's handover (`docs/api.md`, 「Handovers」), answered
@@ -168,7 +168,7 @@ the operations machine's:
   room's conversation, its logs or its runs. The agent's next turn asks the old session for its handoff note,
   ends it, and opens the new session on the note (`docs/unified-bmo.md`, 「Replacing the session」); the
   replacement keeps its one `session-handed-over` line in the record of the room behind whose round it was made,
-  else the administrator's private room, naming no person, since the command names no room and no asker (「The room's
+  else the agent's own room or its owner account's private room, naming no person, since the command names no room and no asker (「The room's
   line」 there).
 - **A send is asked as the shell's turn:** the room, the agent whose turn the process works in, the chat that set
   it off (the turn's own room where `--by` names none), whether a job asks and the noun it came through are read
@@ -446,16 +446,12 @@ read again at every connection. Where no socket can be named, nothing is heard o
 ### The web unit
 
 Its `docs/boundary.md` and `docs/openapi.json`, in the common format: the account model, a sender's user, a user
-and its senders, which account is the platform
-administrator the agent verbs of a call naming no supervisor act as as the deployment's own hand
-(`GET /accounts/administrator`, read for its `user`, 404 where none stands), whether the entry check lets one user let another into a room or take them out
+and its senders, whether the entry check lets one user let another into a room or take them out
 (`POST /checks/entry` with `room`, `actor`, `user` and `act`, read for `allowed`, relayed by
 `GET /rooms/{roomId}/accounts/{account}/entry`), a fixed line's
 words, the machine a user's account is bound to,
 whether it is attached and whether the account has left (`GET /users/{user}/node`, answering `agent`, `attached` and
-`left`), whether one user heads
-another's unit (`GET /users/{user}/unit`, then `POST /checks/unit`) or an organisation unit itself
-(`POST /checks/unit` with the unit), the company a user stands in (`GET
+`left`), the company a user stands in (`GET
 /users/{user}/unit`, read for the `id` of its `company`, 404 a user placed in no unit, `docs/receiver.md`,
 「Whether someone outside the company sits in a room」), an organisation unit's name and its people
 (`GET /units/{unit}`, read for its `name`, its `members` and the `user` of each of its `concurrent` posts, each
@@ -472,10 +468,10 @@ resolved the same way for the person a call acts for (`GET /chain/kinds/chat.<se
 read for its `value`, `mode` with `handle` or `node`, where its `layers` hold a link's word; with none, 404
 `no-such-kind` or a person the chain does not hold, they set none), as `docs/receiver.md`, 「A person's messenger
 account」 says. The sender a chat service answers that account attaches as is linked to the person with
-`PUT /users/{user}/senders/{sender}` and no body, its `Owner-Key` the platform administrator's user as
-`GET /accounts/administrator` names him: 204 where the link stands, 409 `sender-linked` where another user holds the
-sender, which links nothing. The people who could set a messenger account are read with `GET /users`, its
-`Owner-Key` the platform administrator's user and its `Owner-Role` `administrator`, whose list it is, read for
+`PUT /users/{user}/senders/{sender}` and no body, its `Owner-Key` that user itself, since a sender links only to
+its own account: 204 where the link stands, 409 `sender-linked` where another user holds the
+sender, which links nothing. The people who could set a messenger account are read with `GET /users` under the
+receiver's service credential, with no `Owner-Key` or `Owner-Role`, read for
 each of its `users`' `user`, an account's key as decimal text, to tell each chat service whose accounts it is to
 read (`docs/receiver.md`, 「A person's messenger account」).
 
@@ -484,11 +480,15 @@ each call under the receiver's token: `POST /relations/check` with `subject`, `r
 `allowed`; `POST /relations/checks` with `checks`, read for `allowed` in the same order; `POST /relations/subjects`
 with `relation` and `object`, read for `subjects`, the subjects holding it by a tuple of their own and by no rule;
 and `PUT` and `DELETE /relations` with one tuple, answering 204. A platform administrator is a `user:<account>`
-holding `admin` on `platform:root`. The receiver's own object kind is `receiver/room:<chat>`, the chat id signed as
-the record keeps it, on which it writes `owner` tuples of `user:<account>` and `unit:<unit>`; the store's rules
-give `admin` on such a room to its `user` owners, to a head of an owner's unit or of one above it, to a head of an
-owning unit or of one above it, and, on a room with no owner, to a platform administrator. A unit's members hold
-no `admin` on a room the unit owns. Any failure of these calls, a 404 among them, refuses the act it was asked for
+holding `admin` on `platform:root`. The receiver asks `admin` on `receiver/room:<chat>` (the chat id signed as the
+record keeps it), `agency/supervisor:<name>`, `agency/agent:<name>` and `receiver/person:<account>`. It writes
+`user:<account> owner receiver/person:<account>` for each person, and on a room `owner` tuples of
+`user:<account>` (its leaders and the account it is kept private to) and `unit:<unit>` (its leading units) and
+`member` tuples of `user:<account>` (its accounts), when the room's registration or lead changes and in one pass
+at start (`docs/receiver.md`, 「Who may do what」); the agency writes the owner tuples of its supervisors and
+agents. The store's rules give `admin` on such a room to its `user` owners, to a head of an owner's unit or of one
+above it, to a head of an owning unit or of one above it, and, on a room with no owner, to a platform
+administrator. A unit's members hold no `admin` on a room the unit owns. Any failure of these calls, a 404 among them, refuses the act it was asked for
 as a call that did not reach.
 
 ### The voice engine

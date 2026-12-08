@@ -5,7 +5,6 @@
 //! afresh for each call that acts in their own account.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bmo_chat_client::ChatMessengerAccount;
 use futures_util::future::BoxFuture;
@@ -13,39 +12,17 @@ use receiver_ports::web::Web;
 
 use super::Receiver;
 use super::wake::agents::registered;
-use crate::kept::Kept;
 use crate::roads::{MessengerAccounts, Road};
 
-/// A person's messenger accounts as the web unit's chain keeps them, everyone's alike, the platform administrator's
-/// among them, and the people who could set one, read from the web unit as the platform administrator, whose list
-/// it is. Who the administrator is, is kept for a span.
+/// A person's messenger accounts as the web unit's chain keeps them, everyone's alike, and the people who could set
+/// one, read under the receiver's own service credential.
 pub struct Messengers {
   web: Arc<dyn Web>,
-  administrator: Kept<(), Option<String>>,
 }
 
 impl Messengers {
-  pub fn new(web: Arc<dyn Web>, span: Duration) -> Self {
-    Self {
-      web,
-      administrator: Kept::new(span),
-    }
-  }
-
-  // The platform administrator's account, as the web unit last answered within the span.
-  async fn administrator(&self) -> Result<Option<String>, String> {
-    if let Some(kept) = self.administrator.get(&()) {
-      return Ok(kept);
-    }
-
-    let read = self
-      .web
-      .administrator()
-      .await
-      .map_err(|why| format!("the administrator could not be read: {why}"))?;
-
-    self.administrator.keep((), read.clone());
-    Ok(read)
+  pub fn new(web: Arc<dyn Web>) -> Self {
+    Self { web }
   }
 }
 
@@ -81,17 +58,10 @@ impl MessengerAccounts for Messengers {
     })
   }
 
-  // Read as the platform administrator, whose list it is; a user the web unit keys by no number is no account.
+  // A user the web unit keys by no number is no account.
   fn people(&self) -> BoxFuture<'_, Result<Vec<i64>, String>> {
     Box::pin(async move {
-      let Some(administrator) = self.administrator().await? else {
-        return Err("no platform administrator stands to read the people as".to_owned());
-      };
-      let users = self
-        .web
-        .users(&administrator)
-        .await
-        .map_err(|why| format!("the people could not be read: {why}"))?;
+      let users = self.web.users().await.map_err(|why| format!("the people could not be read: {why}"))?;
       let mut people: Vec<i64> = users.iter().filter_map(|user| user.parse().ok()).collect();
 
       people.sort_unstable();
@@ -100,25 +70,10 @@ impl MessengerAccounts for Messengers {
     })
   }
 
-  fn administrator_account(&self) -> BoxFuture<'_, Result<Option<i64>, String>> {
-    Box::pin(
-      async move { Ok(self.administrator().await?.and_then(|administrator| administrator.parse().ok())) },
-    )
-  }
-
-  // Linked at the web unit as the platform administrator, the one its links are made as.
+  // Linked as the person whose own sender it is, never as anyone else.
   fn link(&self, account: i64, sender: i64) -> BoxFuture<'_, Result<(), String>> {
     Box::pin(async move {
-      let administrator = self
-        .administrator()
-        .await?
-        .ok_or_else(|| "no platform administrator stands to link it as".to_owned())?;
-
-      self
-        .web
-        .link_sender(&account.to_string(), sender, &administrator)
-        .await
-        .map_err(|why| why.to_string())
+      self.web.link_sender(&account.to_string(), sender).await.map_err(|why| why.to_string())
     })
   }
 }

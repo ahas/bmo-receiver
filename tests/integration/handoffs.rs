@@ -29,7 +29,7 @@ use crate::integration::common::session::{
   StandInSession, handoff_path, prompt_documents, writing_handoff,
 };
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, deployment, registration, unrun, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun, woken,
 };
 
 const NOTE: &str = "what the closing session was in the middle of";
@@ -108,7 +108,7 @@ async fn a_standing_session_the_agency_names_no_generation_for_is_still_asked() 
   // The agency lets its record of the session go before it asks, so its state names no generation while the
   // program still stands and can write the handoff.
   let session = Arc::new(StandInSession::new("agent-c@agent", "unused").acting(writing_handoff(NOTE)));
-  let mut agent = registration("agent-c", "Agent X", vec![ADDRESS], None);
+  let mut agent = owned_by(registration("agent-c", "Agent X", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
   agent.row.insert("sessionScope".to_owned(), json!("agent"));
   front.standing.agency.registering(vec![agent]);
@@ -137,7 +137,7 @@ async fn a_session_whose_turn_cannot_be_carried_hands_nothing_over() {
       .acting(writing_handoff(NOTE))
       .refusing("HANDOFF ASK."),
   );
-  let mut agent = registration("agent-c", "Agent X", vec![ADDRESS], None);
+  let mut agent = owned_by(registration("agent-c", "Agent X", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
   agent.row.insert("sessionScope".to_owned(), json!("agent"));
   front.standing.agency.registering(vec![agent]);
@@ -250,7 +250,7 @@ async fn a_handoff_asked_again_within_the_span_does_not_reach_the_session_and_an
       .at_generation(3)
       .acting(writing_handoff(NOTE)),
   );
-  let mut agent = registration("agent-b", "Agent X", vec![ADDRESS], None);
+  let mut agent = owned_by(registration("agent-b", "Agent X", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
   agent.row.insert("sessionScope".to_owned(), json!("agent"));
   front.standing.agency.registering(vec![agent]);

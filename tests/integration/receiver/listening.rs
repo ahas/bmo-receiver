@@ -7,7 +7,6 @@
 use std::sync::Arc;
 
 use bmo_chat_client::{ChatReceiver, RoomQuery};
-use bmo_receiver::accounts::keep_private;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, pinned, rows};
 use bmo_receiver::roads::added;
@@ -150,10 +149,10 @@ async fn a_room_on_no_list_is_kept_wakes_nobody_and_is_answered_as_not_listened(
 // it, and his words there with nothing naming it are kept and wake nobody.
 #[tokio::test]
 async fn the_administrators_private_room_is_listened_to_as_any_room_is() {
-  let (scratch, _data, standing) = stood().await;
+  let (_scratch, _data, standing) = stood().await;
 
-  keep_private(scratch.db(), UNLISTED, Some(OWNERS_ACCOUNT)).await.unwrap();
-  assert_eq!(standing.receiver.administrators_private_room().await, Some(UNLISTED));
+  crate::integration::common::kept_private_to(&standing.receiver, UNLISTED, OWNERS_ACCOUNT).await;
+  assert_eq!(standing.receiver.administrators_private_rooms().await.first().copied(), Some(UNLISTED));
 
   standing
     .receiver

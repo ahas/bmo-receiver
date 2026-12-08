@@ -121,7 +121,7 @@ async fn the_stop_line_is_kept_in_the_owners_room_as_a_fixed_line_and_carried_as
 }
 
 #[tokio::test]
-async fn the_restart_back_notice_goes_to_the_administrators_private_room() {
+async fn the_restart_back_notice_goes_to_every_administrators_private_room() {
   let scratch = Scratch::new().await;
   let data = TempDir::new().unwrap();
   let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
@@ -264,9 +264,7 @@ async fn the_stop_line_is_kept_in_every_administrators_private_room() {
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
 
   standing.web.admin(SECOND_ACCOUNT.to_string());
-  bmo_receiver::accounts::keep_private(scratch.db(), SECOND_ROOM, Some(SECOND_ACCOUNT))
-    .await
-    .unwrap();
+  crate::integration::common::kept_private_to(&standing.receiver, SECOND_ROOM, SECOND_ACCOUNT).await;
   bmo_receiver::receiver::rows::allow_chat(scratch.db(), SECOND_ROOM).await.unwrap();
 
   say_stop(&standing.receiver).await;

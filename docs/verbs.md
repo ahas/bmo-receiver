@@ -25,7 +25,7 @@ the receiver, the verb judges the same way before it calls.
 
 | Noun (tool, command) | Room, key | Steps |
 |---|---|---|
-| room (`bmo/room`, `bmo room list/show/set/remove`) | key: the room | `list`, the rooms the account reads; `show`, the room, its archive and, for the administrator, its chat services; `set` `title`, `archived` and `pinned`; `remove`, a preview unless `dryRun` is false (`--confirm` on the command). `add` is refused: an agent room is opened with `bmo/room_open`, a chat-service room added with `bmo/room_add` |
+| room (`bmo/room`, `bmo room list/show/set/remove`) | key: the room | `list`, the rooms the account reads; `show`, the room, its archive and, for a platform administrator, its chat services; `set` `title`, `archived` and `pinned`; `remove`, a preview unless `dryRun` is false (`--confirm` on the command). `add` is refused: an agent room is opened with `bmo/room_open`, a chat-service room added with `bmo/room_add` |
 | room member (`bmo/room_member`, `bmo room member`) | room; key: an account | `list`, the room's members by account; `show`, one member's rights over the room's people; `add`, one account or a list of them; `remove`, a member taken out, or the account itself leaving; `set` the list `rights`, each member `let-in` or `take-out` |
 | room answerer (`bmo/room_answerer`, `bmo room answerer`) | room; key: a supervisor | `list`, every supervisor standing in the room and whether it answers there; `set` `on` |
 | picture (`bmo/avatar`, `bmo avatar`) | key: `room/<room>`, `person/<number>` or `agent/<name>` | `set` `path`, a picture file the caller's own ground holds (`docs/room-files.md`, 「Tools that take a path」); `remove` |
@@ -39,24 +39,21 @@ either.
 
 ## Who may act
 
-- **A call acts as one account, never as the deployment.** The receiver answers whose account a supervisor's verbs
+- **A call acts as one account, never as the deployment.** The receiver answers whose account an agent's verbs
   act as (`GET /acting-account`, `docs/api.md`, 「Supervisors」): the account the agency registers as that
-  supervisor's owner and never another's. A supervisor the agency registers with no owner account is refused rather
-  than handed the platform administrator to act as: one filed under an organisation unit is its unit's, which no
-  account stands for, so its calls are refused `units-supervisor`, and one with neither a unit nor an owner account
-  is refused `no-owner-account`. Only a call naming no supervisor acts as the administrator. The tool acts only
-  inside an agent's turn and refuses a call standing in none; the command acts as the shell's agent where it stands
-  in an agent's turn, and as the administrator's account otherwise, the deployment's own hand.
-  Whether the account is the administrator's is the web unit's answer, never a header the call sets. A web unit
-  naming no administrator refuses a call naming no supervisor `no-administrator` before anything is asked.
+  supervisor's owner, or the named agent's where it is no supervisor, and never another's. An agent the agency
+  registers with no owner account is refused rather than handed another account to act as: one filed under an
+  organisation unit is its unit's, which no account stands for, so its calls are refused `units-supervisor`, and
+  one with neither a unit nor an owner account is refused `no-owner-account`. A call naming no agent acts as no
+  account and is refused `no-agent`. The tool and the command act only inside an agent's turn.
+  Whether the account is a platform administrator is the relation store's answer, never a header the call sets.
 - **The same answer says how far the caller reaches on this machine:** `folders`, the folders that are that
   account's own ground, which is what every step of a noun taking a path opens its path against
-  (`docs/room-files.md`, 「Tools that take a path」). The administrator's account is answered none and reaches
-  every path, as does a call naming no supervisor. A step is judged by the account the route answers and never by
+  (`docs/room-files.md`, 「Tools that take a path」). A platform administrator's account is answered none and
+  reaches every path. A step is judged by the account the route answers and never by
   a folder the call names.
-- **A verb of a person's own data acts only where the turn is his own.** The same answer carries `personalTurn` for
-  a call naming a supervisor: whether the turn it is on now, one the receiver is carrying for it or a line typed
-  straight into its program, answers that account's own words and nobody else's (`docs/api.md`, 「Supervisors」). A caller finding no field takes it as false.
+- **A verb of a person's own data acts only where the turn is his own.** The same answer carries `personalTurn`: whether the turn it is on now, one the receiver is carrying for it or a line typed
+  straight into its program, answers that account's own words and nobody else's (`docs/api.md`, 「Supervisors」).
 - **Every step names that account to the route that reads who acts:** `by`, `account` and `Owner-Key` as the
   console names the signed-in person, so the receiver's own judgements stand: the private room guard, who governs a
   room for its lock, its removal, a member's rights, a picture and a message's delete.
@@ -64,17 +61,18 @@ either.
   - a room is read and changed only where the account reads it, by the rule the console holds for every account
     alike (web's `docs/web.md`, 「Access」): a room it is a member of, its own private room, a room one of its
     linked messenger identities has spoken in and the one-to-one each such identity is, another account's private
-    room and a sealed room never among them, and for the administrator the platform's own rooms, those no account
-    and no unit leads that are no one's private room. Which senders are linked to the account is the web unit's
+    room and a sealed room never among them, and for a platform administrator the platform's own rooms, those no
+    account and no unit leads that are no one's private room. Which senders are linked to the account is the web unit's
     (`GET /users/{account}/senders`); the receiver keeps no such link and reads them from it as it answers
     `GET /accounts/{account}/linked-rooms`, which the step asks beside the memberships of
     `GET /accounts/{account}/rooms`;
   - a member is let in or taken out only once the web unit's entry check lets the account do it
     (`GET /rooms/{roomId}/accounts/{account}/entry`), and only into a room on the record alone, whose members are
     the console's; leaving is the account's own and asks no check;
-  - a room's pinned place, its removal, a supervisor turned on or off in it, the notice switches and the default
-    answerer are the administrator's alone, as the console leaves them; a room's chat services are shown to him
-    alone.
+  - a room's pinned place, its removal, a supervisor turned on or off in it and the default answerer are a
+    platform administrator's alone, as the console leaves them; a room's chat services are shown to platform
+    administrators alone;
+  - the notice switches are the acting account's own, those of its private room, named by `Owner-Key`.
 
 ## What no step takes
 

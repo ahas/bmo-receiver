@@ -130,7 +130,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The account the agent verbs of a supervisor act as: the named supervisor's own owner account alone, or the platform administrator's for a call naming no supervisor; and whether that account is the administrator's. */
+        /** The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator. */
         get: operations["actingAccount"];
         put?: never;
         post?: never;
@@ -495,23 +495,6 @@ export interface paths {
         };
         /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
         get: operations["orgUnitRemoval"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/owner": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The deployment's owner as a sender, and his private room found the way anyone's is, null where he has none. */
-        get: operations["owner"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2067,17 +2050,16 @@ export interface components {
             text: string;
         };
         /**
-         * @description `GET /acting-account`: the account the agent verbs of a supervisor act as, and whether it is the platform
-         *     administrator's.
+         * @description `GET /acting-account`: the account the agent verbs of an agent act as, and whether the relation store names it a
+         *     platform administrator.
          */
         ActingAccount: {
             /**
              * Format: int64
-             * @description The account it acts as: the named supervisor's own owner account, or the platform administrator's for a call
-             *     naming none.
+             * @description The account it acts as: the named agent's own owner account.
              */
             account: number;
-            /** @description Whether the web unit answers the account as the platform administrator. */
+            /** @description Whether the relation store names the account a platform administrator. */
             administrator: boolean;
             /**
              * @description The folders that are this account's own ground on this machine: its isolation home, the work folder of
@@ -2091,7 +2073,7 @@ export interface components {
              *     caller finding it absent reads it as false.
              */
             personalTurn?: boolean | null;
-            /** @description The supervisor asked for; null for a call naming none, the deployment's own hand. */
+            /** @description The agent asked for; a call naming none is refused `no-agent`, so an answer always names one. */
             supervisor: string | null;
         };
         /**
@@ -3007,16 +2989,6 @@ export interface components {
         OwnProgram: {
             ownProgram: boolean;
         };
-        /**
-         * @description `GET /owner`: the deployment's owner as a sender, and the private room of the account the web unit names its
-         *     administrator, found the way anyone's is, none where it keeps none.
-         */
-        Owner: {
-            /** Format: int64 */
-            room: number | null;
-            /** Format: int64 */
-            senderId: number;
-        };
         /** @description Whether the person is the owner, and whether the owner spoke in the span. */
         OwnerSpoke: {
             owner: boolean;
@@ -3480,9 +3452,10 @@ export interface components {
             title: string | null;
             /**
              * Format: int64
-             * @description The room where work filed from this one is told.
+             * @description The room where work filed from this one is told: the room itself while its registration stands, null once it
+             *     is gone, since a removed room's work goes to the private room of the account it belongs to.
              */
-            workRoom: number;
+            workRoom: number | null;
         };
         /** @description A member of a room by account: who let it in and when, both null for a private room's own account. */
         RoomAccount: {
@@ -5100,35 +5073,6 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    owner: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Owner"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

@@ -246,18 +246,31 @@ async fn serve(config: &Config) -> Result<(), String> {
     let receiver = standing.receiver.clone();
 
     tokio::spawn(async move {
+      match bmo_receiver::receiver::readers::unrecorded_rooms_filled(&receiver).await {
+        Ok(0) => {}
+        Ok(filled) => {
+          println!("bmo-receiver: {filled} room(s) added before accounts were recorded are filled in")
+        }
+        Err(why) => println!("bmo-receiver: the rooms added before accounts were recorded wait: {why}"),
+      }
+
       match bmo_receiver::private_rooms::at_start(&receiver).await {
         Ok(settled) => println!("bmo-receiver: the private rooms of {} room(s) settled", settled.len()),
         Err(why) => println!("bmo-receiver: the private rooms were not settled: {}", why.detail),
       }
 
+      let (rooms, people) = bmo_receiver::relations::at_start(&receiver).await;
+      println!(
+        "bmo-receiver: the relation store holds the tuples of {rooms} room(s) and {people} person(s)"
+      );
+
       match bmo_receiver::private_rooms::administrators_room_listed(&receiver).await {
         Ok(Some(room)) => {
-          println!("bmo-receiver: the administrator's private room {room} is on the listen list")
+          println!("bmo-receiver: the deployment sender's private room {room} is on the listen list")
         }
         Ok(None) => {}
         Err(why) => println!(
-          "bmo-receiver: the administrator's room was not carried to the listen list: {}",
+          "bmo-receiver: the deployment sender's room was not carried to the listen list: {}",
           why.detail
         ),
       }

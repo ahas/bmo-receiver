@@ -60,52 +60,183 @@ pub async fn on_room(
   receiver.units().web.relation_allowed(&tuple(user(account), relation, room(chat))).await
 }
 
-/// An organisation unit as a subject.
-pub fn unit(id: impl std::fmt::Display) -> String {
-  format!("unit:{id}")
+/// A supervisor the agency registers, as an object; its owner tuples are the agency's to write.
+pub fn supervisor(name: &str) -> String {
+  format!("agency/supervisor:{name}")
 }
 
-/// Whether the store says the account governs a room, holding `admin` on it: the room's owners, the heads of their
-/// units and the platform administrators, by the store's own rules (`docs/receiver.md`, 「Who governs a room」). The
-/// room's owners are written first, as the agency names its leaders now ([`room_owned_by`]). An account named by
-/// nothing governs nothing, and the store is not asked.
-pub async fn governs_room(
-  receiver: &Receiver,
-  account: &str,
-  chat: i64,
-  owners: &[String],
-) -> Result<bool, PortFailure> {
+/// An agent the agency registers, as an object; its owner tuples are the agency's to write.
+pub fn agent(name: &str) -> String {
+  format!("agency/agent:{name}")
+}
+
+/// A person, by the console account they are, as an object of the receiver's: owned by that account
+/// ([`person_owned`]).
+pub fn person(account: impl std::fmt::Display) -> String {
+  format!("receiver/person:{account}")
+}
+
+/// Whether the store says the account governs an object, holding `admin` on it by the store's own rules. An account
+/// named by nothing governs nothing, and the store is not asked.
+pub async fn governs(receiver: &Receiver, account: &str, object: &str) -> Result<bool, PortFailure> {
   let account = account.trim();
 
   if account.is_empty() {
     return Ok(false);
   }
 
-  room_owned_by(receiver, chat, owners).await?;
-  receiver.units().web.relation_allowed(&tuple(user(account), ADMIN, room(chat))).await
+  receiver.units().web.relation_allowed(&tuple(user(account), ADMIN, object)).await
 }
 
-/// The room's `owner` tuples brought to the subjects given: each one missing written, each one held that is not
-/// among them removed, so the store holds the room's owners as they stand now.
-pub async fn room_owned_by(receiver: &Receiver, chat: i64, owners: &[String]) -> Result<(), PortFailure> {
+/// The person's own `owner` tuple written where the store does not hold it: an account owns the person it is, so
+/// the heads of its unit govern it by the store's rules. Written as an account comes to stand (a sender linked to
+/// it, the pass at start), never on a read.
+pub async fn person_owned(receiver: &Receiver, account: i64) -> Result<(), PortFailure> {
   let web = &receiver.units().web;
-  let object = room(chat);
-  let held = web.relation_holders(OWNER, &object).await?;
+  let object = person(account);
+  let subject = user(account);
 
-  for owner in owners.iter().filter(|owner| !held.contains(owner)) {
-    web.relation_written(&tuple(owner.as_str(), OWNER, object.as_str())).await?;
+  if web.relation_holders(OWNER, &object).await?.contains(&subject) {
+    return Ok(());
   }
 
-  for gone in held.iter().filter(|held| !owners.contains(held)) {
-    web.relation_removed(&tuple(gone.as_str(), OWNER, object.as_str())).await?;
+  web.relation_written(&tuple(subject, OWNER, object)).await
+}
+
+/// An organisation unit as a subject.
+pub fn unit(id: impl std::fmt::Display) -> String {
+  format!("unit:{id}")
+}
+
+/// Whether the store says the account owns a room: a private room is its account's own, and a room is its leaders'
+/// (docs/receiver.md, 「Who may do what」).
+pub async fn owns_room(receiver: &Receiver, account: i64, chat: i64) -> Result<bool, PortFailure> {
+  on_room(receiver, account, OWNER, chat).await
+}
+
+/// The subjects the receiver's own data names a room's owners now: the accounts and units that lead the
+/// supervisors it names, and the account it is private to. A room whose supervisors the agency does not answer is a
+/// call that did not reach, never a room no one owns.
+pub async fn room_owners(receiver: &Receiver, chat: i64) -> Result<Vec<String>, String> {
+  use crate::receiver::wake::agents;
+
+  let named = agents::named_designated(receiver, chat, crate::listings::Asked::Governing)
+    .await
+    .map_err(|why| why.to_string())?;
+  let mut owners: Vec<String> = agents::leaders_of(&named).iter().map(user).collect();
+
+  owners.extend(agents::leading_units(&named).iter().map(unit));
+
+  if let Some(crate::accounts::Privacy::Of(account)) =
+    crate::accounts::kept_privacy(receiver.db(), chat).await.map_err(|why| why.detail)?
+  {
+    owners.push(user(account));
+  }
+
+  owners.sort();
+  owners.dedup();
+  Ok(owners)
+}
+
+/// A room's `owner` and `member` tuples brought to what the receiver's data names now ([`room_owners`], the room's
+/// member accounts). Written where a registration, a room's lead, its privacy or its members change, and by the
+/// pass at start, never on a read.
+pub async fn room_synced(receiver: &Receiver, chat: i64) -> Result<(), String> {
+  let owners = room_owners(receiver, chat).await?;
+  let members: Vec<String> = crate::accounts::members(receiver.db(), chat)
+    .await
+    .map_err(|why| why.detail)?
+    .iter()
+    .map(|member| user(member.account))
+    .collect();
+
+  held_as(receiver, OWNER, &room(chat), &owners).await.map_err(|why| why.to_string())?;
+  held_as(receiver, MEMBER, &room(chat), &members).await.map_err(|why| why.to_string())
+}
+
+/// [`room_synced`] where a write already stood on the record: a failure is logged, and the pass at the next start
+/// writes the room again.
+pub async fn room_changed(receiver: &Receiver, chat: i64) {
+  if let Err(why) = room_synced(receiver, chat).await {
+    println!("chat {chat}: the room's relations were not written, so the next start writes them: {why}");
+  }
+}
+
+/// The relation's tuples on an object brought to the subjects given: each one missing written, each one held that is
+/// not among them removed.
+pub async fn held_as(
+  receiver: &Receiver,
+  relation: &str,
+  object: &str,
+  subjects: &[String],
+) -> Result<(), PortFailure> {
+  let web = &receiver.units().web;
+  let held = web.relation_holders(relation, object).await?;
+
+  for subject in subjects.iter().filter(|subject| !held.contains(subject)) {
+    web.relation_written(&tuple(subject.as_str(), relation, object)).await?;
+  }
+
+  for gone in held.iter().filter(|held| !subjects.contains(held)) {
+    web.relation_removed(&tuple(gone.as_str(), relation, object)).await?;
   }
 
   Ok(())
 }
 
-/// Every `owner` tuple a removed room held, removed with its registration.
+/// Every `owner` and `member` tuple a removed room held, removed with its registration.
 pub async fn room_let_go(receiver: &Receiver, chat: i64) -> Result<(), PortFailure> {
-  room_owned_by(receiver, chat, &[]).await
+  held_as(receiver, OWNER, &room(chat), &[]).await?;
+  held_as(receiver, MEMBER, &room(chat), &[]).await
+}
+
+/// The person's own tuple removed with its account.
+pub async fn person_let_go(receiver: &Receiver, account: i64) -> Result<(), PortFailure> {
+  held_as(receiver, OWNER, &person(account), &[]).await
+}
+
+/// The pass at start: every room the record holds, registered or kept private, and every person the web unit holds
+/// written as the receiver's data names them now, so the store holds what was there before it kept relations. The
+/// rooms and people written; a room or person that failed is logged and written at the next start.
+pub async fn at_start(receiver: &Receiver) -> (usize, usize) {
+  let mut rooms = std::collections::BTreeSet::new();
+
+  match crate::receiver::rows::registered_rooms(receiver.db()).await {
+    Ok(registered) => rooms.extend(registered),
+    Err(why) => {
+      println!("bmo-receiver: the registered rooms were not read for their relations: {}", why.detail)
+    }
+  }
+
+  match crate::accounts::kept_private_rooms(receiver.db()).await {
+    Ok(kept) => rooms.extend(kept.into_keys()),
+    Err(why) => {
+      println!("bmo-receiver: the private rooms were not read for their relations: {}", why.detail)
+    }
+  }
+
+  let mut written = (0, 0);
+
+  for chat in rooms {
+    match room_synced(receiver, chat).await {
+      Ok(()) => written.0 += 1,
+      Err(why) => println!("chat {chat}: the room's relations were not written: {why}"),
+    }
+  }
+
+  match receiver.roads().people().await {
+    Ok(people) => {
+      for account in people {
+        match person_owned(receiver, account).await {
+          Ok(()) => written.1 += 1,
+          Err(why) => println!("bmo-receiver: account {account}'s own relation was not written: {why}"),
+        }
+      }
+    }
+    Err(why) => println!("bmo-receiver: the people were not read for their relations: {why}"),
+  }
+
+  written
 }
 
 /// The accounts the store names platform administrators, by their keys; a unit holding the standing names none

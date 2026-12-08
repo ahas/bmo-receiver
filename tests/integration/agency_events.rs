@@ -23,7 +23,7 @@ use serde_json::json;
 use crate::integration::common::Scratch;
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
-  AGENT, OWNER, StandInChat, Standing, owned_by, registration, standing,
+  AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, owned_by, registration, standing,
 };
 
 /// The other agent a reset is of.
@@ -621,6 +621,11 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
     })
   };
 
+  // The worker the runs are of is the owner's, as the agency registers it, so its orders reach his private room.
+  let mut agents = heard.standing.agency.agents();
+
+  agents.push(owned_by(registration("worker-a", "Worker A", vec![], None), OWNERS_ACCOUNT));
+  heard.standing.agency.registering(agents);
   heard.session.told(overtime::ASKED, asked(5, "run-1"));
   heard.session.told(overtime::ASKED, asked(6, "run-2"));
 

@@ -146,8 +146,6 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
   let listen_list = rows::listen_list(db).await.map_err(store)?;
   let denied = rows::denied(db).await.map_err(store)?;
   let private = private_rooms(&receiver).await.map_err(store)?;
-  // Work from a removed room is told in the administrator's private room, found off his account.
-  let fallback = receiver.administrators_private_room().await;
   let mut items: Vec<Value> = vec![];
 
   for room in listed {
@@ -159,7 +157,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let supervisors = crate::receiver::figures::answerers(db, room.chat_id).await.map_err(store)?;
     let senders = reads::senders(db, room.chat_id).await.map_err(store)?;
     let registered = rows::is_registered(db, room.chat_id).await.map_err(store)?;
-    let work = rows::KeptWorkRoom::of(room.chat_id, fallback, registered);
+    let work = rows::KeptWorkRoom::of(room.chat_id, None, registered);
     let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
     let standing = Standing {

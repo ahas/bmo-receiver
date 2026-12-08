@@ -34,8 +34,16 @@ pub async fn take_down(receiver: &Receiver) {
   numbers.sort_unstable();
   numbers.dedup();
 
-  let Some(owner) = receiver.administrators_private_room().await else {
-    eprintln!("bmo-receiver: the administrator has no private room, so the boards left pinned there wait");
+  // The boards were put up in the private room of the account linked to the deployment's own sender.
+  let account = crate::accounts::owner_account(receiver).await.ok().flatten();
+  let room = match account {
+    Some(account) => crate::accounts::private_room_found(receiver, account).await.ok().flatten(),
+    None => None,
+  };
+  let Some(owner) = room else {
+    eprintln!(
+      "bmo-receiver: the deployment sender's account has no private room, so the boards left pinned there wait"
+    );
 
     return;
   };
