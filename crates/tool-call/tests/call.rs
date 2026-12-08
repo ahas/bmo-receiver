@@ -158,20 +158,24 @@ fn an_answer_is_written_as_the_protocol_writes_one() {
 }
 
 #[test]
-fn the_agency_is_found_in_the_data_roots_env_file_and_refused_where_it_names_none() {
+fn the_agency_is_found_in_the_data_roots_env_file_at_its_own_port_and_refused_with_no_token() {
   let Some(_run) =
-    alone("call::the_agency_is_found_in_the_data_roots_env_file_and_refused_where_it_names_none")
+    alone("call::the_agency_is_found_in_the_data_roots_env_file_at_its_own_port_and_refused_with_no_token")
   else {
     return;
   };
   let data = tempfile::tempdir().unwrap();
 
   assert!(
-    agency(data.path()).unwrap_err().contains("AGENCY_CONTROL_PORT"),
-    "a port nobody names is refused, naming its variable"
+    agency(data.path()).unwrap_err().contains("AGENCY_CONTROL_TOKEN"),
+    "a token nobody names is refused, naming its variable"
   );
 
   std::fs::create_dir_all(data.path().join("env")).unwrap();
+  std::fs::write(data.path().join("env/agency.env"), "AGENCY_CONTROL_TOKEN=quiet\n").unwrap();
+
+  assert_eq!(agency(data.path()).unwrap().base, "http://127.0.0.1:3220");
+
   std::fs::write(
     data.path().join("env/agency.env"),
     "AGENCY_CONTROL_PORT=3221\nAGENCY_CONTROL_TOKEN=quiet\n",

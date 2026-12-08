@@ -15,6 +15,9 @@ pub const AGENCY_TOKEN_VARIABLE: &str = "AGENCY_CONTROL_TOKEN";
 /// The env file under the data root agency's server takes its own environment from.
 pub const AGENCY_ENV_FILE: &str = "env/agency.env";
 
+/// The port agency's server answers on where none is named (agency's docs/api.md, 「The control port」).
+pub const AGENCY_PORT: u16 = 3220;
+
 // One variable: this process's environment first, then the env file's.
 fn variable(name: &str, file: &[(String, String)]) -> Option<String> {
   std::env::var(name)
@@ -39,8 +42,8 @@ fn at(base: &str, token: &str) -> Peer {
   }
 }
 
-/// Agency's server the record's call reaches, at the port and under the token its variables name, or which of
-/// them neither this process's environment nor the env file under the data root names.
+/// Agency's server the record's call reaches, at the port its variable names or the one it answers on by default,
+/// under the token its variable names; refused where no token is named or the port named is none.
 pub fn agency(data_root: &Path) -> Result<Peer, String> {
   let path = data_root.join(AGENCY_ENV_FILE);
   let file = named(&path);
@@ -48,10 +51,12 @@ pub fn agency(data_root: &Path) -> Result<Peer, String> {
     variable(name, &file)
       .ok_or_else(|| format!("{name} is set neither in the environment nor in {}", path.display()))
   };
-  let port = required(AGENCY_PORT_VARIABLE)?;
-  let port: u16 = port
-    .parse()
-    .map_err(|why| format!("{AGENCY_PORT_VARIABLE} `{port}` is not a port: {why}"))?;
+  let port: u16 = match variable(AGENCY_PORT_VARIABLE, &file) {
+    Some(port) => port
+      .parse()
+      .map_err(|why| format!("{AGENCY_PORT_VARIABLE} `{port}` is not a port: {why}"))?,
+    None => AGENCY_PORT,
+  };
 
   Ok(at(&format!("http://127.0.0.1:{port}"), &required(AGENCY_TOKEN_VARIABLE)?))
 }
