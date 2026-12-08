@@ -96,7 +96,7 @@ no room carries a tone layer.
   repository, with the checkout it runs in beside it. It ends 0 where none counts, 1 where some does, each one
   named on its own line, and 2 where the agency or the store did not answer, so a caller tells work under way
   from a quiet that could not be read.
-- **`owner-room --title <words>`** stands up the owner's private room once, on the record alone, under that
+- **`owner-room --title <words>`** stands up the administrator's private room once, on the record alone, under that
   title, and prints its number: numbered as a console room is, below every room the receiver has numbered, with
   the record as its one provider, the owner and the default answerer its members and the default answerer's number there one
   of the console's own. Run again, it prints the room it stood up before and stands up nothing. It writes the
@@ -108,7 +108,7 @@ no room carries a tone layer.
   (`docs/receiver.md`, 「Console rooms and accounts」). It writes nothing, reads a store from before the private
   rooms were kept as keeping none, and asks no other unit unless named: `--ask-agency` reads the agency's
   supervisors, which settle a BMO's own room the store keeps nothing of (left out, those print `unknown`), and
-  `--ask-web` reads the web unit's link of the owner's sender (left out, the owner's private room prints sealed).
+  `--ask-web` reads the web unit's link of the owner's sender (left out, the administrator's private room prints sealed).
   Run it against a copy of the store with `bmo-receiver --config <file> private-rooms [--ask-agency] [--ask-web]`,
   the configuration naming that copy as its database.
 - **`redact-kept`** reads the secret shapes (`docs/messages.md`, 「Secrets taken out」) over the rows the store
@@ -139,7 +139,7 @@ the operations machine's:
 
 | Noun | Words | What it asks |
 |---|---|---|
-| `room say` | `[--chat <id>] [--by <who>] [--reply] [--reply-to <id>] [--text <words>]` | `POST /sends`, the act `say`; the words come from standard input where `--text` names none, and the room is the owner's private room where `--chat` names none; `--reply-to` names the message the line replies to; `--by` names the chat that set it off, the turn's own room where none is named; `--reply` asks that room's answer back; it answers at once with the line saying to whom the words were handed and the order's number, or the refusal (`words-in-answer` for words asked in the shell's own round into that round's room), and where the receiver has not answered within a minute it ends with an error saying so (`docs/chat-mcp.md`, 「How a call runs」) |
+| `room say` | `[--chat <id>] [--by <who>] [--reply] [--reply-to <id>] [--text <words>]` | `POST /sends`, the act `say`; the words come from standard input where `--text` names none, and the room is the administrator's private room where `--chat` names none; `--reply-to` names the message the line replies to; `--by` names the chat that set it off, the turn's own room where none is named; `--reply` asks that room's answer back; it answers at once with the line saying to whom the words were handed and the order's number, or the refusal (`words-in-answer` for words asked in the shell's own round into that round's room), and where the receiver has not answered within a minute it ends with an error saying so (`docs/chat-mcp.md`, 「How a call runs」) |
 | `room registration` | `--room <id> --by <administrator>` | `GET /rooms/{roomId}/registration`, printing whether the room was added, the providers and whether the list was chosen, whether the room is read-only and by which chat services, and the answerers |
 | `room add` | `--provider <key> [--room-id <id> \| --contact-id <id> \| --contact-ids <id,…>] [--title <words>]` | `POST /rooms`, carrying `provider` and the one of `roomId`, `contactId` or `contactIds` named, with `title` where one is; a call naming none prints the provider's rooms and contacts by name, each with whether the receiver holds it, through `GET /providers`, `GET /providers/{key}/rooms` and `GET /providers/{key}/contacts`; the room's refusals are the receiver's own. Only the owner's word in the turn is served |
 | `room fill-files` | `--room <id> [--rows <n>] [--dry-run]` | `POST /rooms/{roomId}/file-fills` (`docs/room-files.md`, 「Files filled in later」): one line for each row the pass reached, its number, what the road answered and the kinds and bytes kept, and a last line counting the rows filled and the bytes; `--dry-run` prints the rows it would ask and asks nothing |
@@ -168,7 +168,7 @@ the operations machine's:
   room's conversation, its logs or its runs. The agent's next turn asks the old session for its handoff note,
   ends it, and opens the new session on the note (`docs/unified-bmo.md`, 「Replacing the session」); the
   replacement keeps its one `session-handed-over` line in the record of the room behind whose round it was made,
-  else the owner's private room, naming no person, since the command names no room and no asker (「The room's
+  else the administrator's private room, naming no person, since the command names no room and no asker (「The room's
   line」 there).
 - **A send is asked as the shell's turn:** the room, the agent whose turn the process works in, the chat that set
   it off (the turn's own room where `--by` names none), whether a job asks and the noun it came through are read

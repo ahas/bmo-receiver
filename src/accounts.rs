@@ -418,6 +418,19 @@ pub async fn removed_rooms(db: &DatabaseConnection) -> Result<std::collections::
   Ok(held.and_then(|held| serde_json::from_str(&held).ok()).unwrap_or_default())
 }
 
+/// A removed room kept again, by its own words or an addition, is no longer marked removed.
+pub async fn unmark_removed(db: &DatabaseConnection, room: i64) -> Result<(), Fault> {
+  let mut removed = removed_rooms(db).await?;
+
+  if removed.remove(&room) {
+    let listed = serde_json::to_string(&removed).unwrap_or_default();
+
+    crate::store::settings::set(db, REMOVED, &listed).await?;
+  }
+
+  Ok(())
+}
+
 /// A room marked removed, so no notice takes it up again as anyone's private room.
 pub async fn mark_removed(db: &DatabaseConnection, room: i64) -> Result<(), Fault> {
   let mut removed = removed_rooms(db).await?;
@@ -583,6 +596,10 @@ pub async fn keep_private(
     vec![chat_id.into(), account.into(), now_ms().into()],
   )
   .await?;
+
+  if written > 0 {
+    unmark_removed(db, chat_id).await?;
+  }
 
   Ok(written > 0)
 }

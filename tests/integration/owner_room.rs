@@ -234,3 +234,45 @@ async fn the_room_the_command_stood_up_is_found_at_start_linked_or_not() {
     [format!("{room} {OWNERS_ACCOUNT}")],
   );
 }
+
+// The start's one carry-over (docs/wake.md): the administrator's room as found is put on the listen list once,
+// a denied one is left denied, and none found leaves the carry-over to the next start.
+#[tokio::test]
+async fn the_start_puts_the_administrators_room_on_the_listen_list_once_and_never_a_denied_one() {
+  use bmo_receiver::private_rooms::{LISTED, administrators_room_listed};
+  use bmo_receiver::receiver::listening::Standing;
+  use bmo_receiver::receiver::rows::deny_chat;
+
+  let data = tempdir().unwrap();
+  let stand = |scratch: &Scratch, chats: Vec<Arc<StandInChat>>| {
+    let standing = unrun(scratch.db(), DataRoot::new(data.path()), chats, deployment());
+
+    standing.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
+    standing
+  };
+
+  let nothing = Scratch::unseeded().await;
+  let none = stand(&nothing, vec![Arc::new(StandInChat::new("road-a"))]);
+
+  assert_eq!(administrators_room_listed(&none.receiver).await.unwrap(), None);
+  assert_eq!(
+    settings::get(nothing.db(), LISTED).await.unwrap(),
+    None,
+    "no room found, so asked again"
+  );
+
+  let held = Scratch::unseeded().await;
+  let found = stand(&held, vec![Arc::new(StandInChat::new("road-a").holding(&[OWNER]).owners(OWNER))]);
+
+  assert_eq!(administrators_room_listed(&found.receiver).await.unwrap(), Some(OWNER));
+  assert!(Standing::of(held.db(), OWNER).await.unwrap().allowed);
+  assert_eq!(administrators_room_listed(&found.receiver).await.unwrap(), None, "carried once");
+
+  let refused = Scratch::unseeded().await;
+  let denied = stand(&refused, vec![Arc::new(StandInChat::new("road-a").holding(&[OWNER]).owners(OWNER))]);
+
+  deny_chat(refused.db(), OWNER).await.unwrap();
+  assert_eq!(administrators_room_listed(&denied.receiver).await.unwrap(), None);
+  assert!(!Standing::of(refused.db(), OWNER).await.unwrap().allowed, "a denied room stays denied");
+  assert!(settings::get(refused.db(), LISTED).await.unwrap().is_some());
+}

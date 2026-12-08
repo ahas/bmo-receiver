@@ -595,7 +595,7 @@ flowchart TD
 - **A BMO's private room is the record room written when the supervisor was added,** naming it alone: its own
   room under the supervisor's name on the record. It is one-to-one with the supervisor's owner account, the
   account its addition names as `ownerAccount` or, where that named none, the one the agency's registration names;
-  the owner's private room is one-to-one with the owner's account, the one the web unit links to his sender. That account is its one member and the room's one-to-one person is its record identity
+  the administrator's private room is one-to-one with the owner's account, the one the web unit links to his sender. That account is its one member and the room's one-to-one person is its record identity
   once that stands, so its words wake the supervisor with no name and no open window, as a user's own private chat's do
   (`docs/wake.md`, 「Who reaches the session」), and the room is no group: no member's supervisor reads it.
 - **Whose private room a room is is a fact kept on its record** (`private_rooms`, `docs/store.md`), and no read
@@ -620,9 +620,9 @@ flowchart TD
     registered it, and any other ownerless supervisor's room is left no one's. Every start after only seals the own rooms no registered
     supervisor claims and assigns none; a BMO's own room is one standing on the record under a supervisor's name
     whose number on the record stands;
-  - **the owner's private room by the web unit's link of his sender alone,** asked only while the record keeps no
-    account of it, and kept once the web unit names one. The owner's private room is the one the configuration
-    names and the one a chat service says is his private chat with the agent.
+  - **the administrator's private room by the web unit's link of his sender alone,** asked only while the record keeps no
+    account of it, and kept once the web unit names one: the one a chat service says is his one-to-one with the
+    agent, unless its registration was removed.
 - **Which rooms are private is the receiver's to say,** from these rules alone: every room read answers
   `privateOf`, the account whose private room it is, or null, and `sealed`, whether it is a private room whose
   account is not known yet (`docs/api.md`, 「Rooms」). A room is never private by how many members it holds or
@@ -1026,7 +1026,7 @@ number, the same way whoever's room it is.
 
 - **What is told is kept first** (`room_moves`) and carried out beside the answer, by one move at a time, and taken up
   again every minute until nothing of it is owed. Nothing is kept of a number the receiver holds no room under, of
-  the owner's private room, whose number the deployment names, or of a room moved or put back before.
+  the administrator's private room, whose number the deployment names, or of a room moved or put back before.
 - **A room at work waits.** The rows move only while no round, no words on their way to one and no briefing stand in
   either room for any agent.
 - **A room another unit's store names and no move carries is not moved.** The stores of the units told of no move are

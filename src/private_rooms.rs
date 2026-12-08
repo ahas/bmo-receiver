@@ -279,8 +279,8 @@ pub const LISTED: &str = "administrators_room_listed";
 /// Once, the administrator's private room as found now put on the listen list, unless it was denied (docs/wake.md,
 /// 「Who reaches the session」). A receiver before this listened to that room for being his; from here on it is held
 /// by the list as any room is, so its removal takes its listening with it and nothing marks it his. The carry-over
-/// is marked done once the web unit has answered who the administrator is, and asked again at the next start
-/// otherwise; the room carried, where one was.
+/// is marked done once his room is found, and asked again at the next start otherwise; the room carried, where one
+/// was.
 pub async fn administrators_room_listed(receiver: &Receiver) -> Result<Option<i64>, Fault> {
   let db = receiver.db();
 
@@ -298,15 +298,17 @@ pub async fn administrators_room_listed(receiver: &Receiver) -> Result<Option<i6
     }
   }
 
-  let room = receiver.administrators_private_room().await;
-  let carried = match room {
-    Some(room) if !crate::receiver::listening::Standing::of(db, room).await?.denied => {
-      crate::receiver::rows::allow_chat(db, room).await?;
-      Some(room)
-    }
-    _ => None,
+  // No room found may only mean a chat service has not answered yet, so the carry-over waits for one found.
+  let Some(room) = receiver.administrators_private_room().await else {
+    return Ok(None);
+  };
+  let carried = if crate::receiver::listening::Standing::of(db, room).await?.denied {
+    None
+  } else {
+    crate::receiver::rows::allow_chat(db, room).await?;
+    Some(room)
   };
 
-  settings::set(db, LISTED, &carried.map(|room| room.to_string()).unwrap_or_default()).await?;
+  settings::set(db, LISTED, &room.to_string()).await?;
   Ok(carried)
 }

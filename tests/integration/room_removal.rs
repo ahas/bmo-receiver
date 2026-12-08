@@ -474,6 +474,13 @@ async fn the_administrators_own_private_chat_is_removed_like_any_room() {
     0,
     "the removed chat is kept as nobody's private room"
   );
+
+  // Read again for itself, as its own words or the console read it, the chat is kept anew and found as his.
+  let receiver = &front.standing.receiver;
+
+  bmo_receiver::accounts::privacy(receiver, OWNERS).await.unwrap();
+  assert_eq!(receiver.administrators_private_room().await, Some(OWNERS));
+  assert!(bmo_receiver::accounts::removed_rooms(scratch.db()).await.unwrap().is_empty());
 }
 
 #[tokio::test]

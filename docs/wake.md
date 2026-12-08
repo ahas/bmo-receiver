@@ -122,7 +122,8 @@ its rounds.
   holds: an added room, a room naming supervisors, a pinned
   room, and a room on the listen list (`docs/store.md`, `allowed_chats`), less every room the owner denied
   (`denied_chats`), which is how a room is kept and never answered. The administrator's private room is listened to
-  by the same lists and nothing more. Every other
+  by the same lists and nothing more; the receiver's start puts it on the listen list once, the first time it is
+  found, unless it was denied, so a deployment that listened to it for being his goes on hearing it. Every other
   room's messages are kept and stand in the archive, and nothing past that is decided for them: no ground below
   is weighed, no session starts, and the start-up backlog passes the room by. The owner's answer to a job's
   open question in his private chat is still handed to bmo-job.
@@ -487,7 +488,7 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   oldest first. The moment is kept under the session's setting (`docs/store.md`): the agent's one session across
   its rooms where its registration says so, else the room's own. A session never briefed reads as briefed the
   restart policy's fresh while ago (`fresh_minutes`). Where none went live since, nothing is written.
-- **Only an agent that answers the owner's private room briefs him,** by the rule 「Who reaches the session」 reads
+- **Only an agent that answers the administrator's private room briefs him,** by the rule 「Who reaches the session」 reads
   who answers a room. A round of any other agent — a person's own supervisor in their room, a group's BMO — looks
   for nothing and writes nothing, and its moment stays unset: a row for an agent that does not answer the owner's
   room would never be handed there. Where who answers cannot be read, nothing is written either.
@@ -504,7 +505,7 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
 - **It is the owner's own** (`docs/bmo-window.md`, 「Rows that ride」): the row is queued for his private room, and
   only a round of that room carries it. It is written before that round asks for its riders, so the round's own
   turn carries it. Unridden past the restart policy's ride while, it opens a turn of that room.
-- **No other room hears of it.** The briefing is said in the owner's private room alone; the room whose round
+- **No other room hears of it.** The briefing is said in the administrator's private room alone; the room whose round
   found the deployments is told nothing of them.
 
 ### The tool host's changes
@@ -517,7 +518,7 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   removed, each entry by its full name, how it is reached (`call` or `act`) and the first sentence of its
   description. The rule the marker stands for — that a tool is read with `bmo use <tool> --describe` before it
   is called, and that nothing needs saying in any room — stands once in the room's block, never in the notice.
-- **It rides and wakes nobody** (`docs/bmo-window.md`, 「Rows that ride」): it is queued in the owner's private room
+- **It rides and wakes nobody** (`docs/bmo-window.md`, 「Rows that ride」): it is queued in the administrator's private room
   under the kind `tools-changed:<agent>:<tool>`, so a later change of the same tool replaces the agent's one not
   yet handed over, and rides for good in a round of any room the agent's session answers. It is marked as an
   agent-only notice: a round carrying only it sends no room message (`docs/bmo-window.md`, 「Quiet instruction」).

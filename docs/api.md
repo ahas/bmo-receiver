@@ -202,14 +202,14 @@ placeholder that never moves; the package is never taken from a registry, and no
   chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, and `brief`, the
   room's brief or null (below).
 - **`privateOf`** is the key of the account whose private room the room is, or null for every other room: a BMO's
-  own room on the record is its supervisor's owner account's, and the owner's private room the owner's account's,
+  own room on the record is its supervisor's owner account's, and the administrator's private room his account's,
   the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
-  one and how the record keeps it. **`sealed`** is true for a private room whose account is not known yet, the
-  owner's private room before the web unit links an account to his sender, and false for every other room; its
+  one and how the record keeps it. **`sealed`** is true for a private room whose account is not known yet, a
+  one-to-one before the web unit links an account to its person's sender, and false for every other room; its
   `privateOf` is null. A room is written in for account A only where it is not `sealed` and its `privateOf` is null
   or A. The receiver answers both from the room's record, never from a room's members or providers, so a group room
   every other member has left reads null and not sealed. No read asks the agency for them, and the web unit is
-  asked only for the owner's private room until its account is kept, the room read as sealed where it does not
+  asked only for the administrator's private room until its account is kept, the room read as sealed where it does not
   answer.
 - **A room may keep a program of its own** (`docs/unified-bmo.md`, 「A room with a program of its own」).
   `PUT /rooms/{roomId}/own-program` sets it, false where it was never set: every supervisor's turns in such a
@@ -231,7 +231,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   account, an account's words and files (`account` there, required), and the owner's routes, which act for the
   owner's account. In a room whose `privateOf` is set, a write for any other account, the administrator's among
   them, is refused 403 `private-room` (`room`, `account`) before anything is written; the room's own account's go
-  through. A sealed private room, `privateOf` null though it is one (the owner's private room while no account is linked
+  through. A sealed private room, `privateOf` null though it is one (the administrator's private room while no account is linked
   to his sender), refuses every account's write, the room's removal among them. The whole pinned order is a write in each room it pins or unpins. A write naming no account is a unit
   acting as itself and is refused nowhere.
 - **A room's registration is read by the administrator alone,** `by` naming him by his account's number, and
@@ -251,7 +251,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   states modes without `human-avatar`, the room read in the owner's account alone or never answered in that
   account; `provider` is the service's key and `label` its label.
 - **Any chat reads as a room.** One never registered reads as one whose registration is gone, and work filed from
-  it reaches the owner's private room instead.
+  it reaches the administrator's private room instead.
 - **The answerers** listed are the awake agents the room names; `default` is the default answerer setting, and
   `voice` is the agent that speaks for the room (`docs/voiced-notices.md`, 「The rule」).
 - **The figures' `agents`** hold each answering agent's `agentName`, messages, `lastAnswerAt`, the session it keeps
@@ -352,7 +352,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   that does not answer, for the unit or for whether one of its people has left, 502 `upstream-failed`, with
   nobody let in. `GET /rooms/{roomId}/accounts` of a
   private room answers its own account alone. `GET /accounts/{account}/rooms` answers the rooms the account is a
-  member of now with its private rooms: those of the supervisors it owns, and the owner's private room for the
+  member of now with its private rooms: those of the supervisors it owns, and the administrator's private room for the
   owner's account. The rooms it reaches through a chat service's identities are
   `GET /accounts/{account}/linked-rooms`'s, read from the senders the web unit links to the account
   (`GET /users/{account}/senders`): the receiver keeps no such link of its own, and refuses the read where the web
@@ -648,15 +648,15 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the supervisor
   its `agentName` names, the one that ordered the item: in the room it names where that supervisor answers it;
   else in a room the supervisor answers, its owner's private room first, which wakes it there, turned off in
-  the item's room or not; else, where it answers no room, to the owner's private room in that room's voice. It
+  the item's room or not; else, where it answers no room, to the administrator's private room in that room's voice. It
   never goes to another supervisor because the one named does not answer the room. One that names no
-  `agentName` goes to the room's voice where the room names an answerer, else to the owner's private room; where
+  `agentName` goes to the room's voice where the room names an answerer, else to the administrator's private room; where
   no private room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). An instruction for a room whose registration is gone
-  goes to the owner's private room instead, naming the room, and never into the platform room. One that names no
-  room goes to the owner's private room; where he keeps none, it is refused `private-room-missing`.
+  goes to the administrator's private room instead, naming the room, and never into the platform room. One that names no
+  room goes to the administrator's private room; where he keeps none, it is refused `private-room-missing`.
 - **Its `publisher`** names the unit or source that published the row, kept with it and carried into every turn
   it rides. A row that names none is read by the first word of its `kind`; one that names neither stands as
   `the system` (`docs/bmo-window.md`, 「Quiet instruction」).
@@ -1047,7 +1047,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the road's own voice, with the kind `fixed-line` and the line it was said from, the screens reading the room told,
   and nothing sent to any chat service, so no person is messaged and no session is woken.
 - **The room is the agent's owner's private room:** the agent's own room on the record, where one was made for it
-  (「Supervisors」), else the owner's private room. An archived room, or one no road holds, keeps nothing and is
+  (「Supervisors」), else the administrator's private room. An archived room, or one no road holds, keeps nothing and is
   answered 409 `conflict`; a road that fails is answered 502 `upstream-failed`.
 
 ## Rounds

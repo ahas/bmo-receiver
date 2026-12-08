@@ -11,7 +11,7 @@ agent that answers the room says the line.
   deployment's to the owner, whose room is one of them. No room is configured for notices.
 - **Where that person keeps no private room, the notice goes nowhere** and the journal says so; no other room,
   the owner's included, stands in for it.
-- **A briefing goes to the owner's private room, and to no other room unless that room's own setting asks for
+- **A briefing goes to the administrator's private room, and to no other room unless that room's own setting asks for
   it.** The deployment briefing, a notice turn's summary, the voice briefing's switch line and a deployment's
   going-down and back lines are briefings.
 
@@ -108,7 +108,7 @@ agent that answers the room says the line.
      purpose to tell: its going-down notice is the restart one, and its
      back notice opens its turn at once and says only that the agent is back from an unannounced restart.
   6. **What went live is briefed to the owner, not the room.** At the first round after a deployment went live,
-     the deployment briefing (`docs/wake.md`, 「Quiet instructions」) goes to the owner's private room,
+     the deployment briefing (`docs/wake.md`, 「Quiet instructions」) goes to the administrator's private room,
      naming one clause a unit: the unit, its version, its deploy message or subject, its commit and when it went
      live, as the deployment record holds them. It asks for one short paragraph in the owner's language, in the
      agent's own words, with no talk of tools and nothing claimed of a release beyond those facts. It is the one
@@ -116,14 +116,14 @@ agent that answers the room says the line.
      instruction writes the brief; a turn the owner's own words opened answers him first. A release that failed
      its checks or never went live has no deployment record and is named in no brief; the deployment outcome
      notice tells that release's outcome as it happened.
-- **Rest and a run's fall.** Going to rest is a fixed line (see below), said in the owner's private room as the
+- **Rest and a run's fall.** Going to rest is a fixed line (see below), said in the administrator's private room as the
   agency's `rest.changed` comes: `rest-begins` with its end for a limit, carried as `until` so the line names
   until when it rests, `provider-down` for an outage. Coming back (the rest lifted, the outage over, the provider
   answering again, a downgraded answer) is voiced. Both the line and the lifting's notice stand under the owner's
   private chat's `rest` switch. A supervisor
   stands on one road, so no stand-in answers for it while that road is closed and no notice tells of one. The
   agency publishes a job's run's fall as an event (`worker.changed`) and the receiver queues its notice for the
-  owner's private room: the role the run ran as and the repository it ran in, with the checkout of it beside it,
+  administrator's private room: the role the run ran as and the repository it ran in, with the checkout of it beside it,
   the model it fell to and the one it was launched on, its job, and whether the session its role keeps there was
   dropped or kept. A checkout no repository holds any longer is named by the checkout alone.
 - **A login's end.** The agency's `account.changed` carries its `notice`, the words its policy composes
@@ -150,7 +150,7 @@ agent that answers the room says the line.
   failure.
 - **A turn past its clock.** A supervisor's turn past its clock gets no
   holding line in any room: the console shows the answering agent at work. The order below is for a worker's job
-  alone, in the owner's private room. A worker's turn that reached its bound (the agency's `overtime-request.created`) is
+  alone, in the administrator's private room. A worker's turn that reached its bound (the agency's `overtime-request.created`) is
   handed to the agent's session in the owner's chat as an order to decide on, keep or cut, never as a line to
   say; the order is withdrawn where `overtime-request.changed` comes first.
   - The order carries the ask's number, what the run is doing, its agent and run, how long it has run and since
@@ -164,7 +164,7 @@ agent that answers the room says the line.
   commits, test and suite counts, file counts, worker and model names, paths, commands. The receiver sends it to
   nobody: the agent that filed the item tells it. An item another agent filed is told to that agent as the one
   fact below, report and all: in the room it was filed in where the agent answers it, else in a room the agent
-  answers, else in the owner's private room by its voice (`docs/api.md`, 「Instructions」), and the item's room
+  answers, else in the administrator's private room by its voice (`docs/api.md`, 「Instructions」), and the item's room
   hears no line of it besides; the default answerer's own items, and those whose fact names no agent, are told
   by the default answerer as follows.
   1. **The agent writes the owner the report.** The ending fact is told in the owner's own room the report
@@ -248,7 +248,7 @@ spoken, and the session writes what is said.
   `GET /voice-briefing` (`docs/api.md`, 「The voice briefing」). A request naming neither, or both, is refused
   `one-switch`.
 - **Moving the whole briefing is told to the owner.** The receiver queues the voice fact `briefing-on` or
-  `briefing-off` for the owner's private room under the kind `voice-briefing`, so a switch flipped twice before
+  `briefing-off` for the administrator's private room under the kind `voice-briefing`, so a switch flipped twice before
   the session speaks leaves one line, about where it ended. A write that changes nothing says nothing, and moving
   the second switch says nothing: it changes how the owner hears a briefing, not what the agent says.
 
@@ -369,7 +369,7 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **The owner's private chat holds two notice switches,** each on until it is set off: `restart`, set in the room
   by the owner's command (`notice:restart:on` and `notice:restart:off`), and `rest`, the rest's line and its
   lifting's notice; the console reads and sets both (`docs/api.md`, 「Notices」).
-- **The restart notice is the owner's private room's.** The going-down line is a system notice the stopping
+- **The restart notice is the administrator's private room's.** The going-down line is a system notice the stopping
   receiver sends, a deployment's or an unannounced stop's (「System notices」). On the next start-up the owner's
   session is told it is back, with the deployment's purpose, and says so in the same turn as the deployment's
   outcome; the same turn or the one the deployment briefing opens also briefs him on what went live (「What each
@@ -401,7 +401,7 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   doing, in no persona's voice, and opens with no mark: it is said as a fixed line (「Lines that stay fixed」), so
   the room's record keeps it with the kind `fixed-line` and the line it was said from, and the chat service is
   handed its words alone.
-- **The going-down notice is one.** The receiver sends it to the owner's private room as it stops, under the
+- **The going-down notice is one.** The receiver sends it to the administrator's private room as it stops, under the
   restart switch: a stop a fresh deployment record speaks for names the items the record carries, and a stop no
   deployment announced says the service restarts. The back line stays the agent's own, voiced (「What each path
   says」).
