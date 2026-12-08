@@ -189,10 +189,10 @@ impl Reply {
 }
 
 /// Whether waiting words join a working round, by the senders of their people's words (docs/instruction.md, 「What came
-/// in meanwhile」): into the owner's round where every person among them is he, an agent's line alone keeping
-/// nothing out; into a round that is not his where they are not his alone, so his own words open the round after.
-pub fn joins_round(privileged: bool, peoples: &[i64], owner: i64) -> bool {
-  let all_his = peoples.iter().all(|sender| *sender == owner);
+/// in meanwhile」): into an administrator's round where every person among them holds admin, an agent's line alone
+/// keeping nothing out; into any other round where they are not administrators' alone, so theirs open the round after.
+pub fn joins_round(privileged: bool, peoples: &[i64], admin: impl Fn(i64) -> bool) -> bool {
+  let all_his = peoples.iter().all(|sender| admin(*sender));
 
   if privileged { all_his } else { peoples.is_empty() || !all_his }
 }
@@ -1260,7 +1260,7 @@ impl Conversations {
       let back = GivenBack { times: 0, ..back };
       let held = self.held_session(chat_id).await;
       let window = self.window_ms().await;
-      let owner = self.owner();
+      let admins = self.0.receiver.admin_senders();
       let pumps = {
         let mut state = self.state();
 
@@ -1284,7 +1284,7 @@ impl Conversations {
             conv.held.all_from_owner = conv
               .buffer
               .iter()
-              .all(|message| message.sender_id == Some(owner) && message.agents_own != Some(true));
+              .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
             self.set_deadline(&mut conv, chat_id, window, false);
             vacant.insert(conv);
             true
@@ -1594,7 +1594,7 @@ impl Conversations {
 
     let held = self.held_session(chat_id).await;
     let window = self.window_ms().await;
-    let owner = self.owner();
+    let admins = self.0.receiver.admin_senders();
     let pumps = {
       let mut state = self.state();
 
@@ -1618,7 +1618,7 @@ impl Conversations {
         conv.held.all_from_owner = conv
           .buffer
           .iter()
-          .all(|message| message.sender_id == Some(owner) && message.agents_own != Some(true));
+          .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
         conv.window_until = called;
         self.set_deadline(&mut conv, chat_id, window, false);
         state.active.insert(chat_id, conv);
@@ -1633,7 +1633,7 @@ impl Conversations {
 
   async fn forward(&self, message: Inbound) {
     let chat_id = message.chat_id;
-    let owner = self.owner();
+    let admins = self.0.receiver.admin_senders();
     let (restarts, pumps, force) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
@@ -1644,7 +1644,7 @@ impl Conversations {
         return;
       }
 
-      if message.sender_id != Some(owner) || message.agents_own == Some(true) {
+      if !admins.holds_sender(message.sender_id) || message.agents_own == Some(true) {
         conv.held.all_from_owner = false;
       }
 
@@ -2391,7 +2391,8 @@ impl Conversations {
     // whichever room it is in (docs/unified-bmo.md).
     let lines = self.lines_of(chat_id, &batch).await;
 
-    held.all_from_owner = !lines.peoples.is_empty() && lines.peoples.iter().all(|sender| *sender == owner);
+    self.0.receiver.admin_senders().read(&self.0.receiver).await;
+    held.all_from_owner = self.0.receiver.admin_senders().hold_all(lines.peoples.iter().copied());
 
     // The turn this supervisor carries now, written down for whoever asks whose account its verbs act as
     // (docs/api.md, 「Supervisors」). A word brought in from another room, a line kept under another agent's name
@@ -3170,7 +3171,6 @@ impl Conversations {
   /// 「What came in meanwhile」): into the owner's round, words whose people's words are all his; into a round that is
   /// not his, never words that are his alone. The others wait and open the round after.
   pub async fn meanwhile(&self, chat_id: i64, privileged: bool) -> Vec<Inbound> {
-    let owner = self.owner();
     let waiting = {
       let state = self.state();
       let Some(conv) = state.active.get(&chat_id) else {
@@ -3186,7 +3186,7 @@ impl Conversations {
 
     let lines = self.lines_of(chat_id, &waiting).await;
 
-    if !joins_round(privileged, &lines.peoples, owner) {
+    if !joins_round(privileged, &lines.peoples, |sender| self.0.receiver.speaks_as_admin(Some(sender))) {
       return vec![];
     }
 

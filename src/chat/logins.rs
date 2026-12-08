@@ -36,13 +36,16 @@ impl Hearer for Logins {
         return;
       };
 
-      let Some(room) = self.receiver.administrators_private_room().await else {
-        eprintln!("bmo-receiver: a login's end was not said: the administrator has no private room");
-        return;
-      };
+      let rooms = self.receiver.administrators_private_rooms().await;
 
-      if let Err(why) = self.receiver.speech().say(room, notice.trim()).await {
-        eprintln!("bmo-receiver: a login's end was not said in the administrator's private room: {why}");
+      if rooms.is_empty() {
+        eprintln!("bmo-receiver: a login's end was not said: no administrator has a private room");
+      }
+
+      for room in rooms {
+        if let Err(why) = self.receiver.speech().say(room, notice.trim()).await {
+          eprintln!("bmo-receiver: a login's end was not said in the private room {room}: {why}");
+        }
       }
     })
   }

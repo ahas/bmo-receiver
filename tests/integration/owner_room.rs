@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bmo_chat_client::ChatVoice;
 use tempfile::tempdir;
 
-use bmo_receiver::accounts::keep_private;
+use bmo_receiver::accounts::{keep_private, private_to_administrator};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::owner_room::stand_up;
 use bmo_receiver::private_rooms::at_start;
@@ -275,4 +275,46 @@ async fn the_start_puts_the_administrators_room_on_the_listen_list_once_and_neve
   assert_eq!(administrators_room_listed(&denied.receiver).await.unwrap(), None);
   assert!(!Standing::of(refused.db(), OWNER).await.unwrap().allowed, "a denied room stays denied");
   assert!(settings::get(refused.db(), LISTED).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn every_account_the_store_names_an_administrator_is_reached_in_its_own_private_room() {
+  const SECOND_ACCOUNT: i64 = 4_242;
+  const SECOND_ROOM: i64 = -9_000_000_000_020;
+  const OTHER_ACCOUNT: i64 = 4_343;
+  const OTHER_ROOM: i64 = -9_000_000_000_030;
+
+  let scratch = Scratch::unseeded().await;
+  let data = tempdir().unwrap();
+  let found = unrun(
+    scratch.db(),
+    DataRoot::new(data.path()),
+    vec![Arc::new(StandInChat::new("road-a"))],
+    deployment(),
+  );
+  let receiver = found.receiver.clone();
+
+  found.web.admin(SECOND_ACCOUNT.to_string());
+  keep_private(scratch.db(), PRIVATE, Some(OWNERS_ACCOUNT)).await.unwrap();
+  keep_private(scratch.db(), SECOND_ROOM, Some(SECOND_ACCOUNT)).await.unwrap();
+  keep_private(scratch.db(), OTHER_ROOM, Some(OTHER_ACCOUNT)).await.unwrap();
+
+  let mut rooms = receiver.administrators_private_rooms().await;
+
+  rooms.sort_unstable();
+  assert_eq!(rooms, vec![SECOND_ROOM, PRIVATE], "each administrator's room, and no other account's");
+  assert!(private_to_administrator(&receiver, SECOND_ROOM).await, "read off the store's tuple");
+  assert!(
+    !private_to_administrator(&receiver, OTHER_ROOM).await,
+    "an account the store names no administrator"
+  );
+
+  *found.web.down.lock().unwrap() = true;
+
+  assert_eq!(
+    receiver.administrators_private_rooms().await,
+    Vec::<i64>::new(),
+    "a store that does not answer names no one, and no room stands in for its answer"
+  );
+  assert!(!private_to_administrator(&receiver, SECOND_ROOM).await);
 }

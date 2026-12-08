@@ -23,6 +23,7 @@ use bmo_receiver::receiver::chain::Messengers;
 use bmo_receiver::receiver::{
   Deployment, How, Inbound, News, NotReceived, Receiver, Room, Runner, Units, Wake,
 };
+use bmo_receiver::relations;
 use bmo_receiver::roads::Roads;
 use bmo_receiver::room_moves::elsewhere::{Elsewhere, HeldBy};
 use futures_util::StreamExt;
@@ -42,7 +43,7 @@ use receiver_ports::job::{Chosen, ItemRow, Job, Moved, OpenQuestion, RoomHolding
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
 use receiver_ports::voice::{Briefing, NewBriefing, VoiceEngine};
 use receiver_ports::warmer::{Target, Used, Warmer};
-use receiver_ports::web::{EntryCheck, Offered, OrganisationUnit, Render, User, UserNode, Web};
+use receiver_ports::web::{EntryCheck, Offered, OrganisationUnit, Relation, Render, User, UserNode, Web};
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -1161,6 +1162,8 @@ pub struct StandInWeb {
   pub model: Mutex<bool>,
   // The names the web unit says are the administrator's.
   pub admins: Mutex<BTreeSet<String>>,
+  // The relation tuples its relation store holds, exactly as written.
+  pub relations: Mutex<BTreeSet<Relation>>,
   pub watched: Mutex<Vec<i64>>,
   // The machine each user's account is bound to, and whether it is attached.
   pub nodes: Mutex<BTreeMap<String, UserNode>>,
@@ -1199,6 +1202,7 @@ impl StandInWeb {
       users: Mutex::default(),
       model: Mutex::default(),
       admins: Mutex::default(),
+      relations: Mutex::default(),
       watched: Mutex::default(),
       nodes: Mutex::default(),
       unread_nodes: Mutex::default(),
@@ -1270,9 +1274,54 @@ impl StandInWeb {
     *self.watched.lock().unwrap() = rooms.to_vec();
   }
 
-  /// The name the web unit answers for as the administrator's.
+  /// The name the web unit answers for as the administrator's, and its relation store holds as a platform
+  /// administrator.
   pub fn admin(&self, name: String) {
+    self.relations.lock().unwrap().insert(relations::tuple(
+      relations::user(&name),
+      relations::ADMIN,
+      relations::PLATFORM,
+    ));
     self.admins.lock().unwrap().insert(name);
+  }
+
+  /// One relation its relation store holds from now on.
+  pub fn relating(&self, relation: Relation) {
+    self.relations.lock().unwrap().insert(relation);
+  }
+
+  // The rules the account service holds for a room of the receiver's: `admin` on it is held by its owners, by a
+  // head of an owner's unit or of an owning unit, and by a platform administrator.
+  fn derived(&self, asked: &Relation) -> bool {
+    if asked.relation != relations::ADMIN || !asked.object.starts_with("receiver/room:") {
+      return false;
+    }
+
+    let Some(account) = asked.subject.strip_prefix("user:") else {
+      return false;
+    };
+    let held = self.relations.lock().unwrap();
+    let platform = relations::tuple(asked.subject.as_str(), relations::ADMIN, relations::PLATFORM);
+
+    if held.contains(&platform) {
+      return true;
+    }
+
+    let heads = self.heads.lock().unwrap();
+    let unit_heads = self.unit_heads.lock().unwrap();
+
+    held
+      .iter()
+      .filter(|owned| owned.relation == relations::OWNER && owned.object == asked.object)
+      .any(|owned| {
+        if let Some(owner) = owned.subject.strip_prefix("user:") {
+          owner == account || heads.contains(&(account.to_owned(), owner.to_owned()))
+        } else if let Some(unit) = owned.subject.strip_prefix("unit:") {
+          unit.parse().is_ok_and(|unit: i64| unit_heads.contains(&(account.to_owned(), unit)))
+        } else {
+          false
+        }
+      })
   }
 
   /// The account model stands in force: a user's own thread is followed.
@@ -1358,6 +1407,50 @@ impl Web for StandInWeb {
         administrator: known,
       })
     })
+  }
+
+  fn relation_allowed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("relations/check")) });
+    }
+
+    let direct = self.relations.lock().unwrap().contains(relation);
+    let held = direct || self.derived(relation);
+
+    Box::pin(async move { Ok(held) })
+  }
+
+  fn relation_holders<'a>(
+    &'a self,
+    relation: &'a str,
+    object: &'a str,
+  ) -> BoxFuture<'a, Answer<Vec<String>>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("relations/subjects")) });
+    }
+
+    let held = self
+      .relations
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|held| held.relation == relation && held.object == object)
+      .map(|held| held.subject.clone())
+      .collect();
+
+    Box::pin(async move { Ok(held) })
+  }
+
+  fn relation_written<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
+    self.relations.lock().unwrap().insert(relation.clone());
+
+    Box::pin(async { Ok(()) })
+  }
+
+  fn relation_removed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
+    self.relations.lock().unwrap().remove(relation);
+
+    Box::pin(async { Ok(()) })
   }
 
   fn senders_of_user<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {
@@ -3235,6 +3328,8 @@ pub fn unrun(
   // The owner's account is the one the web unit names its administrator, so what concerns the deployment reaches
   // the private room of that account, found as anyone's is.
   web.administering(&OWNERS_ACCOUNT.to_string());
+  // And the relation store holds his account a platform administrator, which his sender's words carry.
+  web.admin(OWNERS_ACCOUNT.to_string());
   // The owner's sender is linked to his console account, as a deployment holds it, so his words name his account
   // and his one-to-one is his account's private chat.
   web.linking(OWNER, OWNERS_ACCOUNT.to_string());

@@ -139,16 +139,11 @@ fn web_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
   }
 }
 
-/// Whether the web unit says the named console user is the platform administrator: the one place that standing is
-/// read, never off a header the caller sets. A call naming no one is no administrator, and the web unit is not asked.
+/// Whether the account service's relation store says the named console user is a platform administrator
+/// (`crate::relations`): the one place that standing is read, never off a header the caller sets. A call naming no
+/// one is no administrator, and the store is not asked.
 async fn is_administrator(receiver: &Receiver, by: &str) -> Result<bool, Refusal> {
-  let by = by.trim();
-
-  if by.is_empty() {
-    return Ok(false);
-  }
-
-  web_says(receiver.units().web.user(by).await.map(|found| found.administrator))
+  web_says(crate::relations::platform_admin(receiver, by).await)
 }
 
 // Whether two names are one account: the same text, or the same number written either way.
@@ -206,23 +201,23 @@ async fn governs_owned(receiver: &Receiver, by: &str, owners: &Owners) -> Result
 }
 
 /// Whether the named account governs a room, which is who may lock it, write a member's rights in it, delete
-/// another's message in it, set its picture and read its registration: its leader (the account that owns a
-/// supervisor it names), a head of a leader's unit or of a unit a supervisor it names is filed under, or the
-/// administrator where no supervisor it names stands under an account or a unit (`docs/receiver.md`, 「Who
-/// governs a room」). A room whose supervisors the agency does not answer is a call that did not reach; the check
-/// says so rather than guessing no one leads it.
+/// another's message in it, set its picture, read its registration and remove it: the relation store's answer
+/// (`crate::relations::governs_room`), the room's owners written first as the leaders and units of the
+/// supervisors it names (`docs/receiver.md`, 「Who governs a room」). A room whose supervisors the agency does not
+/// answer is a call that did not reach; the check says so rather than guessing no one leads it.
 async fn governs_room(receiver: &Receiver, by: &str, room: i64) -> Result<bool, Refusal> {
   use crate::receiver::wake::agents;
 
   let named = agents::named_designated(receiver, room, crate::listings::Asked::Governing)
     .await
     .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
-  let owners = Owners {
-    accounts: agents::leaders_of(&named).iter().map(i64::to_string).collect(),
-    units: agents::leading_units(&named),
-  };
+  let mut owners: Vec<String> = agents::leaders_of(&named).iter().map(crate::relations::user).collect();
 
-  governs_owned(receiver, by, &owners).await
+  owners.extend(agents::leading_units(&named).iter().map(crate::relations::unit));
+  owners.sort();
+  owners.dedup();
+
+  web_says(crate::relations::governs_room(receiver, by, room, &owners).await)
 }
 
 /// The refusal of an act on a room by an account that does not govern it, the act named as a clause.
@@ -231,7 +226,7 @@ fn not_room_leader(act: &str) -> Refusal {
     StatusCode::FORBIDDEN,
     "not-room-leader",
     &format!(
-      "{act} by whoever governs the room: its leader, a head of a unit that leads it, or the administrator in a room no account or unit leads"
+      "{act} by whoever governs the room: its leader, a head of a unit that leads it, or a platform administrator"
     ),
   )
 }

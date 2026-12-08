@@ -368,32 +368,30 @@ async fn anyone_but_the_administrator_is_refused_and_nothing_is_written() {
 }
 
 #[tokio::test]
-async fn the_administrator_removes_another_accounts_room_only_where_he_heads_its_leaders_unit() {
+async fn the_administrator_removes_another_accounts_room_and_its_owners_leave_the_store() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();
+  let owner = bmo_receiver::relations::tuple(
+    bmo_receiver::relations::user(LEADER),
+    bmo_receiver::relations::OWNER,
+    bmo_receiver::relations::room(ROOM),
+  );
 
   fill(&scratch, &data, ROOM).await;
   led_by(&front, ROOM, LEADER).await;
 
-  let before = rows_of(&scratch, ROOM).await;
-
-  // Another account's room is not the administrator's, shown or taken, and nothing is written.
-  for dry_run in ["&dryRun=true", ""] {
-    let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}{dry_run}")).await;
-
-    assert_eq!(
-      (status, refused["code"].as_str()),
-      (StatusCode::FORBIDDEN, Some("not-room-leader")),
-      "{refused}"
-    );
-  }
-
-  assert_eq!(rows_of(&scratch, ROOM).await, before, "a refusal writes nothing");
-
-  // Heading the leader's unit, he governs the room and removes it.
-  front.standing.web.heads.lock().unwrap().insert((ADMIN.to_owned(), LEADER.to_string()));
-
+  // A platform administrator holds admin on every room by the store's rules; the governing check writes the
+  // room's leader its owner first.
   assert_eq!(remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}&dryRun=true")).await.0, StatusCode::OK);
+  assert!(front.standing.web.relations.lock().unwrap().contains(&owner));
+
+  let (status, taken) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{taken}");
+  assert!(
+    !front.standing.web.relations.lock().unwrap().contains(&owner),
+    "the room's owners go with its registration"
+  );
 }
 
 #[tokio::test]
@@ -465,8 +463,8 @@ async fn the_administrators_own_private_chat_is_removed_like_any_room() {
 
   // What concerns the administrator afterwards never takes the removed chat up again, though the service still
   // answers it as his one-to-one.
-  front.standing.web.administering(ADMIN);
-  assert_eq!(front.standing.receiver.administrators_private_room().await, None);
+  front.standing.web.admin(ADMIN.to_owned());
+  assert!(!front.standing.receiver.administrators_private_rooms().await.contains(&OWNERS));
   assert_eq!(
     scratch
       .count(r#"SELECT count(*) FROM "private_rooms" WHERE "chat_id" = $1"#, vec![OWNERS.into()])
@@ -479,7 +477,7 @@ async fn the_administrators_own_private_chat_is_removed_like_any_room() {
   let receiver = &front.standing.receiver;
 
   bmo_receiver::accounts::privacy(receiver, OWNERS).await.unwrap();
-  assert_eq!(receiver.administrators_private_room().await, Some(OWNERS));
+  assert!(receiver.administrators_private_rooms().await.contains(&OWNERS));
   assert!(bmo_receiver::accounts::removed_rooms(scratch.db()).await.unwrap().is_empty());
 }
 

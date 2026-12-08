@@ -301,6 +301,8 @@ impl ChatReceiver for Receiver {
     // A room nothing holds is taken only as the keeping choice of the person whose account read it says, else the
     // service's, the owner's own commands in it always (docs/receiver.md, 「Keeping a room never added」).
     let room = self.room_of(room_id, message.room).await;
+
+    self.admin_senders().read(self).await;
     let unkept = self
       .unkept(room_id, &message.via, account_id)
       .await

@@ -97,15 +97,17 @@ pub fn rest_line(kind: RestKind, until: Option<i64>) -> FixedLine {
 /// where his private chat's rest switch is off.
 pub async fn tell_rest(receiver: &Receiver, line: &FixedLine) -> Result<(), NotSaid> {
   let owner = crate::accounts::Concerned::Administrator;
-  let Some(room) = crate::accounts::concerned_room(receiver, owner, "the rest's beginning").await else {
-    return Ok(());
-  };
+  let mut failed = None;
 
-  if !notice_enabled(receiver.db(), room, NOTICE).await {
-    return Ok(());
+  for room in crate::accounts::concerned_rooms(receiver, owner, "the rest's beginning").await {
+    if notice_enabled(receiver.db(), room, NOTICE).await
+      && let Err(why) = receiver.speech().say_line(room, line).await
+    {
+      failed = Some(why);
+    }
   }
 
-  receiver.speech().say_line(room, line).await.map(drop)
+  failed.map_or(Ok(()), Err)
 }
 
 /// The kind a rest is published under where it closed the last login that would answer.

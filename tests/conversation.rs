@@ -36,13 +36,16 @@ fn waiting_words_join_a_working_round_only_where_they_carry_its_privilege() {
   const PERSON: i64 = 2;
 
   // The owner's round: his words join, an agent's line alone keeps nothing out, another person's words wait.
-  assert!(joins_round(true, &[OWNER], OWNER));
-  assert!(joins_round(true, &[], OWNER), "an agent's line alone joins and holds nothing back");
-  assert!(!joins_round(true, &[OWNER, PERSON], OWNER));
+  assert!(joins_round(true, &[OWNER], |s| s == OWNER));
+  assert!(
+    joins_round(true, &[], |s| s == OWNER),
+    "an agent's line alone joins and holds nothing back"
+  );
+  assert!(!joins_round(true, &[OWNER, PERSON], |s| s == OWNER));
 
   // A round that is not his, opened by an agent's line alone: his own words wait and open a round of his own.
-  assert!(!joins_round(false, &[OWNER], OWNER));
-  assert!(joins_round(false, &[PERSON], OWNER));
-  assert!(joins_round(false, &[OWNER, PERSON], OWNER));
-  assert!(joins_round(false, &[], OWNER));
+  assert!(!joins_round(false, &[OWNER], |s| s == OWNER));
+  assert!(joins_round(false, &[PERSON], |s| s == OWNER));
+  assert!(joins_round(false, &[OWNER, PERSON], |s| s == OWNER));
+  assert!(joins_round(false, &[], |s| s == OWNER));
 }

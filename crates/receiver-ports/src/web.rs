@@ -75,6 +75,38 @@ impl From<UnitView> for OrganisationUnit {
   }
 }
 
+/// One relation tuple of the account service's relation store (the web unit's `docs/accounts.md`, 「Relations」):
+/// a subject (`user:<id>` or `unit:<id>`), a relation (`owner`, `member`, `viewer`, `editor`, `admin`) and an
+/// object named `<service>/<kind>:<id>`, or `platform:root` for the platform's own standing.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Relation {
+  pub subject: String,
+  pub relation: String,
+  pub object: String,
+}
+
+#[derive(Serialize)]
+struct RelationChecks<'a> {
+  checks: &'a [Relation],
+}
+
+#[derive(Deserialize)]
+struct RelationsAllowed {
+  allowed: Vec<bool>,
+}
+
+/// The subjects asked for: those holding a relation on an object.
+#[derive(Serialize)]
+struct HoldersOf<'a> {
+  relation: &'a str,
+  object: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Holders {
+  subjects: Vec<String>,
+}
+
 /// Every call the receiver makes on the web unit.
 pub trait Web: Send + Sync {
   /// Whether the account model is in force.
@@ -158,6 +190,45 @@ pub trait Web: Send + Sync {
     _service: &'a str,
   ) -> BoxFuture<'a, Answer<Option<ChatMessengerAccount>>> {
     Box::pin(async { Ok(None) })
+  }
+
+  /// Whether the account service's relation store holds the relation, its own rules applied; a web unit that keeps
+  /// no relations holds none.
+  fn relation_allowed<'a>(&'a self, _relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
+    Box::pin(async { Ok(false) })
+  }
+
+  /// Each relation asked at once, answered in the order asked.
+  fn relations_allowed<'a>(&'a self, relations: &'a [Relation]) -> BoxFuture<'a, Answer<Vec<bool>>> {
+    Box::pin(async move {
+      let mut allowed = Vec::with_capacity(relations.len());
+
+      for relation in relations {
+        allowed.push(self.relation_allowed(relation).await?);
+      }
+
+      Ok(allowed)
+    })
+  }
+
+  /// Every subject the store holds the relation on the object for, as `user:<id>` or `unit:<id>`; none from a web
+  /// unit that keeps no relations.
+  fn relation_holders<'a>(
+    &'a self,
+    _relation: &'a str,
+    _object: &'a str,
+  ) -> BoxFuture<'a, Answer<Vec<String>>> {
+    Box::pin(async { Ok(Vec::new()) })
+  }
+
+  /// A relation written, done where it already stood.
+  fn relation_written<'a>(&'a self, _relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async { Ok(()) })
+  }
+
+  /// A relation taken away, done where none stood.
+  fn relation_removed<'a>(&'a self, _relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async { Ok(()) })
   }
 }
 
@@ -455,6 +526,50 @@ impl Web for HttpWeb {
 
       Ok(checked.allowed)
     })
+  }
+
+  fn relation_allowed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
+    Box::pin(async move {
+      let checked: UnitAllowed = self.caller.post(&["relations", "check"], relation).await?;
+
+      Ok(checked.allowed)
+    })
+  }
+
+  fn relations_allowed<'a>(&'a self, relations: &'a [Relation]) -> BoxFuture<'a, Answer<Vec<bool>>> {
+    Box::pin(async move {
+      if relations.is_empty() {
+        return Ok(Vec::new());
+      }
+
+      let checked: RelationsAllowed = self
+        .caller
+        .post(&["relations", "checks"], &RelationChecks { checks: relations })
+        .await?;
+
+      Ok(checked.allowed)
+    })
+  }
+
+  fn relation_holders<'a>(
+    &'a self,
+    relation: &'a str,
+    object: &'a str,
+  ) -> BoxFuture<'a, Answer<Vec<String>>> {
+    Box::pin(async move {
+      let held: Holders =
+        self.caller.post(&["relations", "subjects"], &HoldersOf { relation, object }).await?;
+
+      Ok(held.subjects)
+    })
+  }
+
+  fn relation_written<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move { self.caller.done(Method::PUT, &["relations"], relation).await })
+  }
+
+  fn relation_removed<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move { self.caller.done(Method::DELETE, &["relations"], relation).await })
   }
 
   fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {

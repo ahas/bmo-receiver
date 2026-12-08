@@ -172,10 +172,10 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand |
 | `GET /accounts/{account}/rooms` | | `rooms`, the numbers of the rooms the account is a member of in the console, its private rooms among them |
 | `GET /accounts/{account}/linked-rooms` | | `rooms`, the numbers of the rooms the account's linked messenger identities reach: each room one of them has a message in, and each one's one-to-one the receiver holds, another account's private room and a sealed room left out; `senders`, those identities as the web unit links them; `upstream-failed` (502) where the web unit does not answer |
-| `GET /accounts/{account}/removal` | `Owner-Key`, `Owner-Role: administrator` (the console vouches for the caller) | `counts`, what the account's removal would take now, by kind; nothing written |
-| `DELETE /accounts/{account}` | `Owner-Key`, `Owner-Role: administrator` (the console vouches for the caller) | `removed`, what the removal took, by kind |
-| `GET /org-units/{unit}/removal` | `company`; `Owner-Key`, `Owner-Role: administrator` (the console vouches for the caller) | `counts`, empty: the receiver keys nothing by an organisation unit |
-| `DELETE /org-units/{unit}` | `company`; `Owner-Key`, `Owner-Role: administrator` (the console vouches for the caller) | `removed`, empty |
+| `GET /accounts/{account}/removal` | `Owner-Key` the relation store names a platform administrator | `counts`, what the account's removal would take now, by kind; nothing written |
+| `DELETE /accounts/{account}` | `Owner-Key` the relation store names a platform administrator | `removed`, what the removal took, by kind |
+| `GET /org-units/{unit}/removal` | `company`; `Owner-Key` the relation store names a platform administrator | `counts`, empty: the receiver keys nothing by an organisation unit |
+| `DELETE /org-units/{unit}` | `company`; `Owner-Key` the relation store names a platform administrator | `removed`, empty |
 | `GET /rooms/{roomId}/figures` | `zone`, an IANA time zone name, `UTC` where none | the room's figures: `room`, `messages`, `fromPeople`, `speakers`, `firstAt`, `lastAt`, `lastAnswerAt`, `top`, `byHour`, `agents` |
 | `PUT /pinned-rooms` | `roomIds`, the whole order; `account?` | `roomIds`, the order as it now stands |
 | `POST /pinned-rooms` | `room`, one room stood last; `account?` | `roomIds` |
@@ -401,10 +401,9 @@ placeholder that never moves; the package is never taken from a registry, and no
   `cleared`, `holders` and `couldNot` (each a `RemovalLeft` of `docs/codes.md`). No field of either answer carries a
   sentence a screen shows; a holder's or a unit's `failure` is the English sentence for the log.
 - **An account's removal** is the administrator's alone (`docs/receiver.md`, 「An account's removal」): each of the
-  four routes is answered only under the console's token, with `Owner-Role: administrator` — the console vouches
-  for the caller it verified whatever account the `Owner-Key` names — or with an `Owner-Key` the web unit answers
-  as the administrator (`GET /users/{user}`); any other caller is refused 403 `forbidden`, and a
-  web unit that does not answer 502 `upstream-failed`. `{account}`, `{unit}` and `company` are positive decimal
+  four routes is answered only under the console's token with an `Owner-Key` the relation store names a
+  platform administrator (`docs/receiver.md`, 「Who may do what」); no header the caller sets stands in for the
+  store. Any other caller is refused 403 `forbidden`, and a store that does not answer 502 `upstream-failed`. `{account}`, `{unit}` and `company` are positive decimal
   numbers, anything else refused 400 `bad-request`. `GET /accounts/{account}/removal` answers
   `{"counts": {kind: n}}` and writes nothing; `DELETE /accounts/{account}` answers `{"removed": {kind: n}}`. Both
   name every kind, 0 where there is none, and the count is what the removal would take at that moment:

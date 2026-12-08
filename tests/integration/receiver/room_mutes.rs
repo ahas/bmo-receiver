@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use bmo_receiver::relations;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -121,9 +122,15 @@ async fn a_listed_person_is_muted_by_their_number_in_the_room() {
 }
 
 #[tokio::test]
-async fn the_owner_is_muted_nowhere_by_his_account_or_his_number() {
+async fn an_administrator_is_muted_nowhere_by_their_account_or_their_number() {
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
+
+  front.standing.web.relating(relations::tuple(
+    relations::user(OWNER_ACCOUNT),
+    relations::ADMIN,
+    relations::PLATFORM,
+  ));
 
   for path in [account_path(OWNER_ACCOUNT), person_path(OWNER)] {
     let (status, refused) = put(&front, &path, json!({ "by": ADMIN })).await;

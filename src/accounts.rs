@@ -451,7 +451,8 @@ pub enum Concerned {
   Account(i64),
   /// A sender, by the account the web unit links it to.
   Sender(i64),
-  /// The platform administrator, by the account the web unit names so: what concerns the deployment as a whole.
+  /// Every platform administrator, by the accounts the relation store names so: what concerns the deployment as
+  /// a whole.
   Administrator,
 }
 
@@ -460,16 +461,31 @@ impl std::fmt::Display for Concerned {
     match self {
       Self::Account(account) => write!(out, "account {account}"),
       Self::Sender(sender) => write!(out, "sender {sender}"),
-      Self::Administrator => out.write_str("the administrator"),
+      Self::Administrator => out.write_str("the administrators"),
     }
   }
 }
 
 /// The private room of the person a notice concerns, found the same way for everyone; none where it is not found,
-/// which the journal says with what the notice was, and never another person's room in its place.
+/// which the journal says with what the notice was, and never another person's room in its place. Where it
+/// concerns the administrators, the first of their rooms, for what stands in one room: an order, a session's room.
 pub async fn concerned_room(receiver: &Receiver, who: Concerned, what: &str) -> Option<i64> {
+  concerned_rooms(receiver, who, what).await.into_iter().next()
+}
+
+/// Every private room a notice that is only told goes to: the one of the person it concerns, or each
+/// administrator's where it concerns the deployment as a whole; none where none is found.
+pub async fn concerned_rooms(receiver: &Receiver, who: Concerned, what: &str) -> Vec<i64> {
   let account = match who {
-    Concerned::Administrator => return found(receiver.administrators_private_room().await, who, what),
+    Concerned::Administrator => {
+      let rooms = receiver.administrators_private_rooms().await;
+
+      if rooms.is_empty() {
+        println!("bmo-receiver: {what} concerns {who}, who have no private room, so it goes nowhere");
+      }
+
+      return rooms;
+    }
     Concerned::Account(account) => Ok(Some(account)),
     Concerned::Sender(sender) => account_of_sender(receiver, sender).await,
   };
@@ -480,13 +496,13 @@ pub async fn concerned_room(receiver: &Receiver, who: Concerned, what: &str) -> 
   };
 
   match room {
-    Ok(room) => found(room, who, what),
+    Ok(room) => found(room, who, what).into_iter().collect(),
     Err(why) => {
       println!(
         "bmo-receiver: {what} concerns {who}, whose private room was not read, so it goes nowhere: {why}"
       );
 
-      None
+      Vec::new()
     }
   }
 }
@@ -642,14 +658,19 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
   }
 }
 
-/// Whether a room is a private room of the platform administrator's account, the account the web unit names so:
-/// read off the account the room is kept private to, never off a mark on the room.
+/// Whether a room is a private room of an account the relation store names a platform administrator: read off
+/// the account the room is kept private to, never off a mark on the room.
 pub async fn private_to_administrator(receiver: &Receiver, chat_id: i64) -> bool {
-  let Ok(Some(administrator)) = receiver.roads().administrator_account().await else {
+  let Ok(Some(account)) = private_account(receiver, chat_id).await else {
     return false;
   };
 
-  matches!(private_account(receiver, chat_id).await, Ok(Some(account)) if account == administrator)
+  crate::relations::platform_admin(receiver, &account.to_string())
+    .await
+    .unwrap_or_else(|why| {
+      println!("bmo-receiver: whether account {account} is a platform administrator was not read: {why}");
+      false
+    })
 }
 
 /// The account a room is private to, where one is known.

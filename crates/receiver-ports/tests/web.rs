@@ -2,7 +2,7 @@
 //! 「The web unit」).
 
 use bmo_chat_client::{ChatAccountWay, ChatMessengerAccount};
-use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Render, User, Web};
+use receiver_ports::web::{HttpWeb, Offered, OrganisationUnit, Relation, Render, User, Web};
 use serde_json::{Map, json};
 
 use crate::stand_in::{StandIn, call};
@@ -283,5 +283,58 @@ async fn the_people_are_read_as_the_administrator_in_his_role() {
   assert_eq!(
     (asked.route.as_str(), asked.owner_key.as_deref(), asked.owner_role.as_deref()),
     ("GET /users", Some("1"), Some("administrator"))
+  );
+}
+
+#[tokio::test]
+async fn the_relation_calls_go_out_in_the_account_services_shape() {
+  let unit = StandIn::start().await;
+  let web = HttpWeb::new(&unit.peer("t"));
+  let room = Relation {
+    subject: "user:7".to_owned(),
+    relation: "owner".to_owned(),
+    object: "receiver/room:-1001".to_owned(),
+  };
+  let admin = Relation {
+    subject: "user:7".to_owned(),
+    relation: "admin".to_owned(),
+    object: "platform:root".to_owned(),
+  };
+
+  unit.answer("POST /relations/check", 200, json!({ "allowed": true }));
+  unit.answer("POST /relations/checks", 200, json!({ "allowed": [true, false] }));
+  unit.answer("POST /relations/subjects", 200, json!({ "subjects": ["user:7", "unit:3"] }));
+  unit.answer_empty("PUT /relations", 204);
+  unit.answer_empty("DELETE /relations", 204);
+
+  assert!(web.relation_allowed(&room).await.unwrap());
+  assert_eq!(web.relations_allowed(&[room.clone(), admin.clone()]).await.unwrap(), [true, false]);
+  assert_eq!(web.relations_allowed(&[]).await.unwrap(), Vec::<bool>::new(), "no checks ask nothing");
+  assert_eq!(web.relation_holders("admin", "platform:root").await.unwrap(), ["user:7", "unit:3"]);
+  web.relation_written(&room).await.unwrap();
+  web.relation_removed(&room).await.unwrap();
+
+  let tuple = json!({ "subject": "user:7", "relation": "owner", "object": "receiver/room:-1001" });
+
+  assert_eq!(
+    unit.took(),
+    [
+      call("POST /relations/check", "", Some(tuple.clone())),
+      call(
+        "POST /relations/checks",
+        "",
+        Some(json!({ "checks": [
+          tuple.clone(),
+          { "subject": "user:7", "relation": "admin", "object": "platform:root" },
+        ] }))
+      ),
+      call(
+        "POST /relations/subjects",
+        "",
+        Some(json!({ "relation": "admin", "object": "platform:root" }))
+      ),
+      call("PUT /relations", "", Some(tuple.clone())),
+      call("DELETE /relations", "", Some(tuple)),
+    ]
   );
 }

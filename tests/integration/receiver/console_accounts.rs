@@ -300,7 +300,7 @@ async fn words_another_account_says_carry_nothing_granted_to_the_owner() {
 
   // A round over her words is no owner's round: they never join one held as his, so no turn of theirs is marked
   // privileged, files work as asked by the owner, or owes an owner's directive.
-  assert!(!joins_round(true, &[beas], OWNER));
+  assert!(!joins_round(true, &[beas], |s| s == OWNER));
 
   // The owner's private room is his alone: her words there, where his answer to a job's question would be read and
   // he is always answered, are refused before anything is kept.
@@ -332,7 +332,7 @@ async fn the_owners_account_through_the_console_speaks_as_his_own_sender_and_the
     "his identity is the sender his words stand under"
   );
   assert_eq!(woken_as_owner(&stood.standing, room, through_account), Some(true));
-  assert!(joins_round(true, &[OWNER], OWNER));
+  assert!(joins_round(true, &[OWNER], |s| s == OWNER));
 
   said(&stood.port, room, OWNERS, "Owner", "photos:on").await;
 

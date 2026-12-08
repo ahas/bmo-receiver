@@ -24,6 +24,7 @@ pub mod presence;
 pub mod private_rooms;
 pub mod quiet;
 pub mod receiver;
+pub mod relations;
 pub mod road_facts;
 pub mod roads;
 pub mod room_moves;

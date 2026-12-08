@@ -251,21 +251,12 @@ async fn another_persons_message_is_deleted_only_by_one_who_governs_the_room() {
   // The administrator's role in a header is no standing: in a room no account leads, the caller is no administrator.
   assert_eq!(deleted(1, PRETENDER).await, forbidden);
 
-  // In another account's room the administrator deletes nothing of another's; its leader does.
+  // In another account's room one who governs nothing of it deletes nothing of another's; its leader does, and a
+  // platform administrator, who holds admin on every room by the store's rules, does too.
   led_by(&front, ROOM, 81).await;
 
-  assert_eq!(deleted(1, OWNERS).await, forbidden);
+  assert_eq!(deleted(1, PRETENDER).await, forbidden);
   assert_eq!(deleted(1, LEADER).await, (StatusCode::OK, None));
-
-  // Heading the leader's unit, the administrator governs the room.
-  front
-    .standing
-    .web
-    .heads
-    .lock()
-    .unwrap()
-    .insert((OWNERS.0.to_owned(), LEADER.0.to_owned()));
-
   assert_eq!(deleted(2, OWNERS).await, (StatusCode::OK, None));
 }
 

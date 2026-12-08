@@ -70,10 +70,14 @@ pub async fn set(receiver: &Receiver, key: &str, value: bool) -> Result<(), NotR
 
     let what = "the voice briefing's switch";
 
-    if let Some(room) =
-      crate::accounts::concerned_room(receiver, crate::accounts::Concerned::Administrator, what).await
-    {
-      queue_notice(receiver, room, &notice).await?;
+    let rooms =
+      crate::accounts::concerned_rooms(receiver, crate::accounts::Concerned::Administrator, what).await;
+
+    for room in &rooms {
+      queue_notice(receiver, *room, &notice).await?;
+    }
+
+    if !rooms.is_empty() {
       super::restart::kick(receiver);
     }
   }

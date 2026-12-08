@@ -49,13 +49,17 @@ impl Member {
     })
   }
 
-  /// Whether the member is the owner, who is muted nowhere.
-  async fn is_owner(self, receiver: &Receiver) -> Result<bool, Refusal> {
+  /// Whether the member holds a platform administrator's standing in the relation store, which no room mutes.
+  async fn is_admin(self, receiver: &Receiver) -> Result<bool, Refusal> {
     match self {
       Self::Account(account) => {
-        Ok(accounts::owner_account(receiver).await.map_err(reached)? == Some(account))
+        super::web_says(crate::relations::platform_admin(receiver, &account.to_string()).await)
       }
-      Self::Person(person) => Ok(person == receiver.owner_id()),
+      Self::Person(person) => {
+        receiver.admin_senders().read(receiver).await;
+
+        Ok(receiver.speaks_as_admin(Some(person)))
+      }
     }
   }
 
@@ -94,7 +98,7 @@ async fn read_mute(served: &Served, room: i64, member: Member, raw: RawQuery) ->
   };
   let by = queried_account("by", &asked.by)?.map(|by| by.to_string()).unwrap_or_default();
   let may_write = governs_room(&receiver, &by, room).await?;
-  let mutable = !member.is_owner(&receiver).await?;
+  let mutable = !member.is_admin(&receiver).await?;
 
   answered(json!({ "muted": muted, "mutable": mutable, "mayWrite": may_write }))
 }
@@ -107,7 +111,7 @@ async fn write_mute(served: &Served, member: Member, writable: WritableRoom, mut
 
   held(&receiver, room).await?;
 
-  if member.is_owner(&receiver).await? {
+  if member.is_admin(&receiver).await? {
     return Err(owner_not_muted());
   }
   if !governs_room(&receiver, &by.to_string(), room).await? {

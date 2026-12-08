@@ -121,22 +121,25 @@ async fn the_owners_account_is_said_to_be_out_of_reach_in_a_room_read_in_the_own
 }
 
 #[tokio::test]
-async fn the_administrator_reads_another_accounts_registration_only_where_he_heads_its_leaders_unit() {
+async fn the_administrator_reads_another_accounts_registration_as_the_store_gives_them_admin_on_every_room()
+{
   let scratch = Scratch::new().await;
   let front = front(&scratch, ChatModeStanding::Active, None).await;
 
   added(&front).await;
   led_by(&front, ROOM, 81).await;
 
-  let (status, refused) = get(&front, &registration_path(ROOM)).await;
-
-  assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("not-room-leader")), "{refused}");
-
-  front.standing.web.heads.lock().unwrap().insert((ADMIN.to_owned(), "81".to_owned()));
-
   let (status, read) = get(&front, &registration_path(ROOM)).await;
 
   assert_eq!((status.as_u16(), read["added"].as_bool()), (200, Some(true)), "{read}");
+  assert!(
+    front.standing.web.relations.lock().unwrap().contains(&bmo_receiver::relations::tuple(
+      "user:81",
+      bmo_receiver::relations::OWNER,
+      bmo_receiver::relations::room(ROOM),
+    )),
+    "the room's leader is written its owner before the store is asked"
+  );
 }
 
 #[tokio::test]

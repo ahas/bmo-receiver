@@ -376,8 +376,8 @@ async fn anyone_but_the_administrator_under_the_consoles_token_is_refused_and_no
     }
   }
 
-  // The console vouches for the caller it verified: its token with Owner-Role: administrator reaches the
-  // removal's count whatever account the Owner-Key names.
+  // A header the caller sets stands in for nothing: the console's token with Owner-Role: administrator and an
+  // Owner-Key the relation store names no administrator is refused.
   let (status, _) = asked(
     &front,
     "GET",
@@ -386,7 +386,7 @@ async fn anyone_but_the_administrator_under_the_consoles_token_is_refused_and_no
     &[("Owner-Key", "8"), ("Owner-Role", "administrator")],
   )
   .await;
-  assert_eq!(status, StatusCode::OK);
+  assert_eq!(status, StatusCode::FORBIDDEN);
 
   for bad in ["seven", "0", "-7", "+7", "7.0"] {
     assert_eq!(

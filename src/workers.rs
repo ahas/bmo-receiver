@@ -100,12 +100,15 @@ impl Workers {
     };
 
     let what = "a job's run downgraded";
-    let Some(room) = crate::accounts::concerned_room(&self.receiver, Concerned::Administrator, what).await
-    else {
-      return Ok(());
-    };
+    let mut failed = None;
 
-    queue_notice(&self.receiver, room, &notice).await.map(drop).map_err(told)
+    for room in crate::accounts::concerned_rooms(&self.receiver, Concerned::Administrator, what).await {
+      if let Err(why) = queue_notice(&self.receiver, room, &notice).await {
+        failed = Some(told(why));
+      }
+    }
+
+    failed.map_or(Ok(()), Err)
   }
 }
 

@@ -354,13 +354,35 @@ flowchart TD
 - **Reading stops where the person takes their account off the chat service**: `GET /accounts/{accountId}` is
   refused for it, a service reads nothing more of it, and what the receiver keeps of it stands in the archive.
 
+## Who may do what
+
+- **The account service's relation store is the one authority over who reaches what** (bmo-web's
+  `docs/accounts.md`, its relation calls). The receiver keeps no permission rule of its own: it asks the store
+  with the service's token and reads its yes or no. A store that does not answer refuses the act, 502
+  `upstream-failed`, and no rule of the receiver's stands in for it.
+- **The calls:** `POST /relations/check {subject, relation, object}` answering `{allowed}`, `POST
+  /relations/checks {checks}` answering `{allowed}` in the same order, `POST /relations/subjects {relation,
+  object}` answering the `{subjects}` holding that relation, and `PUT` or `DELETE /relations` with one tuple. A
+  subject is `user:<account>` or `unit:<unit>`; a room of the receiver's is the object `receiver/room:<chat>`.
+- **A platform administrator** is an account holding `admin` on `platform:root`. Several may hold it, and none
+  is marked in any configuration, room or header. The receiver asks the store for one account's standing when a
+  call names it, and lists every holder where it needs them all: the senders whose words carry an administrator's
+  standing are the ones the web unit links to those accounts, read afresh as words arrive and a round opens.
+- **What concerns the deployment as a whole** (the back, stop and rest notices, a login's end, a run downgraded,
+  the briefing's switch) goes to every administrator's private room. What stands in one room (an order, a
+  session's room, an instruction naming none, the notice switches) takes the first of those rooms by account key.
+- **What the store does not hold yet** is still judged by the reads below: who governs an agent, a person or a
+  supervisor (「Who governs a room」, what an account or a unit owns) is the web unit's unit checks over the owners
+  the agency and the web unit name.
+
 ## Who governs a room
 
-- **A room is governed by its leaders and by the heads above them:** a leader is an account that owns a supervisor
-  the room names, and the room belongs to the leader's unit, so a head of that unit or of one above it governs it
-  too (the web unit's `POST /checks/unit`). A supervisor the agency files under an organisation unit, its
-  `ownerUnit`, makes the room that unit's: a head of that unit or of one above it governs it, asked of the unit
-  itself. A room whose supervisors the agency does not answer is a call that did not reach, refused 502
+- **A room is governed by whoever holds `admin` on it in the relation store** (「Who may do what」): its owners,
+  a head of an owner's unit or of one above it, and every platform administrator, by the store's own rules. The
+  receiver writes the room's owners before it asks: each leader, an account that owns a supervisor the room names,
+  as `user:<account>`, and each organisation unit the agency files such a supervisor under, its `ownerUnit`, as
+  `unit:<unit>`, each `owner` on `receiver/room:<chat>`; an owner no longer among them is removed, and a room's
+  removal removes them all. A room whose supervisors the agency does not answer is a call that did not reach, refused 502
   `upstream-failed`, never read as a room no one governs.
 - **The supervisors a room's leaders are read of are the ones that answer it** (`docs/wake.md`, 「Who reaches the
   session」): the ones it names and the ones standing in it through their chat account, less the ones it turned
@@ -369,19 +391,13 @@ flowchart TD
   judged off a listing of its members within its span alone, as whose audience a turn is said before is: a listing
   past its span is waited out within the road's own bound rather than taken for an answer, and the people a room's
   record names there, who need never stand in it, govern nothing (「A listing is read beside the call」 below).
-- **The administrator governs a room as any account does, and the platform's own rooms besides:** he governs a
-  room where he leads it or heads a unit that leads it, and a room none of whose named supervisors stands under an
-  account or a unit is the platform's and his. Another account's room, or a unit's, is not his, whatever his
-  standing.
-- **Whether an account is the administrator is the web unit's to say,** asked for the account the call names
-  (`GET /users/{user}`, its `administrator`), and whether it heads a unit is the web unit's unit check; those two
-  answers are all the receiver reads of an account's standing. A web unit that refuses the user is a no; one that
-  does not answer either question is a call that did not reach, refused 502 `upstream-failed`.
+- **Whether an account governs a room is the relation store's to say**, and nothing else the receiver reads of an
+  account's standing decides it. A store that does not answer is a call that did not reach, refused 502
+  `upstream-failed`.
 - **What governing a room grants:** locking and opening it (「An archived room」), writing a member's rights in it
   (「Console rooms and accounts」), muting a member in it (`docs/rooms.md`, 「Mute」), deleting another person's message in it and setting or letting go its picture
-  (`docs/pictures.md`, 「Profile pictures」). The administrator's own acts on a room, reading its registration
-  (「Reading a room's registration」) and removing it (「Removing a room's registration」), are his only in a room
-  he governs.
+  (`docs/pictures.md`, 「Profile pictures」). Reading its registration (「Reading a room's registration」) and removing it
+  (「Removing a room's registration」) are a platform administrator's acts, and theirs only in a room they govern.
 - **What an account or a unit owns is governed the same way:** by that account and by a head of its unit, or by a
   head of the unit, and, where neither an account nor a unit owns it, by the administrator. An agent is its owner
   account's or its owner unit's, as its registration names; a person is the account the web unit links the
@@ -1116,12 +1132,12 @@ decides that before it calls, and the receiver removes what is keyed to the numb
 - **Every person's private room is found one way, the administrator's among them** (`docs/api.md`, 「The
   administrator」): the room kept as the account's, else the one-to-one a chat service answers for one of the
   account's senders (bmo-chat's `GET /people/{person}/private-room`) that is private to the account, kept from then
-  on. No configuration, chat service or flag marks a room as the administrator's: his is the private room of the
-  account the web unit names its administrator, read afresh each time. Where none is found, what would go there
+  on. No configuration, chat service or flag marks a room as an administrator's: theirs are the private rooms of the
+  accounts the relation store names platform administrators, read afresh each time. Where none is found, what would go there
   goes nowhere and the journal says so.
 - **`owner-room` stands up a room on the record alone** (`docs/boundary-api.md`, 「The service and its commands」),
   the owner and the default answerer its members and naming no supervisor, so the default answerer answers it;
-  the service's start keeps it as the linked account's private room, and while the web unit names no
+  the service's start keeps it as the linked account's private room, and while the relation store names no
   administrator it is where the administrator is reached.
 - **Whose one-to-one with the agent a room is, is a chat service's question too** (its `privateTo`). The
   receiver turns the answer into a user's private chat only where that person's sender is linked to a user
@@ -1134,9 +1150,9 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   whichever room: its words in every room the record numbers stand under it, and its kept picture with them.
 - **Every account holds one number on the record too,** its record identity (「Console rooms and accounts」 above),
   whichever rooms it speaks in; the owner's own words stay under his own number.
-- **Reaching the administrator without naming a transport** (the login notice, the restart notice and a
-  briefing's lines) is his account's private room, kept in its record and carried to the providers its list
-  names. A notice that concerns another person goes to that person's private room instead
+- **Reaching the administrators without naming a transport** (the login notice, the restart notice and a
+  briefing's lines) is each administrator account's private room, kept in its record and carried to the providers
+  its list names (「Who may do what」). A notice that concerns another person goes to that person's private room instead
   (`docs/voiced-notices.md`). This is a destination alone: the room is listened to, removed, muted and judged as
   any room is, and nothing said in it carries more than its speaker's own account.
 

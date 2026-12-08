@@ -479,6 +479,7 @@ pub struct Receiver {
   units: Units,
   leaders: Arc<wake::agents::Leaders>,
   listings: Arc<crate::listings::Listings>,
+  admin_senders: Arc<crate::relations::AdminSenders>,
   speech: Speech,
   news: Arc<dyn News>,
   wake: Arc<dyn Wake>,
@@ -593,6 +594,7 @@ impl Receiver {
       units,
       leaders,
       listings,
+      admin_senders: Arc::default(),
       news,
       wake: Arc::new(Nobody),
       pass: Arc::default(),
@@ -927,37 +929,61 @@ impl Receiver {
     self.deployment.owner_id
   }
 
-  /// The private room of the platform administrator's account, the account the web unit names so, found afresh
-  /// the way anyone's is ([`crate::accounts::private_room_found`]); while the web unit names none, the room
-  /// `owner-room` stood up on the record, where it stood one up (docs/receiver.md, 「Reaching the administrator」).
-  /// No room is marked his: what reaches him is read off his account each time.
-  pub async fn administrators_private_room(&self) -> Option<i64> {
-    let account = match self.units.roads.administrator_account().await {
-      Ok(Some(account)) => account,
-      Ok(None) => {
-        return match crate::store::settings::get(&self.db, crate::owner_room::MADE).await {
-          Ok(held) => held.and_then(|held| held.trim().parse::<i64>().ok()),
-          Err(why) => {
-            println!("bmo-receiver: the room stood up on the record was not read: {why}");
-            None
-          }
-        };
-      }
+  /// The senders whose words carry a platform administrator's standing, as last read (`crate::relations`).
+  pub fn admin_senders(&self) -> &crate::relations::AdminSenders {
+    &self.admin_senders
+  }
+
+  /// Whether the sender's words carry a platform administrator's standing, as last read.
+  pub fn speaks_as_admin(&self, sender: Option<i64>) -> bool {
+    sender.is_some_and(|sender| self.admin_senders.holds(sender))
+  }
+
+  /// The private rooms of every account the relation store names a platform administrator, each found afresh the
+  /// way anyone's is ([`crate::accounts::private_room_found`]), in the order of the accounts' keys; while the store
+  /// names none, the room `owner-room` stood up on the record, where it stood one up (docs/receiver.md, 「Who may
+  /// do what」). No room is marked an administrator's: what reaches them is read off the store each time.
+  pub async fn administrators_private_rooms(&self) -> Vec<i64> {
+    let mut accounts = match crate::relations::platform_admins(self).await {
+      Ok(accounts) => accounts,
       Err(why) => {
         println!(
-          "bmo-receiver: the administrator's account was not read, so his private room is not found: {why}"
+          "bmo-receiver: the platform administrators were not read, so their private rooms are not found: {why}"
         );
-        return None;
+        return Vec::new();
       }
     };
 
-    match crate::accounts::private_room_found(self, account).await {
-      Ok(room) => room,
-      Err(why) => {
-        println!("bmo-receiver: the private room of account {account} was not read: {why}");
-        None
+    if accounts.is_empty() {
+      return match crate::store::settings::get(&self.db, crate::owner_room::MADE).await {
+        Ok(held) => held.and_then(|held| held.trim().parse::<i64>().ok()).into_iter().collect(),
+        Err(why) => {
+          println!("bmo-receiver: the room stood up on the record was not read: {why}");
+          Vec::new()
+        }
+      };
+    }
+
+    accounts.sort_unstable();
+    accounts.dedup();
+
+    let mut rooms = Vec::new();
+
+    for account in accounts {
+      match crate::accounts::private_room_found(self, account).await {
+        Ok(Some(room)) if !rooms.contains(&room) => rooms.push(room),
+        Ok(_) => {}
+        Err(why) => println!("bmo-receiver: the private room of account {account} was not read: {why}"),
       }
     }
+
+    rooms
+  }
+
+  /// The first of [`Self::administrators_private_rooms`], where a place needs one room to stand in: the default
+  /// room of an instruction that names none, a removed room's work.
+  pub async fn administrators_private_room(&self) -> Option<i64> {
+    self.administrators_private_rooms().await.into_iter().next()
   }
 
   /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one
@@ -1153,7 +1179,7 @@ impl Receiver {
   /// Whether words handed over are one of the owner's commands, which a room whose messages are not kept still
   /// takes (docs/receiver.md, 「Keeping a room never added」).
   pub fn owner_command(&self, inbound: &Inbound, carries_file: bool) -> bool {
-    inbound.sender_id == Some(self.owner_id())
+    self.speaks_as_admin(inbound.sender_id)
       && !carries_file
       && parse_owner_command(&inbound.text, &self.deployment.addresses).is_some()
   }
@@ -1178,7 +1204,11 @@ impl Receiver {
   ) -> Result<bool, NotReceived> {
     let chat_id = inbound.chat_id;
     let said = context.spoken_text.as_deref().unwrap_or(&inbound.text);
-    let is_owner = inbound.sender_id == Some(self.owner_id());
+
+    // Whose words carry the platform administrators' standing is read afresh as each room's words arrive.
+    self.admin_senders.read(self).await;
+
+    let is_owner = self.speaks_as_admin(inbound.sender_id);
     // A command is words the owner typed and nothing else; a caption under a file the owner sent is not one.
     let command = if is_owner && !context.carries_file {
       parse_owner_command(said, &self.deployment.addresses)
@@ -1233,7 +1263,7 @@ impl Receiver {
 
   /// The agents words `message_kept` kept call for, woken.
   pub async fn message_woken(&self, inbound: &Inbound, room: Room) -> Result<(), NotReceived> {
-    let is_owner = inbound.sender_id == Some(self.owner_id());
+    let is_owner = self.speaks_as_admin(inbound.sender_id);
 
     self.wake.words(self, inbound, room, is_owner, How::Words).await
   }
@@ -1270,7 +1300,9 @@ impl Receiver {
         let target = context.reply_to_sender_id.or(command.explicit_target_id);
 
         match target {
-          Some(target) if !mute || (target != self.owner_id() && Some(target) != room.identity) => {
+          Some(target)
+            if !mute || (!self.speaks_as_admin(Some(target)) && Some(target) != room.identity) =>
+          {
             rows::set_muted(db, chat_id, target, mute).await?;
             SettingFact::MemberMuted { muted: mute }
           }
@@ -1369,7 +1401,8 @@ impl Receiver {
   ) -> Result<(), NotReceived> {
     let caption = context.spoken_text.as_deref().unwrap_or_default();
 
-    self.wake.file(self, kept, room, kept.sender_id == Some(self.owner_id()), caption).await
+    self.admin_senders.read(self).await;
+    self.wake.file(self, kept, room, self.speaks_as_admin(kept.sender_id), caption).await
   }
 
   /// A kept message's file gathered: whose file it is decides whether anybody is woken. A message the room does
@@ -1407,7 +1440,8 @@ impl Receiver {
     let kept = rows::message(&self.db, chat_id, message_id, via)
       .await?
       .unwrap_or_else(|| inbound.clone());
-    let owner = kept.sender_id == Some(self.owner_id());
+    self.admin_senders.read(self).await;
+    let owner = self.speaks_as_admin(kept.sender_id);
 
     self.wake.file(self, &kept, room, owner, &kept.text).await
   }
@@ -1425,7 +1459,8 @@ impl Receiver {
     let Some(filed) = rows::message(&self.db, chat_id, message_id, via).await? else {
       return Ok(());
     };
-    let owner = filed.sender_id == Some(self.owner_id());
+    self.admin_senders.read(self).await;
+    let owner = self.speaks_as_admin(filed.sender_id);
 
     self.wake.words(self, &filed, room, owner, How::Filed).await
   }

@@ -22,7 +22,7 @@ use super::notices;
 use super::notices::Voiced;
 use super::relaunch::{Deployed, deployment};
 use super::runner::Runner;
-use crate::accounts::{Concerned, concerned_room};
+use crate::accounts::{Concerned, concerned_rooms};
 use crate::receiver::wake::{self, rest, standing};
 use crate::receiver::{Inbound, Receiver, Room, rows};
 use crate::store::{Fault, settings};
@@ -91,14 +91,19 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
 
   println!("rest lifted");
 
-  let owner = match kind {
-    Some(RestKind::Limit) => concerned_room(receiver, Concerned::Administrator, "the rest's lifting").await,
-    _ => None,
+  let rooms = match kind {
+    Some(RestKind::Limit) => {
+      concerned_rooms(receiver, Concerned::Administrator, "the rest's lifting").await
+    }
+    _ => Vec::new(),
   };
+  let mut told = false;
 
-  if let Some(owner) = owner
-    && notice_enabled(receiver.db(), owner, rest::NOTICE).await
-  {
+  for room in rooms {
+    if !notice_enabled(receiver.db(), room, rest::NOTICE).await {
+      continue;
+    }
+
     let said = &CHAT_HEALTH.rest_lifted;
     let notice = Voiced {
       fact: said.fact.clone(),
@@ -110,7 +115,10 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
       rides_ms: None,
     };
 
-    let _ = notices::queue_notice(receiver, owner, &notice).await;
+    told |= notices::queue_notice(receiver, room, &notice).await.is_ok();
+  }
+
+  if told {
     kick(receiver);
   }
 
@@ -197,15 +205,14 @@ pub async fn stop_line(receiver: &Receiver, room: i64, at: i64) -> Option<FixedL
 /// down costs more than the line is worth and no session outlives the stop to say it afterwards. It is said as a
 /// fixed line, so the room's record keeps it under that kind and a screen stands it as a system line.
 pub async fn say_stop(receiver: &Receiver) {
-  let Some(room) = concerned_room(receiver, Concerned::Administrator, "the going-down line").await else {
-    return;
-  };
-  let Some(line) = stop_line(receiver, room, now_ms()).await else {
-    return;
-  };
+  for room in concerned_rooms(receiver, Concerned::Administrator, "the going-down line").await {
+    let Some(line) = stop_line(receiver, room, now_ms()).await else {
+      continue;
+    };
 
-  if let Err(why) = receiver.speech().say_line(room, &line).await {
-    eprintln!("the stop notice was not said: {why}");
+    if let Err(why) = receiver.speech().say_line(room, &line).await {
+      eprintln!("the stop notice was not said in the room {room}: {why}");
+    }
   }
 }
 
@@ -309,18 +316,18 @@ pub async fn queue_back_notice(receiver: &Receiver) {
     }
   }
 
-  let Some(room) = concerned_room(receiver, Concerned::Administrator, "the back notice").await else {
-    return;
-  };
+  let notice = back_notice(reason.as_ref());
+  let mut told = false;
 
-  if !notice_enabled(db, room, "restart").await {
-    return;
+  for room in concerned_rooms(receiver, Concerned::Administrator, "the back notice").await {
+    if notice_enabled(db, room, "restart").await {
+      told |= notices::queue_notice(receiver, room, &notice).await.is_ok();
+    }
   }
 
-  let notice = back_notice(reason.as_ref());
-
-  let _ = notices::queue_notice(receiver, room, &notice).await;
-  kick(receiver);
+  if told {
+    kick(receiver);
+  }
 }
 
 /// The lines an agent's backlog turn takes (docs/messages.md, 「Backlog」): from the first unread line sent since

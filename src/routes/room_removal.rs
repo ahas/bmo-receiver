@@ -285,6 +285,10 @@ pub(super) async fn carry(receiver: &Receiver, room: i64, by: &str) -> Result<Ca
     println!("bmo-receiver: the room {room} was not marked removed: {}", why.detail);
   }
 
+  if let Err(why) = crate::relations::room_let_go(receiver, room).await {
+    println!("bmo-receiver: the room {room}'s owners were not let go in the relation store: {why}");
+  }
+
   receiver.news().room_removed(room);
   eprintln!("bmo-receiver: the room {room}'s registration was removed, as {by} asked");
 
