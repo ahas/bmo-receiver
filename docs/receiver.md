@@ -364,7 +364,9 @@ flowchart TD
   does not answer, answers unreadably or answers a batch of another count refuses it. `standalone` judges nothing:
   every relation check is allowed without asking the store, every account is a platform administrator and every
   sender's words carry that standing, and no tuple is written or removed. A file missing, unreadable, empty or
-  naming any other word is console mode, said on one line at start; nothing else decides the mode.
+  naming any other word is console mode, said on one line at start; nothing else decides the mode. Each deployment
+  writes the input's default, `console`, there before the flip where the file holds no word (the `platform-mode`
+  deploy step), and leaves a word standing there as it is.
 - **The receiver's own token is the deployment's own grant** in both modes, and an empty one matches nothing: a
   receiver configured with none lets no request in under it, on its own routes, the chat services' hand-over
   routes and the warmer's hook alike.
