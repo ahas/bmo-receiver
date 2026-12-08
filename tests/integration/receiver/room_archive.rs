@@ -1,5 +1,5 @@
 //! A room archived and locked (docs/receiver.md, 「Who governs a room」 and 「An archived room」; docs/api.md,
-//! 「Rooms」): whoever governs it locks it and opens it again, the administrator a room no account or unit leads
+//! 「Rooms」): whoever governs it locks it and opens it again, the administrator a room he added
 //! and another account's room only where it is named to him, a room a unit leads its heads', anyone else is
 //! refused, a web unit that does not answer who the caller is or whether he heads a leader's unit locks nothing,
 //! and while it is locked words the console types into it are refused `room-archived` with nothing kept.
@@ -9,7 +9,9 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, added_room, get, led_by, led_by_unit, post, put, stood_on};
+use crate::integration::common::queue::{
+  Front, added_room_by, get, led_by, led_by_unit, post, put, stood_on,
+};
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, registration};
 
 const ROOM: i64 = -100;
@@ -18,12 +20,17 @@ const ADMIN: &str = "90";
 
 // A front reaching one chat service that holds the room, the web unit answering for one administrator.
 async fn front(scratch: &Scratch) -> Front {
+  added_by(scratch, OWNERS_ACCOUNT).await
+}
+
+// The same front, the room added by the account `adder`, which comes to own it.
+async fn added_by(scratch: &Scratch, adder: i64) -> Front {
   let service = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
   let front = stood_on(scratch, OWNER, vec![service]).await;
 
   front.standing.web.admin(ADMIN.to_owned());
 
-  let (status, room) = added_room(&front, json!({ "provider": "road-a", "roomId": ROOM })).await;
+  let (status, room) = added_room_by(&front, adder, json!({ "provider": "road-a", "roomId": ROOM })).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   scratch
@@ -45,10 +52,9 @@ async fn kept(scratch: &Scratch) -> usize {
 }
 
 #[tokio::test]
-async fn the_administrator_locks_a_room_no_account_leads_and_opens_it_again_and_a_locked_room_takes_no_words()
- {
+async fn the_administrator_locks_a_room_he_added_and_opens_it_again_and_a_locked_room_takes_no_words() {
   let scratch = Scratch::new().await;
-  let front = front(&scratch).await;
+  let front = added_by(&scratch, ADMIN.parse().unwrap()).await;
   let path = format!("/rooms/{ROOM}/archive");
 
   let (status, open) = get(&front, &path).await;

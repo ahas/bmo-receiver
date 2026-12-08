@@ -203,7 +203,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 14);
+  assert_eq!(migrate(db).await.unwrap(), 15);
   assert_eq!(
     database.texts(RECORDED).await,
     [

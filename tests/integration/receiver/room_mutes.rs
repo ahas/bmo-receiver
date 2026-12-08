@@ -9,7 +9,7 @@ use bmo_receiver::relations;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, added_room, get, put, remove, stood_on};
+use crate::integration::common::queue::{Front, added_room_by, get, put, remove, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
 
 const ROOM: i64 = -310;
@@ -29,7 +29,7 @@ async fn front(scratch: &Scratch) -> Front {
   front.standing.web.admin(ADMIN.to_string());
   front.standing.web.linking(OWNER, OWNER_ACCOUNT.to_string());
 
-  let (status, room) = added_room(&front, json!({ "provider": "road-a", "roomId": ROOM })).await;
+  let (status, room) = added_room_by(&front, ADMIN, json!({ "provider": "road-a", "roomId": ROOM })).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   scratch

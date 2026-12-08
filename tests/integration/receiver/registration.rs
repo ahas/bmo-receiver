@@ -38,9 +38,17 @@ async fn front(scratch: &Scratch, standing: ChatModeStanding, room_modes: Option
 
 // The room added on the service.
 async fn added(front: &Front) {
-  let (status, room) =
-    crate::integration::common::queue::added_room(front, json!({ "provider": "road-a", "roomId": ROOM }))
-      .await;
+  added_by(front, crate::integration::common::units::OWNERS_ACCOUNT).await;
+}
+
+// The room added by the account `adder`, which comes to own it.
+async fn added_by(front: &Front, adder: i64) {
+  let (status, room) = crate::integration::common::queue::added_room_by(
+    front,
+    adder,
+    json!({ "provider": "road-a", "roomId": ROOM }),
+  )
+  .await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(room["added"], true, "{room}");
@@ -64,7 +72,7 @@ async fn a_registration_reads_the_addition_the_providers_the_answerers_and_why_t
   let scratch = Scratch::new().await;
   let front = front(&scratch, ChatModeStanding::Active, Some(&[ChatVoice::HumanReader])).await;
 
-  added(&front).await;
+  added_by(&front, ADMIN.parse().unwrap()).await;
 
   let (status, registration) = get(&front, &registration_path(ROOM)).await;
 

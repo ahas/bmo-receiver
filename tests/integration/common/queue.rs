@@ -270,7 +270,12 @@ pub async fn keyed(
 
 /// A room added on a chat service by the owner's account, the adder the console relay names as `Owner-Key`.
 pub async fn added_room(front: &Front, body: Value) -> (StatusCode, Value) {
-  keyed(front, super::units::OWNERS_ACCOUNT, "POST", "/rooms", Some(body)).await
+  added_room_by(front, super::units::OWNERS_ACCOUNT, body).await
+}
+
+/// A room added through `POST /rooms` by the account `adder`, the relay's `Owner-Key`, which comes to own it.
+pub async fn added_room_by(front: &Front, adder: i64, body: Value) -> (StatusCode, Value) {
+  keyed(front, adder, "POST", "/rooms", Some(body)).await
 }
 
 pub async fn put(front: &Front, path: &str, body: Value) -> (StatusCode, Value) {
