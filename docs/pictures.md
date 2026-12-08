@@ -190,8 +190,9 @@ receiver keeps the pictures and decides what a session is shown.
 - **Who may set one** is the account the call names, as `account` or the console relay's `Owner-Key`, the
   signed-in login's user id, judged as a room is governed (`docs/receiver.md`, 「Who governs a room」), by whether
   the relation store gives it `admin` on the subject's object: a room's picture by whoever governs
-  `receiver/room:<chat>`, in no other account's private room; a supervisor's by whoever governs
-  `agency/supervisor:<name>`, another agent's `agency/agent:<name>`; a person's by whoever governs
+  `receiver/room:<chat>`, in no other account's private room; a supervisor's by whoever holds `editor` on
+  `agency/supervisor:<name>`, another agent's on `agency/agent:<name>`, which its owner holds, as do its editors
+  and whoever governs it; a person's by whoever governs
   `receiver/person:<account>`, the account the web unit links the person's sender to, and a person linked to no
   account by nobody. Anyone else is refused 403 `picture-forbidden`. A call naming no account is the deployment's own platform grant and is judged by no
   standing.

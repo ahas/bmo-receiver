@@ -19,6 +19,10 @@ pub const ADMIN: &str = "admin";
 /// The relation an account holds on what is its own.
 pub const OWNER: &str = "owner";
 
+/// The relation of whoever may change an object: its owners and editors, and whoever governs it, by the store's
+/// own rules.
+pub const EDITOR: &str = "editor";
+
 /// The relation an account holds on a room it is a member of.
 pub const MEMBER: &str = "member";
 
@@ -104,6 +108,19 @@ pub async fn governs(receiver: &Receiver, account: &str, object: &str) -> Result
   }
 
   allowed(receiver, &tuple(user(account), ADMIN, object)).await
+}
+
+/// Whether the store says the account may change an object, holding `editor` on it by the store's own rules: an
+/// owner, an editor, or whoever governs it. An account named by nothing edits nothing, and the store is not asked; in
+/// standalone mode every one edits everything.
+pub async fn edits(receiver: &Receiver, account: &str, object: &str) -> Result<bool, PortFailure> {
+  let account = account.trim();
+
+  if judged(receiver) && account.is_empty() {
+    return Ok(false);
+  }
+
+  allowed(receiver, &tuple(user(account), EDITOR, object)).await
 }
 
 /// The person's own `owner` tuple written where the store does not hold it: an account owns the person it is, so

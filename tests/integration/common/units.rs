@@ -1287,8 +1287,23 @@ impl StandInWeb {
 
   // The rules the web unit holds for what the receiver and the agency name (a room, a person, a supervisor, an
   // agent): `admin` on it is held by its owners, by a head of an owner's unit or of an owning unit, and, on what no
-  // one owns, by a platform administrator.
+  // one owns, by a platform administrator; `editor` by its written owners and editors and by whoever holds `admin`.
   fn derived(&self, asked: &Relation) -> bool {
+    if asked.relation == relations::EDITOR && asked.object != relations::PLATFORM {
+      let written = self.relations.lock().unwrap().iter().any(|held| {
+        held.subject == asked.subject
+          && held.object == asked.object
+          && (held.relation == relations::OWNER || held.relation == relations::EDITOR)
+      });
+
+      return written
+        || self.derived(&relations::tuple(
+          asked.subject.as_str(),
+          relations::ADMIN,
+          asked.object.as_str(),
+        ));
+    }
+
     if asked.relation != relations::ADMIN || asked.object == relations::PLATFORM {
       return false;
     }

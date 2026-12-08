@@ -149,6 +149,12 @@ async fn governs(receiver: &Receiver, by: &str, object: &str) -> Result<bool, Re
   store_says(crate::relations::governs(receiver, by, object).await)
 }
 
+/// Whether the named account may change an object (`crate::relations::edits`), a store that does not answer refused
+/// as a call that did not reach.
+async fn edits(receiver: &Receiver, by: &str, object: &str) -> Result<bool, Refusal> {
+  store_says(crate::relations::edits(receiver, by, object).await)
+}
+
 /// Whether the named account governs a room, which is who may lock it, write a member's rights in it, delete
 /// another's message in it, set its picture, read its registration and remove it: the relation store's answer on
 /// `admin` over the room, by the owner tuples the receiver writes as a room's registration and lead change

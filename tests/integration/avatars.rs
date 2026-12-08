@@ -21,6 +21,7 @@ use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, led_by, led_by_unit, stood};
 use crate::integration::common::units::{OWNER, registration};
 use bmo_receiver::relations;
+use receiver_ports::web::Web as _;
 
 // A small picture with transparency, as a PNG.
 fn png() -> Vec<u8> {
@@ -535,6 +536,47 @@ async fn a_member_sets_and_lets_go_his_own_supervisors_picture_and_not_another_a
 
     assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
   }
+}
+
+#[tokio::test]
+async fn an_agents_picture_is_its_editors_who_govern_nothing_and_not_a_strangers() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  front
+    .standing
+    .agency
+    .registering(vec![registration("agent-e", "Agent E", vec!["agent-e"], None)]);
+  front.standing.receiver.forget_agents();
+
+  // The member edits the supervisor and holds no `admin` on it: editing is the standing a picture asks.
+  front.standing.web.relating(relations::tuple(
+    relations::user(MEMBER.0),
+    relations::EDITOR,
+    relations::supervisor("agent-e"),
+  ));
+
+  let path = "/avatars/agent/agent-e";
+
+  assert!(
+    !front
+      .standing
+      .web
+      .relation_allowed(&relations::tuple(
+        relations::user(MEMBER.0),
+        relations::ADMIN,
+        relations::supervisor("agent-e")
+      ))
+      .await
+      .unwrap()
+  );
+  assert_eq!(put_as(&front, path, form("picture", &png()), MEMBER).await.0, StatusCode::OK);
+  assert_eq!(delete_as(&front, path, MEMBER).await.0, StatusCode::OK);
+
+  // An account holding nothing on it is refused.
+  let (status, answer) = put_as(&front, path, form("picture", &png()), LEADER).await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
 }
 
 #[tokio::test]

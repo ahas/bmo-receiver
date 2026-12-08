@@ -532,7 +532,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (`docs/pictures.md`, 「Profile pictures」); the page is walked by `after`, a `takenAt`, and `limit`. The bytes
   routes answer 404 `not-found` where no picture is kept for the number or its file is gone
   (`docs/pictures.md`, 「Profile pictures」). A picture set or let go is refused 403 `picture-forbidden`
-  to an account the call names that does not govern its subject (`docs/pictures.md`), 400 `unknown-kind`
+  to an account the call names that does not govern its subject, or for an agent does not edit it
+  (`docs/pictures.md`), 400 `unknown-kind`
   for a kind other than the three, 400 `no-picture-given`
   where the form holds no `picture`, and 400 `not-a-picture` where it cannot be read as one. A picture of any size
   is taken: it is kept by the receiver alone and handed to no chat service, so no provider's limit bears on it. An agent's picture is kept under its name whether or not it stands under any

@@ -430,7 +430,8 @@ flowchart TD
 - **What an account or a unit owns is governed the same way,** as `admin` on its object: a supervisor on
   `agency/supervisor:<name>`, another agent on `agency/agent:<name>`, by the owner tuples the agency writes; a
   person on `receiver/person:<account>`, the account the web unit links the person's sender to. A sender linked to
-  no account is governed by nobody.
+  no account is governed by nobody. An agent's picture asks `editor` on its object instead, the standing its
+  owner holds (`docs/pictures.md`, 「Profile pictures」).
 - **The deployment's own platform grant** is a call naming no account, under the receiver's token or the
   console's: no `by`, `account` or `Owner-Key`, or each of them blank. One holding anything but an account's number
   is refused 400 `bad-request` before anything is read, so a call never stands as the deployment by a name it
