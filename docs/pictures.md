@@ -192,9 +192,9 @@ receiver keeps the pictures and decides what a session is shown.
   the relation store gives it `admin` on the subject's object: a room's picture by whoever governs
   `receiver/room:<chat>`, in no other account's private room; a supervisor's by whoever holds `editor` on
   `agency/supervisor:<name>`, another agent's on `agency/agent:<name>`, which its owner holds, as do its editors
-  and whoever governs it; a person's by whoever governs
-  `receiver/person:<account>`, the account the web unit links the person's sender to, and a person linked to no
-  account by nobody. Anyone else is refused 403 `picture-forbidden`. A call naming no account is the deployment's own platform grant and is judged by no
+  and whoever governs it; a person's by whoever holds `editor` on `receiver/person:<account>`, the account the web
+  unit links the person's sender to, which that account holds on itself, as does whoever governs it, and a person
+  linked to no account by nobody. Anyone else is refused 403 `picture-forbidden`. A call naming no account is the deployment's own platform grant and is judged by no
   standing.
 
 ## Whether an agent looks

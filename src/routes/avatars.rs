@@ -68,8 +68,8 @@ enum Subject<'a> {
 
 // Whether the write's caller may set or let go the subject's picture (docs/pictures.md, 「Profile pictures」): the
 // account the write names, as `account` or the relay's `Owner-Key`, where the relation store says it governs the
-// room or the person the sender is linked to, or may edit the supervisor or agent by its registration name, as its
-// owner does. A write naming no account is the deployment's own platform grant.
+// room, or may edit the person the sender is linked to or the supervisor or agent by its registration name, as each
+// one's owner does. A write naming no account is the deployment's own platform grant.
 async fn allowed(
   receiver: &Receiver,
   writer: &Writer,
@@ -91,7 +91,7 @@ async fn allowed(
           crate::relations::person_owned(receiver, account).await.map_err(unit)?;
         }
 
-        super::governs(receiver, &by, &crate::relations::person(linked)).await?
+        super::edits(receiver, &by, &crate::relations::person(linked)).await?
       }
       // A sender linked to no account is no person the store knows, so nobody governs its picture.
       None => false,

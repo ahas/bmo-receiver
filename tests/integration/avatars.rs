@@ -543,11 +543,24 @@ async fn an_agents_picture_is_its_editors_who_govern_nothing_and_not_a_strangers
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
 
-  front
-    .standing
-    .agency
-    .registering(vec![registration("agent-e", "Agent E", vec!["agent-e"], None)]);
+  front.standing.agency.registering(vec![
+    registration("agent-e", "Agent E", vec!["agent-e"], None),
+    registration("agent-o", "Agent O", vec!["agent-o"], None),
+  ]);
   front.standing.receiver.forget_agents();
+  front.standing.web.owners_governing_nothing();
+
+  // The leader owns the other supervisor, which is no governing of it, and sets and lets go its picture.
+  front.standing.web.relating(relations::tuple(
+    relations::user(LEADER.0),
+    relations::OWNER,
+    relations::supervisor("agent-o"),
+  ));
+  assert_eq!(
+    put_as(&front, "/avatars/agent/agent-o", form("picture", &png()), LEADER).await.0,
+    StatusCode::OK
+  );
+  assert_eq!(delete_as(&front, "/avatars/agent/agent-o", LEADER).await.0, StatusCode::OK);
 
   // The member edits the supervisor and holds no `admin` on it: editing is the standing a picture asks.
   front.standing.web.relating(relations::tuple(
@@ -575,6 +588,42 @@ async fn an_agents_picture_is_its_editors_who_govern_nothing_and_not_a_strangers
 
   // An account holding nothing on it is refused.
   let (status, answer) = put_as(&front, path, form("picture", &png()), LEADER).await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
+}
+
+#[tokio::test]
+async fn a_member_sets_and_lets_go_his_own_picture_by_editing_himself_and_a_stranger_is_refused() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  // As the store answers: the member owns and so edits the person he is, and governs it not.
+  front.standing.web.owners_governing_nothing();
+  front.standing.web.linking(57, MEMBER.0.to_owned());
+
+  let path = "/avatars/person/57";
+
+  assert_eq!(put_as(&front, path, form("picture", &png()), MEMBER).await.0, StatusCode::OK);
+  assert!(
+    !front
+      .standing
+      .web
+      .relation_allowed(&relations::tuple(
+        relations::user(MEMBER.0),
+        relations::ADMIN,
+        relations::person(MEMBER.0)
+      ))
+      .await
+      .unwrap()
+  );
+  assert_eq!(delete_as(&front, path, MEMBER).await.0, StatusCode::OK);
+
+  // Another account, holding nothing on the person, is refused both ways.
+  let (status, answer) = put_as(&front, path, form("picture", &png()), LEADER).await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
+
+  let (status, answer) = delete_as(&front, path, LEADER).await;
 
   assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
 }

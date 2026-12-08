@@ -1194,6 +1194,9 @@ pub struct StandInWeb {
   pub link_heard: tokio::sync::Notify,
   // Whether it answers no sender's user while every other read of it stands.
   pub links_down: std::sync::atomic::AtomicBool,
+  // Whether an owner itself holds no `admin` on what it owns, as the web unit's store answers; off, the stand-in
+  // lets an owner govern what it owns.
+  pub owners_ungoverning: std::sync::atomic::AtomicBool,
 }
 
 impl StandInWeb {
@@ -1218,7 +1221,14 @@ impl StandInWeb {
       linked: Mutex::default(),
       link_heard: tokio::sync::Notify::new(),
       links_down: std::sync::atomic::AtomicBool::new(false),
+      owners_ungoverning: std::sync::atomic::AtomicBool::new(false),
     }
+  }
+
+  /// An owner governs nothing it owns from now on, as the web unit's store answers: `admin` on what it owns is held
+  /// only by whoever governs the owner, while the owner holds `owner` and `editor`.
+  pub fn owners_governing_nothing(&self) {
+    self.owners_ungoverning.store(true, Ordering::SeqCst);
   }
 
   /// The messenger account an account set on a chat service from now on, or none where its chain cannot be read.
@@ -1286,8 +1296,9 @@ impl StandInWeb {
   }
 
   // The rules the web unit holds for what the receiver and the agency name (a room, a person, a supervisor, an
-  // agent): `admin` on it is held by its owners, by a head of an owner's unit or of an owning unit, and, on what no
-  // one owns, by a platform administrator; `editor` by its written owners and editors and by whoever holds `admin`.
+  // agent): `admin` on it is held by its owners unless they govern nothing ([`Self::owners_governing_nothing`]), by a
+  // head of an owner's unit or of an owning unit, and, on what no one owns, by a platform administrator; `editor` by
+  // its written owners and editors and by whoever holds `admin`.
   fn derived(&self, asked: &Relation) -> bool {
     if asked.relation == relations::EDITOR && asked.object != relations::PLATFORM {
       let written = self.relations.lock().unwrap().iter().any(|held| {
@@ -1329,7 +1340,8 @@ impl StandInWeb {
       .filter(|owned| owned.relation == relations::OWNER && owned.object == asked.object)
       .any(|owned| {
         if let Some(owner) = owned.subject.strip_prefix("user:") {
-          owner == account || heads.contains(&(account.to_owned(), owner.to_owned()))
+          (owner == account && !self.owners_ungoverning.load(Ordering::SeqCst))
+            || heads.contains(&(account.to_owned(), owner.to_owned()))
         } else if let Some(unit) = owned.subject.strip_prefix("unit:") {
           unit.parse().is_ok_and(|unit: i64| unit_heads.contains(&(account.to_owned(), unit)))
         } else {
