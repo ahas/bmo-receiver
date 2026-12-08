@@ -483,6 +483,19 @@ impl Roads {
     self.chats.road(key)
   }
 
+  /// Tell the chat service `key` that the people's messenger accounts changed, so it re-reads the accounts list
+  /// and applies it at once. None where the receiver lists no such service, and why where the service did not
+  /// take the word.
+  pub async fn accounts_changed(&self, key: &str) -> Result<(), String> {
+    let Some(service) = self.service(key) else {
+      return Err(format!("the receiver lists no chat service {key}"));
+    };
+
+    service.accounts_changed().await.map_err(|why| {
+      format!("the chat service {key} did not take the word that the messenger accounts changed: {why}")
+    })
+  }
+
   // One answer asked of a chat service, waited for no longer than any other answer about a room. Where none comes
   // the reading takes none of it and the next reading asks again: a road is passed by for a span only where a
   // room's facts are what did not come (docs/receiver.md, 「What is kept for a moment」), so a service that

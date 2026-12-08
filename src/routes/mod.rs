@@ -396,6 +396,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/pinned-rooms", put(console::pin)),
     ("POST", "/pinned-rooms", post(console::pin_one)),
     ("DELETE", "/pinned-rooms/{room}", delete(console::unpin)),
+    ("POST", "/messenger-changed", post(messenger_changed)),
   ]
   .into_iter()
   .map(|(method, path, router)| (method.to_owned(), path.to_owned(), router))
@@ -539,4 +540,27 @@ fn ready(what: &str) -> Refusal {
   let why = format!("{} are not standing.", what);
 
   refused(StatusCode::SERVICE_UNAVAILABLE, "not-ready", &why)
+}
+
+/// The body of `POST /messenger-changed`: the chat service whose people's messenger accounts changed.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MessengerChanged {
+  service: String,
+}
+
+/// `POST /messenger-changed`: the web unit tells the receiver at the moment a person sets or removes a messenger
+/// account or moves its node, and the receiver tells the chat service `service` names, so it re-reads the
+/// accounts list and applies it at once. Answered 204 where the service took the word.
+async fn messenger_changed(State(served): State<Served>, body: Bytes) -> Result<StatusCode, Refusal> {
+  let asked = read::<MessengerChanged>(&body)?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  receiver
+    .roads()
+    .accounts_changed(&asked.service)
+    .await
+    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why))?;
+
+  Ok(StatusCode::NO_CONTENT)
 }

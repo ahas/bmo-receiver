@@ -74,6 +74,13 @@ pub trait Chat: Send + Sync {
     Box::pin(async { Ok(ChatAttached { person_id: None }) })
   }
 
+  /// Word that the people's messenger accounts changed, told to the service at the moment a person sets or
+  /// removes one or moves its node, so the service re-reads the accounts list and applies it at once. The
+  /// default does nothing, for a service that reads no person's account.
+  fn accounts_changed(&self) -> BoxFuture<'_, ChatAnswer<()>> {
+    Box::pin(async { Ok(()) })
+  }
+
   /// Whether the room is the service's.
   fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>>;
 
@@ -162,6 +169,10 @@ impl Chat for ChatProviderClient {
 
   fn attached_person<'a>(&'a self, query: &'a AttachedQuery) -> BoxFuture<'a, ChatAnswer<ChatAttached>> {
     Box::pin(ChatProviderClient::attached_person(self, query))
+  }
+
+  fn accounts_changed(&self) -> BoxFuture<'_, ChatAnswer<()>> {
+    Box::pin(async move { ChatProviderClient::accounts_changed(self).await })
   }
 
   fn room_owns(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<bool>> {
