@@ -147,7 +147,7 @@ async fn an_account_standing_in_rooms_is_answered_their_folders_beside_its_own()
 }
 
 #[tokio::test]
-async fn the_administrator_s_own_supervisor_is_answered_no_ground() {
+async fn the_administrator_s_own_supervisor_is_answered_its_own_ground() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -160,8 +160,8 @@ async fn the_administrator_s_own_supervisor_is_answered_no_ground() {
   assert_eq!(status, StatusCode::OK, "{answer}");
   assert_eq!(answer["administrator"], json!(true));
   assert!(
-    answer.get("folders").is_none(),
-    "a caller keeping the machine whole reaches every folder and is answered no ground: {answer}"
+    answer["folders"].as_array().is_some_and(|folders| !folders.is_empty()),
+    "a platform administrator's account is answered its own folders as any other's: {answer}"
   );
 }
 

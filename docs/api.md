@@ -1108,7 +1108,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
-| `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalTurn`, whether the turn that agent carries now answers that account's own words and nobody else's, and for an account no platform administrator's `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalTurn`, whether the turn that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
@@ -1139,9 +1139,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the caller sets. A supervisor the agency does not register is
   refused 404 `unknown-supervisor`. The agent verbs act as the account the route answers on every route they ask
   (`docs/verbs.md`).
-- **The folders that are an account's own ground** (`folders`) are answered for every account that is no
-  platform administrator. A platform administrator's account is answered none, since a caller keeping the machine
-  whole reaches every folder. They are what the agency answers of the account, its isolation home and the work folder of every
+- **The folders that are an account's own ground** (`folders`) are answered for every account, a platform
+  administrator's as any other's. They are what the agency answers of the account, its isolation home and the work folder of every
   agent whose owner account it is (its `GET /person-ground/{ownerAccount}`), and beside them the three folders of
   every room the account stands in here, its kept files, its pictures and its outbox, each named by the room's
   number. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.

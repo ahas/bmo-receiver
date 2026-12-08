@@ -791,21 +791,17 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
   let administrator = super::is_administrator(&receiver, &account.to_string()).await?;
   let personal = personal_turn(&receiver, &supervisor, account).await;
 
-  let mut answer = json!({
+  // Every account, a platform administrator's among them, is answered the folders that are its own, which a unit
+  // opening a path a caller names judges the path against (docs/api.md, 「Supervisors」).
+  let folders = ground::folders(&receiver, account).await.map_err(reached)?;
+
+  answered(json!({
     "supervisor": supervisor,
     "account": account,
     "administrator": administrator,
     "personalTurn": personal,
-  });
-
-  // A caller that keeps the machine whole reaches every folder, so no ground is answered for it. Every other
-  // account is answered the folders that are its own, which the unit opening a path a caller names judges the
-  // path against (docs/api.md, 「Supervisors」).
-  if !administrator {
-    answer["folders"] = json!(ground::folders(&receiver, account).await.map_err(reached)?);
-  }
-
-  answered(answer)
+    "folders": folders,
+  }))
 }
 
 /// The supervisor a call names, as the record holds its name: blank is none.
