@@ -1358,7 +1358,6 @@ pub fn openapi() -> Value {
       "bad-request",
       "seeded-room",
       "infrastructure",
-      "owners-chat",
       "upstream-failed",
       "failed"
     ]
@@ -1859,7 +1858,6 @@ pub fn openapi() -> Value {
       "not-room-leader",
       "seeded-room",
       "infrastructure",
-      "owners-chat",
       "upstream-failed",
       "not-ready",
       "failed"

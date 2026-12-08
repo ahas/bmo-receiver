@@ -1,12 +1,13 @@
 //! Which rooms the receiver listens to (docs/wake.md, 「Who reaches the session」; docs/store.md, `allowed_chats`
-//! and `denied_chats`): the rooms the console's room list holds less the ones the owner denied, the owner's private
-//! room always among them. A room it listens to wakes
+//! and `denied_chats`): the rooms the console's room list holds less the ones the owner denied, the administrator's
+//! private room among them only where a list names it. A room it listens to wakes
 //! its agents and is answered to a chat service as listened; every other room is kept, wakes nobody and is
 //! answered as not listened.
 
 use std::sync::Arc;
 
 use bmo_chat_client::{ChatReceiver, RoomQuery};
+use bmo_receiver::accounts::keep_private;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, pinned, rows};
 use bmo_receiver::roads::added;
@@ -14,7 +15,7 @@ use bmo_receiver::roads::added;
 use super::{inbound, room};
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, registration, standing, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, registration, standing, woken,
 };
 
 /// A room the owner allowed, one added, one naming a supervisor, one pinned, and one on no list.
@@ -145,32 +146,22 @@ async fn a_room_on_no_list_is_kept_wakes_nobody_and_is_answered_as_not_listened(
   assert_eq!(told(&standing, UNLISTED).await, Some(false));
 }
 
+// "No room is the administrator's in particular": his private room is listened to as any room is, by a list naming
+// it, and his words there with nothing naming it are kept and wake nobody.
 #[tokio::test]
-async fn the_owners_private_room_is_listened_to_with_nothing_on_a_list_naming_it() {
+async fn the_administrators_private_room_is_listened_to_as_any_room_is() {
   let (scratch, _data, standing) = stood().await;
-  let own = standing.receiver.owner_room().unwrap();
 
-  assert!(
-    scratch.texts(r#"SELECT CAST("chat_id" AS TEXT) FROM "allowed_chats""#).await.is_empty(),
-    "the listen list names no room"
-  );
+  keep_private(scratch.db(), UNLISTED, Some(OWNERS_ACCOUNT)).await.unwrap();
+  assert_eq!(standing.receiver.administrators_private_room().await, Some(UNLISTED));
 
   standing
     .receiver
-    .message(
-      &inbound(own, 1, OWNER, "what is on today"),
-      &Context::default(),
-      bmo_receiver::receiver::Room {
-        owner_room: true,
-        ..room()
-      },
-    )
+    .message(&inbound(UNLISTED, 1, OWNER, "what is on today"), &Context::default(), room())
     .await
     .unwrap();
 
-  let woken = standing.taken.handed();
-
-  assert_eq!(woken.len(), 1, "his words wake the default answerer with no name: {woken:?}");
-  assert!(standing.receiver.listens(own).await.unwrap());
-  assert_eq!(told(&standing, own).await, Some(true));
+  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
+  assert!(!standing.receiver.listens(UNLISTED).await.unwrap());
+  assert_eq!(told(&standing, UNLISTED).await, Some(false));
 }

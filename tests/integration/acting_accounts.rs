@@ -430,6 +430,7 @@ async fn an_unknown_supervisor_and_a_web_unit_naming_no_administrator_are_refuse
   let front = stood(&scratch, OWNER).await;
 
   front.standing.agency.registering(vec![agent(AGENT, None)]);
+  *front.standing.web.administrator.lock().unwrap() = None;
 
   let (status, unknown) = get(&front, "/acting-account?supervisor=agent-z").await;
 

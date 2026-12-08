@@ -81,7 +81,7 @@ async fn stood(waking: bool) -> Stood {
 
 // The same receiver, the web unit linking the owner's account to his sender only where `linked`.
 async fn stood_linked(waking: bool, linked_owner: bool) -> Stood {
-  let scratch = Scratch::new().await;
+  let scratch = if linked_owner { Scratch::new().await } else { Scratch::unseeded().await };
   let data = tempfile::tempdir().unwrap();
   let linked = StandInChat::new("road-a").holding(&[LINKED]).agent_in(LINKED, 900).owners(OWNER);
   let spoken = StandInChat::new("road-b")
@@ -1512,6 +1512,8 @@ async fn a_store_from_before_the_private_rooms_were_kept_has_them_filled() {
   private_rooms::at_start(&stood.standing.receiver).await.unwrap();
   retire_beas_bmo(&stood);
   private_rooms::at_start(&stood.standing.receiver).await.unwrap();
+  // The administrator's one-to-one is kept as it is first found, as the start's carry-over finds it.
+  private_rooms::administrators_room_listed(&stood.standing.receiver).await.unwrap();
 
   let rooms = kept_private(&stood).await;
 
@@ -1524,7 +1526,7 @@ async fn a_store_from_before_the_private_rooms_were_kept_has_them_filled() {
 }
 
 #[tokio::test]
-async fn the_owners_private_room_is_sealed_until_his_account_is_linked() {
+async fn the_administrators_private_room_is_sealed_until_his_account_is_linked() {
   let stood = stood_linked(false, false).await;
   let read = |port: Router| async move {
     let one = asked(&port, "GET", &format!("/rooms/{OWNER}"), None).await.1;
@@ -1865,7 +1867,11 @@ async fn the_owners_private_chat_on_a_chat_service_is_his_private_room() {
 
   let port = routes(standing.receiver.clone(), as_console(TOKEN));
 
-  assert_ne!(Some(DM), standing.receiver.owner_room(), "the owner's room found is another");
+  assert_ne!(
+    Some(DM),
+    standing.receiver.administrators_private_room().await,
+    "the administrator's private room found is another"
+  );
   assert_eq!(asked(&port, "GET", &format!("/rooms/{DM}"), None).await.1["privateOf"], json!(OWNERS));
 
   let (status, refusal) = says(&port, DM, BEA, "Bea", "hello").await;

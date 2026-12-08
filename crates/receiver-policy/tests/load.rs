@@ -137,7 +137,7 @@ fn the_talks_name_the_owner_and_the_agent_by_their_marks() {
   assert_eq!(TALK.turns_given, 6);
   assert!(TALK.item.head[0].contains("{id}"));
   assert_eq!((TALK.owner.as_str(), TALK.agent.as_str()), ("{owner}", "{agent}"));
-  assert!(CHAT_LINE.room.roster.contains("{agent}") && CHAT_LINE.room.roster.contains("{owner}"));
+  assert!(CHAT_LINE.room.roster.contains("{agent}") && !CHAT_LINE.room.roster.contains("{owner}"));
   assert_eq!(fill_marks(&TALK.says_now, &[("owner", "the-owner")]), "the-owner says now:");
 }
 

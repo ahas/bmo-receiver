@@ -66,9 +66,8 @@ fn said(chat_id: i64, message_id: i64, sender: i64, text: &str) -> Inbound {
   }
 }
 
-fn room(owner_room: bool, private_to: Option<i64>) -> Room {
+fn room(private_to: Option<i64>) -> Room {
   Room {
-    owner_room,
     identity: None,
     private_to,
     sealed: false,
@@ -177,7 +176,7 @@ impl Rested {
   // round fails, and the words stay unread.
   async fn held_in_the_owners_chat(&self) {
     rows::set_last_read(self.scratch.db(), OWNER, 0).await.unwrap();
-    self.say(said(OWNER, 1, OWNER, ASKED), room(true, None)).await;
+    self.say(said(OWNER, 1, OWNER, ASKED), room(Some(OWNER))).await;
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     assert!(!self.turned_in(OWNER), "no turn went out in the owner's chat");
@@ -204,7 +203,7 @@ async fn a_persons_words_in_their_own_supervisors_room_start_its_round_while_the
   let rested = Rested::new().await;
 
   rested.held_in_the_owners_chat().await;
-  rested.say(said(PRIVATE, 2, PERSON, "are you there"), room(false, Some(PERSON))).await;
+  rested.say(said(PRIVATE, 2, PERSON, "are you there"), room(Some(PERSON))).await;
 
   until("the supervisor's turn in the private room", || rested.turned_in(PRIVATE)).await;
 }
@@ -217,10 +216,7 @@ async fn the_owners_words_in_a_group_room_naming_a_supervisor_start_its_round_wh
   rested.held_in_the_owners_chat().await;
   // A chat service's group room is never answered alone, so the owner's words call the supervisor by name.
   rested
-    .say(
-      said(GROUP, 2, OWNER, &format!("{SUPERVISOR}, what is planned for today")),
-      room(false, None),
-    )
+    .say(said(GROUP, 2, OWNER, &format!("{SUPERVISOR}, what is planned for today")), room(None))
     .await;
 
   until("the supervisor's turn in the group room", || rested.turned_in(GROUP)).await;

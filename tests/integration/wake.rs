@@ -36,7 +36,6 @@ const MEMBER: i64 = 4242;
 
 fn room() -> Room {
   Room {
-    owner_room: false,
     identity: Some(AGENT_NUMBER),
     private_to: None,
     sealed: false,
@@ -45,9 +44,8 @@ fn room() -> Room {
 
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: Some(AGENT_NUMBER),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }

@@ -39,7 +39,6 @@ fn line(message_id: i64, text: &str) -> Inbound {
 
 fn room() -> Room {
   Room {
-    owner_room: false,
     identity: Some(AGENT_NUMBER),
     private_to: None,
     sealed: false,

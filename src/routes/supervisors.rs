@@ -664,7 +664,7 @@ pub async fn member_messages(
 async fn membership(receiver: &Receiver, agent: &str, room: i64) -> Result<(), Refusal> {
   let facts = receiver.roads().room_facts(room).await;
 
-  if facts.owner_room || facts.one_to_one() {
+  if facts.one_to_one() {
     return Err(code(&RoomReadRefusal::NotAGroup { room }));
   }
 

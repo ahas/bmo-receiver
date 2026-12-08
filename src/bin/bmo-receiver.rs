@@ -250,6 +250,17 @@ async fn serve(config: &Config) -> Result<(), String> {
         Ok(settled) => println!("bmo-receiver: the private rooms of {} room(s) settled", settled.len()),
         Err(why) => println!("bmo-receiver: the private rooms were not settled: {}", why.detail),
       }
+
+      match bmo_receiver::private_rooms::administrators_room_listed(&receiver).await {
+        Ok(Some(room)) => {
+          println!("bmo-receiver: the administrator's private room {room} is on the listen list")
+        }
+        Ok(None) => {}
+        Err(why) => println!(
+          "bmo-receiver: the administrator's room was not carried to the listen list: {}",
+          why.detail
+        ),
+      }
     })
   };
 

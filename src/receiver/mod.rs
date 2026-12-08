@@ -131,8 +131,6 @@ pub struct Context {
 /// What the road a message came in on says of its room.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Room {
-  /// Whether the room is the owner's private chat, which is listened to without being allowed.
-  pub owner_room: bool,
   /// Who the agent is in the room, where the road knows.
   pub identity: Option<i64>,
   /// Whose one-to-one with the agent the room is, by the person's sender number, where the road says it is one.
@@ -525,9 +523,6 @@ pub struct Receiver {
   present: crate::presence::Present,
   // The lines whose full reading's script is being written now (docs/voiced-notices.md, 「The voice briefing」).
   scripting: crate::chat::briefing::Scripting,
-  // The owner's private room as last found, the way anyone's is (docs/receiver.md, 「Identity, and reaching the
-  // owner」): none until it is found.
-  owners_room: Arc<std::sync::RwLock<Option<i64>>>,
   moves: Arc<crate::room_moves::Moves>,
 }
 
@@ -574,10 +569,7 @@ impl Receiver {
 
     units.roads.with_store(db.clone());
 
-    let owners_room: Arc<std::sync::RwLock<Option<i64>>> = Arc::default();
-
     units.roads.with_owner(deployment.owner_id);
-    units.roads.with_owners_room(owners_room.clone());
     units.roads.with_messengers(Arc::new(chain::Messengers::new(
       units.web.clone(),
       Duration::from_secs(KEPT.agents_seconds),
@@ -628,7 +620,6 @@ impl Receiver {
       ),
       scripting: crate::chat::briefing::Scripting::default(),
       moves: Arc::default(),
-      owners_room,
     }
   }
 
@@ -936,67 +927,37 @@ impl Receiver {
     self.deployment.owner_id
   }
 
-  /// The owner's private room as last found (docs/receiver.md, 「Identity, and reaching the owner」): the private
-  /// room of his account, found as anyone's is ([`crate::accounts::private_room_of`]); none until it is found.
-  pub fn owner_room(&self) -> Option<i64> {
-    *self.owners_room.read().unwrap_or_else(std::sync::PoisonError::into_inner)
-  }
-
-  /// The owner's private room kept as found, where another way than `find_owners_room` found it.
-  pub fn keep_owners_room(&self, room: Option<i64>) {
-    *self.owners_room.write().unwrap_or_else(std::sync::PoisonError::into_inner) = room;
-  }
-
-  /// Whether a room is the owner's private room as last found.
-  pub fn is_owners_room(&self, chat_id: i64) -> bool {
-    self.owner_room() == Some(chat_id)
-  }
-
-  /// The owner's private room found afresh where none was found yet, and kept: his account read off the web unit's
-  /// link of his sender, its private room read off the record.
-  pub async fn owners_room_now(&self) -> Option<i64> {
-    if let Some(room) = self.owner_room() {
-      return Some(room);
-    }
-
-    self.find_owners_room().await
-  }
-
-  /// The owner's private room found afresh and kept, none where his account or its private room is not found.
-  /// While his sender is linked to no account yet, the room `owner-room` stood up for him on the record is his,
-  /// where it stood one up (docs/receiver.md, 「Identity, and reaching the owner」).
-  pub async fn find_owners_room(&self) -> Option<i64> {
-    let account = match crate::accounts::owner_account(self).await {
+  /// The private room of the platform administrator's account, the account the web unit names so, found afresh
+  /// the way anyone's is ([`crate::accounts::private_room_found`]); while the web unit names none, the room
+  /// `owner-room` stood up on the record, where it stood one up (docs/receiver.md, 「Reaching the administrator」).
+  /// No room is marked his: what reaches him is read off his account each time.
+  pub async fn administrators_private_room(&self) -> Option<i64> {
+    let account = match self.units.roads.administrator_account().await {
       Ok(Some(account)) => account,
       Ok(None) => {
-        let stood_up = match crate::store::settings::get(&self.db, crate::owner_room::MADE).await {
+        return match crate::store::settings::get(&self.db, crate::owner_room::MADE).await {
           Ok(held) => held.and_then(|held| held.trim().parse::<i64>().ok()),
           Err(why) => {
-            println!("bmo-receiver: the room stood up for the owner was not read: {why}");
+            println!("bmo-receiver: the room stood up on the record was not read: {why}");
             None
           }
         };
-
-        *self.owners_room.write().unwrap_or_else(std::sync::PoisonError::into_inner) = stood_up;
-
-        return stood_up;
       }
       Err(why) => {
-        println!("bmo-receiver: the owner's account was not read, so his private room is not found: {why}");
+        println!(
+          "bmo-receiver: the administrator's account was not read, so his private room is not found: {why}"
+        );
         return None;
       }
     };
-    let room = match crate::accounts::private_room_found(self, account).await {
+
+    match crate::accounts::private_room_found(self, account).await {
       Ok(room) => room,
       Err(why) => {
         println!("bmo-receiver: the private room of account {account} was not read: {why}");
-        return None;
+        None
       }
-    };
-
-    *self.owners_room.write().unwrap_or_else(std::sync::PoisonError::into_inner) = room;
-
-    room
+    }
   }
 
   /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one
@@ -1159,38 +1120,28 @@ impl Receiver {
     self.news.message(inbound.chat_id, inbound.message_id);
   }
 
-  // Whether the room's messages are kept: the owner's private chat on every road, and every room whose number the
-  // database holds whole, listened to or not (docs/wake.md, 「Who reaches the session」).
-  fn keeps(chat_id: i64, room: Room) -> bool {
-    room.owner_room || rows::is_numbered_whole(chat_id)
+  // Whether the room's messages are kept: every room whose number the database holds whole, listened to or not
+  // (docs/wake.md, 「Who reaches the session」).
+  fn keeps(chat_id: i64) -> bool {
+    rows::is_numbered_whole(chat_id)
   }
 
-  /// Whether the receiver listens to a room: one the console's room list holds, the owner's private room always
-  /// among them (docs/wake.md, 「Who reaches the session」).
+  /// Whether the receiver listens to a room: one the console's room list holds (docs/wake.md, 「Who reaches the
+  /// session」).
   pub async fn listens(&self, chat_id: i64) -> Result<bool, Fault> {
-    listening::listens(&self.db, self.owner_room(), chat_id).await
+    listening::listens(&self.db, chat_id).await
   }
 
   /// Whether what a chat service hands over for a room is not kept (docs/receiver.md, 「Keeping a room never
-  /// added」): a room nothing of the record holds, not the owner's private chat and no supervisor's own one-to-one,
+  /// added」): a room nothing of the record holds and no supervisor's own one-to-one,
   /// on a service road, whose keeping choice says not to keep it: the room's own, else the choice of the person
   /// whose account `reader` read it through, else the service's. The record's own road keeps everything.
-  pub async fn unkept(
-    &self,
-    chat_id: i64,
-    via: &str,
-    reader: Option<i64>,
-    room: Room,
-  ) -> Result<bool, Fault> {
+  pub async fn unkept(&self, chat_id: i64, via: &str, reader: Option<i64>) -> Result<bool, Fault> {
     let crate::roads::Road::Service(service) = crate::roads::Road::of(via) else {
       return Ok(false);
     };
 
-    if room.owner_room {
-      return Ok(false);
-    }
-
-    if listening::Standing::of(&self.db, self.owner_room(), chat_id).await?.held()
+    if listening::Standing::of(&self.db, chat_id).await?.held()
       || crate::roads::keeping::keeps(&self.db, &service, reader, chat_id).await?
     {
       return Ok(false);
@@ -1242,7 +1193,7 @@ impl Receiver {
       return Ok(false);
     }
 
-    if !Self::keeps(chat_id, room) {
+    if !Self::keeps(chat_id) {
       println!(
         "bmo-receiver: a message from the room {chat_id}, whose number the record cannot hold whole, was not kept"
       );
@@ -1346,7 +1297,7 @@ impl Receiver {
   /// A past message read back from a room, kept for every room whose number the record holds whole and waking
   /// nobody.
   pub async fn history(&self, inbound: &Inbound, context: &Context, room: Room) -> Result<(), NotReceived> {
-    if !Self::keeps(inbound.chat_id, room) {
+    if !Self::keeps(inbound.chat_id) {
       return Ok(());
     }
 
@@ -1380,7 +1331,7 @@ impl Receiver {
     room: Room,
     handed: &[impl files::Handed],
   ) -> Result<Option<Inbound>, NotReceived> {
-    if !Self::keeps(inbound.chat_id, room) {
+    if !Self::keeps(inbound.chat_id) {
       return Ok(None);
     }
 

@@ -85,7 +85,6 @@ async fn a_members_supervisor_reads_a_group_rooms_messages_without_answering_it(
     &front.receiver(),
     room,
     bmo_receiver::receiver::Room {
-      owner_room: false,
       identity: None,
       private_to: None,
       sealed: false,

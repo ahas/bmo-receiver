@@ -120,7 +120,6 @@ async fn the_owners_words_in_a_room_on_the_record_alone_wake_its_answerer_and_as
     assert!(roads.record_alone(chat_id).await);
     assert_eq!(roads.own(chat_id).await, Some(Road::Record));
     assert_eq!(roads.room_road(chat_id).await, None);
-    assert!(!roads.room_facts(chat_id).await.owner_room);
     assert!(!roads.reads_only("road-a", chat_id).await);
   }
 

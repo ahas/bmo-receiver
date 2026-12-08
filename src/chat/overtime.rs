@@ -125,7 +125,7 @@ pub async fn ask(receiver: &Receiver, asked: &Asked) -> Result<i64, Fault> {
   };
 
   let concerned = match asked.agent.trim() {
-    "" => crate::accounts::Concerned::Owner,
+    "" => crate::accounts::Concerned::Administrator,
     agent => crate::accounts::concerned_with(receiver, agent).await,
   };
   let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a run past its time").await else {

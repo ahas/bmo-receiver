@@ -3008,8 +3008,8 @@ export interface components {
             ownProgram: boolean;
         };
         /**
-         * @description `GET /owner`: the deployment's owner as a sender, and his private room found the way anyone's is, none where
-         *     he has none.
+         * @description `GET /owner`: the deployment's owner as a sender, and the private room of the account the web unit names its
+         *     administrator, found the way anyone's is, none where it keeps none.
          */
         Owner: {
             /** Format: int64 */
@@ -3262,8 +3262,7 @@ export interface components {
         PresenceState: "online" | "away" | "offline";
         /**
          * @description `GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the
-         *     private room that account keeps; the account null for the owner's sender while it is linked to none, his room
-         *     then the one `owner-room` stood up.
+         *     private room that account keeps.
          */
         PrivateRoom: {
             /** Format: int64 */
@@ -3450,7 +3449,7 @@ export interface components {
             lastMessageAt: number | null;
             /**
              * @description Whether the room stands on the listen list, the rooms the owner allowed with his allow command and has not
-             *     denied since; always true for the owner's private room.
+             *     denied since.
              */
             listened: boolean;
             /** Format: int64 */
@@ -3461,19 +3460,15 @@ export interface components {
              * @default false
              */
             ownProgram: boolean;
-            ownerRoom: boolean;
             pinned: boolean;
             /**
              * Format: int64
-             * @description The account whose private room this is: a BMO's own room on the record, or the owner's private room; null for
+             * @description The account whose private room this is: a BMO's own room on the record, or a person's one-to-one; null for
              *     every other room, a group room every other member has left among them.
              */
             privateOf: number | null;
             registered: boolean;
-            /**
-             * @description Whether the room is a private room whose account is not known yet, so no account writes in it: the owner's
-             *     private room before an account is linked to his sender.
-             */
+            /** @description Whether the room is a private room whose account is not known yet, so no account writes in it. */
             sealed: boolean;
             /** @description The people that have stood as a sender in the room. */
             senders: number[];
@@ -3999,7 +3994,7 @@ export interface operations {
                     "application/json": components["schemas"]["RemovalTaken"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, seeded-room, infrastructure, owners-chat, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, seeded-room, infrastructure, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -5822,7 +5817,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, owners-chat, upstream-failed, not-ready, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, private-room, not-administrator, not-room-leader, seeded-room, infrastructure, upstream-failed, not-ready, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

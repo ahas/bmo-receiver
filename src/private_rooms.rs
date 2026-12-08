@@ -254,11 +254,7 @@ pub async fn at_start(receiver: &Receiver) -> Result<Vec<Settled>, Fault> {
     web: Some(units.web.as_ref()),
   };
 
-  let settled = settle(receiver.db(), receiver.owner_id(), asked, true).await?;
-
-  receiver.find_owners_room().await;
-
-  Ok(settled)
+  settle(receiver.db(), receiver.owner_id(), asked, true).await
 }
 
 impl Settled {
@@ -275,4 +271,42 @@ impl Settled {
 
     format!("{}\t{verdict}\t{}\t{}", self.room, self.title.as_deref().unwrap_or("-"), self.why)
   }
+}
+
+/// The setting that marks the one carry-over of the administrator's private room onto the listen list as done.
+pub const LISTED: &str = "administrators_room_listed";
+
+/// Once, the administrator's private room as found now put on the listen list, unless it was denied (docs/wake.md,
+/// 「Who reaches the session」). A receiver before this listened to that room for being his; from here on it is held
+/// by the list as any room is, so its removal takes its listening with it and nothing marks it his. The carry-over
+/// is marked done once the web unit has answered who the administrator is, and asked again at the next start
+/// otherwise; the room carried, where one was.
+pub async fn administrators_room_listed(receiver: &Receiver) -> Result<Option<i64>, Fault> {
+  let db = receiver.db();
+
+  if settings::get(db, LISTED).await?.is_some() {
+    return Ok(None);
+  }
+
+  match receiver.roads().administrator_account().await {
+    Ok(_) => {}
+    Err(why) => {
+      println!(
+        "bmo-receiver: the administrator's account was not read, so his room's listening waits: {why}"
+      );
+      return Ok(None);
+    }
+  }
+
+  let room = receiver.administrators_private_room().await;
+  let carried = match room {
+    Some(room) if !crate::receiver::listening::Standing::of(db, room).await?.denied => {
+      crate::receiver::rows::allow_chat(db, room).await?;
+      Some(room)
+    }
+    _ => None,
+  };
+
+  settings::set(db, LISTED, &carried.map(|room| room.to_string()).unwrap_or_default()).await?;
+  Ok(carried)
 }

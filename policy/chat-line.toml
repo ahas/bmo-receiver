@@ -28,10 +28,9 @@ brief_changed = "ROOM BRIEF CHANGED — this room's brief now reads: {brief}. It
 brief_cleared = "ROOM BRIEF CHANGED — this room has no brief any longer: the brief given for this chat earlier in this session no longer applies."
 # The one line that restates a room to a session holding this version of its block from earlier.
 mark = "ROOM CONTEXT — chat {chat} ({kind}) · Room name: {title} — the last ROOM CONTEXT block given for this chat earlier in this session, in this same version, is in force again; read it from there. Every other room's context given since no longer applies."
-# Who is who in the owner's private chat ({owner} the owner's name, {agent} the default answerer's label, {rooms}
-# the rooms it answers), the line over the other supervisors and the line over the roles.
-roster = "{agent}: one supervisor on one shared session. In the owner's private chat ({owner}'s) you are the same agent as in every other room, not another one. Connected rooms: {rooms}."
-roster_owner_room = "{owner}'s private chat (you, the owner's private chat)"
+# Who is who in a private chat ({agent} the default answerer's label, {rooms} the rooms it answers), the line over
+# the other supervisors and the line over the roles.
+roster = "{agent}: one supervisor on one shared session. In this private chat you are the same agent as in every other room, not another one. Connected rooms: {rooms}."
 
 [room.kinds]
 supervisor = "supervisors: you and the other supervisors below, each answering in the rooms that name it, in a persona of its own. A room that names only other supervisors is never yours to speak in; in a room you share with one, the receiver wakes each of you by the same rule, and each of you judges first whether the words are for it."
@@ -50,7 +49,6 @@ handed = "The room's own road, {key}, sends these into this same room: {names}. 
 fact = "An answer {where} came off {model} instead of the model the session was launched on: the account's safeguard balked at that chat's context and put the run on a lesser model."
 intent = "tell the owner which chat fell to which model."
 follow_up = "The session will be woken fresh to bring it back."
-# The room as the fact names it: the owner's own chat, or another by its title ({title}).
-owner_room = "in this chat, the owner's own"
+# The room as the fact names it, by its title ({title}).
 room = "in the room \"{title}\""
 

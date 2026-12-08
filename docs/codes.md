@@ -82,7 +82,6 @@ family. No code carries a sentence in a room's language.
 |---|---|---|---|
 | `seeded-room` | 409 | | a room the agent room seeds declare |
 | `infrastructure` | 409 | | the infrastructure room the configuration names |
-| `owners-chat` | 409 | | the administrator's own private chat |
 | `not-administrator` | 403 | | anyone but the administrator asked |
 | `chat` | 400 | | the room's number is not a room's number |
 

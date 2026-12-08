@@ -32,7 +32,6 @@ const IDENTITY: i64 = 7;
 
 fn group() -> Room {
   Room {
-    owner_room: false,
     identity: Some(IDENTITY),
     private_to: None,
     sealed: false,

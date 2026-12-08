@@ -20,7 +20,7 @@ async fn a_service_asking_back_while_it_answers_is_asked_once_for_the_room() {
 
   // The room list reads every room's facts on each pass; each read after the first reads the kept answer.
   for _ in 0..20 {
-    assert!(!receiver.roads().is_owner_room(-500).await);
+    assert!(!receiver.roads().room_facts(-500).await.one_to_one());
   }
 
   assert_eq!(receiver.roads().room_road(-500).await.as_deref(), Some("road-a"));

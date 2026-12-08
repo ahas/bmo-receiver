@@ -100,7 +100,8 @@ impl Workers {
     };
 
     let what = "a job's run downgraded";
-    let Some(room) = crate::accounts::concerned_room(&self.receiver, Concerned::Owner, what).await else {
+    let Some(room) = crate::accounts::concerned_room(&self.receiver, Concerned::Administrator, what).await
+    else {
       return Ok(());
     };
 

@@ -55,12 +55,12 @@ pub fn no_private_room(what: &str) -> Refusal {
   refused(StatusCode::NOT_FOUND, "private-room-missing", &format!("{what} has no private room"))
 }
 
-/// The deployment's owner: the owner as a sender, and his private room found the way anyone's is, null where he
-/// has none (`docs/api.md`, 「Private rooms」).
+/// The deployment's owner as a sender, and the private room of the platform administrator's account found the way
+/// anyone's is, null where he has none (`docs/api.md`, 「Private rooms」).
 pub async fn owner(State(served): State<Served>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
 
-  answered(json!({ "senderId": receiver.owner_id(), "room": receiver.owners_room_now().await }))
+  answered(json!({ "senderId": receiver.owner_id(), "room": receiver.administrators_private_room().await }))
 }
 
 /// An account's private room, found the same way for everyone (`docs/api.md`, 「Private rooms」).
@@ -73,17 +73,11 @@ pub async fn private_room(State(served): State<Served>, Path(account): Path<i64>
 }
 
 /// A sender's private room: the private room of the account the web unit links the sender to, the owner's sender as
-/// anyone's; the owner's sender linked to no account yet answers his room as `GET /owner` does, with no account
-/// (`docs/api.md`, 「Private rooms」).
+/// anyone's (`docs/api.md`, 「Private rooms」).
 pub async fn sender_private_room(State(served): State<Served>, Path(sender): Path<i64>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();
   let account = accounts::account_of_sender(&receiver, sender).await.map_err(reached)?;
   let Some(account) = account else {
-    if sender == receiver.owner_id()
-      && let Some(room) = receiver.owners_room_now().await
-    {
-      return answered(json!({ "account": null, "room": room }));
-    }
     return Err(no_private_room(&format!("sender {sender}")));
   };
   let room = accounts::private_room_found(&receiver, account).await.map_err(unfound)?;
@@ -102,10 +96,9 @@ pub async fn room(State(served): State<Served>, Path(room): Path<i64>) -> Answer
 // A room as `GET /rooms/{roomId}` answers it.
 async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let db = receiver.db();
-  let owner_room = receiver.roads().is_owner_room(room).await;
   let registered = rows::is_registered(db, room).await.map_err(store)?;
-  let listened = owner_room || receiver.listens(room).await.map_err(store)?;
-  let work = rows::KeptWorkRoom::of(room, receiver.owners_room_now().await, registered);
+  let listened = receiver.listens(room).await.map_err(store)?;
+  let work = rows::KeptWorkRoom::of(room, receiver.administrators_private_room().await, registered);
   let shown = reads::shown(db).await.map_err(store)?;
   let line = shown.iter().find(|line| line.chat_id == room);
   let pinned = crate::receiver::pinned::pinned(db).await.map_err(store)?;
@@ -124,7 +117,6 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "pinned": pinned.contains(&room),
     "senders": senders,
     "supervisors": supervisors,
-    "ownerRoom": owner_room,
     "registered": registered,
     "listened": listened,
     "workRoom": work.chat_id,

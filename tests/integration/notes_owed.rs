@@ -116,9 +116,8 @@ impl Two {
   // The owner's words in his own chat, and the round they open run to its end.
   async fn owner(&self, message_id: i64, text: &str, turns: usize) {
     let room = Room {
-      owner_room: true,
       identity: Some(IDENTITY),
-      private_to: None,
+      private_to: Some(OWNER),
       sealed: false,
     };
 
@@ -134,7 +133,6 @@ impl Two {
   // A member's call in the group, naming the agent, and the round it opens run to its end.
   async fn group(&self, message_id: i64, text: &str, turns: usize) {
     let room = Room {
-      owner_room: false,
       identity: Some(IDENTITY),
       private_to: None,
       sealed: false,

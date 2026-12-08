@@ -153,9 +153,8 @@ fn worded(message_id: i64, text: &str) -> Inbound {
 
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: Some(7),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }

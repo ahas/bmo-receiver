@@ -61,9 +61,8 @@ fn timings() -> Timings {
 
 fn room(chat_id: i64) -> Room {
   Room {
-    owner_room: chat_id == OWNER,
     identity: None,
-    private_to: None,
+    private_to: (chat_id == OWNER).then_some(OWNER),
     sealed: false,
   }
 }

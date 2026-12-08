@@ -121,7 +121,7 @@ async fn the_stop_line_is_kept_in_the_owners_room_as_a_fixed_line_and_carried_as
 }
 
 #[tokio::test]
-async fn the_restart_back_notice_goes_to_the_owners_private_room() {
+async fn the_restart_back_notice_goes_to_the_administrators_private_room() {
   let scratch = Scratch::new().await;
   let data = TempDir::new().unwrap();
   let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());

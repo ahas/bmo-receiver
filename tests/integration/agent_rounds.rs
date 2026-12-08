@@ -52,9 +52,8 @@ const BOUND: Duration = Duration::from_secs(3);
 // The owner's private chat, the room every round of these tests runs in.
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: None,
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }

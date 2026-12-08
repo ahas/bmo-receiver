@@ -1,6 +1,6 @@
 //! A room's line, its pictures, its figures' window and the pinned order (`docs/api.md`, 「Rooms」 and
 //! 「Messages」). A room's line is walked by a cursor the reader holds and by when each message was sent, never by
-//! its number; a page holds only what a person said unless an agent's marks are asked for; and the owner's private
+//! its number; a page holds only what a person said unless an agent's marks are asked for; and every private
 //! chat is read as any room is. Every room read says whose private room it is, and no account pins or unpins
 //! another account's private room.
 
@@ -146,27 +146,23 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
   let listen_list = rows::listen_list(db).await.map_err(store)?;
   let denied = rows::denied(db).await.map_err(store)?;
   let private = private_rooms(&receiver).await.map_err(store)?;
+  // Work from a removed room is told in the administrator's private room, found off his account.
+  let fallback = receiver.administrators_private_room().await;
   let mut items: Vec<Value> = vec![];
 
   for room in listed {
     // The room's facts are read before its title, since an answer asked afresh carries the title its service
     // gives it now (docs/receiver.md, 「A room's title」).
-    let owner_room = receiver.roads().is_owner_room(room.chat_id).await;
-    let privacy = match private.get(&room.chat_id) {
-      Some(Privacy::Of(account)) => Privacy::Of(*account),
-      // A one-to-one with the owner that the record keeps no account of yet is asked whose it is.
-      _ if owner_room => accounts::privacy(&receiver, room.chat_id).await.unwrap_or(Privacy::Sealed),
-      kept => kept.copied().unwrap_or(Privacy::Shared),
-    };
+    receiver.roads().room_facts(room.chat_id).await;
+    let privacy = private.get(&room.chat_id).copied().unwrap_or(Privacy::Shared);
     let title = reads::title(db, room.chat_id).await.map_err(store)?;
     let supervisors = crate::receiver::figures::answerers(db, room.chat_id).await.map_err(store)?;
     let senders = reads::senders(db, room.chat_id).await.map_err(store)?;
     let registered = rows::is_registered(db, room.chat_id).await.map_err(store)?;
-    let work = rows::KeptWorkRoom::of(room.chat_id, receiver.owner_room(), registered);
+    let work = rows::KeptWorkRoom::of(room.chat_id, fallback, registered);
     let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
     let standing = Standing {
-      owner_room: owner_room || receiver.is_owners_room(room.chat_id),
       allowed: listen_list.contains(&room.chat_id),
       denied: denied.contains(&room.chat_id),
       added: added.contains(&room.chat_id),
@@ -181,7 +177,6 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "pinned": pinned.contains(&room.chat_id),
       "senders": senders,
       "supervisors": supervisors,
-      "ownerRoom": owner_room,
       "registered": registered,
       "listened": standing.listened(),
       "workRoom": work.chat_id,

@@ -70,11 +70,11 @@ pub struct RoomContext {
 static CAPABILITY: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"^CAPABILITY ([A-Za-z]+): (.+)$").expect("a capability heading"));
 
-/// What the room is: somebody's private chat, the owner's among them, or a group.
+/// What the room is: somebody's private chat, or a group.
 pub async fn room_kind(receiver: &Receiver, chat_id: i64) -> Result<&'static str, Fault> {
   let facts = receiver.roads().room_facts(chat_id).await;
 
-  Ok(if facts.owner_room || facts.one_to_one() { "private" } else { "group" })
+  Ok(if facts.one_to_one() { "private" } else { "group" })
 }
 
 /// What BMO's own server says of itself for the chat line: the digest of what it shows and the record each
@@ -217,24 +217,19 @@ pub fn name_order(left: &str, right: &str) -> std::cmp::Ordering {
   left.to_lowercase().cmp(&right.to_lowercase()).then_with(|| right.cmp(left))
 }
 
-/// The roster the owner's own chat is given: the default answerer with the rooms it is connected to, then the
-/// other supervisors under the names the owner calls them by, and the roles work is handed off as.
+/// The roster a private chat is given: the default answerer with the rooms it is connected to, then the other
+/// supervisors under the names the owner calls them by, and the roles work is handed off as.
 pub async fn roster(receiver: &Receiver) -> Result<String, Fault> {
   let db = receiver.db();
-  let owners = receiver.owner_room();
   let words = &CHAT_LINE.room;
   let rooms: Vec<i64> = all(db, r#"SELECT "chat_id" FROM "bmo_rooms" ORDER BY "chat_id""#, vec![])
     .await?
     .iter()
     .filter_map(|row| row.try_get::<i64>("", "chat_id").ok())
     .collect();
-  let mut named = vec![words.roster_owner_room.clone()];
+  let mut named = vec![];
 
   for room in rooms {
-    if Some(room) == owners {
-      continue;
-    }
-
     if let Some(title) = rows::chat_title(db, room).await?
       && !title.is_empty()
     {
@@ -392,7 +387,7 @@ pub async fn room_context(
     said.voice.clone(),
   ]);
 
-  // The owner's own chat's block carries his document and the roster of his agents; no other room's does.
+  // A private chat's block carries the owner document and the roster of the agents; a group's does not.
   if kind != "group" {
     parts.push(read_required(&trees.agent_dir("chat").join(&said.owner_document))?);
     parts.push(roster(receiver).await?);

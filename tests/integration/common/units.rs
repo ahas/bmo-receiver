@@ -3183,8 +3183,6 @@ pub fn standing_on(
 ) -> Standing {
   let standing = unrun(db, data_root, chats, given);
 
-  // The owner's sender is linked to his console account, as a deployment holds it, so his words name his account.
-  standing.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
   standing.receiver.hold_runner(standing.taken.clone());
   standing
 }
@@ -3234,9 +3232,12 @@ pub fn unrun(
     .with_instruction_gate(false)
     .stopping_voice_every(Duration::from_millis(2));
 
-  // The owner's private room is the one-to-one with his sender, as a deployment finds it once the record keeps it
-  // his; a test of the finding clears it.
-  receiver.keep_owners_room(Some(OWNER));
+  // The owner's account is the one the web unit names its administrator, so what concerns the deployment reaches
+  // the private room of that account, found as anyone's is.
+  web.administering(&OWNERS_ACCOUNT.to_string());
+  // The owner's sender is linked to his console account, as a deployment holds it, so his words name his account
+  // and his one-to-one is his account's private chat.
+  web.linking(OWNER, OWNERS_ACCOUNT.to_string());
 
   Standing {
     receiver,

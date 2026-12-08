@@ -17,8 +17,8 @@ pub struct Health {
   pub version: String,
 }
 
-/// `GET /owner`: the deployment's owner as a sender, and his private room found the way anyone's is, none where
-/// he has none.
+/// `GET /owner`: the deployment's owner as a sender, and the private room of the account the web unit names its
+/// administrator, found the way anyone's is, none where it keeps none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Owner {
@@ -27,8 +27,7 @@ pub struct Owner {
 }
 
 /// `GET /accounts/{account}/private-room` and `GET /senders/{sender}/private-room`: a person's account and the
-/// private room that account keeps; the account null for the owner's sender while it is linked to none, his room
-/// then the one `owner-room` stood up.
+/// private room that account keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PrivateRoom {
@@ -51,21 +50,19 @@ pub struct Room {
   /// The supervisors the room names to answer it, in name order; empty where it names none and the default
   /// answerer answers it.
   pub supervisors: Vec<String>,
-  pub owner_room: bool,
   pub registered: bool,
   /// Whether the room stands on the listen list, the rooms the owner allowed with his allow command and has not
-  /// denied since; always true for the owner's private room.
+  /// denied since.
   pub listened: bool,
   /// The room where work filed from this one is told.
   pub work_room: i64,
   /// Whether the room was added from a chat service.
   #[serde(default)]
   pub added: bool,
-  /// The account whose private room this is: a BMO's own room on the record, or the owner's private room; null for
+  /// The account whose private room this is: a BMO's own room on the record, or a person's one-to-one; null for
   /// every other room, a group room every other member has left among them.
   pub private_of: Option<i64>,
-  /// Whether the room is a private room whose account is not known yet, so no account writes in it: the owner's
-  /// private room before an account is linked to his sender.
+  /// Whether the room is a private room whose account is not known yet, so no account writes in it.
   pub sealed: bool,
   /// Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of
   /// the room's own.

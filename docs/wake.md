@@ -81,8 +81,8 @@ its rounds.
   rule, every supervisor alike, over every word filed in the room, a person's or an agent's, and never wakes an
   agent with its own words.
 - **A user's own private chat needs no name and no open window,** the owner's and every other user's alike.
-  - The owner's private chat is his private room alone, found as anyone's is (`docs/receiver.md`, 「Identity, and
-    reaching the owner」).
+  - The administrator's private chat is his account's private room, found as anyone's is and marked his by
+    nothing (`docs/receiver.md`, 「Identity, and reaching the administrator」).
   - A user's own private chat is a room its chat service says is a one-to-one with the agent (its `privateTo`),
     with a person whose sender is linked to that user (`GET /senders/{sender}/user` on the web unit), so it holds
     only once the account model links them. The owner's own one-to-one on a messenger is such a chat, his sender
@@ -93,7 +93,7 @@ its rounds.
   - A room its chat service answers as a group with no `privateTo` is no one's private chat, whoever is in it, a
     room only the owner's own account is in among them: words there reach the session on the three grounds below
     alone.
-  - The turn tells the agent which of the three a room is (the owner's chat, another user's own chat or a group)
+  - The turn tells the agent which of the two a room is (a user's own chat or a group)
     since in a group most words are not for it.
 - **A private chat needs no name for a person's words alone.** An agent's words filed there, another agent's
   answer in the owner's private chat among them, wake an agent on the three grounds below and not because the chat
@@ -119,9 +119,10 @@ its rounds.
   an open window and a picture alike. The owner's answer to a job's open question is still handed to bmo-job,
   since that wakes no agent.
 - **Only a room the receiver listens to wakes an agent.** It listens to the rooms the console's room list
-  holds: the owner's private room, which needs nothing more, an added room, a room naming supervisors, a pinned
+  holds: an added room, a room naming supervisors, a pinned
   room, and a room on the listen list (`docs/store.md`, `allowed_chats`), less every room the owner denied
-  (`denied_chats`), which is how a room is kept and never answered. Every other
+  (`denied_chats`), which is how a room is kept and never answered. The administrator's private room is listened to
+  by the same lists and nothing more. Every other
   room's messages are kept and stand in the archive, and nothing past that is decided for them: no ground below
   is weighed, no session starts, and the start-up backlog passes the room by. The owner's answer to a job's
   open question in his private chat is still handed to bmo-job.

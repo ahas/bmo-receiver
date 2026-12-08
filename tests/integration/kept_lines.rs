@@ -26,7 +26,7 @@ async fn lines_in(scratch: &Scratch, chat_id: i64) -> Vec<serde_json::Value> {
 }
 
 #[tokio::test]
-async fn a_night_of_sleep_is_kept_in_the_owners_private_room_alone_and_sent_nowhere() {
+async fn a_night_of_sleep_is_kept_in_the_administrators_private_room_alone_and_sent_nowhere() {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));

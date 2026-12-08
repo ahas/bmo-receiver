@@ -237,7 +237,7 @@ impl RoadChanges {
     let receiver = &self.receiver;
     let concerned = match named(&fact.row().supervisor) {
       Some(supervisor) => crate::accounts::concerned_with(receiver, supervisor).await,
-      None => crate::accounts::Concerned::Owner,
+      None => crate::accounts::Concerned::Administrator,
     };
     let Some(room) = crate::accounts::concerned_room(receiver, concerned, "a road's change").await else {
       return Err(format!("{concerned}, whom the road's change concerns, has no private room"));

@@ -22,7 +22,6 @@ restricted = "RESTRICTED"
 
 # What kind of room the turn is in.
 [kinds]
-owner = "the owner's private chat"
 user = "a user's own private chat with you, where everything they say is addressed to you"
 group = "a group chat with other members"
 

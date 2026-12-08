@@ -39,17 +39,19 @@ const OWN_B: i64 = -4_411;
 const SHARED: i64 = -4_420;
 const OTHERS: i64 = -4_430;
 const SEALED: i64 = -4_440;
-// The room the chat service says is the administrator's own private chat.
-const OWNERS: i64 = -4_302;
+// The infrastructure room the configuration names, which no removal takes.
+const BOARD: i64 = -4_302;
 
 /// The receiver's routes for the administrator, under the console's token, on a data root of their own.
 async fn bench() -> (Scratch, Front) {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
-  let chats = vec![Arc::new(StandInChat::new("road-a").holding(&[OWNERS]).owners(OWNERS))];
-  let standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, deployment());
+  let chats = vec![Arc::new(StandInChat::new("road-a").holding(&[BOARD]))];
+  let mut given = deployment();
 
-  standing.receiver.keep_owners_room(Some(OWNERS));
+  given.infra_room = Some(BOARD);
+  let standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, given);
+
   let place: Arc<str> = scratch.address().into();
 
   standing.receiver.hold_place(place);
@@ -323,10 +325,10 @@ async fn an_accounts_removal_is_counted_then_taken_as_counted_and_nothing_of_any
 async fn a_refused_private_room_stops_the_removal_and_what_was_taken_before_stays_taken() {
   let (scratch, front) = bench().await;
   let data = front.data.path().to_path_buf();
-  let below = OWNERS - 100;
+  let below = BOARD - 100;
 
   private_room(&scratch, &data, below, Some(LEAVING)).await;
-  private_room(&scratch, &data, OWNERS, Some(LEAVING)).await;
+  private_room(&scratch, &data, BOARD, Some(LEAVING)).await;
   scratch
     .run(
       r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at") VALUES ($1, $2, $2, 1)"#,
@@ -337,10 +339,10 @@ async fn a_refused_private_room_stops_the_removal_and_what_was_taken_before_stay
   let (status, refused) = as_administrator(&front, "DELETE", &format!("/accounts/{LEAVING}")).await;
 
   assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-  assert_eq!(refused["code"], "owners-chat");
-  assert!(refused["error"].as_str().unwrap().contains(&OWNERS.to_string()), "{refused}");
+  assert_eq!(refused["code"], "infrastructure");
+  assert!(refused["error"].as_str().unwrap().contains(&BOARD.to_string()), "{refused}");
   assert_eq!(titled(&scratch, below).await, 0, "the room before it was taken");
-  assert_eq!(titled(&scratch, OWNERS).await, 1, "the refused room stands");
+  assert_eq!(titled(&scratch, BOARD).await, 1, "the refused room stands");
   assert_eq!(
     rows(
       &scratch,

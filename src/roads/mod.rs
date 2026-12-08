@@ -1,7 +1,7 @@
 //! The roads a room may be answered on (docs/receiver.md, 「The one hard rule」 and 「Identity, and reaching the
-//! owner」): each chat service the configuration lists, reached through bmo-chat-client, and the room's own record.
-//! Which service a room is on, whether it is the owner's private chat, who the agent is there and whose one-to-one
-//! it is are each that service's answer; what differs between services is read from what each declares. Nothing
+//! administrator」): each chat service the configuration lists, reached through bmo-chat-client, and the room's own
+//! record. Which service a room is on, who the agent is there and whose one-to-one it is are each that service's
+//! answer; what differs between services is read from what each declares. Nothing
 //! here compares a road's key to a literal.
 
 pub mod added;
@@ -33,21 +33,7 @@ use crate::receiver::{Receiver, Room};
 use crate::room_record::forget::{Forgetting, RoomForget};
 use crate::room_record::{Facing, RoomHolding, Says};
 use crate::{all, one};
-use receiver_codes::{RoomRemovalRefusal, RoomRemovalWarning};
-
-// The administrator's own private chat on any road, where reports and questions reach the administrator.
-fn owner_refusal<'a>(facing: &'a Facing<'a>) -> Says<'a, RoomRemovalRefusal> {
-  Box::pin(async move {
-    let owner = facing.receiver.roads().is_owner_room(facing.room).await;
-
-    Ok(owner.then_some(RoomRemovalRefusal::OwnersChat))
-  })
-}
-
-crate::room_holding!(RoomHolding::Refuses {
-  what: "the administrator's own private chat",
-  refuses: owner_refusal,
-});
+use receiver_codes::RoomRemovalWarning;
 
 // A room a chat service still holds, where a later message would register it anew, named by the road's key.
 fn reachable<'a>(facing: &'a Facing<'a>) -> Says<'a, RoomRemovalWarning> {
@@ -174,9 +160,6 @@ pub struct Roads {
   // The owner's sender, his number on every road, by which his one-to-one is told as anyone's is; given once the
   // receiver stands.
   owner: Arc<OnceLock<i64>>,
-  // The owner's private room as the receiver last found it, by which a room on the record alone is told his; given
-  // once the receiver stands.
-  owners_room: Arc<OnceLock<Arc<std::sync::RwLock<Option<i64>>>>>,
   // Where the account a send goes out in is read; given once the receiver stands, and the last given stands.
   accounts: Arc<Mutex<Option<Arc<dyn SendingAccount>>>>,
   // Where a person's messenger account is read; given once the receiver stands, and the last given stands.
@@ -217,7 +200,6 @@ impl Roads {
       answer_within: Duration::from_secs(KEPT.road_answer_seconds),
       store: Arc::default(),
       owner: Arc::default(),
-      owners_room: Arc::default(),
       accounts: Arc::default(),
       messengers: Arc::default(),
       attached: Kept::new(Duration::from_secs(KEPT.attached_seconds)),
@@ -246,33 +228,9 @@ impl Roads {
     }
   }
 
-  /// The owner's sender (docs/receiver.md, 「Identity, and reaching the owner」); the first given stands.
+  /// The owner's sender (docs/receiver.md, 「Identity, and reaching the administrator」); the first given stands.
   pub fn with_owner(&self, sender: i64) {
     let _ = self.owner.set(sender);
-  }
-
-  /// Where the receiver keeps the owner's private room as last found; the first given stands.
-  pub fn with_owners_room(&self, found: Arc<std::sync::RwLock<Option<i64>>>) {
-    let _ = self.owners_room.set(found);
-  }
-
-  // Whether a room on the record alone is the owner's private room as the receiver last found it.
-  fn found_owners(&self, chat_id: i64) -> bool {
-    self.owners_room() == Some(chat_id)
-  }
-
-  /// The owner's private room as the receiver last found it, none before it found one.
-  pub fn owners_room(&self) -> Option<i64> {
-    self
-      .owners_room
-      .get()
-      .and_then(|found| *found.read().unwrap_or_else(std::sync::PoisonError::into_inner))
-  }
-
-  /// Whether a room one-to-one with `private_to` is the owner's: his one-to-one is told as anyone's is, by the
-  /// person it is with.
-  pub fn owners(&self, private_to: Option<i64>) -> bool {
-    private_to.is_some() && private_to == self.owner.get().copied()
   }
 
   /// Whose one-to-one with the account a chat service says a room is, by the person's sender: none for a room the
@@ -726,19 +684,15 @@ impl Roads {
     None
   }
 
-  /// What the road a room is on says of it: whether it is the owner's private chat, who the agent is there, and
-  /// whose one-to-one with the agent it is. Each road's answer is kept for the span, and the road that holds the
-  /// room answers all three; a room is the owner's private chat where it is one-to-one with his sender, as anyone's
-  /// is told by the person it is with. A room no road holds is the owner's private chat where it is the private
-  /// room of his account the receiver last found, and,
-  /// where it stands on the record alone as a BMO's private room, one-to-one with its account's record identity, or
+  /// What the road a room is on says of it: who the agent is there, and whose one-to-one with the agent it is. Each
+  /// road's answer is kept for the span, and the road that holds the room answers both; no room is marked anyone's
+  /// in particular. A room no road holds is, where it stands on the record alone as a BMO's private room, one-to-one with its account's record identity, or
   /// sealed where that identity cannot be read.
   pub async fn room_facts(&self, chat_id: i64) -> Room {
     for key in self.chats.names() {
       let Some(Some(room)) = self.room_of(key, chat_id).await else { continue };
 
       return Room {
-        owner_room: self.owners(room.private_to),
         identity: room.identity,
         private_to: room.private_to,
         sealed: false,
@@ -756,7 +710,6 @@ impl Roads {
     };
 
     Room {
-      owner_room: self.owners(private_to) || self.found_owners(chat_id),
       private_to,
       sealed: private == RecordPrivate::Sealed,
       ..Room::default()
@@ -800,11 +753,6 @@ impl Roads {
     }
 
     matches!(room, Some(Some(room)) if room.identity.is_none())
-  }
-
-  /// Whether a room is the owner's private chat, as the road it is on says.
-  pub async fn is_owner_room(&self, chat_id: i64) -> bool {
-    self.room_facts(chat_id).await.owner_room
   }
 
   /// Who the agent is in a room: the number its words there are filed under, as the room's road says.

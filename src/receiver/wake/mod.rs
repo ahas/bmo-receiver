@@ -116,7 +116,10 @@ pub async fn woken_on(
 
   // The console reads a job's questions beside the queue, so a question settled here is news of the same kind
   // as a moved row, and so is one whose clock a talk has stopped.
-  if owner && room.owner_room && question::answered(receiver, inbound, basis.text).await? {
+  if owner
+    && crate::accounts::private_to_administrator(receiver, chat_id).await
+    && question::answered(receiver, inbound, basis.text).await?
+  {
     asked("the queue's standing moved", receiver.units.job.queue_moved(None).await);
 
     return Ok(());
@@ -617,12 +620,10 @@ pub async fn hand_owner_words(receiver: &Receiver, message: Inbound) -> Result<b
     return Ok(false);
   };
 
-  // His own chat, where who the default answerer is there is the road's to say and these words name none.
+  // The room the words are handed to, as its road says it; these words name no answerer.
   let room = Room {
-    owner_room: true,
     identity: None,
-    private_to: None,
-    sealed: false,
+    ..receiver.roads().room_facts(message.chat_id).await
   };
   let agent = default_designated(receiver).await?;
 

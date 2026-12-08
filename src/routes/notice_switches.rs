@@ -16,18 +16,16 @@ use crate::routes::{Answered, Refusal, Served, answered, refused};
 /// The kinds of notice a switch stands for.
 pub const KINDS: [&str; 2] = ["restart", "rest"];
 
-// The owner's private room the switches stand in, refused where he has none.
-async fn owners_room(served: &Served) -> Result<i64, Refusal> {
-  served
-    .receiver
-    .owners_room_now()
-    .await
-    .ok_or_else(|| refused(StatusCode::NOT_FOUND, "private-room-missing", "the owner has no private room"))
+// The administrator's private room the switches stand in, found off his account, refused where he has none.
+async fn administrators_room(served: &Served) -> Result<i64, Refusal> {
+  served.receiver.administrators_private_room().await.ok_or_else(|| {
+    refused(StatusCode::NOT_FOUND, "private-room-missing", "the administrator has no private room")
+  })
 }
 
 async fn standing(served: &Served) -> Answered {
   let receiver = &served.receiver;
-  let owner = owners_room(served).await?;
+  let owner = administrators_room(served).await?;
 
   answered(json!({
     "restart": notice_enabled(receiver.db(), owner, "restart").await,
@@ -55,7 +53,7 @@ pub async fn switch(State(served): State<Served>, Path(kind): Path<String>, body
     .and_then(|asked| asked.get("on").and_then(Value::as_bool))
     .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "on is a boolean."))?;
   let receiver = &served.receiver;
-  let owner = owners_room(&served).await?;
+  let owner = administrators_room(&served).await?;
 
   rows::set_notice(receiver.db(), owner, &kind, on)
     .await

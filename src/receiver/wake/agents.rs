@@ -767,7 +767,7 @@ pub async fn room_designated(
     said_fallback(chat_id, user);
   }
 
-  let alone = room.owner_room || private.is_some();
+  let alone = private.is_some();
 
   // A chat service's group room that names nobody and holds no supervisor's account is answered by nobody: the
   // default answerer would answer a room nobody called it into, which a room is kept from by naming nobody
@@ -792,9 +792,9 @@ pub async fn on_chat_service(receiver: &Receiver, chat_id: i64) -> bool {
   matches!(receiver.roads().own(chat_id).await, Some(crate::roads::Road::Service(_)))
 }
 
-/// Whether a room is a group room: neither the owner's private chat nor a one-to-one with a person.
+/// Whether a room is a group room: no one-to-one with a person.
 pub fn group_room(room: Room) -> bool {
-  !room.owner_room && !room.one_to_one()
+  !room.one_to_one()
 }
 
 // The group rooms whose answerer the journal last named, so a change of it is said once more.
@@ -829,13 +829,8 @@ pub async fn private_answerer(
   owned_by(receiver, &user).await
 }
 
-/// The user the account model links to the person a room is a one-to-one with, where its road says it is one and
-/// the room is not the owner's private chat.
+/// The user the account model links to the person a room is a one-to-one with, where its road says it is one.
 async fn one_to_one_user(receiver: &Receiver, room: Room) -> Result<Option<String>, NotReceived> {
-  if room.owner_room {
-    return Ok(None);
-  }
-
   let Some(person) = room.private_to else {
     return Ok(None);
   };

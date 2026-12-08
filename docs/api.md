@@ -96,13 +96,14 @@ placeholder that never moves; the package is never taken from a registry, and no
 
 | Route | Answers |
 |---|---|
-| `GET /owner` | `senderId`, the owner as a sender, and `room`, his private room found as anyone's is (below), null where none is found |
+| `GET /owner` | `senderId`, the owner as a sender, and `room`, the private room of the account the web unit names its administrator, found as anyone's is (below), null where none is found |
 | `GET /accounts/{account}/private-room` | `account` and `room`, the account's private room; `private-room-missing` (404) where none is found, `upstream-failed` (502) where the web unit or a chat service could not be read |
-| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room; for the owner's sender linked to no account yet, `account` null and `room` his private room as `GET /owner` answers it; `private-room-missing` (404) where no account is linked or no room is found |
+| `GET /senders/{sender}/private-room` | `account`, the account the web unit links the sender to, and `room`, its private room, the owner's sender's as anyone's; `private-room-missing` (404) where no account is linked or no room is found |
 
 - **Every person's private room is found one way, the owner's among them:** the room the receiver keeps as the
   account's (`private_rooms`), else a one-to-one a chat service answers for one of the account's senders and that
-  is private to the account, kept from then on. No room is configured as the owner's.
+  is private to the account, kept from then on. No room is configured or marked as the owner's or the
+  administrator's.
 - **Of several rooms kept as one account's, the one a notice can reach is its private room:** a room no chat
   service holding it speaks in with an account of its own, only in a person's account or only read, is passed
   over; among the rest a room of the person's own comes before a BMO's own room, and the lower number first. Where
@@ -189,11 +190,10 @@ placeholder that never moves; the package is never taken from a registry, and no
   and `stop`, the three branches a change may take for running work.
 - **A `Room`** is `id`, `title` (or null), `messageCount`, `lastMessageAt` (or null), `pinned`, `senders`, the
   people that have stood as a sender, `supervisors`, the names of the supervisors the room names to answer it, in
-  name order, empty where it names none, `ownerRoom`, `privateOf`, `registered`, `listened`, whether the receiver
-  listens to the room: it stands on the console's room list, being the owner's private room, an added room, a room
+  name order, empty where it names none, `privateOf`, `registered`, `listened`, whether the receiver
+  listens to the room: it stands on the console's room list, being an added room, a room
   naming supervisors, a pinned room, or a room on the listen list (`allowed_chats`, `docs/store.md`), one the owner
-  allowed with his allow command and has not denied since, and the owner has not denied it (`denied_chats`), his
-  private room excepted. Every room's messages are kept whether it is
+  allowed with his allow command and has not denied since, and the owner has not denied it (`denied_chats`). Every room's messages are kept whether it is
   listened to or not; a room that is not wakes no agent and starts no session (`docs/wake.md`, 「Who reaches the
   session」), and a chat service asking about it is answered that it is not listened to; `workRoom`, where the news,
   questions and answers of work filed from it are told, and `added`, whether it was added from a chat service

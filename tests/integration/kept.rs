@@ -21,7 +21,7 @@ use crate::integration::common::units::{AGENT, OWNER, StandInChat, registration,
 // The span the tests keep an answer for: long enough that a read straight after another falls inside it.
 const SPAN: Duration = Duration::from_millis(1500);
 
-// A room the chat service holds, as the owner's private chat, and one it does not.
+// A room the chat service holds, and one it does not.
 const HELD: i64 = -701;
 const NOT_HELD: i64 = -702;
 
@@ -41,24 +41,23 @@ async fn a_rooms_facts_are_asked_once_within_the_span_and_again_after_it() {
 
   roads.with_owner(OWNER);
 
-  assert!(roads.room_facts(HELD).await.owner_room);
+  assert_eq!(roads.room_facts(HELD).await.identity, Some(7));
   assert_eq!(roads.identity_in(HELD).await, Some(7));
-  assert!(roads.is_owner_room(HELD).await);
   assert_eq!(roads.room_road(HELD).await.as_deref(), Some("chat-a"));
   assert_eq!(asked(&chat), 1, "every fact of the room within the span is the one answer kept");
 
   assert_eq!(roads.room_road(NOT_HELD).await, None);
-  assert!(!roads.is_owner_room(NOT_HELD).await);
+  assert_eq!(roads.identity_in(NOT_HELD).await, None);
   assert_eq!(asked(&chat), 2, "a room the service does not hold is kept as not held");
 
   roads.forget_room(HELD);
-  assert!(roads.is_owner_room(HELD).await);
+  assert_eq!(roads.identity_in(HELD).await, Some(7));
   assert_eq!(asked(&chat), 3, "a room let go is asked again");
 
   tokio::time::sleep(SPAN + Duration::from_millis(100)).await;
 
-  assert!(roads.is_owner_room(HELD).await);
-  assert!(!roads.is_owner_room(NOT_HELD).await);
+  assert_eq!(roads.identity_in(HELD).await, Some(7));
+  assert_eq!(roads.identity_in(NOT_HELD).await, None);
   assert_eq!(asked(&chat), 5, "past the span each room is asked again");
 }
 
@@ -71,9 +70,10 @@ async fn a_chat_service_that_does_not_answer_is_waited_for_once_and_passed_by_fo
   let began = std::time::Instant::now();
 
   for room in [HELD, NOT_HELD, -703, -704, -705] {
-    assert!(
-      !roads.is_owner_room(room).await,
-      "a room its service does not answer for is no owner's room"
+    assert_eq!(
+      roads.identity_in(room).await,
+      None,
+      "a room its service does not answer for has no identity"
     );
   }
 
@@ -166,7 +166,7 @@ async fn the_agents_are_asked_once_within_the_span_and_again_after_it() {
 
 #[tokio::test]
 async fn the_room_list_reads_no_agents_and_a_page_reads_the_rooms_facts_kept() {
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
   let chat = service();
   let front = stood_on(&scratch, OWNER, vec![chat.clone()]).await;
   let agency = front.standing.agency.clone();

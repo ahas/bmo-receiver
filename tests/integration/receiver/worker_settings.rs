@@ -37,7 +37,6 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "pinned": false,
         "senders": [OWNER],
         "supervisors": [],
-        "ownerRoom": false,
         "registered": true,
         "listened": false,
         "workRoom": 7,
@@ -61,7 +60,6 @@ async fn the_owner_is_read_once_and_a_room_reads_as_the_deployment_sees_it() {
         "pinned": false,
         "senders": [],
         "supervisors": [],
-        "ownerRoom": false,
         "registered": false,
         "listened": false,
         "workRoom": OWNER,
@@ -493,8 +491,10 @@ async fn a_persons_private_room_is_found_the_same_way_for_the_owner_and_anyone_e
   );
 }
 
+// "No sender is the administrator's in particular": his sender linked to no account has no private room, as anyone's,
+// though a room stands up on the record for him.
 #[tokio::test]
-async fn the_owners_sender_linked_to_no_account_yet_answers_the_room_stood_up_for_him() {
+async fn the_owners_sender_linked_to_no_account_has_no_private_room_as_anyones() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -502,17 +502,14 @@ async fn the_owners_sender_linked_to_no_account_yet_answers_the_room_stood_up_fo
   bmo_receiver::store::settings::set(scratch.db(), bmo_receiver::owner_room::MADE, "-900")
     .await
     .unwrap();
-  front.receiver().keep_owners_room(None);
 
-  assert_eq!(
-    get(&front, &format!("/senders/{OWNER}/private-room")).await,
-    (StatusCode::OK, json!({ "account": null, "room": -900 })),
-  );
+  for sender in [OWNER, 8008] {
+    let (status, refusal) = get(&front, &format!("/senders/{sender}/private-room")).await;
 
-  // Another sender linked to no account still has none.
-  let (status, refusal) = get(&front, "/senders/8008/private-room").await;
-  assert_eq!(
-    (status, refusal["code"].clone()),
-    (StatusCode::NOT_FOUND, json!("private-room-missing"))
-  );
+    assert_eq!(
+      (status, refusal["code"].clone()),
+      (StatusCode::NOT_FOUND, json!("private-room-missing")),
+      "{sender}"
+    );
+  }
 }

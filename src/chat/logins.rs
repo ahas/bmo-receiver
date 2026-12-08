@@ -36,8 +36,13 @@ impl Hearer for Logins {
         return;
       };
 
-      if let Err(why) = self.receiver.speech().say_to_owner(notice.trim()).await {
-        eprintln!("bmo-receiver: a login's end was not said in the owner's chat: {why}");
+      let Some(room) = self.receiver.administrators_private_room().await else {
+        eprintln!("bmo-receiver: a login's end was not said: the administrator has no private room");
+        return;
+      };
+
+      if let Err(why) = self.receiver.speech().say(room, notice.trim()).await {
+        eprintln!("bmo-receiver: a login's end was not said in the administrator's private room: {why}");
       }
     })
   }

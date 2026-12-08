@@ -1,6 +1,6 @@
-//! The owner's private room (docs/receiver.md, 「Identity, and reaching the owner」): the private room of his
-//! account, found the way anyone's is; a chat service's one-to-one with his sender is his as `privateTo` says; no
-//! room is found where his account keeps none, and the command stands one up once.
+//! The administrator's private room (docs/receiver.md, 「Reaching the administrator」): the private room of the
+//! account the web unit names its administrator, found the way anyone's is; no room is marked his, none is found where
+//! his account keeps none, and the command stands one up once, reached while no account is named administrator.
 
 use std::sync::Arc;
 
@@ -19,26 +19,23 @@ use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInCha
 const PRIVATE: i64 = -9_000_000_000_010;
 
 #[tokio::test]
-async fn the_owners_room_is_his_accounts_private_room_found_as_anyones() {
-  let scratch = Scratch::new().await;
+async fn the_administrators_room_is_his_accounts_private_room_found_as_anyones() {
+  let scratch = Scratch::unseeded().await;
   let data = tempdir().unwrap();
   let road = || vec![Arc::new(StandInChat::new("road-a").holding(&[OWNER]).owners(OWNER))];
   let found = unrun(scratch.db(), DataRoot::new(data.path()), road(), deployment());
   let receiver = found.receiver.clone();
 
-  receiver.keep_owners_room(None);
   found.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
   keep_private(scratch.db(), PRIVATE, Some(OWNERS_ACCOUNT)).await.unwrap();
 
-  assert_eq!(receiver.find_owners_room().await, Some(PRIVATE), "his account's private room");
-  assert!(receiver.roads().is_owner_room(PRIVATE).await, "the room found is the owner's");
-  assert!(
-    receiver.roads().is_owner_room(OWNER).await,
-    "a service's one-to-one with his sender is his by its privateTo"
+  assert_eq!(
+    receiver.administrators_private_room().await,
+    Some(PRIVATE),
+    "his account's private room"
   );
-  assert_eq!((receiver.owner_room(), receiver.owner_id()), (Some(PRIVATE), OWNER));
 
-  let other = Scratch::new().await;
+  let other = Scratch::unseeded().await;
   let none = unrun(
     other.db(),
     DataRoot::new(data.path()),
@@ -46,24 +43,21 @@ async fn the_owners_room_is_his_accounts_private_room_found_as_anyones() {
     deployment(),
   );
 
-  none.receiver.keep_owners_room(None);
   none.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
 
   assert_eq!(
-    none.receiver.find_owners_room().await,
+    none.receiver.administrators_private_room().await,
     None,
     "no room is made up where he keeps none and no service holds a one-to-one with him"
   );
-  assert_eq!(none.receiver.owner_room(), None);
 
-  let third = Scratch::new().await;
+  let third = Scratch::unseeded().await;
   let asked = unrun(third.db(), DataRoot::new(data.path()), road(), deployment());
 
-  asked.receiver.keep_owners_room(None);
   asked.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
 
   assert_eq!(
-    asked.receiver.find_owners_room().await,
+    asked.receiver.administrators_private_room().await,
     Some(OWNER),
     "where the record keeps none, the service's one-to-one with his sender is found"
   );
@@ -79,7 +73,7 @@ const READ_ALONE: i64 = -9_000_000_000_011;
 
 #[tokio::test]
 async fn a_private_room_no_service_speaks_in_with_its_own_voice_is_passed_over_while_another_is_kept() {
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
   let data = tempdir().unwrap();
   let roads = vec![
     Arc::new(
@@ -98,12 +92,11 @@ async fn a_private_room_no_service_speaks_in_with_its_own_voice_is_passed_over_w
   let found = unrun(scratch.db(), DataRoot::new(data.path()), roads, deployment());
   let receiver = found.receiver.clone();
 
-  receiver.keep_owners_room(None);
   found.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
   keep_private(scratch.db(), READ_ALONE, Some(OWNERS_ACCOUNT)).await.unwrap();
 
   assert_eq!(
-    receiver.find_owners_room().await,
+    receiver.administrators_private_room().await,
     Some(READ_ALONE),
     "the one private room kept stands, though no service speaks there with its own voice"
   );
@@ -111,7 +104,7 @@ async fn a_private_room_no_service_speaks_in_with_its_own_voice_is_passed_over_w
   keep_private(scratch.db(), OWNER, Some(OWNERS_ACCOUNT)).await.unwrap();
 
   assert_eq!(
-    receiver.find_owners_room().await,
+    receiver.administrators_private_room().await,
     Some(OWNER),
     "the room a service speaks in with its own voice comes first, though its number is higher"
   );
@@ -119,7 +112,7 @@ async fn a_private_room_no_service_speaks_in_with_its_own_voice_is_passed_over_w
 
 #[tokio::test]
 async fn the_command_stands_the_room_up_once_on_the_record_alone() {
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
   let (room, made) = stand_up(scratch.db(), AGENT, "the owner's room").await.unwrap();
 
   assert!(made && room < 0, "a room numbered below every room: {room}");
@@ -155,7 +148,7 @@ async fn the_command_stands_the_room_up_once_on_the_record_alone() {
 async fn a_room_number_once_given_is_never_given_again_and_stays_below_every_room_the_store_holds() {
   use bmo_receiver::roads::record::next_room;
 
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
 
   // A room another provider numbered stands only in the messages: the next number goes below it.
   scratch
@@ -196,45 +189,46 @@ async fn a_room_number_once_given_is_never_given_again_and_stays_below_every_roo
 
 #[tokio::test]
 async fn the_records_first_room_is_the_top_of_its_range() {
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
 
   assert_eq!(bmo_receiver::roads::record::next_room(scratch.db()).await.unwrap(), -9_000_000_000_001);
 }
 
 #[tokio::test]
 async fn the_room_the_command_stood_up_is_found_at_start_linked_or_not() {
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
   let data = tempdir().unwrap();
   let (room, _) = stand_up(scratch.db(), AGENT, "the owner's room").await.unwrap();
   let start = || async {
-    let standing = unrun(
+    unrun(
       scratch.db(),
       DataRoot::new(data.path()),
       vec![Arc::new(StandInChat::new("road-a"))],
       deployment(),
-    );
-
-    standing.receiver.keep_owners_room(None);
-    standing
+    )
   };
 
-  // Before his sender is linked to an account, the room stood up for him is his.
-  let unlinked = start().await;
+  // While the web unit names no administrator, the room stood up on the record is where he is reached.
+  let unnamed = start().await;
 
-  at_start(&unlinked.receiver).await.unwrap();
+  *unnamed.web.administrator.lock().unwrap() = None;
+  at_start(&unnamed.receiver).await.unwrap();
   assert_eq!(
-    unlinked.receiver.owner_room(),
+    unnamed.receiver.administrators_private_room().await,
     Some(room),
-    "the stood-up room, while no account is linked"
+    "the stood-up room, while no account is named administrator"
   );
-  assert!(unlinked.receiver.roads().is_owner_room(room).await);
 
-  // Once it is linked, the start keeps the room as his account's and finds it as anyone's.
+  // Once his sender is linked, the start keeps the room as his account's and finds it as anyone's.
   let linked = start().await;
 
   linked.web.linking(OWNER, OWNERS_ACCOUNT.to_string());
   at_start(&linked.receiver).await.unwrap();
-  assert_eq!(linked.receiver.owner_room(), Some(room), "his account's private room");
+  assert_eq!(
+    linked.receiver.administrators_private_room().await,
+    Some(room),
+    "his account's private room"
+  );
   assert_eq!(
     scratch.texts(r#"SELECT "chat_id" || ' ' || "account" FROM "private_rooms""#).await,
     [format!("{room} {OWNERS_ACCOUNT}")],

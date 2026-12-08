@@ -999,9 +999,9 @@ impl Conversations {
     self.0.receiver.owner_id()
   }
 
-  /// The owner's private room, found where it was not yet; none where he has none.
-  pub async fn owners_room(&self) -> Option<i64> {
-    self.0.receiver.owners_room_now().await
+  /// The private room of the administrator's account, found afresh; none where he has none.
+  pub async fn administrators_room(&self) -> Option<i64> {
+    self.0.receiver.administrators_private_room().await
   }
 
   /// Every event of a room goes out as the agent's own: under the speaker its turns there are shown as.
@@ -1705,9 +1705,7 @@ impl Conversations {
       return;
     }
 
-    let owner_room = self.0.receiver.roads().is_owner_room(chat_id).await;
     let room = Room {
-      owner_room,
       identity: None,
       private_to: None,
       sealed: false,
@@ -1742,7 +1740,7 @@ impl Conversations {
           conv.instruction_ids.extend(id);
           conv.instruction_roads.extend(via);
           conv.instruction_events.extend(events);
-          conv.held.all_from_owner = owner_room;
+          conv.held.all_from_owner = false;
 
           if let Some(back) = back {
             conv.take_back(back);
@@ -2389,15 +2387,11 @@ impl Conversations {
     let unread_before = batch.is_empty().then_some(held.last_consumed_id);
 
     // The round's privilege is its own people's words', in any room and whatever an earlier round of the
-    // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is the
-    // owner's in his private room alone (docs/unified-bmo.md).
+    // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is nobody's,
+    // whichever room it is in (docs/unified-bmo.md).
     let lines = self.lines_of(chat_id, &batch).await;
 
-    held.all_from_owner = if lines.peoples.is_empty() {
-      room.owner_room
-    } else {
-      lines.peoples.iter().all(|sender| *sender == owner)
-    };
+    held.all_from_owner = !lines.peoples.is_empty() && lines.peoples.iter().all(|sender| *sender == owner);
 
     // The turn this supervisor carries now, written down for whoever asks whose account its verbs act as
     // (docs/api.md, 「Supervisors」). A word brought in from another room, a line kept under another agent's name
@@ -2425,7 +2419,7 @@ impl Conversations {
 
     // A round the open window alone let in is the agent's to judge first, before any reference or gate;
     // a skip ends it there with nothing sent.
-    if self.judged_first(chat_id, room, &batch, instructions.len())
+    if self.judged_first(chat_id, &batch, instructions.len())
       && let Some(passed) = self.supervise(chat_id, round, &batch, &mut held, &via).await?
     {
       self.consume(chat_id, &batch).await;
@@ -2783,15 +2777,15 @@ impl Conversations {
       }
     }
 
-    // A notice turn of the owner's private chat is heard as well as read (docs/voiced-notices.md, 「The summary of
-    // a notice turn」): nobody spoke in its round, a line the service itself put in the room being nobody, and it
-    // sent a line.
+    // A notice turn of the room the administrator's account is reached in is heard as well as read
+    // (docs/voiced-notices.md, 「The summary of a notice turn」): nobody spoke in its round, a line the service itself
+    // put in the room being nobody, and it sent a line.
     let agents = rows::agent_message_ids(self.0.receiver.db(), chat_id, &batch).await.unwrap_or_default();
 
     if let Some(sent) = &sent
-      && self.0.receiver.is_owners_room(chat_id)
       && !super::briefing::somebody_spoke(&batch, &agents)
       && !instructions.is_empty()
+      && self.administrators_room().await == Some(chat_id)
       && super::briefing::speaks(&receiver, self.agent()).await
     {
       self.summarise(chat_id, &mut held, &via, sent).await;
@@ -2893,7 +2887,7 @@ impl Conversations {
 
   // Whether a round is the agent's to judge first: words of a room that is not the owner's chat, every one of
   // them let in by the open window alone, with no quiet instruction beside them. The marks are spent either way.
-  fn judged_first(&self, chat_id: i64, room: Room, batch: &[Inbound], instructions: usize) -> bool {
+  fn judged_first(&self, chat_id: i64, batch: &[Inbound], instructions: usize) -> bool {
     let mut state = self.state();
     let marked = state.window_only.entry(chat_id).or_default();
     let alone = !batch.is_empty() && batch.iter().all(|message| marked.contains(&message.message_id));
@@ -2902,7 +2896,7 @@ impl Conversations {
       marked.remove(&message.message_id);
     }
 
-    alone && instructions == 0 && !room.owner_room && !self.0.receiver.is_owners_room(chat_id)
+    alone && instructions == 0
   }
 
   /// The situation notes the agent owes written, each by one turn of its one session in the room the note
@@ -3161,7 +3155,6 @@ impl Conversations {
   // may be woken by it (docs/wake.md, 「Who is woken」).
   async fn hand_filed(&self, chat_id: i64, message_id: i64, via: &str, room: Room) {
     let declared = Room {
-      owner_room: room.owner_room,
       identity: self.0.receiver.roads().identity_in(chat_id).await.or(room.identity),
       private_to: room.private_to,
       sealed: room.sealed,
@@ -3650,7 +3643,10 @@ impl Conversations {
     let receiver = self.receiver();
     let db = receiver.db();
     let owner = self.owner();
-    let room_id = self.owners_room().await.ok_or_else(|| Fault::new("the owner has no private room"))?;
+    let room_id = self
+      .administrators_room()
+      .await
+      .ok_or_else(|| Fault::new("the administrator has no private room"))?;
     let name = crate::receiver::reads::display_name(db, owner)
       .await?
       .unwrap_or_else(|| CHAT_ROUND.typed.nameless.clone());
@@ -3726,9 +3722,9 @@ impl Conversations {
     // The talk is one person's words, his own, in his own room, so it is carried as his turn: the speaker is the
     // one the room's words are his under, and his tools stand open to it for as long as it runs.
     let owners = self
-      .owners_room()
+      .administrators_room()
       .await
-      .ok_or_else(|| TalkFailure::Other("the owner has no private room".into()))?;
+      .ok_or_else(|| TalkFailure::Other("the administrator has no private room".into()))?;
     let _answering = self.begin_answering(Answering::of(owners).holding([self.owner()]));
 
     super::talk::answer(self, request).await

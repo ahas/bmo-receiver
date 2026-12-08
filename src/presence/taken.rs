@@ -106,7 +106,7 @@ pub async fn typing_marked(receiver: &Receiver, mark: TypingMark) {
 // Whether a room takes what a chat service tells of it: one the receiver holds whose chosen list, where it chose
 // one, names the service.
 async fn takes(receiver: &Receiver, room: i64, via: &str) -> bool {
-  let held = receiver.is_owners_room(room) || reads::recorded(receiver.db(), room).await.unwrap_or(false);
+  let held = reads::recorded(receiver.db(), room).await.unwrap_or(false);
 
   held && receiver.roads().admits(room, via).await
 }

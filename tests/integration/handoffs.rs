@@ -275,9 +275,8 @@ async fn a_handoff_asked_again_within_the_span_does_not_reach_the_session_and_an
 
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: Some(7),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }

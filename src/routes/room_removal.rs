@@ -281,6 +281,10 @@ pub(super) async fn carry(receiver: &Receiver, room: i64, by: &str) -> Result<Ca
 
   let units = holders(receiver, room).await;
 
+  if let Err(why) = crate::accounts::mark_removed(receiver.db(), room).await {
+    println!("bmo-receiver: the room {room} was not marked removed: {}", why.detail);
+  }
+
   receiver.news().room_removed(room);
   eprintln!("bmo-receiver: the room {room}'s registration was removed, as {by} asked");
 

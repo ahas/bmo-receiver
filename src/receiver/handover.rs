@@ -167,7 +167,6 @@ impl Receiver {
     }
 
     Room {
-      owner_room: self.roads().owners(facts.private_to),
       identity: facts.identity,
       private_to: facts.private_to,
       sealed: false,
@@ -303,7 +302,7 @@ impl ChatReceiver for Receiver {
     // service's, the owner's own commands in it always (docs/receiver.md, 「Keeping a room never added」).
     let room = self.room_of(room_id, message.room).await;
     let unkept = self
-      .unkept(room_id, &message.via, account_id, room)
+      .unkept(room_id, &message.via, account_id)
       .await
       .map_err(|why| failed(NotReceived::Store(why)))?;
     let command = matches!(message.origin, MessageOrigin::Live)

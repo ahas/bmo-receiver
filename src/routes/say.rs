@@ -39,13 +39,16 @@ fn leading_integer(text: &str) -> Option<i64> {
   digits.parse::<i64>().ok().and_then(|number| number.checked_mul(sign))
 }
 
-// Whether the room is one the receiver serves: the owner's own, or one its record holds a title or a message for.
+// Whether the room is one the receiver serves: one its record holds a title or a message for, or one it keeps as
+// an account's private room, anyone's alike.
 pub(crate) async fn known(receiver: &Receiver, chat_id: i64) -> Result<bool, Refusal> {
-  if receiver.is_owners_room(chat_id) {
+  if reads::recorded(receiver.db(), chat_id).await.map_err(store)? {
     return Ok(true);
   }
 
-  reads::recorded(receiver.db(), chat_id).await.map_err(store)
+  let kept = crate::accounts::kept_privacy(receiver.db(), chat_id).await.map_err(store)?;
+
+  Ok(matches!(kept, Some(crate::accounts::Privacy::Of(_))))
 }
 
 // The message the words answer, where they name one: refused where they name one the room does not hold.

@@ -190,15 +190,6 @@ impl Speech {
     }
   }
 
-  /// A line said straight to the owner, in his private room; `NoRoad` where he has none.
-  pub async fn say_to_owner(&self, text: &str) -> Result<Option<i64>, NotSaid> {
-    let room = self.units.roads.owners_room().ok_or(NotSaid::NoRoad {
-      chat_id: self.deployment.owner_id,
-    })?;
-
-    self.say(room, text).await
-  }
-
   /// A room just shut told so, in the one fixed line; nothing where no sentence can be made of it.
   pub async fn denied(&self, chat_id: i64) -> Result<Option<i64>, NotSaid> {
     self.say_line(chat_id, &FixedLine::ChatDenied).await
@@ -321,7 +312,7 @@ impl Speech {
     } = *said;
     let roads = &self.units.roads;
     // The words are the speaking agent's: under its own number in the room, the room's road's or else the
-    // record's, and its own name (docs/receiver.md, 「Identity, and reaching the owner」).
+    // record's, and its own name (docs/receiver.md, 「Identity, and reaching the administrator」).
     let default = self.default_answerer.name();
     let speaker = agent.unwrap_or(&default);
     // The default answerer is the road's own voice there; the configured agent's words stand under the

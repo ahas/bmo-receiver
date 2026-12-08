@@ -34,8 +34,8 @@ pub async fn take_down(receiver: &Receiver) {
   numbers.sort_unstable();
   numbers.dedup();
 
-  let Some(owner) = receiver.owners_room_now().await else {
-    eprintln!("bmo-receiver: the owner has no private room, so the boards left pinned there wait");
+  let Some(owner) = receiver.administrators_private_room().await else {
+    eprintln!("bmo-receiver: the administrator has no private room, so the boards left pinned there wait");
 
     return;
   };

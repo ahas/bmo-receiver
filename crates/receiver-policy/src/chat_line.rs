@@ -35,7 +35,6 @@ pub struct Room {
   pub brief_cleared: String,
   pub mark: String,
   pub roster: String,
-  pub roster_owner_room: String,
   pub kinds: RosterKinds,
 }
 
@@ -53,7 +52,6 @@ pub struct Downgrade {
   pub fact: String,
   pub intent: String,
   pub follow_up: String,
-  pub owner_room: String,
   pub room: String,
 }
 

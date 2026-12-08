@@ -1,5 +1,5 @@
 //! The owner's private room stood up once on the record alone (docs/boundary-api.md, 「The service and its
-//! commands」, `owner-room`; docs/receiver.md, 「Identity, and reaching the owner」): numbered as a console room is,
+//! commands」, `owner-room`; docs/receiver.md, 「Identity, and reaching the administrator」): numbered as a console room is,
 //! the record its one provider, naming no supervisor so the default answerer answers it, the configured agent
 //! holding a number of the console's own there, and the owner there as the sender he is on every road.
 

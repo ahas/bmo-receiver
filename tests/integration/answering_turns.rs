@@ -54,16 +54,14 @@ const BOUND: Duration = Duration::from_secs(3);
 
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: None,
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }
 
 fn group_room() -> Room {
   Room {
-    owner_room: false,
     identity: None,
     private_to: None,
     sealed: false,
@@ -606,7 +604,9 @@ async fn a_console_talk_is_recorded_as_the_speaker_s_own_words() {
 
   assert_eq!(
     turns.runner.default_answerer().answering(),
-    Some(Answering::of(turns.standing.receiver.owner_room().unwrap()).holding([OWNER])),
+    Some(
+      Answering::of(turns.standing.receiver.administrators_private_room().await.unwrap()).holding([OWNER])
+    ),
     "the talk is one person's own words in his own room"
   );
 

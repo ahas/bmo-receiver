@@ -12,10 +12,6 @@ pub enum RoomRemovalRefusal {
   SeededRoom,
   #[error("the room is the infrastructure room the configuration names")]
   Infrastructure,
-  #[error(
-    "the room is the administrator's own private chat, where reports and questions reach the administrator"
-  )]
-  OwnersChat,
   #[error("only the administrator removes a room's registration")]
   NotAdministrator,
   #[error("the room's number is not a room's number")]
@@ -25,7 +21,7 @@ pub enum RoomRemovalRefusal {
 impl RoomRemovalRefusal {
   fn answers(&self) -> StatusCode {
     match self {
-      Self::SeededRoom | Self::Infrastructure | Self::OwnersChat => StatusCode::CONFLICT,
+      Self::SeededRoom | Self::Infrastructure => StatusCode::CONFLICT,
       Self::NotAdministrator => StatusCode::FORBIDDEN,
       Self::Chat => StatusCode::BAD_REQUEST,
     }

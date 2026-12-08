@@ -96,7 +96,7 @@ pub fn rest_line(kind: RestKind, until: Option<i64>) -> FixedLine {
 /// The line the owner hears as the silence begins, rendered in the rooms' language where the web unit stands; none
 /// where his private chat's rest switch is off.
 pub async fn tell_rest(receiver: &Receiver, line: &FixedLine) -> Result<(), NotSaid> {
-  let owner = crate::accounts::Concerned::Owner;
+  let owner = crate::accounts::Concerned::Administrator;
   let Some(room) = crate::accounts::concerned_room(receiver, owner, "the rest's beginning").await else {
     return Ok(());
   };

@@ -71,8 +71,22 @@ impl SharedSchema {
 }
 
 impl Scratch {
-  /// A migrated, empty receiver database of the test's own: a copy of the one this binary migrated.
+  /// A migrated receiver database of the test's own, a copy of the one this binary migrated, holding what a
+  /// deployment holds of its administrator: his account's private room, the owner's one-to-one, kept as that
+  /// account's and on the listen list, as the start's carry-over leaves it, so what concerns the administrator
+  /// reaches a room as it does in a deployment, where nothing marks that room his.
   pub async fn new() -> Scratch {
+    let scratch = Self::unseeded().await;
+
+    bmo_receiver::accounts::keep_private(scratch.db(), units::OWNER, Some(units::OWNERS_ACCOUNT))
+      .await
+      .unwrap();
+    bmo_receiver::receiver::rows::allow_chat(scratch.db(), units::OWNER).await.unwrap();
+    scratch
+  }
+
+  /// A migrated, empty receiver database of the test's own, holding no private room and no listened room.
+  pub async fn unseeded() -> Scratch {
     Self::copied(scratch::copy().await).await
   }
 

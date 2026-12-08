@@ -80,9 +80,8 @@ async fn the_route_writes_the_word_with_the_reason_asked_and_runs_no_turn() {
 
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: Some(7),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }

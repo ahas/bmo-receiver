@@ -15,7 +15,6 @@ pub struct Header {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kinds {
-  pub owner: String,
   pub user: String,
   pub group: String,
 }

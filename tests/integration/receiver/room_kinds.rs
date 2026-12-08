@@ -223,7 +223,6 @@ fn kinds() -> Vec<Kind> {
 
 fn room(kind: &Kind) -> Room {
   Room {
-    owner_room: false,
     identity: kind.identity,
     private_to: None,
     sealed: false,
@@ -883,7 +882,6 @@ impl BotGroup {
 
   fn room(&self) -> Room {
     Room {
-      owner_room: false,
       identity: Some(BOT),
       private_to: None,
       sealed: false,
@@ -1133,7 +1131,6 @@ async fn a_members_line_handed_in_the_avatar_voice_stays_theirs_and_wakes_as_any
       &member,
       &Context::default(),
       Room {
-        owner_room: false,
         identity: Some(OWNER),
         private_to: None,
         sealed: false,
@@ -1228,7 +1225,6 @@ async fn the_agents_answer_sent_through_a_persons_account_stays_its_own_beside_t
 
   let receiver = &stand.receiver;
   let room = Room {
-    owner_room: false,
     identity: Some(OWNER),
     private_to: None,
     sealed: false,

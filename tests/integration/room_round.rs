@@ -46,9 +46,8 @@ const LATER: &str = "words said while the turn works";
 // The owner's private chat, the room every round of these tests runs in.
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: Some(7),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }
@@ -1247,7 +1246,6 @@ async fn a_round_of_the_owners_own_words_is_privileged_in_any_room_after_a_quiet
   let receiver = standing.receiver.clone();
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
   let lab = Room {
-    owner_room: false,
     identity: Some(7),
     private_to: None,
     sealed: false,
@@ -1322,7 +1320,6 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_leaves_the_round_hi
   };
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), gathering, AGENT);
   let lab = Room {
-    owner_room: false,
     identity: Some(7),
     private_to: None,
     sealed: false,

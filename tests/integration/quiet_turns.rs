@@ -37,9 +37,8 @@ const BACKGROUND: &str = "Messages of this room that called nobody";
 
 fn owners_room() -> Room {
   Room {
-    owner_room: true,
     identity: Some(7),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   }
 }

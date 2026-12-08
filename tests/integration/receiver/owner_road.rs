@@ -63,7 +63,7 @@ async fn a_line_nobody_asked_for_is_kept_in_the_owners_record_and_goes_on_the_ro
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![platform.clone(), screen.clone()]);
   let speech = standing.receiver.speech();
 
-  let kept = speech.say_to_owner("the job is done").await.unwrap().unwrap();
+  let kept = speech.say(OWNER, "the job is done").await.unwrap().unwrap();
   let sent = speech.say(ROOM, "the game begins").await.unwrap();
   speech.denied(ROOM).await.unwrap();
 

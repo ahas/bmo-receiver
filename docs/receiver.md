@@ -227,9 +227,8 @@ flowchart TD
   keeps messages of it: an agent's console room is born with the record as its one provider.
 - **No chat service is asked of a room the record holds alone by its own rows:** one whose chosen list names no
   chat service the configuration lists, or one whose list was never chosen and whose number the record gave. What
-  such a room is comes from its record, whether every chat service is up or down: it is the owner's private chat
-  only where it is the owner's private room the configuration names, it is a one-to-one only where it is a BMO's
-  private room, with its owner account's record identity (「Console rooms and accounts」 below), the agent's words there
+  such a room is comes from its record, whether every chat service is up or down: it is a one-to-one only where it
+  is a private room the record keeps, with its owner account's record identity (「Console rooms and accounts」 below), the agent's words there
   stand under no number of a road's, no road reads it in the owner's account, and its own road is the record. Its
   words are kept and wake its answerers by the one rule every room's words are judged by (`docs/wake.md`). Every
   other room's facts are asked of the chat services that may hold it.
@@ -460,8 +459,8 @@ flowchart TD
   reads there, and for one room over both. A line read through a person's account follows the room's choice, else
   that person's, else the service's; any other line the room's, else the service's. Nothing set keeps it, so
   nothing changes until somebody chooses.
-- **The rooms it rules are those nothing else holds:** a room handed over by a chat service that is not the
-  owner's private chat, not on the listen list, not denied there, not added, naming no supervisor, not pinned,
+- **The rooms it rules are those nothing else holds:** a room handed over by a chat service that is not on the
+  listen list, not denied there, not added, naming no supervisor, not pinned,
   and no person's one-to-one with a supervisor's own account (`docs/wake.md`, 「Who reaches the session」). Every
   other room is kept whatever is set, since an agent may read or answer it, and a denied room is kept because
   denying it was the owner's word to keep it unanswered.
@@ -647,8 +646,7 @@ flowchart TD
   among them. A member let in or taken out of a private room is refused for every account, its
   own among them.
 - **A sealed private room is written in by no account.** A room kept as no one's whose privacy cannot be asked,
-  the agency not answering, refuses every account's write 502 `upstream-failed`; the owner's private room is
-  private whatever the web unit answers, so it is read as sealed while its account cannot be asked. A BMO's own
+  the agency not answering, refuses every account's write 502 `upstream-failed`. A BMO's own
   room whose person cannot be read has its facts read as sealed, so it is no group: no member's supervisor reads it
   and nothing of it is carried into another chat.
 - **When a private room's supervisor retires or its account leaves, the room stays on the record, sealed to
@@ -996,8 +994,11 @@ flowchart TD
   room's number as one of its parts is listed in the confirmation as undeclared and kept: a private chat's number
   may be its person's number too.
 - **Some rooms are refused,** with the reason and nothing written: a room the agent room seeds declare, which the
-  next start would make again; the infrastructure room the configuration names; and the administrator's own
-  private chat on any road. Each refusal is declared by the code that depends on the room, not kept in one list.
+  next start would make again; and the infrastructure room the configuration names. No messenger room is refused
+  for being anyone's private chat, the administrator's among them: its removal takes the console's registration
+  and the record and never the chat service's room, and the room is listed as removed (the `removed_rooms`
+  setting), so a notice never takes a chat service's one-to-one up again as a person's private room on the
+  service's say alone; the room is registered anew only by words said in it. Each refusal is declared by the code that depends on the room, not kept in one list.
 - **The confirmation lists what goes and what stays before anything is taken,** with a count for each table, the
   folders with their files and every holder's answer, and it warns: of each other agent answering the room, which
   stays with this room no longer to answer in; of open items and job questions filed from the room; of another
@@ -1098,7 +1099,7 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   (a membership it let in, an archive it set) stand as they are. The receiver keys nothing by an organisation
   unit, so an organisation unit's removal takes nothing here.
 
-## Identity, and reaching the owner
+## Identity, and reaching the administrator
 
 - **What a chat service says of a room is asked through its room route** (bmo-chat's `GET /rooms/{roomId}`): whether
   the service holds the room, the agent's number there and whose one-to-one it is. These are the room's facts.
@@ -1112,16 +1113,16 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   through a person's own account it is that person's number, which their own words share (「A room read through a
   person's account」 above), and whose every line is one is the one decision's (`docs/messages.md`, 「The
   archive」).
-- **Every person's private room is found one way, the owner's among them** (`docs/api.md`, 「The owner」): the
-  room kept as the account's, else the one-to-one a chat service answers for one of the account's senders
-  (bmo-chat's `GET /people/{person}/private-room`) that is private to the account, kept from then on. No
-  configuration names a room as the owner's, and no chat service marks a room as his: it is the room whose
-  `privateTo` is his sender, or his account's room found. It reads as the owner's private chat on every screen
-  and in every round. Where none is found, what would go there goes nowhere and the journal says so.
+- **Every person's private room is found one way, the administrator's among them** (`docs/api.md`, 「The
+  administrator」): the room kept as the account's, else the one-to-one a chat service answers for one of the
+  account's senders (bmo-chat's `GET /people/{person}/private-room`) that is private to the account, kept from then
+  on. No configuration, chat service or flag marks a room as the administrator's: his is the private room of the
+  account the web unit names its administrator, read afresh each time. Where none is found, what would go there
+  goes nowhere and the journal says so.
 - **`owner-room` stands up a room on the record alone** (`docs/boundary-api.md`, 「The service and its commands」),
   the owner and the default answerer its members and naming no supervisor, so the default answerer answers it;
-  the service's start keeps it as the owner's account's private room, and while his sender is linked to no
-  account it is his private room all the same.
+  the service's start keeps it as the linked account's private room, and while the web unit names no
+  administrator it is where the administrator is reached.
 - **Whose one-to-one with the agent a room is, is a chat service's question too** (its `privateTo`). The
   receiver turns the answer into a user's private chat only where that person's sender is linked to a user
   (`docs/wake.md`, 「Who reaches the session」); a one-to-one with somebody linked to no user is an ordinary room.
@@ -1133,14 +1134,11 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   whichever room: its words in every room the record numbers stand under it, and its kept picture with them.
 - **Every account holds one number on the record too,** its record identity (「Console rooms and accounts」 above),
   whichever rooms it speaks in; the owner's own words stay under his own number.
-- **Reaching the owner without naming a transport** (the login notice, the restart notice and a briefing's
-  lines) is the owner's private room, kept in its record and carried to the providers its list names. A notice
-  that concerns another person goes to that person's private room instead (`docs/voiced-notices.md`).
-- **Every reading of the owner's room is that one room:** a briefing's room always, the room the notices that
-  concern the owner go to, the room an instruction goes to where it names none, the room kept work whose room is
-  gone reaches, the room a console talk and a line typed into the agent's program run as, the room that is always
-  served, and `GET /owner`'s `room`. The owner as a sender stays his number on each road; a room is never read off
-  it, but found as his account's private room.
+- **Reaching the administrator without naming a transport** (the login notice, the restart notice and a
+  briefing's lines) is his account's private room, kept in its record and carried to the providers its list
+  names. A notice that concerns another person goes to that person's private room instead
+  (`docs/voiced-notices.md`). This is a destination alone: the room is listened to, removed, muted and judged as
+  any room is, and nothing said in it carries more than its speaker's own account.
 
 ## A room's title
 

@@ -324,7 +324,7 @@ fn a_kind_is_its_kebab_case_word() {
     .code(),
     "voiceless"
   );
-  assert_eq!(RoomRemovalRefusal::OwnersChat.code(), "owners-chat");
+  assert_eq!(RoomRemovalRefusal::Infrastructure.code(), "infrastructure");
   assert_eq!(
     SupervisorRefusal::Seeded {
       label: "agent-a".to_owned()

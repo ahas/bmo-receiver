@@ -60,23 +60,23 @@ pub struct KeptWorkRoom {
 }
 
 /// Where the news, the questions and the answers of work filed from a room go: that room while its registration
-/// stands, and the owner's private chat once it is removed, never into a platform chat a send would register again
-/// (docs/receiver.md, 「Removing a room's registration」).
+/// stands, and the `fallback` room the caller found off an account once it is removed, never into a platform chat a
+/// send would register again (docs/receiver.md, 「Removing a room's registration」).
 pub async fn kept_work_room<C: ConnectionTrait>(
   db: &C,
   chat_id: i64,
-  owner_room: Option<i64>,
+  fallback: Option<i64>,
 ) -> Result<KeptWorkRoom, Fault> {
-  Ok(KeptWorkRoom::of(chat_id, owner_room, is_registered(db, chat_id).await?))
+  Ok(KeptWorkRoom::of(chat_id, fallback, is_registered(db, chat_id).await?))
 }
 
 impl KeptWorkRoom {
   /// Where work filed from a room is told, for a room whose registration is known to stand or to be gone.
-  pub fn of(chat_id: i64, owner_room: Option<i64>, registered: bool) -> Self {
-    let removed = owner_room != Some(chat_id) && !registered;
+  pub fn of(chat_id: i64, fallback: Option<i64>, registered: bool) -> Self {
+    let removed = fallback != Some(chat_id) && !registered;
 
     Self {
-      chat_id: if removed { owner_room } else { Some(chat_id) },
+      chat_id: if removed { fallback } else { Some(chat_id) },
       removed: removed.then_some(chat_id),
     }
   }

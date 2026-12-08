@@ -179,7 +179,6 @@ async fn the_thread_carries_only_what_the_person_and_the_chat_agent_said_in_room
       agent: AGENT,
       chat_id: PRIVATE,
       room: bmo_receiver::receiver::Room {
-        owner_room: false,
         identity: None,
         private_to: Some(OWNER),
         sealed: false,

@@ -92,7 +92,7 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
   println!("rest lifted");
 
   let owner = match kind {
-    Some(RestKind::Limit) => concerned_room(receiver, Concerned::Owner, "the rest's lifting").await,
+    Some(RestKind::Limit) => concerned_room(receiver, Concerned::Administrator, "the rest's lifting").await,
     _ => None,
   };
 
@@ -197,7 +197,7 @@ pub async fn stop_line(receiver: &Receiver, room: i64, at: i64) -> Option<FixedL
 /// down costs more than the line is worth and no session outlives the stop to say it afterwards. It is said as a
 /// fixed line, so the room's record keeps it under that kind and a screen stands it as a system line.
 pub async fn say_stop(receiver: &Receiver) {
-  let Some(room) = concerned_room(receiver, Concerned::Owner, "the going-down line").await else {
+  let Some(room) = concerned_room(receiver, Concerned::Administrator, "the going-down line").await else {
     return;
   };
   let Some(line) = stop_line(receiver, room, now_ms()).await else {
@@ -309,7 +309,7 @@ pub async fn queue_back_notice(receiver: &Receiver) {
     }
   }
 
-  let Some(room) = concerned_room(receiver, Concerned::Owner, "the back notice").await else {
+  let Some(room) = concerned_room(receiver, Concerned::Administrator, "the back notice").await else {
     return;
   };
 

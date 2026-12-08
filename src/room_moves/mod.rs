@@ -112,12 +112,12 @@ async fn of_room(receiver: &Receiver, from: i64) -> Result<Option<Move>, Fault> 
 }
 
 /// A move told, kept and taken up beside the telling. Nothing is kept where the receiver holds nothing under the old
-/// number, where it is the owner's own private room, or where the room was
+/// number, or where the room was
 /// moved or put back before.
 pub async fn told(receiver: &Receiver, told: &RoomMove) -> Result<(), Fault> {
   let from = told.from_room_id;
 
-  if receiver.is_owners_room(from) || !is_registered(receiver.db(), from).await? {
+  if !is_registered(receiver.db(), from).await? {
     return Ok(());
   }
 
@@ -332,7 +332,7 @@ fn at_work(receiver: &Receiver, room: i64) -> bool {
 // Why the room is not to move: it holds words or settings and the new one is somebody's private room, which takes in no
 // other room's, or another unit's store names it or could not be read.
 async fn stopping(receiver: &Receiver, from: i64, to: i64, bare: bool) -> Result<Option<String>, Fault> {
-  if !bare && (receiver.is_owners_room(to) || kept_private_rooms(receiver.db()).await?.contains_key(&to)) {
+  if !bare && kept_private_rooms(receiver.db()).await?.contains_key(&to) {
     return Ok(Some(
       "it holds more than its title, and a private room takes in no other room's".to_owned(),
     ));

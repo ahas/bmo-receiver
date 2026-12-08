@@ -304,9 +304,8 @@ async fn a_real_message_after_expiry_resumes_the_session_as_it_stands() {
     album: None,
   };
   let room = Room {
-    owner_room: true,
     identity: Some(7),
-    private_to: None,
+    private_to: Some(OWNER),
     sealed: false,
   };
 

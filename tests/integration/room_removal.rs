@@ -57,8 +57,6 @@ async fn bench() -> (Scratch, Front, Events) {
   let news = Events::new();
   let mut standing = standing_on(scratch.db(), DataRoot::new(data.path()), chats, stood_deployment(BOARD));
 
-  // The administrator's private room as the receiver found it.
-  standing.receiver.keep_owners_room(Some(OWNERS));
   let place: Arc<str> = scratch.address().into();
 
   standing.receiver.hold_place(place);
@@ -420,31 +418,62 @@ async fn a_removal_the_web_unit_cannot_judge_is_refused_as_a_call_that_did_not_r
 }
 
 #[tokio::test]
-async fn the_board_for_the_machines_and_the_administrators_own_private_chat_are_refused_untouched() {
+async fn the_board_for_the_machines_is_refused_untouched() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();
 
-  // The administrator is the owner, his account the one the web unit links to the owner's sender.
+  fill(&scratch, &data, BOARD).await;
+
+  let (status, shown) = remove(&front, &format!("/rooms/{BOARD}?by={ADMIN}&dryRun=true")).await;
+
+  assert_eq!(status, StatusCode::OK);
+  assert_eq!(shown["refused"], "infrastructure", "{shown}");
+
+  let before = rows_of(&scratch, BOARD).await;
+  let (status, refused) = remove(&front, &format!("/rooms/{BOARD}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+  assert_eq!(refused["code"], shown["refused"]);
+  assert_eq!(rows_of(&scratch, BOARD).await, before);
+  assert!(data.join("collected").join(BOARD.to_string()).exists());
+}
+
+// "No messenger room is the administrator's in particular": his own private chat is removed like any room, its
+// registration and its record alone, and the chat service is never asked to leave it.
+#[tokio::test]
+async fn the_administrators_own_private_chat_is_removed_like_any_room() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
   front.standing.web.linking(front.standing.receiver.owner_id(), ADMIN.to_owned());
+  fill(&scratch, &data, OWNERS).await;
 
-  for room in [BOARD, OWNERS] {
-    fill(&scratch, &data, room).await;
+  let (status, shown) = remove(&front, &format!("/rooms/{OWNERS}?by={ADMIN}&dryRun=true")).await;
 
-    let (status, shown) = remove(&front, &format!("/rooms/{room}?by={ADMIN}&dryRun=true")).await;
+  assert_eq!(status, StatusCode::OK);
+  assert!(shown["refused"].is_null(), "{shown}");
 
-    assert_eq!(status, StatusCode::OK);
-    assert!(shown["refused"].is_string(), "{room}: {shown}");
+  let (status, taken) = remove(&front, &format!("/rooms/{OWNERS}?by={ADMIN}")).await;
 
-    // Read after the guard has kept the owner's room as his account's, which its first read does.
-    let before = rows_of(&scratch, room).await;
+  assert_eq!(status, StatusCode::OK, "{taken}");
+  assert_eq!(
+    rows_of(&scratch, OWNERS).await.get("messages").copied(),
+    Some(0),
+    "the record of his chat goes with it"
+  );
+  assert!(!data.join("collected").join(OWNERS.to_string()).exists());
 
-    let (status, refused) = remove(&front, &format!("/rooms/{room}?by={ADMIN}")).await;
-
-    assert_eq!(status, StatusCode::CONFLICT, "{room}: {refused}");
-    assert_eq!(refused["code"], shown["refused"], "{room}");
-    assert_eq!(rows_of(&scratch, room).await, before, "{room}");
-    assert!(data.join("collected").join(room.to_string()).exists(), "{room}");
-  }
+  // What concerns the administrator afterwards never takes the removed chat up again, though the service still
+  // answers it as his one-to-one.
+  front.standing.web.administering(ADMIN);
+  assert_eq!(front.standing.receiver.administrators_private_room().await, None);
+  assert_eq!(
+    scratch
+      .count(r#"SELECT count(*) FROM "private_rooms" WHERE "chat_id" = $1"#, vec![OWNERS.into()])
+      .await,
+    0,
+    "the removed chat is kept as nobody's private room"
+  );
 }
 
 #[tokio::test]
@@ -490,7 +519,6 @@ async fn a_room_that_speaks_again_afterwards_is_a_new_registration_with_an_empty
       &back,
       &context,
       Room {
-        owner_room: false,
         identity: Some(7),
         private_to: None,
         sealed: false,

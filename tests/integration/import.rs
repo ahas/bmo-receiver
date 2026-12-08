@@ -142,7 +142,7 @@ fn a_morning_edition_keeps_its_time_and_a_holiday_keeps_its_day() {
 #[tokio::test]
 async fn the_import_writes_its_rows_refuses_a_second_run_and_the_compare_finds_a_changed_row() {
   let (_folder, export, roots) = fixture();
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
   let address = scratch.address();
 
   let report = import::run(&address, &export, false, &roots).await.expect("the import");
@@ -177,7 +177,7 @@ async fn the_import_writes_its_rows_refuses_a_second_run_and_the_compare_finds_a
 #[tokio::test]
 async fn a_dry_run_writes_nothing() {
   let (_folder, export, roots) = fixture();
-  let scratch = Scratch::new().await;
+  let scratch = Scratch::unseeded().await;
   let address = scratch.address();
 
   let report = import::run(&address, &export, true, &roots).await.expect("the dry run");

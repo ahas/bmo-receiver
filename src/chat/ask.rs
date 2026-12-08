@@ -510,9 +510,9 @@ impl Carry {
     let db = receiver.db();
     let agent = held.lane.as_str();
     let chat_id = asking.chat_id;
-    // The picture of a turn working in the owner's private room carries the run's last thinking block; no other
-    // room's does (docs/messages.md, 「A working turn's thinking」).
-    let thinking_shown = receiver.is_owners_room(chat_id);
+    // The picture of a turn working in a private room of the administrator's account carries the run's last
+    // thinking block; no other room's does (docs/messages.md, 「A working turn's thinking」).
+    let thinking_shown = crate::accounts::private_to_administrator(receiver, chat_id).await;
 
     pace_first_launch(receiver, chat_id).await;
 

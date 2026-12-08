@@ -4,7 +4,7 @@
 //!
 //! An instruction whose `said` holds a fact is framed the way every voiced notice is, so the room's voice says it;
 //! one whose `said` holds an order goes to the session as the words it was given. One for a room whose
-//! registration is gone goes to the owner's private chat instead, naming the room, never into the platform room.
+//! registration is gone goes to the administrator's private room instead, naming the room, never into the platform room.
 //! A job's status notice follows the supervisor that ordered its item to a room it answers; any other row whose
 //! agent no longer answers its room goes to the room's voice.
 
@@ -151,9 +151,9 @@ enum Effect {
 
 // Where a job's status notice goes (docs/api.md, 「Instructions」). One that names the supervisor that ordered the
 // item goes to that supervisor: in the room it names where the supervisor answers it, else in a room the
-// supervisor answers, its owner's private room first, else, where it answers none, to the owner's private room in
-// that room's voice; it never goes to another supervisor for the room alone. One that names no supervisor is the
-// room's voice's where the room names an answerer, else the owner's private room's. None where the room it would
+// supervisor answers, its owner account's private room first, else, where it answers none, to the administrator's
+// private room in that room's voice; it never goes to another supervisor for the room alone. One that names no
+// supervisor is the room's voice's where the room names an answerer, else the administrator's private room's. None where the room it would
 // go to is no private room that stands.
 async fn destination(
   receiver: &Receiver,
@@ -168,7 +168,7 @@ async fn destination(
     return Ok(Some((said, agent.to_owned())));
   }
 
-  let owners = receiver.owners_room_now().await;
+  let owners = receiver.administrators_private_room().await;
   let own = match accounts::concerned_with(receiver, agent).await {
     accounts::Concerned::Account(account) => {
       accounts::private_room_found(receiver, account).await.unwrap_or_else(|why| {
@@ -191,7 +191,7 @@ async fn destination(
   }
 
   println!(
-    "bmo-receiver: {agent}, which ordered the item of a status notice for chat {said}, answers no room, so the owner's private room is told"
+    "bmo-receiver: {agent}, which ordered the item of a status notice for chat {said}, answers no room, so the administrator's private room is told"
   );
 
   let Some(owners) = owners else {
@@ -205,7 +205,7 @@ async fn destination(
 }
 
 // Where a job's status notice that names no supervisor goes: the room's voice where the room names an answerer,
-// else the owner's private room, in its voice where it names an answerer and the default answerer's otherwise.
+// else the administrator's private room, in its voice where it names an answerer and the default answerer's otherwise.
 async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>, NotReceived> {
   if agents::answerer(receiver, said, crate::listings::Asked::Instruction).await?.is_some() {
     return Ok(Some((
@@ -215,7 +215,7 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
   }
 
   let Some(private) =
-    accounts::concerned_room(receiver, accounts::Concerned::Owner, "a job's status notice").await
+    accounts::concerned_room(receiver, accounts::Concerned::Administrator, "a job's status notice").await
   else {
     return Ok(None);
   };
@@ -235,25 +235,26 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
 }
 
 /// The instruction queued, answered with its id. A job's status notice goes to the supervisor it names, in the
-/// room it names or another the supervisor answers, else to the owner's private room; one naming none goes to the
-/// room's voice, else to the owner's private room; refused `private-room-missing` where no private room stands for
-/// it. Every other instruction keeps the room it names; one that names none goes to the owner's private room, refused `private-room-missing` where he has none. One for a room whose registration is gone goes
-/// to the owner's private room, opening with the room's number (docs/receiver.md, 「Removing a room's registration」), and one for a number
+/// room it names or another the supervisor answers, else to the administrator's private room; one naming none goes
+/// to the room's voice, else to the administrator's private room; refused `private-room-missing` where no private
+/// room stands for it. Every other instruction keeps the room it names; one that names none goes to the
+/// administrator's private room, found off his account, refused `private-room-missing` where he has none. One for a
+/// room whose registration is gone goes to the administrator's private room, opening with the room's number (docs/receiver.md, 「Removing a room's registration」), and one for a number
 /// that leads to another room goes there (「A room given another number」).
 pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Accepted {
   let asked = read::<Instruction>(&body)?;
   let line = asked.line.clone().map(asked_line).transpose()?;
   let receiver: Receiver = (*served.receiver).clone();
-  let owners_room = receiver.owners_room_now().await;
+  let owners_room = receiver.administrators_private_room().await;
   let room_id = match asked.room {
     Some(room) => room,
-    None => owners_room.ok_or_else(|| no_private_room("the owner"))?,
+    None => owners_room.ok_or_else(|| no_private_room("the administrator"))?,
   };
   let room_id = led(&receiver, room_id).await.map_err(store)?.unwrap_or(room_id);
   let room = rows::kept_work_room(receiver.db(), room_id, owners_room).await.map_err(store)?;
   let told = room
     .chat_id
-    .ok_or_else(|| no_private_room("the owner, told of a removed room's work,"))?;
+    .ok_or_else(|| no_private_room("the administrator, told of a removed room's work,"))?;
   let mut text = said(&asked.said);
   let mut queued = Queued {
     kind: asked.kind.as_deref(),

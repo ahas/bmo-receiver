@@ -387,8 +387,17 @@ pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Opt
     .await
     .map_err(|why| why.to_string())?;
 
+  let removed = removed_rooms(receiver.db()).await.map_err(|why| why.detail)?;
+
   for sender in senders {
     let Some(room) = receiver.roads().one_to_one_with(sender).await else { continue };
+
+    if removed.contains(&room) {
+      println!(
+        "bmo-receiver: account {account}'s one-to-one {room} was removed from the console, so it is not taken up"
+      );
+      continue;
+    }
 
     if privacy(receiver, room).await.map_err(|why| why.to_string())? == Privacy::Of(account) {
       return Ok(Some(room));
@@ -398,6 +407,30 @@ pub async fn private_room_found(receiver: &Receiver, account: i64) -> Result<Opt
   Ok(None)
 }
 
+/// The setting that lists the rooms whose registration was removed, so a chat service's one-to-one is never taken
+/// up again on its say alone; a room that speaks again is registered anew by its own words.
+pub const REMOVED: &str = "removed_rooms";
+
+/// The rooms whose registration was removed (docs/receiver.md, 「Removing a room's registration」).
+pub async fn removed_rooms(db: &DatabaseConnection) -> Result<std::collections::BTreeSet<i64>, Fault> {
+  let held = crate::store::settings::get(db, REMOVED).await?;
+
+  Ok(held.and_then(|held| serde_json::from_str(&held).ok()).unwrap_or_default())
+}
+
+/// A room marked removed, so no notice takes it up again as anyone's private room.
+pub async fn mark_removed(db: &DatabaseConnection, room: i64) -> Result<(), Fault> {
+  let mut removed = removed_rooms(db).await?;
+
+  if removed.insert(room) {
+    let listed = serde_json::to_string(&removed).unwrap_or_default();
+
+    crate::store::settings::set(db, REMOVED, &listed).await?;
+  }
+
+  Ok(())
+}
+
 /// The person a notice concerns, by whom their private room is found (docs/voiced-notices.md, 「The rule」).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Concerned {
@@ -405,8 +438,8 @@ pub enum Concerned {
   Account(i64),
   /// A sender, by the account the web unit links it to.
   Sender(i64),
-  /// The owner, by his sender, the way anyone's sender is read: what concerns the deployment as a whole.
-  Owner,
+  /// The platform administrator, by the account the web unit names so: what concerns the deployment as a whole.
+  Administrator,
 }
 
 impl std::fmt::Display for Concerned {
@@ -414,7 +447,7 @@ impl std::fmt::Display for Concerned {
     match self {
       Self::Account(account) => write!(out, "account {account}"),
       Self::Sender(sender) => write!(out, "sender {sender}"),
-      Self::Owner => out.write_str("the owner"),
+      Self::Administrator => out.write_str("the administrator"),
     }
   }
 }
@@ -423,7 +456,7 @@ impl std::fmt::Display for Concerned {
 /// which the journal says with what the notice was, and never another person's room in its place.
 pub async fn concerned_room(receiver: &Receiver, who: Concerned, what: &str) -> Option<i64> {
   let account = match who {
-    Concerned::Owner => return found(receiver.owners_room_now().await, who, what),
+    Concerned::Administrator => return found(receiver.administrators_private_room().await, who, what),
     Concerned::Account(account) => Ok(Some(account)),
     Concerned::Sender(sender) => account_of_sender(receiver, sender).await,
   };
@@ -446,7 +479,7 @@ pub async fn concerned_room(receiver: &Receiver, who: Concerned, what: &str) -> 
 }
 
 /// The person what befalls a supervisor concerns: the account that owns it, where the agency names one, and the
-/// owner otherwise, whose deployment it stands in.
+/// administrator otherwise, whose deployment it stands in.
 pub async fn concerned_with(receiver: &Receiver, agent: &str) -> Concerned {
   let owning = match receiver.agents().await {
     Ok(listed) => listed
@@ -462,7 +495,7 @@ pub async fn concerned_with(receiver: &Receiver, agent: &str) -> Concerned {
 
   owning
     .and_then(|named| named.owner_account)
-    .map_or(Concerned::Owner, Concerned::Account)
+    .map_or(Concerned::Administrator, Concerned::Account)
 }
 
 // A private room found, or the journal's line that none was.
@@ -575,11 +608,6 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
     Ok(Some(account)) => {
       keep_private(receiver.db(), chat_id, Some(account)).await?;
 
-      // The owner's room found again from the record, where this one may now come first.
-      if person == receiver.owner_id() {
-        receiver.keep_owners_room(private_room_of(receiver, account).await?);
-      }
-
       Ok(Privacy::Of(account))
     }
     Ok(None) => {
@@ -595,6 +623,16 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
       Ok(Privacy::Sealed)
     }
   }
+}
+
+/// Whether a room is a private room of the platform administrator's account, the account the web unit names so:
+/// read off the account the room is kept private to, never off a mark on the room.
+pub async fn private_to_administrator(receiver: &Receiver, chat_id: i64) -> bool {
+  let Ok(Some(administrator)) = receiver.roads().administrator_account().await else {
+    return false;
+  };
+
+  matches!(private_account(receiver, chat_id).await, Ok(Some(account)) if account == administrator)
 }
 
 /// The account a room is private to, where one is known.

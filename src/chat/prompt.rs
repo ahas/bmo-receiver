@@ -93,24 +93,21 @@ pub async fn recent_lines(receiver: &Receiver, owner: i64, chat_id: i64) -> Resu
   reading.lines(&recent).await
 }
 
-/// What a turn that reads no words of its own knows of its room: whether it is the owner's own chat. Who spoke
-/// and who BMO is there are its messages' to say, and it has none.
+/// What a turn that reads no words of its own knows of its room: whose one-to-one it is, as its road says. Who
+/// spoke and who BMO is there are its messages' to say, and it has none.
 pub async fn quiet_room(receiver: &Receiver, chat_id: i64) -> Result<Room, Fault> {
+  let facts = receiver.roads().room_facts(chat_id).await;
+
   Ok(Room {
-    owner_room: receiver.roads().is_owner_room(chat_id).await,
     identity: None,
-    private_to: None,
-    sealed: false,
+    private_to: facts.private_to,
+    sealed: facts.sealed,
   })
 }
 
-// What kind of room the turn is in: the owner's chat, a user's own private chat, or a group.
+// What kind of room the turn is in: a user's own private chat, or a group.
 async fn chat_kind(receiver: &Receiver, room: Room) -> Result<&'static str, Fault> {
   let kinds = &CHAT_ROUND.kinds;
-
-  if room.owner_room {
-    return Ok(&kinds.owner);
-  }
 
   if let Some(person) = room.private_to
     && receiver.units().web.user_of_sender(person).await.ok().flatten().is_some()
