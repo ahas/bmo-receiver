@@ -19,7 +19,8 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, led_by, led_by_unit, stood};
-use crate::integration::common::units::OWNER;
+use crate::integration::common::units::{OWNER, registration};
+use bmo_receiver::relations;
 
 // A small picture with transparency, as a PNG.
 fn png() -> Vec<u8> {
@@ -96,10 +97,14 @@ async fn bytes_of(front: &Front, path: &str) -> (StatusCode, Vec<u8>) {
 }
 
 async fn delete(front: &Front, path: &str) -> (StatusCode, Value) {
+  delete_as(front, path, ADMINISTRATOR).await
+}
+
+async fn delete_as(front: &Front, path: &str, caller: (&str, &str)) -> (StatusCode, Value) {
   let asked = Request::delete(path)
     .header("authorization", format!("Bearer {TOKEN}"))
-    .header("owner-key", ADMINISTRATOR.0)
-    .header("owner-role", ADMINISTRATOR.1)
+    .header("owner-key", caller.0)
+    .header("owner-role", caller.1)
     .body(Body::empty())
     .unwrap();
   let answer = front.routes.clone().oneshot(asked).await.unwrap();
@@ -490,6 +495,46 @@ async fn a_member_sets_his_own_picture_alone_whatever_role_the_relay_says_and_a_
     StatusCode::OK,
     "no caller named"
   );
+}
+
+#[tokio::test]
+async fn a_member_sets_and_lets_go_his_own_supervisors_picture_and_not_another_accounts() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  // Two supervisors the agency registers and writes the owner tuples of: the member's and the leader's.
+  front.standing.agency.registering(vec![
+    registration("agent-m", "Agent M", vec!["agent-m"], None),
+    registration("agent-l", "Agent L", vec!["agent-l"], None),
+  ]);
+  front.standing.receiver.forget_agents();
+
+  for (owner, supervisor) in [(MEMBER.0, "agent-m"), (LEADER.0, "agent-l")] {
+    front.standing.web.relating(relations::tuple(
+      relations::user(owner),
+      relations::OWNER,
+      relations::supervisor(supervisor),
+    ));
+  }
+
+  // The member's own, under his real role.
+  let own = "/avatars/agent/agent-m";
+
+  assert_eq!(put_as(&front, own, form("picture", &png()), MEMBER).await.0, StatusCode::OK);
+  assert_eq!(delete_as(&front, own, MEMBER).await.0, StatusCode::OK);
+
+  // Another account's is refused, the administrator's role in the relay's header granting nothing.
+  let other = "/avatars/agent/agent-l";
+
+  for caller in [MEMBER, PRETENDER] {
+    let (status, answer) = put_as(&front, other, form("picture", &png()), caller).await;
+
+    assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
+
+    let (status, answer) = delete_as(&front, other, caller).await;
+
+    assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("picture-forbidden")));
+  }
 }
 
 #[tokio::test]
