@@ -6,8 +6,11 @@
 //! agent it owns, and this unit keeps the folders of the rooms the account stands in. The route hands the
 //! whole to whoever asks, so a unit never gathers folders of its own.
 
+use receiver_ports::agency::RunGround;
+
 use crate::accounts::{private_rooms_of, rooms_of};
 use crate::receiver::{NotReceived, Receiver};
+use crate::{all, store::Fault};
 
 /// The folders an account may open on this machine: what the agency answers of it, its isolation home and
 /// the work folder of each of its agents, then every room it stands in, in room order, each with the three
@@ -24,14 +27,55 @@ pub async fn folders(receiver: &Receiver, account: i64) -> Result<Vec<String>, N
   rooms.sort_unstable();
   rooms.dedup();
 
-  let root = receiver.data_root();
-
-  folders.extend(rooms.iter().flat_map(|room| {
-    root
-      .room_store_folders(*room)
-      .into_iter()
-      .map(|folder| folder.to_string_lossy().into_owned())
-  }));
+  folders.extend(room_folders(receiver, &rooms));
 
   Ok(folders)
+}
+
+/// The folders an organisation unit's agent may open on this machine: what the agency answers of the unit, the
+/// work folder of every agent it owns, then the three folders of every room that names the agent, in room order.
+pub async fn unit_folders(receiver: &Receiver, unit: i64, agent: &str) -> Result<Vec<String>, NotReceived> {
+  let mut folders = receiver.units().agency.unit_ground(unit).await?.folders;
+  let rooms: Vec<i64> = all(
+    receiver.db(),
+    r#"SELECT "chat_id" FROM "room_supervisors" WHERE "supervisor" = $1 ORDER BY "chat_id""#,
+    vec![agent.into()],
+  )
+  .await?
+  .iter()
+  .map(|row| row.try_get::<i64>("", "chat_id").map_err(Fault::from))
+  .collect::<Result<_, _>>()?;
+
+  folders.extend(room_folders(receiver, &rooms));
+
+  Ok(folders)
+}
+
+/// The folders a job's run may open on this machine: those the agency answers for the run, its account's ground
+/// with the worker's own work and workbench folders, then every room that account stands in, each once.
+pub async fn run_folders(receiver: &Receiver, run: RunGround) -> Result<Vec<String>, NotReceived> {
+  let mut folders = run.folders;
+
+  for folder in self::folders(receiver, run.account).await? {
+    if !folders.contains(&folder) {
+      folders.push(folder);
+    }
+  }
+
+  Ok(folders)
+}
+
+/// The three folders of each room's kept files, its pictures and its outbox, in the rooms' order.
+fn room_folders(receiver: &Receiver, rooms: &[i64]) -> Vec<String> {
+  let root = receiver.data_root();
+
+  rooms
+    .iter()
+    .flat_map(|room| {
+      root
+        .room_store_folders(*room)
+        .into_iter()
+        .map(|folder| folder.to_string_lossy().into_owned())
+    })
+    .collect()
 }

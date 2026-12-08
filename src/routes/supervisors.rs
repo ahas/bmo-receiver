@@ -804,6 +804,65 @@ pub async fn acting_account(State(served): State<Served>, raw: RawQuery) -> Answ
   }))
 }
 
+/// `GET /acting-ground`: whose ground the named agent stands on and which folders are that ground (docs/api.md,
+/// 「Supervisors」). A supervisor or an agent stands on its owner account's, an agent the agency files under an
+/// organisation unit on its unit's, and a worker a job runs on now on the ground of the account that run acts as,
+/// the one the agency hands the run itself. Nothing else is answered: a name none of these holds is refused.
+pub async fn acting_ground(State(served): State<Served>, raw: RawQuery) -> Answered {
+  let asked = query::<Acting>(raw)?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let Some(name) = named(asked.supervisor.as_deref()) else {
+    return Err(code(&SupervisorRefusal::NoAgent));
+  };
+  let designated = match receiver.units().agency.supervisor(&name).await.map_err(unit)? {
+    Some(found) => Some(agents::Designated::of(&found, "")),
+    None => agents::registered(&receiver, &name).await.map_err(reached)?,
+  };
+
+  let (holder, folders) = match designated {
+    Some(designated) => match (designated.owner_account, designated.owner_unit) {
+      (Some(account), _) => {
+        (Holder::Account(account), ground::folders(&receiver, account).await.map_err(reached)?)
+      }
+      (None, Some(held)) => {
+        (Holder::Unit(held), ground::unit_folders(&receiver, held, &name).await.map_err(reached)?)
+      }
+      (None, None) => return Err(code(&SupervisorRefusal::NoOwnerAccount { supervisor: name })),
+    },
+    None => {
+      let run = receiver.units().agency.run_ground(&name).await.map_err(unit)?.ok_or_else(|| {
+        code(&SupervisorRefusal::UnknownSupervisor {
+          supervisor: name.clone(),
+        })
+      })?;
+
+      (
+        Holder::Account(run.account),
+        ground::run_folders(&receiver, run).await.map_err(reached)?,
+      )
+    }
+  };
+
+  let (subject, account, unit_held) = match holder {
+    Holder::Account(account) => (format!("user:{account}"), Some(account), None),
+    Holder::Unit(held) => (format!("unit:{held}"), None, Some(held)),
+  };
+
+  answered(json!({
+    "supervisor": name,
+    "subject": subject,
+    "account": account,
+    "unit": unit_held,
+    "folders": folders,
+  }))
+}
+
+/// Whose ground a call stands on: an account's, or an organisation unit's.
+enum Holder {
+  Account(i64),
+  Unit(i64),
+}
+
 /// The supervisor a call names, as the record holds its name: blank is none.
 fn named(supervisor: Option<&str>) -> Option<String> {
   supervisor.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty())

@@ -140,6 +140,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/acting-ground": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whose ground the named agent stands on, as a relation subject, and the folders of that ground: a supervisor's or an agent's owner account, the organisation unit an agent is filed under, or the account the job running on a worker acts as. */
+        get: operations["actingGround"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/answerers": {
         parameters: {
             query?: never;
@@ -2080,8 +2097,7 @@ export interface components {
             administrator: boolean;
             /**
              * @description The folders that are this account's own ground on this machine: its isolation home, the work folder of
-             *     every agent it owns, and the kept files, the pictures and the outbox of every room it stands in. Absent
-             *     for a caller that keeps the machine whole, which reaches every folder and is answered no ground.
+             *     every agent it owns, and the kept files, the pictures and the outbox of every room it stands in.
              */
             folders?: string[] | null;
             /**
@@ -2092,6 +2108,29 @@ export interface components {
             personalTurn?: boolean | null;
             /** @description The agent asked for; a call naming none is refused `no-agent`, so an answer always names one. */
             supervisor: string | null;
+        };
+        /**
+         * @description `GET /acting-ground`: whose ground the named agent stands on and which folders are that ground: a supervisor's
+         *     or an agent's owner account, the organisation unit an agent is filed under, or the account the job running on a
+         *     worker acts as.
+         */
+        ActingGround: {
+            /**
+             * Format: int64
+             * @description The account the agent acts as; none for a unit's agent.
+             */
+            account: number | null;
+            /** @description The folders that are that ground on this machine. */
+            folders: string[];
+            /** @description The relation store's subject the ground is judged as: `user:<account>` or `unit:<unit>`. */
+            subject: string;
+            /** @description The agent asked for. */
+            supervisor: string;
+            /**
+             * Format: int64
+             * @description The organisation unit the agent acts as; none for an account's.
+             */
+            unit: number | null;
         };
         /**
          * @description `POST /rooms`: a room to add, on a chat service by its key, as that service numbers it, under a title where one is
@@ -4216,6 +4255,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActingAccount"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    actingGround: {
+        parameters: {
+            query?: {
+                supervisor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActingGround"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed */

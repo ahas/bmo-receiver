@@ -1109,6 +1109,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
 | `GET /acting-account` | `supervisor`, the agent | `supervisor`, `account`, the account the agent's verbs act as, `administrator`, whether the relation store names that account a platform administrator, `personalTurn`, whether the turn that agent carries now answers that account's own words and nobody else's, and `folders`, the folders that are that account's own ground on this machine; `unknown-supervisor` (404), `no-agent` (409), `units-supervisor` (409), `no-owner-account` (409) |
+| `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
 - **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
@@ -1146,6 +1147,16 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   number. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.
   A unit opening a path a caller names hands these to the one opening of bmo-app-transport (`Ground`) and judges
   the path by nothing of its own (the agency's `docs/account-isolation.md`, 「A hosted entry's path」).
+- **Whose ground an agent stands on** (`GET /acting-ground`) is read the same way for every agent, and no agent
+  keeps the machine whole. A supervisor or an agent the agency registers with an owner account stands on that
+  account's ground, the folders above. One it files under an organisation unit stands on the unit's: the work
+  folder of every agent the unit owns (the agency's `GET /unit-ground/{unit}`), then the three folders of every
+  room that names the agent. A name the agency registers as no agent is a worker, and the job running on it now
+  stands on the ground of the account its run acts as, the one the agency hands the run itself: the folders the
+  agency answers for the run (its `GET /run-ground/{worker}`, that account's ground with the worker's own work and
+  workbench folders), then the rest of that account's ground here; a worker no job runs on is refused 404
+  `unknown-supervisor`. `subject` is what a unit asks the relation store with, so which nodes and records the
+  agent reaches is the store's answer for that account or unit.
 - **`personalTurn` says whether the turn a supervisor carries now answers one person's own words,** the ground a
   tool of that person's own data acts on. It is read off the turn the receiver is carrying for the named supervisor
   at the moment it answers. The round's `privileged` mark is no ground of it, for that mark names the platform's

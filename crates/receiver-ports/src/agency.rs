@@ -497,6 +497,31 @@ pub struct PersonGround {
   pub folders: Vec<String>,
 }
 
+/// The ground a job's run stands on, as agency answers it for the worker the job runs on now: the account the
+/// run acts as, the one agency hands the run itself, and that account's folders beside the worker's own work
+/// folder and workbench folder (agency's `docs/api.md`, 「run-ground」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunGround {
+  pub worker: String,
+  pub job: i64,
+  #[serde(default)]
+  pub item: Option<i64>,
+  pub account: i64,
+  #[serde(default)]
+  pub folders: Vec<String>,
+}
+
+/// The folders of an organisation unit's own ground that agency keeps: the work folder of every agent the unit
+/// owns (agency's `docs/api.md`, 「unit-ground」).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitGround {
+  pub unit: i64,
+  #[serde(default)]
+  pub folders: Vec<String>,
+}
+
 /// The deployment's rest: whether it stands now, until when in epoch seconds, and why.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Rest {
@@ -635,6 +660,12 @@ pub trait Agency: Send + Sync {
   /// The folders of an account's own ground that agency keeps: its isolation home, and the work folder of
   /// every agent whose owner account it is.
   fn person_ground<'a>(&'a self, account: i64) -> BoxFuture<'a, Answer<PersonGround>>;
+
+  /// The ground of the job running now on the named worker, none where no job runs on it.
+  fn run_ground<'a>(&'a self, worker: &'a str) -> BoxFuture<'a, Answer<Option<RunGround>>>;
+
+  /// The folders of an organisation unit's own ground that agency keeps: the work folder of every agent it owns.
+  fn unit_ground(&self, unit: i64) -> BoxFuture<'_, Answer<UnitGround>>;
 
   /// Why the deployment rested where its rest has just passed.
   fn passed_rest(&self) -> BoxFuture<'_, Answer<Passed>>;
@@ -975,6 +1006,16 @@ impl Agency for HttpAgency {
     let named = account.to_string();
 
     Box::pin(async move { self.caller.get(&["person-ground", &named], &[]).await })
+  }
+
+  fn run_ground<'a>(&'a self, worker: &'a str) -> BoxFuture<'a, Answer<Option<RunGround>>> {
+    Box::pin(async move { self.caller.found(&["run-ground", worker], &[]).await })
+  }
+
+  fn unit_ground(&self, unit: i64) -> BoxFuture<'_, Answer<UnitGround>> {
+    let named = unit.to_string();
+
+    Box::pin(async move { self.caller.get(&["unit-ground", &named], &[]).await })
   }
 
   fn rest(&self) -> BoxFuture<'_, Answer<Rest>> {

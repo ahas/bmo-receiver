@@ -925,6 +925,11 @@ impl ReceiverClient {
     Self::answered(self.get(&["acting-account"], &query)).await
   }
 
+  /// `GET /acting-ground`: whose ground the named agent stands on and the folders of that ground.
+  pub async fn acting_ground(&self, supervisor: &str) -> Answer<ActingGround> {
+    Self::answered(self.get(&["acting-ground"], &[("supervisor", supervisor.to_owned())])).await
+  }
+
   /// `GET /rooms/{roomId}/accounts/{account}/entry`.
   pub async fn room_entry(&self, room_id: i64, account: i64, by: i64, act: EntryAct) -> Answer<RoomEntry> {
     let path = ["rooms", &room_id.to_string(), "accounts", &account.to_string(), "entry"];

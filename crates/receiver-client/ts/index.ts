@@ -84,6 +84,7 @@ export type SupervisorReset = Schemas["SupervisorReset"];
 export type SupervisorRoom = Schemas["SupervisorRoom"];
 export type DefaultAnswerer = Schemas["DefaultAnswerer"];
 export type ActingAccount = Schemas["ActingAccount"];
+export type ActingGround = Schemas["ActingGround"];
 export type RoomEntry = Schemas["RoomEntry"];
 export type EntryAct = Schemas["EntryAct"];
 export type RoomSupervisors = Schemas["RoomSupervisors"];
@@ -673,6 +674,10 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /acting-account`: the named supervisor's own owner account, or the administrator's for a call naming none. */
     async actingAccount(supervisor?: string): Promise<ActingAccount> {
       return answered(await client.GET("/acting-account", { params: { query: { supervisor } } }));
+    },
+    /** `GET /acting-ground`: whose ground the named agent stands on, as a relation subject, and its folders. */
+    async actingGround(supervisor: string): Promise<ActingGround> {
+      return answered(await client.GET("/acting-ground", { params: { query: { supervisor } } }));
     },
 
     /** `GET /rooms/{roomId}/accounts/{account}/entry`: the web unit's entry check, relayed. */

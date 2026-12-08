@@ -249,7 +249,7 @@
             "type": "boolean"
           },
           "folders": {
-            "description": "The folders that are this account's own ground on this machine: its isolation home, the work folder of\nevery agent it owns, and the kept files, the pictures and the outbox of every room it stands in. Absent\nfor a caller that keeps the machine whole, which reaches every folder and is answered no ground.",
+            "description": "The folders that are this account's own ground on this machine: its isolation home, the work folder of\nevery agent it owns, and the kept files, the pictures and the outbox of every room it stands in.",
             "items": {
               "type": "string"
             },
@@ -277,6 +277,50 @@
           "supervisor",
           "account",
           "administrator"
+        ],
+        "type": "object"
+      },
+      "ActingGround": {
+        "description": "`GET /acting-ground`: whose ground the named agent stands on and which folders are that ground: a supervisor's\nor an agent's owner account, the organisation unit an agent is filed under, or the account the job running on a\nworker acts as.",
+        "properties": {
+          "account": {
+            "description": "The account the agent acts as; none for a unit's agent.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "folders": {
+            "description": "The folders that are that ground on this machine.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "description": "The relation store's subject the ground is judged as: `user:<account>` or `unit:<unit>`.",
+            "type": "string"
+          },
+          "supervisor": {
+            "description": "The agent asked for.",
+            "type": "string"
+          },
+          "unit": {
+            "description": "The organisation unit the agent acts as; none for an account's.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "supervisor",
+          "subject",
+          "account",
+          "unit",
+          "folders"
         ],
         "type": "object"
       },
@@ -5372,6 +5416,55 @@
           }
         },
         "summary": "The account the agent verbs of an agent act as: the named agent's own owner account alone, a call naming none refused no-agent; and whether the relation store names that account a platform administrator.",
+        "tags": [
+          "Supervisors"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "conflict",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/acting-ground": {
+      "get": {
+        "operationId": "actingGround",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supervisor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActingGround"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, conflict, upstream-failed, failed"
+          }
+        },
+        "summary": "Whose ground the named agent stands on, as a relation subject, and the folders of that ground: a supervisor's or an agent's owner account, the organisation unit an agent is filed under, or the account the job running on a worker acts as.",
         "tags": [
           "Supervisors"
         ],

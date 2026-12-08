@@ -474,3 +474,115 @@ async fn a_supervisor_filed_under_a_unit_acts_as_no_account() {
   assert_eq!(status, StatusCode::CONFLICT, "{answer}");
   assert_eq!(answer["code"], "units-supervisor");
 }
+
+// The ground the named agent stands on, asked of the route that answers whose ground it is.
+async fn ground_of(front: &Front, agent: &str) -> (StatusCode, Value) {
+  get(front, &format!("/acting-ground?supervisor={agent}")).await
+}
+
+#[tokio::test]
+async fn a_supervisor_stands_on_its_owner_account_s_ground_as_that_account_s_user() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  member_of(&scratch, GROUP, ACCOUNT).await;
+
+  let (status, answer) = ground_of(&front, OWNED).await;
+  let root = front.data.path();
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(answer["subject"], "user:88");
+  assert_eq!(answer["account"], json!(ACCOUNT));
+  assert_eq!(answer["unit"], Value::Null);
+  assert_eq!(
+    answer["folders"],
+    json!([
+      "/isolation/88/home",
+      "/workspaces/agent-e/scratch",
+      root.join("collected").join(GROUP.to_string()),
+      root.join("images").join(GROUP.to_string()),
+      root.join("outbox").join(GROUP.to_string()),
+    ])
+  );
+}
+
+#[tokio::test]
+async fn a_unit_s_agent_stands_on_its_unit_s_ground_and_the_rooms_that_name_it() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let mut filed = agent(OWNED, None);
+
+  filed.row.insert("ownerUnit".to_owned(), json!(12));
+  front.standing.agency.registering(vec![agent(AGENT, Some(ACCOUNT)), filed]);
+  member_of(&scratch, -913, ACCOUNT).await;
+  scratch
+    .run(
+      r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+      vec![GROUP.into(), OWNED.into()],
+    )
+    .await;
+
+  let (status, answer) = ground_of(&front, OWNED).await;
+  let root = front.data.path();
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(answer["subject"], "unit:12");
+  assert_eq!(answer["unit"], json!(12));
+  assert_eq!(answer["account"], Value::Null, "a unit's agent acts for no account");
+  assert_eq!(
+    answer["folders"],
+    json!([
+      "/workspaces/agent-e/scratch",
+      root.join("collected").join(GROUP.to_string()),
+      root.join("images").join(GROUP.to_string()),
+      root.join("outbox").join(GROUP.to_string()),
+    ]),
+    "the unit's agents' work folders, then the rooms that name its agent, and no account's room"
+  );
+}
+
+#[tokio::test]
+async fn a_worker_running_a_job_stands_on_the_ground_of_the_account_its_run_acts_as() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  supervisor(&front);
+  member_of(&scratch, GROUP, ACCOUNT).await;
+  front.standing.agency.running(
+    "worker-w2",
+    ACCOUNT,
+    &["/isolation/88/home", "/workspaces/worker-w2/scratch", "/workbench/worker-w2"],
+  );
+
+  let (status, answer) = ground_of(&front, "worker-w2").await;
+  let root = front.data.path();
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(answer["subject"], "user:88");
+  assert_eq!(answer["account"], json!(ACCOUNT));
+  assert_eq!(
+    answer["folders"],
+    json!([
+      "/isolation/88/home",
+      "/workspaces/worker-w2/scratch",
+      "/workbench/worker-w2",
+      "/workspaces/agent-e/scratch",
+      root.join("collected").join(GROUP.to_string()),
+      root.join("images").join(GROUP.to_string()),
+      root.join("outbox").join(GROUP.to_string()),
+    ]),
+    "the run's own folders first, then the rest of its account's ground, each once"
+  );
+
+  // A worker no job runs on now stands on nothing.
+  let (status, idle) = ground_of(&front, "worker-w3").await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND, "{idle}");
+  assert_eq!(idle["code"], "unknown-supervisor");
+
+  let (status, none) = get(&front, "/acting-ground").await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{none}");
+  assert_eq!(none["code"], "no-agent");
+}

@@ -1653,10 +1653,27 @@ pub struct ActingAccount {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub personal_turn: Option<bool>,
   /// The folders that are this account's own ground on this machine: its isolation home, the work folder of
-  /// every agent it owns, and the kept files, the pictures and the outbox of every room it stands in. Absent
-  /// for a caller that keeps the machine whole, which reaches every folder and is answered no ground.
+  /// every agent it owns, and the kept files, the pictures and the outbox of every room it stands in.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub folders: Option<Vec<String>>,
+}
+
+/// `GET /acting-ground`: whose ground the named agent stands on and which folders are that ground: a supervisor's
+/// or an agent's owner account, the organisation unit an agent is filed under, or the account the job running on a
+/// worker acts as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ActingGround {
+  /// The agent asked for.
+  pub supervisor: String,
+  /// The relation store's subject the ground is judged as: `user:<account>` or `unit:<unit>`.
+  pub subject: String,
+  /// The account the agent acts as; none for a unit's agent.
+  pub account: Option<i64>,
+  /// The organisation unit the agent acts as; none for an account's.
+  pub unit: Option<i64>,
+  /// The folders that are that ground on this machine.
+  pub folders: Vec<String>,
 }
 
 /// Which way an entry into a room goes.

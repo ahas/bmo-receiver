@@ -30,8 +30,8 @@ use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
   Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
-  OpenRun, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunLine,
-  RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead, TypedTurn,
+  OpenRun, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role, Run, RunGround,
+  RunLine, RunningJob, Said, Scope, Session, SessionState, Switches, Turn, TurnRead, TypedTurn, UnitGround,
 };
 use receiver_ports::brain::{BrainUnit, Known};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
@@ -1783,6 +1783,8 @@ pub struct StandInAgency {
   pub agents: Mutex<Vec<Agent>>,
   /// Each account whose ground a test named, as the folders it answers for it.
   pub grounds: Mutex<BTreeMap<i64, Vec<String>>>,
+  /// Each worker a test runs a job on, as the ground it answers for that job's run.
+  pub run_grounds: Mutex<BTreeMap<String, RunGround>>,
   /// How often it was asked for its agents.
   pub agents_asked: AtomicUsize,
   /// Every supervisor it was asked for by its name, in order.
@@ -1867,6 +1869,7 @@ impl StandInAgency {
       reset_points_read: Mutex::default(),
       added_rows: Mutex::default(),
       grounds: Mutex::default(),
+      run_grounds: Mutex::default(),
       roads_answering: Mutex::default(),
       rest: Mutex::new(Rest {
         resting: false,
@@ -1979,6 +1982,20 @@ impl StandInAgency {
       [(account, folders.iter().map(|folder| folder.to_string_lossy().into_owned()).collect())]
         .into_iter()
         .collect();
+  }
+
+  /// A job running on `worker` for an item ordered by `account`, whose run stands on these folders.
+  pub fn running(&self, worker: &str, account: i64, folders: &[&str]) {
+    self.run_grounds.lock().unwrap().insert(
+      worker.to_owned(),
+      RunGround {
+        worker: worker.to_owned(),
+        job: 1,
+        item: Some(1),
+        account,
+        folders: folders.iter().map(|folder| (*folder).to_owned()).collect(),
+      },
+    );
   }
 
   /// Its rest answered from now on in a shape the call does not read.
@@ -2137,6 +2154,25 @@ impl Agency for StandInAgency {
     folders.extend(workspaces);
 
     Box::pin(async move { Ok(PersonGround { account, folders }) })
+  }
+
+  fn run_ground<'a>(&'a self, worker: &'a str) -> BoxFuture<'a, Answer<Option<RunGround>>> {
+    let run = self.run_grounds.lock().unwrap().get(worker).cloned();
+
+    Box::pin(async move { Ok(run) })
+  }
+
+  fn unit_ground(&self, unit: i64) -> BoxFuture<'_, Answer<UnitGround>> {
+    let folders: Vec<String> = self
+      .agents
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|agent| agent.row.get("ownerUnit").and_then(Value::as_i64) == Some(unit))
+      .map(|agent| format!("/workspaces/{}/scratch", agent.name))
+      .collect();
+
+    Box::pin(async move { Ok(UnitGround { unit, folders }) })
   }
 
   fn rest(&self) -> BoxFuture<'_, Answer<Rest>> {

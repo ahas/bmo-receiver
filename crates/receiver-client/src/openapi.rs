@@ -2042,6 +2042,17 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/acting-ground",
+    "actingGround",
+    "Supervisors",
+    "Whose ground the named agent stands on, as a relation subject, and the folders of that ground: a supervisor's or an agent's owner account, the organisation unit an agent is filed under, or the account the job running on a worker acts as.",
+    vec![parameter("supervisor", "string", false)],
+    None,
+    vec![(200, json_answer::<ActingGround>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-found", "conflict", "upstream-failed", "failed"]
+  );
+  add!(
+    "GET",
     "/default-answerer",
     "defaultAnswerer",
     "Supervisors",
