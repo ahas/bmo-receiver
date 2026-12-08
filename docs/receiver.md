@@ -91,8 +91,8 @@ flowchart TD
 - **Another unit reaches the conversations through the instruction pass alone:** a row it queues is delivered as
   any is.
 - **A row queued for an agent that no longer answers its room goes to the room's voice:** a run's ending whose
-  asker was taken off the room or rests is queued for the agent that speaks for the room (`docs/boundary-api.md`,
-  「For bmo-job」), so the result is told in the room's own voice. A job's status notice is the exception: it
+  asker was taken off the room or rests is queued for the agent that speaks for the room (`docs/api.md`,
+  「Instructions」), so the result is told in the room's own voice. A job's status notice is the exception: it
   follows the supervisor that ordered its item to a room that supervisor answers, else to its owner account's
   private room (`docs/api.md`, 「Instructions」). A row whose agent stops answering after it was queued is let go by the pass, as every row no turn
   could take.
@@ -459,9 +459,14 @@ flowchart TD
 - **A room is added through the person's account it is chosen from,** the account the addition names: the rooms
   and the contacts offered are that person's messenger account's on the service, listed through the account they
   set there (「A person's messenger account」), and the room is kept as added through that account, whose messenger
-  account then reads its people's words (「A read-only room」). A room added before the account was recorded is
-  given, once at start, the account the web unit links to the deployment's own sender. An addition
-  naming no account is the service's own account's.
+  account then reads its people's words (「A read-only room」). An addition naming no account is read through the
+  service's own account.
+- **The account adding a room owns it:** the console relay names the signed-in person as `Owner-Key` on every
+  addition, by room, by one contact or by a group, and the receiver keeps that account as the room's adder and
+  writes it the room's `owner` in the relation store (「Who may do what」). An addition naming no `Owner-Key` is
+  refused 400 `bad-request` and nothing is kept. A room added before the adder was recorded is given, once at
+  start, the account the web unit links to the deployment's own sender, as its adder and as the account it is
+  read through where it names none.
 - **Adding keeps the room on the service and the record:** the room's title and its list of providers set to the
   service it was chosen on and the room's record (「A room's chat providers」 above), so every message said in it
   stands in the archive. A room the service does not say is its own, and a room already added, are refused, and
@@ -1133,8 +1138,20 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   (a membership it let in, an archive it set) stand as they are. The receiver keys nothing by an organisation
   unit, so an organisation unit's removal takes nothing here.
 
-## Identity, and reaching the administrator
+## Identity, and whose account acts
 
+Every act stands for one account, read off what the act carries and never off a deployment-wide setting. Whether that
+account may do it is the relation store's answer alone (「Who may do what」).
+
+- **A sender stands for its own account only:** the web unit links a sender to the person whose own sender it is,
+  and the receiver asks for no other link and makes none on anyone's behalf.
+- **A messenger room is read as the account that owns the node its chat service reads it on:** the account it was
+  added through, whose messenger account reads its people's words (「A room read through a person's account」).
+- **An added room is owned by the account that added it,** the one the console relay names as `Owner-Key` on the
+  addition (「Adding a room」).
+- **An agent's run acts as that agent's owner account** (`GET /acting-account`); a run naming no agent acts as no
+  one and is refused `no-agent`. A supervisor the agency names no owner for belongs to no account, and what it would
+  tell goes to the private room of the default answerer's owner account.
 - **What a chat service says of a room is asked through its room route** (bmo-chat's `GET /rooms/{roomId}`): whether
   the service holds the room, the agent's number there and whose one-to-one it is. These are the room's facts.
   Every screen and turn reads a room's title off the receiver's own record, which follows what the room's chat
@@ -1150,9 +1167,8 @@ decides that before it calls, and the receiver removes what is keyed to the numb
 - **Every person's private room is found one way** (`docs/api.md`, 「Private rooms」): the room kept as the
   account's and owned by it in the relation store, else the one-to-one a chat service answers for one of the
   account's senders (bmo-chat's `GET /people/{person}/private-room`) that is private to the account, kept from then
-  on. No configuration, chat service or flag marks a room as an administrator's: theirs are the private rooms of the
-  accounts the relation store names platform administrators, read afresh each time. Where none is found, what would go there
-  goes nowhere and the journal says so.
+  on. No configuration, chat service or flag marks a room as anyone's in particular. Where none is found, what would
+  go there goes nowhere and the journal says so.
 - **`owner-room` stands up a room on the record alone** (`docs/boundary-api.md`, 「The service and its commands」),
   the owner and the default answerer its members and naming no supervisor, so the default answerer answers it;
   the service's start keeps it as the private room of the account linked to the deployment's own sender, and it

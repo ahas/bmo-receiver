@@ -24,7 +24,7 @@ and when a room sees it typing.
     under any other number is whoever's messenger numbered it, whatever voice it came in;
   - a line that stands under the room's `identity` — what the room's road answers as the number the agent's words
     are filed under there, the service's own account where it reads the room with one (`docs/receiver.md`,
-    「Identity, and reaching the administrator」) is the agent's, its name tag among the registered agents' being its mark. Where the line was read through a person's own messenger account, that `identity` is the number the
+    「Identity, and whose account acts」) is the agent's, its name tag among the registered agents' being its mark. Where the line was read through a person's own messenger account, that `identity` is the number the
     account it was read through speaks the room under: a line under it carrying neither the avatar voice nor a name
     tag stays the agent's only where this chat service filed one of the platform's registered agents under that
     number, or where the service speaks in the room with an account of its own, and is that person's every other

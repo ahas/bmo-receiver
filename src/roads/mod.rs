@@ -225,7 +225,7 @@ impl Roads {
     }
   }
 
-  /// The owner's sender (docs/receiver.md, 「Identity, and reaching the administrator」); the first given stands.
+  /// The owner's sender (docs/receiver.md, 「Identity, and whose account acts」); the first given stands.
   pub fn with_owner(&self, sender: i64) {
     let _ = self.owner.set(sender);
   }

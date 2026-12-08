@@ -60,37 +60,46 @@ pub fn chosen(
   }
 }
 
-/// The room added through the receiver's own `POST /rooms`; its answer is the room
-/// as the receiver now holds it, and its refusals are the receiver's own sentences.
+/// The room added through the receiver's own `POST /rooms`, through and by the acting `account`, which the receiver
+/// writes the room's owner; its answer is the room as the receiver now holds it, and its refusals are the receiver's
+/// own sentences.
 pub async fn add(
   client: &ReceiverClient,
   provider: &str,
   chosen: &Chosen,
   title: Option<&str>,
-  account: Option<i64>,
+  account: i64,
 ) -> Result<Room, ClientFailure> {
   let title = title.map(str::trim).filter(|title| !title.is_empty()).map(str::to_owned);
+  let key = account.to_string();
+  let account = Some(account);
 
   match chosen {
     Chosen::Room(room_id) => {
       client
-        .add_room(&AddRoom {
-          provider: provider.to_owned(),
-          room_id: *room_id,
-          title,
-          account_id: account,
-        })
+        .add_room(
+          &AddRoom {
+            provider: provider.to_owned(),
+            room_id: *room_id,
+            title,
+            account_id: account,
+          },
+          &key,
+        )
         .await
     }
     Chosen::Contact(contact_id) => {
       client
-        .start_room(&StartRoom {
-          provider: provider.to_owned(),
-          contact_id: Some(*contact_id),
-          contact_ids: None,
-          title,
-          account_id: account,
-        })
+        .start_room(
+          &StartRoom {
+            provider: provider.to_owned(),
+            contact_id: Some(*contact_id),
+            contact_ids: None,
+            title,
+            account_id: account,
+          },
+          &key,
+        )
         .await
     }
     Chosen::Group {
@@ -98,13 +107,16 @@ pub async fn add(
       title: group,
     } => {
       client
-        .start_room(&StartRoom {
-          provider: provider.to_owned(),
-          contact_id: None,
-          contact_ids: Some(contact_ids.clone()),
-          title: Some(group.clone()),
-          account_id: account,
-        })
+        .start_room(
+          &StartRoom {
+            provider: provider.to_owned(),
+            contact_id: None,
+            contact_ids: Some(contact_ids.clone()),
+            title: Some(group.clone()),
+            account_id: account,
+          },
+          &key,
+        )
         .await
     }
   }

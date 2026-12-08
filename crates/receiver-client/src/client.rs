@@ -118,14 +118,15 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["rooms"])).await
   }
 
-  /// `POST /rooms`.
-  pub async fn add_room(&self, room: &AddRoom) -> Answer<Room> {
-    Self::answered(self.send(Method::POST, &["rooms"], room)).await
+  /// `POST /rooms`, added by the account `key` names, which the relation store holds as the room's owner.
+  pub async fn add_room(&self, room: &AddRoom, key: &str) -> Answer<Room> {
+    Self::answered(as_caller(self.send(Method::POST, &["rooms"], room), key)).await
   }
 
-  /// `POST /rooms`, starting a conversation on the chat service and adding the room it comes to.
-  pub async fn start_room(&self, start: &StartRoom) -> Answer<Room> {
-    Self::answered(self.send(Method::POST, &["rooms"], start)).await
+  /// `POST /rooms`, starting a conversation on the chat service and adding the room it comes to, added by the
+  /// account `key` names.
+  pub async fn start_room(&self, start: &StartRoom, key: &str) -> Answer<Room> {
+    Self::answered(as_caller(self.send(Method::POST, &["rooms"], start), key)).await
   }
 
   /// `GET /rooms/{roomId}`.
@@ -512,21 +513,21 @@ impl ReceiverClient {
   pub async fn account_removal(&self, account: i64, key: &str) -> Answer<RemovalCounts> {
     let asked = self.request(Method::GET, &["accounts", &account.to_string(), "removal"]);
 
-    Self::answered(as_administrator(asked, key)).await
+    Self::answered(as_caller(asked, key)).await
   }
 
   /// `DELETE /accounts/{account}`, asked as the administrator `key` names.
   pub async fn remove_account(&self, account: i64, key: &str) -> Answer<RemovalTaken> {
     let asked = self.request(Method::DELETE, &["accounts", &account.to_string()]);
 
-    Self::answered(as_administrator(asked, key)).await
+    Self::answered(as_caller(asked, key)).await
   }
 
   /// `GET /org-units/{unit}/removal`, asked as the administrator `key` names.
   pub async fn org_unit_removal(&self, unit: i64, company: i64, key: &str) -> Answer<RemovalCounts> {
     let asked = self.get(&["org-units", &unit.to_string(), "removal"], &[("company", company.to_string())]);
 
-    Self::answered(as_administrator(asked, key)).await
+    Self::answered(as_caller(asked, key)).await
   }
 
   /// `DELETE /org-units/{unit}`, asked as the administrator `key` names.
@@ -535,7 +536,7 @@ impl ReceiverClient {
       .request(Method::DELETE, &["org-units", &unit.to_string()])
       .query(&[("company", company.to_string())]);
 
-    Self::answered(as_administrator(asked, key)).await
+    Self::answered(as_caller(asked, key)).await
   }
 
   /// `PUT /accounts/{account}/presence`.
@@ -993,8 +994,7 @@ pub fn wire_error(answer: &ClientFailure) -> Option<&WireError> {
   }
 }
 
-// A request carrying the console relay's name for the administrator, his user id, whose standing the receiver asks
-// of the web unit.
-fn as_administrator(asked: RequestBuilder, key: &str) -> RequestBuilder {
+// A request carrying the console relay's name for the account acting, its user id, as `Owner-Key`.
+fn as_caller(asked: RequestBuilder, key: &str) -> RequestBuilder {
   asked.header("Owner-Key", key)
 }

@@ -4996,7 +4996,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, seeded-room, infrastructure, upstream-failed, failed"
           }
         },
-        "summary": "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
+        "summary": "An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -5250,7 +5250,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed"
           }
         },
-        "summary": "What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
+        "summary": "What an account's removal would take now, by kind, every kind named; nothing written. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -6530,7 +6530,7 @@
             "description": "A refusal or failure: unauthorized, private-room-missing"
           }
         },
-        "summary": "The owner's private chat's two notice switches, the restart's and the rest's, as they stand.",
+        "summary": "The two notice switches of the account named as Owner-Key, the restart's and the rest's, kept on its private chat, as they stand.",
         "tags": [
           "Notices"
         ],
@@ -6585,7 +6585,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, not-found, private-room-missing, failed"
           }
         },
-        "summary": "One of the owner's private chat's notice switches moved, answered with both as they now stand.",
+        "summary": "One of the notice switches of the account named as Owner-Key moved, answered with both as they now stand.",
         "tags": [
           "Notices"
         ],
@@ -6642,7 +6642,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed"
           }
         },
-        "summary": "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
+        "summary": "An organisation unit's removal: nothing taken, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -6698,7 +6698,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed"
           }
         },
-        "summary": "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator.",
+        "summary": "What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator.",
         "tags": [
           "Rooms"
         ],
@@ -7699,7 +7699,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, conflict, upstream-failed, failed"
           }
         },
-        "summary": "A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record.",
+        "summary": "A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record. The account named as Owner-Key is its adder, written its owner in the relation store; an addition on a chat service naming none is refused bad-request.",
         "tags": [
           "Rooms"
         ],

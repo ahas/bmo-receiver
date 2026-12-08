@@ -312,7 +312,7 @@ impl Speech {
     } = *said;
     let roads = &self.units.roads;
     // The words are the speaking agent's: under its own number in the room, the room's road's or else the
-    // record's, and its own name (docs/receiver.md, 「Identity, and reaching the administrator」).
+    // record's, and its own name (docs/receiver.md, 「Identity, and whose account acts」).
     let default = self.default_answerer.name();
     let speaker = agent.unwrap_or(&default);
     // The default answerer is the road's own voice there; the configured agent's words stand under the

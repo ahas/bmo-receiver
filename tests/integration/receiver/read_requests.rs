@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, post, stood_on};
+use crate::integration::common::queue::{Front, added_room, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
 
 /// A room the service says it reads through the owner's account alone, though an account of its own is there.
@@ -116,13 +116,13 @@ async fn a_room_is_asked_to_be_read_only_once_added_on_the_asking_service_and_wh
 
   assert!(!read(&front, READER_ROOM, "road-a").await, "a room never added is not asked for");
 
-  let (status, added) = post(&front, "/rooms", adding(READER_ROOM)).await;
+  let (status, added) = added_room(&front, adding(READER_ROOM)).await;
 
   assert_eq!(status.as_u16(), 201, "{added}");
   assert!(read(&front, READER_ROOM, "road-a").await);
   assert!(!read(&front, READER_ROOM, "road-b").await, "another service was not asked");
 
-  let (status, added) = post(&front, "/rooms", adding(BOT_ROOM)).await;
+  let (status, added) = added_room(&front, adding(BOT_ROOM)).await;
 
   assert_eq!(status.as_u16(), 201, "{added}");
   assert!(
@@ -150,7 +150,7 @@ async fn a_room_its_agents_answer_in_the_owners_account_is_asked_to_be_read_once
   );
   assert!(!read(&front, ACCOUNT_ROOM, "road-a").await, "a room never added is not asked for");
 
-  let (status, added) = post(&front, "/rooms", adding(ACCOUNT_ROOM)).await;
+  let (status, added) = added_room(&front, adding(ACCOUNT_ROOM)).await;
 
   assert_eq!(status.as_u16(), 201, "{added}");
   assert!(

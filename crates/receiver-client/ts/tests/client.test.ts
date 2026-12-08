@@ -8,6 +8,7 @@ import { ReceiverError, receiverClient } from "@bmo/receiver-client";
 interface Asked {
   url: string;
   authorization: string | null;
+  ownerKey: string | null;
 }
 
 const asked: Asked[] = [];
@@ -18,7 +19,11 @@ beforeAll(() => {
   server = Bun.serve({
     port: 0,
     fetch(request) {
-      asked.push({ url: request.url, authorization: request.headers.get("Authorization") });
+      asked.push({
+        url: request.url,
+        authorization: request.headers.get("Authorization"),
+        ownerKey: request.headers.get("Owner-Key"),
+      });
 
       const path = new URL(request.url).pathname;
 
@@ -106,7 +111,7 @@ test("the rooms of a provider's account are read as a page, and a refused additi
   expect(page.items[0]?.added).toBe(false);
   expect(asked.at(-1)?.url).toBe(`${baseUrl}/providers/road-a/rooms?after=-200&limit=1`);
 
-  const outcome = await receiver.addRoom({ provider: "road-a", roomId: -100 }).then(
+  const outcome = await receiver.addRoom({ key: "7" }, { provider: "road-a", roomId: -100 }).then(
     (): null => null,
     (failure: Error) => failure,
   );
@@ -114,4 +119,5 @@ test("the rooms of a provider's account are read as a page, and a refused additi
 
   expect(refusal?.status).toBe(409);
   expect(refusal?.code).toBe("room-added");
+  expect(asked.at(-1)?.ownerKey).toBe("7");
 });

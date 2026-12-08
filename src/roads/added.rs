@@ -47,15 +47,27 @@ pub async fn through(db: &DatabaseConnection, account: i64) -> Result<BTreeSet<i
   .collect()
 }
 
-/// Once at start, every room recorded before the record named whose account added it given the one account rooms
-/// were added through then: `account`, the one the web unit links to the deployment's own sender. The rows filled.
+/// Once at start, every room recorded before the record named the account it was added through and the account that
+/// added it given the one account rooms were added through and by then: `account`, the one the web unit links to the
+/// deployment's own sender. The rows filled.
 pub async fn unrecorded_filled(db: &DatabaseConnection, account: i64) -> Result<u64, Fault> {
   run(
     db,
-    r#"UPDATE "added_rooms" SET "added_through" = $1 WHERE "added_through" IS NULL"#,
+    r#"UPDATE "added_rooms" SET "added_through" = COALESCE("added_through", $1), "added_by" = COALESCE("added_by", $1)
+       WHERE "added_through" IS NULL OR "added_by" IS NULL"#,
     vec![account.into()],
   )
   .await
+}
+
+/// The account that added the room from a chat service, an owner of the room; none for a room not added from one,
+/// or added before the adder was recorded and not filled yet.
+pub async fn added_by<C: ConnectionTrait>(db: &C, chat_id: i64) -> Result<Option<i64>, Fault> {
+  Ok(
+    one(db, r#"SELECT "added_by" FROM "added_rooms" WHERE "chat_id" = $1"#, vec![chat_id.into()])
+      .await?
+      .and_then(|row| row.try_get::<Option<i64>>("", "added_by").ok().flatten()),
+  )
 }
 
 /// Every room added from a chat service.
@@ -223,13 +235,14 @@ pub async fn add(
   key: &str,
   title: Option<&str>,
   through: Option<i64>,
+  by: i64,
 ) -> Result<bool, Fault> {
   let transaction = db.begin().await.map_err(Fault::from)?;
   let added = run(
     &transaction,
-    r#"INSERT INTO "added_rooms" ("chat_id", "added_at", "added_through") VALUES ($1, $2, $3)
+    r#"INSERT INTO "added_rooms" ("chat_id", "added_at", "added_through", "added_by") VALUES ($1, $2, $3, $4)
        ON CONFLICT DO NOTHING"#,
-    vec![chat_id.into(), now_ms().into(), through.into()],
+    vec![chat_id.into(), now_ms().into(), through.into(), by.into()],
   )
   .await?;
 

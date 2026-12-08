@@ -268,6 +268,11 @@ pub async fn keyed(
   read(answer).await
 }
 
+/// A room added on a chat service by the owner's account, the adder the console relay names as `Owner-Key`.
+pub async fn added_room(front: &Front, body: Value) -> (StatusCode, Value) {
+  keyed(front, super::units::OWNERS_ACCOUNT, "POST", "/rooms", Some(body)).await
+}
+
 pub async fn put(front: &Front, path: &str, body: Value) -> (StatusCode, Value) {
   let answer = front
     .routes

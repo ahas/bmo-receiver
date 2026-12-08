@@ -1,4 +1,4 @@
-//! The talks' composition (docs/boundary-api.md, 「For bmo-job」, `POST /talks`): a turn restates only the last
+//! The talks' composition (docs/api.md, 「Talks」, `POST /talks`): a turn restates only the last
 //! few turns, each clipped, and a subject's head names what it is about.
 
 use bmo_receiver::chat::talk::{

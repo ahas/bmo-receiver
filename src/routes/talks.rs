@@ -1,4 +1,4 @@
-//! A talk the owner has with the default answerer, handed over by bmo-job (docs/boundary-api.md, 「For bmo-job」,
+//! A talk the owner has with the default answerer, handed over by bmo-job (docs/api.md, 「Talks」,
 //! `POST /talks`): the topic, the turns said so far and what he says now, taken as a round of the owner's
 //! private chat and answered with what the agent said, or refused with why it came back with nothing.
 

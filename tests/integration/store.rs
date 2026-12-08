@@ -3,9 +3,9 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS,
-  READ_COUNTS, RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS,
-  ROOM_SUPERVISORS_OFF, UNDELIVERED, UNDELIVERED_FILES, migrate,
+  ADDED_BY, ADDED_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES,
+  PERSON_ACCOUNTS, READ_COUNTS, RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
+  ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, UNDELIVERED, UNDELIVERED_FILES, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -113,7 +113,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       LISTINGS,
       UNDELIVERED_FILES,
       ROOM_PROGRAMS,
-      READ_COUNTS
+      READ_COUNTS,
+      ADDED_BY
     ]
   );
 
@@ -220,7 +221,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       LISTINGS,
       UNDELIVERED_FILES,
       ROOM_PROGRAMS,
-      READ_COUNTS
+      READ_COUNTS,
+      ADDED_BY
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -245,7 +247,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       LISTINGS,
       UNDELIVERED_FILES,
       ROOM_PROGRAMS,
-      READ_COUNTS
+      READ_COUNTS,
+      ADDED_BY
     ]
   );
 }
@@ -280,6 +283,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/undelivered_files.sql"),
     include_str!("../../src/store/migration/room_programs.sql"),
     include_str!("../../src/store/migration/read_counts.sql"),
+    include_str!("../../src/store/migration/added_by.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

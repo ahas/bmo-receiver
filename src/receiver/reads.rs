@@ -1,6 +1,6 @@
 //! What the receiver answers of a room: its messages, its title, the people that stood as a sender in it, and an
-//! agent's read marks over it — read as another unit asks (`docs/boundary-api.md`, 「For the brain」 and 「For the
-//! web unit's console」). Nothing here decides what becomes of a message; that is the receiver's own judgement
+//! agent's read marks over it — read as another unit asks (`docs/api.md`, 「Rooms」 and
+//! 「Messages」). Nothing here decides what becomes of a message; that is the receiver's own judgement
 //! (`rows.rs`). A room's line is walked by when each message was sent and the order the record took it in, never
 //! by its number, since a room carries two numberings and a number of one says nothing about where it stands
 //! among the other's.

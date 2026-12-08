@@ -82,7 +82,7 @@ its rounds.
   agent with its own words.
 - **A user's own private chat needs no name and no open window,** the owner's and every other user's alike.
   - Every account's private chat is its private room, found as anyone's is; no room is marked a platform
-    administrator's (`docs/receiver.md`, 「Identity, and reaching the administrator」).
+    administrator's (`docs/receiver.md`, 「Identity, and whose account acts」).
   - A user's own private chat is a room its chat service says is a one-to-one with the agent (its `privateTo`),
     with a person whose sender is linked to that user (`GET /senders/{sender}/user` on the web unit), so it holds
     only once the account model links them. The owner's own one-to-one on a messenger is such a chat, his sender

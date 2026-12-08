@@ -1,5 +1,5 @@
 //! A talk the owner has with the default answerer from the console about one thing he has open there — an item in the
-//! item talk panel, a document in the document viewer (docs/boundary-api.md, 「For bmo-job」, `POST /talks`). The
+//! item talk panel, a document in the document viewer (docs/api.md, 「Talks」, `POST /talks`). The
 //! default answerer itself answers: the one session every room shares takes the turn as a round of the owner's private
 //! chat, in the same line as every room's rounds, and its answer is handed back to the console alone. What a turn
 //! is about is its subject's: the head it opens on. The session keeps its own memory of the talk, but it is folded and replaced over time, so a turn restates the last

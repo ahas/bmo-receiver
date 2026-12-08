@@ -1,5 +1,5 @@
-//! The instruction queue answered where the receiver serves it (`docs/boundary-api.md`, 「For bmo-job」, 「For
-//! bmo-artifact」 and 「For the brain」): the rows each route writes, what it tells the instruction pass, and how
+//! The instruction queue answered where the receiver serves it (`docs/api.md`, 「Instructions」
+//! and 「Notices」): the rows each route writes, what it tells the instruction pass, and how
 //! far a row has gone. The tests stand on the receiver's shared schema, writing rows of their own; the queue's own
 //! limits are bmo-job's, read through its port.
 

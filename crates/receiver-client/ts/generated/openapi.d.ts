@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
+        /** An account removed for good: each of its private rooms removed whole, its memberships of every other room and its record identity taken; what it took, by kind. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
         delete: operations["removeAccount"];
         options?: never;
         head?: never;
@@ -96,7 +96,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What an account's removal would take now, by kind, every kind named; nothing written. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
+        /** What an account's removal would take now, by kind, every kind named; nothing written. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
         get: operations["accountRemoval"];
         put?: never;
         post?: never;
@@ -442,7 +442,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The owner's private chat's two notice switches, the restart's and the rest's, as they stand. */
+        /** The two notice switches of the account named as Owner-Key, the restart's and the rest's, kept on its private chat, as they stand. */
         get: operations["noticeSwitches"];
         put?: never;
         post?: never;
@@ -460,7 +460,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** One of the owner's private chat's notice switches moved, answered with both as they now stand. */
+        /** One of the notice switches of the account named as Owner-Key moved, answered with both as they now stand. */
         put: operations["switchNotice"];
         post?: never;
         delete?: never;
@@ -479,7 +479,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** An organisation unit's removal: nothing taken, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
+        /** An organisation unit's removal: nothing taken, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
         delete: operations["removeOrgUnit"];
         options?: never;
         head?: never;
@@ -493,7 +493,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. The administrator's alone, under the console's token with an Owner-Key the web unit answers as the administrator. */
+        /** What an organisation unit's removal would take: nothing, since the receiver keys nothing by one. A platform administrator's alone, under the console's token with an Owner-Key the relation store names a platform administrator. */
         get: operations["orgUnitRemoval"];
         put?: never;
         post?: never;
@@ -754,7 +754,7 @@ export interface paths {
         /** Every room the record shows, the pinned ones first. */
         get: operations["rooms"];
         put?: never;
-        /** A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record. */
+        /** A room added on a chat service, one of its account's rooms or the room a conversation it starts comes to, kept with its title and its providers set to that service and the record. The account named as Owner-Key is its adder, written its owner in the relation store; an addition on a chat service naming none is refused bad-request. */
         post: operations["addRoom"];
         delete?: never;
         options?: never;

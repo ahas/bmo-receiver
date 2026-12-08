@@ -32,7 +32,7 @@ const ACCOUNT_KEY: &str = "account:";
 ///   says nothing of who spoke, and a line under any other number is whoever's messenger numbered it, whatever
 ///   voice it came in;
 /// - a line standing under the room's identity — the number the room's road files the agent's words under
-///   (`docs/receiver.md`, 「Identity, and reaching the administrator」) — is the agent's, its name tag among the registered
+///   (`docs/receiver.md`, 「Identity, and whose account acts」) — is the agent's, its name tag among the registered
 ///   agents' being its mark; where the line was read through a person's own account, that identity is the number
 ///   of the account it was read through, and the line stays the agent's only where this road gave that number to
 ///   one of the platform's registered agents or the road speaks in the room with an account of its own

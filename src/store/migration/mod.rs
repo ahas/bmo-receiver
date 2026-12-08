@@ -22,6 +22,7 @@ pub mod m20261202_000071_listings;
 pub mod m20261202_000072_undelivered_files;
 pub mod m20261204_000073_room_programs;
 pub mod m20261207_000074_read_counts;
+pub mod m20261208_000075_added_by;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -56,6 +57,8 @@ pub const ROOM_PROGRAMS: &str = m20261204_000073_room_programs::NAME;
 /// The migration that keeps how many people other than its sender have read a message, by the chat service that
 /// told it.
 pub const READ_COUNTS: &str = m20261207_000074_read_counts::NAME;
+/// The migration that keeps the account that added each room from a chat service.
+pub const ADDED_BY: &str = m20261208_000075_added_by::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -142,6 +145,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261202_000072_undelivered_files::Migration),
       Box::new(m20261204_000073_room_programs::Migration),
       Box::new(m20261207_000074_read_counts::Migration),
+      Box::new(m20261208_000075_added_by::Migration),
     ]
   }
 }

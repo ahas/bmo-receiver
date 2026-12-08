@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use axum::{
   body::Bytes,
   extract::{Path, RawQuery, State},
-  http::StatusCode,
+  http::{HeaderMap, StatusCode},
 };
 use bmo_chat_client::{
   AccountRoomsQuery, ChatCapability, ChatContactKind, ChatDeclaration, ChatMessengerAccount, ChatStart,
@@ -698,8 +698,9 @@ async fn started(
 /// starts comes to; kept with its title and its list of providers set to that service and the record, and
 /// answered with the room as it now stands. A mode the service does not offer is refused before anything is
 /// started; a room added before, one the service does not say is its own and a mode the room does not take are
-/// refused, and nothing is written.
-pub async fn add_room(State(served): State<Served>, body: Bytes) -> Accepted {
+/// refused, and nothing is written. The account the console relay names as `Owner-Key` is the room's adder, written
+/// its owner in the relation store; an addition naming none is refused before anything is asked of the service.
+pub async fn add_room(State(served): State<Served>, headers: HeaderMap, body: Bytes) -> Accepted {
   let asked = read::<Adding>(&body)?;
 
   if asked.provider.is_none() {
@@ -707,6 +708,15 @@ pub async fn add_room(State(served): State<Served>, body: Bytes) -> Accepted {
   }
 
   let chosen = asked.chosen()?;
+  // The account adding it, which the relation store holds as an owner of the room; a room no one is named as adding
+  // would stand owned by no one, so it is not added.
+  let Some(adder) = super::writable::keyed_account(&headers)? else {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "Owner-Key names the account adding the room.",
+    ));
+  };
   let receiver: Receiver = (*served.receiver).clone();
   let key = asked.provider.as_deref().unwrap_or_default();
   let Some(service) = receiver.roads().chats().road(key) else {
@@ -753,7 +763,7 @@ pub async fn add_room(State(served): State<Served>, body: Bytes) -> Accepted {
   }
 
   let title = asked.title.filter(|title| !title.trim().is_empty()).or(held.title);
-  let made = added::add(receiver.db(), room, key, title.as_deref(), asked.account_id)
+  let made = added::add(receiver.db(), room, key, title.as_deref(), asked.account_id, adder)
     .await
     .map_err(store)?;
 

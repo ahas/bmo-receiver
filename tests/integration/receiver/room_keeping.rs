@@ -11,7 +11,7 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, TOKEN, get, put, read, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat};
+use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat};
 
 const ROOM: i64 = -100;
 const OTHER: i64 = -101;
@@ -118,7 +118,7 @@ async fn a_room_the_record_holds_is_kept_whatever_is_chosen() {
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
 
-  added::add(scratch.db(), ROOM, "road-a", None, None).await.unwrap();
+  added::add(scratch.db(), ROOM, "road-a", None, None, OWNERS_ACCOUNT).await.unwrap();
   put(&front, "/providers/road-a/keeping", json!({ "keep": false })).await;
   put(&front, &format!("/rooms/{ROOM}/keeping"), json!({ "keep": false })).await;
 

@@ -115,7 +115,7 @@ pub async fn owns_room(receiver: &Receiver, account: i64, chat: i64) -> Result<b
 }
 
 /// The subjects the receiver's own data names a room's owners now: the accounts and units that lead the
-/// supervisors it names, and the account it is private to. A room whose supervisors the agency does not answer is a
+/// supervisors it names, the account it is private to, and the account that added it from a chat service. A room whose supervisors the agency does not answer is a
 /// call that did not reach, never a room no one owns.
 pub async fn room_owners(receiver: &Receiver, chat: i64) -> Result<Vec<String>, String> {
   use crate::receiver::wake::agents;
@@ -131,6 +131,10 @@ pub async fn room_owners(receiver: &Receiver, chat: i64) -> Result<Vec<String>, 
     crate::accounts::kept_privacy(receiver.db(), chat).await.map_err(|why| why.detail)?
   {
     owners.push(user(account));
+  }
+
+  if let Some(adder) = crate::roads::added::added_by(receiver.db(), chat).await.map_err(|why| why.detail)? {
+    owners.push(user(adder));
   }
 
   owners.sort();

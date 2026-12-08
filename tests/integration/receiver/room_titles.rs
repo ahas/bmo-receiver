@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, post, put, stood_on};
+use crate::integration::common::queue::{Front, added_room, get, post, put, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
 
 const ROOM: i64 = -100;
@@ -136,7 +136,7 @@ async fn a_room_on_the_record_alone_takes_a_new_title_and_a_carried_one_keeps_it
   assert_eq!(get(&front, &path).await.1, json!({ "title": "Person D" }));
 
   // A room a chat service carries keeps its service's title, and a room nobody holds is not found.
-  let (status, carried) = post(&front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM })).await;
+  let (status, carried) = added_room(&front, json!({ "provider": "road-a", "roomId": ROOM })).await;
 
   assert_eq!(status.as_u16(), 201, "{carried}");
 

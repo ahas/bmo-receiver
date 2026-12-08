@@ -1,4 +1,4 @@
-//! The lines a console talk's turn is composed in (docs/boundary-api.md, 「For bmo-job」, `POST /talks`).
+//! The lines a console talk's turn is composed in (docs/api.md, 「Talks」, `POST /talks`).
 
 use serde::Deserialize;
 

@@ -174,9 +174,9 @@ export function receiverClient(options: ReceiverOptions) {
       return answered(await client.GET("/rooms"));
     },
 
-    /** `POST /rooms`. */
-    async addRoom(body: AddRoom): Promise<Room> {
-      return answered(await client.POST("/rooms", { body }));
+    /** `POST /rooms`, added by the caller, whom the relation store holds as the room's owner. */
+    async addRoom(caller: Caller, body: AddRoom): Promise<Room> {
+      return answered(await client.POST("/rooms", { body, headers: callerHeaders(caller) }));
     },
 
     /** `GET /rooms/{roomId}`. */

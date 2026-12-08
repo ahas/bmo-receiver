@@ -324,14 +324,8 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
           Err(why) => Answer::failure(why),
         },
         Some(chosen) => {
-          match additions::add(
-            &client,
-            input.provider.trim(),
-            &chosen,
-            input.title.as_deref(),
-            Some(account),
-          )
-          .await
+          match additions::add(&client, input.provider.trim(), &chosen, input.title.as_deref(), account)
+            .await
           {
             Ok(room) => Answer::text(serde_json::to_string_pretty(&room).unwrap_or_default()),
             Err(why) => Answer::failure(why.to_string()),

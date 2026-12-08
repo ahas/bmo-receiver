@@ -1,4 +1,4 @@
-//! The console talks the receiver answers (docs/boundary-api.md, 「For bmo-job」, `POST /talks`): the topic, the
+//! The console talks the receiver answers (docs/api.md, 「Talks」, `POST /talks`): the topic, the
 //! turns said so far and what the owner says now, taken as a round of the owner's private chat and answered with
 //! what the agent said, one turn at a time per talk, and refused with why a turn came back with nothing. A taker
 //! of the test's own stands in for the conversations.

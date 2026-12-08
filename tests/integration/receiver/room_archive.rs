@@ -9,7 +9,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, led_by, led_by_unit, post, put, stood_on};
+use crate::integration::common::queue::{Front, added_room, get, led_by, led_by_unit, post, put, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, registration};
 
 const ROOM: i64 = -100;
@@ -23,7 +23,7 @@ async fn front(scratch: &Scratch) -> Front {
 
   front.standing.web.admin(ADMIN.to_owned());
 
-  let (status, room) = post(&front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM })).await;
+  let (status, room) = added_room(&front, json!({ "provider": "road-a", "roomId": ROOM })).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   scratch

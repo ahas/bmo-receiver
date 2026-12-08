@@ -8,12 +8,13 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bmo_chat_client::{ChatCapability, ChatMember, ChatModeStanding, ChatSend, ChatSendRequest, ChatVoice};
+use bmo_receiver::relations;
 use bmo_receiver::roads::{Facts, Road};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, post, put, stood_on};
-use crate::integration::common::units::{OWNER, StandInChat, registration};
+use crate::integration::common::queue::{Front, added_room, get, keyed, post, put, stood_on};
+use crate::integration::common::units::{OWNER, OWNERS_ACCOUNT, StandInChat, registration};
 
 // A service that lists its account's rooms and answers as the person it reads, and one that does neither.
 async fn front(scratch: &Scratch) -> (Front, Arc<StandInChat>, Arc<StandInChat>) {
@@ -149,7 +150,7 @@ async fn a_room_added_is_kept_with_its_title_and_its_service_beside_the_record()
   let scratch = Scratch::new().await;
   let (front, _listing, _plain) = front(&scratch).await;
 
-  let (status, room) = post(&front, "/rooms", adding("road-a", -200)).await;
+  let (status, room) = added_room(&front, adding("road-a", -200)).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!((room["id"].as_i64(), room["added"].as_bool()), (Some(-200), Some(true)));
@@ -175,9 +176,66 @@ async fn a_room_added_is_kept_with_its_title_and_its_service_beside_the_record()
 
   named["title"] = json!("Named Room");
 
-  let (status, room) = post(&front, "/rooms", named).await;
+  let (status, room) = added_room(&front, named).await;
 
   assert_eq!((status.as_u16(), room["title"].as_str()), (201, Some("Named Room")));
+}
+
+// Whether the relation store holds the account as an owner of the room.
+fn owned_by_account(front: &Front, account: i64, room: i64) -> bool {
+  front.standing.web.relations.lock().unwrap().contains(&relations::tuple(
+    relations::user(account),
+    relations::OWNER,
+    relations::room(room),
+  ))
+}
+
+#[tokio::test]
+async fn the_account_adding_a_room_is_written_its_owner_and_an_addition_naming_none_is_refused() {
+  let scratch = Scratch::new().await;
+  let (front, _listing, _plain) = front(&scratch).await;
+  let adder = 7;
+
+  // A room of the account's, a one-to-one and a group started: each is its adder's, on the record and in the store.
+  for body in [
+    adding("road-a", -200),
+    json!({ "provider": "road-a", "contactId": 52 }),
+    json!({ "provider": "road-a", "contactIds": [51, 53], "title": "Plans" }),
+  ] {
+    let (status, room) = keyed(&front, adder, "POST", "/rooms", Some(body)).await;
+    let id = room["id"].as_i64().unwrap();
+
+    assert_eq!(status.as_u16(), 201, "{room}");
+    assert!(owned_by_account(&front, adder, id), "room {id} is its adder's");
+    assert!(!owned_by_account(&front, OWNERS_ACCOUNT, id), "and no one else's");
+    assert_eq!(
+      scratch
+        .texts(&format!(r#"SELECT "added_by"::text FROM "added_rooms" WHERE "chat_id" = {id}"#))
+        .await,
+      [adder.to_string()]
+    );
+  }
+
+  // A room the relay names no adder for would stand owned by no one: refused, and nothing written.
+  let (status, refused) = post(&front, "/rooms", adding("road-a", -300)).await;
+
+  assert_eq!((status.as_u16(), refused["code"].as_str()), (400, Some("bad-request")), "{refused}");
+  assert!(
+    scratch
+      .texts(r#"SELECT "chat_id"::text FROM "added_rooms" WHERE "chat_id" = -300"#)
+      .await
+      .is_empty()
+  );
+  assert!(
+    front
+      .standing
+      .web
+      .relations
+      .lock()
+      .unwrap()
+      .iter()
+      .all(|held| held.object != relations::room(-300))
+  );
 }
 
 #[tokio::test]
@@ -185,7 +243,7 @@ async fn an_added_rooms_chat_service_is_fixed_and_a_change_of_its_providers_is_r
   let scratch = Scratch::new().await;
   let (front, _listing, _plain) = front(&scratch).await;
 
-  post(&front, "/rooms", adding("road-a", -200)).await;
+  added_room(&front, adding("road-a", -200)).await;
 
   for providers in [json!(["record"]), json!(["road-b", "record"]), json!(["road-a", "road-b", "record"])] {
     let (status, refused) = put(&front, "/rooms/-200/providers", json!({ "providers": providers })).await;
@@ -205,7 +263,7 @@ async fn an_addition_the_service_does_not_declare_or_a_room_added_before_is_refu
   let scratch = Scratch::new().await;
   let (front, _listing, _plain) = front(&scratch).await;
 
-  post(&front, "/rooms", adding("road-a", -300)).await;
+  added_room(&front, adding("road-a", -300)).await;
 
   for (body, status, code) in [
     (adding("road-a", -999), 409, "room-unknown"),
@@ -215,7 +273,7 @@ async fn an_addition_the_service_does_not_declare_or_a_room_added_before_is_refu
     (json!({ "provider": "road-a", "roomId": -100, "mode": "avatar" }), 400, "bad-request"),
     (json!({ "provider": "road-a" }), 400, "bad-request"),
   ] {
-    let (answered, refused) = post(&front, "/rooms", body.clone()).await;
+    let (answered, refused) = added_room(&front, body.clone()).await;
 
     assert_eq!((answered.as_u16(), refused["code"].as_str()), (status, Some(code)), "{body}: {refused}");
   }
@@ -236,8 +294,8 @@ async fn a_line_of_the_room_goes_in_its_own_voice_under_its_leaders_account() {
   let (front, listing, _plain) = front(&scratch).await;
   let receiver = front.receiver();
 
-  post(&front, "/rooms", adding("road-a", -100)).await;
-  post(&front, "/rooms", adding("road-a", -200)).await;
+  added_room(&front, adding("road-a", -100)).await;
+  added_room(&front, adding("road-a", -200)).await;
 
   // Room -100 is led by the account that owns the supervisor it names; room -200 names none.
   let mut leader = registration("agent-b", "Agent B", vec!["agent-b"], None);
@@ -420,7 +478,7 @@ async fn a_room_the_receiver_holds_is_marked_held_whether_or_not_it_was_added() 
   scratch
     .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-300, 'Kept before')"#, vec![])
     .await;
-  post(&front, "/rooms", adding("road-a", -100)).await;
+  added_room(&front, adding("road-a", -100)).await;
 
   let (status, page) = get(&front, "/providers/road-a/rooms").await;
   let marks: Vec<(i64, bool, Value)> = page["items"]
@@ -442,7 +500,7 @@ async fn the_contacts_of_an_account_are_relayed_with_their_room_held_or_not() {
   let scratch = Scratch::new().await;
   let (front, listing, _plain) = front(&scratch).await;
 
-  post(&front, "/rooms", adding("road-a", -100)).await;
+  added_room(&front, adding("road-a", -100)).await;
 
   let (status, page) = get(&front, "/providers/road-a/contacts?limit=2").await;
 
@@ -520,7 +578,7 @@ async fn people_beyond_the_contacts_are_found_by_name_for_the_asking_account_and
 
   // The one chosen is started as any contact is, by their number.
   let start = json!({ "provider": "road-a", "contactId": 62, "accountId": 77 });
-  let (status, room) = post(&front, "/rooms", start).await;
+  let (status, room) = added_room(&front, start).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!((room["id"].as_i64(), room["title"].as_str()), (Some(62), Some("Far Person")));
@@ -555,7 +613,7 @@ async fn a_conversation_started_on_the_service_is_added_as_the_room_it_comes_to(
   let scratch = Scratch::new().await;
   let (front, listing, _plain) = front(&scratch).await;
 
-  let (status, room) = post(&front, "/rooms", json!({ "provider": "road-a", "contactId": 52 })).await;
+  let (status, room) = added_room(&front, json!({ "provider": "road-a", "contactId": 52 })).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(
@@ -570,7 +628,7 @@ async fn a_conversation_started_on_the_service_is_added_as_the_room_it_comes_to(
   let group = json!({
     "provider": "road-a", "contactIds": [51, 53], "title": "Plans", "accountId": 77,
   });
-  let (status, room) = post(&front, "/rooms", group).await;
+  let (status, room) = added_room(&front, group).await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(
@@ -606,7 +664,7 @@ async fn a_start_the_service_does_not_declare_know_or_make_is_refused_and_writes
     (start(json!({ "contactId": 52, "roomId": -200 })), 400, "bad-request"),
     (start(json!({ "contactId": 52, "accountId": "seven" })), 400, "bad-request"),
   ] {
-    let (answered, refused) = post(&front, "/rooms", body.clone()).await;
+    let (answered, refused) = added_room(&front, body.clone()).await;
 
     assert_eq!(answered.as_u16(), status, "{body}: {refused}");
 

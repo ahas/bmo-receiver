@@ -1,5 +1,5 @@
 //! A room as the deployment reads it, where `bmo-receiver` serves the routes bmo-job and the console's owner
-//! reach (`docs/boundary-api.md`, 「For bmo-job」 and 「For the web unit's console」): a room, its
+//! reach (`docs/api.md`, 「Rooms」 and 「Messages」): a room, its
 //! answerers, its messages and its line walked by a cursor the reader holds. Each test stands on a scratch
 //! archive of its own.
 

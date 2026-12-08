@@ -10,7 +10,7 @@ use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, led_by, post, put, stood_on};
+use crate::integration::common::queue::{Front, get, led_by, put, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, StandInChat};
 
 const ROOM: i64 = -100;
@@ -38,7 +38,9 @@ async fn front(scratch: &Scratch, standing: ChatModeStanding, room_modes: Option
 
 // The room added on the service.
 async fn added(front: &Front) {
-  let (status, room) = post(front, "/rooms", json!({ "provider": "road-a", "roomId": ROOM })).await;
+  let (status, room) =
+    crate::integration::common::queue::added_room(front, json!({ "provider": "road-a", "roomId": ROOM }))
+      .await;
 
   assert_eq!(status.as_u16(), 201, "{room}");
   assert_eq!(room["added"], true, "{room}");

@@ -542,10 +542,10 @@ pub async fn room_add(config: &Config, args: AddArgs) -> Result<Vec<String>, Ver
   let client = client(config)?;
   let chosen = additions::chosen(args.room_id, args.contact_id, args.contact_ids, args.title.as_deref())
     .map_err(VerbError::Refused)?;
-  // On the owner's word, the rooms and contacts are his own account's, and the room is added through it
-  // (docs/receiver.md, 「Adding a room」).
+  // The rooms and contacts are the acting account's own, the turn's agent's owner account, and the room is added
+  // through and by it (docs/receiver.md, 「Adding a room」).
   let account = client
-    .acting_account(None)
+    .acting_account(crate::verbs::turn::agent().as_deref())
     .await
     .map_err(|why| VerbError::Refused(why.to_string()))?
     .account;
@@ -555,19 +555,17 @@ pub async fn room_add(config: &Config, args: AddArgs) -> Result<Vec<String>, Ver
       .await
       .map(|candidates| additions::lines(&candidates))
       .map_err(VerbError::Refused),
-    Some(chosen) => {
-      additions::add(&client, args.provider.trim(), &chosen, args.title.as_deref(), Some(account))
-        .await
-        .map(|room| {
-          let title = match room.title.as_deref() {
-            Some(title) => format!(" as \"{title}\""),
-            None => String::new(),
-          };
+    Some(chosen) => additions::add(&client, args.provider.trim(), &chosen, args.title.as_deref(), account)
+      .await
+      .map(|room| {
+        let title = match room.title.as_deref() {
+          Some(title) => format!(" as \"{title}\""),
+          None => String::new(),
+        };
 
-          vec![format!("room {} added{title}", room.id)]
-        })
-        .map_err(|why| VerbError::Refused(why.to_string()))
-    }
+        vec![format!("room {} added{title}", room.id)]
+      })
+      .map_err(|why| VerbError::Refused(why.to_string())),
   }
 }
 
