@@ -1,4 +1,4 @@
-//! The receiver's names in the account service's relation store, the one authority over who reaches what
+//! The receiver's names in the web unit's relation store, the one authority over who reaches what
 //! (`docs/receiver.md`, 「Who may do what」): the receiver writes the relations its own data holds and asks the
 //! store, keeping no permission rule of its own. A store that does not answer refuses: no rule stands in for it.
 

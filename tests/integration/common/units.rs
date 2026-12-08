@@ -1290,7 +1290,7 @@ impl StandInWeb {
     self.relations.lock().unwrap().insert(relation);
   }
 
-  // The rules the account service holds for a room of the receiver's: `admin` on it is held by its owners, by a
+  // The rules the web unit holds for a room of the receiver's: `admin` on it is held by its owners, by a
   // head of an owner's unit or of an owning unit, and by a platform administrator.
   fn derived(&self, asked: &Relation) -> bool {
     if asked.relation != relations::ADMIN || !asked.object.starts_with("receiver/room:") {

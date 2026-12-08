@@ -139,7 +139,7 @@ fn web_says(answer: Result<bool, PortFailure>) -> Result<bool, Refusal> {
   }
 }
 
-/// Whether the account service's relation store says the named console user is a platform administrator
+/// Whether the web unit's relation store says the named console user is a platform administrator
 /// (`crate::relations`): the one place that standing is read, never off a header the caller sets. A call naming no
 /// one is no administrator, and the store is not asked.
 async fn is_administrator(receiver: &Receiver, by: &str) -> Result<bool, Refusal> {

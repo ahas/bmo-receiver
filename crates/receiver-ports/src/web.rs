@@ -75,7 +75,7 @@ impl From<UnitView> for OrganisationUnit {
   }
 }
 
-/// One relation tuple of the account service's relation store (the web unit's `docs/accounts.md`, 「Relations」):
+/// One relation tuple of the web unit's relation store (the web unit's `docs/accounts.md`, 「Relations」):
 /// a subject (`user:<id>` or `unit:<id>`), a relation (`owner`, `member`, `viewer`, `editor`, `admin`) and an
 /// object named `<service>/<kind>:<id>`, or `platform:root` for the platform's own standing.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -192,7 +192,7 @@ pub trait Web: Send + Sync {
     Box::pin(async { Ok(None) })
   }
 
-  /// Whether the account service's relation store holds the relation, its own rules applied; a web unit that keeps
+  /// Whether the web unit's relation store holds the relation, its own rules applied; a web unit that keeps
   /// no relations holds none.
   fn relation_allowed<'a>(&'a self, _relation: &'a Relation) -> BoxFuture<'a, Answer<bool>> {
     Box::pin(async { Ok(false) })

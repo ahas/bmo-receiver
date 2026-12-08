@@ -356,7 +356,7 @@ flowchart TD
 
 ## Who may do what
 
-- **The account service's relation store is the one authority over who reaches what** (bmo-web's
+- **The web unit's relation store is the one authority over who reaches what** (bmo-web's
   `docs/accounts.md`, its relation calls). The receiver keeps no permission rule of its own: it asks the store
   with the service's token and reads its yes or no. A store that does not answer refuses the act, 502
   `upstream-failed`, and no rule of the receiver's stands in for it.
