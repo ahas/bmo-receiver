@@ -1,7 +1,7 @@
 //! A working supervisor's thinking carried in its turn's picture (docs/receiver.md, 「The event stream」;
-//! docs/messages.md, 「A working turn's thinking」): the run's last block, redacted and cut past the policy's
-//! ceiling, on a turn working in the owner's private chat alone; never sent as a message; and a message of kind
-//! thinking a record holds left out of what a turn is handed.
+//! docs/messages.md, 「A working turn's thinking」): the run's last block, cut past the policy's ceiling, on a
+//! turn working in the owner's private chat alone; never sent as a message; and a message of kind thinking a
+//! record holds left out of what a turn is handed.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -239,11 +239,8 @@ async fn a_working_turns_picture_carries_its_last_thinking_block_and_no_message_
   );
 
   round.thought(3, &leaked);
-  until("the last block to take its place", || last(&heard).starts_with("the key ")).await;
-  assert!(
-    !last(&heard).contains(&secret),
-    "a secret-shaped run is taken out before the picture carries it"
-  );
+  until("the last block to take its place", || last(&heard) == leaked).await;
+  assert_eq!(last(&heard), leaked, "the block stands in the picture as it was written");
 
   let all = round.ended().await;
 

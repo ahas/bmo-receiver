@@ -22,8 +22,6 @@ flowchart TD
 - **One receiver.** It stands where its configuration names its database, the owner and the default answerer; without
   the owner it stands no receiver and says so on its output.
 - **What it carries:**
-  - the secret-shaped runs taken out of a message's words before anything keeps or forwards them
-    (`docs/messages.md`, 「Secrets taken out」);
   - the judgement of a message: whether the room is listened to; the owner's commands (allow, shut, pictures,
     mute, the two notices) with their acknowledgements queued as voiced notices; the
     message kept with the room's title; an agent's own words and a message already read stopped there; an edit
@@ -534,9 +532,6 @@ flowchart TD
 
 - **`POST /rooms/{roomId}/words` and `POST /rooms/{roomId}/word-files` put an account's words into a room from the
   console,** the owner's as anyone's.
-  - The words, and the caption a file or a voice note carries, are read for secret-shaped runs before anything
-    is kept (`docs/messages.md`, 「Secrets taken out」); words that are nothing but markers are kept and wake no
-    agent.
   - The words are archived in the room under a console number (`docs/unified-bmo.md`, 「The cases」), under the
     sender the account's words stand under (「Console rooms and accounts」) and the name the call gives, and handed
     to the room's conversations as any words of that sender are; then they go to the room's other providers as
@@ -867,14 +862,14 @@ and `external` otherwise.
   its mark cut off. A mark is known by its opening, two opening angle brackets and a word in capitals followed by
   the closing brackets, a colon or a `#`, so one whose reason runs on still counts, and a shell here-document's
   opening (`<<EOF`) is none. The
-  picture carries the last three as `said`, oldest first, each `{text, before}`: `text` is the line with its
-  secret-shaped runs taken out (`docs/messages.md`, 「Secrets taken out」), its whitespace run together into one
-  line and cut at 240 characters with an ellipsis; `before` is how many actions the turn had made when the call
+  picture carries the last three as `said`, oldest first, each `{text, before}`: `text` is the line as it was
+  written, its whitespace run together into one line and cut at 240 characters with an ellipsis; `before` is how
+  many actions the turn had made when the call
   it led to was made, those dropped off the front of `actions` counted, so the line stands just before the action
   of that number, the kept action at place `i` being number `droppedActions + i`. The picture keeps nothing after
   the turn; the run's lines stay in the agency's log under the runs a message names, where they are read again.
 - **The picture of a turn working in the owner's private chat carries the run's last thinking block,** as
-  `thinking`: the block as it stands and in its own language with its secret-shaped runs taken out, cut at the
+  `thinking`: the block as it stands and in its own language, cut at the
   policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its
   place, except one holding an answer mark, which is passed over as a progress line holding one is, so the block
   before it stands; a turn that has written none carries null, and so does a turn in any other room: thinking can quote
@@ -1081,9 +1076,8 @@ number, the same way whoever's room it is.
     below the lowest where the new room uses it.
   - **A message both rooms hold stands once.** It stands where and when the service has it, under the number, the
     moment and the reading account of the new room. A message of this side's own, an agent's or one typed in the
-    console, keeps its speaker, voice and words as they were said here; another keeps the service's. Words either room
-    had a secret taken out of (`docs/messages.md`, 「Secrets taken out」) stand with it taken out. What only one of
-    them knows, a picture, a hearing, a round, a note, stands with it. The further copies of a message carried in
+    console, keeps its speaker, voice and words as they were said here; another keeps the service's. What only one of
+    the two rooms knows, a picture, a hearing, a round, a note, stands with it. The further copies of a message carried in
     parts are that message, and a reply to one answers it.
   - **Everything else of the old room** is read off the schema, as a removal reads it: each row of a table with a
     `chat_id` becomes the new room's, its messages' numbers with it. What people set in the old room (its title, who

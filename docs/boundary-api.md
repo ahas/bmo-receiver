@@ -39,9 +39,8 @@ shell read the receiver's own token from.
 
 The two tokens are the install's: `receiver.service`, the receiver's own, in `env/receiver.token` under the data
 root, and `receiver.console`, the console relay's, in `env/receiver-console.token`. The install writes each as
-`sk-bmo-` followed by 64 hexadecimal digits, so the platform's secret shapes find it by its prefix; it never
-rewrites a token file that stands, and the receiver compares the whole value, so a token made before in another
-shape keeps working. `bmo install --rotate receiver.service` (or `receiver.console`) makes one anew: it writes the
+`sk-bmo-` followed by 64 hexadecimal digits; it never rewrites a token file that stands, and the receiver
+compares the whole value, so a token made before in another shape keeps working. `bmo install --rotate receiver.service` (or `receiver.console`) makes one anew: it writes the
 file, carries the value into every install-declared settings and line file holding the old one (this
 configuration, the web console's `RECEIVER_TOKEN` for the relay's, and the settings of each unit calling the
 receiver), and restarts each live repository reading it, the agency and the gate among them, whose settings name
@@ -111,13 +110,6 @@ no room carries a tone layer.
   `--ask-web` reads the web unit's link of the owner's sender (left out, the room `owner-room` stood up prints sealed).
   Run it against a copy of the store with `bmo-receiver --config <file> private-rooms [--ask-agency] [--ask-web]`,
   the configuration naming that copy as its database.
-- **`redact-kept`** reads the secret shapes (`docs/messages.md`, 「Secrets taken out」) over the rows the store
-  the configuration names already holds and replaces each run in place: a message's words, what was heard in its
-  voice note and the room's situation note its round read, every string of the payload kept beside it, and each
-  room's own situation note. It prints, for each of those, how many rows changed and how many runs they lost, then each changed message as its
-  room and number, and never a word of a row; `--dry-run` counts and lists the same and writes nothing. Run again,
-  it finds nothing, since the marker is no secret's shape. It needs no running receiver, and the operator runs it
-  once a receiver that reads the shapes is deployed.
 - **`health`** asks the service the configuration names whether it is ready and ends.
 - **`nouns`** prints the nouns `bmo` dispatches to this command, one a line (「The unit command」).
 - **`import`** moves the old archive's exported rows into this store. It reads one export directory — a manifest

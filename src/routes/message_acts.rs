@@ -26,7 +26,6 @@ use crate::receiver::agent_pictures::People;
 use crate::receiver::{Receiver, reads, rows};
 use crate::roads::providers::{self, ActCarriage, Carried, Delivery, SaidBy};
 use crate::roads::{Road, record};
-use crate::secrets;
 
 /// Who the console relay names: the user, the number the person acts under in the room, and every sender the web
 /// unit links to them.
@@ -292,9 +291,7 @@ pub async fn edit(
     return Err(code(&MessageActRefusal::MessageForbidden { room, message }));
   }
 
-  // The new words are read for secret-shaped runs before the record keeps them or a provider is handed them
-  // (docs/messages.md, 「Secrets taken out」).
-  let text = secrets::redacted(&wanted.text);
+  let text = wanted.text;
   let send = ChatSend::Edit {
     message_id: message,
     text: text.clone(),

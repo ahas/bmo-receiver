@@ -349,50 +349,6 @@ async fn a_move_stopped_or_refused_is_taken_up_again() {
   );
 }
 
-// A secret was taken out of one copy of a message and not of the other.
-#[tokio::test]
-async fn words_either_room_had_a_secret_taken_out_of_stand_with_it_taken_out() {
-  let bench = bench().await;
-  let masked = "the word is <redacted-secret>";
-  let set = async |room: i64, number: i64| {
-    let sql =
-      format!("UPDATE messages SET text = '{masked}' WHERE chat_id = {room} AND message_id = {number}");
-
-    bench.db().execute_unprepared(&sql).await.unwrap();
-  };
-
-  set(OLD, -990).await;
-  set(NEW, 12).await;
-  bench.moves().await;
-
-  let messages = bench.messages(NEW).await;
-
-  assert_eq!((&messages[&10]["text"], &messages[&12]["text"]), (&json!(masked), &json!(masked)));
-
-  // A move made before words were masked so is put right by the migration, what it kept of both copies with it.
-  bench
-    .db()
-    .execute_unprepared(&format!(
-      "UPDATE messages SET text = 'the word is out' WHERE chat_id = {NEW} AND message_id = 10;
-       ALTER TABLE room_moves DROP COLUMN bare;"
-    ))
-    .await
-    .unwrap();
-  bench
-    .db()
-    .execute_unprepared(include_str!("../../src/store/migration/room_moves_bare.sql"))
-    .await
-    .unwrap();
-
-  assert_eq!(bench.messages(NEW).await[&10]["text"], json!(masked));
-  assert_eq!(bench.messages(NEW).await[&20]["text"], json!("only here"));
-
-  let (status, _) = bench.asked(Method::DELETE, &format!("/room-moves/{OLD}?by={ADMIN}")).await;
-
-  assert_eq!(status, StatusCode::OK);
-  assert_eq!(bench.messages(NEW).await[&10]["text"], json!(masked));
-}
-
 #[tokio::test]
 async fn a_room_that_holds_only_its_title_leads_to_a_private_room_left_as_it_is_and_one_that_holds_more_is_not_moved_there()
  {

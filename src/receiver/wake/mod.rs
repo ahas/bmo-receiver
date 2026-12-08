@@ -16,7 +16,6 @@ use receiver_policy::wake::WAKE;
 
 use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows};
 use crate::roads::{Road, providers};
-use crate::secrets;
 use agents::{
   Designated, default_designated, group_room, holds_own, owned_by, room_designated, window_until,
 };
@@ -64,16 +63,6 @@ impl Wake for Waking {
     how: How,
   ) -> BoxFuture<'a, Result<(), NotReceived>> {
     Box::pin(async move {
-      // Words that are nothing but the secret marker are no words, and wake nobody (docs/wake.md, 「The names and
-      // the window」).
-      if secrets::only_marked(&inbound.text) {
-        if how != How::Filed {
-          unanswered(inbound, "its words are nothing but the secret marker");
-        }
-
-        return Ok(());
-      }
-
       woken_on(
         receiver,
         inbound,
@@ -344,7 +333,7 @@ pub async fn wakes(
   inbound: &Inbound,
   room: Room,
 ) -> Result<bool, NotReceived> {
-  if secrets::only_marked(&inbound.text) || wakes_nobody(receiver, inbound.chat_id).await?.is_some() {
+  if wakes_nobody(receiver, inbound.chat_id).await?.is_some() {
     return Ok(false);
   }
 

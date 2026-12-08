@@ -164,60 +164,12 @@ and when a room sees it typing.
   agent's own words stand under, and a sender the member list already names. A room whose road lists no members,
   holds none of the room or does not answer is left as it stands and asked again at the next start.
 
-## Secrets taken out
+## Words as written
 
-- **A message's words are read for secret-shaped runs before anything keeps or forwards them,** and each run is
-  replaced by the marker `<redacted-secret>`: in the row the record keeps, in what is carried to the room's other
-  providers, in what a turn is handed and in what the console's live events and pages read. So are the words of an
-  edit, a file's caption, every string of the payload a chat service hands over beside a message and of the fields
-  of a line it hands over as one, what the listening tool heard in a voice note, the new words a person's edit from the console
-  carries, and the words and captions an account puts in a room from the console
-  (`docs/receiver.md`, 「Words from the console」), the progress lines a working turn's picture carries
-  (`docs/receiver.md`, 「The event stream」), and the thinking block that picture carries (「A working turn's
-  thinking」 below).
-- **The shapes are the base library `bmo-secret-shapes`'s** (bmo-chat's `docs/secret-shapes.md`), read in the order
-  it lists them, each a regular expression with a name; where a shape names a part of its run `secret`, that part
-  alone is replaced, so a `name=value` keeps its name and loses its value. The marker is the library's own,
-  which the receiver takes as it stands. As it stands the library holds a platform's 64-character
-  hexadecimal token; the provider keys written `sk-` and a run after it (OpenAI, OpenRouter, DeepSeek and
-  Anthropic alike), GitHub's personal, OAuth and app tokens, Slack's tokens, an AWS access key id, a Google API key
-  and a Hugging Face token; a JWT; a Telegram bot token; the session strings Telethon and Pyrogram write, a run of
-  three hundred or more base64 letters; a PEM private key block, to its end or to the end of the words where it has
-  none; the password in a link's user part, `scheme://user:password@host`; the credentials after `Authorization:
-  Basic` and the token after `Bearer`, twenty or more characters; and a name ending in `key`, `token`, `secret`,
-  `password`, `passwd`, `sig` or `signature`, in any case, set with `=` or `:` to a value of twelve or more
-  characters, which takes a signed link's signature (`sig`, `Signature`, `X-Amz-Signature`, `X-Goog-Signature`)
-  and its session token (`X-Amz-Security-Token`) as it takes an `access_token` or an `api_key`. Each is narrow
-  enough that an ordinary sentence in any script, and a commit's forty-character hash, stand as they were written.
-- **A shape may name the runs it spares,** each a regular expression of its own: a run of the shape that lies
-  wholly inside a run of one it spares stands, and every other shape still reads it.
-- **The session string spares an http(s) link.** A run of three hundred or more base64 letters inside a link is the
-  link's own: a redirect target written in base64 (a price site's bridge to a shop), an ad click's path, a page's
-  saved search. It stands, and the link opens where the record and the console show it. Every other shape still
-  reads the link, so a value set by a secret's name, a signed link's signature, a JWT, a 64-character hexadecimal
-  run, a provider key, a password in the user part and every narrower shape is taken out of a link as it is out
-  of a sentence.
-- **A link's `key` parameter is taken out as any named value is,** whatever the link: a service's API key goes by
-  that name as often as a news article's or a shared page's id does, and the words alone cannot tell them apart.
-- **The named value spares a console secret-request link,** which carries no secret but names one: a link to the
-  console's page of a room, `…/rooms/<room>?…`, whose `secret` query parameter is a secret's file name (letters,
-  digits, dots, dashes, underscores and percent-encoded characters), with nothing beside it but the `kind`,
-  `fields`, `for` and `user` parameters. The console reads the file name and the fields off the link, so the link
-  stands whole. A link carrying any other parameter is no such link, and a key, token or password value written in
-  a link's query or as `KEY=VALUE` anywhere else is taken out.
-- **The value is kept nowhere and handed to no one:** no row, no copy carried to a provider, no turn and no log
-  line carries it. Every row the record writes holds its words and its transcript as the shapes leave them, an
-  agent's own answer among them, though what an agent sends is its own words and goes out as it wrote them. For a
-  message a chat service handed over, the journal says how many runs it lost, by its room and number, and nothing
-  of its words.
-- **The marker is no word to the wake** (`docs/wake.md`, 「The names and the window」).
-- **A message of the owner's that holds the marker reaches a turn with a note** beside it: a secret was taken out
-  before the message was kept or passed on, the agent is never shown it, and the agent tells the owner so in its
-  own words, with where a secret goes instead: `bmo-secret put <name>`, a command on the operations machine that
-  reads the value from a hidden prompt, or the console's secret store, 「비밀 보관함」. The note is read off the
-  marker the row holds, so a row `redact-kept` cleaned carries it as well.
-- **A row kept without this reading is cleaned by `bmo-receiver redact-kept`** (`docs/boundary-api.md`, 「The
-  service and its commands」), which reads the same shapes over the record's rows in place.
+- **A message's words stand as they were written** wherever they are kept or go: the row the record keeps, the
+  copy carried to the room's other providers, what a turn is handed, the console's pages and live events, the
+  progress lines and the thinking block of a working turn's picture. No word of a message is read for a
+  secret-shaped value, and none is replaced.
 
 ## Every kind of message
 
@@ -319,8 +271,7 @@ and when a room sees it typing.
 - **A working turn's thinking is shown in the turn's picture and never sent as a message.** The picture of a
   supervisor's turn working in the owner's private chat carries the last thinking block its run wrote, as
   `thinking` (`docs/receiver.md`, 「The event stream」): the block as it stands, in its own language and
-  untranslated, its secret-shaped runs taken out as any message's are, cut at the policy's ceiling with an
-  ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its place, unless it holds one
+  untranslated, cut at the policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its place, unless it holds one
   of the instruction pipeline's answer marks, which keeps it out of the picture (`docs/receiver.md`, 「The event
   stream」), and it goes with the picture when the turn ends: no room's record keeps it.
 - **Only a turn in the owner's private chat carries it.** Thinking can quote private or other-room material and a

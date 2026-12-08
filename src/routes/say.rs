@@ -25,7 +25,6 @@ use crate::receiver::{Context, Inbound, NotReceived, Receiver, reads, rows};
 use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
 use crate::roads::{Road, record};
 use crate::routes::message_files::inside;
-use crate::secrets;
 
 // A number written as words is read as far as its digits go, the way a browser's parseInt reads one.
 fn leading_integer(text: &str) -> Option<i64> {
@@ -99,10 +98,10 @@ pub(super) struct Speaking {
   pub said_by: SaidBy,
 }
 
-/// Words to put into a room, their secret-shaped runs taken out: refused where nothing is left, where the receiver
-/// does not hold the room, and where the room is archived.
+/// Words to put into a room as they were written: refused where nothing is left, where the receiver does not hold
+/// the room, and where the room is archived.
 pub(super) async fn speakable(receiver: &Receiver, chat_id: i64, text: &str) -> Result<String, Refusal> {
-  let text = secrets::redacted(text.trim());
+  let text = text.trim().to_owned();
 
   if text.is_empty() {
     return Err(refused(
@@ -299,9 +298,6 @@ pub(super) async fn files_said(
     mut given,
     ..
   } = form;
-  // The caption is read for secret-shaped runs before anything keeps or carries it (docs/messages.md, 「Secrets
-  // taken out」).
-  let caption = secrets::redacted(&caption);
   let reply_value = reply.map(Value::String);
   let reply = reply_target(receiver, chat_id, reply_value.as_ref()).await?;
   let limit = providers::file_limit(receiver.db(), receiver.roads(), chat_id).await.map_err(store)?;

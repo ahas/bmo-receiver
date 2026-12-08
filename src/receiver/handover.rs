@@ -25,7 +25,6 @@ use crate::all;
 use crate::presence::taken::linked;
 use crate::receiver::reads;
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
-use crate::secrets;
 
 // Who said a message a chat service handed over, as it goes on to the room's other providers: a person the web unit
 // links to an account, the owner as anyone, or anyone else.
@@ -100,39 +99,6 @@ pub fn file_item(file: &bmo_chat_client::MessageFile) -> FileItem {
     mime: file.mime.clone(),
     bytes: file.bytes.clone(),
   }
-}
-
-/// The message with its words, its caption, every string of the payload beside it and of its line's fields read for
-/// secret-shaped runs (docs/messages.md, 「Secrets taken out」), before anything keeps or forwards any of them. The
-/// journal says how many runs it lost, and nothing of its words.
-pub fn without_secrets(room_id: i64, message_id: i64, mut message: HandedMessage) -> HandedMessage {
-  let words = secrets::redact(&message.text);
-  let mut runs = words.runs;
-
-  message.text = words.text;
-
-  if let Some(spoken) = message.context.spoken_text.as_mut() {
-    let caption = secrets::redact(spoken);
-
-    runs += caption.runs;
-    *spoken = caption.text;
-  }
-
-  if let Some(metadata) = message.context.metadata.as_mut() {
-    runs += secrets::redact_value(metadata);
-  }
-
-  if let Some(line) = message.line.as_mut() {
-    runs += line.fields.values_mut().map(secrets::redact_value).sum::<usize>();
-  }
-
-  if runs > 0 {
-    println!(
-      "bmo-receiver: {runs} secret-shaped run(s) taken out of message {message_id} in room {room_id} before it was kept"
-    );
-  }
-
-  message
 }
 
 /// The message as the receiving side hands it back once kept.
@@ -247,7 +213,6 @@ impl ChatReceiver for Receiver {
     account_id: Option<i64>,
     message: HandedMessage,
   ) -> Result<HeldMessage, WireError> {
-    let message = without_secrets(room_id, message_id, message);
     // A provider's copy of a message the room already keeps, carried to it from the room, is that message.
     let copy = !matches!(message.origin, MessageOrigin::Edit)
       && providers::echo(self.db(), room_id, &message.via, message_id, message.context.tag.as_deref())

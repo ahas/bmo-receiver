@@ -21,8 +21,6 @@ bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 bmo-chat-client = { path = "../../base/chat/client" }
 # The base library the web unit's delegation chain is asked through.
 bmo-chain = { path = "../../base/chat/chain" }
-# The base library a message's words are read for secret-shaped runs through.
-bmo-secret-shapes = { path = "../../base/chat/secret-shapes" }
 # The binary's command line.
 clap = { version = "4.5.40", features = ["derive"] }
 futures-util = "0.3.34"
@@ -99,8 +97,6 @@ chrono.workspace = true
 # unit it calls.
 bmo-app-transport = { workspace = true, features = ["serve"] }
 bmo-chat-client.workspace = true
-# The secret shapes a message's words are read for.
-bmo-secret-shapes.workspace = true
 # The binary's command line.
 clap.workspace = true
 futures-util.workspace = true

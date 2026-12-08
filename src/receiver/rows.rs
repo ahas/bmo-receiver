@@ -7,7 +7,6 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult};
 
 use super::Inbound;
 use crate::room_record::{As, RoomHolding, Rows};
-use crate::secrets;
 use crate::{Fault, all, one, run};
 
 // A room's picture is a row of the pictures naming the room as its subject, and its file.
@@ -179,8 +178,7 @@ pub async fn retitle<C: ConnectionTrait>(db: &C, chat_id: i64, title: &str) -> R
 /// pin, the hearing and a stored picture the message brings none of, and, where the message names no agent, the
 /// kept agent's name and voice. The agent whose words these are and the voice they went out in are set on a send
 /// the receiver archives itself and on a provider's line under the room's own number, and none on any other message
-/// a provider handed over (docs/store.md, 「The tables」). Its words and transcript are written as the secret shapes
-/// leave them (docs/messages.md, 「Secrets taken out」), whichever way they came.
+/// a provider handed over (docs/store.md, 「The tables」). Its words and transcript are written as they came.
 pub async fn save_message(
   db: &DatabaseConnection,
   message: &Inbound,
@@ -212,10 +210,10 @@ pub async fn save_message(
       message.sender_id.into(),
       message.sender_name.clone().into(),
       message.sent_at.into(),
-      secrets::redacted(&message.text).into(),
+      message.text.clone().into(),
       message.image_path.clone().into(),
       message.image_state.clone().into(),
-      message.transcript.as_deref().map(secrets::redacted).into(),
+      message.transcript.clone().into(),
       message.voice_seconds.into(),
       message.voice_state.clone().into(),
       message.reply_to_message_id.into(),
@@ -244,7 +242,7 @@ pub async fn set_voice(
     r#"UPDATE "messages" SET "transcript" = $1, "voice_seconds" = $2, "voice_state" = $3
        WHERE "chat_id" = $4 AND "message_id" = $5"#,
     vec![
-      transcript.map(secrets::redacted).into(),
+      transcript.map(|one| one.to_owned()).into(),
       seconds.into(),
       state.into(),
       chat_id.into(),
@@ -701,7 +699,7 @@ pub async fn update_message_text(
     run(
       db,
       r#"UPDATE "messages" SET "text" = $1 WHERE "chat_id" = $2 AND "message_id" = $3"#,
-      vec![secrets::redacted(text).into(), chat_id.into(), message_id.into()],
+      vec![text.to_owned().into(), chat_id.into(), message_id.into()],
     )
     .await?
       > 0,

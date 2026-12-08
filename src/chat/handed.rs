@@ -11,7 +11,6 @@ use room_calls::sends::{Act, Asker, TalkInput};
 use crate::chat::instructions::{Queued, queue};
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver};
-use crate::secrets;
 
 /// What a handing came to: the agent it went to, the room it is for and the order's number.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,8 +132,7 @@ pub async fn supervisor(receiver: &Receiver, asker: &Asker, chat_id: i64) -> Res
   agents::voice_of(receiver, chat_id, crate::listings::Asked::By("a line handed to the room")).await
 }
 
-/// The words handed to `agent` as an order in the room they are for, which opens a turn there and never rides;
-/// secret-shaped runs are taken out before the session is handed them.
+/// The words handed to `agent` as an order in the room they are for, which opens a turn there and never rides.
 pub async fn hand(
   receiver: &Receiver,
   asker: &Asker,
@@ -142,13 +140,12 @@ pub async fn hand(
   chat_id: i64,
   asked: &str,
 ) -> Result<Handing, NotReceived> {
-  let asked = secrets::redacted(asked);
   let text = format!(
     "{}\n{}",
     CHAT_ROUND.handed.marker,
     fill_marks(
       &CHAT_ROUND.handed.instruction,
-      &[("room", &chat_id.to_string()), ("who", &who(asker)), ("asked", &asked)],
+      &[("room", &chat_id.to_string()), ("who", &who(asker)), ("asked", asked)],
     )
   );
   let summary = asked.lines().next().unwrap_or_default().to_owned();

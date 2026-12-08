@@ -325,7 +325,6 @@ dependencies = [
  "axum",
  "bmo-app-transport",
  "bmo-chat-client",
- "bmo-secret-shapes",
  "chrono",
  "clap",
  "futures-util",
@@ -359,15 +358,6 @@ dependencies = [
  "tower",
  "tower-http",
  "url",
-]
-
-[[package]]
-name = "bmo-secret-shapes"
-version = "0.0.0"
-dependencies = [
- "regex",
- "serde",
- "toml",
 ]
 
 [[package]]

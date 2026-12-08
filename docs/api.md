@@ -587,9 +587,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   asked of the road: `message`, `sentAt`, `files` and `outcome` as a `FilledRow` has them, and `reason`. `reheard`
   is one `Reheard` per note the pass took up: `message`, `sentAt`, `state` (`heard` or `failed`, null on a dry
   run), `seconds` where it was heard, and `reason` where it could not be.
-- **The metadata is opaque:** it is kept and handed back unread, so what it holds is the chat service's to state;
-  only its strings are read, each for secret-shaped runs as a message's words are (`docs/messages.md`, 「Secrets
-  taken out」).
+- **The metadata is opaque:** it is kept and handed back unread, so what it holds is the chat service's to state.
 - **A `Picture`** is `id`, `album`, `pictures` (how many the message holds), `senderName`, `sentAt`, `text` and `file` (`name`, `bytes`, `type`), null where
   the stored picture is gone. `at` answers that picture alone, `before` the stretch ending before it, `after` the
   stretch past it, and none the newest.
@@ -883,9 +881,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   where the picture changed (`docs/receiver.md`, 「The event stream」): its
   `phase`, `tool`, token counts and `spent`, its last `actions` with `droppedActions` and `droppedContext`, and
   `said`, the turn's last three progress lines, oldest first, each `{text, before}` — the words it wrote and then
-  went on working, redacted, run into one line and cut at 240 characters, never its answer
-  (`docs/receiver.md`, 「The event stream」) — and `thinking`, the last thinking block the run wrote, redacted and
-  cut at the policy's ceiling, on a turn working in the owner's private chat and null on every other
+  went on working, run into one line and cut at 240 characters, never its answer
+  (`docs/receiver.md`, 「The event stream」) — and `thinking`, the last thinking block the run wrote, cut at the
+  policy's ceiling, on a turn working in the owner's private chat and null on every other
   (`docs/messages.md`, 「A working turn's thinking」) — and `waitingOn`, what the turn waits for while the agency
   holds its program back, as the agency's own reason code read off its `turn.changed` (`server-concurrency`, a
   model server already serving all of its runs at once, among them), whatever the `phase`, and null once the

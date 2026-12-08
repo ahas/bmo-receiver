@@ -50,8 +50,7 @@ const OPPOSITES: [&str; 2] = ["allowed_chats", "denied_chats"];
 /// Every column of a kept message beside its room and number, with what a message both rooms hold takes: the old
 /// room's word or the new one's. `o` is the old room's row and `n` the new one's copy of it, and `own` is whether the
 /// message is this side's own (an agent's, or one typed in the console), whose sender and words the old row alone
-/// knows as they were said, the copy holding them as the platform shows them. `{marker}` stands where a secret was taken
-/// out: words it was taken out of in either row stand so, whoever said them.
+/// knows as they were said, the copy holding them as the platform shows them.
 pub const MERGED: &[(&str, &str)] = &[
   (
     "sender_id",
@@ -62,11 +61,7 @@ pub const MERGED: &[(&str, &str)] = &[
     "CASE WHEN {own} THEN o.sender_name ELSE COALESCE(n.sender_name, o.sender_name) END",
   ),
   ("sent_at", "COALESCE(n.sent_at, o.sent_at)"),
-  (
-    "text",
-    "CASE WHEN STRPOS(o.text, '{marker}') > 0 THEN o.text WHEN STRPOS(n.text, '{marker}') > 0 THEN n.text
-       WHEN {own} THEN o.text ELSE COALESCE(n.text, o.text) END",
-  ),
+  ("text", "CASE WHEN {own} THEN o.text ELSE COALESCE(n.text, o.text) END"),
   ("image_path", "COALESCE(o.image_path, n.image_path)"),
   (
     "image_state",
@@ -86,10 +81,7 @@ pub const MERGED: &[(&str, &str)] = &[
   ("forwarded_room", "COALESCE(o.forwarded_room, n.forwarded_room)"),
   ("forwarded_message", "COALESCE(o.forwarded_message, n.forwarded_message)"),
   ("forwarded_name", "COALESCE(o.forwarded_name, n.forwarded_name)"),
-  (
-    "transcript",
-    "CASE WHEN STRPOS(n.transcript, '{marker}') > 0 THEN n.transcript ELSE COALESCE(o.transcript, n.transcript) END",
-  ),
+  ("transcript", "COALESCE(o.transcript, n.transcript)"),
   ("voice_seconds", "COALESCE(o.voice_seconds, n.voice_seconds)"),
   ("voice_state", "COALESCE(o.voice_state, n.voice_state)"),
   ("situation", "COALESCE(o.situation, n.situation)"),
@@ -443,10 +435,7 @@ async fn messages<C: ConnectionTrait>(tx: &C, moved: &RoomMove) -> Result<(), Fa
   .await?;
 
   let own = "(o.agent_name IS NOT NULL OR o.via IS DISTINCT FROM $3)";
-  let merged: Vec<String> = MERGED
-    .iter()
-    .map(|(_, said)| said.replace("{own}", own).replace("{marker}", crate::secrets::marker()))
-    .collect();
+  let merged: Vec<String> = MERGED.iter().map(|(_, said)| said.replace("{own}", own)).collect();
   let names: Vec<String> = MERGED.iter().map(|(column, _)| format!(r#""{column}""#)).collect();
 
   // A reply is the new room's where the new room says one, and the old room's own numbered as the new one's otherwise.

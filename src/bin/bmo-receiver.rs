@@ -62,13 +62,6 @@ enum Command {
   ToolEnv,
   /// Whether the service the configuration names answers ready: exit code 0 where it does, 1 where it does not.
   Health,
-  /// The rows the store already holds read for secret-shaped runs and each run replaced in place; counts and the
-  /// messages changed are printed, never a word of a row.
-  RedactKept {
-    /// Counts and lists what would change, and writes nothing.
-    #[arg(long)]
-    dry_run: bool,
-  },
   /// The nouns `bmo` dispatches to this command, one a line.
   Nouns,
   /// How every room the store holds would be settled as a private room, and why, one a line; nothing is written.
@@ -422,36 +415,6 @@ async fn private_rooms(config: &Config, ask_agency: bool, ask_web: bool) -> Resu
   Ok(0)
 }
 
-/// The store's rows read for secret-shaped runs, each replaced unless this is a dry run: each place's counts, then
-/// each message and room changed by number. No word of a row is printed.
-async fn redact_kept(config: &Config, dry_run: bool) -> Result<u8, String> {
-  let db = config.connect().await?;
-  let report = bmo_receiver::secrets::kept::redact_kept(&db, !dry_run)
-    .await
-    .map_err(|why| why.detail.to_owned())?;
-
-  for column in &report.columns {
-    println!("{}.{}: {} rows, {} runs", column.table, column.column, column.rows, column.runs);
-  }
-
-  for (room, message) in &report.messages {
-    println!("message {message} in room {room}");
-  }
-
-  for room in &report.rooms {
-    println!("the situation note of room {room}");
-  }
-
-  println!(
-    "{}: {} messages and {} rooms' notes",
-    if dry_run { "dry run, nothing written" } else { "redacted" },
-    report.messages.len(),
-    report.rooms.len()
-  );
-
-  Ok(0)
-}
-
 /// Whether the service the configuration names answers ready, waited on until it answers or its connection is
 /// refused.
 async fn ask_health(config: &Config) -> Result<(), String> {
@@ -592,7 +555,6 @@ async fn main() -> ExitCode {
     Command::OwnerRoom { ref title } => owner_room(&config, title).await,
     Command::Quiet { with_jobs } => Ok(quiet(&config, with_jobs).await),
     Command::Health => ask_health(&config).await.map(|()| 0),
-    Command::RedactKept { dry_run } => redact_kept(&config, dry_run).await,
     Command::PrivateRooms {
       ask_agency,
       ask_web,

@@ -33,7 +33,6 @@ mod relay;
 mod repository;
 mod room;
 mod room_files;
-mod secrets;
 mod shape;
 mod stages;
 mod talk;

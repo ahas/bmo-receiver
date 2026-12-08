@@ -21,7 +21,6 @@ use crate::kept::Kept;
 use crate::listings::{Asked, Holds, Read};
 use crate::receiver::{NotReceived, Receiver, Room};
 use crate::roads::{RecordPrivacy, RecordPrivate, SendingAccount};
-use crate::secrets;
 use crate::{all, now_ms, one, run};
 
 /// One designated agent of a room: its registration name, the words a room calls it by, how long a room it
@@ -214,9 +213,9 @@ impl Designated {
   }
 
   /// Whether the words call it: its label or one of its call names stands in them as a word, in either case
-  /// (docs/wake.md, 「The names and the window」). The secret marker is no word, so no name is found in it.
+  /// (docs/wake.md, 「The names and the window」).
   pub fn called_by(&self, text: &str) -> bool {
-    let lowered = secrets::unmarked(text).to_lowercase();
+    let lowered = text.to_lowercase();
 
     self.call_names.iter().any(|name| names_word(&lowered, &name.to_lowercase()))
   }

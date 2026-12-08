@@ -153,9 +153,8 @@ its rounds.
   「Quiet instruction」).
 - **A conversation already running in the room is no ground:** it admits nothing the window would not.
 - **A person's message the room keeps and no agent takes says why in the journal, once for that message.** The
-  line names the room and the message and the one stop that held it before every agent: words that are nothing
-  but the secret marker, a room not listened to, archived or read-only, a message at or
-  before the room's read position, a muted sender. Where the room was weighed agent by agent, it names each
+  line names the room and the message and the one stop that held it before every agent: a room not listened
+  to, archived or read-only, a message at or before the room's read position, a muted sender. Where the room was weighed agent by agent, it names each
   designated agent with what kept it out: no call, no reply to its words and its window closed, its road closed
   by the rest, its account left, no conversations standing. A message an agent filed, or one the room's record
   keeps as an agent's line, is no word owed an answer and says nothing; the owner's
@@ -177,9 +176,6 @@ its rounds.
   letter, or a Hangul letter. So a Korean particle or a punctuation mark may follow a name and still call the
   agent, while a name standing inside a longer word calls nobody: a Latin name followed by a Latin letter, and
   any name with a letter right before it, as a Korean name ending another Korean word.
-- **The secret marker is no word** (`docs/messages.md`, 「Secrets taken out」): no name is matched in it, and
-  words that are nothing but markers wake no agent at all, in a user's own private chat too. A file whose caption
-  is nothing but markers is judged as a file with no caption.
 - **The window is the length the agent's row keeps,** and the policy's three minutes wherever the row names none,
   one length for every room; each room holds its own for each agent that keeps one, stored in the receiver's
   database.

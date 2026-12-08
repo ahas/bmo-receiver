@@ -1,13 +1,12 @@
 //! A message a chat service hands over as a line the platform said (bmo-chat's `docs/contract.md`, 「Lines」;
 //! `docs/api.md`, 「The chat services」): kept as kind `fixed-line` with the line's code and fields as they came,
 //! beside the plain sentence the service wrote for it, whether said live or read back and whatever its code, and
-//! served back so, a secret-shaped run in its fields as the marker; a message handed over with no line stays anyone's
-//! words. The secret-shaped value is assembled at run time (docs/PERSONAL-DATA.md).
+//! served back so, every field standing as it was written; a message handed over with no line stays anyone's
+//! words.
 
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use bmo_receiver::secrets::marker;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
@@ -102,12 +101,13 @@ async fn a_line_read_back_from_the_past_is_kept_as_one_whatever_its_code() {
 }
 
 #[tokio::test]
-async fn a_secret_in_a_lines_fields_is_kept_as_the_marker() {
+async fn a_lines_fields_stand_as_they_were_written() {
   let (_scratch, handovers, console) = bench().await;
-  let key = format!("{}{}", "sk", "-abcdefghijklmnopqrstuvwx");
-  let left = |name: &str| json!({ "code": "person-left", "fields": { "person": person(43, name) } });
+  // Assembled at run time, so no tracked file holds a secret-shaped value (docs/PERSONAL-DATA.md).
+  let name = format!("named {}{}", "sk", "-abcdefghijklmnopqrstuvwx");
+  let left = json!({ "code": "person-left", "fields": { "person": person(43, &name) } });
 
-  handed(&handovers, 5, handover("live", 43, "someone left", Some(left(&format!("named {key}"))))).await;
+  handed(&handovers, 5, handover("live", 43, "someone left", Some(left.clone()))).await;
 
-  assert_eq!(served(&console, 5).await.2, left(&format!("named {}", marker())));
+  assert_eq!(served(&console, 5).await.2, left);
 }

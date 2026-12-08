@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 use bmo_receiver::chat::progress::{
   MAX_SAID_LINES, RequestSpend, RunProgress, SAID_CHARS, Told, picture_of,
 };
-use bmo_receiver::secrets::marker;
 
 fn read_all(mut progress: RunProgress, lines: &[Value]) -> RunProgress {
   for line in lines {
@@ -385,14 +384,12 @@ fn a_rollout_s_message_a_call_follows_is_a_progress_line_and_its_last_message_is
 }
 
 #[test]
-fn a_progress_line_is_redacted_cut_and_only_the_last_few_are_kept() {
-  let secret = format!("{}={}", "SAMPLE_API_KEY", "abcdefghijklmnop");
+fn a_progress_line_is_cut_and_only_the_last_few_are_kept() {
+  // Assembled at run time, so no tracked file holds a secret-shaped value (docs/PERSONAL-DATA.md).
+  let said = format!("Setting {}={} for the road.", "SAMPLE_API_KEY", "abcdefghijklmnop");
   let long = "word ".repeat(SAID_CHARS);
   let mut lines = vec![
-    assistant(
-      "message-0",
-      json!([{ "type": "text", "text": format!("Setting {secret} for the road.") }]),
-    ),
+    assistant("message-0", json!([{ "type": "text", "text": said.clone() }])),
     assistant(
       "message-0",
       json!([{ "type": "tool_use", "id": "call-0", "name": "Bash", "input": {} }]),
@@ -405,8 +402,7 @@ fn a_progress_line_is_redacted_cut_and_only_the_last_few_are_kept() {
   ];
   let read = read_all(RunProgress::default(), &lines);
 
-  assert_eq!(read.said[0].text, format!("Setting SAMPLE_API_KEY={} for the road.", marker()));
-  assert!(!serde_json::to_string(&read).unwrap().contains("abcdefghijklmnop"));
+  assert_eq!(read.said[0].text, said);
   assert_eq!(read.said[1].text.chars().count(), SAID_CHARS + 1);
   assert!(read.said[1].text.ends_with('…'));
 
