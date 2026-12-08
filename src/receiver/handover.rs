@@ -102,9 +102,18 @@ pub fn file_item(file: &bmo_chat_client::MessageFile) -> FileItem {
   }
 }
 
-/// The message as the receiving side hands it back once kept.
-fn handed(inbound: &Inbound, files: Vec<bmo_chat_client::MessageFile>, room: RoomFacts) -> HandedMessage {
-  HandedMessage {
+/// The message as the receiving side hands it back once kept, or why its read mode names none the protocol knows.
+fn handed(
+  inbound: &Inbound,
+  files: Vec<bmo_chat_client::MessageFile>,
+  room: RoomFacts,
+) -> Result<HandedMessage, WireError> {
+  let mode = inbound.mode.clone().unwrap_or_else(|| "direct".to_owned());
+  let mode = serde_json::from_value(serde_json::json!(mode)).map_err(|why| {
+    failed(format!("the kept read mode `{mode}` is no mode the chat protocol knows: {why}"))
+  })?;
+
+  Ok(HandedMessage {
     origin: MessageOrigin::Live,
     sender_id: inbound.sender_id,
     sender_name: inbound.sender_name.clone(),
@@ -114,16 +123,13 @@ fn handed(inbound: &Inbound, files: Vec<bmo_chat_client::MessageFile>, room: Roo
     reply_to_message_id: inbound.reply_to_message_id,
     via: inbound.via.clone(),
     album: inbound.album,
-    mode: serde_json::from_value(serde_json::json!(
-      inbound.mode.clone().unwrap_or_else(|| "direct".to_owned())
-    ))
-    .unwrap_or(bmo_chat_client::ChatVoice::Direct),
+    mode,
     context: InboundChatContext::default(),
     room,
     files,
     gathering: false,
     gather_failure: None,
-  }
+  })
 }
 
 impl Receiver {
@@ -388,14 +394,14 @@ impl ChatReceiver for Receiver {
     }
     let room = self.roads().room_facts(room_id).await;
 
-    Ok(handed(
+    handed(
       &inbound,
       patch.files,
       RoomFacts {
         identity: room.identity,
         private_to: room.private_to,
       },
-    ))
+    )
   }
 
   async fn avatars_changed(&self, change: AvatarChange) -> Result<(), WireError> {

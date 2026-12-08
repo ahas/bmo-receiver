@@ -202,7 +202,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 - **One chain a supervisor follows,** its own where the console set one and the policy's where it did not: the ordered
   stage names it runs once its message stands. An empty chain runs no stage and the message goes out unchecked. A stage
   the chain names but whose text the catalogue does not hold is refused at the set, so a stage taken out of the chain leaves
-  nothing behind.
+  nothing behind. A chain or stage texts the table cannot give fail the round, saying so, and no message goes out.
 - **The policy's default chain is what a supervisor reads until the console sets one of its own** (`instruction.toml`,
   `chain`). The console sets one supervisor's chain and no other (「The routes」 below): a chain is one supervisor's, read
   by that supervisor alone, and no chain the console sets stands for every supervisor; the policy's chain is the deployment's,

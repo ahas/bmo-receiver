@@ -126,11 +126,11 @@ pub fn followed<'a>(rows: &'a [Chain], agent: &str) -> Option<&'a Chain> {
     .or_else(|| rows.iter().find(|row| !row.own()))
 }
 
-/// The stage names a supervisor's round runs, read from the table; the policy's where the table cannot be read.
-pub async fn chain<C: ConnectionTrait>(db: &C, agent: &str) -> Vec<String> {
-  let rows = chains(db).await.unwrap_or_else(|_| vec![Chain::policy()]);
+/// The stage names a supervisor's round runs, read from the table, or why the table could not be read.
+pub async fn chain<C: ConnectionTrait>(db: &C, agent: &str) -> Result<Vec<String>, Fault> {
+  let rows = chains(db).await?;
 
-  followed(&rows, agent).map(|row| row.stages.clone()).unwrap_or_default()
+  Ok(followed(&rows, agent).map(|row| row.stages.clone()).unwrap_or_default())
 }
 
 /// A supervisor's own chain set by the console, over whatever stood at its name.

@@ -158,15 +158,17 @@ fn an_answer_is_written_as_the_protocol_writes_one() {
 }
 
 #[test]
-fn the_agency_is_found_in_the_data_roots_env_file_or_at_its_own_port() {
-  let Some(_run) = alone("call::the_agency_is_found_in_the_data_roots_env_file_or_at_its_own_port") else {
+fn the_agency_is_found_in_the_data_roots_env_file_and_refused_where_it_names_none() {
+  let Some(_run) =
+    alone("call::the_agency_is_found_in_the_data_roots_env_file_and_refused_where_it_names_none")
+  else {
     return;
   };
   let data = tempfile::tempdir().unwrap();
 
-  assert_eq!(
-    (agency(data.path()).base.as_str(), agency(data.path()).token.as_str()),
-    ("http://127.0.0.1:3220", "")
+  assert!(
+    agency(data.path()).unwrap_err().contains("AGENCY_CONTROL_PORT"),
+    "a port nobody names is refused, naming its variable"
   );
 
   std::fs::create_dir_all(data.path().join("env")).unwrap();
@@ -176,10 +178,9 @@ fn the_agency_is_found_in_the_data_roots_env_file_or_at_its_own_port() {
   )
   .unwrap();
 
-  assert_eq!(
-    (agency(data.path()).base.as_str(), agency(data.path()).token.as_str()),
-    ("http://127.0.0.1:3221", "quiet")
-  );
+  let found = agency(data.path()).unwrap();
+
+  assert_eq!((found.base.as_str(), found.token.as_str()), ("http://127.0.0.1:3221", "quiet"));
 }
 
 #[test]

@@ -8,10 +8,9 @@ use serde::Deserialize;
 
 /// How a conversation's full session is handed over: the program's own fold put into it as a turn, or the session
 /// asked in one more turn for a note a new session opens with.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Handover {
-  #[default]
   Fold,
   Handoff,
 }
@@ -31,7 +30,6 @@ pub enum Turns {
 #[serde(deny_unknown_fields)]
 pub struct Provider {
   pub turns: Turns,
-  #[serde(default)]
   pub handover: Handover,
   /// How long a session stands idle before the touch is due on it, in minutes, where the provider keeps a cache.
   #[serde(default)]

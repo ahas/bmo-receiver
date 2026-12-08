@@ -82,7 +82,7 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
   };
 
   // Words a rest held whose end no silence told — one only refusals held — are served once the rest has gone.
-  if kind.is_none() && (rest::held_since(receiver).await?.is_none() || still_resting(receiver).await) {
+  if kind.is_none() && (rest::held_since(receiver).await?.is_none() || still_resting(receiver).await?) {
     return Ok(None);
   }
 
@@ -125,9 +125,11 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
   Ok(Some(since))
 }
 
-// Whether the deployment still rests, read as resting where it cannot be read.
-async fn still_resting(receiver: &Receiver) -> bool {
-  rest::resting(receiver).await.unwrap_or(true)
+// Whether the deployment still rests, or why that could not be read.
+async fn still_resting(receiver: &Receiver) -> Result<bool, Fault> {
+  rest::resting(receiver)
+    .await
+    .map_err(|why| Fault::new(format!("whether the deployment still rests could not be read: {why}")))
 }
 
 /// The moment a backlog served as a rest lifts reaches back to, in epoch milliseconds: the moment the rest first held

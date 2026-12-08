@@ -29,8 +29,8 @@ use super::sentinels::{
 use super::turn_mark::{self, TurnMark};
 use super::turnover::note_session;
 use crate::form::strip_prompt_scaffolding;
-use crate::now_ms;
 use crate::receiver::{Inbound, Receiver};
+use crate::{Fault, now_ms};
 
 use log::{Answered, Ended, Input, Kind, Log, NO_REASON, Started, tell_start};
 use table::Stage;
@@ -936,15 +936,22 @@ impl Stager {
   // The instruction stages a round runs: the supervisor's chain, its own where the console set one and the
   // policy's where it did not, each stage with its words from the supervisor's texts. A supervisor whose chain is
   // empty runs no stage and sends its message as the message turn wrote it.
-  async fn chain(&self, agent: &str) -> Vec<Stage> {
+  // A chain or its texts that cannot be read fails the round, so no message goes out past stages it never ran.
+  async fn chain(&self, agent: &str) -> Result<Vec<Stage>, Failure> {
     let db = self.receiver.db();
-    let texts = table::texts(db, Some(agent)).await.unwrap_or_default();
+    let unread = |why: Fault| {
+      Failure::Failed(format!("the instruction stages of {agent} could not be read: {}", why.detail))
+    };
+    let texts = table::texts(db, Some(agent)).await.map_err(unread)?;
 
-    table::chain(db, agent)
-      .await
-      .into_iter()
-      .filter_map(|name| texts.iter().find(|stage| stage.name == name).cloned())
-      .collect()
+    Ok(
+      table::chain(db, agent)
+        .await
+        .map_err(unread)?
+        .into_iter()
+        .filter_map(|name| texts.iter().find(|stage| stage.name == name).cloned())
+        .collect(),
+    )
   }
 
   async fn run(
@@ -1099,7 +1106,18 @@ impl Stager {
       }
     }
 
-    let chain = if gated { self.chain(agent).await } else { vec![] };
+    let chain = if gated {
+      match self.chain(agent).await {
+        Ok(chain) => chain,
+        Err(failure) => {
+          run.give_back_shown();
+
+          return Err(failure);
+        }
+      }
+    } else {
+      vec![]
+    };
 
     for (at, stage) in chain.iter().enumerate() {
       match run.stage(Kind::Stage, stage, (at + 1, chain.len()), message).await {
