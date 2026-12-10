@@ -175,7 +175,7 @@ impl Turns {
   async fn hear(&self, room: i64, message_id: i64, sender: i64, text: &str) {
     let room_record = if room == OWNER { owners_room() } else { group_room() };
 
-    self.added.enqueue(said(room, message_id, sender, text), room_record, false).await;
+    self.added.enqueue(said(room, message_id, sender, text), room_record).await;
   }
 
   /// A people's line the record gives no sender number to comes into a room.
@@ -186,7 +186,7 @@ impl Turns {
       ..said(room, message_id, MEMBER, text)
     };
 
-    self.added.enqueue(line, room_record, false).await;
+    self.added.enqueue(line, room_record).await;
   }
 
   /// A line the record keeps under `agent`'s name: its row in the room, and the words handed to the round.
@@ -209,7 +209,7 @@ impl Turns {
 
     let room_record = if room == OWNER { owners_room() } else { group_room() };
 
-    self.added.enqueue(said(room, message_id, MEMBER, text), room_record, false).await;
+    self.added.enqueue(said(room, message_id, MEMBER, text), room_record).await;
   }
 
   /// A quiet instruction for the supervisor in the room, its row kept under `sort`.

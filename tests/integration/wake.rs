@@ -386,8 +386,7 @@ async fn an_owned_agent_is_woken_nowhere_where_the_service_does_not_take_its_own
 }
 
 #[tokio::test]
-async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_window_and_its_own_words_wake_only_others()
- {
+async fn another_agent_called_is_taken_by_its_own_conversations_and_its_own_words_wake_only_others() {
   let (scratch, _data, standing) = stood(&[-121]).await;
 
   standing.agency.registering(
@@ -416,7 +415,8 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_wi
     .await
     .unwrap();
 
-  // Her turn is her own conversations' in the one runner, never the default answerer's, and it opens her window.
+  // Her turn is her own conversations' in the one runner, never the default answerer's. Being called opens no
+  // window: the room's window follows her own words going out, not the words that called her.
   assert_eq!(
     standing.taken.handed(),
     [Handed {
@@ -424,22 +424,22 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_wi
       chat_id: -121,
       message_id: 1,
       files: vec![],
-      opens_window: true,
       read_through: Some(false),
     }]
   );
-  assert!(
+  assert_eq!(
     scratch
       .count(
         r#"SELECT "open_until" FROM "room_windows" WHERE "chat_id" = -121 AND "agent" = 'agent-c'"#,
         vec![]
       )
-      .await
-      > 0
+      .await,
+    0,
+    "a call opens no window"
   );
 
-  // Her answer, filed under her own number, calls the default answerer: it wakes him, and her open window does not
-  // wake her with her own words.
+  // Her answer, filed under her own number, calls the default answerer: it wakes him, and her own words do not
+  // wake her.
   scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
@@ -459,7 +459,6 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_opens_its_wi
       chat_id: -121,
       message_id: 2,
       files: vec![],
-      opens_window: true,
       read_through: Some(false),
     }
   );
@@ -517,7 +516,6 @@ async fn another_users_private_room_wakes_the_chat_agent_on_every_word_and_a_gro
       chat_id: person,
       message_id: 1,
       files: vec![],
-      opens_window: false,
       read_through: Some(false),
     }]
   );
@@ -672,7 +670,6 @@ async fn the_owners_one_to_one_on_a_road_wakes_on_his_words_and_a_room_of_his_ac
       chat_id: -161,
       message_id: 1,
       files: vec![],
-      opens_window: false,
       read_through: Some(false),
     }]
   );
@@ -927,7 +924,6 @@ async fn a_rule_subjects_file_wakes_only_on_the_grounds_words_do_and_rides_the_c
   assert_eq!(woken.len(), 1);
   assert_eq!(woken[0].message_id, 3);
   assert_eq!(woken[0].files, [2]);
-  assert!(woken[0].opens_window);
 }
 
 #[tokio::test]
@@ -954,10 +950,10 @@ async fn a_picture_wakes_the_agent_inside_the_rooms_open_window_and_in_the_owner
     .taken
     .handed()
     .into_iter()
-    .map(|one| (one.chat_id, one.message_id, one.opens_window))
-    .collect::<Vec<(i64, i64, bool)>>();
+    .map(|one| (one.chat_id, one.message_id))
+    .collect::<Vec<(i64, i64)>>();
 
-  assert_eq!(woken, [(-141, 2, false), (OWNER, 1, false)]);
+  assert_eq!(woken, [(-141, 2), (OWNER, 1)]);
 }
 
 #[tokio::test]

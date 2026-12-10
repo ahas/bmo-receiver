@@ -167,7 +167,7 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
     async move {
       let message = said(chat_id, message_id, text);
 
-      bmo_receiver::receiver::Runner::hand(&runner, AGENT, &[], &message, room(chat_id), false, false)
+      bmo_receiver::receiver::Runner::hand(&runner, AGENT, &[], &message, room(chat_id), false)
         .await;
     }
   };

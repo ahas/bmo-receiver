@@ -775,7 +775,6 @@ struct State {
   queue: HashMap<i64, Vec<Inbound>>,
   // How many gathered batches have left the queue and not yet reached their conversation.
   delivering: usize,
-  called_windows: HashMap<i64, i64>,
   // Why each room's session was last replaced, which its next turn is told.
   woken: HashMap<i64, String>,
   // Every fold running now, by room.
@@ -1044,8 +1043,6 @@ impl Conversations {
 
       state.queue.remove(&chat_id);
       state.given_back.remove(&chat_id);
-      state.reopening.remove(&chat_id);
-      state.called_windows.remove(&chat_id);
       state.woken.remove(&chat_id);
       state.folding.remove(&chat_id);
       state.speakers.remove(&chat_id);
@@ -1411,16 +1408,11 @@ impl Conversations {
     }
   }
 
-  /// A room's message joins its queue rather than waking the session at once; a message that calls the agent opens
-  /// the room's window now, so what the caller adds meanwhile is let in (docs/wake.md, 「The room's queue and the
-  /// round」).
-  pub async fn enqueue(&self, message: Inbound, room: Room, opens_window: bool) {
+  /// A room's message joins its queue rather than waking the session at once (docs/wake.md, 「The room's queue and
+  /// the round」). The room's window is opened only by the agent's own words going out, never by the words that
+  /// woke it.
+  pub async fn enqueue(&self, message: Inbound, room: Room) {
     let chat_id = message.chat_id;
-
-    if opens_window {
-      self.open_window(chat_id).await;
-    }
-
     let mut state = self.state();
 
     // A wait is on the people whose words it holds: one of them speaking again starts theirs over.
@@ -1466,23 +1458,6 @@ impl Conversations {
     }
   }
 
-  // A call opens its room's window: a conversation already running takes it as its own; otherwise the window is
-  // written down at once and the conversation the queue is about to wake takes it over.
-  async fn open_window(&self, chat_id: i64) {
-    if self.is_active(chat_id) {
-      self.restart_window(chat_id).await;
-      return;
-    }
-
-    let until = now_ms() + self.window_ms().await;
-
-    if self.window_until(chat_id).await < until {
-      self.set_window(chat_id, until).await;
-    }
-
-    self.state().called_windows.insert(chat_id, until);
-  }
-
   async fn deliver(&self, chat_id: i64, batch: Vec<Inbound>, room: Room) {
     self.publish(json!({
       "type": "queued",
@@ -1492,8 +1467,6 @@ impl Conversations {
     }));
 
     if self.is_active(chat_id) {
-      self.state().called_windows.remove(&chat_id);
-
       for message in batch {
         self.forward(message).await;
       }
@@ -1530,7 +1503,6 @@ impl Conversations {
       if state.active.contains_key(&chat_id) {
         false
       } else {
-        let called = state.called_windows.remove(&chat_id).unwrap_or(0);
         let mut conv = Conv::new(chat_id, room, held);
 
         for message in seed {
@@ -1548,7 +1520,6 @@ impl Conversations {
           .buffer
           .iter()
           .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
-        conv.window_until = called;
         self.set_deadline(&mut conv, chat_id, window, false);
         state.active.insert(chat_id, conv);
         true
@@ -2673,7 +2644,11 @@ impl Conversations {
       conv.answered = true;
     }
 
-    self.restart_window(chat_id).await;
+    // The room's window follows the agent's own words going out, and nothing else (docs/wake.md, 「The names and
+    // the window」): a turn that says nothing leaves it closed.
+    if sent.is_some() {
+      self.restart_window(chat_id).await;
+    }
 
     if let Some(sent) = &sent {
       if let Some(conv) = self.state().active.get_mut(&chat_id) {

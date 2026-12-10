@@ -1144,26 +1144,6 @@ pub async fn watch_windows_after(
   Ok(watches)
 }
 
-/// An agent's window in a room opened until `until`, in epoch milliseconds; a window already open longer keeps
-/// its own end.
-pub async fn open_window(
-  db: &DatabaseConnection,
-  chat_id: i64,
-  agent: &str,
-  until: i64,
-) -> Result<(), NotReceived> {
-  Ok(
-    run(
-      db,
-      r#"INSERT INTO "room_windows" ("chat_id", "agent", "open_until") VALUES ($1, $2, $3)
-         ON CONFLICT ("chat_id", "agent") DO UPDATE SET "open_until" = GREATEST("room_windows"."open_until", excluded."open_until")"#,
-      vec![chat_id.into(), agent.into(), until.into()],
-    )
-      .await
-      .map(drop)?,
-  )
-}
-
 /// An agent's window in a room moved to its own end at `until`, in epoch milliseconds; zero closes it. A turn of the
 /// agent's sets the end it read, whatever was written before, so a window it did not open is not closed by it.
 pub async fn set_window(

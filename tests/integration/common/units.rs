@@ -1726,9 +1726,6 @@ pub fn deployment() -> Deployment {
 /// The newest run the stand-in agency answers every round's turns opened, the one before it beside it.
 pub const ROUND_RUN: i64 = 77;
 
-/// The length of window the stand-in conversations open when a turn's ground does, in seconds.
-pub const WINDOW: i64 = 60;
-
 /// The default answerer as the stand-in agency registers it where a test registers it not: holding each stand-in
 /// chat service's own account.
 pub fn default_registration() -> Agent {
@@ -2670,24 +2667,21 @@ impl Job for StandInJob {
   }
 }
 
-/// What the conversations were handed: each agent, its room and message, the files ahead of it, whether the
-/// ground opens the room's window and whether the message was read through somebody else's account.
+/// What the conversations were handed: each agent, its room and message, the files ahead of it, and whether the
+/// message was read through somebody else's account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Handed {
   pub agent: String,
   pub chat_id: i64,
   pub message_id: i64,
   pub files: Vec<i64>,
-  pub opens_window: bool,
   pub read_through: Option<bool>,
 }
 
-/// The conversations, keeping every turn they were handed and opening the room's window where asked, as the
-/// conversations of a room do.
+/// The conversations, keeping every turn they were handed, as the conversations of a room do.
 /// Every agent's round stands as working in every room, so a send asked as an agent's turn is carried as its
 /// own, unless the test lets the rounds stand idle.
 pub struct Taken {
-  db: DatabaseConnection,
   handed: Mutex<Vec<Handed>>,
   idle: std::sync::atomic::AtomicBool,
   answering: Mutex<Option<Answering>>,
@@ -2696,9 +2690,8 @@ pub struct Taken {
 }
 
 impl Taken {
-  pub fn new(db: DatabaseConnection) -> Self {
+  pub fn new() -> Self {
     Taken {
-      db,
       handed: Mutex::default(),
       idle: std::sync::atomic::AtomicBool::new(false),
       answering: Mutex::default(),
@@ -2745,7 +2738,6 @@ impl Runner for Taken {
     files: &'a [Inbound],
     message: &'a Inbound,
     _room: Room,
-    opens_window: bool,
     _window_only: bool,
   ) -> BoxFuture<'a, bool> {
     self.handed.lock().unwrap().push(Handed {
@@ -2753,21 +2745,10 @@ impl Runner for Taken {
       chat_id: message.chat_id,
       message_id: message.message_id,
       files: files.iter().map(|file| file.message_id).collect(),
-      opens_window,
       read_through: message.via_reader,
     });
 
-    Box::pin(async move {
-      if opens_window {
-        let until = bmo_receiver::now_ms() + WINDOW * 1_000;
-
-        bmo_receiver::receiver::wake::agents::open_window(&self.db, message.chat_id, agent, until)
-          .await
-          .ok();
-      }
-
-      true
-    })
+    Box::pin(async move { true })
   }
 
   fn forget(&self, _chat_id: i64) -> BoxFuture<'_, ()> {
@@ -3362,7 +3343,7 @@ pub fn unrun(
   let web = Arc::new(StandInWeb::new());
   let agency = Arc::new(StandInAgency::new());
   let job = Arc::new(StandInJob::new());
-  let taken = Arc::new(Taken::new(db.clone()));
+  let taken = Arc::new(Taken::new());
   let warmer = Arc::new(StandInWarmer::new());
   let voice = Arc::new(StandInVoice::new());
   let hearing = Arc::new(StandInHearing::new());

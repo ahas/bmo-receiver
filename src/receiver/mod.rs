@@ -322,10 +322,9 @@ pub trait Pass: Send + Sync {
 }
 
 /// Where a woken agent's turn goes: its conversations, which take the files leading up to the message ahead of
-/// it and the message itself into the room's queue, opening the room's window where its ground does and marking
-/// the message as admitted by the open window alone where that was its only ground; whether
-/// anything stood to take it. And everything the agent keeps of a room, forgotten as the room's registration is
-/// removed.
+/// it and the message itself into the room's queue, and mark the message as admitted by the open window alone
+/// where that was its only ground; whether anything stood to take it. And everything the agent keeps of a room,
+/// forgotten as the room's registration is removed.
 /// The first launches a receiver has given: the rooms launched for, and the moment the last of them was given, in
 /// epoch milliseconds.
 #[derive(Debug, Default)]
@@ -341,7 +340,6 @@ pub trait Runner: Send + Sync {
     files: &'a [Inbound],
     message: &'a Inbound,
     room: Room,
-    opens_window: bool,
     window_only: bool,
   ) -> BoxFuture<'a, bool>;
 
@@ -418,7 +416,6 @@ impl Runner for NoRunner {
     _files: &'a [Inbound],
     message: &'a Inbound,
     _room: Room,
-    _opens_window: bool,
     _window_only: bool,
   ) -> BoxFuture<'a, bool> {
     Box::pin(async {

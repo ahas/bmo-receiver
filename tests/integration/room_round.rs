@@ -249,7 +249,6 @@ async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile
         ..said(3, &other_words)
       },
       owners_room(),
-      false,
     )
     .await;
   until("the other room waiting for the lane", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;

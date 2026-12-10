@@ -174,23 +174,25 @@ async fn opening_turn(
 // What the session missed: everything since the agent last answered on a turn that opens or returns, and on an
 // ordinary round the messages after the read marker no turn handed it, the agent's own left out
 // (docs/bmo-window.md, 「What every turn carries」); the batch's own messages are shown a few lines further on.
+// A session fresh to the room is handed the room's recent messages instead, so it can carry on before answering;
+// a window that was off and opens again is handed the unread since the read marker as one block.
 async fn archived(
   receiver: &Receiver,
   round: &Round<'_>,
   standing: Option<&str>,
   opening: bool,
+  fresh: bool,
 ) -> Result<Vec<Inbound>, Fault> {
   let db = receiver.db();
   let last_read = rows::last_read(db, round.chat_id).await?;
 
-  // A later call of the round carries none: its first call already handed the session what it missed. A round no
-  // room's words opened carries none either: words that called nobody are no turn's to answer, so they wait for
-  // the next round somebody's words open, the read mark standing before them.
+  // A later call of the round carries only what no turn handed it yet; a round no room's words opened carries
+  // none, since words that called nobody are no turn's to answer and wait for the next window to open.
   if !opening {
-    return if round.first_call && !round.batch.is_empty() {
-      never_handed(db, round, last_read).await
-    } else {
+    return if round.batch.is_empty() {
       Ok(vec![])
+    } else {
+      never_handed(db, round, last_read).await
     };
   }
 
@@ -206,7 +208,7 @@ async fn archived(
     _ => false,
   };
   let context = match last_read {
-    Some(last) if !(unified && !seen) => rows::messages_after(db, round.chat_id, last, "").await?,
+    Some(last) if !fresh && !(unified && !seen) => rows::messages_after(db, round.chat_id, last, "").await?,
     _ => rows::recent_messages(db, round.chat_id, CHAT_ROUND.recent_messages, "").await?,
   };
   let batch: HashSet<i64> = round.batch.iter().map(|message| message.message_id).collect();
@@ -253,13 +255,6 @@ pub fn carried_unread(mut unread: Vec<Inbound>, cap: usize) -> (Vec<Inbound>, us
 /// the line counting them.
 pub fn archived_head(carried: usize, left_out: usize) -> Vec<String> {
   block_head(&CHAT_ROUND.blocks.archived, carried, left_out)
-}
-
-/// The opening of the archived block a round no room's words opened carries on a turn that opens a session or
-/// returns to a room: its head saying the messages called nobody and are background this turn answers none of,
-/// and where it left older ones out, the line counting them.
-pub fn uncalled_head(carried: usize, left_out: usize) -> Vec<String> {
-  block_head(&CHAT_ROUND.blocks.uncalled, carried, left_out)
 }
 
 fn block_head(opening: &str, carried: usize, left_out: usize) -> Vec<String> {
@@ -322,9 +317,12 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       receiver.units().agency.start(round.agent, scope).await.ok().map(|session| session.id)
     }
   };
-  // The archived block rides only the turn that opens a session or returns to a room, not an ordinary round.
-  let opening = round.first_call && opening_turn(receiver, round, standing.as_deref()).await?;
-  let unread: Vec<Inbound> = archived(receiver, round, standing.as_deref(), opening)
+  // The catch-up block rides the turn that opens a conversation on the room's words, which is the room's window
+  // opening after it was off, and the turn that opens a session or returns to a room; never an ordinary round. A
+  // session fresh to the room reads the room's recent messages there before it answers.
+  let reopening = round.first_call && !round.batch.is_empty();
+  let fresh_session = reopening && opening_turn(receiver, round, standing.as_deref()).await?;
+  let unread: Vec<Inbound> = archived(receiver, round, standing.as_deref(), reopening, fresh_session)
     .await?
     .into_iter()
     .filter(|message| !round.pending.contains(&message.message_id))
@@ -426,11 +424,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     let lines = reading(false).lines(&archived).await?;
 
     parts.push(String::new());
-    parts.extend(if round.batch.is_empty() {
-      uncalled_head(lines.len(), left_out)
-    } else {
-      archived_head(lines.len(), left_out)
-    });
+    parts.extend(archived_head(lines.len(), left_out));
     parts.extend(lines);
     parts.push(blocks.archived_end.clone());
   }

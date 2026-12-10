@@ -166,7 +166,7 @@ impl Rounds {
   }
 
   async fn hear(&self, message_id: i64, text: &str) {
-    self.added.enqueue(said(message_id, text), owners_room(), false).await;
+    self.added.enqueue(said(message_id, text), owners_room()).await;
   }
 
   // A quiet instruction for the supervisor in the room, its row handing back `run` where it names one.
