@@ -181,6 +181,60 @@ async fn a_room_added_is_kept_with_its_title_and_its_service_beside_the_record()
   assert_eq!((status.as_u16(), room["title"].as_str()), (201, Some("Named Room")));
 }
 
+// The contract the console's room picking stands on (docs/receiver.md, 「Adding a room」): the listing the dialog
+// shows goes to the service in the account the console names, and the room picked from it is kept as added through
+// that account and stands in the rooms read through it.
+#[tokio::test]
+async fn a_room_listed_and_added_by_the_account_the_console_names_belongs_to_that_account() {
+  let scratch = Scratch::new().await;
+  let (front, listing, _plain) = front(&scratch).await;
+  let person = 77;
+
+  assert_eq!(
+    get(&front, &format!("/providers/road-a/rooms?accountId={person}")).await.0.as_u16(),
+    200
+  );
+  assert_eq!(
+    listing
+      .room_pages
+      .lock()
+      .unwrap()
+      .iter()
+      .map(|query| query.account_id)
+      .collect::<Vec<_>>(),
+    [Some(person)],
+    "the account the console names is the one the service is asked in"
+  );
+
+  let (status, room) =
+    added_room(&front, json!({ "provider": "road-a", "roomId": -200, "accountId": person })).await;
+
+  assert_eq!(status.as_u16(), 201, "{room}");
+  assert_eq!(
+    scratch
+      .texts(r#"SELECT "added_through"::text FROM "added_rooms" WHERE "chat_id" = -200"#)
+      .await,
+    [person.to_string()],
+    "the room is kept as added through the account the addition named"
+  );
+
+  let read = |account: i64| {
+    let receiver = front.receiver();
+
+    async move {
+      bmo_receiver::receiver::readers::rooms_of(&receiver, "road-a", account)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|room| (room.id, room.read))
+        .collect::<Vec<_>>()
+    }
+  };
+
+  assert_eq!(read(person).await, [(-200, true)], "the account it was added through reads the room");
+  assert!(read(88).await.is_empty(), "and no other account does");
+}
+
 // Whether the relation store holds the account as an owner of the room.
 fn owned_by_account(front: &Front, account: i64, room: i64) -> bool {
   front.standing.web.relations.lock().unwrap().contains(&relations::tuple(
