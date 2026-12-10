@@ -510,7 +510,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   and `changed`, which is false since no round writes the note, the owner's private chat's messages included — or
   null on a message no round judged under a note; `docs/instruction.md`, 「The situation note」), and `files`, each a `KeptFile` (`kind`, `source`,
   `storedPath`, `summary`, `collectedAt`). `readCount` is how many people other than its sender have read the message, every chat service of
-  its room that tells reads counted together, or null where none told a count (`docs/messages.md`, 「Read counts」).
+  its room that tells reads counted together, or null where none of them tells one (`docs/messages.md`, 「Read counts」).
   `undelivered` is the chat services a message said on this side did not go
   to, empty on any other message: each entry its `provider` key, empty where no road of the room carries words; its
   `reason` (`refused` where the service turned it down or did not answer, `no-voice` where it has no voice to say the

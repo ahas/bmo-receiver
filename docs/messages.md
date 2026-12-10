@@ -363,10 +363,13 @@ that room's supervisor, whose round there writes them as its message, its stages
 - **A service's newest count stands over its last,** kept beside the message by the service that told it; a message
   carried to a service is found by the number that service gave its copy, and one the room does not hold is passed
   over.
-- **A message's count is every telling service's counted together,** and none where no service told one: a room
-  whose services tell no reads leaves its messages with none, never nought. It is no message and no act: it wakes
-  nobody, moves no read marker and stands in no turn, and a change of it is told on the stream as the message's
-  `message.changed`.
+- **A count counts while the service of its room tells reads:** only a service of the room that declares
+  `readCounts` now is counted, so a count a service told before it stopped declaring them counts for nothing,
+  though the record keeps the last one it told.
+- **A message's count is every telling service's counted together,** and none where no service of the room tells
+  one: a room whose services tell no reads leaves its messages with none, never nought. It is no message and no
+  act: it wakes nobody, moves no read marker and stands in no turn, and a change of it is told on the stream as the
+  message's `message.changed`.
 - **The console colours its sent mark by it:** a message of this side that one person or more has read shows its
   mark read.
 

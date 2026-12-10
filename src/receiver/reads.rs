@@ -326,15 +326,21 @@ pub async fn undelivered(
   .collect()
 }
 
-/// How many people other than its sender have read a message, every chat service of its room that told a count
-/// counted together; none where no service told one (docs/messages.md, 「Read counts」).
-pub async fn readers(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<Option<i64>, Fault> {
+/// How many people other than its sender have read a message, every chat service of its room that tells reads
+/// counted together; none where no service of the room tells one (docs/messages.md, 「Read counts」). `telling` is
+/// those services' keys, so a count a service told before it stopped telling reads counts for nothing.
+pub async fn readers(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  telling: &[String],
+) -> Result<Option<i64>, Fault> {
   Ok(
     one(
       db,
       r#"SELECT CAST(SUM("readers") AS bigint) AS "readers" FROM "message_read_counts"
-         WHERE "chat_id" = $1 AND "message_id" = $2"#,
-      vec![chat_id.into(), message_id.into()],
+         WHERE "chat_id" = $1 AND "message_id" = $2 AND "provider" = ANY($3::text[])"#,
+      vec![chat_id.into(), message_id.into(), telling.to_vec().into()],
     )
     .await?
     .map(|row| row.try_get::<Option<i64>>("", "readers"))

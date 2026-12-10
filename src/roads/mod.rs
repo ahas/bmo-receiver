@@ -19,8 +19,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bmo_chat_client::{
-  AttachedQuery, ChatAttached, ChatDeclaration, ChatMessengerAccount, ChatModeStanding, ChatSendRequest,
-  ChatSent, ChatVoice, ClientFailure, ProviderRoom,
+  AttachedQuery, ChatAttached, ChatCapability, ChatDeclaration, ChatMessengerAccount, ChatModeStanding,
+  ChatSendRequest, ChatSent, ChatVoice, ClientFailure, ProviderRoom,
 };
 use futures_util::future::BoxFuture;
 use receiver_policy::kept::KEPT;
@@ -459,6 +459,30 @@ impl Roads {
   /// roads its chosen list names where it was.
   pub async fn admits(&self, chat_id: i64, key: &str) -> bool {
     self.chosen(chat_id).await.is_none_or(|chosen| chosen.iter().any(|named| named == key))
+  }
+
+  /// The chat services of a room that declare they tell how many people have read a message, by key
+  /// (docs/messages.md, 「Read counts」): the roads its chosen list names where it names one, every configured
+  /// service where it names none. A service that declares nothing, or does not answer for its declaration, tells
+  /// no reads.
+  pub async fn telling_reads(&self, chat_id: i64) -> Vec<String> {
+    let chosen = self.chosen(chat_id).await;
+    let mut telling = Vec::new();
+
+    for key in self.chats().names() {
+      if chosen.as_ref().is_some_and(|chosen| !chosen.iter().any(|named| named == key)) {
+        continue;
+      }
+      if self
+        .declaration(key)
+        .await
+        .is_some_and(|declared| declared.can.contains(&ChatCapability::ReadCounts))
+      {
+        telling.push(key.to_owned());
+      }
+    }
+
+    telling
   }
 
   /// The room's own road: the first provider its chosen list names; where none was chosen, the chat service that

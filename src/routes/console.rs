@@ -505,9 +505,12 @@ pub(super) async fn pages(
   kept: Vec<reads::Page>,
 ) -> Result<Vec<Value>, Fault> {
   let mut lines: Vec<Value> = vec![];
+  // Which services of the room tell reads is asked once for the page, not once for each message
+  // (`docs/messages.md`, 「Read counts」).
+  let telling = receiver.roads().telling_reads(room).await;
 
   for page in kept {
-    lines.push(message_shape(receiver, room, &page).await?);
+    lines.push(message_shape_told(receiver, room, &page, &telling).await?);
   }
 
   Ok(lines)
@@ -520,6 +523,18 @@ pub(super) async fn message_shape(
   receiver: &Receiver,
   room: i64,
   page: &reads::Page,
+) -> Result<Value, Fault> {
+  let telling = receiver.roads().telling_reads(room).await;
+
+  message_shape_told(receiver, room, page, &telling).await
+}
+
+// The one message shape, its read count counted over the services `telling` names.
+async fn message_shape_told(
+  receiver: &Receiver,
+  room: i64,
+  page: &reads::Page,
+  telling: &[String],
 ) -> Result<Value, Fault> {
   let files: Vec<Value> = reads::files(receiver.db(), room, page.message_id)
     .await?
@@ -576,7 +591,7 @@ pub(super) async fn message_shape(
     "forwardedFrom": forwarded_from(&page.forwarded),
     "situation": situation_json(page.situation.as_ref()),
     "undelivered": reads::undelivered(receiver.db(), room, page.message_id).await?,
-    "readCount": reads::readers(receiver.db(), room, page.message_id).await?,
+    "readCount": reads::readers(receiver.db(), room, page.message_id, telling).await?,
     "files": files,
   }))
 }
