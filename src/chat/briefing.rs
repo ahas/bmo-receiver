@@ -238,7 +238,7 @@ pub fn summary_of(answer: &str) -> Option<Summary> {
   let (emotion, answer) = emotion_of(answer);
   let answer = answer.trim();
 
-  if answer.is_empty() || super::sentinels::is_skip(answer) {
+  if answer.is_empty() {
     return None;
   }
 
@@ -262,7 +262,7 @@ pub fn reading_of(script: Option<&str>, line: String) -> (Option<String>, String
   script
     .map(emotion_of)
     .map(|(emotion, words)| (emotion, words.trim().to_owned()))
-    .filter(|(_, words)| !words.is_empty() && !super::sentinels::is_skip(words))
+    .filter(|(_, words)| !words.is_empty())
     .unwrap_or((None, line))
 }
 

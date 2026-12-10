@@ -9,6 +9,7 @@ use axum::{Router, body::Body, extract::Request, http::StatusCode};
 use bmo_chat_client::{
   ChatAccountWay, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSent, ChatVoice,
 };
+use bmo_receiver::chat::reply::{OutgoingReply, send_reply};
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Road;
 use bmo_receiver::roads::providers::{self, Carried, Delivery, SaidBy};
@@ -555,9 +556,7 @@ async fn a_reply_to_the_services_copy_of_a_line_the_record_numbered_answers_that
 }
 
 #[tokio::test]
-async fn an_answer_folds_only_where_its_own_mark_asks_it() {
-  use bmo_receiver::chat::reply::{OutgoingReply, send_reply};
-
+async fn an_answer_goes_out_unfolded_and_keeps_its_words() {
   let scratch = Scratch::new().await;
   let (front, road) = front(&scratch).await;
   let receiver = front.receiver();
@@ -571,8 +570,7 @@ async fn an_answer_folds_only_where_its_own_mark_asks_it() {
     "A short lead.\n\n- the first long point of the body\n- the second long point of the body\n- the third";
 
   assert!(send_reply(&receiver, &answer(long)).await.is_ok());
-  assert!(send_reply(&receiver, &answer(&format!("{long}\n\n<<FOLD>>"))).await.is_ok());
-  assert!(send_reply(&receiver, &answer("Quoted: `<<FOLD>>`")).await.is_ok());
+  assert!(send_reply(&receiver, &answer("A short line.")).await.is_ok());
 
   let sent: Vec<ChatSend> = road.sent().iter().map(|held| held.send.clone()).collect();
 
@@ -586,29 +584,13 @@ async fn an_answer_folds_only_where_its_own_mark_asks_it() {
         mentions: Vec::new(),
       },
       ChatSend::Text {
-        text: long.to_owned(),
-        silent: false,
-        fold: true,
-        mentions: Vec::new(),
-      },
-      ChatSend::Text {
-        text: "Quoted: `<<FOLD>>`".to_owned(),
+        text: "A short line.".to_owned(),
         silent: false,
         fold: false,
         mentions: Vec::new(),
       },
     ],
-    "an unmarked answer goes out unfolded however long it runs, and the mark never reaches the room"
-  );
-  assert_eq!(
-    scratch
-      .count(
-        r#"SELECT COUNT(*) FROM "messages" WHERE "chat_id" = $1 AND "text" LIKE '%<<FOLD>>%'"#,
-        vec![ROOM.into()]
-      )
-      .await,
-    1,
-    "the room's record keeps the words without the mark, a quoted one aside"
+    "an answer goes out unfolded however long it runs"
   );
 }
 

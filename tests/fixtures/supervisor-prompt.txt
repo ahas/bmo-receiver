@@ -1,2 +1,0 @@
-SUPERVISOR ROUND.
-[01-21 08:53Z] chat -500 #1 member: are you there

@@ -2,8 +2,8 @@
 //! of their own, each a lane of its own (docs/wake.md; docs/bmo-window.md; docs/unified-bmo.md, 「A room with a
 //! program of its own」): what a room says joins its queue and is handed over together once the queue's delay is
 //! up; the room's conversation wakes, or takes the words into the round it is running. A round reads what is
-//! waiting, asks the session for the message, passes it through its instruction stages and sends it — or waits for
-//! more, or passes the room by — and the room's window keeps it listening without being called while it stands.
+//! waiting, asks the session for its answer and sends that answer as the room's message, and the room's window keeps
+//! it listening without being called while it stands.
 
 use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
@@ -15,7 +15,6 @@ use tokio::task::JoinHandle;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_policy::instruction::INSTRUCTION;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
@@ -28,14 +27,10 @@ use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::Sender;
 use super::room::room_context;
-use super::sentinels::{is_skip, is_wait};
-use super::shape::Reading;
-use super::stages::Stager;
 use super::talk::{TalkFailure, TalkRequest};
 use super::thread::ThreadMark;
 use super::touch::TouchAnswer;
 use super::turnover::Noter;
-use super::window::Selection;
 
 use crate::Fault;
 use crate::now_ms;
@@ -149,7 +144,7 @@ impl Failure {
   pub fn said(&self) -> String {
     let said = self.reason();
 
-    if said.trim().is_empty() { super::stages::log::NO_REASON.to_owned() } else { said }
+    if said.trim().is_empty() { super::round_log::NO_REASON.to_owned() } else { said }
   }
 }
 
@@ -172,10 +167,7 @@ pub struct Reply {
   pub replaced: Vec<SessionReason>,
   pub run: Option<String>,
   /// What the session held as the turn went out, which what a round read is counted from.
-  pub before: super::stages::Before,
-  /// The answers of the program's turns the turn spanned, where it spanned more than one; `text` was built from
-  /// them (docs/instruction.md, 「What it is」).
-  pub spanned: Vec<super::stages::Spanned>,
+  pub before: super::round_log::Before,
 }
 
 impl Reply {
@@ -245,62 +237,6 @@ pub trait Carrying: Send + Sync {
     held: &'a Held,
     follower: &'a Follower,
   ) -> BoxFuture<'a, Result<Reply, Failure>>;
-}
-
-/// What the instruction stages make the message from (docs/instruction.md): the answer the round's message turn gave,
-/// the words the round read and those pushed into its turn, whether its turn may use tools, the room and the road
-/// its answer goes back on, and the reference every later turn goes out with.
-pub struct MessageTurn<'a> {
-  pub reply: Reply,
-  pub batch: &'a [Inbound],
-  /// The room's messages pushed into the round's own turn, shown to the stages from their start.
-  pub pushed: &'a [Inbound],
-  pub tools_allowed: bool,
-  /// The room the round answers, the road its answer goes back on and whether every word it took was the owner's:
-  /// what a later turn of the round goes out with beside its instruction.
-  pub room: Room,
-  pub via: String,
-  pub privileged: bool,
-  /// The round's own selection, which every later turn of the round goes out with the same reference on.
-  pub selection: &'a Selection,
-  /// When the round began, in epoch milliseconds, which the round log's times count from, and the round's name.
-  pub began: i64,
-  pub round: &'a str,
-}
-
-/// What the instruction stages made: the message, a skip where nothing goes out, with what the last turn carried of
-/// the session; and the room's words that arrived meanwhile and were shown to it, as the agent's marks sort them
-/// (docs/instruction.md, 「What came in meanwhile」).
-pub struct Made {
-  pub reply: Reply,
-  /// The messages shown to the round that its message answers.
-  pub took: Vec<Inbound>,
-  /// The messages shown to the round that the agent marked as needing no answer.
-  pub done: Vec<Inbound>,
-  /// The messages shown to the round that the agent marked to be answered in a round of their own.
-  pub separate: Vec<Inbound>,
-  /// The round's own messages the agent marked as needing no answer.
-  pub own_done: Vec<Inbound>,
-  /// The round's own messages the agent marked to be answered in a round of their own.
-  pub own_separate: Vec<Inbound>,
-  /// The message the agent marked as the one its answer answers, by its number, where it marked one: zero for a
-  /// mark naming none, which is the newest message the round answers.
-  pub reply_to: Option<i64>,
-  /// Why the round sends nothing, where it sends nothing, as its `skipped` judgement says it (docs/wake.md, 「The
-  /// names and the window」); none where a message goes out.
-  pub silence: Option<String>,
-}
-
-/// What makes a round's message once its message turn answered (docs/instruction.md): the words that arrived
-/// meanwhile and the supervisor's chain of instruction stages. Filled by the module that owns the stages.
-pub trait Pipeline: Send + Sync {
-  fn stages<'a>(
-    &'a self,
-    conversations: &'a Conversations,
-    agent: &'a str,
-    held: &'a Held,
-    message_turn: &'a MessageTurn<'a>,
-  ) -> BoxFuture<'a, Result<Made, Failure>>;
 }
 
 /// Where a round's answer goes out: the room it goes out in, the message it answers, the road it answers on, the
@@ -446,7 +382,6 @@ pub trait Orders: Send + Sync {
 struct Conv {
   room: Room,
   reply_target: Option<i64>,
-  reply_marked: Option<i64>,
   buffer: Vec<Inbound>,
   instructions: Vec<String>,
   instruction_ids: Vec<i64>,
@@ -469,11 +404,6 @@ struct Conv {
   given_back: i64,
   // How the working round's answer goes out said aloud, where the round asked it with speak.
   spoken: Option<super::spoken::Spoken>,
-}
-
-// Words of a room the agent passed over, by its own judgement: the reason its skip named, or that it named none.
-struct Passed {
-  reason: String,
 }
 
 // The words a round that failed left unread, waiting for the room's next round (docs/messages.md, 「Read
@@ -702,7 +632,6 @@ impl Conv {
     Self {
       room,
       reply_target: None,
-      reply_marked: None,
       buffer: vec![],
       instructions: vec![],
       instruction_ids: vec![],
@@ -861,7 +790,6 @@ struct State {
   // stands its cancellation over.
   going: HashMap<String, i64>,
   // The messages of each room that reached the session on its open window alone, which the agent judges first.
-  window_only: HashMap<i64, HashSet<i64>>,
   // The words a failed round left unread in each room, which the room's next conversation opens on.
   given_back: HashMap<i64, GivenBack>,
   // The rooms whose next round the lane has taken upon itself to open once the reopen wait has passed, so one
@@ -922,7 +850,6 @@ struct Inner {
   // The rooms a voice briefing turn of the agent's is being carried in.
   briefings: Arc<super::briefing_turn::BriefingTurns>,
   carrying: Arc<dyn Carrying>,
-  pipeline: Arc<dyn Pipeline>,
   sending: Arc<dyn Sending>,
   noting: Arc<dyn Noting>,
   health: Arc<dyn Health>,
@@ -950,7 +877,6 @@ impl Conversations {
       key: lane.key(),
       lane,
       carrying: Arc::new(Carry::looking_every(receiver.clone(), timings.look)),
-      pipeline: Arc::new(Stager::new(receiver.clone())),
       sending: Arc::new(Sender::new(receiver.clone())),
       noting: Arc::new(Noter::new(receiver.clone())),
       health: Arc::new(RoomHealth::new(receiver.clone())),
@@ -1486,9 +1412,9 @@ impl Conversations {
   }
 
   /// A room's message joins its queue rather than waking the session at once; a message that calls the agent opens
-  /// the room's window now, so what the caller adds meanwhile is let in. A message the open window alone let in is
-  /// marked so, for the round to judge first (docs/wake.md, 「The room's queue and the round」).
-  pub async fn enqueue(&self, message: Inbound, room: Room, opens_window: bool, window_only: bool) {
+  /// the room's window now, so what the caller adds meanwhile is let in (docs/wake.md, 「The room's queue and the
+  /// round」).
+  pub async fn enqueue(&self, message: Inbound, room: Room, opens_window: bool) {
     let chat_id = message.chat_id;
 
     if opens_window {
@@ -1496,10 +1422,6 @@ impl Conversations {
     }
 
     let mut state = self.state();
-
-    if window_only {
-      state.window_only.entry(chat_id).or_default().insert(message.message_id);
-    }
 
     // A wait is on the people whose words it holds: one of them speaking again starts theirs over.
     if let Some(conv) = state.active.get_mut(&chat_id)
@@ -2187,8 +2109,6 @@ impl Conversations {
       Err(why) => eprintln!("chat {chat_id}: the rows of round {round} were not settled: {}", why.detail),
     }
 
-    let _ = super::turn_mark::forget(self.0.receiver.db(), &round).await;
-
     self.state().pictured.remove(&chat_id);
     self.0.receiver.news().end_turn(turn);
     self.shown_typing(chat_id, false).await;
@@ -2388,49 +2308,7 @@ impl Conversations {
     }
   }
 
-  // The round's answer pinned to the message the agent marked (docs/instruction.md, 「The answer is pinned only to
-  // the message the agent marks」): the one its number names, the newest it answers where the mark names none, and
-  // nothing where it set no mark, where the room's record does not hold the message or no road can aim at it.
-  // `unread_before` is the read mark of a round no room's words opened: such a round answers no message past it
-  // that it does not hold, since words that called nobody are no turn's to answer (docs/bmo-window.md, 「Quiet
-  // instruction」).
-  async fn pin(
-    &self,
-    chat_id: i64,
-    answered: &[Inbound],
-    named: Option<i64>,
-    unread_before: Option<Option<i64>>,
-  ) {
-    let db = self.0.receiver.db();
-    let message = match named {
-      Some(0) => answered.last().cloned(),
-      Some(id) => match answered.iter().find(|message| message.message_id == id) {
-        Some(message) => Some(message.clone()),
-        None => {
-          let reachable = match unread_before {
-            None => true,
-            Some(None) => false,
-            Some(Some(read)) => stands_at_or_before(db, chat_id, id, read).await,
-          };
-
-          if reachable { rows::message(db, chat_id, id, "").await.ok().flatten() } else { None }
-        }
-      },
-      None => None,
-    };
-    let Some(message) = message else {
-      self.reply_target(chat_id, None);
-
-      return;
-    };
-    let pins = self.0.receiver.roads().pinnable(&message.via, message.mode.as_deref()).await;
-
-    self
-      .reply_target(chat_id, (!message.via_reader.unwrap_or(false) && pins).then_some(message.message_id));
-  }
-
-  // The message the next answer is pinned to, where one is: none where the agent marked none or no road can aim
-  // at it.
+  // The message the next answer is pinned to, where one is: none where the round set none.
   fn reply_target(&self, chat_id: i64, target: Option<i64>) {
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.reply_target = target;
@@ -2522,9 +2400,6 @@ impl Conversations {
       )
     };
     let (held_words, mut batch, roads, mut instructions, ids, events, room, first_call, mut held) = taken;
-    // A round no room's words opened stands on its read mark as it found it: the answer reaches no message past it.
-    let unread_before = batch.is_empty().then_some(held.last_consumed_id);
-
     // The round's privilege is its own people's words', in any room and whatever an earlier round of the
     // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is nobody's,
     // whichever room it is in (docs/unified-bmo.md).
@@ -2555,17 +2430,6 @@ impl Conversations {
     // touch writes them (docs/instruction.md, 「The situation note」).
     if !batch.is_empty() && receiver.situation_updates() {
       self.note_judged(chat_id, &batch).await;
-    }
-
-    // A round the open window alone let in is the agent's to judge first, before any reference or gate;
-    // a skip ends it there with nothing sent.
-    if self.judged_first(chat_id, &batch, instructions.len())
-      && let Some(passed) = self.supervise(chat_id, round, &batch, &mut held, &via).await?
-    {
-      self.consume(chat_id, &batch).await;
-      held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
-
-      return self.silent_end(chat_id, &batch, &held, Some(&passed.reason)).await;
     }
 
     let final_round = force || (batch.is_empty() && !instructions.is_empty());
@@ -2644,23 +2508,15 @@ impl Conversations {
       standing: false,
     };
 
-    // The message turn is told as it starts, under the name its row of the round log goes by.
-    super::stages::log::tell_start(
-      self,
-      round,
-      chat_id,
-      self.agent(),
-      super::stages::log::Started::message(),
-    );
+    let mut log = super::round_log::Log::new(&receiver, round, chat_id, self.agent());
 
     let asked = self.0.carrying.carry(&asking, &held, &follower).await;
     let carried = follower.finish();
-    let mut scope = composed.scope.clone();
     let mut pushed: Vec<Inbound> = vec![];
 
     // The instructions the turn took while it worked are the round's as much as those it froze, so the road the
-    // answer goes back on and the scope read the grown set. The room's messages it took are shown to the round,
-    // and the marks the process reads settle them (docs/bmo-window.md, 「The openings」, `push`).
+    // answer goes back on reads the grown set. The room's messages it took are the round's own, shown to it as they
+    // came.
     if let Some(carried) = carried {
       record.settling.extend(carried.settling.iter().copied());
 
@@ -2668,43 +2524,31 @@ impl Conversations {
         via = self.road_of(chat_id, &batch, &carried.roads).await?;
       }
 
-      if !carried.pushed_instructions.is_empty() {
-        scope.instructions = std::iter::once(scope.instructions.clone())
-          .chain(carried.pushed_instructions.iter().cloned())
-          .filter(|text| !text.is_empty())
-          .collect::<Vec<_>>()
-          .join("\n\n");
-        instructions.extend(carried.pushed_instructions.iter().cloned());
-      }
+      instructions.extend(carried.pushed_instructions.iter().cloned());
 
       pushed = carried.into_shown();
     }
 
     // A turn whose run failed showed nothing: what was pushed into it goes back to wait, and the round log keeps
-    // the turn's row with why the run failed, as every later turn of the round's row does.
+    // the turn's row with why the run failed.
     if let Err(failure) = &asked {
       self.give_back_words(chat_id, std::mem::take(&mut pushed));
       let why = failure.said();
-      let mut log = super::stages::log::Log::new(self, round, chat_id, self.agent());
 
       log
         .turn(
-          super::stages::log::Kind::Turn,
-          super::stages::log::MESSAGE,
+          super::round_log::Kind::Turn,
+          super::round_log::MESSAGE,
           None,
-          super::stages::log::Answered::Failed,
+          super::round_log::Answered::Failed,
           Some(&why),
-          super::stages::log::Timed::of(now_ms() - started, &[]),
+          now_ms() - started,
         )
         .await;
     }
 
     let reply = asked?;
     let stripped = crate::form::strip_prompt_scaffolding(&reply.text);
-    let mut reply = Reply {
-      text: if stripped.is_empty() { super::sentinels::SKIP.to_owned() } else { stripped },
-      ..reply.clone()
-    };
     let ratio = reply.context_ratio();
     let fold_at = reply.fold_ratio;
     let folds_itself = reply.folds_itself;
@@ -2720,102 +2564,30 @@ impl Conversations {
 
     self.keep_session(chat_id, &held);
 
-    // An agent-only notice alone in a round is a quiet turn: the agent reads it, and nothing it answers goes into
-    // the room. A room notice, or a message pushed with it, keeps the round a room's (docs/bmo-window.md, 「Quiet
-    // instruction」).
+    // The words pushed into the working turn were shown to it, so they are read now and wait no longer.
+    if !pushed.is_empty() {
+      batch.extend(pushed);
+      self.consume(chat_id, &batch).await;
+      held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
+    }
+
+    // An agent-only notice alone in a round is a quiet turn: the agent reads it, and nothing goes into the room.
     if batch.is_empty()
-      && pushed.is_empty()
       && !instructions.is_empty()
       && Self::agent_only_round(&receiver, &record.settling).await
     {
       return self.silent_end(chat_id, &batch, &held, None).await;
     }
 
-    // A wait holds what was pushed with the rest of the round's words.
-    if is_wait(&reply.text) {
-      if !pushed.is_empty() {
-        batch.extend(pushed);
-        self.consume(chat_id, &batch).await;
-      }
-
-      return self.waited_round(chat_id, &batch, &held_words, final_round, record).await;
+    // A turn that says nothing sends nothing.
+    if stripped.is_empty() {
+      return self.silent_end(chat_id, &batch, &held, None).await;
     }
 
-    let made = self
-      .0
-      .pipeline
-      .stages(
-        self,
-        self.agent(),
-        &held,
-        &MessageTurn {
-          reply: reply.clone(),
-          batch: &batch,
-          pushed: &pushed,
-          tools_allowed,
-          room,
-          via: via.to_owned(),
-          privileged: held.all_from_owner,
-          selection: &composed.selection,
-          began,
-          round,
-        },
-      )
-      .await?;
-
-    reply = made.reply;
-
-    // Each message shown to the round carries what its mark made of it, naming where the round's own verdict stands.
-    self.judge_shown(chat_id, held.last_consumed_id, &made.took, &made.done).await;
-
-    // A message marked to be answered on its own goes back to wait, and opens the round after this one.
-    self.give_back_words(chat_id, made.separate);
-
-    // The round's own words, where several people said them, each carry what the round made of them
-    // (docs/instruction.md, 「What came in meanwhile」): answered by its message, or marked as needing no answer. One
-    // marked to be answered on its own leaves the round and goes back to wait, as a message shown to it does,
-    // unless every one of them was: a round sets none of its words apart from itself.
-    if prompt::speakers(&batch) > 1 {
-      let separate = if made.own_separate.len() < batch.len() { made.own_separate } else { vec![] };
-      let set_apart = |message: &Inbound| {
-        made
-          .own_done
-          .iter()
-          .chain(separate.iter())
-          .any(|marked| marked.message_id == message.message_id)
-      };
-      let answered: Vec<Inbound> = batch.iter().filter(|message| !set_apart(message)).cloned().collect();
-
-      self.judge_shown(chat_id, held.last_consumed_id, &answered, &made.own_done).await;
-
-      if !separate.is_empty() {
-        batch.retain(|message| !separate.iter().any(|marked| marked.message_id == message.message_id));
-        self.give_back_words(chat_id, separate);
-      }
-    }
-
-    // The words shown to the process are the round's own: the read mark moves past those marked done and to those
-    // the message answers, and they join the messages a bare reply mark names the newest of.
-    if !made.took.is_empty() || !made.done.is_empty() {
-      let read: Vec<Inbound> =
-        made.done.into_iter().chain(batch.iter().cloned()).chain(made.took.clone()).collect();
-
-      batch.extend(made.took);
-      self.consume(chat_id, &read).await;
-      held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
-    }
-
-    // The answer is pinned to the message the agent marked, whatever the owner is owed; a mark the supervisor's
-    // first answer set stands in where this answer names none.
-    let named = made
-      .reply_to
-      .or_else(|| self.state().active.get(&chat_id).and_then(|conv| conv.reply_marked));
-    self.pin(chat_id, &batch, named, unread_before).await;
-
-    if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      conv.reply_marked = None;
-    }
-
+    let reply = Reply {
+      text: stripped,
+      ..reply.clone()
+    };
     // The fold reads the context the process's last turn left.
     let ratio = reply.context_ratio().or(ratio);
     let fold_at = reply.fold_ratio.or(fold_at);
@@ -2823,21 +2595,35 @@ impl Conversations {
 
     held.context_tokens = reply.context_tokens.or(held.context_tokens);
 
-    // A round that sends nothing says why: the reason the process handed back, else the one the answer names, else
-    // that none was given.
-    if let Some(skip) = super::sentinels::skip_alone(&reply.text) {
-      let reason = made
-        .silence
-        .or_else(|| skip.reason().map(str::to_owned))
-        .unwrap_or_else(|| super::stages::log::NO_REASON.to_owned());
+    let reads = super::round_log::reads(
+      &receiver,
+      self.agent(),
+      chat_id,
+      held.session.as_deref(),
+      &reply.before,
+      &composed.selection.held,
+      &reply.run.iter().cloned().collect::<Vec<_>>(),
+    )
+    .await;
 
-      return self.silent_end(chat_id, &batch, &held, Some(&reason)).await;
-    }
+    log
+      .turn(
+        super::round_log::Kind::Turn,
+        super::round_log::MESSAGE,
+        Some(&reply.text),
+        super::round_log::Answered::Answered,
+        None,
+        now_ms() - started,
+      )
+      .await;
 
     self.keep_session(chat_id, &held);
 
     // The room is about to be answered, so a replacement is behind it.
     self.state().woken.remove(&chat_id);
+
+    // With no mark to pin the answer to, it goes out as no reply to any message.
+    self.reply_target(chat_id, None);
 
     let waiting = {
       let state = self.state();
@@ -2935,6 +2721,8 @@ impl Conversations {
       conv.in_flight = false;
     }
 
+    log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
+
     self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await;
     self.pump_pending(chat_id);
 
@@ -3025,20 +2813,6 @@ impl Conversations {
     Ok(())
   }
 
-  // Whether a round is the agent's to judge first: words of a room that is not the owner's chat, every one of
-  // them let in by the open window alone, with no quiet instruction beside them. The marks are spent either way.
-  fn judged_first(&self, chat_id: i64, batch: &[Inbound], instructions: usize) -> bool {
-    let mut state = self.state();
-    let marked = state.window_only.entry(chat_id).or_default();
-    let alone = !batch.is_empty() && batch.iter().all(|message| marked.contains(&message.message_id));
-
-    for message in batch {
-      marked.remove(&message.message_id);
-    }
-
-    alone && instructions == 0
-  }
-
   /// The situation notes the agent owes written, each by one turn of its one session in the room the note
   /// is of: every room it answered in since that room's note was last updated. A turn whose run failed leaves its
   /// room owed and the rest go on; a stop ends them. How many turns went in.
@@ -3076,112 +2850,6 @@ impl Conversations {
     {
       eprintln!("chat {chat_id}: the situation note was not kept on the judged messages: {}", why.detail);
     }
-  }
-
-  // The agent's own judgement of whether to answer words that did not name it (docs/wake.md, 「The room's queue and
-  // the round」): one turn of the same session carrying its marker and the words judged, a line each, and nothing
-  // else of the room; no reference and no gate. Its row stands in the round log of its own kind. Answers the passing
-  // over where the agent passed the words over.
-  async fn supervise(
-    &self,
-    chat_id: i64,
-    round: &str,
-    batch: &[Inbound],
-    held: &mut Held,
-    via: &str,
-  ) -> Result<Option<Passed>, Failure> {
-    let receiver = self.receiver();
-    let said = &CHAT_ROUND.supervisor;
-    let shown: HashSet<i64> = batch.iter().map(|message| message.message_id).collect();
-    let reading = Reading {
-      receiver: &receiver,
-      owner: self.owner(),
-      fetch_on_demand: false,
-      shown: &shown,
-    };
-    let judged_lines = reading.lines(batch).await.map_err(|why| Failure::Failed(why.detail))?;
-    // The marker and the words judged, a line each: the room's note goes in with the chat turn the judgement opens,
-    // where the session holds none of this room.
-    let mut parts = vec![said.marker.clone()];
-
-    parts.extend(judged_lines);
-
-    let started = now_ms();
-    let mut asking = Asking {
-      chat_id,
-      session: held.session.clone().unwrap_or_default(),
-      prompt: parts.join("\n"),
-      via: (!via.is_empty()).then(|| via.to_owned()),
-      privileged: held.all_from_owner,
-      answers: batch.iter().map(|message| message.message_id).collect(),
-      began: started,
-      context: vec![],
-      thread_mark: None,
-      standing: false,
-    };
-    let mut log = super::stages::log::Log::new(self, round, chat_id, self.agent()).numbered_from(0);
-    // A judgement that skipped with no reason is no verdict: the marker and the line naming the form are the whole
-    // of the turn asked over, the session holding the words already (docs/instruction.md, 「What it is」). The asking over is asked for once.
-    let mut over_skip = false;
-    let (reply, passed) = loop {
-      let follower = Follower::new(self, chat_id);
-      let began = now_ms();
-      let reply = self.0.carrying.carry(&asking, held, &follower).await?;
-
-      follower.finish();
-      held.context_tokens = reply.context_tokens.or(held.context_tokens);
-      held.session = reply.session.clone().or(held.session.clone());
-      held.replaced.extend(reply.replaced.clone());
-      self.keep_session(chat_id, held);
-
-      // What the round log's row says of the reason, and the passing over itself where the turn ended in one.
-      let (ended, reason, passed) =
-        match super::sentinels::skip_alone(&crate::form::strip_prompt_scaffolding(&reply.text)) {
-          Some(super::sentinels::Skip::Reasoned(reason)) => {
-            (super::stages::log::Answered::Skip, Some(reason.clone()), Some(Passed { reason }))
-          }
-          Some(super::sentinels::Skip::Bare) if over_skip => (
-            super::stages::log::Answered::Skip,
-            Some(super::stages::log::NO_REASON.to_owned()),
-            Some(Passed {
-              reason: super::stages::log::NO_REASON.to_owned(),
-            }),
-          ),
-          Some(super::sentinels::Skip::Bare) => (super::stages::log::Answered::NoVerdict, None, None),
-          None => (super::stages::log::Answered::Answered, None, None),
-        };
-
-      log
-        .turn(
-          super::stages::log::Kind::Supervisor,
-          &said.name,
-          Some(&reply.text),
-          ended,
-          reason.as_deref(),
-          super::stages::log::Timed::of(now_ms() - began, &reply.spanned),
-        )
-        .await;
-
-      if ended != super::stages::log::Answered::NoVerdict {
-        break (reply, passed);
-      }
-
-      over_skip = true;
-      asking.prompt = format!("{}\n{}", said.marker, INSTRUCTION.skip_again);
-    };
-
-    if passed.is_none()
-      && let Some(id) = super::sentinels::round_marks(&reply.text)
-        .into_iter()
-        .rev()
-        .find(|(mark, _)| *mark == super::sentinels::Mark::Reply)
-        .map(|(_, id)| id)
-      && let Some(conv) = self.state().active.get_mut(&chat_id)
-    {
-      conv.reply_marked = Some(id);
-    }
-
-    Ok(passed)
   }
 
   // A notice turn's summary, written by the same session in one turn of the summary's quiet instruction once
@@ -3288,7 +2956,7 @@ impl Conversations {
 
         let text = crate::form::strip_prompt_scaffolding(&reply.text);
 
-        (!text.trim().is_empty() && !is_skip(&text)).then_some(text)
+        (!text.trim().is_empty()).then_some(text)
       }
       Err(why) => {
         eprintln!(
@@ -3447,98 +3115,6 @@ impl Conversations {
         replaced: vec![],
         ..kept.clone()
       };
-    }
-  }
-
-  // A round that asked to wait: its words held for the round after, or, on a round that had no next one, the
-  // conversation closed and the owner told nothing broke.
-  async fn waited_round(
-    &self,
-    chat_id: i64,
-    batch: &[Inbound],
-    held: &[Inbound],
-    final_round: bool,
-    record: &mut Record,
-  ) -> Result<(), Failure> {
-    let (message, again, force) = {
-      let mut state = self.state();
-      let Some(conv) = state.active.get_mut(&chat_id) else {
-        return Ok(());
-      };
-
-      conv.in_flight = false;
-
-      if final_round {
-        (conv.held.last_consumed_id, false, false)
-      } else {
-        let held_ids: HashSet<i64> = held.iter().map(|message| message.message_id).collect();
-        let fresh: HashSet<i64> = batch
-          .iter()
-          .filter(|message| !held_ids.contains(&message.message_id))
-          .map(held_person)
-          .collect();
-        let since = conv.held_since.clone();
-        let now = now_ms();
-
-        conv.held_words = batch.to_vec();
-        conv.held_since.clear();
-
-        for person in batch.iter().map(held_person).collect::<HashSet<_>>() {
-          let at = if fresh.contains(&person) { now } else { since.get(&person).copied().unwrap_or(now) };
-
-          conv.held_since.insert(person, at);
-        }
-
-        record.held_over = true;
-
-        let again = conv.expired || !conv.buffer.is_empty() || !conv.instructions.is_empty();
-
-        if !again && !conv.answered {
-          self.arm_wait(conv, chat_id);
-        }
-
-        (conv.held.last_consumed_id, again, conv.expired)
-      }
-    };
-
-    if final_round {
-      self.close(chat_id).await;
-      self.publish(waited(chat_id, message, Some("WAIT")));
-
-      return Ok(());
-    }
-
-    if again {
-      self.spawn_pump(chat_id, force);
-      return Ok(());
-    }
-
-    self.publish(waited(chat_id, message, Some("WAIT")));
-
-    Ok(())
-  }
-
-  // The messages shown to the round written down under themselves (docs/instruction.md, 「What came in meanwhile」):
-  // those that became the round's own as read with the message its verdict stands under, those marked done as
-  // skipped beside it.
-  async fn judge_shown(&self, chat_id: i64, under: Option<i64>, took: &[Inbound], done: &[Inbound]) {
-    let named = under.map(|id| format!(": #{id}")).unwrap_or_default();
-
-    for (messages, word) in [(took, "READ"), (done, "SKIP")] {
-      for message in messages {
-        let verdict = format!("{word}{named}");
-
-        super::turnover::judge(
-          &self.0.receiver,
-          chat_id,
-          Some(message.message_id),
-          "read-with",
-          &verdict,
-          None,
-          None,
-        )
-        .await;
-      }
     }
   }
 

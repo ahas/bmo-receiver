@@ -337,8 +337,6 @@ fn a_summary_answer_reads_as_its_emotion_title_and_words_and_a_line_opens_on_its
     summary(None, Some("The backup"), "It finished, and nothing else changed.")
   );
   assert_eq!(summary_of("Only words."), summary(None, None, "Only words."));
-  assert_eq!(summary_of("<<SKIP>>"), None);
-  assert_eq!(summary_of(&format!("{}\n<<SKIP>>", emotion_line(glad))), None);
   assert_eq!(summary_of("  "), None);
   assert_eq!(
     reading_of(Some(&format!("{}\nAll of it, read out.", emotion_line(glad))), "The line.".to_owned()),
@@ -399,10 +397,7 @@ impl Owner {
     std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
     std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
-    let mut standing =
-      woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
-
-    standing.receiver = standing.receiver.clone().with_instruction_gate(!chain.is_empty());
+    let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
 
     let session = Arc::new(session);
     let receiver = standing.receiver.clone();
@@ -503,37 +498,6 @@ async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_h
   assert!(
     kept.iter().all(|line| !line.contains("Backup done")),
     "the summary goes to no room: {kept:?}"
-  );
-}
-
-#[tokio::test]
-async fn a_summary_turn_after_a_stage_that_wrote_nothing_names_the_line_and_carries_it_no_more() {
-  let session = StandInSession::new("agent-a@agent", "unused")
-    .answering(&[
-      "The nightly backup finished.",
-      "",
-      &format!(
-        "{}\nBackup done\nThe backup finished overnight.",
-        emotion_line(&CHAT_ROUND.voice.emotions[1])
-      ),
-    ])
-    .showing_stages();
-  let owner = Owner::staged(session, Some(VOICE), &["review"]).await;
-
-  owner
-    .runner
-    .of(AGENT)
-    .instruct(OWNER, "The nightly backup is done.".to_owned(), None, None, vec![])
-    .await;
-  owner.over(3).await;
-
-  let prompts = owner.session.prompts();
-
-  assert_eq!(prompts.len(), 3, "the message turn, the stage and the summary: {prompts:#?}");
-  assert!(
-    prompts[2].contains(&CHAT_ROUND.voice.summary) && !prompts[2].contains("The nightly backup finished."),
-    "an empty stage answer leaves the line the session's own message, so it is not carried: {}",
-    prompts[2]
   );
 }
 
@@ -881,9 +845,7 @@ async fn a_round_asked_to_speak_sends_its_answer_as_a_voice_note_in_its_own_voic
 
   let owner = Owner::on(
     StandInChat::new("road-a").owners(OWNER).voicing(),
-    StandInSession::new("agent-a@agent", "unused")
-      .answering(&[ANSWER, "<<SKIP>>"])
-      .holding_turn(1),
+    StandInSession::new("agent-a@agent", "unused").answering(&[ANSWER, ""]).holding_turn(1),
     Some(VOICE),
     &[],
   )
@@ -947,9 +909,7 @@ async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_outside_it
   const ANSWER: &str = "Written, since this road sends no voice note.";
 
   let owner = Owner::new(
-    StandInSession::new("agent-a@agent", "unused")
-      .answering(&[ANSWER, "<<SKIP>>"])
-      .holding_turn(1),
+    StandInSession::new("agent-a@agent", "unused").answering(&[ANSWER, ""]).holding_turn(1),
     Some(VOICE),
   )
   .await;

@@ -139,7 +139,7 @@ impl Two {
       sealed: false,
     };
 
-    self.runner.of(AGENT).enqueue(said(ROOM, 31, message_id, text), room, true, false).await;
+    self.runner.of(AGENT).enqueue(said(ROOM, 31, message_id, text), room, true).await;
     self.over(turns).await;
   }
 
@@ -217,7 +217,7 @@ const HANDOFF: &str = "In the middle of the owner's question about the plan.";
 async fn a_handoff_writes_the_notes_owed_first_and_the_fresh_session_reads_them_once() {
   let two = Two::on(
     StandInSession::new(SESSION, "unused")
-      .answering(&["answer one", "answer two", OWNERS_NOTE, "<<SKIP>>", "answer three", "answer four"])
+      .answering(&["answer one", "answer two", OWNERS_NOTE, "", "answer three", "answer four"])
       .acting(writing_handoff(HANDOFF)),
   )
   .await;
@@ -372,7 +372,7 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
   assert!(update.prompt.contains("m-003") && update.prompt.contains("m-202"), "{}", update.prompt);
   assert!(update.prompt.contains("a standing note"), "{}", update.prompt);
 
-  written(db, &update, None, "<<SKIP>>").await.unwrap();
+  written(db, &update, None, "").await.unwrap();
 
   assert_eq!(
     two.note_of(OWNER).await,

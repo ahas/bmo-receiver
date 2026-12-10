@@ -133,13 +133,6 @@ pub struct Shape {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Closing {
-  /// The closing rules, said once in the room's block rather than as a reminder on every turn.
-  pub rule: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Thread {
   pub setting: String,
   pub days: i64,
@@ -380,7 +373,6 @@ pub struct ChatRound {
   pub blocks: Blocks,
   pub reads: Reads,
   pub shape: Shape,
-  pub closing: Closing,
   pub thread: Thread,
   pub conversation: Conversation,
   pub queue_line: QueueLine,
@@ -400,7 +392,6 @@ pub struct ChatRound {
   pub typed: Typed,
   pub reference: Reference,
   pub situation: Situation,
-  pub supervisor: Supervisor,
   pub index: Index,
 }
 
@@ -430,19 +421,6 @@ pub struct Situation {
 }
 
 /// The agent's own judgement that opens a round its every message reached on the open window alone.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Supervisor {
-  /// The marker the judgement turn carries, and the rule it stands for in the room's block, `{question}` its
-  /// catalogue text.
-  pub marker: String,
-  pub rule: String,
-  pub structure: String,
-  pub head: String,
-  pub question: String,
-  pub name: String,
-}
-
 /// The brain's index a turn carries in place of the pieces, and the walk a new session's first turn carries.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

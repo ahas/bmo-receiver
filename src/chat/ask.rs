@@ -647,7 +647,7 @@ impl Carry {
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
     let marked = states(&asking.prompt, &loaded);
-    let before = super::stages::Before {
+    let before = super::round_log::Before {
       session: Some(session.id.clone()),
       core: marked.clone(),
       names: super::context::core_names(&asking.prompt),
@@ -949,12 +949,7 @@ impl Carry {
     }
 
     let ended: Value = ended.clone().unwrap_or(Value::Null);
-    let built = ended.get("answer").and_then(Value::as_str).unwrap_or_default();
-    // A later turn of the program that says nothing leaves the answer written before it (docs/instruction.md, 「What it is」).
-    let spanned = super::stages::Spanned::of(&ended);
-    let answer = super::stages::spanned_answer(built, &spanned);
-    let answer = answer.as_str();
-    let spanned = if spanned.len() > 1 { spanned } else { vec![] };
+    let answer = ended.get("answer").and_then(Value::as_str).unwrap_or_default();
     let outcome = ended.get("outcome").and_then(Value::as_str).unwrap_or_default();
 
     if delivered == Delivery::Delivered {
@@ -995,7 +990,6 @@ impl Carry {
             transcript: None,
           },
           moved: standing.prefix_change_reason.clone(),
-          process: room.process.clone(),
           judged,
           resumed: replaced.is_empty().then_some(started_id),
           cache_reads: standing.context.get("cacheReadTokens").and_then(Value::as_i64),
@@ -1036,7 +1030,6 @@ impl Carry {
         replaced: replaced.clone(),
         run: run.clone(),
         before,
-        spanned,
       }),
     }
   }

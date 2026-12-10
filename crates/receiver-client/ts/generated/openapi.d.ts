@@ -313,76 +313,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/instruction-stages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Every row of the instruction stage table, the policy's and each supervisor's own; for a supervisor named, the one row it reads. */
-        get: operations["instructionChains"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/instruction-stages/{agentName}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** A supervisor's chain of instruction stages set by the console. */
-        put: operations["setInstructionChain"];
-        post?: never;
-        /** A supervisor's chain taken away, the supervisor reading the policy's again. */
-        delete: operations["removeInstructionChain"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/instruction-texts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A supervisor's catalogue of questions, or the policy's alone where none is named. */
-        get: operations["instructionTexts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/instruction-texts/{agentName}/{name}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** A question's text set by the console for a supervisor. */
-        put: operations["setInstructionText"];
-        post?: never;
-        /** The console's text of a supervisor's question taken away. */
-        delete: operations["removeInstructionText"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/instructions": {
         parameters: {
             query?: never;
@@ -1808,7 +1738,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** For a room and the rounds named, or its newest rounds where none is named, every row each round's instruction pipeline wrote. */
+        /** For a room and the rounds named, or its newest rounds where none is named, every row each round's log wrote. */
         get: operations["roundPipeline"];
         put?: never;
         post?: never;
@@ -2545,19 +2475,6 @@ export interface components {
         };
         /** @description Whether somebody waits on an instruction (docs/wake.md, 「Quiet instructions」). */
         InstructionCause: "reply" | "housekeeping";
-        /** @description A row of a round's pipeline (docs/instruction.md, 「The round log」). */
-        InstructionChain: {
-            /** @description The supervisor's name, or `*` for the policy's default chain every supervisor follows until it sets one. */
-            agentName: string;
-            /** @description `set` or `default`. */
-            source: string;
-            /** @description The chain's stage names, in the order they are asked once the message stands; empty runs no stage. */
-            stages: string[];
-        };
-        /** @description A supervisor's chain set by the console. */
-        InstructionChainSet: {
-            stages: string[];
-        };
         /** @description An instruction queued for an agent's session. */
         InstructionRequest: {
             /** @default null */
@@ -2619,22 +2536,6 @@ export interface components {
          * @enum {string}
          */
         InstructionState: "pending" | "handed" | "delivered";
-        /**
-         * @description A stage of the catalogue: its name, its text and whether the console set the text; the policy's text of it where
-         *     the console set one for a supervisor and the policy holds it too, null for a stage the console added.
-         */
-        InstructionText: {
-            name: string;
-            /** @default null */
-            policyText: string | null;
-            /** @description `set` or `default`. */
-            source: string;
-            text: string;
-        };
-        /** @description A question's text set by the console. */
-        InstructionTextSet: {
-            text: string;
-        };
         /** @description The body that marks a room's messages read into an agent's book. */
         KeepMarks: {
             agentName: string;
@@ -3118,21 +3019,11 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page12: {
-            items: components["schemas"]["InstructionChain"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page13: {
-            items: components["schemas"]["InstructionText"][];
-            more: boolean;
-        };
-        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page14: {
             items: components["schemas"]["SupervisorRoom"][];
             more: boolean;
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
-        Page15: {
+        Page13: {
             items: components["schemas"]["RoomMoved"][];
             more: boolean;
         };
@@ -3272,10 +3163,7 @@ export interface components {
             detail: string | null;
             /** Format: int64 */
             id: number;
-            /**
-             * @description `supervisor` (the agent's own judgement before a round), `turn` (the round's own turn), `arrived` (the closing
-             *     check), `audit` (the audit of the people the message answers) or `stage` (an instruction stage), or `end`.
-             */
+            /** @description `turn` (the round's own turn) or `end`. */
             kind: string;
             /**
              * Format: int64
@@ -3288,17 +3176,12 @@ export interface components {
             ms: number;
             /**
              * Format: int64
-             * @description From 1, the round's own turn first and then the check of the words that arrived meanwhile, the audit and each
-             *     stage in the order asked; 0 for the agent's own judgement before a round its open window alone let in.
+             * @description From 1: the round's own turn, then the round's end.
              */
             number: number;
-            /**
-             * @description `answered`, `send`, `no-verdict`, `skip` or `failed` for a turn or check, and `pass` for a check whose
-             *     empty answer kept the message; `pass`, `revised` or `failed` for the audit and a stage; `message` or `skip`
-             *     for the end.
-             */
+            /** @description `answered` or `failed` for the turn, `message` for the end. */
             outcome: string;
-            /** @description The row's name: the stage it ran, `arrived` for the closing check, `message` for the round's own turn. */
+            /** @description The row's name: `message` for the round's own turn, empty for its end. */
             question: string;
             /**
              * @description On the end, what the round read from the brain; empty on every other row.
@@ -4742,198 +4625,6 @@ export interface operations {
             };
         };
     };
-    instructionChains: {
-        parameters: {
-            query?: {
-                agentName?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page12"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    setInstructionChain: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentName: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstructionChainSet"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstructionChain"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, bad-request, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    removeInstructionChain: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentName: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done; no content. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A refusal or failure: unauthorized, not-found, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    instructionTexts: {
-        parameters: {
-            query?: {
-                agentName?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Page13"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    setInstructionText: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentName: string;
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InstructionTextSet"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstructionText"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, bad-request, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    removeInstructionText: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                agentName: string;
-                name: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done; no content. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A refusal or failure: unauthorized, not-found, conflict, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
     queueInstruction: {
         parameters: {
             query?: never;
@@ -5703,7 +5394,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page15"];
+                    "application/json": components["schemas"]["Page13"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */
@@ -8787,7 +8478,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page14"];
+                    "application/json": components["schemas"]["Page12"];
                 };
             };
             /** @description A refusal or failure: unauthorized, failed */

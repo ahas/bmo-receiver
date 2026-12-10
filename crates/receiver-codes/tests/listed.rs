@@ -263,7 +263,6 @@ fn a_fixed_line_is_its_code_and_fields_and_says_whether_it_is_a_system_notice() 
     serde_json::to_value(&full).unwrap(),
     json!({ "code": "session-handed-over", "agent": "agent-a", "cause": "full" })
   );
-  assert_eq!(HandoverCause::of(SessionReason::Process), HandoverCause::Documents);
   assert_eq!(HandoverCause::of(SessionReason::DowngradeForced), HandoverCause::Road);
 }
 

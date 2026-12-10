@@ -96,10 +96,6 @@ export type PublishedEvent = Schemas["PublishedEvent"];
 export type Live = Schemas["Live"];
 export type RoundPipeline = Schemas["RoundPipeline"];
 export type PipelineRound = Schemas["PipelineRound"];
-export type InstructionChain = Schemas["InstructionChain"];
-export type InstructionChainSet = Schemas["InstructionChainSet"];
-export type InstructionText = Schemas["InstructionText"];
-export type InstructionTextSet = Schemas["InstructionTextSet"];
 export type Pins = Schemas["Pins"];
 export type Sticker = Schemas["Sticker"];
 export type Stickers = Schemas["Stickers"];
@@ -715,59 +711,10 @@ export function receiverClient(options: ReceiverOptions) {
       return answered(await client.PUT("/rooms/{roomId}/supervisors", { params: { path: { roomId } }, body }));
     },
 
-    /** `GET /rounds/pipeline`: what each named round's instruction pipeline wrote. */
+    /** `GET /rounds/pipeline`: what each named round's log wrote. */
     async roundPipeline(room: number, rounds: string[]): Promise<Page<RoundPipeline>> {
       return answered(
         await client.GET("/rounds/pipeline", { params: { query: { room, rounds: rounds.join(",") } } }),
-      );
-    },
-
-    /** `GET /instruction-stages`: every chain, or with a supervisor named the one chain it follows. */
-    async instructionChains(agentName?: string): Promise<Page<InstructionChain>> {
-      return answered(
-        await client.GET("/instruction-stages", {
-          params: { query: agentName === undefined ? {} : { agentName } },
-        }),
-      );
-    },
-
-    /** `PUT /instruction-stages/{agentName}`: a supervisor's own chain. */
-    async setInstructionChain(agentName: string, body: InstructionChainSet): Promise<InstructionChain> {
-      return answered(
-        await client.PUT("/instruction-stages/{agentName}", { params: { path: { agentName } }, body }),
-      );
-    },
-
-    /** `DELETE /instruction-stages/{agentName}`: the supervisor follows the policy's chain again. */
-    async removeInstructionChain(agentName: string): Promise<void> {
-      answered(await client.DELETE("/instruction-stages/{agentName}", { params: { path: { agentName } } }));
-    },
-
-    /** `GET /instruction-texts`: a supervisor's catalogue, or the policy's alone where none is named. */
-    async instructionTexts(agentName?: string): Promise<Page<InstructionText>> {
-      return answered(
-        await client.GET("/instruction-texts", {
-          params: { query: agentName === undefined ? {} : { agentName } },
-        }),
-      );
-    },
-
-    /** `PUT /instruction-texts/{agentName}/{name}`. */
-    async setInstructionText(agentName: string, name: string, body: InstructionTextSet): Promise<InstructionText> {
-      return answered(
-        await client.PUT("/instruction-texts/{agentName}/{name}", {
-          params: { path: { agentName, name } },
-          body,
-        }),
-      );
-    },
-
-    /** `DELETE /instruction-texts/{agentName}/{name}`. */
-    async removeInstructionText(agentName: string, name: string): Promise<void> {
-      answered(
-        await client.DELETE("/instruction-texts/{agentName}/{name}", {
-          params: { path: { agentName, name } },
-        }),
       );
     },
 

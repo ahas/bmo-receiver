@@ -407,7 +407,7 @@ pub fn note_from_answer(answer: &str, shown: &[String]) -> Option<String> {
   let text = crate::form::strip_prompt_scaffolding(answer);
   let text = text.trim();
 
-  if text.is_empty() || super::sentinels::is_skip(text) || super::sentinels::is_wait(text) {
+  if text.is_empty() {
     return None;
   }
 

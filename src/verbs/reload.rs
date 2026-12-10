@@ -248,7 +248,7 @@ pub fn reload_instruction(places: &Places, paths: &[String]) -> String {
     [
       "",
       "Whatever you remember of these documents is stale. The text below is their current version: it outranks your memory of them, and where the two disagree the text below wins. Take it as given from here on, and where a file is only named, open it with the Read tool when you next need it.",
-      "Nothing about this needs saying in the room: answer whatever else this turn carries as you would without it, and where it carries nothing else, output exactly <<SKIP>>.",
+      "Nothing about this needs saying in the room: answer whatever else this turn carries as you would without it, and where it carries nothing else, answer with nothing.",
       "",
       "DOCUMENTS:",
     ]

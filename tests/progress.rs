@@ -625,38 +625,9 @@ fn the_requests_measured_output_adds_up_once_each_beside_the_estimates() {
   assert_eq!(streamed.written_tokens, Some(100));
 }
 
-#[test]
-fn what_a_turn_wrote_before_words_handed_over_opened_the_next_is_its_answer_and_no_line() {
-  let read = read_all(
-    RunProgress::default(),
-    &[
-      assistant("message-1", json!([{ "type": "text", "text": "<<SEND>> the reply written first" }])),
-      json!({ "type": "user", "message": { "content": "MORE FOR THIS TURN.\n1 quiet instruction" } }),
-      assistant("message-2", json!([{ "type": "text", "text": "Looking at the job." }])),
-      assistant(
-        "message-2",
-        json!([{ "type": "tool_use", "id": "call-1", "name": "Bash", "input": {} }]),
-      ),
-      json!({ "type": "user", "message": { "content": [
-        { "type": "tool_result", "tool_use_id": "call-1", "content": "ok", "is_error": false },
-      ] } }),
-      assistant("message-3", json!([{ "type": "text", "text": "<<SKIP: the job passed its check>>" }])),
-      json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "REVIEW ROUND." }] } }),
-      assistant(
-        "message-4",
-        json!([{ "type": "tool_use", "id": "call-2", "name": "Read", "input": {} }]),
-      ),
-    ],
-  );
-
-  assert_eq!(said(&read), vec![("Looking at the job.", 0)]);
-  assert!(!serde_json::to_string(&read).unwrap().contains("<<"), "{:?}", read.said);
-}
-
 // The progress gap the three cases below are told against, and a moment inside and past it.
 const GAP: i64 = 1_000;
 
-// "one the screens were told already is never told again, however long the turn works or waits"
 #[test]
 fn a_picture_the_screens_were_told_is_never_told_again() {
   let mut told = Told::default();
@@ -699,42 +670,6 @@ fn a_picture_whose_counts_alone_moved_is_told_at_most_once_a_gap() {
   assert_eq!(told.tell(&counted(30), GAP, GAP), Some(picture_of(&counted(30))));
   assert_eq!(told.tell(&counted(40), GAP + 1, GAP), None, "the gap counts from the last told");
 }
-
-// "a text holding one of a round's answer marks is a draft of the turn's message and never a
-// progress line, even where a call follows it; it is left out whole", a reason the line's bound would cut
-// still counting.
-#[test]
-fn a_draft_holding_an_answer_mark_is_no_progress_line_even_where_a_call_follows_it() {
-  let reason = "the room asked nothing new ".repeat(20);
-  let working = read_all(
-    RunProgress::default(),
-    &[
-      assistant(
-        "message-1",
-        json!([
-          { "type": "text", "text": "<<SEND>> draft" },
-          { "type": "tool_use", "id": "call-1", "name": "assign_worker", "input": {} },
-        ]),
-      ),
-      assistant(
-        "message-2",
-        json!([
-          { "type": "text", "text": format!("Holding back: <<SKIP: {reason}>>") },
-          { "type": "tool_use", "id": "call-2", "name": "Read", "input": { "file_path": "plan.md" } },
-          { "type": "text", "text": "Answering it as <<REPLY #4>> asks." },
-          { "type": "tool_use", "id": "call-3", "name": "Read", "input": { "file_path": "plan.md" } },
-        ]),
-      ),
-    ],
-  );
-  let picture = picture_of(&working).to_string();
-
-  assert!(working.said.is_empty(), "{:?}", working.said);
-  assert_eq!(tools(&working).len(), 3, "the calls still stand");
-  assert!(!picture.contains("<<") && !picture.contains("draft"), "{picture}");
-}
-
-// "a shell here-document's opening (`<<EOF`) is none"
 #[test]
 fn a_here_document_s_opening_is_no_answer_mark() {
   let working = read_all(
@@ -750,17 +685,6 @@ fn a_here_document_s_opening_is_no_answer_mark() {
 
   assert_eq!(said(&working), vec![("Writing the notes with cat <<EOF into a file.", 0)]);
 }
-
-// "a newer block takes its place, except one holding an answer mark, which is passed over"
-#[test]
-fn a_thinking_block_holding_an_answer_mark_is_passed_over() {
-  let thought = RunProgress::default().thought("weighing what the room asked");
-  let drafted = thought.clone().thought("<<SEND>> the message as it would go out");
-
-  assert_eq!(drafted.thinking.as_deref(), Some("weighing what the room asked"));
-  assert!(!picture_of(&drafted).to_string().contains("<<SEND"), "{}", picture_of(&drafted));
-}
-
 #[test]
 fn what_the_agency_says_a_turn_waits_for_stands_on_its_picture_until_it_clears() {
   let mut told = Told::default();

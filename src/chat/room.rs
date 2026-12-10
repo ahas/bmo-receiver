@@ -11,11 +11,9 @@ use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
-use receiver_policy::instruction::INSTRUCTION;
 use receiver_policy::tool_host::TOOL_HOST;
 use regex::Regex;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::Fault;
 use crate::all;
@@ -53,14 +51,12 @@ pub fn read_required(path: &Path) -> Result<String, Fault> {
   )
 }
 
-/// The room's block, the line that restates it, and the fingerprint of the block's rules for reading a turn,
-/// which a session is replaced on where it changes (docs/unified-bmo.md, 「Replacing the session」).
+/// The room's block and the line that restates it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomContext {
   pub chat_id: i64,
   pub text: String,
   pub mark: String,
-  pub process: String,
   /// The room's brief, where it has one: no part of the block's text, so a change of it never sends the block
   /// again (docs/bmo-window.md, 「What every turn carries」).
   pub brief: Option<String>,
@@ -277,50 +273,12 @@ pub async fn roster(receiver: &Receiver) -> Result<String, Fault> {
   Ok(lines.join("\n"))
 }
 
-// How a message and an instruction are read and how each is answered, as the room's block carries them once
-// (docs/instruction.md, 「What reaches an agent」): an instruction's own words ride its turn, so nothing here changes
-// with a supervisor's chain or its stages' words.
-fn reading_rules() -> String {
-  [
-    INSTRUCTION.message_rule.clone(),
-    INSTRUCTION.instruction_rule.clone(),
-    INSTRUCTION.answer_rule.clone(),
-    fill_marks(&INSTRUCTION.arrived, &[("voice", &INSTRUCTION.voice)]),
-  ]
-  .join("\n")
-}
-
 // The situation-note instruction, as the room's block carries it (docs/instruction.md, 「The situation note」): the
 // policy's text with its character ceiling.
 fn situation_instruction() -> String {
   let said = &CHAT_ROUND.situation;
 
   fill_marks(&said.instruction, &[("ceiling", &said.ceiling_chars.to_string())])
-}
-
-/// The part of the room's block that says how a turn is read and answered, the same for every supervisor in every
-/// room (docs/instruction.md, 「What reaches an agent」): the rules for a room's words, the rules for reading and
-/// answering a message and an instruction, and the agent's first judgement, in the order the block carries them.
-pub fn process_part() -> Vec<String> {
-  vec![
-    CHAT_LINE.room.process.clone(),
-    reading_rules(),
-    CHAT_ROUND.supervisor.structure.clone(),
-    fill_marks(
-      &CHAT_ROUND.supervisor.rule,
-      &[("marker", &CHAT_ROUND.supervisor.marker), ("question", &CHAT_ROUND.supervisor.question)],
-    ),
-  ]
-}
-
-/// The fingerprint of the process's part of the block as its parts stand.
-pub fn process_mark_of(parts: &[String]) -> String {
-  format!("{:x}", Sha256::digest(parts.join("\n\n").as_bytes()))
-}
-
-/// The fingerprint of the process's part of the block as the policy sets it now.
-pub fn process_mark() -> String {
-  process_mark_of(&process_part())
 }
 
 /// The room's block a turn in a room carries, answering on the road it was asked on where that road reaches
@@ -340,16 +298,13 @@ pub async fn room_context(
   let road = receiver.roads().facts(&answering).await;
   let elsewhere = (road.key != home.key).then_some(&home);
   let title = serde_json::to_string(&rows::chat_title(receiver.db(), chat_id).await?).unwrap_or_default();
-  let process = process_part();
-  let process_mark = process_mark_of(&process);
   let mut parts = vec![
     fill_marks(&said.head, &[("chat", &chat_id.to_string()), ("kind", kind)]),
     fill_marks(&said.name, &[("title", &title)]),
     said.replaces.clone(),
   ];
 
-  parts.extend(process);
-  parts.extend([situation_instruction(), CHAT_ROUND.closing.rule.clone()]);
+  parts.push(situation_instruction());
 
   // The rules about the brain's index stand only where the brain reaches the supervisor's turns, as the
   // index itself does.
@@ -412,6 +367,5 @@ pub async fn room_context(
     brief,
     text: joined(parts, "\n\n"),
     mark: fill_marks(&said.mark, &[("chat", &chat_id.to_string()), ("kind", kind), ("title", &title)]),
-    process: process_mark,
   })
 }

@@ -3391,7 +3391,6 @@ pub fn unrun(
     .with_news(heard.clone())
     .with_wake(waking.clone())
     .with_situation_updates(false)
-    .with_instruction_gate(false)
     .stopping_voice_every(Duration::from_millis(2));
 
   // The relation store holds the owner's account a platform administrator, which his sender's words carry, so what

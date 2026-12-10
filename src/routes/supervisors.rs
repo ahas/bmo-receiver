@@ -566,7 +566,6 @@ pub async fn remove(State(served): State<Served>, Path(name): Path<String>, raw:
   for room in &removal.rooms {
     crate::relations::room_changed(&receiver, *room).await;
   }
-  crate::chat::stages::table::forget(receiver.db(), &name).await.map_err(store)?;
 
   Ok((StatusCode::NO_CONTENT, axum::Json(json!({}))))
 }

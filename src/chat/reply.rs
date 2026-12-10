@@ -10,10 +10,9 @@
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 
 use super::conversation::{BoxFuture, Reply, ReplyRoad, Sent, Unsent};
-use super::sentinels::asks_fold;
 use super::spoken::{self, Spoken, Voiced};
 use super::turnover::judge;
-use crate::form::{outgoing, strip_prompt_scaffolding, without_control_markers};
+use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::now_ms;
 use crate::receiver::speech::KeptLine;
 use crate::receiver::{Receiver, rows};
@@ -114,8 +113,8 @@ pub async fn speaker_label(receiver: &Receiver, agent: &str) -> String {
 pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Sent, Unsent> {
   let chat_id = reply.chat_id;
   let written = strip_prompt_scaffolding(&reply.text);
-  let fold = asks_fold(&written);
-  let stripped = without_control_markers(&written);
+  let fold = false;
+  let stripped = written;
 
   if stripped.is_empty() {
     eprintln!("refused to send prompt scaffolding to chat {chat_id}");

@@ -18,7 +18,6 @@ use receiver_policy::handover::HANDOVER;
 use receiver_policy::providers::PROVIDERS;
 use receiver_ports::agency::SessionState;
 
-use super::sentinels::{is_skip, is_wait};
 use crate::store::{Fault, settings};
 use crate::{now_ms, run};
 
@@ -60,14 +59,11 @@ pub struct Route {
 /// What the receiver knows of one session's cache between turns: the fingerprint of the head its last turn stood
 /// on, the reason the agency gave then for a changed prefix, the moment it was last seen, and whether a turn
 /// resumed it and read nothing from the cache. A record kept before the head was fingerprinted holds none, and the
-/// next turn's head is taken as the one it stands on. `process` is the fingerprint of the block's rules for reading
-/// a turn as that turn carried them; a record that kept none has nothing to compare.
+/// next turn's head is taken as the one it stands on.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct CacheState {
   #[serde(default)]
   pub head: String,
-  #[serde(default)]
-  pub process: String,
   #[serde(default)]
   pub moved: Option<String>,
   pub at: i64,
@@ -86,14 +82,12 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
     format!("{:?}", CHAT_ROUND.header),
     format!("{:?}", CHAT_ROUND.kinds),
     format!("{:?}", CHAT_ROUND.blocks),
-    format!("{:?}", CHAT_ROUND.closing),
     format!("{:?}", CHAT_ROUND.queue_line),
     format!("{:?}", CHAT_ROUND.push),
     format!("{:?}", CHAT_ROUND.relay),
     format!("{:?}", CHAT_ROUND.handed),
     format!("{:?}", CHAT_ROUND.typed),
     format!("{:?}", CHAT_ROUND.voice),
-    format!("{:?}", CHAT_ROUND.supervisor),
     format!("{:?}", CHAT_ROUND.notice),
     format!("{:?}", HANDOVER),
   ];
@@ -181,10 +175,6 @@ pub async fn reset_reason(
     return Ok(Some(SessionReason::Prefix));
   }
 
-  if !state.process.is_empty() && state.process != super::room::process_mark() {
-    return Ok(Some(SessionReason::Process));
-  }
-
   Ok(None)
 }
 
@@ -193,10 +183,7 @@ pub async fn reset_reason(
 /// full or whose model was replaced on its own cannot take the turn, so it is replaced ahead of it; every other
 /// reason leaves the turn to go on in the session as it stands.
 pub fn waits_for_quiet(reason: SessionReason) -> bool {
-  matches!(
-    reason,
-    SessionReason::Prefix | SessionReason::NoPrefix | SessionReason::Process | SessionReason::Asked
-  )
+  matches!(reason, SessionReason::Prefix | SessionReason::NoPrefix | SessionReason::Asked)
 }
 
 /// The replacement written down as owed for a reason: true where it was not owed before, false where it already
@@ -321,7 +308,7 @@ fn transcript_of(agent: &str, chat_id: i64, previous: Option<String>, text: &str
   let kept = previous.unwrap_or_default();
   let text = text.trim();
 
-  if text.is_empty() || is_skip(text) || is_wait(text) {
+  if text.is_empty() {
     return (!kept.is_empty()).then_some(kept);
   }
 
@@ -338,15 +325,13 @@ fn transcript_of(agent: &str, chat_id: i64, previous: Option<String>, text: &str
 }
 
 /// What a turn leaves of its session: the room it answered, the road it went out on, the agency's reason for a
-/// changed prefix the session's state named after it, the fingerprint of the block's rules for reading a turn it
-/// carried, whether the turn judged a replacement before it went in, the session it resumed where it resumed one,
-/// what the run reported of the cache, and the words it answered with.
+/// changed prefix the session's state named after it, whether the turn judged a replacement before it went in, the
+/// session it resumed where it resumed one, what the run reported of the cache, and the words it answered with.
 #[derive(Debug, Clone)]
 pub struct Leaving {
   pub chat_id: i64,
   pub route: Route,
   pub moved: Option<String>,
-  pub process: String,
   pub judged: bool,
   pub resumed: Option<String>,
   pub cache_reads: Option<i64>,
@@ -368,7 +353,6 @@ pub async fn remember(db: &DatabaseConnection, agent: &str, leaving: &Leaving) -
     let kept = held.filter(|_| !leaving.judged);
     let state = CacheState {
       head: kept.as_ref().map_or_else(|| composed_head().to_owned(), |state| state.head.clone()),
-      process: kept.as_ref().map_or_else(|| leaving.process.clone(), |state| state.process.clone()),
       moved: kept.as_ref().map_or_else(|| leaving.moved.clone(), |state| state.moved.clone()),
       at: now_ms(),
       missed: missed

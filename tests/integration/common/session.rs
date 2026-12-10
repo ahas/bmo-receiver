@@ -12,7 +12,6 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_policy::instruction::INSTRUCTION;
 use receiver_ports::agency::{Delivery, Event, Events, RunLine, Scope, Session, SessionState, Turn};
 use receiver_ports::http::{Answer, WireError};
 use serde_json::json;
@@ -64,8 +63,6 @@ pub struct StandInSession {
   pub logged: Mutex<Vec<RunLine>>,
   // Whether the situation update's turn is answered and kept out of the test's list of prompts.
   hide_situation: Mutex<bool>,
-  // Whether an instruction stage's turn is answered with nothing and kept out of the test's list of prompts.
-  hide_stages: Mutex<bool>,
   // The words a turn's prompt holds for the session to refuse it, as an agency that cannot carry it answers.
   refusing: Mutex<Option<String>>,
   // The words a turn's prompt holds that end it as a run whose program died.
@@ -106,7 +103,6 @@ impl StandInSession {
       folds_itself: Mutex::new(false),
       acting: Mutex::default(),
       hide_situation: Mutex::new(true),
-      hide_stages: Mutex::new(true),
       refusing: Mutex::default(),
       failing: Mutex::default(),
       busy: Mutex::default(),
@@ -182,10 +178,8 @@ impl StandInSession {
     self
   }
 
-  /// An instruction stage's turn is shown and answered from the script, for a test about the stages; hidden, it
-  /// answers nothing, keeping the message, and stays out of `prompts`.
+  /// Kept for the tests that once showed an instruction stage's turn: no stage runs any more.
   pub fn showing_stages(self) -> Self {
-    *self.hide_stages.lock().unwrap() = false;
     self
   }
 
@@ -392,11 +386,8 @@ impl StandInSession {
         });
       }
 
-      let hidden_situation =
+      let hidden =
         *self.hide_situation.lock().unwrap() && turn.prompt.contains(&CHAT_ROUND.situation.previous);
-      let stage_head = INSTRUCTION.marker.split("{name}").next().unwrap_or_default();
-      let hidden_stage = *self.hide_stages.lock().unwrap() && turn.prompt.starts_with(stage_head);
-      let hidden = hidden_situation || hidden_stage;
       let number = {
         let mut turns = self.turns.lock().unwrap();
 
@@ -417,10 +408,8 @@ impl StandInSession {
         holds
       };
       let working_for = *self.working_for.lock().unwrap();
-      let answer = if hidden_stage {
+      let answer = if hidden {
         String::new()
-      } else if hidden_situation {
-        bmo_receiver::chat::sentinels::SKIP.to_owned()
       } else {
         self.script.lock().unwrap().pop_front().unwrap_or_else(|| self.answer.clone())
       };
@@ -493,23 +482,11 @@ impl StandInSession {
   }
 }
 
-/// The supervisors the suites stand, each of which reads the chain of instruction stages a test sets.
-pub const SUPERVISORS: [&str; 3] = ["agent-a", "agent-b", "agent-c"];
+/// Kept for the tests that once set a chain of instruction stages: no stage runs any more.
+pub async fn set_chain(_db: &sea_orm::DatabaseConnection, _chain: &[&str]) {}
 
-/// The chain of instruction stages every supervisor runs, set as the console sets each supervisor its chain: the
-/// stages it runs once its message stands. An empty chain runs no stage and the message goes out unchecked.
-pub async fn set_chain(db: &sea_orm::DatabaseConnection, chain: &[&str]) {
-  let named = chain.iter().map(|name| (*name).to_owned()).collect::<Vec<String>>();
-
-  for supervisor in SUPERVISORS {
-    bmo_receiver::chat::stages::table::set(db, supervisor, &named).await.unwrap();
-  }
-}
-
-/// No stage follows a turn: its own answer is the message, as a test of something else needs it.
-pub async fn no_stages(db: &sea_orm::DatabaseConnection) {
-  set_chain(db, &[]).await;
-}
+/// No stage follows a turn: its own answer is the message.
+pub async fn no_stages(_db: &sea_orm::DatabaseConnection) {}
 
 /// The prompt documents a room's block is composed from, stood under `data` so a turn can name its room.
 pub fn prompt_documents(data: &Path) {

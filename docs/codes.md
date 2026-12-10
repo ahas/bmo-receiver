@@ -283,7 +283,6 @@ session once the setting has changed, one waiting per setting.
 | `downgrade-forced` | the model was replaced on its own |
 | `full` | the session filled its window and its provider hands it over by its own note rather than a fold |
 | `asked` | a handover was asked for the session (`POST /handovers/{agentName}`) |
-| `process` | the room block's rules for reading and answering a turn the session was handed changed (`docs/instruction.md`, 「The stage chain and its texts」) |
 
 ### HandoverCause
 

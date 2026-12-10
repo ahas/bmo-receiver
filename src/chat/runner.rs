@@ -138,16 +138,16 @@ impl crate::receiver::Runner for Runner {
     message: &'a Inbound,
     room: Room,
     opens_window: bool,
-    window_only: bool,
+    _window_only: bool,
   ) -> BoxFuture<'a, bool> {
     Box::pin(async move {
       let conversations = self.in_room(agent, message.chat_id).await;
 
       for file in files {
-        conversations.enqueue(file.clone(), room, false, window_only).await;
+        conversations.enqueue(file.clone(), room, false).await;
       }
 
-      conversations.enqueue(message.clone(), room, opens_window, window_only).await;
+      conversations.enqueue(message.clone(), room, opens_window).await;
 
       true
     })

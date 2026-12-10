@@ -39,7 +39,7 @@ pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
     eprintln!("{agent}: session {session}'s cache record was not forgotten: {}", why.detail);
   }
 
-  if let Err(why) = super::stages::log::cut(db, session).await {
+  if let Err(why) = super::round_log::cut(db, session).await {
     eprintln!("{agent}: session {session}'s count of what it read was not cut: {}", why.detail);
   }
 }

@@ -29,10 +29,10 @@ mod room_clear;
 mod room_moves;
 mod room_removal;
 mod rooms;
+mod round_log;
 mod say;
 mod sends;
 mod speakers;
-mod stages;
 mod supervisors;
 mod talks;
 mod writable;
@@ -366,13 +366,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/room-moves/{roomId}", delete(room_moves::remove)),
     ("GET", "/rounds/openings", get(openings::openings)),
     ("GET", "/rounds/openings/{instructionId}", get(openings::instruction)),
-    ("GET", "/rounds/pipeline", get(stages::rounds)),
-    ("GET", "/instruction-stages", get(stages::chains)),
-    ("PUT", "/instruction-stages/{agentName}", put(stages::set_chain)),
-    ("DELETE", "/instruction-stages/{agentName}", delete(stages::remove_chain)),
-    ("GET", "/instruction-texts", get(stages::texts)),
-    ("PUT", "/instruction-texts/{agentName}/{name}", put(stages::set_text)),
-    ("DELETE", "/instruction-texts/{agentName}/{name}", delete(stages::remove_text)),
+    ("GET", "/rounds/pipeline", get(round_log::rounds)),
     ("POST", "/supervisors", post(supervisors::add)),
     ("DELETE", "/supervisors/{supervisorName}", delete(supervisors::remove)),
     ("POST", "/supervisors/{supervisorName}/resets", post(supervisors::reset)),

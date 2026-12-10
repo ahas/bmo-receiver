@@ -9,7 +9,6 @@ use receiver_policy::commands::COMMANDS;
 use receiver_policy::files::FILES;
 use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
-use receiver_policy::instruction::INSTRUCTION;
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_policy::kept::KEPT;
 use receiver_policy::open_files::OPEN_FILES;
@@ -35,7 +34,7 @@ fn parts() -> Vec<&'static str> {
   let _ = (&*CHAT_HEALTH, &*CHAT_LINE, &*CHAT_ROUND, &*COMMANDS);
   let _ = (&*FILES, &*HANDOVER, &*KEEPALIVE, &*PROVIDERS);
   let _ = (&*RESIDENT_TURN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*RUN_LINES, &*SCRIPTS);
-  let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*INSTRUCTION, &*PRESENCE);
+  let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
 
   vec![
@@ -47,7 +46,6 @@ fn parts() -> Vec<&'static str> {
     "files.toml",
     "fixed-lines.toml",
     "handover.toml",
-    "instruction.toml",
     "keepalive.toml",
     "kept.toml",
     "open-files.toml",
@@ -89,7 +87,6 @@ fn the_rounds_lines_carry_their_marks() {
   );
   assert!(CHAT_ROUND.blocks.archived_left_out.contains("{count}"));
   assert!(CHAT_ROUND.shape.quoted.contains("{quote}"));
-  assert!(CHAT_ROUND.closing.rule.contains("<<WAIT>>"));
   assert!(!CHAT_ROUND.index.rule.is_empty() && !CHAT_ROUND.queue_line.rule.is_empty());
   for word in ["quiet memory", "memory_done", "memory_update"] {
     assert!(CHAT_ROUND.index.memories.contains(word), "{word}");
@@ -97,39 +94,6 @@ fn the_rounds_lines_carry_their_marks() {
   assert!(CHAT_ROUND.index.memories.contains("{chat}"));
   assert_eq!(CHAT_ROUND.situation.gap_messages, 200);
   assert_eq!(CHAT_ROUND.voice.emotions.len(), 10);
-}
-
-#[test]
-fn the_instruction_stages_are_a_default_chain_with_their_texts() {
-  assert!(CHAT_ROUND.closing.rule.contains("<<SKIP: <why>>>"), "{}", CHAT_ROUND.closing.rule);
-  // A skip of a round's turn names its reason, and the line that says so stands where the agent reads it: in the
-  // room's block and in the judgement's question.
-  for line in [
-    &CHAT_LINE.room.process,
-    &CHAT_ROUND.supervisor.question,
-    &CHAT_ROUND.supervisor.structure,
-  ] {
-    assert!(line.contains("<<SKIP: <why>>>"), "{line}");
-  }
-  // The default chain is empty, so a supervisor with no chain of its own sends its message unchecked, and the
-  // `review` stage stays in the catalogue for the console to chain.
-  let chain = &INSTRUCTION.chain;
-
-  assert!(chain.is_empty(), "the default chain runs no stage: {chain:?}");
-  assert!(INSTRUCTION.stages.contains_key("review"));
-  // The block's rules for reading a message, an instruction and answering a stage are each present and English.
-  assert!(!INSTRUCTION.message_rule.is_empty() && !INSTRUCTION.instruction_rule.is_empty());
-  let answer_rule = &INSTRUCTION.answer_rule;
-
-  assert!(!answer_rule.contains('{'), "the rule carries no mark: {answer_rule}");
-  assert!(INSTRUCTION.marker.contains("{name}"), "an instruction names its stage");
-  // The room's block names the marks a message that arrived meanwhile takes, once.
-  let process = &CHAT_LINE.room.process;
-
-  assert!(
-    process.contains("<<DONE #<number>>>") && process.contains("<<SEPARATE #<number>>>"),
-    "{process}"
-  );
 }
 
 #[test]

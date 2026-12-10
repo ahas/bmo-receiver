@@ -11,7 +11,6 @@ pub mod commands;
 pub mod files;
 pub mod fixed_lines;
 pub mod handover;
-pub mod instruction;
 pub mod keepalive;
 pub mod kept;
 pub mod open_files;

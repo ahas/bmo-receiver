@@ -1410,47 +1410,6 @@
           }
         ]
       },
-      "InstructionChain": {
-        "description": "A row of a round's pipeline (docs/instruction.md, 「The round log」).",
-        "properties": {
-          "agentName": {
-            "description": "The supervisor's name, or `*` for the policy's default chain every supervisor follows until it sets one.",
-            "type": "string"
-          },
-          "source": {
-            "description": "`set` or `default`.",
-            "type": "string"
-          },
-          "stages": {
-            "description": "The chain's stage names, in the order they are asked once the message stands; empty runs no stage.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "agentName",
-          "stages",
-          "source"
-        ],
-        "type": "object"
-      },
-      "InstructionChainSet": {
-        "description": "A supervisor's chain set by the console.",
-        "properties": {
-          "stages": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "stages"
-        ],
-        "type": "object"
-      },
       "InstructionRequest": {
         "description": "An instruction queued for an agent's session.",
         "properties": {
@@ -1579,47 +1538,6 @@
           "delivered"
         ],
         "type": "string"
-      },
-      "InstructionText": {
-        "description": "A stage of the catalogue: its name, its text and whether the console set the text; the policy's text of it where\nthe console set one for a supervisor and the policy holds it too, null for a stage the console added.",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "policyText": {
-            "default": null,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "source": {
-            "description": "`set` or `default`.",
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "text",
-          "source",
-          "policyText"
-        ],
-        "type": "object"
-      },
-      "InstructionTextSet": {
-        "description": "A question's text set by the console.",
-        "properties": {
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "type": "object"
       },
       "KeepMarks": {
         "description": "The body that marks a room's messages read into an agent's book.",
@@ -2726,44 +2644,6 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/InstructionChain"
-            },
-            "type": "array"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page13": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/InstructionText"
-            },
-            "type": "array"
-          },
-          "more": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "items",
-          "more"
-        ],
-        "type": "object"
-      },
-      "Page14": {
-        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
-        "properties": {
-          "items": {
-            "items": {
               "$ref": "#/components/schemas/SupervisorRoom"
             },
             "type": "array"
@@ -2778,7 +2658,7 @@
         ],
         "type": "object"
       },
-      "Page15": {
+      "Page13": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -3211,7 +3091,7 @@
             "type": "integer"
           },
           "kind": {
-            "description": "`supervisor` (the agent's own judgement before a round), `turn` (the round's own turn), `arrived` (the closing\ncheck), `audit` (the audit of the people the message answers) or `stage` (an instruction stage), or `end`.",
+            "description": "`turn` (the round's own turn) or `end`.",
             "type": "string"
           },
           "loaded": {
@@ -3228,16 +3108,16 @@
             "type": "integer"
           },
           "number": {
-            "description": "From 1, the round's own turn first and then the check of the words that arrived meanwhile, the audit and each\nstage in the order asked; 0 for the agent's own judgement before a round its open window alone let in.",
+            "description": "From 1: the round's own turn, then the round's end.",
             "format": "int64",
             "type": "integer"
           },
           "outcome": {
-            "description": "`answered`, `send`, `no-verdict`, `skip` or `failed` for a turn or check, and `pass` for a check whose\nempty answer kept the message; `pass`, `revised` or `failed` for the audit and a stage; `message` or `skip`\nfor the end.",
+            "description": "`answered` or `failed` for the turn, `message` for the end.",
             "type": "string"
           },
           "question": {
-            "description": "The row's name: the stage it ran, `arrived` for the closing check, `message` for the round's own turn.",
+            "description": "The row's name: `message` for the round's own turn, empty for its end.",
             "type": "string"
           },
           "reads": {
@@ -6148,299 +6028,6 @@
         ]
       }
     },
-    "/instruction-stages": {
-      "get": {
-        "operationId": "instructionChains",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "agentName",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page12"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, failed"
-          }
-        },
-        "summary": "Every row of the instruction stage table, the policy's and each supervisor's own; for a supervisor named, the one row it reads.",
-        "tags": [
-          "Instruction"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "failed"
-        ]
-      }
-    },
-    "/instruction-stages/{agentName}": {
-      "delete": {
-        "operationId": "removeInstructionChain",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "agentName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done; no content."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, not-found, failed"
-          }
-        },
-        "summary": "A supervisor's chain taken away, the supervisor reading the policy's again.",
-        "tags": [
-          "Instruction"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "not-found",
-          "failed"
-        ]
-      },
-      "put": {
-        "operationId": "setInstructionChain",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "agentName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InstructionChainSet"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InstructionChain"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, bad-request, failed"
-          }
-        },
-        "summary": "A supervisor's chain of instruction stages set by the console.",
-        "tags": [
-          "Instruction"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "failed"
-        ]
-      }
-    },
-    "/instruction-texts": {
-      "get": {
-        "operationId": "instructionTexts",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "agentName",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page13"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, failed"
-          }
-        },
-        "summary": "A supervisor's catalogue of questions, or the policy's alone where none is named.",
-        "tags": [
-          "Instruction"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "failed"
-        ]
-      }
-    },
-    "/instruction-texts/{agentName}/{name}": {
-      "delete": {
-        "operationId": "removeInstructionText",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "agentName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done; no content."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, not-found, conflict, failed"
-          }
-        },
-        "summary": "The console's text of a supervisor's question taken away.",
-        "tags": [
-          "Instruction"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "not-found",
-          "conflict",
-          "failed"
-        ]
-      },
-      "put": {
-        "operationId": "setInstructionText",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "agentName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InstructionTextSet"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InstructionText"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, bad-request, failed"
-          }
-        },
-        "summary": "A question's text set by the console for a supervisor.",
-        "tags": [
-          "Instruction"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "bad-request",
-          "failed"
-        ]
-      }
-    },
     "/instructions": {
       "post": {
         "operationId": "queueInstruction",
@@ -7649,7 +7236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page15"
+                  "$ref": "#/components/schemas/Page13"
                 }
               }
             },
@@ -12878,7 +12465,7 @@
             "description": "A refusal or failure: unauthorized, bad-request, failed"
           }
         },
-        "summary": "For a room and the rounds named, or its newest rounds where none is named, every row each round's instruction pipeline wrote.",
+        "summary": "For a room and the rounds named, or its newest rounds where none is named, every row each round's log wrote.",
         "tags": [
           "Rounds"
         ],
@@ -13212,7 +12799,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page14"
+                  "$ref": "#/components/schemas/Page12"
                 }
               }
             },

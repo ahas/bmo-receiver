@@ -1905,7 +1905,7 @@ pub fn openapi() -> Value {
     "/rounds/pipeline",
     "roundPipeline",
     "Rounds",
-    "For a room and the rounds named, or its newest rounds where none is named, every row each round's instruction pipeline wrote.",
+    "For a room and the rounds named, or its newest rounds where none is named, every row each round's log wrote.",
     vec![
       parameter("room", "integer", true),
       parameter("rounds", "string", false),
@@ -1914,72 +1914,6 @@ pub fn openapi() -> Value {
     None,
     vec![(200, json_answer::<Page<RoundPipeline>>(&mut generator))],
     vec!["unauthorized", "bad-request", "failed"]
-  );
-  add!(
-    "GET",
-    "/instruction-stages",
-    "instructionChains",
-    "Instruction",
-    "Every row of the instruction stage table, the policy's and each supervisor's own; for a supervisor named, the one row it reads.",
-    vec![parameter("agentName", "string", false)],
-    None,
-    vec![(200, json_answer::<Page<InstructionChain>>(&mut generator))],
-    vec!["unauthorized", "failed"]
-  );
-  add!(
-    "PUT",
-    "/instruction-stages/{agentName}",
-    "setInstructionChain",
-    "Instruction",
-    "A supervisor's chain of instruction stages set by the console.",
-    vec![name_parameter("agentName")],
-    Some(generator.subschema_for::<InstructionChainSet>()),
-    vec![(200, json_answer::<InstructionChain>(&mut generator))],
-    vec!["unauthorized", "bad-request", "failed"]
-  );
-  add!(
-    "DELETE",
-    "/instruction-stages/{agentName}",
-    "removeInstructionChain",
-    "Instruction",
-    "A supervisor's chain taken away, the supervisor reading the policy's again.",
-    vec![name_parameter("agentName")],
-    None,
-    vec![(204, empty_answer())],
-    vec!["unauthorized", "not-found", "failed"]
-  );
-  add!(
-    "GET",
-    "/instruction-texts",
-    "instructionTexts",
-    "Instruction",
-    "A supervisor's catalogue of questions, or the policy's alone where none is named.",
-    vec![parameter("agentName", "string", false)],
-    None,
-    vec![(200, json_answer::<Page<InstructionText>>(&mut generator))],
-    vec!["unauthorized", "failed"]
-  );
-  add!(
-    "PUT",
-    "/instruction-texts/{agentName}/{name}",
-    "setInstructionText",
-    "Instruction",
-    "A question's text set by the console for a supervisor.",
-    vec![name_parameter("agentName"), name_parameter("name")],
-    Some(generator.subschema_for::<InstructionTextSet>()),
-    vec![(200, json_answer::<InstructionText>(&mut generator))],
-    vec!["unauthorized", "bad-request", "failed"]
-  );
-  add!(
-    "DELETE",
-    "/instruction-texts/{agentName}/{name}",
-    "removeInstructionText",
-    "Instruction",
-    "The console's text of a supervisor's question taken away.",
-    vec![name_parameter("agentName"), name_parameter("name")],
-    None,
-    vec![(204, empty_answer())],
-    vec!["unauthorized", "not-found", "conflict", "failed"]
   );
   add!(
     "POST",

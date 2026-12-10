@@ -45,8 +45,6 @@ pub enum SessionReason {
   Full,
   /// A handover was asked for the session.
   Asked,
-  /// The pipeline's texts the session was handed changed: the chain or a stage's text moved.
-  Process,
 }
 
 /// Why an agent's session was handed over to a fresh one, as the room's `session-handed-over` line names it.
@@ -77,7 +75,7 @@ impl HandoverCause {
       SessionReason::Asked => Self::Asked,
       SessionReason::Full => Self::Full,
       SessionReason::Route | SessionReason::Downgrade | SessionReason::DowngradeForced => Self::Road,
-      SessionReason::Prefix | SessionReason::Process => Self::Documents,
+      SessionReason::Prefix => Self::Documents,
       SessionReason::Account
       | SessionReason::Placement
       | SessionReason::Expired

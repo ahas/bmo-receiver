@@ -1,97 +1,177 @@
-//! The round log of the instruction pipeline (docs/instruction.md, 「The round log」): a row for every turn of a round
-//! and one for its end, each told on the event stream as it is written, under the turn's speaker, and
-//! read back by round.
+//! The round log (docs/instruction.md, 「The round log」): a row for a round's own turn and one for its end, read
+//! back by round. The rows of a judgement, an audit, a closing check or an instruction stage are no longer written.
 
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use receiver_ports::gate::IndexEntry;
 use sea_orm::{ConnectionTrait, QueryResult};
 use serde_json::{Value, json};
 
-use crate::chat::conversation::Conversations;
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 use crate::{all, now_ms, one, run};
 
-/// What reaches the agent on a turn of the round (docs/bmo-window.md, 「A message and an instruction」): a message,
-/// the room's words, or a system instruction the round itself opens. A screen tells a message received only on the
-/// first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
-  Message,
-  System,
+/// What the session held as a round's turn went out: the session it continued, each path it held with the
+/// version, what each document of the turn's core held, and what each named document holds.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Before {
+  pub session: Option<String>,
+  pub loads: HashMap<String, String>,
+  pub core: HashMap<String, super::context::State>,
+  /// What each document of the core holds, where it went named.
+  pub names: HashMap<String, String>,
 }
 
-impl Input {
-  pub fn word(self) -> &'static str {
-    match self {
-      Self::Message => "message",
-      Self::System => "system",
+/// The pieces a turn's selection leaves out of its core because the session was handed all of them before, as the
+/// round's log lists them: held by their path, with what they hold.
+pub fn held_reads(held: &[(String, Option<String>)]) -> Vec<Read> {
+  held
+    .iter()
+    .map(|(path, holds)| Read {
+      path: path.clone(),
+      holds: holds.clone(),
+      memory_id: None,
+      how: "held".to_owned(),
+    })
+    .collect()
+}
+
+/// The brain memory a piece read is, off the two path forms the gate builds for one memory: `memories/<id>` and
+/// `memories/<room>/memory-<id>`. The room's due list, `memories/<room>`, is none.
+pub fn memory_of(path: &str, chat_id: i64) -> Option<i64> {
+  let rest = path.strip_prefix("memories/")?;
+
+  match rest.split_once('/') {
+    None => rest.parse::<i64>().ok().filter(|id| *id != chat_id),
+    Some((room, slug)) => {
+      room.parse::<i64>().ok()?;
+      slug.strip_prefix("memory-")?.parse::<i64>().ok()
     }
   }
 }
 
-/// A turn of the round as it is told starting: its place from 1 among the turns of its sort and how many there
-/// are, the name its row of the log goes by and what reaches the agent on it.
-#[derive(Clone, Copy, Debug)]
-pub struct Started<'a> {
-  pub number: usize,
-  pub count: usize,
-  pub question: &'a str,
-  pub input: Input,
+/// What a round read from the brain (docs/instruction.md, 「The round log」): the core its turn carried, in full or
+/// as a mark, then every piece the session read itself through the index, by the loads it gained or changed and by
+/// the index reads its runs logged, a piece the session already held at that version standing as held.
+pub async fn reads(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: i64,
+  session: Option<&str>,
+  before: &Before,
+  held: &[(String, Option<String>)],
+  runs: &[String],
+) -> Vec<Read> {
+  let after = super::context::loaded_in(receiver, session).await.unwrap_or_default();
+  let earlier = if before.session.as_deref() == session {
+    before.loads.clone()
+  } else {
+    Default::default()
+  };
+  let room_audience = crate::audience::audience(receiver, chat_id, agent).await;
+  let index: Vec<(String, IndexEntry)> = receiver
+    .units()
+    .gate
+    .index(chat_id, session, Some(agent), room_audience)
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+    .into_iter()
+    .flat_map(|group| {
+      let name = group.group;
+
+      group.entries.into_iter().map(move |entry| (name.clone(), entry))
+    })
+    .filter(|(_, entry)| !entry.path.is_empty())
+    .collect();
+  let named: HashMap<&str, &IndexEntry> =
+    index.iter().map(|(_, entry)| (entry.path.as_str(), entry)).collect();
+  let read = |path: &str, how: &str| Read {
+    path: path.to_owned(),
+    holds: named
+      .get(path)
+      .map(|entry| entry.holds.clone())
+      .or_else(|| before.names.get(path).cloned()),
+    memory_id: named.get(path).and_then(|entry| entry.memory_id).or_else(|| memory_of(path, chat_id)),
+    how: how.to_owned(),
+  };
+  let mut core: Vec<(&String, &super::context::State)> = before.core.iter().collect();
+
+  core.sort_by(|one, other| one.0.cmp(other.0));
+
+  let mut reads: Vec<Read> = core
+    .into_iter()
+    .map(|(path, state)| {
+      read(path, if *state == super::context::State::Held { "held" } else { "attached" })
+    })
+    .collect();
+
+  reads.extend(held_reads(held).into_iter().filter(|read| !before.core.contains_key(&read.path)));
+
+  let outside = |path: &str| !before.core.contains_key(path) && !super::context::room_block(path);
+  let mut pulled: BTreeSet<(String, &'static str)> = after
+    .iter()
+    .filter(|(path, version)| outside(path) && earlier.get(*path) != Some(*version))
+    .map(|(path, _)| (path.clone(), "read"))
+    .collect();
+  let gained: HashSet<String> = pulled.iter().map(|(path, _)| path.clone()).collect();
+
+  for path in logged_reads(receiver, runs, &index).await {
+    if !outside(&path) || gained.contains(&path) {
+      continue;
+    }
+
+    let held = earlier
+      .get(&path)
+      .is_some_and(|version| after.get(&path).is_none_or(|now| now == version));
+
+    pulled.insert((path, if held { "held" } else { "read" }));
+  }
+
+  reads.extend(pulled.into_iter().map(|(path, how)| read(&path, how)));
+  reads
+}
+
+// The paths of the index's pieces a round's runs logged a read of: each call whose input names an entry of the
+// index by its group and slug.
+async fn logged_reads(receiver: &Receiver, runs: &[String], index: &[(String, IndexEntry)]) -> Vec<String> {
+  let agency = &receiver.units().agency;
+  let mut paths = vec![];
+
+  for run in runs {
+    for line in agency.run_log(run, None).await.unwrap_or_default() {
+      if line.get("kind").and_then(serde_json::Value::as_str) != Some("tool") {
+        continue;
+      }
+
+      let Some(input) = line
+        .get("text")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+      else {
+        continue;
+      };
+      let field = |name: &str| input.get(name).and_then(serde_json::Value::as_str).map(str::to_owned);
+      let (Some(group), Some(slug)) = (field("group"), field("slug")) else { continue };
+
+      if let Some((_, entry)) = index.iter().find(|(named, entry)| *named == group && entry.slug == slug) {
+        paths.push(entry.path.clone());
+      }
+    }
+  }
+
+  paths
 }
 
 /// The name the message turn's row goes by.
 pub const MESSAGE: &str = "message";
 
-/// The name the row of the turn showing the words that arrived meanwhile goes by.
-pub const ARRIVED: &str = "arrived";
-
-impl Started<'static> {
-  /// The round's message turn: the one turn of its sort, carrying the room's words.
-  pub fn message() -> Self {
-    Started {
-      number: 1,
-      count: 1,
-      question: MESSAGE,
-      input: Input::Message,
-    }
-  }
-}
-
-/// A turn of the round told as it starts, before its answer (docs/instruction.md, 「The round log」), as the agent's
-/// own. It is no row of the log.
-pub fn tell_start(
-  conversations: &Conversations,
-  round: &str,
-  chat_id: i64,
-  agent: &str,
-  started: Started<'_>,
-) {
-  let member = json!({
-    "round": round,
-    "agentName": agent,
-    "number": started.number,
-    "count": started.count,
-    "question": started.question,
-    "input": started.input.word(),
-    "kind": "start",
-    "at": now_ms(),
-  });
-
-  conversations.publish(crate::events::draft(chat_id, &member));
-}
-
 /// What a row of the log is a row of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-  /// The agent's own judgement whether to answer, before a round its open window alone let in.
-  Supervisor,
   /// The round's own turn, whose answer is the message.
   Turn,
-  /// The system instruction that shows the room's words that arrived meanwhile.
-  Arrived,
-  /// The audit of the people the message answers, a fixed system instruction before the chain.
-  Audit,
-  /// An instruction stage of the chain the message passes before it goes out.
-  Stage,
   /// The round's end.
   End,
 }
@@ -99,60 +179,27 @@ pub enum Kind {
 impl Kind {
   pub fn word(self) -> &'static str {
     match self {
-      Self::Supervisor => "supervisor",
       Self::Turn => "turn",
-      Self::Arrived => "arrived",
-      Self::Audit => "audit",
-      Self::Stage => "stage",
       Self::End => "end",
     }
   }
 }
 
-/// What the round log and the journal record where an ending names no reason: of a round that skipped with none
-/// named, and of a run that failed with nothing said of why.
+/// What the journal records where a run failed with nothing said of why.
 pub const NO_REASON: &str = "none given";
 
-/// How a turn of the round ended: answered, answered with the message now by the send marker, skipped, no verdict
-/// because it skipped naming no reason and the same turn was asked once more, or failed; and a stage's two
-/// verdicts, passed with the message unchanged or revised with the whole message it wrote.
+/// How a turn of the round ended: answered, or failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answered {
   Answered,
-  Send,
-  Skip,
-  NoVerdict,
   Failed,
-  Passed,
-  Revised,
 }
 
 impl Answered {
   pub fn word(self) -> &'static str {
     match self {
       Self::Answered => "answered",
-      Self::Send => "send",
-      Self::Skip => "skip",
-      Self::NoVerdict => "no-verdict",
       Self::Failed => "failed",
-      Self::Passed => "pass",
-      Self::Revised => "revised",
-    }
-  }
-}
-
-/// How the round ended: its message sent, or nothing sent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ended {
-  Message,
-  Skip,
-}
-
-impl Ended {
-  pub fn word(self) -> &'static str {
-    match self {
-      Self::Message => "message",
-      Self::Skip => "skip",
     }
   }
 }
@@ -176,26 +223,10 @@ impl Read {
   }
 }
 
-/// How long a turn of the round took, and the answers of the program's turns it spanned where it spanned more
-/// than one: what a turn's row carries beside its answer.
-#[derive(Clone, Copy, Debug)]
-pub struct Timed<'a> {
-  pub ms: i64,
-  pub versions: &'a [super::Spanned],
-}
-
-impl<'a> Timed<'a> {
-  /// A turn that took `ms` and spanned the program's turns given.
-  pub fn of(ms: i64, versions: &'a [super::Spanned]) -> Self {
-    Timed { ms, versions }
-  }
-}
-
-/// The log of one round as it is written: the round, the room and the agent, whose conversations tell
-/// each row, the number the next row takes, counted from 1, and the answer the last turn gave, which the next is
-/// compared with.
+/// The log of one round as it is written: the round, the room and the agent, whose conversations tell each row,
+/// the number the next row takes, counted from 1, and the answer the last turn gave, which the next is compared
+/// with.
 pub struct Log {
-  conversations: Conversations,
   receiver: Receiver,
   round: String,
   chat_id: i64,
@@ -205,10 +236,9 @@ pub struct Log {
 }
 
 impl Log {
-  pub fn new(conversations: &Conversations, round: &str, chat_id: i64, agent: &str) -> Self {
+  pub fn new(receiver: &Receiver, round: &str, chat_id: i64, agent: &str) -> Self {
     Log {
-      conversations: conversations.clone(),
-      receiver: conversations.receiver(),
+      receiver: receiver.clone(),
       round: round.to_owned(),
       chat_id,
       agent: agent.to_owned(),
@@ -217,14 +247,8 @@ impl Log {
     }
   }
 
-  /// The same log numbering its rows from `number`: the judgement before a round is its row 0.
-  pub fn numbered_from(mut self, number: i64) -> Self {
-    self.number = number;
-    self
-  }
-
-  /// A turn of the round written down: its kind, its question, its answer where it gave one, how it ended, what
-  /// the row says beside that ending (the reason a skip named, or why a run failed) and how long it took.
+  /// A turn of the round written down: its question, its answer where it gave one, how it ended, what the row says
+  /// beside that ending (why a run failed) and how long it took.
   pub async fn turn(
     &mut self,
     kind: Kind,
@@ -232,9 +256,8 @@ impl Log {
     answer: Option<&str>,
     ended: Answered,
     detail: Option<&str>,
-    timed: Timed<'_>,
+    ms: i64,
   ) {
-    let Timed { ms, versions } = timed;
     let changed = match (answer, self.last.as_deref()) {
       (Some(answer), Some(last)) => answer.trim() != last.trim(),
       _ => false,
@@ -249,7 +272,6 @@ impl Log {
       ms,
       reads: &[],
       session: None,
-      versions,
     };
 
     self.write(&row).await;
@@ -259,20 +281,19 @@ impl Log {
     }
   }
 
-  /// The round's end written down, with the row of the table it read, why it ended so, what the round read
-  /// from the brain and the session its turn ran on.
-  pub async fn end(&mut self, ended: Ended, detail: &str, ms: i64, reads: &[Read], session: Option<&str>) {
+  /// The round's end written down, why it ended so, what the round read from the brain and the session its turn ran
+  /// on.
+  pub async fn end(&mut self, detail: &str, ms: i64, reads: &[Read], session: Option<&str>) {
     let row = Row {
       kind: Kind::End,
       question: "",
       answer: None,
       changed: false,
-      outcome: ended.word(),
+      outcome: "message",
       detail: Some(detail),
       ms,
       reads,
       session,
-      versions: &[],
     };
 
     self.write(&row).await;
@@ -316,7 +337,7 @@ impl Log {
         (!row.reads.is_empty()).then(|| serde_json::to_string(row.reads).unwrap_or_default()).into(),
         row.session.map(str::to_owned).into(),
         loaded.into(),
-        (!row.versions.is_empty()).then(|| versions_json(row.versions).to_string()).into(),
+        Option::<String>::None.into(),
       ],
     )
     .await;
@@ -324,28 +345,8 @@ impl Log {
     self.number += 1;
 
     if let Err(why) = written {
-      eprintln!("chat {}: a pipeline round could not be written down: {}", self.chat_id, why.detail);
+      eprintln!("chat {}: a round could not be written down: {}", self.chat_id, why.detail);
     }
-
-    let member = json!({
-      "round": self.round,
-      "agentName": self.agent,
-      "number": number,
-      "question": row.question,
-      "kind": row.kind.word(),
-      "answerChars": row.chars(),
-      "changed": row.changed,
-      "outcome": row.outcome,
-      "detail": row.detail,
-      "ms": row.ms,
-      "at": at,
-      "reads": row.reads,
-      "session": row.session,
-      "loaded": loaded,
-      "versions": versions_json(row.versions),
-    });
-
-    self.conversations.publish(crate::events::draft(self.chat_id, &member));
   }
 }
 
@@ -359,19 +360,6 @@ struct Row<'a> {
   ms: i64,
   reads: &'a [Read],
   session: Option<&'a str>,
-  versions: &'a [super::Spanned],
-}
-
-// The program's turns a row's turn spanned, as the log keeps and tells them: each answer and what opened it.
-fn versions_json(versions: &[super::Spanned]) -> Value {
-  Value::Array(
-    versions
-      .iter()
-      .map(|version| {
-        json!({ "text": version.text, "opened": if version.handed { "handed" } else { "program" } })
-      })
-      .collect(),
-  )
 }
 
 impl Row<'_> {

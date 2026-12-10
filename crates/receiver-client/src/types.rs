@@ -1864,19 +1864,15 @@ pub struct RoundPipeline {
 pub struct PipelineRound {
   pub id: i64,
   pub agent_name: String,
-  /// From 1, the round's own turn first and then the check of the words that arrived meanwhile, the audit and each
-  /// stage in the order asked; 0 for the agent's own judgement before a round its open window alone let in.
+  /// From 1: the round's own turn, then the round's end.
   pub number: i64,
-  /// The row's name: the stage it ran, `arrived` for the closing check, `message` for the round's own turn.
+  /// The row's name: `message` for the round's own turn, empty for its end.
   pub question: String,
-  /// `supervisor` (the agent's own judgement before a round), `turn` (the round's own turn), `arrived` (the closing
-  /// check), `audit` (the audit of the people the message answers) or `stage` (an instruction stage), or `end`.
+  /// `turn` (the round's own turn) or `end`.
   pub kind: String,
   pub answer_chars: i64,
   pub changed: bool,
-  /// `answered`, `send`, `no-verdict`, `skip` or `failed` for a turn or check, and `pass` for a check whose
-  /// empty answer kept the message; `pass`, `revised` or `failed` for the audit and a stage; `message` or `skip`
-  /// for the end.
+  /// `answered` or `failed` for the turn, `message` for the end.
   pub outcome: String,
   pub detail: Option<String>,
   pub answer: Option<String>,
@@ -1924,45 +1920,6 @@ pub struct RoundRead {
   /// holding that version, or a piece the agent read again through the index at a version the session already
   /// held) or `read` (a piece the agent read itself through the index during the round at a version new to it).
   pub how: String,
-}
-
-/// A row of a round's pipeline (docs/instruction.md, 「The round log」).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionChain {
-  /// The supervisor's name, or `*` for the policy's default chain every supervisor follows until it sets one.
-  pub agent_name: String,
-  /// The chain's stage names, in the order they are asked once the message stands; empty runs no stage.
-  pub stages: Vec<String>,
-  /// `set` or `default`.
-  pub source: String,
-}
-
-/// A supervisor's chain set by the console.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionChainSet {
-  pub stages: Vec<String>,
-}
-
-/// A stage of the catalogue: its name, its text and whether the console set the text; the policy's text of it where
-/// the console set one for a supervisor and the policy holds it too, null for a stage the console added.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionText {
-  pub name: String,
-  pub text: String,
-  /// `set` or `default`.
-  pub source: String,
-  #[serde(default)]
-  pub policy_text: Option<String>,
-}
-
-/// A question's text set by the console.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionTextSet {
-  pub text: String,
 }
 
 /// The live board: the process's turns, folds and each room's queued message.

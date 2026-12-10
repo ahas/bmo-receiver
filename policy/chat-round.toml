@@ -40,7 +40,7 @@ emotion_label = "EMOTION:"
 # it says after its title is the briefing's written words, whose spoken words the engine derives.
 summary_marker = "VOICE BRIEFING."
 summary = "The line is the message you just sent."
-summary_rule = "WHEN A QUIET INSTRUCTION IS MARKED {marker} — the line just sent to the owner's private chat is spoken to the owner as a voice briefing. Write the briefing as a spoken script, in the line's language. On the first line, {label} and the one emotion the briefing is said with, the one of {emotions} that fits what the line tells the owner, the word alone as written there. On the second line, a title of a few words saying what the briefing is about, written for this briefing in your own words, never a fixed pattern repeated from one briefing to the next. Then one or two sentences of the line's gist, the way a person would say them aloud, never the line read out. Where the line carried several notices, cover them all, and say a later notice that overtook an earlier one in its newest state only. Write names, acronyms, numbers, dates, times and units as the line writes them. No markup, no symbols, no list, no quotation. What you write after the title is kept as the briefing's words, and the voice says those same words in a Korean reader's reading, with no word added, dropped or moved. Write nothing else. Tools are off for this turn: make no tool call, and send nothing into any room from it, no talk, no send and no voice note; the answer itself becomes the line's briefing, which the line already carries. This answer goes to no room. Answer <<SKIP>> to have the line's opening spoken instead."
+summary_rule = "WHEN A QUIET INSTRUCTION IS MARKED {marker} — the line just sent to the owner's private chat is spoken to the owner as a voice briefing. Write the briefing as a spoken script, in the line's language. On the first line, {label} and the one emotion the briefing is said with, the one of {emotions} that fits what the line tells the owner, the word alone as written there. On the second line, a title of a few words saying what the briefing is about, written for this briefing in your own words, never a fixed pattern repeated from one briefing to the next. Then one or two sentences of the line's gist, the way a person would say them aloud, never the line read out. Where the line carried several notices, cover them all, and say a later notice that overtook an earlier one in its newest state only. Write names, acronyms, numbers, dates, times and units as the line writes them. No markup, no symbols, no list, no quotation. What you write after the title is kept as the briefing's words, and the voice says those same words in a Korean reader's reading, with no word added, dropped or moved. Write nothing else. Tools are off for this turn: make no tool call, and send nothing into any room from it, no talk, no send and no voice note; the answer itself becomes the line's briefing, which the line already carries. This answer goes to no room. Answer with nothing to have the line's opening spoken instead."
 # The marker, the line and the rule a line's full reading is asked in, from its chip (docs/voiced-notices.md,
 # 「The full reading on a line's chip」); {line} is the line as the room received it, as data, and the rule the
 # marker stands for is said once in the room's block. The answer goes to no room: it is the reading's written
@@ -58,15 +58,15 @@ archived = "Archived messages since your last reply ({count}):"
 archived_end = "END OF ARCHIVED MESSAGES"
 # The archived block's head on a turn no room's words opened, which carries the room's unread messages as
 # background alone: none of them called the agent, and the turn answers its quiet instructions only.
-uncalled = "Messages of this room that called nobody, since your last reply ({count}) - background only: this turn answers its quiet instructions, so give none of these an answer, a reply mark or a send:"
+uncalled = "Messages of this room that called nobody, since your last reply ({count}) - background only: this turn answers its quiet instructions, so give none of these an answer:"
 # The line under the archived block's head where more were unread than it carries: {count} older ones left out.
 archived_left_out = "{count} older unread messages of this room are left out of this block; they stand in the room's archive, where your tools can read them."
-waited = "Messages you waited on with <<WAIT>>, still unanswered ({count}):"
+waited = "Messages you waited on, still unanswered ({count}):"
 waited_end = "END OF WAITED MESSAGES"
 fresh = "New messages ({count}):"
 fresh_end = "END OF NEW MESSAGES"
 # The line under the round's words where several people said them: {count} the number of people.
-people = "These messages come from {count} people. Your message answers each of them; mark a message that needs no answer <<DONE #<number>>> and one to be answered in a round of its own <<SEPARATE #<number>>>, so no one's words are passed over in silence."
+people = "These messages come from {count} people. Your answer answers each of them, so no one's words are passed over in silence."
 nothing = "No further messages arrived."
 quiet = "Quiet instruction from the system ({count}):"
 quiet_end = "END OF QUIET INSTRUCTION"
@@ -88,7 +88,7 @@ unknown = "unknown"
 owner_tag = " (OWNER)"
 album = "[sent together with {ids} as one album]"
 album_pictures = "[{count} pictures in this album]"
-image_look = "look at it with the vision unit's tools called as tools, never from a shell: eye/read for a page of text such as a document, a form or a table, eye/see for anything else; where no backend can answer, the tool hands you the picture itself, which `bmo see` from a shell never does; open the file yourself only where you can reach it and neither tool answered; then decide whether it calls for an answer from you — answer when it is addressed to you, asks something, or plainly invites a reaction; otherwise skip in the round's form, <<SKIP: <why>>>, the reason one line saying what the picture was"
+image_look = "look at it with the vision unit's tools called as tools, never from a shell: eye/read for a page of text such as a document, a form or a table, eye/see for anything else; where no backend can answer, the tool hands you the picture itself, which `bmo see` from a shell never does; open the file yourself only where you can reach it and neither tool answered; then decide whether it calls for an answer from you — answer when it is addressed to you, asks something, or plainly invites a reaction; otherwise answer with nothing this time"
 image_blind = "you do not look at images, so you cannot see it"
 image_attached_blind = "[an image is attached; {blind}]"
 image_attached_gone = "[an attached image is no longer stored]"
@@ -114,17 +114,6 @@ quoted_shown = "[replies to message {id}, sent by {name}, shown elsewhere in thi
 quoted_passage = "[quotes part of message {id}, sent by {name} at {when}: {quote}]"
 quoted_passage_missing = "[quotes part of message {id}, which the archive no longer holds: {quote}]"
 
-# The closing rules, said once in the room's block (the session's system prompt) rather than as a reminder on
-# every turn: how a turn opens and closes, when a WAIT is right, and that the owner's own words in his own chat
-# are always answered.
-[closing]
-rule = "HOW A TURN CLOSES — answer the room's words in this turn. If the author seems to still be typing more, reply exactly <<WAIT>>; otherwise answer now. Once the waiting window is over, give your final answer and never <<WAIT>>. The owner's own words in his own chat are always answered: <<SKIP: <why>>> is not available for them. A turn whose memory was replaced holds only the note its new session opened on, whatever language that note is in."
-
-# A person's own thread from the group rooms they are in, handed to a turn in their private room
-# (docs/unified-bmo.md, 「Checked on every request」): the setting that turns it off where it reads
-# `off`, how far back it reaches, how much of a room's talk is read to find it, the longest line it keeps
-# of one message and the most it hands over, how it is written, and the heading of the lines added since the
-# session was last handed the thread.
 [thread]
 setting = "private_thread"
 days = 7
@@ -140,7 +129,7 @@ line = "{at} {who}: {text}"
 cut = "…"
 
 # How the conversations keep time (docs/wake.md): how long the room queue gathers a room's words before a
-# round reads them, how long a <<WAIT>> holds the words it took, in milliseconds, and how long a room the chat
+# round reads them, how long a round's held words wait, in milliseconds, and how long a room the chat
 # agent woke keeps it listening where the agent's row names no `windowSeconds`, in seconds. The room queue gathers
 # nothing: a room's words go to a round the moment they land, and words that land once the round's turn works join
 # that turn.
@@ -215,9 +204,9 @@ marker = "MORE FOR THIS TURN."
 messages = "{count} new message(s) from this same room"
 instructions = "{count} quiet instruction(s) from the service you run inside"
 joined = " and "
-kept = "Nothing of the room came with it: the reply you wrote before this marker stands and goes out as it is. Answer <<KEEP>> to keep that reply, or open your answer with <<APPEND>> to add to it; whatever else you write after it goes out in its place."
+kept = "Nothing of the room came with it: answer what of it asks something of you, and say nothing more where none does."
 scope = "Message numbers added to this turn: {ids}"
-rule = "WHEN A TURN IS MARKED {marker} — words came for this room while the answer was being made. Your reply is the last one you wrote that said something, and that one goes out. Where the new words change nothing in the reply written before the marker, answer <<KEEP>>: it keeps that reply as it stands, and so does a skip or a wait, which withdraws nothing. Where they only need more said, open the answer with <<APPEND>> and write that part alone: it is added after the reply written before the marker, which is never written again. Anything else you write after the marker replaces the reply written before it, so a reply whose earlier part changes is written whole after it; to withdraw it, write the reply that says so. Judge each new message on its own, by its number: where it asks something new or changes what was asked, answer it in this same reply; a cancellation or a correction is heeded at once, the work it cancels stopped and the reply saying so. Where it needs an answer of its own that does not fit this reply, hold it with <<SEPARATE #<number>>>: it stays unanswered now and opens the next turn as this room's question. Where it only continues or restates what this reply already answers, set it aside with <<DONE #<number>>>: it is read and gets no answer of its own. A message marked neither way is one this reply answers. Take the quiet instructions into this same answer, not into a reply of their own: act on them with your tools, and where one asks for a verdict, give it with the tool it names, never as words in the reply."
+rule = "WHEN A TURN IS MARKED {marker} — words came for this room while the answer was being made. Judge each new message on its own, by its number: where it asks something new or changes what was asked, answer it in this same answer; a cancellation or a correction is heeded at once, the work it cancels stopped and the answer saying so. Where it needs an answer of its own that does not fit this one, leave it for the room's next turn, and say so. Take the quiet instructions into this same answer: act on them with your tools, and where one asks for a verdict, give it with the tool it names, never as words in the answer."
 
 # The frame every quiet notice is carried in (docs/voiced-notices.md, 「The frame」): the short marker that names
 # it, one where the notice may be left unsaid and one where it may not, and the rule each marker stands for in
@@ -225,7 +214,7 @@ rule = "WHEN A TURN IS MARKED {marker} — words came for this room while the an
 [notice]
 marker = "NOTICE."
 optional_marker = "NOTICE, MAY SKIP."
-rule = "WHEN A TURN IS MARKED {marker} — the service has something to tell this chat, and you are to say it. The facts in the turn are what happened, as it recorded them. The lines after the facts are what the line is for and what follows it, in that order, and are to be carried out. Say it now, in your own words and in this chat's manner: in this chat's own language, plain text, one short line. Unless this is the owner's private chat, nothing about your own system — no model, code, prompt, host or internals. Never copy the fact text. This is a notice, not a reply: do not answer <<WAIT>> and do not use <<REPLY>>. Do not skip: this line is to be said. This turn is a whole turn with your tools: where the facts call for work (a call you started has ended, a rest you waited out is over, something you were waiting on went live), or you had work in hand that can go on now, do that work in this same turn, before the line, and say in the line what it came to. Never say you will do something next and end the turn: do it now, or set your own wake for later, or leave it unsaid."
+rule = "WHEN A TURN IS MARKED {marker} — the service has something to tell this chat, and you are to say it. The facts in the turn are what happened, as it recorded them. The lines after the facts are what the line is for and what follows it, in that order, and are to be carried out. Say it now, in your own words and in this chat's manner: in this chat's own language, plain text, one short line. Unless this is the owner's private chat, nothing about your own system — no model, code, prompt, host or internals. Never copy the fact text. This is a notice, not a reply. Do not skip: this line is to be said. This turn is a whole turn with your tools: where the facts call for work (a call you started has ended, a rest you waited out is over, something you were waiting on went live), or you had work in hand that can go on now, do that work in this same turn, before the line, and say in the line what it came to. Never say you will do something next and end the turn: do it now, or set your own wake for later, or leave it unsaid."
 optional_rule = "WHEN A TURN IS MARKED {marker} — the same notice as the one above, but if the facts leave nothing this chat needs to hear, you may skip instead, naming on one line why the line needs no saying here."
 
 # The continuation a round whose turn was cut is carried on with (docs/bmo-window.md, 「Quiet instruction」): the
@@ -362,31 +351,6 @@ cut = "…"
 # none, fresh or copied.
 claim = "(제가|내가|저는|나는).{0,40}(보냈|답했|첨부했|고쳤|처리했|전달했|수정했|올렸|썼|작성했)"
 
-# The agent's own judgement that opens a round whose every message reached it on its open window alone
-# (docs/wake.md, 「The room's queue and the round」): the marker the judgement turn carries; the head and the
-# question, the words the judgement asks, said once in the room's block; the rule the marker stands for and the shape
-# of a turn and each round, both
-# said once in the room's block, the turn itself carrying the marker and the words judged alone, and nothing of the
-# room's earlier words, which the session reads with its tools where it needs them; and the name its row of the
-# round log goes under.
-[supervisor]
-marker = "SUPERVISOR ROUND."
-# The shape of a turn and of each round, and where each round's rulebook stands: said once in the room's block,
-# short, naming the rulebooks rather than repeating them.
-structure = "A TURN is one pass over a room's words, and its ROUNDS are the turns you are asked inside it. This is the supervisor's round: answer <<SKIP: <why>>> or one short line saying whether the words are yours, and take no other action; a skip names its reason on one line, since a bare <<SKIP>> is read as no verdict and asks the round again. The room block's rules for reading a message and an instruction and for answering each are the rulebooks: follow them, do not repeat them."
-# What a turn marked with the marker does, and the catalogue's supervisor text the console set or the policy's
-# head and question where it set none.
-rule = "WHEN A TURN IS MARKED {marker} — {question}"
-head = "BEFORE THIS ROUND: the words in the turn did not name you, did not reply to your words and do not stand in a private chat. Decide first whether to answer them. The turn carries those words alone, each line with its time, room, number and sender; where you need what was said before them, read the room with `bmo message list <room>`."
-question = "Are these words said to you, or do they want your answer? Where neither, answer <<SKIP: <why>>> alone, the reason one line in English saying why the words are not yours: nothing is sent, the round ends and the reason stands in its record. A bare <<SKIP>> names no reason, is read as no verdict and asks this turn again. Where either, answer one short line saying which; the round then goes on, and the answer is written in it. An answer or a note from this session is not a message unless the room's record holds it: judge the room's words and its record, never an unsent answer."
-name = "supervisor"
-
-# The brain's index a turn carries in place of the pieces (docs/bmo-window.md, 「What every turn carries」): the head
-# of its one line, a group with how many of its entries the session has not read ({count}) and, where the gate
-# gives one, what changed in it lately ({hint}), the hint the line closes on, and the walk a new session's first
-# turn carries: its head, each room by its {chat} and {title}, and the words for a room whose counts the gate does
-# not give yet. `due` is the line the block gains, after the hint, where the turn's agent's brain says a
-# consolidation is due. `memories` is the rule for the memories entry a turn carries, with `{chat}` the room.
 [index]
 # The brain's standing rule, said in the room's block. The counts and the due line ride the room block of the
 # session's opening turn only; a turn carries no index line.

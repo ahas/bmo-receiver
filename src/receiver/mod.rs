@@ -527,7 +527,6 @@ pub struct Receiver {
   situation_updates: bool,
   // Whether a round runs its instruction stages: on for the service, off where a test stands the receiver with the
   // message sent unchecked.
-  instruction_gate: bool,
   // How long a round waits between two tries to re-attach to a cut turn while the agency answers nothing.
   re_attach_pace: Duration,
   // How long a round waits between two tries to put its message into its room.
@@ -643,7 +642,6 @@ impl Receiver {
       handing_at_agency: Arc::new(tokio::sync::watch::channel(Default::default()).0),
       stop: Arc::new(tokio::sync::watch::channel(false).0),
       situation_updates: true,
-      instruction_gate: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
       voice_stop_pace: Duration::from_millis(
@@ -789,17 +787,6 @@ impl Receiver {
   /// Whether a round with words first updates the room's situation note.
   pub fn situation_updates(&self) -> bool {
     self.situation_updates
-  }
-
-  /// The same receiver, running a round's instruction stages or sending its message unchecked.
-  pub fn with_instruction_gate(mut self, on: bool) -> Self {
-    self.instruction_gate = on;
-    self
-  }
-
-  /// Whether a round runs its instruction stages.
-  pub fn instruction_gate(&self) -> bool {
-    self.instruction_gate
   }
 
   /// The same receiver, waiting `pace` between two tries to re-attach to a cut turn rather than the policy's.

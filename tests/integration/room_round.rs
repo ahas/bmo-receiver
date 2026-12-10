@@ -22,7 +22,6 @@ use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
-use receiver_policy::instruction::INSTRUCTION;
 use receiver_policy::tool_host::TOOL_HOST;
 use receiver_ports::agency::{Agent, Said};
 use serde_json::{Value, json};
@@ -232,52 +231,6 @@ impl Round {
   }
 }
 
-// The first turn carried the first words alone, on the session the agency started for the agent; the words said
-// meanwhile did not go into it, and the closing check showed them before the message went out.
-fn shown_in_the_closing_check(round: &Round) {
-  let prompts = round.session.prompts();
-
-  assert!(prompts[0].contains(FIRST), "the first turn carries the words that woke it");
-  assert!(!prompts[0].contains(LATER), "words said after the turn went out are not in its prompt");
-  assert!(
-    round.pushes().iter().all(|(_, _, words)| words.contains(LATER)),
-    "only the words said meanwhile are offered to the working turn: {:?}",
-    round.pushes()
-  );
-  assert_eq!(prompts.len(), 2, "the closing check is the round's one more turn");
-  assert!(prompts[1].contains(&INSTRUCTION.arrived_marker), "{}", prompts[1]);
-  assert!(
-    !prompts[1].contains("Answer with the message as it should now go out"),
-    "the closing check's instruction stands in the room's block: {}",
-    prompts[1]
-  );
-  assert!(
-    prompts[0]
-      .contains(&receiver_policy::fill_marks(&INSTRUCTION.arrived, &[("voice", &INSTRUCTION.voice)])),
-    "the room's block carries the closing check's rule"
-  );
-  assert!(prompts[1].contains(LATER), "the closing check shows the words said meanwhile");
-}
-
-#[tokio::test]
-async fn words_said_while_the_turn_works_wait_and_the_closing_check_shows_them() {
-  let round = Round::said_meanwhile().await;
-
-  shown_in_the_closing_check(&round);
-
-  let sent = round.sent();
-
-  assert_eq!(
-    sent.len(),
-    1,
-    "the round answers the room once, and the words it showed call no round of their own"
-  );
-  assert!(sent[0].contains(ANSWER), "the closing check's answer is what goes back to the room");
-}
-
-// Another room waiting for the lane when the message comes to stand takes the lane first: the round asks no closing
-// check, its message goes out as it stands, and the words said meanwhile open the room's next round after the other
-// room's (docs/instruction.md, 「What came in meanwhile」).
 #[tokio::test]
 async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile() {
   const OTHER: i64 = OWNER + 1;
@@ -296,7 +249,6 @@ async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile
         ..said(3, &other_words)
       },
       owners_room(),
-      false,
       false,
     )
     .await;
@@ -322,10 +274,6 @@ async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile
     "the words said meanwhile open the room's next round: {}",
     prompts[2]
   );
-  assert!(
-    prompts.iter().all(|prompt| !prompt.contains(&INSTRUCTION.arrived_marker)),
-    "no closing check is asked while another room waits"
-  );
 }
 
 // An answer the delegation chain keeps from the chat service its room is answered on is not sent, whatever opened
@@ -348,54 +296,6 @@ async fn an_answer_the_chain_keeps_from_its_chat_service_is_not_sent_and_the_rou
   assert!(round.sent().is_empty(), "{:?}", round.sent());
 }
 
-#[tokio::test]
-async fn a_closing_check_that_writes_nothing_sends_the_message_that_stands() {
-  let standing = "The message written first.";
-  let session = StandInSession::new(SESSION, ANSWER).answering(&[standing, ""]);
-  let round = Round::meanwhile(timings(), session).await;
-
-  assert_eq!(round.session.prompts().len(), 2, "an empty closing check is no verdict asked again");
-
-  let sent = round.sent();
-
-  assert_eq!(sent.len(), 1, "{sent:?}");
-  assert!(sent[0].contains(standing), "writing nothing keeps the message that stands: {sent:?}");
-}
-
-// The closing check keeps the message that stands with the keep mark, a visible answer, rather than reprinting it
-// (docs/instruction.md, 「What came in meanwhile」).
-#[tokio::test]
-async fn a_closing_check_that_answers_the_keep_mark_sends_the_message_that_stands() {
-  let standing = "The message written first.";
-  let session = StandInSession::new(SESSION, ANSWER).answering(&[standing, "<<KEEP>>"]);
-  let round = Round::meanwhile(timings(), session).await;
-
-  assert_eq!(round.session.prompts().len(), 2, "the keep mark is a verdict, asked nothing more");
-
-  let sent = round.sent();
-
-  assert_eq!(sent.len(), 1, "{sent:?}");
-  assert!(sent[0].contains(standing), "{sent:?}");
-  assert!(!sent[0].contains("KEEP"), "the mark never reaches the room: {sent:?}");
-}
-
-// The closing check adds the part for the words that arrived after the message that stands with the append mark, so
-// the message is not written again.
-#[tokio::test]
-async fn a_closing_check_that_appends_adds_its_words_after_the_message_that_stands() {
-  let standing = "The message written first.";
-  let added = "And the words that came meanwhile, answered.";
-  let session = StandInSession::new(SESSION, ANSWER).answering(&[standing, &format!("<<APPEND>> {added}")]);
-  let round = Round::meanwhile(timings(), session).await;
-  let sent = round.sent();
-
-  assert_eq!(sent.len(), 1, "{sent:?}");
-  assert!(sent[0].contains(standing) && sent[0].contains(added), "{sent:?}");
-  assert!(!sent[0].contains("APPEND"), "the mark never reaches the room: {sent:?}");
-}
-
-// A round whose working turn takes the words said meanwhile as they are pushed, its session answering `answer`, on
-// the receiver's own stream: the stream, and the picture as it stood once the push went in.
 async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
   let events = Arc::new(Events::new());
   let round = Round::stood(timings(), StandInSession::new(SESSION, answer), Some(events.clone())).await;
@@ -419,18 +319,6 @@ async fn pushed_into(answer: &str) -> (Round, Arc<Events>, Value) {
   (round, events, during)
 }
 
-// The verdicts the stream heard of a message's stage.
-fn verdicts(events: &Events, message_id: i64, stage: &str) -> Vec<Value> {
-  events
-    .held()
-    .into_iter()
-    .filter(|event| {
-      event["type"] == "judgement" && event["messageId"] == message_id && event["stage"] == stage
-    })
-    .map(|event| event["verdict"].clone())
-    .collect()
-}
-
 #[tokio::test]
 async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on_to_them() {
   let (round, events, during) = pushed_into(ANSWER).await;
@@ -449,62 +337,6 @@ async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on
   );
 }
 
-#[tokio::test]
-async fn a_message_pushed_into_the_round_carries_what_its_mark_made_of_it() {
-  let (_, events, _) = pushed_into(ANSWER).await;
-
-  assert_eq!(verdicts(&events, 2, "read-with"), [json!("READ: #1")], "the round's message answers it");
-  assert!(
-    verdicts(&events, 1, "chat")
-      .iter()
-      .any(|verdict| verdict.as_str().is_some_and(|said| said.starts_with("REPLY"))),
-    "the round's own verdict stands under the message it woke on"
-  );
-
-  let (_, events, _) = pushed_into(&format!("<<DONE #2>> {ANSWER}")).await;
-
-  assert_eq!(
-    verdicts(&events, 2, "read-with"),
-    [json!("SKIP: #1")],
-    "marked done, it needs no answer"
-  );
-
-  let (_, events, _) = pushed_into(&format!("<<SEPARATE #2>> {ANSWER}")).await;
-
-  assert_eq!(
-    verdicts(&events, 2, "read-with"),
-    Vec::<Value>::new(),
-    "marked separate, it is its own round's"
-  );
-}
-
-#[tokio::test]
-async fn words_the_closing_check_shows_leave_the_queue_and_carry_their_verdict() {
-  let events = Arc::new(Events::new());
-  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), Some(events.clone())).await;
-
-  round.hear(1, FIRST).await;
-  until("the first turn", || round.session.working()).await;
-  round.hear(2, LATER).await;
-  until("the words said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
-  assert_eq!(events.picture()["queued"][0]["messageId"], 2, "the words wait for a turn to read them");
-  round.session.let_go();
-  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
-  until("the turn's end in the picture", || events.picture()["turns"] == json!([])).await;
-
-  shown_in_the_closing_check(&round);
-  assert_eq!(events.picture()["queued"], json!([]), "the closing check's turn read them");
-  assert_eq!(verdicts(&events, 2, "read-with"), [json!("READ: #1")]);
-  assert!(
-    events
-      .held()
-      .iter()
-      .any(|event| event["type"] == "live" && event["live"]["turns"][0]["messageId"] == 2),
-    "the turn moved on to the words its closing check shows"
-  );
-}
-
-// The message the room's read mark stands at, where it stands at one.
 async fn read_mark(round: &Round) -> Vec<String> {
   round
     ._scratch
@@ -885,44 +717,13 @@ async fn an_answer_its_road_carried_with_no_number_counts_as_sent_and_is_kept() 
 }
 
 #[tokio::test]
-async fn words_of_several_people_are_each_answered_or_marked_and_carry_their_verdict() {
-  let events = Arc::new(Events::new());
-  let answer = format!("<<DONE #2>> {ANSWER}");
-  let round = Round::stood(timings(), StandInSession::new(SESSION, &answer), Some(events.clone())).await;
-  let first = said(1, FIRST);
-  let other = Inbound {
-    sender_id: Some(OWNER + 1),
-    sender_name: "member".into(),
-    ..said(2, LATER)
-  };
+async fn a_turn_names_its_round_and_the_answer_is_attached_to_the_rounds_newest_run() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
-  for message in [&first, &other] {
-    round
-      .standing
-      .receiver
-      .history(message, &Context::default(), owners_room())
-      .await
-      .unwrap();
-  }
-
-  round.runner.of(AGENT).wake(vec![first, other], owners_room()).await;
-  until("the round's turn", || round.session.working()).await;
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
-
-  let prompts = round.session.prompts();
-  let people = fill_marks(&CHAT_ROUND.blocks.people, &[("count", "2")]);
-
-  assert!(prompts[0].contains(&people), "the turn says two people spoke: {}", prompts[0]);
-  assert_eq!(verdicts(&events, 1, "read-with"), [json!("READ: #2")], "the message answers the first");
-  assert_eq!(verdicts(&events, 2, "read-with"), [json!("SKIP: #2")], "the second needs no answer");
-  assert_eq!(round.sent().len(), 1, "one message answers the round");
-  assert!(!round.sent()[0].contains("DONE"), "the mark never reaches the room: {:?}", round.sent());
-}
-
-#[tokio::test]
-async fn a_turn_names_its_round_and_the_answer_is_attached_to_the_rounds_newest_run() {
-  let round = Round::said_meanwhile().await;
   let turns = round.session.turns.lock().unwrap().clone();
   let named = turns[0].round.clone().expect("the turn names its round");
   let kept = round
@@ -982,7 +783,12 @@ async fn a_turn_hands_the_agency_no_base_persona_even_where_the_deployment_keeps
 #[tokio::test]
 async fn a_rounds_judgements_are_attached_from_its_start_under_the_answer_as_the_room_keeps_it() {
   let before = bmo_receiver::now_ms();
-  let round = Round::said_meanwhile().await;
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the first turn", || round.session.working()).await;
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
   let attached = round.standing.gate.attached.lock().unwrap().clone();
   let kept: Vec<i64> = round
     ._scratch
@@ -1206,20 +1012,11 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
     fill_marks(&HANDOVER.chat.handed_rule, &[("marker", &HANDOVER.chat.handed_marker)]),
     fill_marks(&HANDOVER.chat.carried_rule, &[("marker", &HANDOVER.chat.carried_marker)]),
     fill_marks(&HANDOVER.chat.lost_rule, &[("marker", &HANDOVER.chat.lost_marker)]),
-    INSTRUCTION.message_rule.clone(),
-    INSTRUCTION.instruction_rule.clone(),
-    INSTRUCTION.answer_rule.clone(),
-    fill_marks(&INSTRUCTION.arrived, &[("voice", &INSTRUCTION.voice)]),
   ];
 
   for rule in &rules {
     assert!(prompt.contains(rule), "the moved rule stands in the block: {rule}");
   }
-
-  assert!(
-    !prompt.contains(&INSTRUCTION.stages["review"]),
-    "a stage's words ride its own turn, never the block: {prompt}"
-  );
 }
 
 #[tokio::test]

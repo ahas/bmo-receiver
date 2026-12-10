@@ -859,49 +859,6 @@ impl ReceiverClient {
     .await
   }
 
-  /// `GET /instruction-stages`: every chain, or with a supervisor named the one it follows.
-  pub async fn instruction_chains(&self, agent_name: Option<&str>) -> Answer<Page<InstructionChain>> {
-    let whose: Vec<(&str, &str)> = agent_name.map(|name| ("agentName", name)).into_iter().collect();
-
-    Self::answered(self.get(&["instruction-stages"], &whose)).await
-  }
-
-  /// `PUT /instruction-stages/{agentName}`.
-  pub async fn set_instruction_chain(
-    &self,
-    agent_name: &str,
-    chain: &InstructionChainSet,
-  ) -> Answer<InstructionChain> {
-    Self::answered(self.send(Method::PUT, &["instruction-stages", agent_name], chain)).await
-  }
-
-  /// `DELETE /instruction-stages/{agentName}`.
-  pub async fn remove_instruction_chain(&self, agent_name: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["instruction-stages", agent_name])).await
-  }
-
-  /// `GET /instruction-texts`: a supervisor's stage catalogue, or the policy's alone where none is named.
-  pub async fn instruction_texts_read(&self, agent_name: Option<&str>) -> Answer<Page<InstructionText>> {
-    let whose: Vec<(&str, &str)> = agent_name.map(|name| ("agentName", name)).into_iter().collect();
-
-    Self::answered(self.get(&["instruction-texts"], &whose)).await
-  }
-
-  /// `PUT /instruction-texts/{agentName}/{name}`.
-  pub async fn set_instruction_text(
-    &self,
-    agent_name: &str,
-    name: &str,
-    question: &InstructionTextSet,
-  ) -> Answer<InstructionText> {
-    Self::answered(self.send(Method::PUT, &["instruction-texts", agent_name, name], question)).await
-  }
-
-  /// `DELETE /instruction-texts/{agentName}/{name}`.
-  pub async fn remove_instruction_text(&self, agent_name: &str, name: &str) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["instruction-texts", agent_name, name])).await
-  }
-
   /// `POST /supervisors`.
   pub async fn add_supervisor(&self, supervisor: &SupervisorRequest) -> Answer<SupervisorAdded> {
     Self::answered(self.send(Method::POST, &["supervisors"], supervisor)).await

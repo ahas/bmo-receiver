@@ -18,8 +18,6 @@ pub struct Room {
   pub head: String,
   pub name: String,
   pub replaces: String,
-  /// How a room's words are answered, said once in the room's block.
-  pub process: String,
   /// That a voice message arrives as text.
   pub voice: String,
   pub owner_document: String,

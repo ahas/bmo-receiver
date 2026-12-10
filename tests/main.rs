@@ -34,7 +34,6 @@ mod repository;
 mod room;
 mod room_files;
 mod shape;
-mod stages;
 mod talk;
 mod text;
 mod tool_env;

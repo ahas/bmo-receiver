@@ -223,10 +223,8 @@ async fn an_instruction_round_opening_the_session_shows_words_that_called_nobody
 
 #[tokio::test]
 async fn an_instruction_rounds_reply_mark_pins_no_word_that_called_nobody() {
-  let room = OwnersChat::new(
-    StandInSession::new(SESSION, "unused").answering(&["Here.", "<<REPLY #2>> The job ended."]),
-  )
-  .await;
+  let room =
+    OwnersChat::new(StandInSession::new(SESSION, "unused").answering(&["Here.", "The job ended."])).await;
 
   room.hear(1, "the first words").await;
   room.over(1).await;
@@ -285,10 +283,8 @@ fn quiet_refusal() -> Value {
 
 #[tokio::test]
 async fn a_send_into_the_room_from_a_quiet_turn_is_refused_and_one_after_it_is_not() {
-  let room = OwnersChat::new(
-    StandInSession::new(SESSION, "unused").answering(&["Here.", "<<SKIP>>"]).holding_turn(2),
-  )
-  .await;
+  let room =
+    OwnersChat::new(StandInSession::new(SESSION, "unused").answering(&["Here.", ""]).holding_turn(2)).await;
 
   room.hear(1, "the first words").await;
   room.over(1).await;
