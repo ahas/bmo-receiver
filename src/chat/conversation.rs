@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use tokio::task::JoinHandle;
 
+use bmo_chat_client::ChatSend;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use sea_orm::DatabaseConnection;
@@ -25,7 +26,7 @@ use super::lane::Lane;
 use super::mid_turn::{Paragraph, Push};
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
-use super::reply::Sender;
+use super::reply::{OutgoingReply, Sender};
 use super::room::room_context;
 use super::talk::{TalkFailure, TalkRequest};
 use super::thread::ThreadMark;
@@ -37,6 +38,7 @@ use crate::now_ms;
 use crate::receiver::{Inbound, Receiver, Room, rows, wake};
 use crate::roads::Road;
 use crate::rounds;
+use crate::verbs::sends::Sends;
 use crate::{one, run};
 use receiver_codes::SessionReason;
 use receiver_ports::agency::Said;
@@ -239,29 +241,13 @@ pub trait Carrying: Send + Sync {
   ) -> BoxFuture<'a, Result<Reply, Failure>>;
 }
 
-/// Where a round's answer goes out: the room it goes out in, the message it answers, the road it answers on, the
-/// round that wrote it and when the room said the earliest thing it answers.
-pub struct ReplyRoad {
-  pub chat_id: i64,
-  pub reply_to: Option<i64>,
-  pub via: String,
-  pub round: String,
-  pub asked_at: Option<i64>,
-  /// When the round began, in epoch milliseconds: its judgements are the ones written since.
-  pub began: i64,
-  /// How the answer goes out said aloud, where its round asked it with speak.
-  pub spoken: Option<super::spoken::Spoken>,
-}
-
-/// What sends a round's answer into its room, on the road the turn answers on: the number of the message it went
-/// out as and its words, or why nothing went out. Filled by the module that owns the send.
+/// What sends the agent's own words into a room it answers, on the road the turn answers on: the number of the
+/// message it went out as and its words, or why nothing went out. Filled by the module that owns the send.
 pub trait Sending: Send + Sync {
   fn send<'a>(
     &'a self,
     receiver: &'a Receiver,
-    agent: &'a str,
-    road: &'a ReplyRoad,
-    reply: &'a Reply,
+    outgoing: &'a super::reply::OutgoingReply,
   ) -> BoxFuture<'a, Result<Sent, Unsent>>;
 }
 
@@ -402,8 +388,45 @@ struct Conv {
   carried: Option<Carried>,
   // How often the words it opened on were given back by a round that failed.
   given_back: i64,
-  // How the working round's answer goes out said aloud, where the round asked it with speak.
-  spoken: Option<super::spoken::Spoken>,
+  // Whether the round working here put words in the room with its own `say` calls: such a round ends answered,
+  // with no skip written and its window restarted by the send itself.
+  said: bool,
+  // The round working here, as its own sends read it; none before its turn is carried and none once it ends.
+  working: Option<Working>,
+}
+
+/// The round working in a room, as the round's own `say` sends need it: its name, the moment it began, the road
+/// it answers on, the messages it took and how many quiet instructions it carries.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Working {
+  pub round: String,
+  pub began: i64,
+  pub via: String,
+  pub batch: Vec<Inbound>,
+  pub instructions: usize,
+}
+
+/// What one `say` of the agent's own round puts into a room it answers: the words as they go out, the send as its
+/// asker built it where it is no plain line, the message it answers where the call named one, the road it goes on
+/// where the call named one, and how it is said aloud where `speak` asked it.
+pub struct Saying {
+  pub words: String,
+  pub send: Option<ChatSend>,
+  pub reply_to: Option<i64>,
+  pub via: Option<String>,
+  pub spoken: Option<super::spoken::Spoken>,
+}
+
+// The verb the road must perform for a send of the round's own words: the one its send speaks, a voice note where
+// the words go out said aloud, a line otherwise.
+fn send_verb(said: &Saying) -> &'static str {
+  match (&said.send, &said.spoken) {
+    (Some(ChatSend::Voice { .. }), _) | (None, Some(_)) => "voice",
+    (Some(ChatSend::Album { .. }), _) => "album",
+    (Some(ChatSend::Document { .. }), _) => "document",
+    (Some(ChatSend::Photo { .. }), _) => "photo",
+    _ => "text",
+  }
 }
 
 // The words a round that failed left unread, waiting for the room's next round (docs/messages.md, 「Read
@@ -651,7 +674,8 @@ impl Conv {
       timer: None,
       carried: None,
       given_back: 0,
-      spoken: None,
+      said: false,
+      working: None,
     }
   }
 }
@@ -775,6 +799,8 @@ struct State {
   queue: HashMap<i64, Vec<Inbound>>,
   // How many gathered batches have left the queue and not yet reached their conversation.
   delivering: usize,
+  // The end of the window each call opened before its conversation stood, which that conversation takes over.
+  called_windows: HashMap<i64, i64>,
   // Why each room's session was last replaced, which its next turn is told.
   woken: HashMap<i64, String>,
   // Every fold running now, by room.
@@ -1043,6 +1069,7 @@ impl Conversations {
 
       state.queue.remove(&chat_id);
       state.given_back.remove(&chat_id);
+      state.called_windows.remove(&chat_id);
       state.woken.remove(&chat_id);
       state.folding.remove(&chat_id);
       state.speakers.remove(&chat_id);
@@ -1408,11 +1435,16 @@ impl Conversations {
     }
   }
 
-  /// A room's message joins its queue rather than waking the session at once (docs/wake.md, 「The room's queue and
-  /// the round」). The room's window is opened only by the agent's own words going out, never by the words that
-  /// woke it.
-  pub async fn enqueue(&self, message: Inbound, room: Room) {
+  /// A room's message joins its queue rather than waking the session at once; a message that calls the agent opens
+  /// the room's window now, so what the caller adds meanwhile is let in (docs/wake.md, 「The room's queue and the
+  /// round」).
+  pub async fn enqueue(&self, message: Inbound, room: Room, opens_window: bool) {
     let chat_id = message.chat_id;
+
+    if opens_window {
+      self.open_window(chat_id).await;
+    }
+
     let mut state = self.state();
 
     // A wait is on the people whose words it holds: one of them speaking again starts theirs over.
@@ -1458,6 +1490,23 @@ impl Conversations {
     }
   }
 
+  // A call opens its room's window: a conversation already running takes it as its own; otherwise the window is
+  // written down at once and the conversation the queue is about to wake takes it over.
+  async fn open_window(&self, chat_id: i64) {
+    if self.is_active(chat_id) {
+      self.restart_window(chat_id).await;
+      return;
+    }
+
+    let until = now_ms() + self.window_ms().await;
+
+    if self.window_until(chat_id).await < until {
+      self.set_window(chat_id, until).await;
+    }
+
+    self.state().called_windows.insert(chat_id, until);
+  }
+
   async fn deliver(&self, chat_id: i64, batch: Vec<Inbound>, room: Room) {
     self.publish(json!({
       "type": "queued",
@@ -1467,6 +1516,8 @@ impl Conversations {
     }));
 
     if self.is_active(chat_id) {
+      self.state().called_windows.remove(&chat_id);
+
       for message in batch {
         self.forward(message).await;
       }
@@ -1503,6 +1554,7 @@ impl Conversations {
       if state.active.contains_key(&chat_id) {
         false
       } else {
+        let called = state.called_windows.remove(&chat_id).unwrap_or(0);
         let mut conv = Conv::new(chat_id, room, held);
 
         for message in seed {
@@ -1520,6 +1572,7 @@ impl Conversations {
           .buffer
           .iter()
           .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
+        conv.window_until = called;
         self.set_deadline(&mut conv, chat_id, window, false);
         state.active.insert(chat_id, conv);
         true
@@ -1814,19 +1867,10 @@ impl Conversations {
     self.0.briefings.in_flight(chat_id)
   }
 
-  /// The answer of the round working in the room marked to go out said aloud (docs/voiced-notices.md, 「An answer
-  /// said aloud」): whether a round stood there to mark. A later mark of the same round replaces the earlier one.
-  pub fn speak(&self, chat_id: i64, spoken: super::spoken::Spoken) -> bool {
-    let mut state = self.state();
-
-    match state.active.get_mut(&chat_id) {
-      Some(conv) if conv.in_flight => {
-        conv.spoken = Some(spoken);
-
-        true
-      }
-      _ => false,
-    }
+  /// Whether a round of the agent's is working in the room now, which is the one place its own `say` sends put
+  /// words into a room (docs/messages.md, 「What an agent can send back」).
+  pub fn round_working(&self, chat_id: i64) -> bool {
+    self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight && conv.working.is_some())
   }
 
   /// Whether a room has fallen silent for this agent: the rest closes its road and nothing else would answer it.
@@ -1852,6 +1896,167 @@ impl Conversations {
   /// Whether the rest closes this agent's own road, in every room alike: no round on it could be taken now.
   pub async fn road_rests(&self) -> bool {
     self.0.health.road_rests(&self.0.receiver, self.agent()).await
+  }
+
+  /// The agent's own round puts words into a room it answers: the room's gates first — its silence, the chain's
+  /// hold on the agent, the verb the road performs and the agent's standing to send there — then the send on the
+  /// road the turn answers on, tried the policy's number of times, then everything that follows the room's answer
+  /// going out: the window, the situation note, the sent event, the hand to the receiver, the relays waiting on
+  /// the round's orders and the summary of a notice turn (docs/messages.md, 「What an agent can send back」).
+  /// `turn_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the
+  /// words go into, `chat_id` — the same room wherever the call named none.
+  pub async fn say(
+    &self,
+    target: &Conversations,
+    turn_chat: i64,
+    chat_id: i64,
+    said: Saying,
+  ) -> Result<Sent, String> {
+    let receiver = self.receiver();
+    let agent = self.agent().to_owned();
+    let working = self
+      .state()
+      .active
+      .get(&turn_chat)
+      .filter(|conv| conv.in_flight)
+      .and_then(|conv| conv.working.clone())
+      .ok_or_else(|| format!("no round of {agent} is working to say this with"))?;
+    let verb = send_verb(&said);
+    let via = said.via.or_else(|| match working.via.as_str() {
+      "" => None,
+      road => Some(road.to_owned()),
+    });
+
+    // The room's gates, as the round's own answer stood before them: silence, and the chain keeping the agent's
+    // words off the service the room is answered on.
+    if target.silenced(chat_id).await {
+      return Err(format!("chat {chat_id} has fallen silent for {agent}: nothing was sent there"));
+    }
+
+    if let Some(why) = target.withheld(&receiver, chat_id, via.as_deref().unwrap_or_default()).await {
+      println!("chat {chat_id}: the words of {agent} are withheld: {why}");
+
+      return Err(why);
+    }
+
+    // The road performs the verb, the room stands open, and the agent sends there as its own name.
+    let sends = Sends::new(receiver.clone(), Some(agent.clone()), via.clone());
+
+    sends.road(chat_id, verb).await.map_err(|why| why.to_string())?;
+
+    // The room is shown typing while the words are on their way (docs/messages.md, 「Typing」).
+    target.shown_typing(chat_id, true).await;
+
+    // The line answers the message the call names; where it names none, the message the turn itself answers —
+    // no word at all where the round opened on none.
+    let answers = if working.batch.is_empty() { None } else { Some(()) };
+    let (reply_to, asked_at) = {
+      let state = target.state();
+
+      state.active.get(&chat_id).map_or((said.reply_to, None), |conv| {
+        (said.reply_to.or_else(|| answers.and(conv.reply_target)), conv.asked_at)
+      })
+    };
+    let outgoing = OutgoingReply {
+      agent: Some(agent.clone()),
+      chat_id,
+      text: said.words,
+      reply_to,
+      via: via.clone(),
+      round_started_at: Some(working.began),
+      round: Some(working.round.clone()),
+      asked_at,
+      spoken: said.spoken,
+      send: said.send,
+    };
+    let sent = target.send_tried(&outgoing).await?;
+
+    // Everything that follows the room's answer going out (docs/wake.md, 「The room's queue and the round」): the
+    // room waits no longer, its window follows the agent's own words, and the round that said them is no silent
+    // one.
+    if let Some(conv) = target.state().active.get_mut(&chat_id) {
+      conv.asked_at = None;
+    }
+
+    if let Some(conv) = self.state().active.get_mut(&turn_chat) {
+      conv.said = true;
+    }
+
+    target.restart_window(chat_id).await;
+
+    if receiver.situation_updates() && unified_session(&receiver, target.agent()).await {
+      super::situation::owe(receiver.db(), target.lane(), chat_id).await;
+    }
+
+    target.publish(json!({
+      "type": "sent",
+      "chatId": chat_id,
+      "messageId": sent.message_id,
+      "detail": sent.text,
+      "round": working.round,
+    }));
+
+    let room = target.state().active.get(&chat_id).map_or(Room::default(), |conv| conv.room);
+    target.hand_filed(chat_id, sent.message_id, via.as_deref().unwrap_or_default(), room).await;
+    target.relay_answer(chat_id, &sent.text).await;
+
+    // A line handed here with an answer wanted back is out now, so the room's next answer goes back to the room
+    // that asked; armed after this answer's own relay, so the line itself is never relayed.
+    let ids = self
+      .state()
+      .active
+      .get(&turn_chat)
+      .and_then(|conv| conv.carried.as_ref().map(|carried| carried.own.clone()))
+      .unwrap_or_default();
+
+    if let Err(why) = super::relays::arm(receiver.db(), chat_id, &ids).await {
+      eprintln!("chat {chat_id}: the relays waiting on this round's orders were not armed: {why}");
+    }
+
+    // A notice turn of the room the agent's owner account is reached in is heard as well as read
+    // (docs/voiced-notices.md, 「The summary of a notice turn」): nobody spoke in its round, and it sent a line.
+    let agents = rows::agent_message_ids(receiver.db(), chat_id, &working.batch).await.unwrap_or_default();
+
+    if !super::briefing::somebody_spoke(&working.batch, &agents)
+      && working.instructions > 0
+      && target.own_account_room().await == Some(chat_id)
+      && super::briefing::speaks(&receiver, target.agent()).await
+    {
+      let mut held = target.state().active.get(&chat_id).map(|conv| conv.held.clone());
+
+      if let Some(held) = held.as_mut() {
+        target.summarise(chat_id, held, via.as_deref().unwrap_or_default(), &sent).await;
+      }
+    }
+
+    Ok(sent)
+  }
+
+  // The round's own words put into the room, tried the round policy's number of times, its gap apart: the message
+  // as it went out, or the one sentence saying why nothing went. A send that failed after it may have reached the
+  // chat service is not tried again, so the room never reads it twice.
+  async fn send_tried(&self, outgoing: &OutgoingReply) -> Result<Sent, String> {
+    let tries = CHAT_ROUND.send.tries.max(1);
+    let mut why = String::new();
+
+    for tried in 1..=tries {
+      match self.0.sending.send(&self.0.receiver, outgoing).await {
+        Ok(sent) => return Ok(sent),
+        Err(unsent) if unsent.may_have_gone => {
+          return Err(format!(
+            "the line may have reached the room though its send failed, so it was not sent again: {}",
+            unsent.reason
+          ));
+        }
+        Err(unsent) => why = unsent.reason,
+      }
+
+      if tried < tries {
+        tokio::time::sleep(self.0.receiver.send_again_pace()).await;
+      }
+    }
+
+    Err(format!("the line was not sent after {tries} tries: {why}"))
   }
 
   pub async fn close(&self, chat_id: i64) {
@@ -1916,8 +2121,9 @@ impl Conversations {
       }
 
       conv.in_flight = true;
-      // A round's answer goes out said aloud only where that round asked it.
-      conv.spoken = None;
+      // The round has said nothing yet, and stands by no name yet.
+      conv.said = false;
+      conv.working = None;
     }
 
     // Every turn is shown as its agent's, from whatever it comes to: the default answerer as the room's own voice,
@@ -2279,13 +2485,6 @@ impl Conversations {
     }
   }
 
-  // The message the next answer is pinned to, where one is: none where the round set none.
-  fn reply_target(&self, chat_id: i64, target: Option<i64>) {
-    if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      conv.reply_target = target;
-    }
-  }
-
   // Whether every instruction this round carries is an agent-only notice: a record the agent reads and no room
   // hears. A round of such rows alone sends no message (docs/bmo-window.md, 「Quiet instruction」).
   async fn agent_only_round(receiver: &Receiver, ids: &[i64]) -> bool {
@@ -2462,6 +2661,18 @@ impl Conversations {
       .quiet(quiet),
     );
 
+    // The round stands for its own sends to read: its name, the moment it began, the road it answers on, the
+    // messages it took and the instructions it carries.
+    if let Some(conv) = self.state().active.get_mut(&chat_id) {
+      conv.working = Some(Working {
+        round: round.to_owned(),
+        began,
+        via: via.clone(),
+        batch: batch.clone(),
+        instructions: instructions.len(),
+      });
+    }
+
     let started = now_ms();
     let asking = Asking {
       chat_id,
@@ -2493,9 +2704,21 @@ impl Conversations {
 
       if carried.roads.len() > roads.len() {
         via = self.road_of(chat_id, &batch, &carried.roads).await?;
+
+        if let Some(conv) = self.state().active.get_mut(&chat_id) {
+          if let Some(working) = conv.working.as_mut() {
+            working.via = via.clone();
+          }
+        }
       }
 
       instructions.extend(carried.pushed_instructions.iter().cloned());
+
+      if let Some(conv) = self.state().active.get_mut(&chat_id) {
+        if let Some(working) = conv.working.as_mut() {
+          working.instructions = instructions.len();
+        }
+      }
 
       pushed = carried.into_shown();
     }
@@ -2540,6 +2763,12 @@ impl Conversations {
       batch.extend(pushed);
       self.consume(chat_id, &batch).await;
       held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
+
+      if let Some(conv) = self.state().active.get_mut(&chat_id) {
+        if let Some(working) = conv.working.as_mut() {
+          working.batch = batch.clone();
+        }
+      }
     }
 
     // An agent-only notice alone in a round is a quiet turn: the agent reads it, and nothing goes into the room.
@@ -2593,108 +2822,11 @@ impl Conversations {
     // The room is about to be answered, so a replacement is behind it.
     self.state().woken.remove(&chat_id);
 
-    // With no mark to pin the answer to, it goes out as no reply to any message.
-    self.reply_target(chat_id, None);
-
-    let waiting = {
-      let state = self.state();
-
-      state
-        .active
-        .get(&chat_id)
-        .map(|conv| (conv.reply_target, conv.asked_at, conv.spoken.clone()))
-    };
-    let (reply_to, asked_at, spoken) = waiting.unwrap_or((None, None, None));
-    // The round is answered only once its message went out (docs/wake.md, 「The room's queue and the round」): a
-    // message no try put into the room fails the round before its read mark is written, and every word it read
-    // waits for the next.
-    let sent = if self.silenced(chat_id).await {
-      None
-    } else if let Some(why) = self.withheld(&receiver, chat_id, &via).await? {
-      println!("chat {chat_id}: the answer of {} is withheld: {why}", self.agent());
-
-      None
-    } else {
-      let road = ReplyRoad {
-        chat_id,
-        reply_to,
-        via: via.to_owned(),
-        round: round.to_owned(),
-        asked_at,
-        began,
-        spoken,
-      };
-
-      // The answer is let through: the room is shown typing until the round ends (docs/messages.md, 「Typing」).
-      self.shown_typing(chat_id, true).await;
-
-      match self.send_tried(&receiver, &road, &reply).await {
-        Ok(sent) => Some(sent),
-        Err(failure) => {
-          self.give_back_words(chat_id, batch);
-
-          return Err(failure);
-        }
-      }
-    };
-
-    self.persist(&held).await;
-
-    if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      conv.answered = true;
-    }
-
-    // The room's window follows the agent's own words going out, and nothing else (docs/wake.md, 「The names and
-    // the window」): a turn that says nothing leaves it closed.
-    if sent.is_some() {
-      self.restart_window(chat_id).await;
-    }
-
-    if let Some(sent) = &sent {
-      if let Some(conv) = self.state().active.get_mut(&chat_id) {
-        conv.asked_at = None;
-      }
-
-      // The room is owed its situation note from this answer on, and is the room the agent last answered in.
-      if receiver.situation_updates() && unified_session(&receiver, self.agent()).await {
-        super::situation::owe(receiver.db(), self.lane(), chat_id).await;
-      }
-
-      self.publish(json!({
-        "type": "sent",
-        "chatId": chat_id,
-        "messageId": sent.message_id,
-        "detail": sent.text,
-        "round": round,
-      }));
-
-      self.hand_filed(chat_id, sent.message_id, &via, room).await;
-      self.relay_answer(chat_id, &sent.text).await;
-
-      // A line handed here with an answer wanted back is out now, so the room's next answer goes back to the room
-      // that asked; armed after this answer's own relay, so the line itself is never relayed.
-      if let Err(why) = super::relays::arm(receiver.db(), chat_id, &ids).await {
-        eprintln!("chat {chat_id}: the relays waiting on this round's orders were not armed: {why}");
-      }
-    }
-
-    // A notice turn of the room the agent's owner account is reached in is heard as well as read
-    // (docs/voiced-notices.md, 「The summary of a notice turn」): nobody spoke in its round, a line the service itself
-    // put in the room being nobody, and it sent a line.
-    let agents = rows::agent_message_ids(self.0.receiver.db(), chat_id, &batch).await.unwrap_or_default();
-
-    if let Some(sent) = &sent
-      && !super::briefing::somebody_spoke(&batch, &agents)
-      && !instructions.is_empty()
-      && self.own_account_room().await == Some(chat_id)
-      && super::briefing::speaks(&receiver, self.agent()).await
-    {
-      self.summarise(chat_id, &mut held, &via, sent).await;
-    }
-
-    if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      conv.in_flight = false;
-    }
+    // The turn's text never goes out: the round's words reach the room only as its own `say` calls put them there
+    // (docs/messages.md, 「What an agent can send back」). The round log keeps the text, and the round ends as a
+    // silent one does — its read mark kept and its room answered — its skip written only where the round said
+    // nothing at all.
+    self.silent_end(chat_id, &batch, &held, None).await?;
 
     log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
 
@@ -2704,41 +2836,10 @@ impl Conversations {
     Ok(())
   }
 
-  // The round's message put into its room, tried the round policy's number of times, its gap apart: the message
-  // as it went out, or the round's failure, naming the last try's reason, where no try put it in. A send that
-  // failed after it may have reached the chat service is not tried again, so the room never reads it twice.
-  async fn send_tried(
-    &self,
-    receiver: &Receiver,
-    road: &ReplyRoad,
-    reply: &Reply,
-  ) -> Result<Sent, Failure> {
-    let tries = CHAT_ROUND.send.tries.max(1);
-    let mut why = String::new();
-
-    for tried in 1..=tries {
-      match self.0.sending.send(receiver, self.agent(), road, reply).await {
-        Ok(sent) => return Ok(sent),
-        Err(unsent) if unsent.may_have_gone => {
-          return Err(Failure::Failed(format!(
-            "the round's message may have reached the room though its send failed, so it was not sent again: {}",
-            unsent.reason
-          )));
-        }
-        Err(unsent) => why = unsent.reason,
-      }
-
-      if tried < tries {
-        tokio::time::sleep(receiver.send_again_pace()).await;
-      }
-    }
-
-    Err(Failure::Failed(format!("the round's message was not sent after {tries} tries: {why}")))
-  }
-
-  // A round that ends in silence: its session kept, its skip written down with why it sent nothing and the round
-  // over, as an answered round is once its answer has gone out; a round of the system's lines alone closes a
-  // conversation nothing keeps open.
+  // A round that ends in silence: its session kept, its read mark written and its room answered, the round over;
+  // a round of the system's lines alone closes a conversation nothing keeps open. Where the round put words in the
+  // room with its own `say` calls its skip is no part of its ending — the sends themselves are written down — and
+  // where it said nothing its skip is written with why.
   async fn silent_end(
     &self,
     chat_id: i64,
@@ -2748,20 +2849,23 @@ impl Conversations {
   ) -> Result<(), Failure> {
     self.keep_session(chat_id, held);
 
-    let consumed = {
+    let (consumed, said) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
         return Ok(());
       };
 
       conv.asked_at = None;
-      conv.held.last_consumed_id
+      (conv.held.last_consumed_id, conv.said)
     };
 
     self.persist(held).await;
-    self
-      .record_skip(chat_id, (!batch.is_empty()).then_some(consumed).flatten(), reason)
-      .await;
+
+    if !said {
+      self
+        .record_skip(chat_id, (!batch.is_empty()).then_some(consumed).flatten(), reason)
+        .await;
+    }
 
     let close = {
       let mut state = self.state();
@@ -2770,6 +2874,7 @@ impl Conversations {
       };
 
       conv.in_flight = false;
+      conv.working = None;
 
       if batch.is_empty() {
         !conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty()

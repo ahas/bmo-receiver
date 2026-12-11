@@ -166,7 +166,7 @@ impl Rounds {
   }
 
   async fn hear(&self, message_id: i64, text: &str) {
-    self.added.enqueue(said(message_id, text), owners_room()).await;
+    self.added.enqueue(said(message_id, text), owners_room(), false).await;
   }
 
   // A quiet instruction for the supervisor in the room, its row handing back `run` where it names one.
@@ -248,8 +248,8 @@ async fn another_supervisors_round_is_the_default_answerers_round() {
   assert!(prompt.contains("TURN SCOPE"), "the round is composed as every agent's is: {prompt}");
   assert!(prompt.contains(FIRST));
   assert!(
-    rounds.sent().iter().any(|send| send.contains(ANSWER)),
-    "its answer goes out: {:?}",
+    rounds.sent().iter().all(|send| !send.contains(ANSWER)),
+    "the round's own text goes out as no message: {:?}",
     rounds.sent()
   );
 }

@@ -1,15 +1,16 @@
-//! A round's answer sent into its room (docs/receiver.md, 「The answer goes out」): the session's scaffolding and
-//! the send's own markers taken off, the dashes replaced, and sent on the road the turn
+//! The agent's own words sent into a room it answers (docs/receiver.md, 「The answer goes out」): the session's
+//! scaffolding and the send's own markers taken off, the dashes replaced, and sent on the road the turn
 //! answers on — the one its words came in on where that road reaches the room — in the one send that road divides
 //! into its parts, the first pinned to the message it answers, folded only where the answer's own mark asks it
-//! (docs/wake.md, 「Folds」). An answer its round asked said aloud goes out as a voice note in the agent's own voice,
-//! its words beside it, where the voice engine spoke it, and written where it did not (docs/voiced-notices.md, 「An
-//! answer said aloud」). What went out names the round that wrote it, is attached to the run the round's turn
-//! opened at the agency, and the send's own verdict is written beside the round's.
+//! (docs/wake.md, 「Folds」). Words go into a room only as a `say` of the agent's own round asks this send; the
+//! round's turn text never goes out. An answer its round asked said aloud goes out as a voice note in the agent's
+//! own voice, its words beside it, where the voice engine spoke it, and written where it did not
+//! (docs/voiced-notices.md, 「An answer said aloud」). What went out names the round that wrote it, is attached to
+//! the run the round's turn opened at the agency, and the send's own verdict is written beside the round's.
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
 
-use super::conversation::{BoxFuture, Reply, ReplyRoad, Sent, Unsent};
+use super::conversation::{BoxFuture, Sent, Unsent};
 use super::spoken::{self, Spoken, Voiced};
 use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
@@ -22,7 +23,8 @@ use crate::verbs::sends::{keep_sent_files, kept_words};
 
 /// An answer bound for a room: the agent whose answer it is, its words, the message it answers, the road its words
 /// came in on, when the round that wrote it began and its name, and when the room said the earliest thing it
-/// answers. An answer naming no agent is the default answerer's.
+/// answers. An answer naming no agent is the default answerer's. Where the answer is no plain line but a voice
+/// note, an album or a file its asker built, `send` holds it and `text` stands as the words the room keeps.
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct OutgoingReply {
@@ -40,6 +42,9 @@ pub struct OutgoingReply {
   /// How the answer goes out said aloud, where its round asked it with speak.
   #[serde(skip)]
   pub spoken: Option<Spoken>,
+  /// The send as its asker built it, where the answer is no plain line.
+  #[serde(skip)]
+  pub send: Option<ChatSend>,
 }
 
 // The round's judgements that were written before the message existed, filed by the gate, whose they are, under
@@ -184,15 +189,17 @@ async fn carry(
   voiced: Option<Voiced>,
 ) -> Result<Sent, Unsent> {
   let chat_id = reply.chat_id;
-  // A voice note says the answer and carries its words, which a road folds under it.
-  let send = match &voiced {
-    Some(voiced) => ChatSend::Voice {
+  // A voice note says the answer and carries its words, which a road folds under it; a send its asker built goes
+  // as it was built; else the answer goes out as a plain line.
+  let send = match (&voiced, &reply.send) {
+    (Some(voiced), _) => ChatSend::Voice {
       audio: FileBody::Inline(voiced.sound.clone()),
       said: text.to_owned(),
       caption: None,
       transcript: None,
     },
-    None => ChatSend::Text {
+    (None, Some(send)) => send.clone(),
+    (None, None) => ChatSend::Text {
       text: text.to_owned(),
       silent: false,
       fold,
@@ -344,30 +351,9 @@ impl crate::chat::conversation::Sending for Sender {
   fn send<'a>(
     &'a self,
     _receiver: &'a Receiver,
-    agent: &'a str,
-    road: &'a ReplyRoad,
-    reply: &'a Reply,
+    outgoing: &'a OutgoingReply,
   ) -> BoxFuture<'a, Result<Sent, Unsent>> {
-    Box::pin(async move {
-      send_reply(
-        &self.0,
-        &OutgoingReply {
-          agent: Some(agent.to_owned()),
-          chat_id: road.chat_id,
-          text: reply.text.clone(),
-          reply_to: road.reply_to,
-          via: match road.via.as_str() {
-            "" => None,
-            via => Some(via.to_owned()),
-          },
-          round_started_at: Some(road.began),
-          round: Some(road.round.to_owned()),
-          asked_at: road.asked_at,
-          spoken: road.spoken.clone(),
-        },
-      )
-      .await
-    })
+    Box::pin(async move { send_reply(&self.0, outgoing).await })
   }
 }
 

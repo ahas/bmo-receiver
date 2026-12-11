@@ -150,20 +150,14 @@ enum PictureSource {
   },
 }
 
-/// One picture, or several as one album: none that a room keeps goes into another room or out of a job, the
-/// road is asked before anything is uploaded, a label is drawn in where one is named, and what did not go is
-/// said by address with why. A web address goes as it stands; a file under the data root goes from the disk, read
-/// only as the send carries it, since no road reaches this machine's data root. Anything else is refused before
-/// anything goes. No caption goes with them: what the agent says of them is its round's message.
-pub async fn photo(
-  reach: &Reach,
-  sends: &Sends,
-  data_root: &DataRoot,
-  chat_id: i64,
+// The pictures as a send takes them: each address and label trimmed, the empty left out, none that a room keeps
+// going into another room or out of a job, and nothing going on where not one picture stands.
+fn taken_pictures(
   pictures: &[Picture],
-  reply_to: Option<i64>,
+  chat_id: i64,
+  stores: &[PathBuf],
   job: bool,
-) -> Result<Vec<String>, VerbError> {
+) -> Result<Vec<(String, String)>, VerbError> {
   let pictures: Vec<(String, String)> = pictures
     .iter()
     .map(|picture| {
@@ -179,24 +173,33 @@ pub async fn photo(
     return Err(VerbError::Refused("a picture to send and the room to send it to".to_owned()));
   }
 
-  let stores = room_stores(data_root);
-
-  if let Some(refusal) = pictures.iter().find_map(|(url, _)| room_file_refusal(url, chat_id, &stores, job))
-  {
+  if let Some(refusal) = pictures.iter().find_map(|(url, _)| room_file_refusal(url, chat_id, stores, job)) {
     return Err(VerbError::Refused(refusal));
   }
 
-  let road = sends.road(chat_id, "album").await?;
+  Ok(pictures)
+}
+
+// The pictures as the road takes them, each resolved and its label drawn in where one was named, with the
+// addresses whose label could not be drawn in kept aside for the lines that say so.
+async fn picture_items(
+  reach: &Reach,
+  data_root: &DataRoot,
+  chat_id: i64,
+  pictures: &[(String, String)],
+  stores: &[PathBuf],
+  job: bool,
+) -> Result<(Vec<AlbumItem>, Vec<String>), VerbError> {
   let mut unlabelled: Vec<String> = vec![];
   let mut items: Vec<AlbumItem> = vec![];
 
-  for (url, label) in &pictures {
+  for (url, label) in pictures {
     let source = picture_source(data_root, url).await?;
 
     // The path a relative address resolved to may stand in another room's store, which the first check could
     // not read from the address as it was written.
     if let PictureSource::Kept { .. } = &source
-      && let Some(refusal) = resolved_room_refusal(data_root, url, chat_id, &stores, job)
+      && let Some(refusal) = resolved_room_refusal(data_root, url, chat_id, stores, job)
     {
       return Err(VerbError::Refused(refusal));
     }
@@ -221,6 +224,28 @@ pub async fn photo(
       }),
     });
   }
+
+  Ok((items, unlabelled))
+}
+
+/// One picture, or several as one album: none that a room keeps goes into another room or out of a job, the
+/// road is asked before anything is uploaded, a label is drawn in where one is named, and what did not go is
+/// said by address with why. A web address goes as it stands; a file under the data root goes from the disk, read
+/// only as the send carries it, since no road reaches this machine's data root. Anything else is refused before
+/// anything goes. No caption goes with them: what the agent says of them is its round's own `say`.
+pub async fn photo(
+  reach: &Reach,
+  sends: &Sends,
+  data_root: &DataRoot,
+  chat_id: i64,
+  pictures: &[Picture],
+  reply_to: Option<i64>,
+  job: bool,
+) -> Result<Vec<String>, VerbError> {
+  let stores = room_stores(data_root);
+  let pictures = taken_pictures(pictures, chat_id, &stores, job)?;
+  let road = sends.road(chat_id, "album").await?;
+  let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, job).await?;
 
   let sent = sends
     .send(
@@ -272,6 +297,39 @@ pub async fn photo(
   });
 
   Ok(lines)
+}
+
+/// The album a captioned picture send carries, its pictures taken as `photo` takes them and its caption the words
+/// the round says with them, with the lines saying which went without their label drawn in. Nothing goes out
+/// here: the round's own send carries the album (docs/messages.md, 「What an agent can send back」).
+pub async fn album(
+  reach: &Reach,
+  data_root: &DataRoot,
+  chat_id: i64,
+  pictures: &[Picture],
+  caption: Option<String>,
+  job: bool,
+) -> Result<(ChatSend, Vec<String>), VerbError> {
+  let stores = room_stores(data_root);
+  let pictures = taken_pictures(pictures, chat_id, &stores, job)?;
+  let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, job).await?;
+  let mut lines: Vec<String> = vec![];
+
+  if !unlabelled.is_empty() {
+    lines.push(format!(
+      "sent without the label drawn in ({}):\n{}",
+      unlabelled.len(),
+      unlabelled.join("\n")
+    ));
+  }
+
+  Ok((
+    ChatSend::Album {
+      items,
+      caption,
+    },
+    lines,
+  ))
 }
 
 /// One file of a file send: the path it stands at, and the name the room reads it under where one is named.
@@ -347,7 +405,7 @@ async fn taken_file(
 }
 
 /// One file or several: one goes as a document, several as one album, each from this machine's disk, with no
-/// caption, since what the agent says of them is its round's message.
+/// caption, since what the agent says of them is its round's own `say`.
 pub async fn file(
   reach: &Reach,
   sends: &Sends,
@@ -442,6 +500,51 @@ pub async fn file(
   }
 
   Ok(lines)
+}
+
+/// The album a captioned file send carries: one file goes as an album of one, several as one album, each from
+/// this machine's disk as `file` takes them, and its caption the words the round says with them. Nothing goes out
+/// here: the round's own send carries the album (docs/messages.md, 「What an agent can send back」).
+pub async fn files_album(
+  reach: &Reach,
+  data_root: &DataRoot,
+  chat_id: i64,
+  files: &[SendFile],
+  caption: Option<String>,
+  job: bool,
+  limit: Option<&FileLimit>,
+) -> Result<ChatSend, VerbError> {
+  let mut held: Vec<TakenFile> = vec![];
+
+  for file in files {
+    let path = file.path.trim();
+
+    if !path.is_empty() {
+      held.push(
+        taken_file(reach, data_root, chat_id, path, file.name.as_deref(), job, limit).await?,
+      );
+    }
+  }
+
+  if held.is_empty() {
+    return Err(VerbError::Refused("a file to send and the room to send it to".to_owned()));
+  }
+
+  let items: Vec<AlbumItem> = held
+    .into_iter()
+    .map(|file| {
+      AlbumItem::File(FileItem {
+        bytes: file.body(),
+        name: file.name,
+        mime: file.mime,
+      })
+    })
+    .collect();
+
+  Ok(ChatSend::Album {
+    items,
+    caption,
+  })
 }
 
 // One picture resolved: a web address as it stands, or a file under the data root by where it stands. An address

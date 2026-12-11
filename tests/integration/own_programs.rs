@@ -15,7 +15,7 @@ use bmo_receiver::chat::handoff::pending_key;
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::room::room_context;
 use bmo_receiver::chat::runner::Runner;
-use bmo_receiver::chat::spoken::Spoken;
+use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Inbound, Room};
 use bmo_receiver::roads::{brief, own_program};
@@ -167,7 +167,7 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
     async move {
       let message = said(chat_id, message_id, text);
 
-      bmo_receiver::receiver::Runner::hand(&runner, AGENT, &[], &message, room(chat_id), false)
+      bmo_receiver::receiver::Runner::hand(&runner, AGENT, &[], &message, room(chat_id), false, false)
         .await;
     }
   };
@@ -220,8 +220,22 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
     "the room's turn after is held on the main lane"
   );
   assert!(
-    bmo_receiver::receiver::Runner::speak(&runner, AGENT, OWN, Spoken::default()),
-    "a mark said aloud reaches the round working in the room"
+    bmo_receiver::receiver::Runner::say(
+      &runner,
+      AGENT,
+      OWN,
+      OWN,
+      Saying {
+        words: "said in the room of its own".to_owned(),
+        send: None,
+        reply_to: None,
+        via: None,
+        spoken: None,
+      },
+    )
+    .await
+    .is_ok(),
+    "a say reaches the round working in the room"
   );
 
   session.let_go();

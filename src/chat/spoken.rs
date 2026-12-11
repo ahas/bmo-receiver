@@ -1,22 +1,18 @@
 //! An answer said aloud (docs/voiced-notices.md, 「An answer said aloud」): an agent's round asks with `speak` that
-//! the answer it writes in the room it answers go out as a voice note in the agent's own voice. The answer is
-//! written and checked by the round's stages as every answer is; once it has passed them, the voice engine speaks
-//! it as a briefing of the kind `speech`, the agent speaking as itself, which a listener showing the speaker plays,
-//! and the note goes out on the room's road with the answer's words beside it.
+//! its own words go out as a voice note in the agent's own voice. The voice engine speaks them as a briefing of the
+//! kind `speech`, the agent speaking as itself, which a listener showing the speaker plays, and the note goes out
+//! on the room's road with the words beside it, the same send every other `say` of the round makes.
 
 use std::time::Duration;
 
 use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_policy::fill_marks;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::voice::NewBriefing;
-use room_calls::sends::{Asker, SpeakInput};
+use room_calls::sends::SpeakInput;
 
 use super::briefing::voice_of;
-use super::handed::{own_round, turn_room};
 use crate::receiver::Receiver;
-use crate::verbs::sends::Sends;
 
 /// The kind of briefing an answer said aloud is: the agent speaking as itself in a room.
 pub const SPEECH: &str = "speech";
@@ -53,57 +49,21 @@ fn emotion_of(input: &SpeakInput) -> Result<Option<String>, String> {
   )
 }
 
-/// `speak` asked: the answer of the asker's round in the room it answers marked to go out said aloud, answered with
-/// the line saying so, or the one sentence saying why nothing was marked. Only a round of the asker's own, in the
-/// room it answers, is marked, and only where the agent has a voice, a voice engine is named, the emotion is one of
-/// the set and the room's road performs a voice note.
-pub async fn mark(receiver: &Receiver, asker: &Asker, input: &SpeakInput) -> Result<String, String> {
-  let agent = asker.agent_name.as_deref().map(str::trim).unwrap_or_default().to_owned();
-  let room = asker.room.or_else(|| turn_room(asker)).unwrap_or_default();
-  let outside = || {
-    SendRefusal::SpeakOutsideRound {
-      agent: agent.clone(),
-      room,
-    }
-    .to_string()
-  };
-
-  if agent.is_empty() || !own_round(receiver, asker) || turn_room(asker) != Some(room) {
-    return Err(outside());
-  }
-
+/// `speak` asked in the agent's own round: how its words go out said aloud, or the one sentence saying why they
+/// cannot — an emotion outside the set, no voice engine named, or no voice of the agent's own. The road's voice
+/// verb is asked of it by the send itself.
+pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) -> Result<Spoken, String> {
   let emotion = emotion_of(input)?;
 
   if receiver.units().voice.is_none() {
     return Err(SendRefusal::SpeakNoEngine.to_string());
   }
 
-  if voice_of(receiver, &agent).await.is_none() {
-    return Err(SendRefusal::SpeakVoiceless { agent }.to_string());
+  if voice_of(receiver, agent).await.is_none() {
+    return Err(SendRefusal::SpeakVoiceless { agent: agent.to_owned() }.to_string());
   }
 
-  Sends::new(receiver.clone(), Some(agent.clone()), asker.via.clone())
-    .road(room, "voice")
-    .await
-    .map_err(|why| why.to_string())?;
-
-  let marked = receiver.runner().is_some_and(|runner| {
-    runner.speak(
-      &agent,
-      room,
-      Spoken {
-        emotion: emotion.clone(),
-      },
-    )
-  });
-
-  if !marked {
-    return Err(outside());
-  }
-
-  let said = emotion.map_or_else(|| "plainly".to_owned(), |emotion| format!("with the emotion {emotion}"));
-
-  Ok(fill_marks(&CHAT_ROUND.voice.speak_marked, &[("emotion", &said)]))
+  Ok(Spoken { emotion })
 }
 
 /// The answer's words spoken in the agent's own voice as a `speech` of the room, its sound once it is done, or why

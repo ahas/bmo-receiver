@@ -1,8 +1,7 @@
-//! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): a send is
-//! carried only in its agent's own round and only where it holds no words, and every other send — words for
-//! another room, a command at a shell, a job, a worker, a unit's process, a script — is queued as an order for the
-//! room's supervisor carrying what was asked, which that supervisor's round there writes as its message, checked
-//! by its instruction stages, or lets go.
+//! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): the agent's
+//! own round says its words straight into a room the agent answers, and every other send — words for another
+//! supervisor's room, a command at a shell, a job, a worker, a unit's process, a script — is queued as an order
+//! for the room's supervisor carrying what was asked, which that supervisor's round there says, or lets go.
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -49,6 +48,25 @@ pub fn own_round(receiver: &Receiver, asker: &Asker) -> bool {
   !asker.job && receiver.runner().is_some_and(|runner| runner.in_round(agent.trim(), room))
 }
 
+/// Whether the words of the asker's own round go straight into `chat`: the room its turn works in, or one the
+/// asker's own agent answers. Only another supervisor's room is handed to (docs/messages.md, 「What an agent can
+/// send back」).
+pub async fn goes_direct(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<bool, NotReceived> {
+  if turn_room(asker) == Some(chat) {
+    return Ok(true);
+  }
+
+  let agent = asker.agent_name.as_deref().map(str::trim).unwrap_or_default();
+
+  agents::answers(
+    receiver,
+    agent,
+    chat,
+    crate::listings::Asked::By("a line said in its own turn"),
+  )
+  .await
+}
+
 /// Who handed the words, as the order names them.
 fn who(asker: &Asker) -> String {
   let handed = &CHAT_ROUND.handed;
@@ -89,6 +107,14 @@ pub fn asked(asker: &Asker, act: &Act) -> String {
       }
 
       (lines, input.reply_to)
+    }
+    Act::Speak(input) => {
+      let emotion = input.emotion.as_deref().unwrap_or("plainly");
+
+      (
+        vec![fill_marks(&handed.said_aloud, &[("emotion", emotion), ("text", &input.text)])],
+        input.reply_to,
+      )
     }
     Act::Talk(input) => (spoken(input), input.reply_to),
     other => {

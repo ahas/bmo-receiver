@@ -137,16 +137,17 @@ impl crate::receiver::Runner for Runner {
     files: &'a [Inbound],
     message: &'a Inbound,
     room: Room,
+    opens_window: bool,
     _window_only: bool,
   ) -> BoxFuture<'a, bool> {
     Box::pin(async move {
       let conversations = self.in_room(agent, message.chat_id).await;
 
       for file in files {
-        conversations.enqueue(file.clone(), room).await;
+        conversations.enqueue(file.clone(), room, false).await;
       }
 
-      conversations.enqueue(message.clone(), room).await;
+      conversations.enqueue(message.clone(), room, opens_window).await;
 
       true
     })
@@ -204,10 +205,21 @@ impl crate::receiver::Runner for Runner {
     self.lanes(agent).iter().any(|conversations| conversations.in_quiet_turn(chat_id))
   }
 
-  fn speak(&self, agent: &str, chat_id: i64, spoken: super::spoken::Spoken) -> bool {
-    self
-      .holding(agent, chat_id)
-      .is_some_and(|conversations| conversations.speak(chat_id, spoken))
+  fn say<'a>(
+    &'a self,
+    agent: &'a str,
+    turn_chat: i64,
+    chat_id: i64,
+    said: super::conversation::Saying,
+  ) -> BoxFuture<'a, Result<super::conversation::Sent, String>> {
+    Box::pin(async move {
+      let Some(turns) = self.holding(agent, turn_chat) else {
+        return Err(format!("no round of {agent} is working in chat {turn_chat}"));
+      };
+      let target = self.in_room(agent, chat_id).await;
+
+      turns.say(&target, turn_chat, chat_id, said).await
+    })
   }
 }
 

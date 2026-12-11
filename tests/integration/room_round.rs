@@ -11,6 +11,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use tower::ServiceExt;
+
+use bmo_receiver::routes::routes;
+use room_calls::sends::{Act, Asked, Asker, SayInput};
+
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::instructions::{Pass, Queued, Rooms, queue};
@@ -38,6 +45,8 @@ const ANSWER: &str = "Here is what was asked.";
 
 /// The session the default answerer's turns go on.
 const SESSION: &str = "agent-a@room";
+
+const TOKEN: &str = "the-token";
 
 const FIRST: &str = "the first words";
 const LATER: &str = "words said while the turn works";
@@ -137,6 +146,7 @@ impl Round {
     until("the words said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
     // A look at the working turn passes, and the stand-in agency takes nothing pushed into it.
     tokio::time::sleep(Duration::from_millis(50)).await;
+    round.say(ANSWER).await;
     round.session.let_go();
     until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 
@@ -229,6 +239,39 @@ impl Round {
   fn sent(&self) -> Vec<String> {
     self.chat.sent().iter().map(|send| serde_json::to_string(send).unwrap()).collect()
   }
+
+  // A send the agent's own round asks into the room its turn works in, as its tools ask it, and what the
+  // receiver answered.
+  async fn sends(&self, act: Act) -> Value {
+    let asker = Asker {
+      room: Some(OWNER),
+      via: Some("road-a".to_owned()),
+      agent_name: Some(AGENT.to_owned()),
+      by: Some(format!("chat:{OWNER}")),
+      ..Asker::default()
+    };
+    let request = Request::post("/sends")
+      .header("authorization", format!("Bearer {TOKEN}"))
+      .body(Body::from(serde_json::to_string(&Asked { asker, act }).unwrap()))
+      .unwrap();
+    let answer = routes(self.standing.receiver.clone(), TOKEN).oneshot(request).await.unwrap();
+
+    assert_eq!(answer.status(), axum::http::StatusCode::OK);
+    serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
+  }
+
+  // The round's own `say` of `text` into the room, and what the receiver answered.
+  async fn say(&self, text: &str) -> Value {
+    self
+      .sends(Act::Say(SayInput {
+        chat: None,
+        via: None,
+        text: text.to_owned(),
+        reply: false,
+        reply_to: None,
+      }))
+      .await
+  }
 }
 
 #[tokio::test]
@@ -249,6 +292,7 @@ async fn a_room_waiting_for_the_lane_is_answered_before_the_words_said_meanwhile
         ..said(3, &other_words)
       },
       owners_room(),
+      false,
     )
     .await;
   until("the other room waiting for the lane", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;
@@ -329,10 +373,10 @@ async fn words_pushed_into_the_working_turn_leave_the_queue_and_move_the_turn_on
   let after = events.picture();
 
   assert_eq!((after["turns"].clone(), after["queued"].clone()), (json!([]), json!([])), "{after}");
-  assert_eq!(
-    round.sent().len(),
-    1,
-    "the round answers both at once, and the pushed words open no round"
+  assert!(
+    round.sent().is_empty(),
+    "the round's own text goes out as no message, and the pushed words open no round: {:?}",
+    round.sent()
   );
 }
 
@@ -369,10 +413,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
     .of(AGENT)
     .instruct(OWNER, "a line of the system's".to_owned(), None, None, vec![])
     .await;
-  until("the next round's end", || {
-    round.runner.idle() && !round.session.working() && !round.sent().is_empty()
-  })
-  .await;
+  until("the next round's end", || round.runner.idle() && !round.session.working()).await;
 
   let turns = round.session.turns.lock().unwrap().clone();
   let next = &turns.last().unwrap().prompt;
@@ -569,70 +610,47 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
 }
 
 #[tokio::test]
-async fn a_message_whose_send_was_cut_goes_out_on_a_later_try() {
+async fn a_said_line_whose_send_was_cut_goes_out_on_a_later_try() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.chat.failing_sends(usize::try_from(CHAT_ROUND.send.tries - 1).unwrap());
   round.hear(1, FIRST).await;
   until("the round's turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
-  assert_eq!(round.sent().len(), 1, "the last try put the message in, once");
-  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered read its words");
+  assert_eq!(round.sent().len(), 1, "the last try put the line in, once");
+  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that said it read its words");
 }
 
 #[tokio::test]
-async fn a_round_whose_message_no_send_put_in_fails_and_its_words_are_the_next_rounds() {
+async fn a_said_line_no_send_put_in_is_refused_and_the_round_ends_having_read_its_words() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.chat.failing_sends(usize::try_from(CHAT_ROUND.send.tries).unwrap());
   round.hear(1, FIRST).await;
   until("the round's turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer["refusal"].as_str().unwrap().contains("was not sent"), "{answer}");
   round.session.let_go();
-  until("the failed round's end", || {
-    !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()
-  })
-  .await;
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
-  assert!(round.sent().is_empty(), "no try put the message in");
-  assert_ne!(read_mark(&round).await, ["1".to_owned()], "the words stay unread");
+  assert!(round.sent().is_empty(), "no try put the line in");
   assert_eq!(
-    round
-      ._scratch
-      .texts(&format!(
-        r#"SELECT "summary" FROM "instructions" WHERE "chat_id" = {OWNER} AND "kind" = 'failure-order'"#
-      ))
-      .await
-      .iter()
-      .filter(|summary| summary.contains("not sent"))
-      .count(),
-    1,
-    "the round raised its failure order, naming why"
+    read_mark(&round).await,
+    ["1".to_owned()],
+    "the round read the words it opened on whatever its say came to"
   );
-
-  // The instruction pass hands the failure order to the room's next round, whose new messages are the words,
-  // answered this time.
-  let rooms: Arc<dyn Rooms> = Arc::new(round.runner.clone());
-  let pass = Pass::new(round.standing.receiver.clone(), rooms);
-
-  pass.clone().keep();
-  until("the next round's answer", || {
-    round.runner.idle() && !round.session.working() && !round.sent().is_empty()
-  })
-  .await;
-
-  let turns = round.session.turns.lock().unwrap().clone();
-  let next = &turns.last().unwrap().prompt;
-
-  assert!(next.contains(r#""messageIds":[1]"#), "the turn stands under the message: {next}");
-  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered them read them");
 }
 
 #[tokio::test]
-async fn an_answer_the_agents_own_account_is_refused_stays_unsent_and_its_failure_order_says_why() {
+async fn a_said_line_the_agents_own_account_is_refused_stays_unsent_and_its_refusal_says_why() {
   // The agent holds an account of its own on the service, not the service's own, and is owned by a person
-  // besides: the service turns the account down, and the answer goes in no person's account instead.
+  // besides: the service turns the account down, and the line goes in no person's account instead.
   let mut agent = owned_by(registration(AGENT, "Agent A", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
   agent.row.insert(
@@ -644,52 +662,38 @@ async fn an_answer_the_agents_own_account_is_refused_stays_unsent_and_its_failur
 
   round.hear(1, FIRST).await;
   until("the round's turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer["refusal"].as_str().unwrap().contains("own account was turned down"), "{answer}");
   round.session.let_go();
-  until("the failed round's end", || {
-    !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()
-  })
-  .await;
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
   assert!(round.sent().is_empty(), "nothing went in another account: {:?}", round.sent());
-  assert_ne!(read_mark(&round).await, ["1".to_owned()], "the words stay unread");
-  assert_eq!(
-    round
-      ._scratch
-      .texts(&format!(
-        r#"SELECT "summary" FROM "instructions" WHERE "chat_id" = {OWNER} AND "kind" = 'failure-order'"#
-      ))
-      .await
-      .iter()
-      .filter(|summary| summary.contains("own account was turned down"))
-      .count(),
-    1,
-    "the round raised its failure order, naming why"
-  );
 }
 
 #[tokio::test]
-async fn a_send_that_may_have_reached_the_room_is_not_sent_again_and_fails_the_round() {
+async fn a_said_line_that_may_have_reached_the_room_is_not_sent_again() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.chat.cutting_sends(1);
   round.hear(1, FIRST).await;
   until("the round's turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer["refusal"].as_str().unwrap().contains("may have reached"), "{answer}");
   round.session.let_go();
-  until("the failed round's end", || {
-    !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()
-  })
-  .await;
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
   assert_eq!(
     round.chat.sends_offered.load(Ordering::SeqCst),
     1,
     "the send is offered once, never again"
   );
-  assert_ne!(read_mark(&round).await, ["1".to_owned()], "the words stay unread for the next round");
+  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round read its words whatever the say came to");
 }
 
 #[tokio::test]
-async fn an_answer_its_road_carried_with_no_number_counts_as_sent_and_is_kept() {
+async fn a_said_line_the_road_carried_with_no_number_counts_as_sent_and_is_kept() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   *round.chat.answer.lock().unwrap() = Some(bmo_chat_client::ChatSent {
@@ -698,11 +702,14 @@ async fn an_answer_its_road_carried_with_no_number_counts_as_sent_and_is_kept() 
   });
   round.hear(1, FIRST).await;
   until("the round's turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
-  assert_eq!(round.sent().len(), 1, "the message went out once");
-  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered read its words");
+  assert_eq!(round.sent().len(), 1, "the line went out once");
+  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that said it read its words");
   assert_eq!(
     round
       ._scratch
@@ -711,16 +718,19 @@ async fn an_answer_its_road_carried_with_no_number_counts_as_sent_and_is_kept() 
       ))
       .await,
     [ANSWER.to_owned()],
-    "the room keeps the answer under its own number"
+    "the room keeps the line under its own number"
   );
 }
 
 #[tokio::test]
-async fn a_turn_names_its_round_and_the_answer_is_attached_to_the_rounds_newest_run() {
+async fn a_turn_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_newest_run() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
   until("the first turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
   let turns = round.session.turns.lock().unwrap().clone();
@@ -732,7 +742,7 @@ async fn a_turn_names_its_round_and_the_answer_is_attached_to_the_rounds_newest_
     ))
     .await;
 
-  assert_eq!(kept.len(), 1, "the round's answer is kept under the round the turn named");
+  assert_eq!(kept.len(), 1, "the line the round said is kept under the round the turn named");
   assert_eq!(*round.standing.agency.rounds_asked.lock().unwrap(), [named]);
   assert_eq!(
     *round.standing.agency.attached.lock().unwrap(),
@@ -780,12 +790,15 @@ async fn a_turn_hands_the_agency_no_base_persona_even_where_the_deployment_keeps
 }
 
 #[tokio::test]
-async fn a_rounds_judgements_are_attached_from_its_start_under_the_answer_as_the_room_keeps_it() {
+async fn a_rounds_judgements_are_attached_from_its_start_under_the_line_it_said() {
   let before = bmo_receiver::now_ms();
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
   until("the first turn", || round.session.working()).await;
+  let answer = round.say(ANSWER).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
   let attached = round.standing.gate.attached.lock().unwrap().clone();
@@ -1028,7 +1041,7 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
   documents(data.path());
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
-  let session = Arc::new(StandInSession::new(SESSION, ANSWER));
+  let session = Arc::new(StandInSession::new(SESSION, ANSWER).answering(&["First.", ANSWER]));
   let receiver = standing.receiver.clone();
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
   let cap = CHAT_ROUND.archived_messages as i64;
@@ -1037,26 +1050,47 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
   standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
   standing.agency.carrying_on(session.clone());
   receiver.hold_runner(Arc::new(runner.clone()));
+
+  // The session first stands in the room, so the round that reads the unread is no session's opening.
+  receiver
+    .message(&said(1, "the room's first word"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until("the first round's end", || {
+    session.prompts().len() == 1 && runner.idle() && !session.working()
+  })
+  .await;
+  // The session has stood in the room, so the round the next word opens is the room's window opening again on a
+  // session that knows it, not a fresh one reading the room's recent messages.
+  scratch
+    .run(
+      r#"INSERT INTO "bmo_session_rooms" ("session_id", "chat_id") VALUES ($1, $2)"#,
+      vec![SESSION.into(), OWNER.into()],
+    )
+    .await;
+
   scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
          SELECT $1, "n", $1, 'tester', 1700000000 + "n", 'unread words ' || lpad("n"::text, 3, '0'), 'road-a'
-         FROM generate_series(1, $2) AS "n""#,
-      vec![OWNER.into(), unread.into()],
+         FROM generate_series(2, $2) AS "n""#,
+      vec![OWNER.into(), (unread + 1).into()],
     )
     .await;
-  bmo_receiver::receiver::rows::set_last_read(scratch.db(), OWNER, 0).await.unwrap();
+  bmo_receiver::receiver::rows::set_last_read(scratch.db(), OWNER, 1).await.unwrap();
+  // The conversation closes, so the round the next word opens is the room's window opening again.
+  runner.of(AGENT).close(OWNER).await;
 
   receiver
     .message(&said(unread + 1, FIRST), &Context::default(), owners_room())
     .await
     .unwrap();
   until("the round's end", || {
-    !session.prompts().is_empty() && runner.idle() && !session.working()
+    session.prompts().len() == 2 && runner.idle() && !session.working()
   })
   .await;
 
-  let prompt = &session.prompts()[0];
+  let prompt = &session.prompts()[1];
   let words = |n: i64| format!("unread words {n:03}");
 
   assert!(
@@ -1067,9 +1101,12 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
     prompt.contains("3 older unread messages"),
     "the block counts what it left out: {prompt}"
   );
-  assert!(!prompt.contains(&words(3)), "the oldest unread are left in the archive: {prompt}");
-  assert!(prompt.contains(&words(4)) && prompt.contains(&words(unread)), "{prompt}");
-  assert!(prompt.find(&words(4)) < prompt.find(&words(unread)), "the carried stand in their order");
+  assert!(!prompt.contains(&words(4)), "the oldest unread are left in the archive: {prompt}");
+  assert!(prompt.contains(&words(5)) && prompt.contains(&words(unread + 1)), "{prompt}");
+  assert!(
+    prompt.find(&words(5)) < prompt.find(&words(unread + 1)),
+    "the carried stand in their order"
+  );
 }
 
 // What a round on a session past every fold share came to: the folds asked of it, the folds reported to the agent's
@@ -1500,4 +1537,114 @@ async fn a_turn_whose_program_compacted_the_session_lets_go_of_what_the_session_
   assert_eq!(held, None, "a compacted session holds nothing on record");
   assert!(forgotten, "its loads are let go");
   assert_eq!(reported, vec![(BRAIN, SESSION.to_owned())], "the compaction is reported as a fold");
+}
+
+// The round's own text goes into no room: it stands only in the round log, the read mark moves and the room is
+// answered, and the window stays as it was until the agent's own say speaks (docs/messages.md, 「What an agent
+// can send back」).
+#[tokio::test]
+async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_alone() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the round's turn", || round.session.working()).await;
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
+
+  assert!(round.sent().is_empty(), "the turn's text sent nothing: {:?}", round.sent());
+  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round read the words it opened on");
+  let kept = round
+    ._scratch
+    .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'turn' AND "answer" IS NOT NULL"#)
+    .await;
+
+  assert_eq!(kept, [ANSWER.to_owned()], "the round log keeps the text the room never heard");
+  assert_eq!(
+    round
+      ._scratch
+      .count(
+        &format!(r#"SELECT COUNT(*) FROM "room_windows" WHERE "chat_id" = {OWNER} AND "agent" = '{AGENT}' AND "open_until" > 0"#),
+        vec![]
+      )
+      .await,
+    0,
+    "a round that said nothing leaves the window closed"
+  );
+}
+
+// A `say` of the working round goes straight into the room it answers, pinned to the message the call names and,
+// where it names none, to the message the turn answers; the room's window follows it (docs/messages.md,
+// 「What an agent can send back」).
+#[tokio::test]
+async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
+  const SAID: &str = "said from inside the turn";
+
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the round's turn", || round.session.working()).await;
+
+  let named = round
+    .sends(Act::Say(SayInput {
+      chat: None,
+      via: None,
+      text: SAID.to_owned(),
+      reply: false,
+      reply_to: Some(7),
+    }))
+    .await;
+
+  assert!(named.get("refusal").is_none(), "{named}");
+  assert_eq!(
+    named["lines"],
+    json!([fill_marks(&CHAT_ROUND.said.line, &[("room", &OWNER.to_string()), ("id", "900")])])
+  );
+
+  let sent = round.chat.sent();
+
+  assert_eq!(sent.len(), 1, "the line went out once: {sent:?}");
+  assert_eq!(sent[0].reply_to_message_id, Some(7), "the message the call named is answered");
+  assert_eq!(
+    round
+      ._scratch
+      .texts(&format!(
+        r#"SELECT "agent_name" FROM "messages" WHERE "chat_id" = {OWNER} AND "message_id" = 900"#
+      ))
+      .await,
+    [AGENT.to_owned()],
+    "the line stands as the agent's own"
+  );
+
+  let plain = round.say("and this one answers the turn").await;
+
+  assert!(plain.get("refusal").is_none(), "{plain}");
+  let sent = round.chat.sent();
+
+  assert_eq!(sent.len(), 2);
+  assert_eq!(
+    sent[1].reply_to_message_id,
+    Some(1),
+    "with none named, the line answers the message the turn took"
+  );
+
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(
+    round
+      ._scratch
+      .count(
+        &format!(r#"SELECT COUNT(*) FROM "room_windows" WHERE "chat_id" = {OWNER} AND "agent" = '{AGENT}' AND "open_until" > 0"#),
+        vec![]
+      )
+      .await,
+    1,
+    "the room's window follows the agent's own words"
+  );
+  let kept = round
+    ._scratch
+    .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'turn' AND "answer" IS NOT NULL"#)
+    .await;
+
+  assert_eq!(kept, [ANSWER.to_owned()], "the turn's text stayed out of the room all the same");
 }

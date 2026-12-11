@@ -37,6 +37,13 @@ enum Ground {
   Window,
 }
 
+impl Ground {
+  // A call or a reply to the agent's own words opens its window in the room, as an answer of its own does.
+  fn opens_window(self) -> bool {
+    matches!(self, Self::Called | Self::Answered)
+  }
+}
+
 // A unit's answer that did not come is said once and read as no answer, so one unit that does not answer
 // never stops a room another unit holds.
 pub(crate) fn asked<T>(what: &str, answer: Result<T, impl std::fmt::Display>) -> Option<T> {
@@ -163,13 +170,13 @@ pub async fn woken_on(
       Vec::new()
     };
 
-    // Every woken agent's turn goes to its own conversations, which take it into the room's queue; the room's
-    // window is opened only by the agent's own words going out, never by the message that woke it.
+    // Every woken agent's turn goes to its own conversations, which open and close its window in the room.
     let handed = hand(
       receiver,
       &agent.name,
       inbound,
       &files,
+      ground.opens_window(),
       ground == Ground::Window,
       room,
       rest_gated,
@@ -183,7 +190,7 @@ pub async fn woken_on(
     if let Some(why) = barred(receiver, &own, inbound).await {
       kept_out.say(&own.name, &why);
     } else {
-      let handed = hand(receiver, &own.name, inbound, &[], false, room, rest_gated).await;
+      let handed = hand(receiver, &own.name, inbound, &[], true, false, room, rest_gated).await;
 
       kept_out.handed(&own.name, handed);
     }
@@ -508,14 +515,16 @@ async fn files_leading_up(
 }
 
 /// A woken agent's turn handed to its conversations: the files leading up to the message first, then the
-/// message, each read through a reader where it came by a mode its road cannot pin an answer to; taken, or why
-/// not. A turn the rest's gate closed is taken only where the agent's one road answers through the rest.
+/// message, opening the window where its ground does, each read through a reader where it came by a mode its
+/// road cannot pin an answer to; taken, or why not. A turn the rest's gate closed is taken only where the agent's
+/// one road answers through the rest.
 #[allow(clippy::too_many_arguments)]
 pub async fn hand(
   receiver: &Receiver,
   agent: &str,
   inbound: &Inbound,
   files: &[Inbound],
+  opens_window: bool,
   window_only: bool,
   room: Room,
   rest_gated: bool,
@@ -560,7 +569,8 @@ pub async fn hand(
     ..message.clone()
   };
   let carried_files = files.iter().map(carried).collect::<Vec<Inbound>>();
-  let taken = runner.hand(agent, &carried_files, &carried(inbound), room, window_only).await;
+  let taken =
+    runner.hand(agent, &carried_files, &carried(inbound), room, opens_window, window_only).await;
 
   if taken { Ok(()) } else { Err("its conversations did not take it") }
 }
@@ -618,6 +628,7 @@ pub async fn hand_owner_words(receiver: &Receiver, message: Inbound) -> Result<b
           ..message
         },
         room,
+        false,
         false,
       )
       .await,

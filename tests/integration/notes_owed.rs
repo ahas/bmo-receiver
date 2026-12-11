@@ -139,7 +139,7 @@ impl Two {
       sealed: false,
     };
 
-    self.runner.of(AGENT).enqueue(said(ROOM, 31, message_id, text), room).await;
+    self.runner.of(AGENT).enqueue(said(ROOM, 31, message_id, text), room, false).await;
     self.over(turns).await;
   }
 

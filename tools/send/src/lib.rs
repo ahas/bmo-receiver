@@ -1,8 +1,8 @@
 //! The sends the agents make into rooms, the entries of the `send` tool (docs/chat-mcp.md, 「Its entries」;
-//! 「How a call runs」): words handed to another room, a picture or an album, a file or an album of files, a voice
-//! note, the round's own answer said aloud, a reaction, a pin, a sticker and a fair draw. No entry puts words in a
-//! room: the receiver refuses them in the round's own room and hands them to the round of any other, and `speak`
-//! marks the round's answer, which the round writes, to go out as a voice note. Every entry asks the
+//! 「How a call runs」): a line said into a room, a picture or an album, a file or an album of files, a voice
+//! note, words said aloud, a reaction, a pin, a sticker and a fair draw. Words go into a room only as a `say` of
+//! the agent's own round: the receiver sends them straight into a room that round's agent answers and hands them
+//! to the supervisor of any other. Every entry asks the
 //! running receiver for the send, as the `bmo` commands doing the same sends ask it. A call reads its turn
 //! afresh from the session's record and refuses one its agent's reset overtook before it asks anything, and
 //! reaches each unit where the record's data root names it (docs/chat-mcp.md, 「Where each unit is found」).
@@ -50,7 +50,7 @@ const fn entry(
 pub const ENTRIES: &[Entry] = &[
   entry(
     "say",
-    "Hand words to another room, whose own round writes and reviews them as its message.",
+    "Say words into a room: straight into one your own round answers, and to the supervisor of any other.",
     "say.json",
     input_schema::<SayInput>,
     None,
@@ -71,14 +71,14 @@ pub const ENTRIES: &[Entry] = &[
   ),
   entry(
     "voice",
-    "Hand an OGG/Opus voice note from this machine to another room, whose own round sends it.",
+    "Send an OGG/Opus voice note from this machine: straight into a room your own round answers, and to the supervisor of any other.",
     "voice.json",
     input_schema::<VoiceInput>,
     None,
   ),
   entry(
     "speak",
-    "Have this round's answer go out as a voice note in your own voice.",
+    "Say your own words aloud as a voice note in your own voice.",
     "speak.json",
     input_schema::<SpeakInput>,
     None,
@@ -165,7 +165,7 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
       "speak" => {
         let input: SpeakInput = read(name, arguments)?;
 
-        send(&receiver, &turn, None, None, Act::Speak(input)).await
+        send(&receiver, &turn, input.chat, input.via.clone(), Act::Speak(input)).await
       }
       "react" => {
         let input: ReactInput = read(name, arguments)?;

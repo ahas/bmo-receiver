@@ -36,9 +36,6 @@ pub struct Voice {
   pub reading_marker: String,
   pub reading: String,
   pub reading_rule: String,
-  /// What a round's `speak` is answered with once its answer is marked to go out said aloud, `{emotion}` the
-  /// emotion it is said with or `plain` where none was named.
-  pub speak_marked: String,
 }
 
 impl Voice {
@@ -208,6 +205,9 @@ pub struct Handed {
   pub nobody: String,
   pub through: String,
   pub said: String,
+  /// What a `speak` handed as an order says of its words: `{emotion}` the emotion they are said with and
+  /// `{text}` the words.
+  pub said_aloud: String,
   pub spoken: String,
   pub spoken_words: String,
   pub relay_dropped: String,
@@ -217,6 +217,15 @@ pub struct Handed {
   pub via: String,
   pub instruction: String,
   pub answered: String,
+}
+
+/// What a send of the agent's own round into a room it answers is answered with once its words went out.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Said {
+  /// The line the asker is answered with: `{room}` the room the words went into, `{id}` the number the room keeps
+  /// them under.
+  pub line: String,
 }
 
 /// What words pushed into a working turn carry: the marker that names the push, what arrived as data, and the
@@ -378,6 +387,7 @@ pub struct ChatRound {
   pub queue_line: QueueLine,
   pub relay: Relay,
   pub handed: Handed,
+  pub said: Said,
   pub push: Push,
   pub notice: Notice,
   pub cut: Cut,

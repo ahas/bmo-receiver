@@ -415,8 +415,8 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_its_own_word
     .await
     .unwrap();
 
-  // Her turn is her own conversations' in the one runner, never the default answerer's. Being called opens no
-  // window: the room's window follows her own words going out, not the words that called her.
+  // Her turn is her own conversations' in the one runner, never the default answerer's. Being called opens her
+  // window in the room, so what the caller adds meanwhile is let in.
   assert_eq!(
     standing.taken.handed(),
     [Handed {
@@ -424,18 +424,19 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_its_own_word
       chat_id: -121,
       message_id: 1,
       files: vec![],
+      opens_window: true,
       read_through: Some(false),
     }]
   );
   assert_eq!(
     scratch
       .count(
-        r#"SELECT "open_until" FROM "room_windows" WHERE "chat_id" = -121 AND "agent" = 'agent-c'"#,
+        r#"SELECT COUNT(*) FROM "room_windows" WHERE "chat_id" = -121 AND "agent" = 'agent-c' AND "open_until" > 0"#,
         vec![]
       )
       .await,
-    0,
-    "a call opens no window"
+    1,
+    "a call opens the agent's window"
   );
 
   // Her answer, filed under her own number, calls the default answerer: it wakes him, and her own words do not
@@ -459,6 +460,7 @@ async fn another_agent_called_is_taken_by_its_own_conversations_and_its_own_word
       chat_id: -121,
       message_id: 2,
       files: vec![],
+      opens_window: true,
       read_through: Some(false),
     }
   );
@@ -516,6 +518,7 @@ async fn another_users_private_room_wakes_the_chat_agent_on_every_word_and_a_gro
       chat_id: person,
       message_id: 1,
       files: vec![],
+      opens_window: false,
       read_through: Some(false),
     }]
   );
@@ -670,6 +673,7 @@ async fn the_owners_one_to_one_on_a_road_wakes_on_his_words_and_a_room_of_his_ac
       chat_id: -161,
       message_id: 1,
       files: vec![],
+      opens_window: false,
       read_through: Some(false),
     }]
   );

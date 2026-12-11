@@ -4462,7 +4462,7 @@
           },
           "input": true,
           "tool": {
-            "description": "The tool's name: `say`, `photo`, `file`, `voice`, `react`, `pin`, `sticker` or `random_draw`, or `speak`, a\nspoken talk asked by its words.",
+            "description": "The tool's name: `say`, `photo`, `file`, `voice`, `react`, `pin`, `sticker` or `random_draw`, `speak`, words\nsaid aloud, or a spoken talk asked by its words.",
             "type": "string"
           }
         },

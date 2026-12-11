@@ -1,8 +1,9 @@
 # The sends the agents make into rooms, each asking the running receiver for the send through its routes, as the
-# `bmo` commands doing the same sends ask it (docs/chat-mcp.md, 「How a call runs」): words handed to another room,
-# a picture or an album, a file or an album of files, a voice note, the round's own answer said aloud, a reaction,
-# a pin, a sticker and a fair draw. No entry puts words in a room: speak marks the round's answer, which the round
-# writes and its stages check, to go out as a voice note. Every entry is unbounded: a call ends with the receiver's answer, its connection
+# `bmo` commands doing the same sends ask it (docs/chat-mcp.md, 「How a call runs」): a line said into a room,
+# a picture or an album, a file or an album of files, a voice note, words said aloud, a reaction,
+# a pin, a sticker and a fair draw. Words go into a room only as a `say` of the agent's own round: the receiver
+# sends them straight into a room that round's agent answers and hands them to the supervisor of any other.
+# Every entry is unbounded: a call ends with the receiver's answer, its connection
 # failing or the bound its act gives the receiver passing, so the tool's `timeout`, which the manifest format asks
 # of every tool, bounds no call. The crate's own test holds every entry here to the Rust tool answering it.
 
@@ -18,7 +19,7 @@ timeout = 180
 [[entry]]
 namespace = "bmo"
 name = "say"
-description = "Hand words to another room, whose own round writes and reviews them as its message."
+description = "Say words into a room: straight into one your own round answers, and to the supervisor of any other."
 manual = "say.md"
 input = "say.json"
 hints = { open_world = true }
@@ -54,7 +55,7 @@ shown = ["files", "caption"]
 [[entry]]
 namespace = "bmo"
 name = "voice"
-description = "Hand an OGG/Opus voice note from this machine to another room, whose own round sends it."
+description = "Send an OGG/Opus voice note from this machine: straight into a room your own round answers, and to the supervisor of any other."
 manual = "voice.md"
 input = "voice.json"
 hints = { open_world = true }
@@ -67,7 +68,7 @@ shown = ["path", "caption", "transcript"]
 [[entry]]
 namespace = "bmo"
 name = "speak"
-description = "Have this round's answer go out as a voice note in your own voice."
+description = "Say your own words aloud as a voice note in your own voice."
 manual = "speak.md"
 input = "speak.json"
 hints = { open_world = true }

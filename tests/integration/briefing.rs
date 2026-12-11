@@ -439,13 +439,15 @@ impl Owner {
 #[tokio::test]
 async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_handed_to_the_voice() {
   let owner = Owner::new(
-    StandInSession::new("agent-a@agent", "unused").answering(&[
-      "The nightly backup finished.",
-      &format!(
-        "{}\nBackup done\nThe backup finished overnight.",
-        emotion_line(&CHAT_ROUND.voice.emotions[1])
-      ),
-    ]),
+    StandInSession::new("agent-a@agent", "unused")
+      .answering(&[
+        "",
+        &format!(
+          "{}\nBackup done\nThe backup finished overnight.",
+          emotion_line(&CHAT_ROUND.voice.emotions[1])
+        ),
+      ])
+      .holding_turn(1),
     Some(VOICE),
   )
   .await;
@@ -455,6 +457,14 @@ async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_h
     .of(AGENT)
     .instruct(OWNER, "The nightly backup finished.".to_owned(), None, None, vec![])
     .await;
+  until("the notice turn working", || {
+    owner.session.prompts().len() == 1 && owner.session.working()
+  })
+  .await;
+  let said = sent(&owner, OWNER, say("The nightly backup finished.")).await;
+
+  assert!(said.get("refusal").is_none(), "the notice round says its line: {said}");
+  owner.session.let_go();
   owner.over(2).await;
 
   let prompts = owner.session.prompts();
@@ -571,10 +581,12 @@ async fn a_round_the_owner_spoke_in_a_notice_turn_with_the_switch_off_and_an_age
 #[tokio::test]
 async fn a_notice_round_whose_new_messages_hold_only_the_services_own_line_is_summarised() {
   let owner = Owner::new(
-    StandInSession::new("agent-a@agent", "unused").answering(&[
-      "I am back.",
-      &format!("{}\nBack again\nThe service is back.", emotion_line(&CHAT_ROUND.voice.emotions[1])),
-    ]),
+    StandInSession::new("agent-a@agent", "unused")
+      .answering(&[
+        "",
+        &format!("{}\nBack again\nThe service is back.", emotion_line(&CHAT_ROUND.voice.emotions[1])),
+      ])
+      .holding_turn(1),
     Some(VOICE),
   )
   .await;
@@ -607,6 +619,14 @@ async fn a_notice_round_whose_new_messages_hold_only_the_services_own_line_is_su
     .await;
   // Handed into the talk the back notice opened before its round takes what it carries, with no yield between.
   conversations.wake(vec![notice], owners_room()).await;
+  until("the notice turn working", || {
+    owner.session.prompts().len() == 1 && owner.session.working()
+  })
+  .await;
+  let said = sent(&owner, OWNER, say("I am back.")).await;
+
+  assert!(said.get("refusal").is_none(), "the notice round says its line: {said}");
+  owner.session.let_go();
   owner.over(2).await;
 
   let prompts = owner.session.prompts();
@@ -764,10 +784,9 @@ async fn a_send_the_agent_asks_into_the_room_during_its_summary_turn_is_refused_
 
   let kept = owner.scratch.texts(r#"SELECT "text" FROM "messages" ORDER BY "message_id""#).await;
 
-  assert_eq!(
-    kept.iter().filter(|text| text.contains(LINE)).count(),
-    1,
-    "the line stands once, with no second message of it: {kept:?}"
+  assert!(
+    kept.iter().all(|text| !text.contains(LINE)),
+    "the round's own text went out as no message: {kept:?}"
   );
 }
 
@@ -805,9 +824,13 @@ async fn a_send_the_agent_asks_into_the_lines_room_during_its_reading_turn_is_re
   assert!(after.get("refusal").is_none() && after["handed"].is_i64(), "{after}");
 }
 
-fn speak(emotion: Option<&str>) -> Act {
+fn speak(text: &str, emotion: Option<&str>) -> Act {
   Act::Speak(SpeakInput {
+    chat: None,
+    via: None,
+    text: text.to_owned(),
     emotion: emotion.map(str::to_owned),
+    reply_to: None,
   })
 }
 
@@ -837,15 +860,15 @@ fn texts(owner: &Owner) -> Vec<String> {
     .collect()
 }
 
-// "a round asked to speak sends its answer, as its stages let it through, as a voice note of the engine's speech of
-// it in the agent's own voice, the words with the note, and the speech is told the line it went out as"
+// "a round asked to speak says its own words aloud, as a voice note of the engine's speech of them in the
+// agent's own voice, the words with the note, and the speech is told the line it went out as"
 #[tokio::test]
-async fn a_round_asked_to_speak_sends_its_answer_as_a_voice_note_in_its_own_voice() {
-  const ANSWER: &str = "Hello there, said in my own voice.";
+async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_voice() {
+  const WORDS: &str = "Hello there, said in my own voice.";
 
   let owner = Owner::on(
     StandInChat::new("road-a").owners(OWNER).voicing(),
-    StandInSession::new("agent-a@agent", "unused").answering(&[ANSWER, ""]).holding_turn(1),
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
     Some(VOICE),
     &[],
   )
@@ -863,19 +886,19 @@ async fn a_round_asked_to_speak_sends_its_answer_as_a_voice_note_in_its_own_voic
   })
   .await;
 
-  let marked = sent(&owner, OWNER, speak(Some(&emotion))).await;
+  let said = sent(&owner, OWNER, speak(WORDS, Some(&emotion))).await;
 
-  assert!(marked.get("refusal").is_none(), "{marked}");
+  assert!(said.get("refusal").is_none(), "{said}");
   assert_eq!(
-    marked["lines"],
+    said["lines"],
     json!([fill_marks(
-      &CHAT_ROUND.voice.speak_marked,
-      &[("emotion", &format!("with the emotion {emotion}"))]
+      &CHAT_ROUND.said.line,
+      &[("room", &OWNER.to_string()), ("id", "1")]
     )])
   );
 
   owner.session.let_go();
-  owner.over(2).await;
+  owner.over(1).await;
 
   let briefed = owner.standing.voice.briefed();
   let speech = &briefed[0];
@@ -883,18 +906,15 @@ async fn a_round_asked_to_speak_sends_its_answer_as_a_voice_note_in_its_own_voic
   assert_eq!(speech.kind, "speech", "{briefed:#?}");
   assert_eq!((speech.chat_id, speech.message_id, speech.plays), (OWNER, None, true));
   assert_eq!(speech.voice_name, VOICE);
-  assert_eq!(speech.asked_by, AGENT, "the agent whose answer it says asks it");
-  assert_eq!(speech.text, ANSWER);
+  assert_eq!(speech.asked_by, AGENT, "the agent whose words it says asks it");
+  assert_eq!(speech.text, WORDS);
   assert_eq!(speech.emotion.as_ref(), Some(&emotion));
   assert!(
     speech.key.as_deref().is_some_and(|key| key.starts_with("receiver:speech:")),
     "{speech:?}"
   );
-  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), ANSWER.to_owned())]);
-  assert!(
-    texts(&owner).iter().all(|text| !text.contains(ANSWER)),
-    "the answer went out once, said aloud"
-  );
+  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
+  assert!(texts(&owner).is_empty(), "the round's own turn text goes out as no line");
 
   let lines = owner.standing.voice.lines();
 
@@ -902,14 +922,14 @@ async fn a_round_asked_to_speak_sends_its_answer_as_a_voice_note_in_its_own_voic
   assert_eq!(lines[0].0, 1, "the speech is told its line");
 }
 
-// "speak is refused where the road sends no voice note, for an emotion outside the set and outside the round, and
-// an answer marked by nothing goes out written"
+// "speak is refused off a voice road and for an emotion outside the set, and said outside its own round it is
+// handed to the room's supervisor; the round's own turn text goes out as no line"
 #[tokio::test]
-async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_outside_its_round() {
-  const ANSWER: &str = "Written, since this road sends no voice note.";
+async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_handed_outside_its_round() {
+  const WORDS: &str = "Written, since this road sends no voice note.";
 
   let owner = Owner::new(
-    StandInSession::new("agent-a@agent", "unused").answering(&[ANSWER, ""]).holding_turn(1),
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_turn(1),
     Some(VOICE),
   )
   .await;
@@ -924,29 +944,19 @@ async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_outside_it
   })
   .await;
 
-  let unknown = sent(&owner, OWNER, speak(Some("unknown"))).await;
-  let off_road = sent(&owner, OWNER, speak(None)).await;
+  let unknown = sent(&owner, OWNER, speak(WORDS, Some("unknown"))).await;
+  let off_road = sent(&owner, OWNER, speak(WORDS, None)).await;
 
   assert!(unknown["refusal"].as_str().unwrap().contains("unknown is not an emotion"), "{unknown}");
   assert!(off_road["refusal"].as_str().unwrap().contains("does not perform `voice`"), "{off_road}");
 
   owner.session.let_go();
-  owner.over(2).await;
+  owner.over(1).await;
 
-  let after = sent(&owner, OWNER, speak(None)).await;
+  let after = sent(&owner, OWNER, speak(WORDS, None)).await;
 
-  assert_eq!(
-    after["refusal"],
-    json!(
-      SendRefusal::SpeakOutsideRound {
-        agent: AGENT.to_owned(),
-        room: OWNER
-      }
-      .to_string()
-    ),
-    "{after}"
-  );
+  assert!(after["handed"].is_i64(), "outside its round the words are handed: {after}");
   assert!(voice_notes(&owner).is_empty());
-  assert!(texts(&owner).iter().any(|text| text.contains(ANSWER)), "the answer went out written");
+  assert!(texts(&owner).is_empty(), "the round's turn text went out as no line");
   assert!(owner.standing.voice.briefed().iter().all(|one| one.kind != "speech"));
 }

@@ -66,25 +66,9 @@ pub enum SendRefusal {
   #[error(
     "this is a quiet turn of {agent} in the room {room}: no one in the room called you, and the instructions it \
      carries are for you alone, so nothing is sent into the room from it; act on them with your other tools and \
-     answer <<SKIP>>"
+     put no words in the room"
   )]
   QuietTurn { agent: String, room: i64 },
-  /// The agent's own round asked words into the room it answers: a line, a spoken talk, a voice note or a caption,
-  /// whose words go only into the round's answer, which the instruction stages check.
-  #[error(
-    "this round of {agent} answers the room {room}, so words for it go into the round's answer, which the round's \
-     message turn writes and the instruction stages check, and no send carries them; nothing was sent: write the words into \
-     the answer, send a picture or a file without a caption, and ask speak to have the answer itself go out as a voice \
-     note in your voice"
-  )]
-  WordsInAnswer { agent: String, room: i64 },
-  /// `speak` asked outside a round of the asker's own in the room the round answers: only that round's answer is
-  /// said aloud.
-  #[error(
-    "speak says aloud the answer of a round of {agent} in the room that round answers, and no such round of {agent} \
-     is working in the room {room}; nothing was marked: words for another room are handed there with say"
-  )]
-  SpeakOutsideRound { agent: String, room: i64 },
   /// `speak` named an emotion outside the set an answer is said with.
   #[error("{emotion} is not an emotion an answer is said with; name one of {emotions}, or none")]
   SpeakEmotion { emotion: String, emotions: String },
@@ -115,8 +99,6 @@ impl SendRefusal {
       | Self::ArchivedRoom { .. }
       | Self::BriefingTurn { .. }
       | Self::QuietTurn { .. }
-      | Self::WordsInAnswer { .. }
-      | Self::SpeakOutsideRound { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine => StatusCode::CONFLICT,
       Self::SpeakEmotion { .. } => StatusCode::BAD_REQUEST,

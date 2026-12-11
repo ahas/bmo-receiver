@@ -1399,8 +1399,8 @@ pub struct Holding {
 #[serde(rename_all = "camelCase")]
 pub struct SendRequest {
   pub asker: Asker,
-  /// The tool's name: `say`, `photo`, `file`, `voice`, `react`, `pin`, `sticker` or `random_draw`, or `speak`, a
-  /// spoken talk asked by its words.
+  /// The tool's name: `say`, `photo`, `file`, `voice`, `react`, `pin`, `sticker` or `random_draw`, `speak`, words
+  /// said aloud, or a spoken talk asked by its words.
   pub tool: String,
   pub input: Value,
 }

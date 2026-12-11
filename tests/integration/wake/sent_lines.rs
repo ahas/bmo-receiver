@@ -101,6 +101,7 @@ async fn a_voice_note_an_agent_sent_is_kept_under_the_roads_number_and_a_reply_t
       chat_id: ROOM,
       message_id: 901,
       files: vec![],
+      opens_window: true,
       read_through: Some(false),
     }]
   );

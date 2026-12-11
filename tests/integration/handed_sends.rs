@@ -1,8 +1,8 @@
-//! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): words go
-//! into a room only as a round's message, so a send holding words asked in its agent's own round into that round's
-//! room is refused, one asked into another room is handed to that room's supervisor, and only a send holding none
-//! goes out in the round; every other — a command at a shell outside any turn, an agent outside its round, a job,
-//! a spoken talk — is queued as an order for the room's supervisor, and nothing reaches the room on that call.
+//! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): a send
+//! holding words asked in its agent's own round for a room the agent answers goes straight there, one asked for
+//! another supervisor's room is handed to that room's supervisor, and a send holding no words goes out in the
+//! round; every other — a command at a shell outside any turn, an agent outside its round, a job, a spoken talk —
+//! is queued as an order for the room's supervisor, and nothing reaches the room on that call.
 
 use std::sync::Arc;
 
@@ -152,20 +152,23 @@ async fn a_say_a_command_asks_outside_any_turn_becomes_an_order_for_the_rooms_su
 }
 
 #[tokio::test]
-async fn words_asked_in_the_agents_own_round_into_its_room_are_refused_and_nothing_goes_out() {
-  let (scratch, port, road, _standing, _data) = stood().await;
+async fn words_asked_in_the_agents_own_round_into_its_room_go_straight_there_and_are_handed_to_none() {
+  let (scratch, port, road, standing, _data) = stood().await;
   let turn = json!({ "room": ROOM, "agentName": AGENT, "by": format!("chat:{ROOM}") });
 
   let (status, answer) = asked(&port, "/sends", say(turn, "Checking the card now.")).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   assert_eq!(answer["handed"], Value::Null, "{answer:?}");
-  assert!(
-    answer["refusal"].as_str().is_some_and(|why| why.contains("go into the round's answer")),
-    "a line in the round's own room is the round's answer: {answer:?}"
-  );
-  assert!(road.sent().is_empty(), "no line went out outside a round's message");
+  assert_eq!(answer["refusal"], Value::Null, "the round's own room takes its words: {answer:?}");
+  assert!(road.sent().is_empty(), "the stand-in conversations carry the round, not the road");
   assert!(orders(&scratch).await.is_empty(), "nothing was handed");
+
+  let says = standing.taken.says();
+
+  assert_eq!(says.len(), 1, "{says:?}");
+  assert_eq!((says[0].agent.as_str(), says[0].turn_chat, says[0].chat_id), (AGENT, ROOM, ROOM));
+  assert_eq!(says[0].words, "Checking the card now.", "{says:?}");
 }
 
 #[tokio::test]
@@ -189,8 +192,8 @@ async fn words_asked_in_a_round_into_another_room_are_handed_to_that_rooms_super
 }
 
 #[tokio::test]
-async fn a_caption_in_the_agents_own_round_is_refused_and_what_holds_no_words_goes_out() {
-  let (scratch, port, road, _standing, _data) = stood().await;
+async fn a_caption_in_the_agents_own_round_goes_straight_there_and_what_holds_no_words_is_carried() {
+  let (scratch, port, road, standing, _data) = stood().await;
   let turn = json!({ "room": ROOM, "agentName": AGENT, "by": format!("chat:{ROOM}") });
   let photo = json!({
     "asker": turn,
@@ -201,11 +204,13 @@ async fn a_caption_in_the_agents_own_round_is_refused_and_what_holds_no_words_go
   let (status, answer) = asked(&port, "/sends", photo).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
-  assert!(
-    answer["refusal"].as_str().is_some_and(|why| why.contains("go into the round's answer")),
-    "{answer:?}"
-  );
-  assert!(road.sent().is_empty(), "the captioned picture did not go");
+  assert_eq!(answer["refusal"], Value::Null, "the round's own caption goes with its picture: {answer:?}");
+  assert!(road.sent().is_empty(), "the stand-in conversations carry the round, not the road");
+
+  let says = standing.taken.says();
+
+  assert_eq!(says.len(), 1, "{says:?}");
+  assert_eq!(says[0].words, "Here is the chart.", "the caption is the words the round said");
 
   let sticker = json!({ "asker": turn, "tool": "sticker", "input": { "emoji": "👍" } });
   let (status, answer) = asked(&port, "/sends", sticker).await;
@@ -283,7 +288,7 @@ async fn a_jobs_send_is_handed_even_while_the_round_works() {
 }
 
 #[tokio::test]
-async fn a_spoken_talk_is_handed_as_its_words_and_in_its_own_round_is_refused() {
+async fn a_spoken_talk_is_handed_as_its_words_wherever_it_is_asked() {
   let (scratch, port, road, standing, _data) = stood().await;
   let speak = |asker: Value| {
     json!({
@@ -297,10 +302,9 @@ async fn a_spoken_talk_is_handed_as_its_words_and_in_its_own_round_is_refused() 
   let (status, answer) = asked(&port, "/sends", speak(turn)).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
-  assert_eq!(answer["own"], Value::Null, "{answer:?}");
   assert!(
-    answer["refusal"].as_str().is_some_and(|why| why.contains("go into the round's answer")),
-    "a voice note in the round's own room is words for its answer: {answer:?}"
+    answer["handed"].as_i64().is_some(),
+    "a spoken talk is asked by its words alone and goes to the room's supervisor: {answer:?}"
   );
 
   standing.taken.standing_idle();

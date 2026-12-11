@@ -1,11 +1,11 @@
 //! The sends the receiver's tools and the `bmo` commands doing the same sends ask the running receiver for
 //! (docs/chat-mcp.md, 「How a call runs」): a line for a room, a spoken talk, a picture or an album, a reaction, a
-//! pin, a sticker, a fair draw, a file or an album of files and a voice note, each the arguments its tool takes,
-//! asked with who asks it — the room, the road the turn names for it, the agent whose turn it is, the chat that
-//! set it off and whether a job asks — since only the running receiver carries a send on its own lines
-//! (docs/messages.md, 「What an agent can send back」), only in the asking agent's own round and only where the
-//! act holds no words: words go into a room only as a round's message, so every other send it refuses or hands to
-//! the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」).
+//! pin, a sticker, a fair draw, a file or an album of files, a voice note and words said aloud, each the arguments
+//! its tool takes, asked with who asks it — the room, the road the turn names for it, the agent whose turn it is,
+//! the chat that set it off and whether a job asks — since only the running receiver carries a send on its own
+//! lines (docs/messages.md, 「What an agent can send back」): an act holding words asked in the agent's own round
+//! for a room the agent answers goes straight there, and every other send is handed to the room's supervisor
+//! (docs/messages.md, 「Words handed to the room's supervisor」).
 
 use std::time::Duration;
 
@@ -165,14 +165,25 @@ pub struct TalkInput {
   pub reply_to: Option<i64>,
 }
 
-/// The round's own answer said aloud: the agent asks, in its round, that the answer it writes there go out as a
-/// voice note in its own voice, said with the emotion it names.
+/// The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them
+/// with, the room it says them in where that is not its turn's own, and the message it answers where it names one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SpeakInput {
-  /// The one emotion the answer is said with, of those the room's block lists; said plainly where absent.
+  /// The room, by chat id, where it is not this turn's own.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub chat: Option<i64>,
+  /// The road to send on, where it is not the one this turn answers on.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub via: Option<String>,
+  /// The words the voice says.
+  pub text: String,
+  /// The one emotion the words are said with, of those the voice lists; said plainly where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub emotion: Option<String>,
+  /// The message this send replies to, by its number in the room.
+  #[serde(rename = "replyTo", default, skip_serializing_if = "Option::is_none")]
+  pub reply_to: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -298,7 +309,7 @@ pub enum Act {
   Pin(PinInput),
   Sticker(StickerInput),
   RandomDraw(RandomDrawInput),
-  /// The round's own answer said aloud as a voice note: it carries no words, which its round's answer holds.
+  /// The agent's own words said aloud as a voice note in its own voice.
   Speak(SpeakInput),
   /// A spoken talk asked by its words, which no tool entry asks: words, so it is never carried.
   Talk(TalkInput),
@@ -310,21 +321,20 @@ impl Act {
   pub fn answered_within(&self) -> Duration {
     match self {
       Self::Say(_) | Self::Talk(_) => HANDED_WITHIN,
-      Self::Photo(_) | Self::File(_) | Self::Voice(_) => FILES_WITHIN,
-      Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) | Self::Speak(_) => {
-        CARRIED_WITHIN
-      }
+      Self::Photo(_) | Self::File(_) | Self::Voice(_) | Self::Speak(_) => FILES_WITHIN,
+      Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) => CARRIED_WITHIN,
     }
   }
 
-  /// Whether the act puts words of the asker's in the room: a line, a spoken talk, a voice note, or a picture or a
-  /// file with a caption. Such an act is never carried, since words go into a room only as a round's message.
+  /// Whether the act puts words of the asker's in the room: a line, a spoken talk, a voice note, words said aloud,
+  /// or a picture or a file with a caption. Such an act goes straight into a room its asker's own round answers and
+  /// is handed to that room's supervisor everywhere else.
   pub fn holds_words(&self) -> bool {
     match self {
-      Self::Say(_) | Self::Talk(_) | Self::Voice(_) => true,
+      Self::Say(_) | Self::Talk(_) | Self::Voice(_) | Self::Speak(_) => true,
       Self::Photo(input) => worded(input.caption.as_deref()),
       Self::File(input) => worded(input.caption.as_deref()),
-      Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) | Self::Speak(_) => false,
+      Self::React(_) | Self::Pin(_) | Self::Sticker(_) | Self::RandomDraw(_) => false,
     }
   }
 

@@ -1,14 +1,44 @@
 {
+  "description": "The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them\nwith, the room it says them in where that is not its turn's own, and the message it answers where it names one.",
   "additionalProperties": false,
-  "description": "The round's own answer said aloud: the agent asks, in its round, that the answer it writes there go out as a\nvoice note in its own voice, said with the emotion it names.",
   "properties": {
+    "chat": {
+      "description": "The room, by chat id, where it is not this turn's own.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "emotion": {
-      "description": "The one emotion the answer is said with, of those the room's block lists; said plainly where absent.",
+      "description": "The one emotion the words are said with, of those the voice lists; said plainly where absent.",
       "type": [
         "string",
         "null"
       ]
+    },
+    "text": {
+      "description": "The words the voice says.",
+      "type": "string"
+    },
+    "via": {
+      "description": "The road to send on, where it is not the one this turn answers on.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "replyTo": {
+      "description": "The message this send replies to, by its number in the room.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
     }
   },
+  "required": [
+    "text"
+  ],
   "type": "object"
 }

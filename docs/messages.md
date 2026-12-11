@@ -205,14 +205,17 @@ and when a room sees it typing.
 
 ## What an agent can send back
 
-- **Words go out only as a round's message.** The agent's words reach a room as the answer of its round there,
-  written by its message turn and checked by its instruction stages (`docs/instruction.md`), with what the answer's marks ask of it:
-  - a reply pinned to a message (`<<REPLY>>`);
-  - an answer folded where its road's dialect folds (`<<FOLD>>`, `docs/wake.md` 「Folds」).
+- **Words go into a room only as a `say` of the agent's own round.** The round's turn text goes out as no
+  message: it stands in the round log alone, and every round ends as a silent one does, its read mark kept and
+  its room answered. A `say` of the working round puts its words into a room the agent answers, through the
+  round's own gates, and everything that follows the room's answer going out follows that send: the room's
+  window, its situation note, the sent event, the hand to the receiver, the relays waiting on the round's orders
+  and the summary of a notice turn. A line is pinned to the message the call names and, where it names none, to
+  the message the turn answers; an answer folded where its road's dialect folds (`docs/wake.md`, 「Folds」).
 - **Each send is an entry of the send tool** (`docs/chat-mcp.md`), and some are a noun of the receiver's command
-  line (docs/boundary-api.md, 「The unit command」). A send carries no words of its own. In the agent's own round
-  it carries what holds none, into any room the agent answers, and anything asked from outside that round is
-  handed to the room's supervisor (「Words handed to the room's supervisor」):
+  line (docs/boundary-api.md, 「The unit command」). A send holding no words is carried in the agent's own round,
+  into any room the agent answers, and anything asked from outside that round is handed to the room's supervisor
+  (「Words handed to the room's supervisor」):
   - a photo, or several as one album, with no caption (`photo`; `bmo photo`);
   - a file from this machine, or several as one album, with no caption (`file`);
   - an emoji reaction (`react`; `bmo react`, allowed in restricted runs too);
@@ -220,12 +223,13 @@ and when a room sees it typing.
     feeling emoji, allowed in restricted runs too, archived like a received sticker);
   - a pinned message (`pin`; `bmo pin`, the owner's alone by the session's judgement);
   - a fair draw and its room line (`random_draw`; `bmo draw draw`, `docs/random-draw.md`).
-- **A line, a spoken talk, a voice note and a caption are words.** `say` (`bmo room say`), a spoken talk
-  (`bmo talk --voice`, the act `talk`), `voice`, and a `photo` or `file` naming a `caption` are each refused in the
-  round's own room and handed everywhere else (「Words handed to the room's supervisor」).
-- **The round's own answer goes out said aloud where the round asks it.** `speak` carries no words: in the agent's
-  own round it marks the answer that round writes and its stages check to go out as a voice note in the agent's own
-  voice, and it is refused anywhere else (`docs/voiced-notices.md`, 「An answer said aloud」).
+- **A line, a spoken talk, a voice note, words said aloud and a caption are words.** `say` (`bmo room say`),
+  `voice`, `speak`, and a `photo` or `file` naming a `caption` go straight into a room the agent's own round
+  answers; asked elsewhere they are handed to that room's supervisor (「Words handed to the room's
+  supervisor」). A spoken talk (`bmo talk --voice`, the act `talk`) is asked by its words alone and is handed.
+- **`speak` says the agent's own words aloud.** In the agent's own round its words go out as a voice note in the
+  agent's own voice, the same send every other `say` makes (`docs/voiced-notices.md`, 「An answer said
+  aloud」); asked outside its round it is handed like any other words.
 - **A send asks the room's road first:** the road its caller's turn is read on (`via`) where that road answers in
   the room, the room's own otherwise; the agent whose turn it is, which sends only into a room it answers and only
   where its role gives sending; and whether the road performs the verb at all, as its chat service's capabilities
@@ -283,26 +287,23 @@ and when a room sees it typing.
 
 ## Words handed to the room's supervisor
 
-Every message a room receives comes from that room's supervisor, the one that answers it, and every word of it is
-the message of a round of that room, written by its message turn and checked by its instruction stages
-(`docs/instruction.md`). No send puts words in a room: anything that wants something said there hands the words to
-that room's supervisor, whose round there writes them as its message, its stages included.
+Every message a room receives comes from that room's supervisor, the one that answers it. The agent's own round
+says its words straight into a room the agent answers; anything else that wants something said there hands the
+words to that room's supervisor, whose round there says them, or lets them go.
 
 - **A send is carried only in its supervisor's own round, and only where it holds no words.** `POST /sends`
   carries an act as asked where its asker names an agent, no job asks it, that agent has a round working at that
   moment in the room that set the send off (the asker's `by`, `chat:<room>`), and the act holds no words: a
   picture or a file with no caption, a reaction, a pin, a sticker or a fair draw. Those are carried in the round's
-  own turn and every later question of its pipeline, where the send tool's entries and the shell verbs of
-  that turn run, into that room or another room the agent answers.
-- **Words asked in the round's own room are refused.** A line, a spoken talk, a voice note, or a picture or a file
-  with a caption, asked in the agent's own round into the room that round answers, is refused `words-in-answer`
-  (`docs/codes.md`, 「SendRefusal」), its sentence saying that the words go into the round's answer, which the instruction
-  stages check before it goes out, and that `speak` has that answer itself go out as a voice note; nothing reaches the
-  room. A progress line said while work runs is the same line, and is refused
-  the same way.
-- **Words asked into another room are handed there.** The same acts asked in the agent's own round into another
-  room are handed to that room's supervisor as below, so a supervisor that wants words in another room asks for a
-  round of that room carrying them, which writes and reviews them there.
+  own turn, where the send tool's entries and the shell verbs of that turn run, into that room or another room
+  the agent answers.
+- **Words asked by the agent's own round for a room the agent answers go straight there.** A line, a voice note,
+  words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its turn
+  works in — or for another room the same agent answers — goes out through the round's own gates and carries the
+  round's name, its road and the message it answers.
+- **Words asked for another supervisor's room are handed there.** The same acts asked for a room the agent does
+  not answer are handed to that room's supervisor as below, so a supervisor that wants words in another room asks
+  for a round of that room saying them.
 - **A voice briefing turn is no round to send from.** The turn that writes a line's summary or full reading
   answers with the script alone, and a send its agent asks into that room meanwhile is refused `briefing-turn`
   (`docs/voiced-notices.md`, 「The summary of a notice turn」).
