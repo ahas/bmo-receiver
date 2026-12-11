@@ -77,6 +77,13 @@ if ! grep -q '[^[:space:]]' "$mode" 2>/dev/null; then
 fi
 '''
 
+# The key the receiver calls under and is called by, made once before the flip, as the web unit reads it from the
+# data root's env/identity/ folder; a key that stands is left as it is.
+[[deploy.step]]
+id = "identity"
+phase = "before-flip"
+command = "bmo-testbed identity receiver"
+
 # The unit command, linked into the folder holding `bmo`, the first folder `bmo` looks for unit commands in. The
 # link names this repository's deploy tree, whose own link stands across releases; a link made to the release
 # being deployed would dangle once a later deployment prunes that release.

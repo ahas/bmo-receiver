@@ -97,3 +97,44 @@ fn the_platform_mode_is_the_word_kept_under_the_data_root_and_console_mode_for_a
     assert_eq!(config.platform_mode(), mode, "{word:?}");
   }
 }
+
+#[test]
+fn a_unit_the_configuration_lists_as_keyed_is_called_under_the_receivers_key_and_every_other_under_its_token()
+ {
+  let data = tempfile::tempdir().unwrap();
+  let identity = data.path().join("env/identity");
+
+  std::fs::create_dir_all(&identity).unwrap();
+  std::fs::write(identity.join("receiver.token"), "receivers-key\n").unwrap();
+
+  let named = |name: &str, token: &str| format!("[{name}]\nbase = \"http://[::1]:7\"\ntoken = \"{token}\"");
+  let config = configured(
+    data.path(),
+    &format!("{}\n{}", named("voice", "voice-token"), named("brain", "brain-token")),
+  );
+  let mut keyed = config.clone();
+
+  keyed.keyed = vec!["agency".to_owned(), "brain".to_owned(), "roads.road-a".to_owned()];
+
+  let peer = |token: &str| Peer {
+    base: "http://[::1]:7".to_owned(),
+    token: token.to_owned(),
+  };
+
+  assert_eq!(keyed.reaching("agency", &peer("agency-token")), peer("receivers-key"));
+  assert_eq!(keyed.reaching("roads.road-a", &peer("road-token")), peer("receivers-key"));
+  assert_eq!(keyed.reaching("gate", &peer("gate-token")), peer("gate-token"), "a unit not listed");
+  assert_eq!(config.reaching("agency", &peer("agency-token")), peer("agency-token"), "nothing listed");
+  assert!(
+    keyed.peers().iter().any(|peer| peer.token == "receivers-key"),
+    "the holders are reached as the units are"
+  );
+
+  std::fs::remove_file(identity.join("receiver.token")).unwrap();
+
+  assert_eq!(
+    keyed.reaching("agency", &peer("agency-token")),
+    peer(""),
+    "a key that cannot be read leaves no credential, never the token"
+  );
+}

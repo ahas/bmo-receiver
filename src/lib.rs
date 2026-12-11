@@ -10,6 +10,7 @@ pub mod command;
 pub mod config;
 pub mod dashes;
 pub mod data_root;
+pub mod designed;
 pub mod events;
 pub mod form;
 pub mod ground;

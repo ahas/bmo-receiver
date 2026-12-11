@@ -231,6 +231,15 @@ async fn serve(config: &Config) -> Result<(), String> {
     tokio::spawn(async move { settle(&receiver, &consumer, &listen, &token).await })
   };
 
+  // The relations the receiver's design holds are declared to the web unit beside the serve, asked again until it
+  // answers, never holding the start.
+  let _declared = {
+    let config = config.clone();
+    let receiver = standing.receiver.clone();
+
+    tokio::spawn(async move { bmo_receiver::designed::at_start(&config, &receiver).await })
+  };
+
   keep(&standing, left);
 
   // Every private room the agency and the web unit name now is kept on its record, beside the serve: what they do

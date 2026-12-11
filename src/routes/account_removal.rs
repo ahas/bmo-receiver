@@ -46,7 +46,7 @@ async fn administrator(
     return Err(forbidden());
   };
 
-  if credential != Credential::Console {
+  if !credential.console_for(super::keys::Kind::Removal) {
     return Err(forbidden());
   }
 

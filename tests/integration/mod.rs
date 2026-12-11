@@ -28,6 +28,7 @@ mod handovers;
 mod import;
 mod kept;
 mod kept_lines;
+mod keys;
 mod listed_rooms;
 mod message_acts;
 mod messenger_accounts;

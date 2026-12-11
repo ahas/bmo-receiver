@@ -27,6 +27,12 @@ the protocol's receiving-side routes stand.
 How permissions are judged is no setting of this file: the platform mode is read once at start from
 `env/platform-mode` under the data root it names (`docs/receiver.md`, 「Who may do what」).
 
+The receiver's own key is the file `env/identity/receiver.token` of the data root, made by the `identity` deploy step.
+The top-level `keyed` lists the units called under that key as the bearer in place of the token the file gives them,
+each by the name it stands under in the file: `agency`, `gate`, `job`, `brain`, `warmer`, `voice` or `roads.<key>`.
+Its `relations.toml` is declared to the web unit as the service starts (`docs/receiver.md`, 「Who may call the
+receiver」).
+
 The address is one of the two roads the receiver answers. The other is the machine's Unix socket standing beside
 that address's port (`bmo-app-transport`, whose document is the base's `docs/transport.md`), and that is the road
 a caller within the machine takes; a caller on another machine finds no socket beside the address and is answered

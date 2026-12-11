@@ -216,8 +216,9 @@ async fn a_token_is_taken_bare_as_before_or_with_the_installs_prefix_and_compare
   for token in [&bare, &prefixed] {
     assert_eq!(under(&routes, token, "GET", "/health").await.0, StatusCode::OK);
   }
+  // A token that is not whole is no token, and no key either: the web unit knows no unit by it.
   for near in [format!("sk-bmo-{bare}"), "cd".repeat(32)] {
-    assert_eq!(under(&routes, &near, "GET", "/health").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(under(&routes, &near, "GET", "/health").await.0, StatusCode::FORBIDDEN);
   }
 }
 

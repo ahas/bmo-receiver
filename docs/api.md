@@ -35,7 +35,9 @@ of its own.
   receiver's own is refused 403 `forbidden` before anything is read or written, so no shell holding the receiver's
   token speaks in a room as a person; a deployment naming no console token refuses them to every caller. The cache
   warmer's ping is the one route outside the bearer check: its URL carries the receiver's token as `token`, since
-  the warmer sends no header.
+  the warmer sends no header. A unit calling under a key of its own sends it as the bearer, and the receiver asks the
+  web unit whether the unit holds the relation the route needs (`docs/receiver.md`, 「Who may call the
+  receiver」): 403 `forbidden` where it does not, 503 `not-ready` where the service does not answer.
 - **Who a call acts for is the account it names,** as `by` or `account` in its query or body or as the console
   relay's `Owner-Key`, each written as the account's number; one of them holding anything else is refused 400
   `bad-request`. A call naming no account is the deployment's own platform grant (`docs/receiver.md`, 「Who governs

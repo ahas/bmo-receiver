@@ -11,6 +11,7 @@ mod config;
 mod context;
 mod conversation;
 mod dashes;
+mod designed;
 mod draws;
 mod events;
 mod file_sends;

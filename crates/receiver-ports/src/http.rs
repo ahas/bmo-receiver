@@ -151,9 +151,14 @@ pub type Answer<T> = Result<T, PortFailure>;
 pub struct Caller {
   base: String,
   token: String,
+  /// The key the call names itself by beside the token, where the unit it calls asks who calls it.
+  key: Option<String>,
   patience: Patience,
   client: Client,
 }
+
+/// The header a call names the key of the unit making it in, which the web unit reads beside its bearer.
+pub const CALLER_KEY: &str = "Caller-Key";
 
 impl Caller {
   /// A caller of the unit at the peer's base address, with the default patience. It reads no environment of its
@@ -170,9 +175,17 @@ impl Caller {
     Self {
       base: peer.base.clone(),
       token: peer.token.clone(),
+      key: None,
       patience: Patience::default(),
       client,
     }
+  }
+
+  /// The same caller naming itself by `key` in a `Caller-Key` header on every call.
+  #[must_use]
+  pub fn with_key(mut self, key: impl Into<String>) -> Self {
+    self.key = Some(key.into()).filter(|key| !key.trim().is_empty());
+    self
   }
 
   /// A caller of a unit that answers on a Unix socket rather than at an address: the peer's base names the path's
@@ -187,6 +200,7 @@ impl Caller {
     Self {
       base: peer.base.clone(),
       token: peer.token.clone(),
+      key: None,
       patience: Patience::default(),
       client,
     }
@@ -417,6 +431,10 @@ impl Caller {
 
       if !query.is_empty() {
         request = request.query(query);
+      }
+
+      if let Some(key) = &self.key {
+        request = request.header(CALLER_KEY, key);
       }
 
       for (name, value) in headers {
