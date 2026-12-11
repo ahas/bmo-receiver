@@ -446,6 +446,14 @@ async fn a_page_tells_an_agents_messages_from_a_persons_by_the_record_not_the_na
 }
 
 #[tokio::test]
+async fn the_owner_is_answered_as_the_sender_every_road_knows_him_by() {
+  let scratch = Scratch::new().await;
+  let front = stood_on(&scratch, OWNER, vec![Arc::new(StandInChat::new("road-a").owners(OWNER))]).await;
+
+  assert_eq!(get(&front, "/owner").await, (StatusCode::OK, json!({ "sender": OWNER })));
+}
+
+#[tokio::test]
 async fn a_persons_private_room_is_found_the_same_way_for_the_owner_and_anyone_else() {
   let scratch = Scratch::new().await;
   let road = StandInChat::new("road-a").owners(OWNER).privating(-500, 5_005);

@@ -223,6 +223,7 @@ async fn console_only(request: Request, next: Next) -> Response {
 fn table() -> Vec<(String, String, MethodRouter<Served>)> {
   [
     ("GET", "/health", get(events::health)),
+    ("GET", "/owner", get(rooms::owner)),
     ("GET", "/accounts/{account}/private-room", get(rooms::private_room)),
     ("GET", "/senders/{sender}/private-room", get(rooms::sender_private_room)),
     ("GET", "/rooms", get(console::rooms)),

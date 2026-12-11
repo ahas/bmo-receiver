@@ -214,6 +214,17 @@ pub fn openapi() -> Value {
   );
   add!(
     "GET",
+    "/owner",
+    "owner",
+    "Rooms",
+    "The owner as a sender: the number every road knows him by.",
+    vec![],
+    None,
+    vec![(200, json_answer::<Owner>(&mut generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    "GET",
     "/accounts/{account}/private-room",
     "privateRoom",
     "Rooms",

@@ -2540,6 +2540,19 @@
         ],
         "type": "object"
       },
+      "Owner": {
+        "description": "`GET /owner`: the owner as a sender, the number every road knows him by.",
+        "properties": {
+          "sender": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sender"
+        ],
+        "type": "object"
+      },
       "OwnerSpoke": {
         "description": "Whether the person is the owner, and whether the owner spoke in the span.",
         "properties": {
@@ -6460,6 +6473,41 @@
           "forbidden",
           "bad-request",
           "upstream-failed"
+        ]
+      }
+    },
+    "/owner": {
+      "get": {
+        "operationId": "owner",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Owner"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, failed"
+          }
+        },
+        "summary": "The owner as a sender: the number every road knows him by.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "failed"
         ]
       }
     },

@@ -10,6 +10,7 @@ import type { components, paths } from "./generated/openapi";
 type Schemas = components["schemas"];
 
 export type Health = Schemas["Health"];
+export type Owner = Schemas["Owner"];
 export type PrivateRoom = Schemas["PrivateRoom"];
 export type RemovalCounts = Schemas["RemovalCounts"];
 export type RemovalTaken = Schemas["RemovalTaken"];
@@ -156,6 +157,11 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /health`. */
     async health(): Promise<Health> {
       return answered(await client.GET("/health"));
+    },
+
+    /** `GET /owner`. */
+    async owner(): Promise<Owner> {
+      return answered(await client.GET("/owner"));
     },
 
     /** `GET /accounts/{account}/private-room`. */

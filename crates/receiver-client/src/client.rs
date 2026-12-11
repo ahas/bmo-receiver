@@ -103,6 +103,11 @@ impl ReceiverClient {
     Self::answered(self.request(Method::GET, &["health"])).await
   }
 
+  /// `GET /owner`.
+  pub async fn owner(&self) -> Answer<Owner> {
+    Self::answered(self.request(Method::GET, &["owner"])).await
+  }
+
   /// `GET /accounts/{account}/private-room`.
   pub async fn private_room(&self, account: i64) -> Answer<PrivateRoom> {
     Self::answered(self.request(Method::GET, &["accounts", &account.to_string(), "private-room"])).await
