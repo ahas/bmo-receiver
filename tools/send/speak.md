@@ -30,7 +30,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `<agent> has no voice of its own ...`, `no voice engine is named ...` | Answer in writing, and say plainly that your voice is not available. |
 | `the road <road> does not perform ...` | This road carries no voice note. Answer in writing, and say plainly that this road does not carry your voice. |
 | `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
-| `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then answer <<SKIP>>. |
+| `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `ERROR: ...` | Answer in writing. |
 
 A turn marked VOICE BRIEFING or VOICE READING is not a voice note to send: answer with the script alone and call

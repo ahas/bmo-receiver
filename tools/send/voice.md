@@ -34,7 +34,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `this call was made outside any room's turn ...` | Call again with `chat`. |
 | `this round of <agent> answers the room ..., so words for it go into the round's answer ...` | Put the words in your answer; call `bmo/speak` to say it aloud. |
 | `this is a voice briefing turn ...` | Answer with the script alone. Call nothing. |
-| `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then answer <<SKIP>>. |
+| `this is a quiet turn ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | any other sentence (the room's supervisor could not be found or handed the note) | Read the reason; correct the room in `chat`, or say in your answer that the note could not be handed. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have been handed. Do not call again in this turn; say what you tried. |

@@ -160,6 +160,22 @@ fn no_directory_is_named_after_its_parent() {
   assert!(twins.is_empty(), "these paths repeat a directory inside itself: {twins:?}");
 }
 
+/// What a round's answer once opened on is gone: a turn sends by what it says with `say`, so no manual, policy
+/// word or source line holds `<<` followed by a capital letter.
+#[test]
+fn no_answer_mark_stands_in_a_manual_a_policy_or_the_source() {
+  let found: Vec<String> = tracked_texts()
+    .into_iter()
+    .filter(|(path, _)| ["tools/", "policy/", "src/"].iter().any(|dir| path.starts_with(dir)))
+    .filter(|(_, text)| {
+      text.as_bytes().windows(3).any(|window| window[0] == b'<' && window[1] == b'<' && window[2].is_ascii_uppercase())
+    })
+    .map(|(path, _)| path)
+    .collect();
+
+  assert!(found.is_empty(), "these files hold an answer mark `<<` and a capital: {found:?}");
+}
+
 /// The names list, as `BMO_NAMES_LIST` names it: `words` matched as whole words ignoring case,
 /// `exact_words` as whole words with their case kept, `anywhere` matched anywhere (a Korean name takes its
 /// particles with no space between), and `allowed`, terms of another unit's protocol that carry a name as
