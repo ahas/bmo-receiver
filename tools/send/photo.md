@@ -41,7 +41,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 |---|---|
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `this call was made outside any room's turn ...` | Call again with `chat`. |
-| `this round of <agent> answers the room ..., so words for it go into the round's answer ...` | Call again without `caption`; put the words in your answer. |
 | `a picture to send and the room to send it to` | Pass at least one `url` that is not empty. |
 | `<url> is neither a web address nor a file of the data root`, `... is not a file on this machine`, `... is outside the data root of <agent>` | Pass a web address or a path of a file under the data root. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |

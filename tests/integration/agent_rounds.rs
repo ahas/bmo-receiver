@@ -332,6 +332,15 @@ async fn a_cut_off_lets_go_unread_what_a_push_holds_for_the_working_turn() {
 async fn every_event_of_another_supervisors_round_names_it_under_its_own_number() {
   let rounds = Rounds::on(StandInSession::new(SESSION, ANSWER)).await;
 
+  rounds.session.says_through(rounds.standing.receiver.clone(), ADDED, "road-a");
+  bmo_receiver::run(
+    rounds.standing.receiver.db(),
+    r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+    vec![OWNER.into(), ADDED.into()],
+  )
+  .await
+  .unwrap();
+
   bmo_receiver::run(
     rounds.standing.receiver.db(),
     r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ('road-a', $1, 31)"#,

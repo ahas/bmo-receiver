@@ -414,7 +414,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
 // opens that round itself once its wait has passed, and the word is answered.
 #[tokio::test]
 async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting_words() {
-  let session = StandInSession::new(SESSION, ANSWER).holding_turn(4);
+  let session = StandInSession::new(SESSION, ANSWER).holding_turns(&[4, 5]);
   let round = Round::stood_reopening(
     timings(),
     session,
@@ -455,6 +455,12 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   // The order stands let go, so no row would open the waiting word's round: the lane opens it itself, and the
   // word is answered.
   round.session.end_as(None);
+  until("the lane's own turn", || {
+    round.session.turns.lock().unwrap().len() >= 5 && round.session.working()
+  })
+  .await;
+  round.say(ANSWER).await;
+  round.session.let_go();
   until("the lane's own round", || {
     round.runner.idle() && !round.session.working() && !round.sent().is_empty()
   })
@@ -464,7 +470,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
 
   assert_eq!(turns.len(), 5, "the lane opened the room's fifth round");
   assert!(
-    turns[4].prompt.contains(r#""messageIds":[2]"#),
+    turns[4].prompt.contains("[message:2]"),
     "the lane's round stands under the waiting word: {}",
     turns[4].prompt
   );
@@ -476,9 +482,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
 // they wait for the room's next round at a count below the limit, and the order's next round answers them.
 #[tokio::test]
 async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_are_answered() {
-  let session = StandInSession::new(SESSION, ANSWER)
-    .holding_turn(3)
-    .working_for(Duration::from_millis(150));
+  let session = StandInSession::new(SESSION, ANSWER).holding_turns(&[3, 4]);
   let round = Round::stood_reopening(
     timings(),
     session,
@@ -517,6 +521,9 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   // The second word never stood in a round: it waits below the limit, and the order's next round — still
   // standing, so the lane opens nothing of its own — carries it and answers it.
   round.session.end_as(None);
+  until("the order's next turn working", || round.session.working()).await;
+  round.say(ANSWER).await;
+  round.session.let_go();
   until("the order's next round", || {
     round.runner.idle() && !round.session.working() && !round.sent().is_empty()
   })
@@ -526,7 +533,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
 
   assert_eq!(turns.len(), 4, "the order's round answered, and the lane opened none of its own");
   assert!(
-    turns[3].prompt.contains(r#""messageIds":[2]"#),
+    turns[3].prompt.contains("[message:2]"),
     "the order's round stands under the waiting word: {}",
     turns[3].prompt
   );
@@ -538,9 +545,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
 // ride the row's round, and the lane finds nothing left to open.
 #[tokio::test]
 async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once() {
-  let session = StandInSession::new(SESSION, ANSWER)
-    .holding_turn(4)
-    .working_for(Duration::from_millis(150));
+  let session = StandInSession::new(SESSION, ANSWER).holding_turns(&[4, 5]);
   let round = Round::stood_reopening(
     timings(),
     session,
@@ -576,6 +581,12 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
     .await
     .unwrap();
   round.session.end_as(None);
+  until("the row's turn", || {
+    round.session.turns.lock().unwrap().len() >= 5 && round.session.working()
+  })
+  .await;
+  round.say(ANSWER).await;
+  round.session.let_go();
   until("the row's round", || {
     round.runner.idle() && !round.session.working() && !round.sent().is_empty()
   })
@@ -993,7 +1004,9 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
-  let session = Arc::new(StandInSession::new(SESSION, ANSWER).answering(&["First.", ANSWER]));
+  // A session the agency resumed, so the round the next word opens is the room's window opening again on a session
+  // that knows the room, not a fresh one reading the room's recent messages.
+  let session = Arc::new(StandInSession::new(SESSION, ANSWER).at_generation(1));
   let receiver = standing.receiver.clone();
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
   let cap = CHAT_ROUND.archived_messages as i64;
@@ -1012,19 +1025,10 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
     session.prompts().len() == 1 && runner.idle() && !session.working()
   })
   .await;
-  // The session has stood in the room, so the round the next word opens is the room's window opening again on a
-  // session that knows it, not a fresh one reading the room's recent messages.
-  scratch
-    .run(
-      r#"INSERT INTO "bmo_session_rooms" ("session_id", "chat_id") VALUES ($1, $2)"#,
-      vec![SESSION.into(), OWNER.into()],
-    )
-    .await;
-
   scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
-         SELECT $1, "n", $1, 'tester', 1700000000 + "n", 'unread words ' || lpad("n"::text, 3, '0'), 'road-a'
+         SELECT $1, "n", $1, 'tester', 1760000000 + "n", 'unread words ' || lpad("n"::text, 3, '0'), 'road-a'
          FROM generate_series(2, $2) AS "n""#,
       vec![OWNER.into(), (unread + 1).into()],
     )
@@ -1053,11 +1057,12 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
     "the newest unread up to the cap, then the round's own line: {prompt}"
   );
   assert!(!prompt.contains("older unread messages"), "no line counts what was left out: {prompt}");
-  assert!(!prompt.contains(&words(4)), "the oldest unread are left in the archive: {prompt}");
-  assert!(prompt.contains(&words(5)) && prompt.contains(&words(unread + 1)), "{prompt}");
+  assert!(!prompt.contains(&words(3)), "the oldest unread are left in the archive: {prompt}");
+  assert!(prompt.contains(&words(4)) && prompt.contains(&words(unread)), "{prompt}");
   assert!(
-    prompt.find(&words(5)) < prompt.find(&words(unread + 1)),
-    "the carried stand in their order"
+    prompt.find(&words(4)) < prompt.find(&words(unread))
+      && prompt.find(&words(unread)) < prompt.find(FIRST),
+    "the carried stand in their order, the round's own words after them"
   );
 }
 

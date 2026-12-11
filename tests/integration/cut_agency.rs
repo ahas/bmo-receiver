@@ -20,7 +20,7 @@ use receiver_ports::agency::{Rest, RestKind};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::served_agency::ServedAgency;
-use crate::integration::common::session::StandInSession;
+use crate::integration::common::session::{StandInSession, agent_says};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -124,6 +124,12 @@ impl Cut {
 
     self.runner.of(AGENT).instruct(OWNER, text.to_owned(), Some(id), None, vec![]).await;
     id
+  }
+
+  // The working turn says the answer into the owner's chat, as the agent's own round does with its `say` tool: a
+  // turn's answer that is not said goes nowhere.
+  async fn says(&self) {
+    agent_says(&self.standing.receiver, AGENT, OWNER, "road-a", ANSWER).await;
   }
 
   // Every send handed to the room's chat service, as the words it carried.
@@ -251,6 +257,7 @@ impl Cut {
         },
       )
       .await;
+    self.says().await;
     self.served.end(turn, ANSWER);
     until("the continued work's answer in the room", || {
       self.sent().iter().any(|sent| sent.contains(ANSWER))
@@ -279,7 +286,9 @@ async fn a_turn_the_agency_held_across_its_restart_is_re_attached_to_and_its_row
 
   cut.carried(id).await;
 
-  // The agency stops mid-turn, the turn it picked up ends while it is down, and it starts again.
+  // The turn says its answer, the agency stops mid-turn, the turn it picked up ends while it is down, and it starts
+  // again.
+  cut.says().await;
   cut.served.stop().await;
   cut.served.end(1, ANSWER);
   cut.served.restart().await;
@@ -306,7 +315,7 @@ async fn a_turn_the_agency_held_across_its_restart_is_re_attached_to_and_its_row
   assert_eq!(sends.len(), 1, "the cut turn is re-attached to, never sent again: {sends:#?}");
   assert!(sends[0]["prompt"].as_str().unwrap().contains(CHECK), "the turn carried the instruction");
   assert_eq!(sent.len(), 1, "the room is answered once: {sent:?}");
-  assert!(sent[0].contains(ANSWER), "the answer is the end the kept events held: {sent:?}");
+  assert!(sent[0].contains(ANSWER), "the answer is the one the turn said: {sent:?}");
 }
 
 #[tokio::test]
@@ -325,6 +334,7 @@ async fn a_send_cut_before_its_turn_was_named_goes_again_under_its_key_to_one_tu
   cut.served.restart().await;
 
   until("the turn named", || cut.served.turns() == [1]).await;
+  cut.says().await;
   cut.served.end(1, ANSWER);
   until("the answer in the room", || !cut.sent().is_empty()).await;
   until("the round's end", || cut.runner.idle()).await;
@@ -423,6 +433,7 @@ async fn a_turn_that_ends_unheard_while_the_stream_listens_is_found_by_the_compa
   cut.runner.of(AGENT).instruct(OWNER, CHECK.to_owned(), Some(id), None, vec![]).await;
 
   until("the turn sent again", || cut.served.turns() == [1, 2]).await;
+  cut.says().await;
   cut.served.end(2, ANSWER);
   until("the answer in the room", || !cut.sent().is_empty()).await;
   until("the round's end", || cut.runner.idle()).await;

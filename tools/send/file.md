@@ -43,7 +43,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 |---|---|
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `this call was made outside any room's turn ...` | Call again with `chat`. |
-| `this round of <agent> answers the room ..., so words for it go into the round's answer ...` | Call again without `caption`; put the words in your answer. |
 | `a file to send and the room to send it to` | Pass at least one `path` that is not empty. |
 | `<path> is no file on this machine ...` | Check the path with `ls`, then call again with the right one. |
 | `path-outside: the path is not one of the caller's own` | That path stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the file in your work folder or your home, or name one in the room's own folders, and call again; a temporary folder only your session sees is not reached. |

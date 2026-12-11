@@ -292,7 +292,7 @@ async fn speak_is_asked_for_the_turns_own_room_with_its_emotion() {
   write_env(data.path(), base);
   let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
 
-  let answered = call(&session, "speak", json!({ "emotion": "calm" })).await;
+  let answered = call(&session, "speak", json!({ "text": "the news", "emotion": "calm" })).await;
 
   assert_eq!(schema_of("speak.json"), input_schema::<SpeakInput>());
   assert!(!answered.is_error, "{}", answered.plain());
@@ -304,7 +304,7 @@ async fn speak_is_asked_for_the_turns_own_room_with_its_emotion() {
     json!({
       "asker": { "room": ROOM, "via": "road-a", "agentName": "agent-a", "began": 1_000, "by": format!("chat:{ROOM}") },
       "tool": "speak",
-      "input": { "emotion": "calm" },
+      "input": { "text": "the news", "emotion": "calm" },
     }),
   );
 }

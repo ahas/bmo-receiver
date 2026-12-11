@@ -168,7 +168,10 @@ fn no_answer_mark_stands_in_a_manual_a_policy_or_the_source() {
     .into_iter()
     .filter(|(path, _)| ["tools/", "policy/", "src/"].iter().any(|dir| path.starts_with(dir)))
     .filter(|(_, text)| {
-      text.as_bytes().windows(3).any(|window| window[0] == b'<' && window[1] == b'<' && window[2].is_ascii_uppercase())
+      text
+        .as_bytes()
+        .windows(3)
+        .any(|window| window[0] == b'<' && window[1] == b'<' && window[2].is_ascii_uppercase())
     })
     .map(|(path, _)| path)
     .collect();

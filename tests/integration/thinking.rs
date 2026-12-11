@@ -17,7 +17,7 @@ use receiver_ports::gate::{Entry, Source};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::{StandInSession, no_stages};
+use crate::integration::common::session::{StandInSession, agent_says, no_stages};
 use crate::integration::common::units::{
   ADDRESS, AGENT, Heard, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -185,8 +185,9 @@ impl Round {
     until("the turn to stand working", || self.session.working()).await;
   }
 
-  /// The held turn let go, the round run to its end, and every send it made.
-  async fn ended(&self) -> Vec<ChatSendRequest> {
+  /// The working turn says the answer into `chat_id`, is let go, the round run to its end, and every send it made.
+  async fn ended(&self, chat_id: i64) -> Vec<ChatSendRequest> {
+    agent_says(&self.standing.receiver, AGENT, chat_id, "road-a", ANSWER).await;
     self.session.let_go();
     until("the round's end", || self.runner.idle() && !self.session.working()).await;
 
@@ -231,7 +232,7 @@ async fn a_working_turns_picture_carries_its_last_thinking_block_and_no_message_
   until("the last block to take its place", || last(&heard) == leaked).await;
   assert_eq!(last(&heard), leaked, "the block stands in the picture as it was written");
 
-  let all = round.ended().await;
+  let all = round.ended(OWNER).await;
 
   assert_eq!(all.len(), 1, "the answer alone is sent: {all:?}");
   assert_eq!(text_of(&all[0]), ANSWER);
@@ -266,7 +267,7 @@ async fn the_picture_of_a_turn_in_another_room_carries_no_thinking() {
   round.working(OTHER, a_group(), 1, "agent-a, what is new in this room").await;
   round.thought(1, "a thought the owner's chat alone may see");
 
-  let all = round.ended().await;
+  let all = round.ended(OTHER).await;
 
   assert!(
     thinking_shown(&round.standing.heard, OTHER).is_empty(),

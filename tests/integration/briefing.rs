@@ -733,11 +733,14 @@ async fn a_send_the_agent_asks_into_the_room_during_its_summary_turn_is_refused_
   let owner = Owner::new(
     StandInSession::new("agent-a@agent", "unused")
       .answering(&[LINE, "Backup done\nThe backup finished overnight."])
+      .saying_in(&[1])
       .holding_turn(2),
     Some(VOICE),
   )
   .await;
 
+  // The message turn says its line, which the summary turn that follows is asked of.
+  owner.session.says_through(owner.standing.receiver.clone(), AGENT, "road-a");
   owner.runner.of(AGENT).instruct(OWNER, LINE.to_owned(), None, None, vec![]).await;
   until("the summary turn working", || {
     owner.session.prompts().len() == 2 && owner.session.working()
@@ -775,9 +778,14 @@ async fn a_send_the_agent_asks_into_the_room_during_its_summary_turn_is_refused_
 
   let kept = owner.scratch.texts(r#"SELECT "text" FROM "messages" ORDER BY "message_id""#).await;
 
+  assert_eq!(
+    kept.iter().filter(|text| text.contains(LINE)).count(),
+    1,
+    "the line the message turn said is kept once: {kept:?}"
+  );
   assert!(
-    kept.iter().all(|text| !text.contains(LINE)),
-    "the round's own text went out as no message: {kept:?}"
+    kept.iter().all(|text| !text.contains("The backup finished overnight.")),
+    "the summary turn's own text went out as no message: {kept:?}"
   );
 }
 
@@ -882,7 +890,8 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
   assert!(said.get("refusal").is_none(), "{said}");
   assert_eq!(
     said["lines"],
-    json!([fill_marks(&CHAT_ROUND.said.line, &[("room", &OWNER.to_string()), ("id", "1")])])
+    json!([fill_marks(&CHAT_ROUND.said.line, &[("room", &OWNER.to_string()), ("id", "900")])]),
+    "the voice note is numbered as the road numbers its sends"
   );
 
   owner.session.let_go();

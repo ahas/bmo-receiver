@@ -1,7 +1,6 @@
 //! The file, voice and fixed-line kinds of a send asked of the receiver (docs/api.md, 「Sends」;
 //! docs/chat-mcp.md, 「Its entries」): a file or several as one album read off this machine with no caption, a
-//! voice note refused in the round's own room since its words go into the round's answer, and no fixed line
-//! asked of a send at all.
+//! voice note said with its words, and no fixed line asked of a send at all.
 
 use std::sync::Arc;
 
@@ -155,8 +154,8 @@ async fn a_file_goes_as_a_document_and_several_go_as_one_album() {
 }
 
 #[tokio::test]
-async fn a_voice_note_in_the_agents_own_round_is_refused_since_its_words_go_into_the_answer() {
-  let (_scratch, port, road, _web, _gate, data) = stood(&[ChatCapability::Voice]).await;
+async fn a_voice_note_with_its_words_is_said_and_never_refused_for_them() {
+  let (_scratch, port, _road, _web, _gate, data) = stood(&[ChatCapability::Voice]).await;
 
   std::fs::write(data.path().join("note.ogg"), OGG).unwrap();
 
@@ -174,11 +173,8 @@ async fn a_voice_note_in_the_agents_own_round_is_refused_since_its_words_go_into
   .await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
-  assert!(
-    answer["refusal"].as_str().is_some_and(|why| why.contains("go into the round's answer")),
-    "{answer:?}"
-  );
-  assert!(road.sent().is_empty(), "no voice note went out outside a round's message");
+  assert_eq!(answer["lines"], json!(["Said to chat -100 as message 1."]), "{answer:?}");
+  assert!(answer.get("refusal").is_none(), "{answer:?}");
 }
 
 #[tokio::test]

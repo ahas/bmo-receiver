@@ -2651,19 +2651,19 @@ impl Conversations {
       if carried.roads.len() > roads.len() {
         via = self.road_of(chat_id, &batch, &carried.roads).await?;
 
-        if let Some(conv) = self.state().active.get_mut(&chat_id) {
-          if let Some(working) = conv.working.as_mut() {
-            working.via = via.clone();
-          }
+        if let Some(conv) = self.state().active.get_mut(&chat_id)
+          && let Some(working) = conv.working.as_mut()
+        {
+          working.via = via.clone();
         }
       }
 
       instructions.extend(carried.pushed_instructions.iter().cloned());
 
-      if let Some(conv) = self.state().active.get_mut(&chat_id) {
-        if let Some(working) = conv.working.as_mut() {
-          working.instructions = instructions.len();
-        }
+      if let Some(conv) = self.state().active.get_mut(&chat_id)
+        && let Some(working) = conv.working.as_mut()
+      {
+        working.instructions = instructions.len();
       }
 
       pushed = carried.into_shown();
@@ -2710,10 +2710,10 @@ impl Conversations {
       self.consume(chat_id, &batch).await;
       held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
 
-      if let Some(conv) = self.state().active.get_mut(&chat_id) {
-        if let Some(working) = conv.working.as_mut() {
-          working.batch = batch.clone();
-        }
+      if let Some(conv) = self.state().active.get_mut(&chat_id)
+        && let Some(working) = conv.working.as_mut()
+      {
+        working.batch = batch.clone();
       }
     }
 

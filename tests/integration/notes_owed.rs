@@ -18,7 +18,7 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::keepalive::KEEPALIVE;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
+use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -89,6 +89,8 @@ impl Two {
 
     let session = Arc::new(session.showing_situations());
     let receiver = standing.receiver.clone();
+
+    session.says_through(receiver.clone(), AGENT, "road-a");
     let timings = Timings {
       queue: Duration::from_millis(1),
       wait: Duration::from_secs(60),
@@ -248,7 +250,11 @@ async fn a_handoff_writes_the_notes_owed_first_and_the_fresh_session_reads_them_
 
   let prompts = two.session.prompts();
 
-  assert!(prompts[4].contains(HANDOFF), "the fresh session opens on the handoff: {}", prompts[4]);
+  assert!(
+    session_words(&prompts[4]).is_some_and(|words| words.starts_with("new session, handoff ")),
+    "the fresh session opens on the handoff: {}",
+    prompts[4]
+  );
   assert!(
     !prompts[4].contains(OWNERS_NOTE),
     "no round carries the room's note, which is the console's and the note turn's own: {}",

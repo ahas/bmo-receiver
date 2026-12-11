@@ -39,8 +39,8 @@ pub struct StandInSession {
   ending: Mutex<Option<serde_json::Value>>,
   // The answers the turns give in their order, ahead of `answer`, where a test scripts them.
   script: Mutex<VecDeque<String>>,
-  // The turn, counted from 1, that stands working until let go, where a test names one.
-  holding_turn: Mutex<Option<usize>>,
+  // The turns, counted from 1, that stand working until let go, where a test names some.
+  holding_turn: Mutex<Vec<usize>>,
   // How long each turn works before it ends.
   working_for: Mutex<Duration>,
   // Why the session's prefix changed, as its state names it, where a test sets it.
@@ -69,6 +69,12 @@ pub struct StandInSession {
   // were refused so.
   busy: Mutex<bool>,
   refused: Mutex<usize>,
+  // Where a turn that answers a room's words says its answer, as an agent's own round says it with its `say` tool: the
+  // receiver, the agent and the road its sends are asked on. Where none is set, no answer is said.
+  says: Mutex<Option<(bmo_receiver::receiver::Receiver, String, String)>>,
+  // The turns, counted from 1, that say their answer though no chat line stands in their prompt, as a turn of a
+  // quiet instruction that is no whisper does.
+  says_turns: Mutex<Vec<usize>>,
   // Each turn it carried, by its number: whether it stands working yet and its end once it came, as the agency's
   // store is what its turn read answers from.
   turn_store: Mutex<std::collections::BTreeMap<i64, (bool, Option<serde_json::Value>)>>,
@@ -105,6 +111,8 @@ impl StandInSession {
       failing: Mutex::default(),
       busy: Mutex::default(),
       refused: Mutex::default(),
+      says: Mutex::default(),
+      says_turns: Mutex::default(),
       turn_store: Mutex::default(),
     }
   }
@@ -229,7 +237,12 @@ impl StandInSession {
 
   /// The turn numbered `turn`, counted from 1, stands working once it started, until `let_go`.
   pub fn holding_turn(self, turn: usize) -> Self {
-    *self.holding_turn.lock().unwrap() = Some(turn);
+    self.holding_turns(&[turn])
+  }
+
+  /// Each turn numbered in `turns`, counted from 1, stands working once it started, until `let_go`.
+  pub fn holding_turns(self, turns: &[usize]) -> Self {
+    *self.holding_turn.lock().unwrap() = turns.to_vec();
     self
   }
 
@@ -266,6 +279,18 @@ impl StandInSession {
   /// How many streams read its events now.
   pub fn listeners(&self) -> usize {
     self.events.receiver_count()
+  }
+
+  /// A turn that answers a room's words (its prompt holds a chat line) says its answer into that room, as the
+  /// agent `agent`'s own round does with its `say` tool on road `via`; a turn of quiet instructions says nothing.
+  pub fn says_through(&self, receiver: bmo_receiver::receiver::Receiver, agent: &str, via: &str) {
+    *self.says.lock().unwrap() = Some((receiver, agent.to_owned(), via.to_owned()));
+  }
+
+  /// Each turn numbered in `turns`, counted from 1, says its answer too, whatever its prompt holds.
+  pub fn saying_in(self, turns: &[usize]) -> Self {
+    *self.says_turns.lock().unwrap() = turns.to_vec();
+    self
   }
 
   /// The turn standing working ends.
@@ -400,7 +425,7 @@ impl StandInSession {
         false
       } else {
         let mut holding = self.holding.lock().unwrap();
-        let holds = *holding > 0 || *self.holding_turn.lock().unwrap() == Some(number);
+        let holds = *holding > 0 || self.holding_turn.lock().unwrap().contains(&number);
 
         *holding = holding.saturating_sub(1);
         holds
@@ -439,6 +464,19 @@ impl StandInSession {
 
       if let Some(act) = self.acting.lock().unwrap().as_ref() {
         act(turn);
+      }
+
+      let says = self.says.lock().unwrap().clone();
+
+      if let (Some((receiver, agent, via)), Some(room)) = (says, turn.room.as_ref())
+        && !hidden
+        && !answer.is_empty()
+        && (turn.prompt.lines().any(|line| line.starts_with("[chat:"))
+          || self.says_turns.lock().unwrap().contains(&number))
+      {
+        let said = agent_says(&receiver, &agent, room.chat_id, &via, &answer).await;
+
+        assert!(said.get("refusal").is_none(), "the turn's say was refused: {said}");
       }
 
       let fails = self
@@ -511,4 +549,45 @@ pub fn session_words(prompt: &str) -> Option<&str> {
     .strip_prefix("[session][whisper][time:")?
     .split_once("]: ")
     .map(|(_, words)| words)
+}
+
+/// What a session does in a turn that answers a room: it says `text` into `room` with its `say` tool, as the
+/// agent's own round asks it on road `via`, and what the receiver answered. The turn is working while it is said;
+/// an answer that is not said goes nowhere.
+pub async fn agent_says(
+  receiver: &bmo_receiver::receiver::Receiver,
+  agent: &str,
+  room: i64,
+  via: &str,
+  text: &str,
+) -> serde_json::Value {
+  use axum::body::{Body, to_bytes};
+  use axum::extract::Request;
+  use room_calls::sends::{Act, Asked, Asker, SayInput};
+  use tower::ServiceExt;
+
+  const TOKEN: &str = "the-token";
+
+  let asker = Asker {
+    room: Some(room),
+    via: Some(via.to_owned()),
+    agent_name: Some(agent.to_owned()),
+    by: Some(format!("chat:{room}")),
+    ..Asker::default()
+  };
+  let act = Act::Say(SayInput {
+    chat: None,
+    via: None,
+    text: text.to_owned(),
+    reply: false,
+    reply_to: None,
+  });
+  let request = Request::post("/sends")
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .body(Body::from(serde_json::to_string(&Asked { asker, act }).unwrap()))
+    .unwrap();
+  let answer = bmo_receiver::routes::routes(receiver.clone(), TOKEN).oneshot(request).await.unwrap();
+
+  assert_eq!(answer.status(), axum::http::StatusCode::OK);
+  serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
 }
