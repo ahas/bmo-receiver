@@ -521,6 +521,9 @@ pub struct Receiver {
   send_again_pace: Duration,
   // How long the receiver waits before asking the voice engine again to stop its briefings, once a stop failed.
   voice_stop_pace: Duration,
+  // How long a lane waits, after a counted failure leaves a room's words waiting with no row to open their next
+  // round, before it opens that round itself (docs/messages.md, 「Read marker」).
+  reopen_wait: Duration,
   // Who is writing in a room now and who is reachable now, held in memory alone (docs/receiver.md, 「Typing and
   // presence」).
   present: crate::presence::Present,
@@ -615,6 +618,9 @@ impl Receiver {
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
       voice_stop_pace: Duration::from_millis(
         receiver_policy::voice_briefing::VOICE_BRIEFING.stop_again_ms.max(1),
+      ),
+      reopen_wait: Duration::from_millis(
+        receiver_policy::chat_round::CHAT_ROUND.instructions.repeat_minutes.max(0) as u64 * 60_000,
       ),
       present: crate::presence::Present::new(
         Duration::from_secs(KEPT.link_seconds),
@@ -787,6 +793,19 @@ impl Receiver {
   /// How long a round waits between two tries to put its message into its room.
   pub fn send_again_pace(&self) -> Duration {
     self.send_again_pace
+  }
+
+  /// The same receiver, waiting `pace` before a lane opens itself the next round of a room whose waiting words
+  /// no row would open, rather than the policy's repeat window.
+  pub fn reopening_after(mut self, pace: Duration) -> Self {
+    self.reopen_wait = pace;
+    self
+  }
+
+  /// How long a lane waits, after a counted failure leaves a room's words waiting with no row to open their next
+  /// round, before it opens that round itself.
+  pub fn reopen_wait(&self) -> Duration {
+    self.reopen_wait
   }
 
   /// The same receiver, waiting `pace` before asking the voice engine again to stop its briefings rather than the

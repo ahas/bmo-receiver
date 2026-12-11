@@ -864,6 +864,9 @@ struct State {
   window_only: HashMap<i64, HashSet<i64>>,
   // The words a failed round left unread in each room, which the room's next conversation opens on.
   given_back: HashMap<i64, GivenBack>,
+  // The rooms whose next round the lane has taken upon itself to open once the reopen wait has passed, so one
+  // wait stands for a room however many rounds fail over it.
+  reopening: HashSet<i64>,
 }
 
 /// A run of an agent's own named as going until this is dropped.
@@ -1072,6 +1075,7 @@ impl Conversations {
     let mut instructions = vec![];
 
     state.given_back.clear();
+    state.reopening.clear();
 
     for (chat_id, conv) in &mut state.active {
       rooms.push(*chat_id);
@@ -1112,6 +1116,7 @@ impl Conversations {
 
       state.queue.remove(&chat_id);
       state.given_back.remove(&chat_id);
+      state.reopening.remove(&chat_id);
       state.called_windows.remove(&chat_id);
       state.woken.remove(&chat_id);
       state.folding.remove(&chat_id);
@@ -1758,6 +1763,82 @@ impl Conversations {
     }
   }
 
+  /// The lane's own opening of a room's next round (docs/messages.md, 「Read marker」): words a counted failure
+  /// gave back with no row of the agent waiting in the room would else stand unread until a new word or a
+  /// restart. The wait stands once for a room; the words' own failure count still caps the tries.
+  fn schedule_reopen(&self, chat_id: i64) {
+    if !self.state().reopening.insert(chat_id) {
+      return;
+    }
+
+    let this = self.clone();
+    let every = self.0.receiver.reopen_wait();
+
+    tokio::spawn(async move {
+      tokio::time::sleep(every).await;
+
+      this.state().reopening.remove(&chat_id);
+      Box::pin(this.reopen(chat_id)).await;
+    });
+  }
+
+  /// The room's next round, opened by the lane itself on the words its last counted failure gave back, where
+  /// they still wait, no conversation of the room stands, and no row of the agent waits to open it.
+  async fn reopen(&self, chat_id: i64) {
+    if self.is_active(chat_id) {
+      return;
+    }
+
+    match super::instructions::waiting(self.0.receiver.db(), self.agent(), chat_id).await {
+      Ok(true) => return,
+      Ok(false) => {}
+      Err(why) => {
+        eprintln!(
+          "chat {chat_id}: whether {agent} had a row waiting in the room could not be read: {}",
+          why.detail,
+          agent = self.agent()
+        );
+
+        return;
+      }
+    }
+
+    let held = self.held_session(chat_id).await;
+    let window = self.window_ms().await;
+    let admins = self.0.receiver.admin_senders();
+    let pumps = {
+      let mut state = self.state();
+
+      if state.active.contains_key(&chat_id) {
+        return;
+      }
+
+      let Some(back) = state.given_back.remove(&chat_id) else { return };
+      let mut conv = Conv::new(chat_id, back.room, held);
+
+      conv.take_back(back);
+      conv.reply_target = conv
+        .buffer
+        .last()
+        .filter(|message| !message.via_reader.unwrap_or(false))
+        .map(|message| message.message_id);
+      conv.held.all_from_owner = conv
+        .buffer
+        .iter()
+        .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
+      self.set_deadline(&mut conv, chat_id, window, false);
+      state.active.insert(chat_id, conv);
+      true
+    };
+
+    if pumps {
+      println!(
+        "chat {chat_id}: the lane opens the room's next round on the words its failed rounds gave back"
+      );
+      self.spawn_pump(chat_id, false);
+    }
+  }
+
   fn spawn_pump(&self, chat_id: i64, force: bool) {
     let this = self.clone();
 
@@ -2105,6 +2186,21 @@ impl Conversations {
     // 「Replacing the session」).
     self.settle_owed_behind_turn(Some(chat_id)).await;
 
+    // Words a counted failure gave back with no row of the agent waiting in the room would stand unread until a
+    // new word or a restart: the lane takes the room's next round upon itself once the reopen wait has passed
+    // (docs/messages.md, 「Read marker」).
+    if counted && self.state().given_back.contains_key(&chat_id) {
+      match super::instructions::waiting(self.0.receiver.db(), self.agent(), chat_id).await {
+        Ok(false) => self.schedule_reopen(chat_id),
+        Ok(true) => {}
+        Err(why) => eprintln!(
+          "chat {chat_id}: whether {} had a row waiting in the room could not be read: {}",
+          self.agent(),
+          why.detail
+        ),
+      }
+    }
+
     drop(under_way);
     drop(turn_lock);
   }
@@ -2123,6 +2219,27 @@ impl Conversations {
       let held: Vec<i64> = record.took.iter().map(|message| message.message_id).collect();
 
       unanswered(chat_id, &held, &format!("its round failed {times} times, so they go with it as read"));
+
+      // Words that came in while the doomed round worked never stood in a round of their own: they wait for the
+      // room's next one, at a count below the limit so the next failure does not let them go unread with it.
+      let mut kept: HashSet<i64> = held.into_iter().collect();
+      let waiting: Vec<Inbound> =
+        conv.buffer.drain(..).filter(|message| kept.insert(message.message_id)).collect();
+
+      if !waiting.is_empty() {
+        let room = conv.room;
+        let named: Vec<i64> = waiting.iter().map(|message| message.message_id).collect();
+
+        state.given_back.insert(
+          chat_id,
+          GivenBack {
+            words: waiting,
+            room,
+            times: CHAT_ROUND.instructions.failure_limit - 1,
+          },
+        );
+        left_waiting(chat_id, &named, "the round that held them failed to its limit");
+      }
 
       return;
     }
@@ -2143,8 +2260,10 @@ impl Conversations {
     conv.held.last_consumed_id = record.read_before;
 
     let room = conv.room;
+    let named: Vec<i64> = words.iter().map(|message| message.message_id).collect();
 
     state.given_back.insert(chat_id, GivenBack { words, room, times });
+    left_waiting(chat_id, &named, "its round failed");
   }
 
   // A round's failure read as a cut where the agency's going away or the rest explains it (docs/bmo-window.md,
@@ -4059,6 +4178,18 @@ pub fn unanswered(chat_id: i64, messages: &[i64], why: &str) {
   let named = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
 
   println!("chat {chat_id}: message(s) {named} go unanswered: {why}");
+}
+
+/// The one journal line a conversation says when the room's words start waiting for its next round, naming them
+/// and why they wait (docs/messages.md, 「Read marker」).
+fn left_waiting(chat_id: i64, messages: &[i64], why: &str) {
+  if messages.is_empty() {
+    return;
+  }
+
+  let named = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
+
+  println!("chat {chat_id}: message(s) {named} wait for the room's next round: {why}");
 }
 
 // The person a wait stands on: the sender, or the room itself where no sender is known.

@@ -829,6 +829,20 @@ pub async fn deliver_riders(
   Ok(handed)
 }
 
+/// Whether a row of the agent waits in the room: pending or handed, none yet delivered or let go. A room whose
+/// waiting words have such a row needs no round opened for them by the lane itself (docs/messages.md,
+/// 「Read marker」).
+pub async fn waiting(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Result<bool, Fault> {
+  one(
+    db,
+    r#"SELECT 1 AS "one" FROM "instructions"
+       WHERE "agent" = $1 AND "chat_id" = $2 AND "delivered_at" IS NULL LIMIT 1"#,
+    vec![agent.into(), chat_id.into()],
+  )
+  .await
+  .map(|row| row.is_some())
+}
+
 /// Every row of a round that failed given back to pending, whatever its cause (docs/bmo-window.md, 「Quiet
 /// instruction」): where the agency answered the failure (`counted`), it is counted on each row, and a row counted
 /// the policy's `failure_limit` times is let go as failed under the round instead. A failure where the agency was

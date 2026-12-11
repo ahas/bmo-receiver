@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Timings;
-use bmo_receiver::chat::instructions::{Pass, Rooms};
+use bmo_receiver::chat::instructions::{Pass, Queued, Rooms, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::events::Events;
@@ -159,6 +159,21 @@ impl Round {
     chat: StandInChat,
     agent: Agent,
   ) -> Self {
+    Round::stood_reopening(timings, session, news, chat, agent, None, true).await
+  }
+
+  // The same standing, its lane waiting `reopen` rather than the policy's repeat window before it opens itself
+  // the next round of a room whose waiting words no row would open, and holding its first turn working only
+  // where `hold_first` says so.
+  async fn stood_reopening(
+    timings: Timings,
+    session: StandInSession,
+    news: Option<Arc<Events>>,
+    chat: StandInChat,
+    agent: Agent,
+    reopen: Option<Duration>,
+    hold_first: bool,
+  ) -> Self {
     let scratch = Scratch::new().await;
     crate::integration::common::session::no_stages(scratch.db()).await;
     let data = tempfile::tempdir().unwrap();
@@ -171,11 +186,15 @@ impl Round {
 
     standing.receiver = standing.receiver.clone().sending_again_every(Duration::from_millis(1));
 
+    if let Some(reopen) = reopen {
+      standing.receiver = standing.receiver.reopening_after(reopen);
+    }
+
     if let Some(news) = news {
       standing.receiver = standing.receiver.with_news(news);
     }
 
-    let session = Arc::new(session.holding_the_first());
+    let session = Arc::new(if hold_first { session.holding_the_first() } else { session });
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings, AGENT);
 
@@ -530,6 +549,191 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
   assert!(next.contains(r#""messageIds":[1]"#), "the turn stands under the message: {next}");
   assert!(next.contains(FIRST), "{next}");
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered them read them");
+}
+
+// The standing the room of 12-11 fell into: the failure order reaches its own limit in the round a second word
+// came into, the order is let go with it, and the word stands unread with no row to open its round. The lane
+// opens that round itself once its wait has passed, and the word is answered.
+#[tokio::test]
+async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting_words() {
+  let session = StandInSession::new(SESSION, ANSWER).holding_turn(4);
+  let round = Round::stood_reopening(
+    timings(),
+    session,
+    None,
+    StandInChat::new("road-a").owners(OWNER),
+    registration(AGENT, "Agent A", vec![ADDRESS], None),
+    Some(Duration::from_millis(200)),
+    false,
+  )
+  .await;
+
+  // Every round fails the way a round on a broken road fails, until the test lets the session answer.
+  round.session.end_as(Some(json!({ "outcome": "failed", "reason": "the program died" })));
+
+  let rooms: Arc<dyn Rooms> = Arc::new(round.runner.clone());
+  let pass = Pass::new(round.standing.receiver.clone(), rooms);
+
+  round.standing.receiver.hold_pass(pass.clone());
+  pass.keep();
+
+  // The word's round fails, and the failure order the break raises opens two more, which fail the same way:
+  // the first word goes read with the second of them, and the order is let go with the third.
+  round.hear(1, FIRST).await;
+  until("the order's last turn", || {
+    round.session.turns.lock().unwrap().len() >= 4 && round.session.working()
+  })
+  .await;
+
+  // The second word comes in while the order's last round works, and waits in the room.
+  round.hear(2, LATER).await;
+  until("the word said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
+  round.session.let_go();
+  until("the order's last round", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the first word went read with its limit");
+  assert!(round.sent().is_empty(), "nothing was answered yet");
+
+  // The order stands let go, so no row would open the waiting word's round: the lane opens it itself, and the
+  // word is answered.
+  round.session.end_as(None);
+  until("the lane's own round", || {
+    round.runner.idle() && !round.session.working() && !round.sent().is_empty()
+  })
+  .await;
+
+  let turns = round.session.turns.lock().unwrap().clone();
+
+  assert_eq!(turns.len(), 5, "the lane opened the room's fifth round");
+  assert!(
+    turns[4].prompt.contains(r#""messageIds":[2]"#),
+    "the lane's round stands under the waiting word: {}",
+    turns[4].prompt
+  );
+  assert!(turns[4].prompt.contains(LATER), "{}", turns[4].prompt);
+  assert_eq!(read_mark(&round).await, ["2".to_owned()], "the round that answered the word read it");
+}
+
+// Words that came in while the round that reached the failure limit worked never stood in a round of their own:
+// they wait for the room's next round at a count below the limit, and the order's next round answers them.
+#[tokio::test]
+async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_are_answered() {
+  let session = StandInSession::new(SESSION, ANSWER)
+    .holding_turn(3)
+    .working_for(Duration::from_millis(150));
+  let round = Round::stood_reopening(
+    timings(),
+    session,
+    None,
+    StandInChat::new("road-a").owners(OWNER),
+    registration(AGENT, "Agent A", vec![ADDRESS], None),
+    Some(Duration::from_millis(200)),
+    false,
+  )
+  .await;
+
+  round.session.end_as(Some(json!({ "outcome": "failed", "reason": "the program died" })));
+
+  let rooms: Arc<dyn Rooms> = Arc::new(round.runner.clone());
+  let pass = Pass::new(round.standing.receiver.clone(), rooms);
+
+  round.standing.receiver.hold_pass(pass.clone());
+  pass.keep();
+
+  // The word's round and the order's first fail alike; the order's second reaches the word's limit while a
+  // second word comes in.
+  round.hear(1, FIRST).await;
+  until("the limiting round's turn", || {
+    round.session.turns.lock().unwrap().len() >= 3 && round.session.working()
+  })
+  .await;
+  round.hear(2, LATER).await;
+  until("the word said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
+  round.session.let_go();
+  // The order's next round is caught as its turn is carried, before it ends: the first word has gone read with
+  // its limit, and the second waits below the limit for this round to take it.
+  until("the order's next turn", || round.session.turns.lock().unwrap().len() >= 4).await;
+
+  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the first word went read with its limit");
+
+  // The second word never stood in a round: it waits below the limit, and the order's next round — still
+  // standing, so the lane opens nothing of its own — carries it and answers it.
+  round.session.end_as(None);
+  until("the order's next round", || {
+    round.runner.idle() && !round.session.working() && !round.sent().is_empty()
+  })
+  .await;
+
+  let turns = round.session.turns.lock().unwrap().clone();
+
+  assert_eq!(turns.len(), 4, "the order's round answered, and the lane opened none of its own");
+  assert!(
+    turns[3].prompt.contains(r#""messageIds":[2]"#),
+    "the order's round stands under the waiting word: {}",
+    turns[3].prompt
+  );
+  assert!(turns[3].prompt.contains(LATER), "{}", turns[3].prompt);
+  assert_eq!(read_mark(&round).await, ["2".to_owned()], "the round that answered the word read it");
+}
+
+// The lane's own round and a row written meanwhile open the waiting words' round once, not twice: the words
+// ride the row's round, and the lane finds nothing left to open.
+#[tokio::test]
+async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once() {
+  let session = StandInSession::new(SESSION, ANSWER)
+    .holding_turn(4)
+    .working_for(Duration::from_millis(150));
+  let round = Round::stood_reopening(
+    timings(),
+    session,
+    None,
+    StandInChat::new("road-a").owners(OWNER),
+    registration(AGENT, "Agent A", vec![ADDRESS], None),
+    Some(Duration::from_millis(500)),
+    false,
+  )
+  .await;
+
+  round.session.end_as(Some(json!({ "outcome": "failed", "reason": "the program died" })));
+
+  let rooms: Arc<dyn Rooms> = Arc::new(round.runner.clone());
+  let pass = Pass::new(round.standing.receiver.clone(), rooms);
+
+  round.standing.receiver.hold_pass(pass.clone());
+  pass.keep();
+
+  round.hear(1, FIRST).await;
+  until("the order's last turn", || {
+    round.session.turns.lock().unwrap().len() >= 4 && round.session.working()
+  })
+  .await;
+  round.hear(2, LATER).await;
+  until("the word said meanwhile waiting", || round.runner.of(AGENT).buffered(OWNER) == [2]).await;
+  round.session.let_go();
+  until("the order's last round", || round.runner.idle() && !round.session.working()).await;
+
+  // The order is let go and the lane's wait stands; a row written now opens the words' round, and the lane
+  // finds the words gone when its wait is up.
+  queue(round._scratch.db(), AGENT, OWNER, "a line of the system's", &Queued::default())
+    .await
+    .unwrap();
+  round.session.end_as(None);
+  until("the row's round", || {
+    round.runner.idle() && !round.session.working() && !round.sent().is_empty()
+  })
+  .await;
+
+  tokio::time::sleep(Duration::from_millis(700)).await;
+
+  let turns = round.session.turns.lock().unwrap().clone();
+
+  assert_eq!(turns.len(), 5, "the row's round answered, and the lane opened no second one");
+  assert_eq!(
+    turns.iter().filter(|turn| turn.prompt.contains(LATER)).count(),
+    1,
+    "the waiting words ride one round alone"
+  );
+  assert_eq!(read_mark(&round).await, ["2".to_owned()], "the round that answered the word read it");
 }
 
 #[tokio::test]
