@@ -325,7 +325,7 @@ async fn settled(receiver: &Receiver, from: i64, to: i64) {
 }
 
 // Whether a round stands in the room.
-fn at_work(receiver: &Receiver, room: i64) -> bool {
+pub fn at_work(receiver: &Receiver, room: i64) -> bool {
   receiver.runner().is_some_and(|runner| !runner.at_rest(room))
 }
 

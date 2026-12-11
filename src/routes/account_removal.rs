@@ -109,7 +109,7 @@ fn stopped_at(room: i64, why: Refusal) -> Refusal {
 // one road into another account's private room: refused where a declaration refuses it, and not begun where the
 // agency does not answer for it.
 async fn private_room_removed(receiver: &Receiver, room: i64, by: &str) -> Result<(), Refusal> {
-  if let Some(refusal) = room_removal::refusal(receiver, room).await {
+  if let Some(refusal) = room_removal::refusal(receiver, room).await? {
     return Err(stopped_at(room, code(&refusal)));
   }
 

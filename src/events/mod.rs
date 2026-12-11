@@ -309,6 +309,11 @@ impl Events {
     self.publish(room_removed(chat_id));
   }
 
+  /// A room whose messages and files were cleared, so an open screen of it reads them again.
+  pub fn room_cleared(&self, chat_id: i64) {
+    self.publish(room_cleared(chat_id));
+  }
+
   /// A room that is another one now, so the sidebar shows the one and an open screen of the old number goes there.
   pub fn room_moved(&self, from: i64, to: i64) {
     self.publish(room_moved(from, to));
@@ -521,6 +526,12 @@ pub fn room_removed(chat_id: i64) -> Value {
   json!({ "type": "room-removed", "chatId": chat_id, "messageId": null })
 }
 
+/// A room whose messages and files were cleared, its registration standing (docs/receiver.md, 「Clearing a room's
+/// record」).
+pub fn room_cleared(chat_id: i64) -> Value {
+  json!({ "type": "room-cleared", "chatId": chat_id, "messageId": null })
+}
+
 /// A room that is another one now, named by the number it was under and the one it is (docs/receiver.md, 「A room
 /// given another number」).
 pub fn room_moved(from: i64, to: i64) -> Value {
@@ -564,6 +575,10 @@ impl News for Events {
 
   fn room_removed(&self, chat_id: i64) {
     self.room_removed(chat_id)
+  }
+
+  fn room_cleared(&self, chat_id: i64) {
+    self.room_cleared(chat_id)
   }
 
   fn room_moved(&self, from: i64, to: i64) {

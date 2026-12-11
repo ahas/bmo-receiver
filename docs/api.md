@@ -118,6 +118,8 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `POST /rooms` | `provider`, a chat service's key; and one of `roomId`, the room as that service numbers it, `contactId`, a contact to start a one-to-one with, or `contactIds`, the contacts to start a group with; `title`, optional, and required with `contactIds` as the group's title; `accountId`, optional, the person's account the room is added through: the room of their messenger account `roomId` names, or the conversation started in it with `contactId` or `contactIds` (`docs/receiver.md`, 「Adding a room」); with a `provider`, the relay's `Owner-Key` names the account adding it, which owns it, and an addition naming none is refused 400 `bad-request`. With no `provider`, `title` and `supervisors`, the agents that answer it, make an agent room on the record alone, with no chat service behind it, `openedBy`, optional, the account that opens it and is its first member, and `listed`, optional, false to add it off the console's room list; a `listed` with a `provider` is refused 400 `bad-request` | 201, the `Room` added |
 | `GET /rooms/{roomId}` | | one `Room` |
 | `GET /rooms/{roomId}/registration` | `by` (a platform administrator, in a room they govern) | the room's registration: `added`, `providers` and `chosen`, `answerers`, `readOnly`, and `readOnlyBy`, the chat services reading it in the owner's account alone |
+| `GET /rooms/{roomId}/own-room` | | `supervisor`: the supervisor whose default one-to-one room this is, null for any other room and for a room whose supervisor the agency no longer lists; asks the agency, which the room reads do not, and a 502 `upstream-failed` where it does not answer (`docs/receiver.md`, 「Removing a room's registration」) |
+| `DELETE /rooms/{roomId}/messages` | `by` (an account that governs the room) | `messages` and `files`, how many went; 409 `round-running` while a round stands in the room (`docs/receiver.md`, 「Clearing a room's record」) |
 | `GET /rooms/{roomId}/leaders` | | `room`, `leaders`, the accounts that own a supervisor answering the room, and `units`, the organisation units one is filed under, each once, in order; the supervisors are those governing reads (`docs/receiver.md`, 「Who governs a room」): the ones the room names and the ones present through their chat account, less the ones the room turned off; standing through a chat account is read off the last listing of the room's members, which no reading of this route waits on, and off nothing else: the people a room's own record names there stand it in no leader (`docs/receiver.md`, 「A listing is read beside the call」) |
 | `GET /rooms/{roomId}/archive` | | `room`, `archivedAt` and `archivedBy`, both null for a room that is not archived |
 | `PUT /rooms/{roomId}/archive` | `by` (an account that governs the room, by the relation store's rules); `archived` | the archive as it now stands; `not-room-leader` (403) for anyone else, `not-found` (404) for a room the receiver does not hold |
@@ -404,7 +406,7 @@ placeholder that never moves; the package is never taken from a registry, and no
   `docs/receiver.md`, 「Who governs a room」). In another account's private room or a sealed one every caller is
   refused 403 `private-room` first, as every write is; then anyone the relation store names no platform
   administrator 403 `not-administrator`, and one in a room they do not govern 403 `not-room-leader`. The refusals
-  of `docs/codes.md` (`RoomRemovalRefusal`) stand for them too. `dryRun=true` answers the preview and writes nothing; the answer names
+  of `docs/codes.md` (`RoomRemovalRefusal`) stand for them too, a supervisor's default room among them (409 `own-room`). `dryRun=true` answers the preview and writes nothing; the answer names
   `goes`, `stays`, `pictures`, `settings`, `folders`, `warned` (each a `RoomRemovalWarning` of `docs/codes.md`, its
   `code` beside its fields), `warns` (each declared holder's answer), `units` and, for the removal itself, `taken`,
   `cleared`, `holders` and `couldNot` (each a `RemovalLeft` of `docs/codes.md`). No field of either answer carries a
@@ -876,7 +878,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   opened or restarted as `window.opened`, a room's window for an agent closed as `window.closed`, carrying the room,
   the agent and the moment it closed, a verdict the receiver wrote of a round as `judgement.created`, carrying the
   room, the message it stands under or null, the stage, the verdict and its detail, a room whose registration was
-  removed as `room.deleted`, a room that is another one now as `room-moved`, carrying `chatId`, the number it was
+  removed as `room.deleted`, a room whose messages and files were cleared as `room-cleared`, carrying `chatId`, a room that is another one now as `room-moved`, carrying `chatId`, the number it was
   under, and `toRoomId`, the one it is, an act the record kept on a message, a reaction, a pin, an edit or a delete, or a
   chat service's new read count of it, as `message.changed`, carrying the room and the message, the picture
   whenever it changes as `live.changed`, a typing mark as `typing` and a presence as `presence` (「Typing and

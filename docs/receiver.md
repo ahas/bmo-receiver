@@ -821,7 +821,7 @@ and `external` otherwise.
   it begins, moves, sends and ends, each of these under the turn's `speaker` (`docs/api.md`, 「Events and the live
   board」), a room whose
   registration was removed as `room-removed` with its
-  number, a room that is another one now as `room-moved` with the number it was under and the one it is, the picture whenever it
+  number, a room cleared of its messages as `room-cleared` with its number, a room that is another one now as `room-moved` with the number it was under and the one it is, the picture whenever it
   changes, a typing mark and a presence as `typing` and `presence` (「Typing and presence」 below), and what
   `POST /events` says (a message or a briefing checked against the archive first, the profile pictures a chat
   service took).
@@ -1063,7 +1063,7 @@ flowchart TD
   room's number as one of its parts is listed in the confirmation as undeclared and kept: a private chat's number
   may be its person's number too.
 - **Some rooms are refused,** with the reason and nothing written: a room the agent room seeds declare, which the
-  next start would make again; and the infrastructure room the configuration names. No messenger room is refused
+  next start would make again; the infrastructure room the configuration names; and a supervisor's default one-to-one room (`own-room`), the room the supervisor's addition stood on the record road under the supervisor's own name, while the agency lists the supervisor. The room goes with the supervisor: once the agency no longer lists it, the room is removed like any. Which room it is, is read of the record's own road and the agency alone, never of a room's `privateOf`, which a person's messenger one-to-one carries too; an agency that does not answer refuses the removal rather than guessing. No messenger room is refused
   for being anyone's private chat: its removal takes the console's registration
   and the record and never the chat service's room, and the room is listed as removed (the `removed_rooms`
   setting), so a notice never takes a chat service's one-to-one up again as a person's private room on the
@@ -1136,6 +1136,23 @@ number, the same way whoever's room it is.
   did, what was said in the new room since stays there, and each unit told of the move is told it the other way
   about, which makes every row it holds of the new room the old one's. A room put back is not moved again by a
   telling. What a move kept goes with the removal of the room it made.
+
+## Clearing a room's record
+
+`DELETE /rooms/{roomId}/messages?by=` empties a room of what was said in it and leaves the room standing: for
+everyone, every message and every file kept under the messages go, in one write, and the room's folders in the
+message-file store and the picture store are taken down. It is the console's 「대화 기록 초기화」, and it is a room
+governor's (`by` names the account, 「Who governs a room」), in a room the caller may write in.
+
+- **What goes:** the room's rows in `messages`, `message_reactions`, `message_read_counts`, `message_metadata`,
+  `message_undelivered`, `message_file_asks`, `collected_items`, `room_deliveries`, `people_reads` and `chat_reads`.
+- **What stays:** the room, its members, its agents, its settings and its title, the instructions and what the
+  rounds wrote down, the room's situation note, and the marks that keep a message number from being given out again
+  (`message_number_marks`). An agent's session is not touched, and neither is a chat service's own chat: a message
+  the service hands over again is recorded again.
+- **A room at work is refused:** while a round, words on their way to one or a briefing stand in the room, the
+  answer is 409 `round-running`, since the round's answer would look for a message that is gone.
+- **The event stream carries one `room-cleared` event** naming the room.
 
 ## An account's removal
 

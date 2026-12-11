@@ -90,7 +90,7 @@ fn folder_view(receiver: &Receiver, held: &Held) -> Value {
 }
 
 // Every file under a folder, never through a link, by its path relative to the folder.
-fn files_under(root: &Path) -> Vec<String> {
+pub(super) fn files_under(root: &Path) -> Vec<String> {
   fn walk(root: &Path, at: &Path, found: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(at) else {
       return;
@@ -154,7 +154,7 @@ async fn holders(receiver: &Receiver, room: i64) -> Vec<Value> {
 /// What the removal would take and leave, every count read the way the removal takes it.
 async fn shown_removal(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let facing = Facing { receiver, room };
-  let said = refusals(&facing).await.unwrap_or_default();
+  let said = refusals(&facing).await.map_err(store)?;
   let refused = said.first();
   let warnings = warnings(&facing).await.unwrap_or_default();
   let folders = folders(&facing).await.unwrap_or_default();
@@ -214,8 +214,8 @@ pub(super) enum Unfinished {
 }
 
 /// The first refusal the declarations say of the room, where one does.
-pub(super) async fn refusal(receiver: &Receiver, room: i64) -> Option<RoomRemovalRefusal> {
-  refusals(&Facing { receiver, room }).await.unwrap_or_default().into_iter().next()
+pub(super) async fn refusal(receiver: &Receiver, room: i64) -> Result<Option<RoomRemovalRefusal>, Refusal> {
+  Ok(refusals(&Facing { receiver, room }).await.map_err(store)?.into_iter().next())
 }
 
 /// The removal carried out: what it took, and anything it could not remove.
@@ -354,7 +354,7 @@ pub async fn remove(
     return answered(shown_removal(&receiver, room).await?);
   }
 
-  if let Some(refusal) = refusal(&receiver, room).await {
+  if let Some(refusal) = refusal(&receiver, room).await? {
     return Err(code(&refusal));
   }
 

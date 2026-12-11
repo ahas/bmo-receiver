@@ -186,6 +186,9 @@ pub trait News: Send + Sync {
 
   fn room_removed(&self, _chat_id: i64) {}
 
+  /// A room whose messages and files were cleared (docs/receiver.md, 「Clearing a room's record」).
+  fn room_cleared(&self, _chat_id: i64) {}
+
   /// A room that is another one now (docs/receiver.md, 「A room given another number」).
   fn room_moved(&self, _from: i64, _to: i64) {}
 
@@ -556,6 +559,23 @@ fn infra_refusal<'a>(facing: &'a Facing<'a>) -> Says<'a, RoomRemovalRefusal> {
 crate::room_holding!(RoomHolding::Refuses {
   what: "the board for the machines",
   refuses: infra_refusal,
+});
+
+// A supervisor's default one-to-one room, which goes with the supervisor: the room the agency's registration of
+// that supervisor stood on the record road, while the supervisor is listed.
+fn own_room_refusal<'a>(facing: &'a Facing<'a>) -> Says<'a, RoomRemovalRefusal> {
+  Box::pin(async move {
+    Ok(
+      crate::private_rooms::default_room_of(facing.receiver, facing.room)
+        .await?
+        .map(|_| RoomRemovalRefusal::OwnRoom),
+    )
+  })
+}
+
+crate::room_holding!(RoomHolding::Refuses {
+  what: "a supervisor's default one-to-one room",
+  refuses: own_room_refusal,
 });
 
 /// The mark of a round waiting on the agency, taken away as it is dropped.

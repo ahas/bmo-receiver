@@ -65,6 +65,36 @@ async fn kept_at_all(db: &DatabaseConnection) -> Result<bool, Fault> {
   Ok(row.map(|row| row.try_get::<bool>("", "stands")).transpose()?.unwrap_or(false))
 }
 
+// What makes a room a supervisor's own record room: the room stands on the record road under a name of its own that
+// is a registered user there and no `owner-room`. `p` is the room's `provider_rooms` row and `$1` the record road.
+const OWN_NAME_RULE: &str = r#"p."provider" = $1 AND p."room_id" <> p."chat_id"::text
+              AND p."room_id" NOT LIKE 'owner-room:%'
+              AND EXISTS (SELECT 1 FROM "provider_users" u WHERE u."provider" = $1 AND u."user_id" = p."room_id")"#;
+
+/// The supervisor a room is the default one-to-one room of: the room stands on the record road under that
+/// supervisor's own name, and the agency lists the supervisor now. None for any other room, a person's messenger
+/// one-to-one and the `owner-room` among them, and for a room whose supervisor was deleted; an agency that does not
+/// answer is a fault, never a guess.
+pub async fn default_room_of(receiver: &Receiver, room: i64) -> Result<Option<String>, Fault> {
+  let row = one(
+    receiver.db(),
+    &format!(
+      r#"SELECT p."room_id" AS "own_name" FROM "provider_rooms" p WHERE p."chat_id" = $2 AND {OWN_NAME_RULE} LIMIT 1"#
+    ),
+    vec![Road::Record.key().into(), room.into()],
+  )
+  .await?;
+  let Some(name) = row.map(|row| row.try_get::<String>("", "own_name")).transpose()? else {
+    return Ok(None);
+  };
+
+  match receiver.units().agency.supervisor(&name).await {
+    Ok(Some(_)) => Ok(Some(name)),
+    Ok(None) => Ok(None),
+    Err(why) => Err(Fault::new(format!("the agency did not say whether {name} is a supervisor: {why}"))),
+  }
+}
+
 async fn held(db: &DatabaseConnection, kept_at_all: bool) -> Result<Vec<Held>, Fault> {
   let kept = if kept_at_all { r#" UNION SELECT "chat_id" FROM "private_rooms""# } else { "" };
   let rows = all(
@@ -72,9 +102,7 @@ async fn held(db: &DatabaseConnection, kept_at_all: bool) -> Result<Vec<Held>, F
     &format!(
       r#"SELECT r."chat_id", t."title",
          (SELECT p."room_id" FROM "provider_rooms" p
-            WHERE p."provider" = $1 AND p."chat_id" = r."chat_id" AND p."room_id" <> r."chat_id"::text
-              AND p."room_id" NOT LIKE 'owner-room:%'
-              AND EXISTS (SELECT 1 FROM "provider_users" u WHERE u."provider" = $1 AND u."user_id" = p."room_id"))
+            WHERE p."chat_id" = r."chat_id" AND {OWN_NAME_RULE})
            AS "own_name"
        FROM (SELECT "chat_id" FROM "chat_titles" UNION SELECT "chat_id" FROM "provider_rooms"
              UNION SELECT DISTINCT "chat_id" FROM "messages"{kept}) r

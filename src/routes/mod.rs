@@ -25,6 +25,7 @@ mod mutes;
 mod notice_switches;
 mod openings;
 mod presence;
+mod room_clear;
 mod room_moves;
 mod room_removal;
 mod rooms;
@@ -230,6 +231,8 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/rooms/{roomId}/registration", get(rooms::room_registration)),
     ("GET", "/rooms/{roomId}/archive", get(rooms::room_archive)),
     ("GET", "/rooms/{roomId}/leaders", get(rooms::room_leaders)),
+    ("GET", "/rooms/{roomId}/own-room", get(room_clear::own_room)),
+    ("DELETE", "/rooms/{roomId}/messages", delete(room_clear::clear)),
     ("PUT", "/rooms/{roomId}/archive", put(rooms::change_room_archive)),
     ("GET", "/rooms/{roomId}/title", get(console::title)),
     ("PUT", "/rooms/{roomId}/title", put(rooms::change_room_title)),

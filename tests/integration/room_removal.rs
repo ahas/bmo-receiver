@@ -27,11 +27,11 @@ use crate::integration::common::units::{
 };
 
 // The administrator's account, which the write guard judges as any account.
-const ADMIN: &str = "90";
+pub(super) const ADMIN: &str = "90";
 // An account that owns a supervisor the rooms name, and so leads them.
 const LEADER: i64 = 81;
-const ROOM: i64 = -4_300;
-const OTHER: i64 = -4_301;
+pub(super) const ROOM: i64 = -4_300;
+pub(super) const OTHER: i64 = -4_301;
 // The room the chat service says is the administrator's own private chat.
 const OWNERS: i64 = -4_302;
 // The board for the machines, as the deployment under this test names it.
@@ -50,7 +50,7 @@ fn stood_deployment(board: i64) -> Deployment {
 /// The front standing as the receiver for an owner, on a data root of its own, reaching one chat service that
 /// holds the rooms and names one of them the administrator's private chat, and hearing its news in a stream of
 /// its own the test reads.
-async fn bench() -> (Scratch, Front, Events) {
+pub(super) async fn bench() -> (Scratch, Front, Events) {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let chats = vec![Arc::new(StandInChat::new("road-a").holding(&[ROOM, OTHER, OWNERS]).owners(OWNERS))];
@@ -87,7 +87,7 @@ async fn bench() -> (Scratch, Front, Events) {
 /// A room filled across the receiver's record, its files and the units it reaches: its rows, its title and read
 /// position, its picture, what its runs wrote down, a setting naming it that no declaration covers, and the three
 /// folders of its files.
-async fn fill(scratch: &Scratch, data: &std::path::Path, room: i64) {
+pub(super) async fn fill(scratch: &Scratch, data: &std::path::Path, room: i64) {
   let picture = data.join("avatars").join(format!("room-{room}.jpg"));
 
   for (sql, values) in [
@@ -162,7 +162,7 @@ async fn fill(scratch: &Scratch, data: &std::path::Path, room: i64) {
 }
 
 /// How many rows naming a room each table the database says holds rooms keeps.
-async fn rows_of(scratch: &Scratch, room: i64) -> BTreeMap<String, i64> {
+pub(super) async fn rows_of(scratch: &Scratch, room: i64) -> BTreeMap<String, i64> {
   sqlx::any::install_default_drivers();
 
   let mut archive = AnyConnection::connect(&scratch.address()).await.unwrap();
@@ -573,4 +573,65 @@ async fn a_room_that_speaks_again_afterwards_is_a_new_registration_with_an_empty
       _ => assert_eq!(rows, 0, "{table}"),
     }
   }
+}
+
+// The room put on the record road under a supervisor's own name, as the supervisor's addition stands it.
+async fn stand_own_room(scratch: &Scratch, room: i64, name: &str) {
+  for (sql, values) in [
+    (
+      r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ('record', $1, -91) ON CONFLICT DO NOTHING"#,
+      vec![name.into()],
+    ),
+    (
+      r#"UPDATE "provider_rooms" SET "provider" = 'record', "room_id" = $2 WHERE "chat_id" = $1"#,
+      vec![room.into(), name.into()],
+    ),
+  ] {
+    scratch.run(sql, values).await;
+  }
+}
+
+#[tokio::test]
+async fn a_supervisors_default_room_is_refused_untouched_until_the_supervisor_is_gone() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+  stand_own_room(&scratch, ROOM, AGENT).await;
+
+  let (status, shown) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}&dryRun=true")).await;
+
+  assert_eq!(status, StatusCode::OK, "{shown}");
+  assert_eq!(shown["refused"], "own-room", "{shown}");
+
+  let before = rows_of(&scratch, ROOM).await;
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+  assert_eq!(refused["code"], "own-room");
+  assert_eq!(rows_of(&scratch, ROOM).await, before);
+  assert!(data.join("collected").join(ROOM.to_string()).exists());
+
+  front.standing.agency.registering(vec![]);
+
+  let (status, taken) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{taken}");
+  assert_eq!(rows_of(&scratch, ROOM).await.values().sum::<i64>(), 0);
+}
+
+#[tokio::test]
+async fn a_removal_is_not_begun_where_the_agency_cannot_say_whether_the_supervisor_stands() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+  stand_own_room(&scratch, ROOM, AGENT).await;
+  front.standing.agency.going_down();
+
+  let before = rows_of(&scratch, ROOM).await;
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_ne!(status, StatusCode::OK, "{refused}");
+  assert_eq!(rows_of(&scratch, ROOM).await, before);
 }
