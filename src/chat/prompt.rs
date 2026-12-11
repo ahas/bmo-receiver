@@ -42,7 +42,7 @@ pub struct Composed {
 
 // Whether the turn opens on a session that does not hold the room's conversation: a handover, to a session the
 // agency never opened or one this turn will replace, or a return to a room the agent's one session has not
-// answered in (docs/instruction.md, 「The stage chain and its texts」; docs/unified-bmo.md, 「Moving between rooms」).
+// answered in (docs/instruction.md, 「The round」; docs/unified-bmo.md, 「Moving between rooms」).
 async fn opening_turn(
   receiver: &Receiver,
   round: &Round<'_>,
