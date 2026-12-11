@@ -333,6 +333,9 @@ pub struct Delivery {
   /// The speaking agent's name tag with its line break, which its words carry where they go out in the owner's
   /// own account; none for a person's words.
   pub prefix: Option<String>,
+  /// The part of the message answered that the words quote: a service that declares `quote` takes it as the quote of
+  /// the answer, any other has it put before the words as a block quote (docs/api.md, 「Console rooms and accounts」).
+  pub quoted_passage: Option<String>,
 }
 
 /// One way a kept message goes to a chat service: the voice, the speaker and the account its sends name, and what has
@@ -1235,6 +1238,47 @@ pub async fn typing(db: &DatabaseConnection, roads: &Roads, chat_id: i64, said_b
   }
 }
 
+/// A text send that quotes a passage of the message it answers: handed to a service that declares `quote` as the
+/// request's own quoted passage, and put before the words as a block quote, one `> ` line to each line of the passage,
+/// for any other, with the words' mentions moved past what was put before them. A send of any other kind is as it was.
+pub fn quoting(send: ChatSend, passage: &str, natively: bool) -> (ChatSend, Option<String>) {
+  if natively {
+    return (send, Some(passage.to_owned()));
+  }
+
+  let ChatSend::Text {
+    text,
+    silent,
+    fold,
+    mentions,
+  } = send
+  else {
+    return (send, None);
+  };
+  let block: String = passage
+    .lines()
+    .map(|line| if line.is_empty() { ">\n".to_owned() } else { format!("> {line}\n") })
+    .collect();
+  let before = format!("{block}\n");
+  let shift = u32::try_from(before.encode_utf16().count()).unwrap_or(u32::MAX);
+
+  (
+    ChatSend::Text {
+      text: before + &text,
+      silent,
+      fold,
+      mentions: mentions
+        .into_iter()
+        .map(|mention| ChatMention {
+          offset: mention.offset.saturating_add(shift),
+          ..mention
+        })
+        .collect(),
+    },
+    None,
+  )
+}
+
 // What one way came to: how the service took the message, or that it refused the first send with a refusal the way
 // yields to, so nothing of it went and the next way is taken.
 enum Went {
@@ -1315,6 +1359,14 @@ async fn carry(
         break;
       }
     };
+    let (send, quoted) = match &delivery.quoted_passage {
+      Some(passage) if at == 0 => {
+        let quotes = reply.is_some() && roads.facts(&Road::of(key)).await.can("quote");
+
+        quoting(send, passage, quotes)
+      }
+      _ => (send, None),
+    };
     let mut request = ChatSendRequest::new(chat_id, send);
 
     request.mode = way.voice;
@@ -1323,6 +1375,7 @@ async fn carry(
     request.prefix = delivery.prefix.clone();
     request.tag = Some(tag.to_string());
     request.reply_to_message_id = if at == 0 { reply } else { None };
+    request.quoted_passage = quoted;
 
     match roads.send(key, service, &request).await {
       Ok(sent) => {

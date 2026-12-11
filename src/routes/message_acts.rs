@@ -380,6 +380,7 @@ pub async fn sticker(
 
   if let Some(said_by) = by.said_by(&name) {
     let delivery = Delivery {
+      quoted_passage: None,
       chat_id: room,
       message_id: message,
       reply_to: None,

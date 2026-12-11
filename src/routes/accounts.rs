@@ -39,6 +39,9 @@ pub struct Words {
   /// People the text names, as spans of the text as it was written.
   #[serde(default)]
   mentions: Vec<ChatMention>,
+  /// The part of the message answered that the words quote; a blank one is none.
+  #[serde(default)]
+  quoted_passage: Option<String>,
 }
 
 pub(super) fn reached(why: NotReceived) -> Refusal {
@@ -514,7 +517,8 @@ pub async fn words(
   let text = speakable(&receiver, room, &asked.text).await?;
   let speaking = speaker(&receiver, account, &name).await?;
   let mentions = mentions_in(&asked.text, &text, asked.mentions);
-  let id = said(&receiver, room, &text, asked.reply_to.as_ref(), speaking, mentions).await?;
+  let quoted = asked.quoted_passage.filter(|passage| !passage.trim().is_empty());
+  let id = said(&receiver, room, &text, asked.reply_to.as_ref(), speaking, mentions, quoted).await?;
 
   Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }

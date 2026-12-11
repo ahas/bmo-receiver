@@ -155,8 +155,18 @@ pub(super) async fn said(
   reply_to: Option<&Value>,
   speaking: Speaking,
   mentions: Vec<ChatMention>,
+  quoted_passage: Option<String>,
 ) -> Result<i64, Refusal> {
   let reply = reply_target(receiver, chat_id, reply_to).await?;
+
+  if quoted_passage.is_some() && reply.is_none() {
+    return Err(refused(
+      StatusCode::BAD_REQUEST,
+      "bad-request",
+      "quotedPassage quotes the message replyTo names, so it needs replyTo",
+    ));
+  }
+
   let message_id = record::next_number(receiver.db(), chat_id).await.map_err(store)?;
   let message = Inbound {
     chat_id,
@@ -171,7 +181,7 @@ pub(super) async fn said(
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: reply,
-    quoted_passage: None,
+    quoted_passage,
     via: Road::Record.key().to_owned(),
     mode: None,
     via_reader: None,
@@ -225,6 +235,7 @@ async fn carried(
     prefix: None,
     standing: vec![kept.via.clone()],
     carried,
+    quoted_passage: kept.quoted_passage.clone(),
   };
 
   receiver.speech().deliver(&delivery).await;
@@ -720,6 +731,7 @@ pub async fn forward(
   .map_err(store)?;
 
   let delivery = Delivery {
+    quoted_passage: None,
     chat_id: asked.to,
     message_id: copy,
     reply_to: None,

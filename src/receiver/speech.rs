@@ -372,6 +372,7 @@ impl Speech {
     }
 
     let delivery = Delivery {
+      quoted_passage: None,
       chat_id,
       message_id,
       reply_to,

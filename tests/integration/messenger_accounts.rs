@@ -340,6 +340,7 @@ async fn a_persons_words_and_acts_go_out_in_their_own_account_whatever_superviso
         },
       ] {
         let delivery = Delivery {
+          quoted_passage: None,
           chat_id: room,
           message_id: 5,
           reply_to: None,

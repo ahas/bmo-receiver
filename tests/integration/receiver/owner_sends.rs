@@ -219,6 +219,155 @@ async fn the_people_a_line_names_cross_to_the_room_service_as_spans_of_the_trimm
   );
 }
 
+// A room with a road that declares `canning` and holds a message 7 for the words to answer.
+async fn answering_on(canning: &[ChatCapability]) -> (Scratch, Router, Arc<StandInChat>) {
+  let data = tempdir().unwrap();
+  let (scratch, standing, road) =
+    standing_on(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER).canning(canning), data.path())
+      .await;
+
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-100, 7, 55, 'someone', 1000, 'the whole first message and then more', 'road-a')"#,
+      vec![],
+    )
+    .await;
+
+  (scratch, routes(standing.receiver.clone(), as_console(TOKEN)), road)
+}
+
+#[tokio::test]
+async fn a_passage_the_words_quote_goes_to_a_road_that_declares_quote_as_its_quote_and_is_kept_on_the_row()
+{
+  let (scratch, port, road) = answering_on(&[ChatCapability::Quote]).await;
+  let (status, answer) = asked(
+    &port,
+    &format!("/rooms/{ROOM}/words"),
+    TOKEN,
+    json_post(json!({
+      "account": OWNERS_ACCOUNT,
+      "name": "owner-a",
+      "text": "about this\n\n> another part",
+      "replyTo": 7,
+      "quotedPassage": "then more",
+    })),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED, "{answer:?}");
+
+  let sent = road.sent();
+
+  assert_eq!(
+    sent.iter().map(|held| held.send.clone()).collect::<Vec<ChatSend>>(),
+    [ChatSend::Text {
+      text: "about this\n\n> another part".to_owned(),
+      silent: false,
+      fold: false,
+      mentions: Vec::new(),
+    }],
+    "the other quotes stand in the words as block quotes",
+  );
+  assert_eq!(
+    (sent[0].reply_to_message_id, sent[0].quoted_passage.as_deref()),
+    (Some(7), Some("then more")),
+    "the road is handed the part of the message answered",
+  );
+  assert_eq!(
+    scratch
+      .texts(r#"SELECT "quoted_passage" FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record' AND "message_id" <> 7"#)
+      .await,
+    ["then more".to_owned()],
+    "the row keeps the passage, so the room reads a quote and not a reply to the whole",
+  );
+}
+
+#[tokio::test]
+async fn a_passage_the_road_cannot_quote_is_put_before_the_words_as_a_block_quote_and_the_mentions_move_with_it()
+ {
+  let (_scratch, port, road) = answering_on(&[]).await;
+  let (status, answer) = asked(
+    &port,
+    &format!("/rooms/{ROOM}/words"),
+    TOKEN,
+    json_post(json!({
+      "account": OWNERS_ACCOUNT,
+      "name": "owner-a",
+      "text": "Ada, see this",
+      "replyTo": 7,
+      "quotedPassage": "then more\n\n\u{1F600} and more",
+      "mentions": [{ "offset": 0, "length": 3, "person": 42 }],
+    })),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED, "{answer:?}");
+
+  let sent = road.sent();
+  let before = "> then more\n>\n> \u{1F600} and more\n\n";
+
+  assert_eq!(
+    sent.iter().map(|held| held.send.clone()).collect::<Vec<ChatSend>>(),
+    [ChatSend::Text {
+      text: format!("{before}Ada, see this"),
+      silent: false,
+      fold: false,
+      mentions: vec![ChatMention {
+        offset: u32::try_from(before.encode_utf16().count()).unwrap(),
+        length: 3,
+        person: 42
+      }],
+    }],
+  );
+  assert_eq!(
+    (sent[0].reply_to_message_id, sent[0].quoted_passage.clone()),
+    (Some(7), None),
+    "the answer stays an answer, and the passage is not handed on twice",
+  );
+}
+
+#[tokio::test]
+async fn a_passage_with_no_message_to_answer_is_refused_and_a_blank_one_is_none() {
+  let (scratch, port, road) = answering_on(&[ChatCapability::Quote]).await;
+  let path = format!("/rooms/{ROOM}/words");
+  let (status, answer) = asked(
+    &port,
+    &path,
+    TOKEN,
+    json_post(json!({
+      "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "words", "quotedPassage": "a part",
+    })),
+  )
+  .await;
+
+  assert_eq!(
+    (status, answer["code"].clone()),
+    (StatusCode::BAD_REQUEST, json!("bad-request")),
+    "{answer:?}"
+  );
+  assert!(road.sent().is_empty(), "nothing is carried for a refused line");
+
+  let (status, _) = asked(
+    &port,
+    &path,
+    TOKEN,
+    json_post(json!({
+      "account": OWNERS_ACCOUNT, "name": "owner-a", "text": "words", "replyTo": 7, "quotedPassage": "  ",
+    })),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED);
+  assert_eq!(road.sent()[0].quoted_passage, None);
+  assert_eq!(
+    scratch
+      .texts(r#"SELECT COALESCE("quoted_passage", 'none') FROM "messages" WHERE "chat_id" = -100 AND "via" = 'record' AND "message_id" <> 7"#)
+      .await,
+    ["none".to_owned()],
+  );
+}
+
 #[tokio::test]
 async fn the_owners_words_under_the_receivers_own_token_are_refused_and_the_console_relays_are_filed() {
   let (scratch, port, road) = stood(&[ROOM]).await;

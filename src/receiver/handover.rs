@@ -348,6 +348,7 @@ impl ChatReceiver for Receiver {
 
       if let Some(carried) = carried {
         let delivery = Delivery {
+          quoted_passage: None,
           chat_id: room_id,
           message_id,
           reply_to: said.reply_to_message_id,
@@ -386,6 +387,7 @@ impl ChatReceiver for Receiver {
     // The files a gathering promised go to the room's other providers once they stand.
     if patch.gather_failure.is_none() && !patch.files.is_empty() {
       let delivery = Delivery {
+        quoted_passage: None,
         chat_id: room_id,
         message_id,
         reply_to: inbound.reply_to_message_id,

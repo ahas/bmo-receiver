@@ -437,6 +437,7 @@ impl Sends {
     }
 
     let delivery = Delivery {
+      quoted_passage: None,
       chat_id: request.room_id,
       message_id,
       reply_to: request.reply_to_message_id,
@@ -488,6 +489,7 @@ impl Sends {
         None => Some(crate::receiver::wake::agents::prefix_of(&self.receiver, &agent).await),
       },
       reply_to_message_id: asked.reply_to_message_id,
+      quoted_passage: asked.quoted_passage.clone(),
       account_id: asked.account_id,
       messenger_account: None,
     };

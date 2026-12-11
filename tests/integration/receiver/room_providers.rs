@@ -648,6 +648,7 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
   front.standing.owner_speaking_on(&road).await;
 
   let delivery = Delivery {
+    quoted_passage: None,
     chat_id: ROOM,
     message_id: line,
     reply_to: None,
