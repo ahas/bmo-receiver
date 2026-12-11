@@ -104,6 +104,14 @@ async fn an_agent_with_no_account_of_its_own_answers_in_the_owners_account_where
 
   added(&front).await;
 
+  assert_eq!(
+    owner_voice(&front).await["code"],
+    "avatar-off",
+    "a room added starts with the switch off"
+  );
+
+  bmo_receiver::roads::avatar::set(scratch.db(), ROOM, true, 0).await.unwrap();
+
   assert_eq!(owner_voice(&front).await, Value::Null);
 }
 
