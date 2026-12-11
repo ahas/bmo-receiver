@@ -290,7 +290,6 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
   let receiver = standing.receiver.clone();
   let timings = Timings {
     queue: Duration::from_millis(1),
-    wait: Duration::from_secs(60),
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
   };
@@ -364,7 +363,6 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
 fn timings() -> Timings {
   Timings {
     queue: Duration::from_millis(1),
-    wait: Duration::from_secs(60),
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
   }

@@ -44,13 +44,11 @@ use receiver_ports::gate::{Judgement, TurnEvent};
 /// A hook's answer, which it may take its time over.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// How long the room queue gathers a room's words, how long a wait holds them, how long the default answerer's
-/// window keeps a room listening where its row says nothing else, and how often a working turn is looked at
-/// for words that came for its room.
+/// How long the room queue gathers a room's words, how long the default answerer's window keeps a room listening
+/// where its row says nothing else, and how often a working turn is looked at for words that came for its room.
 #[derive(Clone, Copy, Debug)]
 pub struct Timings {
   pub queue: Duration,
-  pub wait: Duration,
   pub window: Option<Duration>,
   pub look: Duration,
 }
@@ -62,7 +60,6 @@ impl Timings {
 
     Self {
       queue: Duration::from_millis(held.queue_ms),
-      wait: Duration::from_millis(held.wait_ms),
       window: None,
       look: Duration::from_millis(CHAT_ROUND.pushing.look_ms),
     }
@@ -374,10 +371,6 @@ struct Conv {
   first_call: bool,
   answered: bool,
   in_flight: bool,
-  expired: bool,
-  waiting: bool,
-  held_words: Vec<Inbound>,
-  held_since: HashMap<i64, i64>,
   window_until: i64,
   timer: Option<JoinHandle<()>>,
   carried: Option<Carried>,
@@ -584,19 +577,14 @@ pub struct Waiting {
 }
 
 impl Conv {
-  // The numbers of the room's words it holds and no round has answered: those a wait holds, then those queued.
-  // When the earliest of the words it holds was sent, in epoch milliseconds.
+  // When the earliest of the words it holds, those queued, was sent, in epoch milliseconds.
   fn earliest_held(&self) -> Option<i64> {
-    self.held_words.iter().chain(self.buffer.iter()).map(|message| message.sent_at).min()
+    self.buffer.iter().map(|message| message.sent_at).min()
   }
 
+  // The numbers of the room's words it holds and no round has answered.
   fn words_held(&self) -> Vec<i64> {
-    self
-      .held_words
-      .iter()
-      .chain(self.buffer.iter())
-      .map(|message| message.message_id)
-      .collect()
+    self.buffer.iter().map(|message| message.message_id).collect()
   }
 
   // Words a push took that the turn did not, back at the front of what waits, in the order they came.
@@ -648,10 +636,6 @@ impl Conv {
       first_call: true,
       answered: false,
       in_flight: false,
-      expired: false,
-      waiting: false,
-      held_words: vec![],
-      held_since: HashMap::new(),
       window_until: 0,
       timer: None,
       carried: None,
@@ -829,12 +813,11 @@ pub struct CutOff {
   pub going: Vec<String>,
 }
 
-// What a round of the pump keeps of itself: whether its turn was written down, the rows it settles, whether it
-// held its words over, and the words it took with the read mark as it stood, which a failure gives back.
+// What a round of the pump keeps of itself: the rows it settles, and the words it took with the read mark as it
+// stood, which a failure gives back.
 #[derive(Default)]
 pub struct Record {
   settling: Vec<i64>,
-  held_over: bool,
   // The words the round took, and where the read mark stood before it took them.
   took: Vec<Inbound>,
   read_before: Option<i64>,
@@ -1015,8 +998,6 @@ impl Conversations {
     for (chat_id, conv) in &mut state.active {
       rooms.push(*chat_id);
       conv.buffer.clear();
-      conv.held_words.clear();
-      conv.held_since.clear();
       conv.instructions.clear();
       conv.instruction_roads.clear();
       conv.instruction_events.clear();
@@ -1093,9 +1074,10 @@ impl Conversations {
       && state.queue.is_empty()
       && state.delivering == 0
       && state.folding.is_empty()
-      && state.active.values().all(|conv| {
-        !conv.in_flight && !conv.waiting && conv.buffer.is_empty() && conv.instructions.is_empty()
-      })
+      && state
+        .active
+        .values()
+        .all(|conv| !conv.in_flight && conv.buffer.is_empty() && conv.instructions.is_empty())
   }
 
   /// Whether no words of any room wait for the agent: nothing gathering, on its way, or left unread for a round
@@ -1224,7 +1206,7 @@ impl Conversations {
               .buffer
               .iter()
               .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
-            self.set_deadline(&mut conv, chat_id, window, false);
+            self.set_deadline(&mut conv, chat_id, window);
             vacant.insert(conv);
             true
           }
@@ -1333,14 +1315,11 @@ impl Conversations {
     }
   }
 
-  // The deadline the window or a wait stands until.
-  fn set_deadline(&self, conv: &mut Conv, chat_id: i64, ms: i64, waiting: bool) {
+  // The deadline the window stands until.
+  fn set_deadline(&self, conv: &mut Conv, chat_id: i64, ms: i64) {
     if let Some(timer) = conv.timer.take() {
       timer.abort();
     }
-
-    conv.expired = false;
-    conv.waiting = waiting;
 
     let this = self.clone();
 
@@ -1350,21 +1329,12 @@ impl Conversations {
     }));
   }
 
-  // A wait's deadline: a wait length after the earliest moment a held person was last waited on from.
-  fn arm_wait(&self, conv: &mut Conv, chat_id: i64) {
-    let wait = self.0.timings.wait.as_millis() as i64;
-    let since = conv.held_since.values().min().copied();
-    let ms = since.map_or(wait, |since| (since + wait - now_ms()).max(0));
-
-    self.set_deadline(conv, chat_id, ms, true);
-  }
-
   async fn restart_timer(&self, chat_id: i64) {
     let ms = self.window_ms().await;
     let mut state = self.state();
 
     if let Some(conv) = state.active.get_mut(&chat_id) {
-      self.set_deadline(conv, chat_id, ms, false);
+      self.set_deadline(conv, chat_id, ms);
     }
   }
 
@@ -1390,18 +1360,7 @@ impl Conversations {
       // The deadline has come: its timer is the task running this, which nothing is to abort now.
       drop(conv.timer.take());
 
-      if conv.answered
-        && conv.buffer.is_empty()
-        && conv.held_words.is_empty()
-        && conv.instructions.is_empty()
-        && !conv.in_flight
-      {
-        true
-      } else {
-        conv.expired = true;
-        conv.waiting = false;
-        false
-      }
+      conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty() && !conv.in_flight
     };
 
     if closes {
@@ -1428,16 +1387,6 @@ impl Conversations {
     }
 
     let mut state = self.state();
-
-    // A wait is on the people whose words it holds: one of them speaking again starts theirs over.
-    if let Some(conv) = state.active.get_mut(&chat_id)
-      && conv.waiting
-      && !conv.expired
-      && conv.held_since.contains_key(&held_person(&message))
-    {
-      conv.held_since.insert(held_person(&message), now_ms());
-      self.arm_wait(conv, chat_id);
-    }
 
     // From here until a turn takes it the message stands queued in the picture (docs/receiver.md, 「The event
     // stream」).
@@ -1555,7 +1504,7 @@ impl Conversations {
           .iter()
           .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
         conv.window_until = called;
-        self.set_deadline(&mut conv, chat_id, window, false);
+        self.set_deadline(&mut conv, chat_id, window);
         state.active.insert(chat_id, conv);
         true
       }
@@ -1681,7 +1630,7 @@ impl Conversations {
             conv.take_back(back);
           }
 
-          self.set_deadline(&mut conv, chat_id, window, false);
+          self.set_deadline(&mut conv, chat_id, window);
           vacant.insert(conv);
           true
         }
@@ -1756,7 +1705,7 @@ impl Conversations {
         .buffer
         .iter()
         .all(|message| admins.holds_sender(message.sender_id) && message.agents_own != Some(true));
-      self.set_deadline(&mut conv, chat_id, window, false);
+      self.set_deadline(&mut conv, chat_id, window);
       state.active.insert(chat_id, conv);
       true
     };
@@ -2162,12 +2111,7 @@ impl Conversations {
         return;
       };
 
-      let read: Vec<i64> = conv
-        .held_words
-        .iter()
-        .chain(conv.buffer.iter())
-        .map(|message| message.message_id)
-        .collect();
+      let read: Vec<i64> = conv.buffer.iter().map(|message| message.message_id).collect();
 
       (conv.buffer.len(), conv.instructions.len(), read)
     };
@@ -2233,22 +2177,7 @@ impl Conversations {
       conv.given_back = 0;
     }
 
-    // The words a wait held go with any other ending.
-    let (_held, settling) = {
-      let mut state = self.state();
-
-      match state.active.get_mut(&chat_id) {
-        Some(conv) => {
-          if !record.held_over {
-            conv.held_words.clear();
-            conv.held_since.clear();
-          }
-
-          (Some(conv.held.clone()), record.settling.clone())
-        }
-        None => (None, record.settling.clone()),
-      }
-    };
+    let settling = record.settling.clone();
 
     // The rows the round took end with it: settled where a turn carried them and the round ended with its message
     // or its skip, let go where a stop was asked of it, and back to pending otherwise. A write that failed leaves
@@ -2519,9 +2448,7 @@ impl Conversations {
       let Some(conv) = state.active.get_mut(&chat_id) else {
         return Ok(());
       };
-      let mut batch = conv.held_words.clone();
-
-      batch.append(&mut conv.buffer);
+      let batch = std::mem::take(&mut conv.buffer);
 
       let roads = std::mem::take(&mut conv.instruction_roads);
 
@@ -3055,16 +2982,6 @@ impl Conversations {
 
     conv.buffer = kept;
     took
-  }
-
-  /// Whether a room other than this one waits for the lane: words or quiet instructions gathered for it that no round
-  /// has taken yet (docs/instruction.md, 「What came in meanwhile」).
-  pub fn others_wait(&self, chat_id: i64) -> bool {
-    self
-      .state()
-      .active
-      .iter()
-      .any(|(other, conv)| *other != chat_id && (!conv.buffer.is_empty() || !conv.instructions.is_empty()))
   }
 
   /// The room's turn in the live picture moved on to messages its round took while it works, pushed into a turn or
@@ -3704,11 +3621,6 @@ fn left_waiting(chat_id: i64, messages: &[i64], why: &str) {
   let named = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
 
   println!("chat {chat_id}: message(s) {named} wait for the room's next round: {why}");
-}
-
-// The person a wait stands on: the sender, or the room itself where no sender is known.
-fn held_person(message: &Inbound) -> i64 {
-  message.sender_id.unwrap_or(message.chat_id)
 }
 
 /// Every event of a room goes out as the agent's own: under the speaker its turns there are shown as, unless the

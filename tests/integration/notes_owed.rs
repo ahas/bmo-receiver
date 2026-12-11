@@ -93,7 +93,6 @@ impl Two {
     session.says_through(receiver.clone(), AGENT, "road-a");
     let timings = Timings {
       queue: Duration::from_millis(1),
-      wait: Duration::from_secs(60),
       window: Some(Duration::from_secs(60)),
       look: Duration::from_millis(5),
     };

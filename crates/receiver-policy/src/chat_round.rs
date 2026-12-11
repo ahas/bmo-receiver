@@ -81,7 +81,6 @@ pub struct Shape {
 #[serde(deny_unknown_fields)]
 pub struct Conversation {
   pub queue_ms: u64,
-  pub wait_ms: u64,
   pub window_seconds: i64,
 }
 

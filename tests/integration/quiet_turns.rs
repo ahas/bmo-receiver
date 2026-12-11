@@ -66,7 +66,6 @@ fn said(message_id: i64, text: &str) -> Inbound {
 fn timings() -> Timings {
   Timings {
     queue: Duration::from_millis(1),
-    wait: Duration::from_secs(60),
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
   }

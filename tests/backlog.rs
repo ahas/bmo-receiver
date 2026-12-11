@@ -54,7 +54,6 @@ impl Group {
     let receiver = standing.receiver.clone();
     let timings = Timings {
       queue: Duration::from_millis(1),
-      wait: Duration::from_secs(60),
       window: Some(Duration::from_secs(60)),
       look: Duration::from_millis(5),
     };
