@@ -103,10 +103,9 @@ pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   let mut instructions = push.instructions.join("\n\n");
 
   if !push.instructions.is_empty() {
-    let notices =
-      super::instructions::notices(receiver.db(), push.instruction_ids, push.instructions).await;
+    let notices = super::instructions::notices(receiver, push.instruction_ids, push.instructions).await;
 
-    instructions = super::instructions::shown(&notices).text;
+    instructions = super::instructions::shown(&notices).join("\n");
     parts.push(String::new());
     parts.push(fill_marks(&blocks.quiet, &[("count", &notices.len().to_string())]));
     parts.push(instructions.clone());

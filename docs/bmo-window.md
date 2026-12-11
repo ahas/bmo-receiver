@@ -152,15 +152,17 @@ is written.
 A quiet instruction is a row of the instruction table handed to a chat's own session: the system speaking to
 that session without the room hearing it.
 
-- **Its own block in the prompt,** marked the way the message blocks are; nobody in the room sent it or sees it.
+- **One line to a row,** in the system's own grammar (`docs/messages.md`, 「The line grammar」): the tag of the unit
+  that published it, then `[room:<id>]` where the row's room is not the agent's own private room, `[whisper]` where the
+  room hears nothing of it, `[again]` where a round that took it did not end, `[time:MM-DD HH:MM]` of the moment it
+  was queued, and its words after the colon. Nobody in the room sent it or sees it.
 - **The row keeps its publisher.** A row's `publisher` names the unit or source that published it; a row that
-  carries none is named by the first word of its `kind`, and a row that names neither is `the system`
-  (`chat-round.toml`, `[instructions]`, `unknown_publisher`). The block opens on that publisher and what the row
-  knows of the agent and room it is for (`source`, `agent`, `room`), beside the notice's own words.
-- **A repeated notice is one block.** Rows with the same publisher, agent, room and words are carried once.
-  Where they name no item, the block says how many arrived (`repeat`); where they name one, its line carries the
-  count (`subject_times`). Where the same words come for different items, the words stand once and one line
-  names each item with its identifier (`subject`).
+  carries none is named by the first word of its `kind`, and a row that names neither is `system`
+  (`chat-round.toml`, `[instructions]`, `unknown_publisher`). That name is the tag; the rows of one round stand in
+  the order they were queued, each its own line, a repeated notice as often as it arrived.
+- **A whisper is a row of its own kind.** `whisper` on a row says the room hears nothing of it: the agent handles it
+  and says nothing. It differs from `agent_only`, which also makes the row housekeeping and keeps it from opening a
+  turn; a whisper row opens one, which a seat's question waiting for its answer needs. Either shows as `[whisper]`.
 - **A notice repeated is queued once.** A row whose agent, room, publisher, kind, sort, events, run and words are
   those of a row still waiting — pending or handed, not yet settled — is not written: the producer is answered
   with the row that waits, which says it once. Nor is one whose like was let go as failed within the instruction
@@ -197,8 +199,8 @@ that session without the room hearing it.
   for a round something else opens (`docs/wake.md`, 「Quiet instructions」). The producer names it on the row; a
   row marked `agent_only` is housekeeping whatever it names, and a row that names none is a room reply.
 - **A round that failed gives back every row it took, whatever its cause, and the words it took.** A row whose
-  text a session received before the round failed is marked as handed before (`restarts`), so the turn that takes
-  it next opens it under the policy's marker and looks at what is already done before it repeats anything. A
+  text a session received before the round failed is counted as handed before (`restarts`), so the turn that takes
+  it next shows its line with `[again]`, and the session looks at what is already done before it repeats anything. A
   failure the agency answered — the turn ended failed, a call refused, a step of the receiver's own failing — is
   counted on each row the round took (`failures`), and a row counted the policy's `failure_limit` times is let go
   as `failed` with the round that failed last, whose failure order still stands. A failure where the agency was

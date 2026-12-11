@@ -1321,6 +1321,10 @@ pub struct InstructionRequest {
   /// A record the agent reads and no room hears: a round carrying only such rows sends no message.
   #[serde(default)]
   pub agent_only: bool,
+  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn, which an
+  /// agent-only row does not.
+  #[serde(default)]
+  pub whisper: bool,
   #[serde(default)]
   pub rides_until: Option<i64>,
   /// Whether it rides its room's rounds for good, opening no turn of its own.

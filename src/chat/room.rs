@@ -335,10 +335,6 @@ pub async fn room_context(
     fill_marks(&CHAT_ROUND.typed.rule, &[("marker", &CHAT_ROUND.typed.marker)]),
     CHAT_ROUND.voice.summary_rule_stated(),
     CHAT_ROUND.voice.reading_rule_stated(),
-    fill_marks(
-      &CHAT_ROUND.instructions.restarted_rule,
-      &[("marker", &CHAT_ROUND.instructions.restarted_marker)],
-    ),
     said.voice.clone(),
   ]);
 

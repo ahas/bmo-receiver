@@ -666,13 +666,15 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   no account; where no room stands for it, it is refused `private-room-missing`. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
-  message (`docs/bmo-window.md`, 「Quiet instruction」). An instruction for a room whose registration is gone
+  message (`docs/bmo-window.md`, 「Quiet instruction」). One marked `whisper` is one the room hears nothing of
+  either, but it opens a turn as any room reply does. A `said.fact` is handed as its string, or as its compact JSON
+  where it is no string; a `said.order` as it was given. An instruction for a room whose registration is gone
   goes instead to the private room of the account owning the agent its `agentName` names, naming the room, and never
   into the platform room. One that names no room goes to that same private room. Where it names no agent or that
   account keeps none, it is refused `private-room-missing`.
 - **Its `publisher`** names the unit or source that published the row, kept with it and carried into every turn
-  it rides. A row that names none is read by the first word of its `kind`; one that names neither stands as
-  `the system` (`docs/bmo-window.md`, 「Quiet instruction」).
+  it rides, as the tag its line opens on. A row that names none is read by the first word of its `kind`; one that
+  names neither stands as `system` (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Its `cause`** says whether somebody waits on it (`docs/wake.md`, 「Quiet instructions」). `reply`, the default,
   is a room reply: it answers something a room or the owner asked or set going — a research run's result, a
   delegate's or a worker's answer, a job's ending and report, the end or loss of background work an agent's

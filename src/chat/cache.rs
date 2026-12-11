@@ -92,10 +92,15 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
     format!("{:?}", HANDOVER),
   ];
 
-  // `Instructions` carries clocks as well as lines; only the lines that stand in the room's block move the
-  // head.
-  sections.push(CHAT_ROUND.instructions.restarted_marker.clone());
-  sections.push(CHAT_ROUND.instructions.restarted_rule.clone());
+  // `Instructions` carries clocks as well as lines; only the fields of a quiet instruction's line move the head.
+  sections.push(format!("{:?}", CHAT_ROUND.line));
+  sections.push(format!("{:?}", CHAT_ROUND.shape));
+  sections.extend([
+    CHAT_ROUND.instructions.tag.clone(),
+    CHAT_ROUND.instructions.room.clone(),
+    CHAT_ROUND.instructions.whisper.clone(),
+    CHAT_ROUND.instructions.again.clone(),
+  ]);
 
   let lines = format!("{}\n{}", CHAT_ROUND.scope, sections.join("\n"));
 

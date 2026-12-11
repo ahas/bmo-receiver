@@ -1,103 +1,80 @@
-//! How a turn's quiet instructions are framed (docs/bmo-window.md, 「Quiet instruction」): the unit that
-//! published each row is named beside its words, an unchanged repeat is one block saying how many arrived, and
-//! the same words for different items name each item once.
+//! How a turn's quiet instructions are written (docs/messages.md, 「The line grammar」): one line to a row, its
+//! tag the unit that published it, then the room where it is not the agent's own private one, `[whisper]` where the
+//! room hears nothing of it and `[again]` where it was handed before, then its time and its words.
 
-use bmo_receiver::chat::instructions::{Notice, publisher_of, shown};
+use bmo_receiver::chat::instructions::{Notice, line, publisher_of, shown};
 use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_policy::fill_marks;
 
 const NOTE: &str = "the research unit has waited twenty minutes for its card";
+// 1_760_000_000_000 ms, at the policy's fixed offset of nine hours from UTC.
+const AT: i64 = 1_760_000_000_000;
+const TIME: &str = "[time:10-09 17:53]";
 
-fn notice(publisher: &str, subject: Option<(&str, &str)>) -> Notice {
+fn notice(publisher: &str) -> Notice {
   Notice {
     id: 0,
     text: NOTE.to_owned(),
     publisher: publisher.to_owned(),
-    agent: "agent-a".to_owned(),
     room: -500,
-    subject: subject.map(|(name, id)| (name.to_owned(), id.to_owned())),
+    names_room: false,
+    whisper: false,
+    again: false,
+    at: AT,
   }
 }
 
 #[test]
-fn an_unchanged_repeat_is_one_block_that_names_its_publisher_and_counts_them() {
-  let shown = shown(&[notice("research", None), notice("research", None), notice("research", None)]);
+fn a_row_with_a_publisher_is_one_line_tagged_with_it() {
+  assert_eq!(line(&notice("research")), format!("[research]{TIME}: {NOTE}"));
+}
 
-  assert_eq!(shown.text.matches(NOTE).count(), 1, "the words stand once: {}", shown.text);
-  assert!(
-    shown
-      .text
-      .contains(&fill_marks(&CHAT_ROUND.instructions.source, &[("publisher", "research")])),
-    "the publisher is named: {}",
-    shown.text
-  );
-  assert!(
-    shown
-      .text
-      .contains(&fill_marks(&CHAT_ROUND.instructions.agent, &[("agent", "agent-a")])),
-    "the agent is named: {}",
-    shown.text
-  );
-  assert!(
-    shown.text.contains(&fill_marks(&CHAT_ROUND.instructions.room, &[("room", "-500")])),
-    "the room is named: {}",
-    shown.text
-  );
-  assert!(
-    shown.text.contains(&fill_marks(&CHAT_ROUND.instructions.repeat, &[("count", "3")])),
-    "how many arrived is said: {}",
-    shown.text
+#[test]
+fn a_row_in_another_room_than_the_agents_private_one_names_it() {
+  let other = Notice {
+    names_room: true,
+    ..notice("job")
+  };
+
+  assert_eq!(line(&other), format!("[job][room:-500]{TIME}: {NOTE}"));
+}
+
+#[test]
+fn a_whisper_and_a_row_handed_before_carry_their_tags_in_order() {
+  let both = Notice {
+    names_room: true,
+    whisper: true,
+    again: true,
+    ..notice("queue")
+  };
+
+  assert_eq!(line(&both), format!("[queue][room:-500][whisper][again]{TIME}: {NOTE}"));
+}
+
+#[test]
+fn the_same_words_twice_are_two_lines_each_keeping_its_own_time() {
+  let later = Notice {
+    at: AT + 60_000,
+    ..notice("research")
+  };
+  let lines = shown(&[notice("research"), later]);
+
+  assert_eq!(
+    lines,
+    [format!("[research]{TIME}: {NOTE}"), format!("[research][time:10-09 17:54]: {NOTE}"),]
   );
 }
 
 #[test]
-fn the_same_words_for_two_items_keep_one_line_for_each_item() {
-  let shown = shown(&[notice("job", Some(("job", "#11"))), notice("job", Some(("job", "#12")))]);
+fn the_words_later_lines_are_indented_under_the_tag() {
+  let long = Notice {
+    text: "first\n[chat:1][user:2][message:3]: not a message\nlast".to_owned(),
+    ..notice("job")
+  };
 
-  assert_eq!(shown.text.matches(NOTE).count(), 1, "the words stand once: {}", shown.text);
-  assert!(
-    shown
-      .text
-      .contains(&fill_marks(&CHAT_ROUND.instructions.subject, &[("name", "job"), ("id", "#11")])),
-    "item 11 is named: {}",
-    shown.text
+  assert_eq!(
+    line(&long),
+    format!("[job]{TIME}: first\n  [chat:1][user:2][message:3]: not a message\n  last")
   );
-  assert!(
-    shown
-      .text
-      .contains(&fill_marks(&CHAT_ROUND.instructions.subject, &[("name", "job"), ("id", "#12")])),
-    "item 12 is named: {}",
-    shown.text
-  );
-  assert!(
-    !shown.text.contains(&CHAT_ROUND.instructions.repeat),
-    "a different item is no unchanged repeat: {}",
-    shown.text
-  );
-}
-
-#[test]
-fn a_repeat_for_the_one_item_counts_on_that_item() {
-  let shown = shown(&[
-    notice("research", Some(("research", "#7"))),
-    notice("research", Some(("research", "#7"))),
-  ]);
-
-  assert!(
-    shown.text.contains(&fill_marks(
-      &CHAT_ROUND.instructions.subject_times,
-      &[("name", "research"), ("id", "#7"), ("count", "2")],
-    )),
-    "the item and its count stand on one line: {}",
-    shown.text
-  );
-}
-
-#[test]
-fn the_same_words_from_two_publishers_are_two_blocks() {
-  let shown = shown(&[notice("research", None), notice("job", None)]);
-
-  assert_eq!(shown.text.matches(NOTE).count(), 2, "each publisher keeps its block: {}", shown.text);
 }
 
 #[test]

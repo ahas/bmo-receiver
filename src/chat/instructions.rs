@@ -203,17 +203,20 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
   Ok(read)
 }
 
-/// One quiet instruction as a turn names it: the words the row handed over, the unit that published it, and what
-/// the row knows of the agent and room it is for and the item it names.
+/// One quiet instruction as a turn names it: the words the row handed over, the unit that published it, the room
+/// it is for, whether the room is named in its line, whether the room hears nothing of it, whether it was handed
+/// before, and the moment it was queued.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Notice {
   pub id: i64,
   pub text: String,
   pub publisher: String,
-  pub agent: String,
   pub room: i64,
-  /// The item a row names: its label and the identifier as it is shown, a number with its `#` or a name.
-  pub subject: Option<(String, String)>,
+  /// Whether the line names its room: any room but the agent's own private one.
+  pub names_room: bool,
+  pub whisper: bool,
+  pub again: bool,
+  pub at: i64,
 }
 
 /// The publisher a row that carries none is read as: the first word of its kind, or the policy's name for a row
@@ -229,36 +232,14 @@ pub fn publisher_of(kind: Option<&str>) -> String {
   head.map_or_else(|| said.unknown_publisher.clone(), str::to_owned)
 }
 
-// The item a row names, as a label and the identifier it is shown under: the tail of its events, else of its
-// kind, else its run.
-fn subject_of(kind: Option<&str>, events: Option<&str>, run: Option<i64>) -> Option<(String, String)> {
-  let named = |key: &str| {
-    let (name, id) = key.trim().split_once(':')?;
-    let id = id.trim().trim_start_matches('#');
-    let name = name.split(['-', '_']).next()?.trim();
-
-    (name.chars().count() >= 2 && !id.is_empty()).then(|| {
-      let id = id.parse::<i64>().map_or_else(|_| id.to_owned(), |id| format!("#{id}"));
-
-      (name.to_owned(), id)
-    })
-  };
-
-  events
-    .into_iter()
-    .flat_map(|text| text.split(','))
-    .find_map(named)
-    .or_else(|| kind.and_then(named))
-    .or_else(|| run.map(|run| ("run".to_owned(), format!("#{run}"))))
-}
-
-/// The notices the rows number, paired with the words each was handed over as: the row's own publisher, agent,
-/// room and item where it still stands, and a notice read from the words alone where it does not.
-pub async fn notices(db: &DatabaseConnection, ids: &[i64], texts: &[String]) -> Vec<Notice> {
+/// The notices the rows number, paired with the words each was handed over as: the row's own publisher, room,
+/// flags and moment where it still stands, and a notice read from the words alone where it does not.
+pub async fn notices(receiver: &Receiver, ids: &[i64], texts: &[String]) -> Vec<Notice> {
   if texts.is_empty() {
     return vec![];
   }
 
+  let db = receiver.db();
   let mut held: Vec<Held> = vec![];
 
   if !ids.is_empty() {
@@ -268,7 +249,7 @@ pub async fn notices(db: &DatabaseConnection, ids: &[i64], texts: &[String]) -> 
     if let Ok(rows) = all(
       db,
       &format!(
-        r#"SELECT "id", "agent", "chat_id", "kind", "events", "run_id", "publisher"
+        r#"SELECT "id", "agent", "chat_id", "kind", "publisher", "whisper", "agent_only", "restarts", "created_at"
            FROM "instructions" WHERE "id" IN ({numbered})"#
       ),
       values,
@@ -281,22 +262,36 @@ pub async fn notices(db: &DatabaseConnection, ids: &[i64], texts: &[String]) -> 
           agent: row.try_get("", "agent").unwrap_or_default(),
           room: row.try_get("", "chat_id").unwrap_or_default(),
           kind: row.try_get("", "kind").ok().flatten(),
-          events: row.try_get("", "events").ok().flatten(),
-          run: row.try_get("", "run_id").ok().flatten(),
           publisher: row.try_get("", "publisher").ok().flatten(),
+          whisper: row.try_get::<bool>("", "whisper").unwrap_or_default()
+            || row.try_get::<bool>("", "agent_only").unwrap_or_default(),
+          again: row.try_get::<i64>("", "restarts").unwrap_or_default() > 0,
+          at: row.try_get("", "created_at").unwrap_or_default(),
         });
       }
     }
   }
 
-  texts
-    .iter()
-    .enumerate()
-    .map(|(at, text)| {
-      let id = ids.get(at).copied().unwrap_or_default();
+  let mut privates: Vec<(String, Option<i64>)> = vec![];
+  let mut notices = Vec::new();
 
-      match held.iter().find(|row| row.id == id) {
-        Some(row) => Notice {
+  for (at, text) in texts.iter().enumerate() {
+    let id = ids.get(at).copied().unwrap_or_default();
+
+    notices.push(match held.iter().find(|row| row.id == id) {
+      Some(row) => {
+        let private = match privates.iter().find(|(agent, _)| *agent == row.agent) {
+          Some((_, room)) => *room,
+          None => {
+            let room = crate::accounts::agents_or_deployments_private_room(receiver, &row.agent).await;
+
+            privates.push((row.agent.clone(), room));
+
+            room
+          }
+        };
+
+        Notice {
           id,
           text: text.clone(),
           publisher: row
@@ -305,21 +300,27 @@ pub async fn notices(db: &DatabaseConnection, ids: &[i64], texts: &[String]) -> 
             .map(|publisher| publisher.trim().to_owned())
             .filter(|publisher| !publisher.is_empty())
             .unwrap_or_else(|| publisher_of(row.kind.as_deref())),
-          agent: row.agent.clone(),
           room: row.room,
-          subject: subject_of(row.kind.as_deref(), row.events.as_deref(), row.run),
-        },
-        None => Notice {
-          id,
-          text: text.clone(),
-          publisher: publisher_of(None),
-          agent: String::new(),
-          room: 0,
-          subject: None,
-        },
+          names_room: private != Some(row.room),
+          whisper: row.whisper,
+          again: row.again,
+          at: row.at,
+        }
       }
-    })
-    .collect()
+      None => Notice {
+        id,
+        text: text.clone(),
+        publisher: publisher_of(None),
+        room: 0,
+        names_room: false,
+        whisper: false,
+        again: false,
+        at: now_ms(),
+      },
+    });
+  }
+
+  notices
 }
 
 // A row the composition reads for what it knows of a notice, its words taken from what was handed over.
@@ -328,103 +329,37 @@ struct Held {
   agent: String,
   room: i64,
   kind: Option<String>,
-  events: Option<String>,
-  run: Option<i64>,
   publisher: Option<String>,
+  whisper: bool,
+  again: bool,
+  at: i64,
 }
 
-/// The quiet instructions as a turn carries them: one block a publisher and its words, a repeated notice once
-/// with how many arrived, and one line for each item a repeated notice is for.
-pub struct Shown {
-  pub text: String,
+/// One quiet instruction as the session reads it, on a line of the system's own (docs/messages.md, 「The line
+/// grammar」): the publisher's tag, then the room where it is not the agent's own private one, `[whisper]` where
+/// the room hears nothing of it and `[again]` where it was handed before, the time, and the words.
+pub fn line(notice: &Notice) -> String {
+  let said = &CHAT_ROUND.instructions;
+  let mut tags = fill_marks(&said.tag, &[("publisher", &notice.publisher)]);
+
+  if notice.names_room {
+    tags.push_str(&fill_marks(&said.room, &[("room", &notice.room.to_string())]));
+  }
+
+  if notice.whisper {
+    tags.push_str(&said.whisper);
+  }
+
+  if notice.again {
+    tags.push_str(&said.again);
+  }
+
+  super::shape::line(&tags, notice.at, &notice.text, &[])
 }
 
-pub fn shown(notices: &[Notice]) -> Shown {
-  let mut groups: Vec<Group<'_>> = vec![];
-
-  for notice in notices {
-    match groups.iter_mut().find(|group| {
-      group.publisher == notice.publisher.as_str()
-        && group.agent == notice.agent.as_str()
-        && group.room == notice.room
-        && group.text == notice.text.as_str()
-    }) {
-      Some(group) => group.add(notice),
-      None => groups.push(Group::new(notice)),
-    }
-  }
-
-  Shown {
-    text: groups.iter().map(Group::block).collect::<Vec<_>>().join("\n\n"),
-  }
-}
-
-struct Group<'a> {
-  publisher: &'a str,
-  agent: &'a str,
-  room: i64,
-  text: &'a str,
-  subjects: Vec<((String, String), usize)>,
-  plain: usize,
-}
-
-impl<'a> Group<'a> {
-  fn new(notice: &'a Notice) -> Self {
-    let mut group = Group {
-      publisher: &notice.publisher,
-      agent: &notice.agent,
-      room: notice.room,
-      text: &notice.text,
-      subjects: vec![],
-      plain: 0,
-    };
-
-    group.add(notice);
-
-    group
-  }
-
-  fn add(&mut self, notice: &Notice) {
-    match &notice.subject {
-      Some(subject) => match self.subjects.iter_mut().find(|(held, _)| held == subject) {
-        Some((_, count)) => *count += 1,
-        None => self.subjects.push((subject.clone(), 1)),
-      },
-      None => self.plain += 1,
-    }
-  }
-
-  fn block(&self) -> String {
-    let said = &CHAT_ROUND.instructions;
-    let mut line = vec![fill_marks(&said.source, &[("publisher", self.publisher)])];
-
-    if !self.agent.trim().is_empty() {
-      line.push(fill_marks(&said.agent, &[("agent", self.agent)]));
-    }
-
-    if self.room != 0 {
-      line.push(fill_marks(&said.room, &[("room", &self.room.to_string())]));
-    }
-
-    let mut lines = vec![line.join(&said.parts), self.text.to_owned()];
-
-    for ((name, id), count) in &self.subjects {
-      lines.push(if *count > 1 {
-        fill_marks(
-          &said.subject_times,
-          &[("name", name), ("id", id.as_str()), ("count", &count.to_string())],
-        )
-      } else {
-        fill_marks(&said.subject, &[("name", name), ("id", id.as_str())])
-      });
-    }
-
-    if self.plain > 1 {
-      lines.push(fill_marks(&said.repeat, &[("count", &self.plain.to_string())]));
-    }
-
-    lines.join("\n")
-  }
+/// The quiet instructions as a turn carries them: one line a row, in the order they were handed.
+pub fn shown(notices: &[Notice]) -> Vec<String> {
+  notices.iter().map(line).collect()
 }
 
 /// Why a row that no turn is to carry was let go: the producer replaced or withdrew it, no turn could ever take
@@ -724,14 +659,7 @@ async fn hand(receiver: &Receiver, rooms: &dyn Rooms, row: &Row, chat_id: i64) -
   )
   .await?;
 
-  let text = if row.restarts > 0 {
-    format!(
-      "{}\n{}\n\n{}",
-      CHAT_ROUND.instructions.restarted_marker, CHAT_ROUND.instructions.restarted, row.text
-    )
-  } else {
-    row.text.clone()
-  };
+  let text = row.text.clone();
 
   rooms
     .instruct(&row.agent, chat_id, text, row.id, row.via.clone(), row.events.clone())
@@ -1006,6 +934,9 @@ pub struct Queued<'a> {
   /// Whether this is an agent-only notice: a record the agent reads and no room hears. A round carrying only such
   /// rows sends no message (docs/bmo-window.md, 「Quiet instruction」).
   pub agent_only: bool,
+  /// Whether the room hears nothing of it: the agent handles it and says nothing. Unlike an agent-only row it
+  /// still opens a turn.
+  pub whisper: bool,
   /// Whether somebody waits on it; a row for the agent alone is housekeeping whatever this says.
   pub cause: Cause,
   pub sort: Option<&'a str>,
@@ -1117,8 +1048,8 @@ pub async fn queue_told(
 
   let written = one(
     &transaction,
-    r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "kind", "via", "events", "rides", "ride_until", "sort", "summary", "agent_only", "run_id", "cause", "publisher")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+    r#"INSERT INTO "instructions" ("agent", "chat_id", "text", "created_at", "kind", "via", "events", "rides", "ride_until", "sort", "summary", "agent_only", "run_id", "cause", "publisher", "whisper")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING "id""#,
     vec![
       agent.into(),
@@ -1136,6 +1067,7 @@ pub async fn queue_told(
       queued.run_id.into(),
       cause_of(queued).word().into(),
       publisher.into(),
+      Value::Bool(Some(queued.whisper)),
     ],
   )
     .await?;

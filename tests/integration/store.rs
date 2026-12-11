@@ -3,10 +3,10 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES,
-  PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES,
-  ROOM_MOVES_BARE, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, UNDELIVERED, UNDELIVERED_FILES, UNLISTED_ROOMS,
-  migrate,
+  ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, INSTRUCTION_WHISPER, LISTINGS, MESSAGE_READER,
+  Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, ROOM_GRANTS,
+  ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, UNDELIVERED,
+  UNDELIVERED_FILES, UNLISTED_ROOMS, migrate,
 };
 use bmo_receiver::store::{all, one, pool, settings};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -120,7 +120,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       ADDED_BY,
       UNLISTED_ROOMS,
       AVATAR_ROOMS,
-      QUOTED_PASSAGE
+      QUOTED_PASSAGE,
+      INSTRUCTION_WHISPER
     ]
   );
 
@@ -263,7 +264,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ADDED_BY,
       UNLISTED_ROOMS,
       AVATAR_ROOMS,
-      QUOTED_PASSAGE
+      QUOTED_PASSAGE,
+      INSTRUCTION_WHISPER
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -292,7 +294,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ADDED_BY,
       UNLISTED_ROOMS,
       AVATAR_ROOMS,
-      QUOTED_PASSAGE
+      QUOTED_PASSAGE,
+      INSTRUCTION_WHISPER
     ]
   );
 }
@@ -331,6 +334,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/unlisted_rooms.sql"),
     include_str!("../../src/store/migration/avatar_rooms.sql"),
     include_str!("../../src/store/migration/quoted_passage.sql"),
+    include_str!("../../src/store/migration/instruction_whisper.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

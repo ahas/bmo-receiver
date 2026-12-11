@@ -31,11 +31,6 @@ use crate::routes::writable::WritableRoom;
 use crate::store::settings;
 use crate::{one, run};
 
-// What a fact an instruction carries is said for, where the call names no intent of its own: told, and the work
-// it calls for carried on in the same turn (docs/voiced-notices.md, 「The rule」).
-const FACT_INTENT: &str =
-  "tell this chat what the system recorded, and carry on, in this turn, whatever work it calls for.";
-
 // The family a voiced notice is listed under.
 const NOTICE_SORT: &str = "notice";
 
@@ -82,6 +77,9 @@ struct Instruction {
   events: Vec<String>,
   #[serde(default)]
   agent_only: bool,
+  /// Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn.
+  #[serde(default)]
+  whisper: bool,
   #[serde(default)]
   rides_until: Option<i64>,
   /// Whether it rides its room's rounds for good, opening no turn of its own.
@@ -247,6 +245,7 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     rides_session: false,
     rides_for_good: asked.rides_for_good,
     agent_only: asked.agent_only,
+    whisper: asked.whisper,
     cause: Cause::of_word(asked.cause.as_deref().unwrap_or_default()),
     sort: Some(&asked.sort),
     summary: asked.summary.as_deref(),
@@ -258,7 +257,7 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   if let Some(removed) = room.removed {
     let told_here = CHAT_ROUND.instructions.room_removed.replace("{room}", &removed.to_string());
 
-    text = format!("{told_here}\n\n{text}");
+    text = format!("{told_here} {text}");
     // The removed room's road is not the private room's, and its kind must not replace a pending row of its own.
     queued.via = None;
     queued.kind = None;
@@ -332,7 +331,8 @@ fn asked_line(line: Value) -> Result<FixedLine, Refusal> {
   }
 }
 
-/// The words the session is handed: an order as it was given, a fact in the notice's frame.
+/// The words the session is handed: an order as it was given, a fact as its string, or as its compact JSON where
+/// it is no string.
 fn said(said: &Said) -> String {
   match said {
     Said {
@@ -342,7 +342,10 @@ fn said(said: &Said) -> String {
     Said {
       order: _,
       fact: Some(fact),
-    } => frame(&json!(fact).to_string(), FACT_INTENT, None, false),
+    } => match fact {
+      Value::String(text) => text.clone(),
+      other => other.to_string(),
+    },
     Said { order: _, fact: _ } => String::new(),
   }
 }

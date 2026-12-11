@@ -318,8 +318,8 @@ pub struct Thinking {
 }
 
 /// The instruction pass's clock, its pacing, how many failures the agency answered a row goes through before it
-/// is let go, what a row given back opens with, and what a row for a room whose registration is gone opens with in
-/// the owner's private chat, `{room}` the room's number.
+/// is let go, the fields of a row's line, and what a row for a room whose registration is gone opens with in the
+/// owner's private chat, `{room}` the room's number.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Instructions {
@@ -330,23 +330,14 @@ pub struct Instructions {
   /// How many minutes a row let go as failed keeps a row of the same agent, room, publisher, kind, sort, events,
   /// run and words from being queued again.
   pub repeat_minutes: i64,
-  /// The marker a row given back by a restart carries, its line as data, and the rule the marker stands for in
-  /// the room's block.
-  pub restarted_marker: String,
-  pub restarted: String,
-  pub restarted_rule: String,
   pub room_removed: String,
-  /// The line a quiet instruction opens on: the unit that published its row, and what the row knows of the agent
-  /// and room it is for, joined by `parts`.
-  pub source: String,
-  pub agent: String,
+  /// The fields of a quiet instruction's line (docs/messages.md, 「The line grammar」): the publisher's tag, the room
+  /// it is for where that is not the agent's own private room, `[whisper]` where the room hears nothing of it and
+  /// `[again]` where it was handed before.
+  pub tag: String,
   pub room: String,
-  pub parts: String,
-  /// The line naming one item a notice is for, and its count where the same notice arrived for it more than once.
-  pub subject: String,
-  pub subject_times: String,
-  /// The line under a notice that arrived unchanged more than once.
-  pub repeat: String,
+  pub whisper: String,
+  pub again: String,
   /// The publisher a row is shown as where it carries none and its kind names none.
   pub unknown_publisher: String,
 }

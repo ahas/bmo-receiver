@@ -17,8 +17,6 @@ use bmo_receiver::hearing::Hearing;
 use bmo_receiver::receiver::{Inbound, Room};
 use bmo_receiver::{now_ms, one};
 use receiver_policy::chat_line::CHAT_LINE;
-use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_policy::fill_marks;
 use serde_json::json;
 use tokio::sync::Notify;
 
@@ -265,11 +263,13 @@ async fn a_round_s_quiet_block_names_the_unit_that_published_the_row() {
   let prompts = rounds.session.prompts();
   let prompt = prompts.first().expect("the instruction opens a turn");
 
-  assert!(
-    prompt.contains(&fill_marks(&CHAT_ROUND.instructions.source, &[("publisher", "research")])),
-    "the published unit is named: {prompt}"
-  );
-  assert!(prompt.contains(NOTE), "the notice keeps its words: {prompt}");
+  let line = prompt
+    .lines()
+    .find(|line| line.contains(NOTE))
+    .expect("the notice stands on a line of its own");
+
+  assert!(line.starts_with("[research]"), "the published unit is its tag: {prompt}");
+  assert!(line.ends_with(&format!("]: {NOTE}")) && line.contains("[time:"), "{line}");
 }
 
 #[tokio::test]
