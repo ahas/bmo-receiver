@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 use super::accounts::speaker;
 use super::writable::WritableRoom;
-use super::{Answered, Refusal, Served, answered, code, read, refused, store};
+use super::{Answered, Refusal, Served, answered, code, read, refused, room_unread, store};
 use crate::data_root::{DataRoot, room_path};
 use crate::now_ms;
 use crate::receiver::agent_pictures::People;
@@ -154,7 +154,7 @@ pub(super) async fn said(
     album: None,
   };
 
-  let room = receiver.roads().room_facts(chat_id).await;
+  let room = receiver.roads().room_facts(chat_id).await.map_err(room_unread)?;
 
   if receiver.message_kept(&message, &Context::default(), room).await.map_err(failed)?
     && let Err(why) = receiver.message_woken(&message, room).await
@@ -443,7 +443,7 @@ async fn kept_and_woken(
 ) -> Result<Inbound, NotReceived> {
   message.message_id = record::next_number(receiver.db(), message.chat_id).await?;
 
-  let room = receiver.roads().room_facts(message.chat_id).await;
+  let room = receiver.roads().room_facts(message.chat_id).await?;
   let Some(kept) = receiver.attachment_kept(&message, context, room, items).await? else {
     return Ok(message);
   };

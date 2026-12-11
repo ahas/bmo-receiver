@@ -162,6 +162,12 @@ pub enum NotReceived {
   Unit(#[from] PortFailure),
 }
 
+impl From<String> for NotReceived {
+  fn from(detail: String) -> Self {
+    Self::Store(Fault::new(detail))
+  }
+}
+
 impl From<sea_orm::DbErr> for NotReceived {
   fn from(error: sea_orm::DbErr) -> Self {
     Self::Store(error.into())
@@ -1193,7 +1199,7 @@ impl Receiver {
       return Ok(false);
     }
 
-    Ok(!wake::own_one_to_one(self, chat_id).await)
+    Ok(!wake::own_one_to_one(self, chat_id).await?)
   }
 
   /// Whether words handed over are one of the owner's commands, which a room whose messages are not kept still
@@ -1452,7 +1458,7 @@ impl Receiver {
       return Ok(());
     }
 
-    let room = self.roads().room_facts(chat_id).await;
+    let room = self.roads().room_facts(chat_id).await?;
 
     hearing::hear(self, &inbound, &patch.files).await?;
 

@@ -1354,19 +1354,19 @@ async fn a_supervisors_own_account_answers_its_one_to_one_alone_and_the_default_
   );
   standing.agency.registering(vec![default, other]);
 
-  let facts = standing.receiver.roads().room_facts(own).await;
+  let facts = standing.receiver.roads().room_facts(own).await.unwrap();
   let (answerers, alone) = agents::room_designated(&standing.receiver, own, facts, WAKE).await.unwrap();
 
   assert_eq!(answerers.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["agent-b"]);
   assert!(alone, "a supervisor's own one-to-one is its alone");
 
-  let facts = standing.receiver.roads().room_facts(services).await;
+  let facts = standing.receiver.roads().room_facts(services).await.unwrap();
   let (answerers, _) = agents::room_designated(&standing.receiver, services, facts, WAKE).await.unwrap();
 
   assert!(answerers.iter().all(|one| one.name != "agent-b"), "{answerers:?}");
 
   // A person's words in the supervisor's own one-to-one wake it though no list holds the room.
-  let facts = standing.receiver.roads().room_facts(own).await;
+  let facts = standing.receiver.roads().room_facts(own).await.unwrap();
 
   standing
     .receiver

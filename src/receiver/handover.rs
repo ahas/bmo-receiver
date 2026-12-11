@@ -134,16 +134,16 @@ fn handed(
 
 impl Receiver {
   // The room as the hand-over says it, or as its road says it where the hand-over says nothing.
-  async fn room_of(&self, room_id: i64, facts: RoomFacts) -> Room {
+  async fn room_of(&self, room_id: i64, facts: RoomFacts) -> Result<Room, String> {
     if facts == RoomFacts::default() {
       return self.roads().room_facts(room_id).await;
     }
 
-    Room {
+    Ok(Room {
       identity: facts.identity,
       private_to: facts.private_to,
       sealed: false,
-    }
+    })
   }
 }
 
@@ -235,7 +235,12 @@ impl ChatReceiver for Receiver {
 
     // A room whose chosen providers do not name the road takes nothing it hands over (docs/receiver.md, 「A room's
     // chat providers」).
-    if !self.roads().admits(room_id, &message.via).await {
+    if !self
+      .roads()
+      .admits(room_id, &message.via)
+      .await
+      .map_err(|why| failed(NotReceived::from(why)))?
+    {
       untaken(room_id, &message.via);
 
       return Ok(HeldMessage {
@@ -272,7 +277,10 @@ impl ChatReceiver for Receiver {
 
     // A room nothing holds is taken only as the keeping choice of the person whose account read it says, else the
     // service's, the owner's own commands in it always (docs/receiver.md, 「Keeping a room never added」).
-    let room = self.room_of(room_id, message.room).await;
+    let room = self
+      .room_of(room_id, message.room)
+      .await
+      .map_err(|why| failed(NotReceived::from(why)))?;
 
     self.admin_senders().read(self).await;
     let unkept = self
@@ -392,7 +400,7 @@ impl ChatReceiver for Receiver {
 
       self.speech().deliver(&delivery).await;
     }
-    let room = self.roads().room_facts(room_id).await;
+    let room = self.roads().room_facts(room_id).await.map_err(failed)?;
 
     handed(
       &inbound,

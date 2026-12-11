@@ -125,7 +125,14 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
 
   let started = now_ms();
   let text = outgoing(&stripped);
-  let road = receiver.roads().answering(chat_id, reply.via.as_deref()).await;
+  let road = match receiver.roads().answering(chat_id, reply.via.as_deref()).await {
+    Ok(road) => road,
+    Err(why) => {
+      eprintln!("chat {chat_id}: the answer was not sent: {why}");
+
+      return Err(Unsent::nothing_went(why));
+    }
+  };
 
   match road {
     None => {
@@ -241,26 +248,37 @@ async fn carry(
       // record gives it.
       Ok(id) => {
         let voice = match (request.mode, &request.speaker) {
-          (Some(mode), _) => Some(mode),
-          (None, Some(_)) => Some(ChatVoice::BotAccount),
+          (Some(mode), _) => Ok(Some(mode)),
+          (None, Some(_)) => Ok(Some(ChatVoice::BotAccount)),
           (None, None) => added::voice_in(receiver.roads(), &key, chat_id).await,
         };
-        let line = KeptLine {
-          sent: Some((&key, id)),
-          voice,
-          ..line
-        };
-        let kept = receiver.speech().kept_carrying(&line, Carried::Send(send.clone())).await;
 
-        match (id, kept) {
-          (_, Ok(kept)) => Ok((id.unwrap_or(kept), kept)),
-          (Some(id), Err(_)) => Ok((id, id)),
-          (None, Err(why)) => Err(Unsent {
+        match voice {
+          Err(why) => Err(Unsent {
             reason: format!(
-              "the {key} road carried the line with no number, and the room did not keep it: {why}"
+              "the {key} road carried the line, and the room's voice could not be read to keep it: {why}"
             ),
             may_have_gone: true,
           }),
+          Ok(voice) => {
+            let line = KeptLine {
+              sent: Some((&key, id)),
+              voice,
+              ..line
+            };
+            let kept = receiver.speech().kept_carrying(&line, Carried::Send(send.clone())).await;
+
+            match (id, kept) {
+              (_, Ok(kept)) => Ok((id.unwrap_or(kept), kept)),
+              (Some(id), Err(_)) => Ok((id, id)),
+              (None, Err(why)) => Err(Unsent {
+                reason: format!(
+                  "the {key} road carried the line with no number, and the room did not keep it: {why}"
+                ),
+                may_have_gone: true,
+              }),
+            }
+          }
         }
       }
       Err(why) => Err(Unsent {
@@ -437,38 +455,38 @@ pub async fn speaking(
   agent: &str,
   chat_id: i64,
   asked: crate::listings::Asked,
-) -> Speaking {
+) -> Result<Speaking, String> {
   let designated = match crate::receiver::wake::agents::registered(receiver, agent).await {
     Ok(Some(designated)) => designated,
-    Ok(None) => return Speaking::Voiceless(Voiceless::Unlisted),
-    Err(_) => return Speaking::Voiceless(Voiceless::Unread),
+    Ok(None) => return Ok(Speaking::Voiceless(Voiceless::Unlisted)),
+    Err(_) => return Ok(Speaking::Voiceless(Voiceless::Unread)),
   };
-  let identity = receiver.roads().room_of(key, chat_id).await.flatten().and_then(|room| room.identity);
+  let identity = receiver.roads().room_of(key, chat_id).await?.flatten().and_then(|room| room.identity);
 
   let avatar_on = receiver.roads().avatar_on(chat_id).await;
 
   if identity.is_some_and(|identity| designated.holds(key, identity)) {
-    return match added::reading_voice(receiver.roads(), key, chat_id).await {
+    return Ok(match added::reading_voice(receiver.roads(), key, chat_id).await? {
       Some(ChatVoice::HumanAvatar) if !avatar_on => Speaking::Voiceless(Voiceless::AvatarOff),
       voice => Speaking::Service(voice),
-    };
+    });
   }
 
   // An agent with an account on the service speaks through it where that stands among the room's members, and
   // where the members are not known: it goes in a person's account only where its own is known not to be there.
   let holds_one = designated.accounts.iter().any(|(service, _)| service == key);
 
-  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id, asked).await {
-    Some(true) => return Speaking::Own,
-    None if holds_one => return Speaking::Own,
+  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id, asked).await? {
+    Some(true) => return Ok(Speaking::Own),
+    None if holds_one => return Ok(Speaking::Own),
     _ => {}
   }
 
-  match designated.owner_account {
+  Ok(match designated.owner_account {
     None => Speaking::Voiceless(Voiceless::NoOwner),
     Some(_) if !avatar_on => Speaking::Voiceless(Voiceless::AvatarOff),
     Some(account) => Speaking::Owners(account),
-  }
+  })
 }
 
 /// The voice an agent's send to a room goes in, its typing mark among them, as `speaking` decides it; why where it
@@ -483,7 +501,7 @@ pub async fn voice_of(
 ) -> Result<(), String> {
   let Road::Service(key) = road else { return Ok(()) };
 
-  match speaking(receiver, key, agent, chat_id, asked).await {
+  match speaking(receiver, key, agent, chat_id, asked).await? {
     Speaking::Own => {
       request.speaker = Some(agent.to_owned());
       request.mode = None;

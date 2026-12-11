@@ -49,10 +49,18 @@ impl Around {
 // The room shown typing once, on its own road, in the voice the agent's words would go in there; a road that shows no
 // typing shows nothing.
 async fn type_once(receiver: &Receiver, agent: &str, chat_id: i64) {
-  let Some(road) = receiver.roads().answering(chat_id, None).await else {
-    eprintln!("chat {chat_id}: no road to show typing on");
+  let road = match receiver.roads().answering(chat_id, None).await {
+    Ok(Some(road)) => road,
+    Ok(None) => {
+      eprintln!("chat {chat_id}: no road to show typing on");
 
-    return;
+      return;
+    }
+    Err(why) => {
+      eprintln!("chat {chat_id}: {why}; no typing is shown");
+
+      return;
+    }
   };
   let facts = receiver.roads().facts(&road).await;
 

@@ -137,7 +137,7 @@ pub async fn listed(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> Res
 
   let mut providers: Vec<String> = held.into_iter().filter(|key| stands(roads, key)).collect();
 
-  if let Some(own) = roads.room_road(chat_id).await
+  if let Some(own) = roads.room_road(chat_id).await?
     && !providers.contains(&own)
   {
     providers.push(own);
@@ -217,7 +217,7 @@ pub async fn read_only(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> 
       continue;
     }
 
-    if !roads.reads_only(key, chat_id).await {
+    if !roads.reads_only(key, chat_id).await? {
       return Ok(false);
     }
 
@@ -969,9 +969,24 @@ pub async fn carry_act(
         continue;
       }
     };
-    let own = added::voice_in(roads, &key, chat_id).await;
+    let own = match added::voice_in(roads, &key, chat_id).await {
+      Ok(own) => own,
+      Err(why) => {
+        name(&key, Carriage::NoVoice(why));
 
-    if voice.is_none() || own == voice || roads.reads_only(&key, chat_id).await {
+        continue;
+      }
+    };
+    let reads_only = match roads.reads_only(&key, chat_id).await {
+      Ok(reads_only) => reads_only,
+      Err(why) => {
+        name(&key, Carriage::NoVoice(why));
+
+        continue;
+      }
+    };
+
+    if voice.is_none() || own == voice || reads_only {
       name(&key, Carriage::refused(&refused));
 
       continue;
@@ -1023,11 +1038,16 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
     }
   };
 
-  if !listed.chosen
-    && listed.providers.iter().all(|key| key == Road::Record.key())
-    && !roads.record_alone(chat_id).await
-  {
-    name("", Carriage::NoRoad);
+  if !listed.chosen && listed.providers.iter().all(|key| key == Road::Record.key()) {
+    match roads.record_alone(chat_id).await {
+      Ok(true) => {}
+      Ok(false) => name("", Carriage::NoRoad),
+      Err(why) => {
+        eprintln!("chat {chat_id}: {why}; nothing is carried to its providers");
+
+        return vec![];
+      }
+    }
   }
 
   for key in listed.providers {
@@ -1142,7 +1162,7 @@ async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Optio
 async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, String> {
   let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
 
-  if roads.reads_only(key, chat_id).await {
+  if roads.reads_only(key, chat_id).await? {
     return some_way(ways, "it reads the room in the owner's account alone");
   }
 
@@ -1157,7 +1177,7 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
         SaidBy::Agent { account } => *account,
         _ => None,
       };
-      let voice = added::voice_in(roads, key, chat_id).await;
+      let voice = added::voice_in(roads, key, chat_id).await?;
 
       ways.push(Way {
         account: account.filter(|_| voice == Some(ChatVoice::HumanAvatar)),
@@ -1165,7 +1185,7 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
       });
     }
     SaidBy::Room => {
-      ways.push(Way::voiced(added::voice_in(roads, key, chat_id).await));
+      ways.push(Way::voiced(added::voice_in(roads, key, chat_id).await?));
     }
   }
 

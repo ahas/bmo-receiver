@@ -32,7 +32,7 @@ async fn a_turn_of_the_owners_chat_answers_on_a_road_only_for_words_that_came_in
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![platform, screen]);
   let roads = standing.receiver.roads();
   let road = async |chat_id: i64, came: &[&str], asked: &[&str]| {
-    roads.turn_road(chat_id, came, asked).await.map(|road| road.key().to_owned())
+    roads.turn_road(chat_id, came, asked).await.unwrap().map(|road| road.key().to_owned())
   };
   let named = |key: &str| Some(key.to_owned());
 
@@ -51,8 +51,8 @@ async fn a_turn_of_the_owners_chat_answers_on_a_road_only_for_words_that_came_in
   assert_eq!(road(ROOM, &[], &["record"]).await, named("road-a"));
 
   // A room no road holds has no road at all.
-  assert_eq!(roads.unasked(-999).await, None);
-  assert_eq!(roads.unasked(ROOM).await, Some(Road::Service("road-a".to_owned())));
+  assert_eq!(roads.unasked(-999).await.unwrap(), None);
+  assert_eq!(roads.unasked(ROOM).await.unwrap(), Some(Road::Service("road-a".to_owned())));
 }
 
 #[tokio::test]

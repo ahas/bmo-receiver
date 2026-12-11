@@ -117,10 +117,10 @@ async fn the_owners_words_in_a_room_on_the_record_alone_wake_its_answerer_and_as
   let roads = standing.receiver.roads();
 
   for chat_id in [CHOSEN, NUMBERED] {
-    assert!(roads.record_alone(chat_id).await);
-    assert_eq!(roads.own(chat_id).await, Some(Road::Record));
-    assert_eq!(roads.room_road(chat_id).await, None);
-    assert!(!roads.reads_only("road-a", chat_id).await);
+    assert!(roads.record_alone(chat_id).await.unwrap());
+    assert_eq!(roads.own(chat_id).await.unwrap(), Some(Road::Record));
+    assert_eq!(roads.room_road(chat_id).await.unwrap(), None);
+    assert!(!roads.reads_only("road-a", chat_id).await.unwrap());
   }
 
   assert_eq!(offered(&road), 0, "what each room is comes from its record");
@@ -148,15 +148,15 @@ async fn a_room_naming_no_provider_is_an_agent_room_on_the_record_alone() {
 
   let roads = standing.receiver.roads();
 
-  assert!(roads.record_alone(id).await, "the room stands on the record alone");
-  assert_eq!(roads.own(id).await, Some(Road::Record));
+  assert!(roads.record_alone(id).await.unwrap(), "the room stands on the record alone");
+  assert_eq!(roads.own(id).await.unwrap(), Some(Road::Record));
 }
 
 #[tokio::test]
 async fn a_room_a_road_may_hold_still_asks_that_road() {
   let (_scratch, _data, standing, road, port) = stood().await;
 
-  assert!(!standing.receiver.roads().record_alone(TITLED).await);
+  assert!(!standing.receiver.roads().record_alone(TITLED).await.unwrap());
 
   let (status, answer) = said(&port, TITLED, "What day is it today?").await;
 
@@ -165,19 +165,39 @@ async fn a_room_a_road_may_hold_still_asks_that_road() {
 }
 
 #[tokio::test]
-async fn a_room_whose_chosen_providers_cannot_be_read_is_refused_not_taken_for_unchosen() {
-  let (scratch, _data, standing, _road, _port) = stood().await;
+async fn a_room_whose_providers_cannot_be_read_is_refused_naming_it_not_taken_for_one_with_none() {
+  let (scratch, _data, standing, _road, port) = stood().await;
   let roads = standing.receiver.roads();
+
+  assert!(roads.chosen(TITLED).await.is_ok(), "a room whose list reads is answered");
 
   scratch
     .run(r#"ALTER TABLE "room_providers" RENAME TO "room_providers_gone""#, vec![])
     .await;
 
-  let fault = roads.chosen(TITLED).await.expect_err("an unread list is refused");
+  let refused = [
+    roads.chosen(TITLED).await.map(|_| ()),
+    roads.admits(TITLED, "road-a").await.map(|_| ()),
+    roads.record_alone(TITLED).await.map(|_| ()),
+    roads.own(TITLED).await.map(|_| ()),
+    roads.unasked(TITLED).await.map(|_| ()),
+    roads.answering(TITLED, Some("road-a")).await.map(|_| ()),
+    roads.room_road(TITLED).await.map(|_| ()),
+    roads.reads_only("road-a", TITLED).await.map(|_| ()),
+  ];
 
-  assert!(fault.contains(&TITLED.to_string()), "{fault}");
-  assert!(!roads.admits(TITLED, "road-a").await, "no road takes a room whose list did not read");
-  assert_eq!(roads.own(TITLED).await, None);
-  assert_eq!(roads.unasked(TITLED).await, None);
-  assert_eq!(roads.answering(TITLED, Some("road-a")).await, None);
+  for fault in refused {
+    let fault = fault.expect_err("an unread list is refused, never taken for an absent one");
+
+    assert!(fault.contains(&TITLED.to_string()), "the refusal names the room: {fault}");
+    assert!(fault.contains("could not be read"), "the refusal says what failed: {fault}");
+  }
+
+  let (status, answer) = said(&port, TITLED, "Is anyone there?").await;
+
+  assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{answer}");
+  assert!(
+    answer.to_string().contains(&TITLED.to_string()),
+    "the requester is told which room: {answer}"
+  );
 }

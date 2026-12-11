@@ -43,6 +43,12 @@ pub enum NotSaid {
   Store(#[from] Fault),
 }
 
+impl From<String> for NotSaid {
+  fn from(why: String) -> Self {
+    Self::Store(Fault::new(why))
+  }
+}
+
 impl NotSaid {
   /// Whether the line may have reached the chat service though the send failed: the request broke after it may
   /// have been read, or the service answered success in a shape the route does not have.
@@ -129,7 +135,7 @@ impl Speech {
       return Err(NotSaid::Archived { chat_id });
     }
 
-    if self.units.roads.unasked(chat_id).await.is_none() {
+    if self.units.roads.unasked(chat_id).await?.is_none() {
       return Err(NotSaid::NoRoad { chat_id });
     }
 
@@ -143,13 +149,13 @@ impl Speech {
     // Kept in the road's own voice, under the number the room's road gave it where it gave one, as a line nobody
     // asked for is.
     let default = self.default_answerer.name();
-    let numbered = match self.units.roads.room_road(chat_id).await {
+    let numbered = match self.units.roads.room_road(chat_id).await? {
       Some(road) => record::agent_number(&self.db, &road, &default).await?,
       None => None,
     };
     let sender_id = match numbered {
       Some(number) => Some(number),
-      None => self.units.roads.identity_in(chat_id).await,
+      None => self.units.roads.identity_in(chat_id).await?,
     };
     let name = self.name_of(&default).await;
     let kept = record::Kept {
@@ -183,7 +189,7 @@ impl Speech {
       return Err(NotSaid::ReadOnly { chat_id });
     }
 
-    let road = self.units.roads.unasked(chat_id).await.ok_or(NotSaid::NoRoad { chat_id })?;
+    let road = self.units.roads.unasked(chat_id).await?.ok_or(NotSaid::NoRoad { chat_id })?;
     match road {
       Road::Record => self.kept_as(chat_id, text, None, line).await.map(Some),
       Road::Service(key) => self.sent(&key, chat_id, text, line).await,
@@ -318,7 +324,7 @@ impl Speech {
     // The default answerer is the road's own voice there; the configured agent's words stand under the
     // deployment's sender name, every other agent's under its label.
     let road_voice = speaker == default;
-    let mut numbered = match roads.room_road(chat_id).await {
+    let mut numbered = match roads.room_road(chat_id).await? {
       Some(road) => record::agent_number(&self.db, &road, speaker).await?,
       None => None,
     };
@@ -329,7 +335,7 @@ impl Speech {
 
     let sender_id = match numbered {
       Some(number) => Some(number),
-      None if road_voice => roads.identity_in(chat_id).await,
+      None if road_voice => roads.identity_in(chat_id).await?,
       None => None,
     };
     let name = self.name_of(speaker).await;
@@ -493,11 +499,11 @@ impl Speech {
     let mut request = request.clone();
 
     if request.mode.is_none() && request.speaker.is_none() {
-      request.mode = added::voice_in(&self.units.roads, key, request.room_id).await;
+      request.mode = added::voice_in(&self.units.roads, key, request.room_id).await?;
     }
 
     if request.mode != Some(ChatVoice::HumanReader)
-      && self.units.roads.reads_only(key, request.room_id).await
+      && self.units.roads.reads_only(key, request.room_id).await?
     {
       return Err(NotSaid::ReadOnly {
         chat_id: request.room_id,

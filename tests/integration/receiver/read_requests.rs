@@ -95,16 +95,16 @@ async fn a_room_s_stated_modes_decide_whether_it_is_read_in_the_owner_s_account_
   let roads = front.standing.receiver.roads();
 
   assert!(
-    roads.reads_only("road-a", READER_ROOM).await,
+    roads.reads_only("road-a", READER_ROOM).await.unwrap(),
     "human-reader alone, whatever the identity"
   );
-  assert!(!roads.reads_only("road-a", BOT_ROOM).await);
+  assert!(!roads.reads_only("road-a", BOT_ROOM).await.unwrap());
   assert!(
-    !roads.reads_only("road-a", SPOKEN_ROOM).await,
+    !roads.reads_only("road-a", SPOKEN_ROOM).await.unwrap(),
     "the service's own voice is among its modes"
   );
   assert!(
-    roads.reads_only("road-a", MARKED_ROOM).await,
+    roads.reads_only("road-a", MARKED_ROOM).await.unwrap(),
     "no modes stated, and no identity of its own"
   );
 }
@@ -145,7 +145,7 @@ async fn a_room_its_agents_answer_in_the_owners_account_is_asked_to_be_read_once
   let roads = front.standing.receiver.roads();
 
   assert!(
-    !roads.reads_only("road-a", ACCOUNT_ROOM).await,
+    !roads.reads_only("road-a", ACCOUNT_ROOM).await.unwrap(),
     "the service answers there as the person"
   );
   assert!(!read(&front, ACCOUNT_ROOM, "road-a").await, "a room never added is not asked for");

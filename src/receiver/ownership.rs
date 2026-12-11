@@ -91,7 +91,7 @@ pub async fn is_agents_own(
     if inbound.reader_account.is_some() {
       return Ok(
         agent_of_number(receiver, &inbound.via, sender).await?.is_some()
-          || added::speaks_in_its_own_account(receiver.roads(), &inbound.via, inbound.chat_id).await,
+          || added::speaks_in_its_own_account(receiver.roads(), &inbound.via, inbound.chat_id).await?,
       );
     }
 

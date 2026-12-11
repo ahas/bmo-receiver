@@ -361,16 +361,18 @@ pub async fn wakes(
 
 /// Whether a room is a person's one-to-one with a supervisor's own account: starting it called that supervisor, so
 /// it is listened to as the room list's rooms are (docs/wake.md, 「Who reaches the session」).
-pub async fn own_one_to_one(receiver: &Receiver, chat_id: i64) -> bool {
-  if !receiver.roads().room_facts(chat_id).await.one_to_one() {
-    return false;
+pub async fn own_one_to_one(receiver: &Receiver, chat_id: i64) -> Result<bool, String> {
+  if !receiver.roads().room_facts(chat_id).await?.one_to_one() {
+    return Ok(false);
   }
 
-  let Ok(awake) = agents::awake(receiver).await else { return false };
+  let Ok(awake) = agents::awake(receiver).await else { return Ok(false) };
 
-  !agents::accounted_in(receiver, chat_id, &awake, crate::listings::Asked::Wake)
-    .await
-    .is_empty()
+  Ok(
+    !agents::accounted_in(receiver, chat_id, &awake, crate::listings::Asked::Wake)
+      .await?
+      .is_empty(),
+  )
 }
 
 // Why the room wakes no agent at all, where it wakes none: one the receiver does not listen to, one added for the
@@ -379,7 +381,7 @@ pub async fn own_one_to_one(receiver: &Receiver, chat_id: i64) -> bool {
 async fn wakes_nobody(receiver: &Receiver, chat_id: i64) -> Result<Option<&'static str>, NotReceived> {
   // A room the console's room list does not hold is kept and not listened to (docs/wake.md, 「Who reaches the
   // session」).
-  if !receiver.listens(chat_id).await? && !own_one_to_one(receiver, chat_id).await {
+  if !receiver.listens(chat_id).await? && !own_one_to_one(receiver, chat_id).await? {
     return Ok(Some("the room is not listened to"));
   }
 
@@ -578,11 +580,11 @@ pub async fn hand(
 /// has a voice there, its words going in its owner's account only where the room's services take that account;
 /// why not where they cannot.
 async fn speaks_in(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<(), String> {
-  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await else {
+  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await? else {
     return Ok(());
   };
 
-  match crate::chat::reply::speaking(receiver, &key, agent, chat_id, crate::listings::Asked::Wake).await {
+  match crate::chat::reply::speaking(receiver, &key, agent, chat_id, crate::listings::Asked::Wake).await? {
     crate::chat::reply::Speaking::Voiceless(why) => Err(crate::chat::reply::voiceless(agent, chat_id, why)),
     crate::chat::reply::Speaking::Owners(account) => {
       match crate::roads::added::owner_voice(receiver.db(), receiver.roads(), chat_id).await {
@@ -612,7 +614,7 @@ pub async fn hand_owner_words(receiver: &Receiver, message: Inbound) -> Result<b
   // The room the words are handed to, as its road says it; these words name no answerer.
   let room = Room {
     identity: None,
-    ..receiver.roads().room_facts(message.chat_id).await
+    ..receiver.roads().room_facts(message.chat_id).await?
   };
   let agent = default_designated(receiver).await?;
 

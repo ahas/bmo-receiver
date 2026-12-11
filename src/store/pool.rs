@@ -36,6 +36,12 @@ impl std::fmt::Display for Fault {
 
 impl std::error::Error for Fault {}
 
+impl From<String> for Fault {
+  fn from(detail: String) -> Self {
+    Self::new(detail)
+  }
+}
+
 impl From<DbErr> for Fault {
   fn from(error: DbErr) -> Self {
     Self::new(format!("the receiver's database: {error}"))

@@ -536,6 +536,11 @@ fn store(why: Fault) -> Refusal {
   refused(StatusCode::INTERNAL_SERVER_ERROR, "failed", &why.detail)
 }
 
+/// A room's providers could not be read, which names the room and the cause.
+fn room_unread(why: String) -> Refusal {
+  refused(StatusCode::INTERNAL_SERVER_ERROR, "failed", &why)
+}
+
 /// The receiver is up but a part it needs does not stand yet.
 fn ready(what: &str) -> Refusal {
   let why = format!("{} are not standing.", what);

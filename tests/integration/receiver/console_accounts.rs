@@ -655,7 +655,10 @@ async fn a_bmos_private_room_wakes_on_its_accounts_words_alone_and_refuses_every
   let stood = stood(true).await;
   let beas = identity(&stood.port, BEA).await;
 
-  assert_eq!(stood.standing.receiver.roads().room_facts(BEAS_ROOM).await.private_to, Some(beas));
+  assert_eq!(
+    stood.standing.receiver.roads().room_facts(BEAS_ROOM).await.unwrap().private_to,
+    Some(beas)
+  );
 
   let words = said(&stood.port, BEAS_ROOM, BEA, "Bea", "good morning").await;
   let woken: Vec<(String, i64, i64)> = stood
@@ -833,7 +836,7 @@ async fn a_messengers_member_with_no_console_membership_is_answered_as_before() 
     reader_account: None,
     album: None,
   };
-  let room: Room = stood.standing.receiver.roads().room_facts(LINKED).await;
+  let room: Room = stood.standing.receiver.roads().room_facts(LINKED).await.unwrap();
 
   stood.standing.receiver.message(&message, &Context::default(), room).await.unwrap();
 
@@ -1640,7 +1643,7 @@ async fn a_private_room_kept_on_its_record_is_judged_without_the_agency() {
     StatusCode::OK,
     "the list asks no agency"
   );
-  assert!(stood.standing.receiver.roads().room_facts(BEAS_ROOM).await.one_to_one());
+  assert!(stood.standing.receiver.roads().room_facts(BEAS_ROOM).await.unwrap().one_to_one());
 }
 
 #[tokio::test]

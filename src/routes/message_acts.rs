@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::rooms::message_shape;
 use super::writable::WritableRoom;
-use super::{Answered, Refusal, Served, answered, code, read, refused, store};
+use super::{Answered, Refusal, Served, answered, code, read, refused, room_unread, store};
 use crate::all;
 use crate::receiver::agent_pictures::People;
 use crate::receiver::{Receiver, reads, rows};
@@ -126,7 +126,9 @@ async fn acted(
 
   if let Some(by) = by.said_by("") {
     let tags = crate::receiver::wake::agents::name_tags(receiver).await;
-    let holders = crate::receiver::wake::agents::service_holders(receiver, room).await;
+    let holders = crate::receiver::wake::agents::service_holders(receiver, room)
+      .await
+      .map_err(room_unread)?;
 
     held_back = providers::carry_act(
       receiver.db(),

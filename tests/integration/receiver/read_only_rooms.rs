@@ -98,7 +98,7 @@ fn said(chat_id: i64, message_id: i64, sender_id: i64, text: &str) -> Inbound {
 }
 
 async fn heard(standing: &Standing, message: Inbound) {
-  let room = standing.receiver.roads().room_facts(message.chat_id).await;
+  let room = standing.receiver.roads().room_facts(message.chat_id).await.unwrap();
 
   standing.receiver.message(&message, &Context::default(), room).await.unwrap();
 }
@@ -170,7 +170,7 @@ async fn a_call_by_name_in_a_read_only_room_starts_no_turn_and_is_kept_while_the
       &standing.receiver,
       AGENT,
       &reply,
-      standing.receiver.roads().room_facts(READER_ROOM).await
+      standing.receiver.roads().room_facts(READER_ROOM).await.unwrap()
     )
     .await
     .unwrap()

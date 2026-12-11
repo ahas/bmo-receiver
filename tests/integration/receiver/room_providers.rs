@@ -362,18 +362,18 @@ async fn a_chosen_list_rules_both_ways_and_names_the_rooms_own_road() {
   let roads = receiver.roads();
 
   assert_eq!(
-    roads.own(ROOM).await,
+    roads.own(ROOM).await.unwrap(),
     Some(Road::Record),
     "the first provider named is the room's own road"
   );
   assert_eq!(
-    roads.answering(ROOM, Some("road-a")).await,
+    roads.answering(ROOM, Some("road-a")).await.unwrap(),
     Some(Road::Record),
     "a road off the list answers nothing"
   );
-  assert_eq!(roads.answering(ROOM, Some("record")).await, Some(Road::Record));
+  assert_eq!(roads.answering(ROOM, Some("record")).await.unwrap(), Some(Road::Record));
   assert_eq!(
-    roads.unasked(ROOM).await,
+    roads.unasked(ROOM).await.unwrap(),
     Some(Road::Record),
     "a line nobody asked for stays on the record"
   );
@@ -394,7 +394,7 @@ async fn a_chosen_list_rules_both_ways_and_names_the_rooms_own_road() {
 
   assert_eq!(hand(&routes, 7, handed("said on the road again", None)).await, StatusCode::CREATED);
   assert_eq!(kept(7).await, vec!["said on the road again".to_owned()]);
-  assert_eq!(roads.own(ROOM).await, Some(Road::Service("road-a".to_owned())));
+  assert_eq!(roads.own(ROOM).await.unwrap(), Some(Road::Service("road-a".to_owned())));
 }
 
 #[tokio::test]

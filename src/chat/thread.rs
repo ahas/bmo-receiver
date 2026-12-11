@@ -284,7 +284,7 @@ async fn room_lines(
   senders: &[i64],
   since: i64,
 ) -> Result<Vec<ThreadLine>, Fault> {
-  let facts = receiver.roads().room_facts(other).await;
+  let facts = receiver.roads().room_facts(other).await?;
 
   if facts.one_to_one() {
     return Ok(Vec::new());
@@ -327,7 +327,7 @@ pub async fn thread_entry(receiver: &Receiver, chat_id: i64) -> Result<Option<Th
     return Ok(None);
   }
 
-  let room = receiver.roads().room_facts(chat_id).await;
+  let room = receiver.roads().room_facts(chat_id).await?;
   let Some(person) = room.private_to else { return Ok(None) };
   let Some(user) = receiver.units().web.user_of_sender(person).await.ok().flatten() else {
     return Ok(None);

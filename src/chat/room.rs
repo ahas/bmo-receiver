@@ -72,7 +72,7 @@ static CAPABILITY: LazyLock<Regex> =
 
 /// What the room is: somebody's private chat, or a group.
 pub async fn room_kind(receiver: &Receiver, chat_id: i64) -> Result<&'static str, Fault> {
-  let facts = receiver.roads().room_facts(chat_id).await;
+  let facts = receiver.roads().room_facts(chat_id).await?;
 
   Ok(if facts.one_to_one() { "private" } else { "group" })
 }
@@ -334,9 +334,9 @@ pub async fn room_context(
   let trees = Trees::of(receiver);
   let said = &CHAT_LINE.room;
   let kind = room_kind(receiver, chat_id).await?;
-  let home_road = receiver.roads().room_road(chat_id).await.map(Road::Service).unwrap_or(Road::Record);
+  let home_road = receiver.roads().room_road(chat_id).await?.map(Road::Service).unwrap_or(Road::Record);
   let home = receiver.roads().facts(&home_road).await;
-  let answering = receiver.roads().answering(chat_id, via).await.unwrap_or(home_road);
+  let answering = receiver.roads().answering(chat_id, via).await?.unwrap_or(home_road);
   let road = receiver.roads().facts(&answering).await;
   let elsewhere = (road.key != home.key).then_some(&home);
   let title = serde_json::to_string(&rows::chat_title(receiver.db(), chat_id).await?).unwrap_or_default();

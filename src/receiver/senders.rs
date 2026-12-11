@@ -99,8 +99,16 @@ async fn moved(receiver: &Receiver, room: i64, from: i64, to: i64) -> Result<u64
 /// A room's senders matched to the member list its own road gives: each sender of the words that came on that
 /// road, neither the owner nor an agent nor already a member, moved to the one member of its nickname. None where
 /// the room stands on no chat service, or its road lists no members, holds none of the room or does not answer.
-pub async fn matched(receiver: &Receiver, room: i64) -> Option<Matched> {
-  let Some(Road::Service(key)) = receiver.roads().own(room).await else { return None };
+pub async fn matched(receiver: &Receiver, room: i64) -> Result<Option<Matched>, String> {
+  let Some(Road::Service(key)) = receiver.roads().own(room).await? else {
+    return Ok(None);
+  };
+
+  Ok(matched_on(receiver, room, key).await)
+}
+
+// The pass over a room whose own road is the service under `key`.
+async fn matched_on(receiver: &Receiver, room: i64, key: String) -> Option<Matched> {
   // The members the room's own road last listed, kept in the store: the pass waits only for the first listing of
   // a room and no longer than a chat service is waited for at all, so one road that cannot answer costs every
   // room its span rather than the whole pass.
@@ -217,8 +225,10 @@ pub async fn match_every(receiver: &Receiver) -> usize {
   let mut moved = 0;
 
   for room in rooms {
-    if let Some(done) = matched(receiver, room).await {
-      moved += done.moved.len();
+    match matched(receiver, room).await {
+      Ok(Some(done)) => moved += done.moved.len(),
+      Ok(None) => {}
+      Err(why) => eprintln!("bmo-receiver: {why}, so the senders of room {room} are not matched"),
     }
   }
 

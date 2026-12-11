@@ -163,11 +163,15 @@ async fn a_rooms_members_are_listed_once_a_span_however_many_readings_ask() {
 
   for _ in 0..4 {
     assert_eq!(
-      agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+      agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
       vec![ACCOUNT]
     );
     assert_eq!(
-      agents::room_members(&front.receiver(), OTHER, Asked::Audience).await.unwrap().1,
+      agents::room_members(&front.receiver(), OTHER, Asked::Audience)
+        .await
+        .unwrap()
+        .unwrap()
+        .1,
       vec![7_500]
     );
   }
@@ -180,7 +184,7 @@ async fn a_rooms_members_are_listed_once_a_span_however_many_readings_ask() {
 
   tokio::time::sleep(Duration::from_millis(700)).await;
 
-  assert!(agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.is_some());
+  assert!(agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().is_some());
 
   // The ask of a room past its span goes beside the reading, so its own answer stands until it comes in.
   for _ in 0..10 {
@@ -209,7 +213,7 @@ async fn a_room_never_listed_answers_from_the_people_its_own_record_names() {
     .await;
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT],
     "a room never listed answers with the one sender its own record keeps there"
   );
@@ -303,7 +307,7 @@ async fn a_road_that_refuses_to_list_members_calls_no_one_in_even_where_its_reco
     .await;
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap(),
     None,
     "a road that will not list members lets nothing answer, not the people the record names"
   );
@@ -370,7 +374,7 @@ async fn a_room_nobody_has_read_for_a_while_answers_off_its_list_while_its_road_
   tokio::time::sleep(Duration::from_millis(500)).await;
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT],
     "a list only old answers at once, to a room nobody has read for longer than the bound"
   );
@@ -399,7 +403,7 @@ async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() 
   let receiver = front.receiver();
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT],
     "the listing answers while the road answers it"
   );
@@ -413,7 +417,7 @@ async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() 
 
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
-    agents::room_members(&receiver, ROOM, Asked::Wake).await;
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap();
 
     if chat.members_asked.lock().unwrap().len() > asked {
       break;
@@ -429,7 +433,7 @@ async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() 
   let began = Instant::now();
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT],
     "a list whose road failed once and has not been asked since is only old, and an old one answers"
   );
@@ -480,13 +484,13 @@ async fn a_listing_whose_road_has_gone_quiet_for_the_bound_calls_no_one_in() {
   for _ in 0..40 {
     tokio::time::sleep(Duration::from_millis(60)).await;
 
-    if agents::room_members(&receiver, ROOM, Asked::Wake).await.is_none() {
+    if agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().is_none() {
       break;
     }
   }
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "a listing whose road has been quiet for the bound answers nobody, not the people the record names there"
   );
@@ -535,13 +539,13 @@ async fn a_listing_taken_back_by_a_quiet_road_stays_taken_back_while_nobody_read
   for _ in 0..40 {
     tokio::time::sleep(Duration::from_millis(60)).await;
 
-    if agents::room_members(&receiver, ROOM, Asked::Wake).await.is_none() {
+    if agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().is_none() {
       break;
     }
   }
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "the asks having brought nothing across the bound, the list is taken back"
   );
@@ -553,7 +557,7 @@ async fn a_listing_taken_back_by_a_quiet_road_stays_taken_back_while_nobody_read
   let began = Instant::now();
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "a list once taken back is not given back by the last failed ask growing old"
   );
@@ -600,7 +604,7 @@ async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
   let asked = || chat.members_asked.lock().unwrap().clone();
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT]
   );
   assert_eq!(asked(), vec![ROOM], "the room was listed once, as it had never been listed");
@@ -612,7 +616,7 @@ async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
   // Readings of the room past its span, each of which answers off what stands kept while the road fails.
   for _ in 0..8 {
     assert_eq!(
-      agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+      agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
       vec![ACCOUNT],
       "what stands kept answers until it grows too old to answer with"
     );
@@ -658,20 +662,20 @@ async fn a_road_that_turns_away_from_listing_a_room_takes_its_own_kept_list_away
 
   // The reading that starts the ask still answers off what stands kept, since the refusal has not come in yet.
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT]
   );
 
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
 
-    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.is_none() {
+    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().is_none() {
       break;
     }
   }
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap(),
     None,
     "a road that refuses to list the room answers nobody, whatever it listed before it refused"
   );
@@ -687,7 +691,7 @@ async fn a_road_that_cannot_answer_right_now_keeps_its_kept_list_answering() {
   let front = front(&scratch, chat.clone(), spans()).await;
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT]
   );
 
@@ -696,20 +700,21 @@ async fn a_road_that_cannot_answer_right_now_keeps_its_kept_list_answering() {
   tokio::time::sleep(Duration::from_millis(700)).await;
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT]
   );
 
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
 
-    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1 != vec![ACCOUNT] {
+    if agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1 != vec![ACCOUNT]
+    {
       break;
     }
   }
 
   assert_eq!(
-    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT],
     "a busy road's own refusal is silence, not a refusal of the room"
   );
@@ -725,7 +730,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_ans
   let receiver = front.receiver();
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().1,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT],
     "the road lists the room at first"
   );
@@ -741,13 +746,13 @@ async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_ans
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
 
-    if agents::room_members(&receiver, ROOM, Asked::Wake).await.is_none() {
+    if agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().is_none() {
       break;
     }
   }
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "the refusal the road means takes its own list away"
   );
@@ -761,7 +766,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_ans
 
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
-    agents::room_members(&receiver, ROOM, Asked::Wake).await;
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap();
 
     if chat.members_asked.lock().unwrap().len() > asked {
       break;
@@ -771,7 +776,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_ans
   tokio::time::sleep(Duration::from_millis(50)).await;
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "the passing failure takes nothing over the refusal: the room answers nobody, not what it listed before"
   );
@@ -782,13 +787,13 @@ async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_ans
   chat.hush();
 
   tokio::time::sleep(Duration::from_millis(150)).await;
-  agents::room_members(&receiver, ROOM, Asked::Wake).await;
+  agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap();
 
   // That ask runs out its bound and is kept as silence; the refusal it found standing still answers.
   tokio::time::sleep(Duration::from_millis(400)).await;
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "the refusal stands behind a later silence too, until a listing comes"
   );
@@ -824,7 +829,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_keeps_a_never_listed_r
   );
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "a room never listed whose road refuses the listing answers nobody, not the people its record names"
   );
@@ -835,7 +840,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_keeps_a_never_listed_r
 
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
-    agents::room_members(&receiver, ROOM, Asked::Wake).await;
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap();
 
     if chat.members_asked.lock().unwrap().len() > asked {
       break;
@@ -845,7 +850,7 @@ async fn a_passing_failure_after_a_refusal_the_road_means_keeps_a_never_listed_r
   tokio::time::sleep(Duration::from_millis(50)).await;
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "the refusal stands behind the passing failure, and the record answers nothing beside it"
   );
@@ -933,12 +938,12 @@ async fn a_second_reading_waits_on_the_listing_the_first_one_asked_for() {
   );
 
   assert_eq!(
-    woke.unwrap().1,
+    woke.unwrap().unwrap().1,
     vec![ACCOUNT],
     "the reading that asked for the listing waited and took it"
   );
   assert_eq!(
-    led.unwrap().1,
+    led.unwrap().unwrap().1,
     vec![ACCOUNT],
     "and so did the reading that joined the ask already running"
   );
@@ -1060,13 +1065,13 @@ async fn a_road_that_refused_to_list_is_asked_about_again_and_the_room_answers_a
   for _ in 0..10 {
     tokio::time::sleep(Duration::from_millis(20)).await;
 
-    if agents::room_members(&receiver, ROOM, Asked::Wake).await.is_none() {
+    if agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap().is_none() {
       break;
     }
   }
 
   assert_eq!(
-    agents::room_members(&receiver, ROOM, Asked::Wake).await,
+    agents::room_members(&receiver, ROOM, Asked::Wake).await.unwrap(),
     None,
     "the refusal answers narrow at once, whatever the road listed before it refused"
   );

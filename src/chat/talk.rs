@@ -302,7 +302,7 @@ pub async fn answer(
   let said = request.said.clone();
   let names = (receiver.owner_name(owners).await, agent_label(&receiver, conversations.agent()).await);
   let written = prompt(&request.head, &request.turns, &said, &names.0, &names.1);
-  let room = receiver.roads().room_facts(owners).await;
+  let room = receiver.roads().room_facts(owners).await.map_err(TalkFailure::Other)?;
   let messages: Vec<Inbound> = vec![];
   let recent: Vec<String> = vec![];
   let instructions: Vec<String> = vec![];

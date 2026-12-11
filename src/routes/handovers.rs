@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::chat::cache::{force_reset, owe_replacement};
 use crate::chat::handed_over::{self, Asked as Kept};
-use crate::routes::{Refusal, Served, read, refused, store, unit};
+use crate::routes::{Refusal, Served, read, refused, room_unread, store, unit};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,7 +62,7 @@ pub async fn hand_over(
   }
 
   if let Some(room) = asked.room
-    && receiver.units().roads.unasked(room).await.is_none()
+    && receiver.units().roads.unasked(room).await.map_err(room_unread)?.is_none()
   {
     return Err(refused(
       StatusCode::NOT_FOUND,

@@ -99,11 +99,11 @@ pub fn sole_voice(declared: &ChatDeclaration) -> Option<ChatVoice> {
 /// (docs/receiver.md, 「A room's chat providers」): [`reading_voice`], except that `human-avatar`, a person's own
 /// account, is the voice only where the room's avatar switch is on (「A room's avatar switch」), and none where it
 /// is off.
-pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
-  match reading_voice(roads, key, chat_id).await {
+pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Result<Option<ChatVoice>, String> {
+  Ok(match reading_voice(roads, key, chat_id).await? {
     Some(ChatVoice::HumanAvatar) if !roads.avatar_on(chat_id).await => None,
     voice => voice,
-  }
+  })
 }
 
 /// The voice the service under `key` reads a room by, whatever the room's avatar switch says: the default
@@ -111,12 +111,12 @@ pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoic
 /// the service's answer for the room states modes, they decide it: none where they hold `bot-account` or
 /// `own-account`, an account of the service's own, which the service answers in where it stands in the room, else
 /// `human-avatar` where they hold it. Where it states none, the one voice the service stands on, else none.
-pub async fn reading_voice(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
-  match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
+pub async fn reading_voice(roads: &Roads, key: &str, chat_id: i64) -> Result<Option<ChatVoice>, String> {
+  Ok(match roads.room_of(key, chat_id).await?.flatten().and_then(|room| room.modes) {
     Some(modes) if modes.iter().any(ones_own_voice) => None,
     Some(modes) => modes.contains(&ChatVoice::HumanAvatar).then_some(ChatVoice::HumanAvatar),
     None => roads.declaration(key).await.as_ref().and_then(sole_voice),
-  }
+  })
 }
 
 /// Whether a voice is one a chat service speaks with an account of its own: `bot-account`, the platform's official
@@ -132,8 +132,8 @@ pub fn ones_own_voice(voice: &ChatVoice) -> bool {
 /// room's `identity` is that account's number, which is the number the agent's words are filed under there and
 /// nobody's person's number; where it does not, the room is read through a person's account alone, and its
 /// `identity` is that account's own number, which is that person's.
-pub async fn speaks_in_its_own_account(roads: &Roads, key: &str, chat_id: i64) -> bool {
-  match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
+pub async fn speaks_in_its_own_account(roads: &Roads, key: &str, chat_id: i64) -> Result<bool, String> {
+  Ok(match roads.room_of(key, chat_id).await?.flatten().and_then(|room| room.modes) {
     Some(modes) => modes.iter().any(ones_own_voice),
     None => roads.declaration(key).await.is_some_and(|declared| {
       declared
@@ -141,7 +141,7 @@ pub async fn speaks_in_its_own_account(roads: &Roads, key: &str, chat_id: i64) -
         .iter()
         .any(|mode| mode.standing == ChatModeStanding::Active && ones_own_voice(&mode.voice))
     }),
-  }
+  })
 }
 
 /// Whether a room is one where nothing can be said in a chat service's own voice (docs/receiver.md, 「Console rooms
@@ -150,32 +150,32 @@ pub async fn speaks_in_its_own_account(roads: &Roads, key: &str, chat_id: i64) -
 /// ([`speaks_in_its_own_account`]), so a notice sent there could go out only in a person's own account. A room the
 /// record holds alone, one no road answers for, and one a road holding it states no voices of are not such rooms:
 /// nothing says they are.
-pub async fn speechless(roads: &Roads, chat_id: i64) -> bool {
+pub async fn speechless(roads: &Roads, chat_id: i64) -> Result<bool, String> {
   let mut held = false;
 
   for key in roads.chats().names() {
-    if !roads.admits(chat_id, key).await || roads.room_of(key, chat_id).await.flatten().is_none() {
+    if !roads.admits(chat_id, key).await? || roads.room_of(key, chat_id).await?.flatten().is_none() {
       continue;
     }
 
-    if !states_voices(roads, key, chat_id).await || speaks_in_its_own_account(roads, key, chat_id).await {
-      return false;
+    if !states_voices(roads, key, chat_id).await? || speaks_in_its_own_account(roads, key, chat_id).await? {
+      return Ok(false);
     }
 
     held = true;
   }
 
-  held
+  Ok(held)
 }
 
 // Whether the chat service under `key` states the voices it has in a room: its answer for the room names them, or
 // its declaration lists modes.
-async fn states_voices(roads: &Roads, key: &str, chat_id: i64) -> bool {
-  if roads.room_of(key, chat_id).await.flatten().is_some_and(|room| room.modes.is_some()) {
-    return true;
+async fn states_voices(roads: &Roads, key: &str, chat_id: i64) -> Result<bool, String> {
+  if roads.room_of(key, chat_id).await?.flatten().is_some_and(|room| room.modes.is_some()) {
+    return Ok(true);
   }
 
-  roads.declaration(key).await.is_some_and(|declared| !declared.modes.is_empty())
+  Ok(roads.declaration(key).await.is_some_and(|declared| !declared.modes.is_empty()))
 }
 
 /// Why an agent with no account of its own in a room cannot answer it in the owner's account on one of its chat
@@ -228,7 +228,7 @@ pub async fn owner_voice(
       }
     }
 
-    let stated = roads.room_of(&key, chat_id).await.flatten().and_then(|room| room.modes);
+    let stated = roads.room_of(&key, chat_id).await?.flatten().and_then(|room| room.modes);
 
     if stated.is_some_and(|modes| !modes.contains(&ChatVoice::HumanAvatar)) {
       return Ok(Some(OwnerVoiceBlocked {

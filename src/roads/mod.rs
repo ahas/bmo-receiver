@@ -41,7 +41,7 @@ use receiver_codes::RoomRemovalWarning;
 fn reachable<'a>(facing: &'a Facing<'a>) -> Says<'a, RoomRemovalWarning> {
   Box::pin(async move {
     let roads = facing.receiver.roads();
-    let Some(key) = roads.room_road(facing.room).await else { return Ok(None) };
+    let Some(key) = roads.room_road(facing.room).await? else { return Ok(None) };
 
     Ok(Some(RoomRemovalWarning::Road { road: key }))
   })
@@ -61,14 +61,6 @@ crate::room_forget!(RoomForget {
   what: "what each road said of the room",
   forget: forget_facts,
 });
-
-/// What a read of a room's providers answered, or, where it failed, nothing, the failure named in the log with the
-/// room refused; no other list stands in for the one that did not read.
-fn refused<T>(chat_id: i64, read: Result<T, String>) -> Option<T> {
-  read
-    .map_err(|why| eprintln!("bmo-receiver: {why}; room {chat_id} is refused until its providers read"))
-    .ok()
-}
 
 /// A road a line goes out on: the room's own record, or a chat service by its key.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -241,19 +233,20 @@ impl Roads {
   }
 
   /// Whose one-to-one with the account a chat service says a room is, by the person's sender: none for a room the
-  /// record holds alone, which no chat service carries, and for every room no service says is one.
-  pub async fn said_private_to(&self, chat_id: i64) -> Option<i64> {
-    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
-      return None;
+  /// record holds alone, which no chat service carries, and for every room no service says is one. A room whose
+  /// providers cannot be read is an error naming the room.
+  pub async fn said_private_to(&self, chat_id: i64) -> Result<Option<i64>, String> {
+    if self.record_alone(chat_id).await? {
+      return Ok(None);
     }
 
     for key in self.chats.names() {
-      if let Some(Some(room)) = self.room_of(key, chat_id).await {
-        return room.private_to;
+      if let Some(Some(room)) = self.room_of(key, chat_id).await? {
+        return Ok(room.private_to);
       }
     }
 
-    None
+    Ok(None)
   }
 
   /// The roads reading the account each send goes out in from `accounts`; the last given stands.
@@ -423,14 +416,9 @@ impl Roads {
   /// chosen list names no chat service the configuration lists, or, where none was chosen, the record gave its
   /// number. No chat service is asked of such a room: what it is, the record says.
   ///
-  /// A room whose providers cannot be read is refused, its failure named in the log: no chat service is asked of
-  /// it, so it stands as the record alone.
-  pub async fn record_alone(&self, chat_id: i64) -> bool {
-    refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true)
-  }
-
-  /// `record_alone`, the failure to read the room's providers answered as an error naming the room.
-  async fn try_record_alone(&self, chat_id: i64) -> Result<bool, String> {
+  /// A room whose providers cannot be read is an error naming the room and the cause, never a room the record holds
+  /// alone.
+  pub async fn record_alone(&self, chat_id: i64) -> Result<bool, String> {
     let Some(db) = self.store.get() else { return Ok(false) };
 
     if let Some(chosen) = self.chosen(chat_id).await? {
@@ -475,20 +463,17 @@ impl Roads {
   }
 
   /// Whether a room takes and is sent what a road carries: every road where its list was never chosen, and the
-  /// roads its chosen list names where it was; no road where the list cannot be read, the failure named in the log.
-  pub async fn admits(&self, chat_id: i64, key: &str) -> bool {
-    refused(chat_id, self.chosen(chat_id).await)
-      .is_some_and(|chosen| chosen.is_none_or(|chosen| chosen.iter().any(|named| named == key)))
+  /// roads its chosen list names where it was; a list that cannot be read is an error naming the room.
+  pub async fn admits(&self, chat_id: i64, key: &str) -> Result<bool, String> {
+    Ok(self.chosen(chat_id).await?.is_none_or(|chosen| chosen.iter().any(|named| named == key)))
   }
 
   /// The chat services of a room that declare they tell how many people have read a message, by key
   /// (docs/messages.md, 「Read counts」): the roads its chosen list names where it names one, every configured
   /// service where it names none. A service that declares nothing, or does not answer for its declaration, tells
-  /// no reads; none where the room's list cannot be read, the failure named in the log.
-  pub async fn telling_reads(&self, chat_id: i64) -> Vec<String> {
-    let Some(chosen) = refused(chat_id, self.chosen(chat_id).await) else {
-      return Vec::new();
-    };
+  /// no reads; a list that cannot be read is an error naming the room.
+  pub async fn telling_reads(&self, chat_id: i64) -> Result<Vec<String>, String> {
+    let chosen = self.chosen(chat_id).await?;
     let mut telling = Vec::new();
 
     for key in self.chats().names() {
@@ -504,22 +489,22 @@ impl Roads {
       }
     }
 
-    telling
+    Ok(telling)
   }
 
   /// The room's own road: the first provider its chosen list names; where none was chosen, the chat service that
-  /// holds it, else the record where the room stands on it alone; none where the room's providers cannot be read,
-  /// the failure named in the log.
-  pub async fn own(&self, chat_id: i64) -> Option<Road> {
-    if let Some(chosen) = refused(chat_id, self.chosen(chat_id).await)? {
-      return chosen.first().map(|key| Road::of(key));
+  /// holds it, else the record where the room stands on it alone; none where no road holds the room. A room whose
+  /// providers cannot be read is an error naming the room.
+  pub async fn own(&self, chat_id: i64) -> Result<Option<Road>, String> {
+    if let Some(chosen) = self.chosen(chat_id).await? {
+      return Ok(chosen.first().map(|key| Road::of(key)));
     }
 
-    if let Some(key) = self.room_road(chat_id).await {
-      return Some(Road::Service(key));
+    if let Some(key) = self.room_road(chat_id).await? {
+      return Ok(Some(Road::Service(key)));
     }
 
-    refused(chat_id, self.on_record(chat_id).await)?.then_some(Road::Record)
+    Ok(self.on_record(chat_id).await?.then_some(Road::Record))
   }
 
   pub fn chats(&self) -> &ChatServices {
@@ -639,26 +624,26 @@ impl Roads {
   /// hold the room, and nothing where it is not listed or did not answer, which is kept not at all. A room the
   /// record holds alone is held by no service, and no service is asked of it; the roads reading what is kept alone
   /// read nothing where nothing is kept.
-  pub async fn room_of(&self, key: &str, chat_id: i64) -> Option<Option<ProviderRoom>> {
-    if refused(chat_id, self.try_record_alone(chat_id).await)? {
-      return Some(None);
+  pub async fn room_of(&self, key: &str, chat_id: i64) -> Result<Option<Option<ProviderRoom>>, String> {
+    if self.record_alone(chat_id).await? {
+      return Ok(Some(None));
     }
 
     let held = (key.to_owned(), chat_id);
 
     if let Some(kept) = self.rooms.get(&held) {
-      return Some(kept);
+      return Ok(Some(kept));
     }
 
     if !self.afresh {
-      return None;
+      return Ok(None);
     }
 
     if self.silent.get(&key.to_owned()).is_some() {
-      return None;
+      return Ok(None);
     }
 
-    let service = self.service(key)?;
+    let Some(service) = self.service(key) else { return Ok(None) };
     let said = match tokio::time::timeout(self.answer_within, service.room(chat_id)).await {
       Ok(Ok(room)) => Some(room).filter(|room| room.owns),
       Ok(Err(ClientFailure::Answered { status: 404, .. })) => None,
@@ -666,7 +651,7 @@ impl Roads {
         eprintln!("bmo-receiver: the {key} road did not answer what it says of the room: {why}");
         self.silent.keep(key.to_owned(), ());
 
-        return None;
+        return Ok(None);
       }
       Err(_) => {
         eprintln!(
@@ -675,26 +660,25 @@ impl Roads {
         );
         self.silent.keep(key.to_owned(), ());
 
-        return None;
+        return Ok(None);
       }
     };
 
     self.rooms.keep(held, said.clone());
 
     if let Some(title) = said.as_ref().and_then(|room| room.title.as_deref()) {
-      self.retitle(key, chat_id, title).await;
+      self.retitle(key, chat_id, title).await?;
     }
 
-    Some(said)
+    Ok(Some(said))
   }
 
   // The room's kept title replaced by what a chat service answered for it afresh, where that service is the
   // room's own (docs/receiver.md, 「A room's title」): the first chat service its chosen list names, or, where none
   // was chosen, any service that holds it. A title that could not be written is said and the facts stand.
-  async fn retitle(&self, key: &str, chat_id: i64, title: &str) {
-    let Some(db) = self.store.get() else { return };
-    let Some(chosen) = refused(chat_id, self.chosen(chat_id).await) else { return };
-    let titles = match chosen {
+  async fn retitle(&self, key: &str, chat_id: i64, title: &str) -> Result<(), String> {
+    let Some(db) = self.store.get() else { return Ok(()) };
+    let titles = match self.chosen(chat_id).await? {
       Some(chosen) => {
         chosen.iter().find(|named| self.service(named).is_some()).is_some_and(|own| own == key)
       }
@@ -702,7 +686,7 @@ impl Roads {
     };
 
     if !titles {
-      return;
+      return Ok(());
     }
 
     if let Err(why) = crate::receiver::rows::retitle(db, chat_id, title).await {
@@ -711,11 +695,13 @@ impl Roads {
         why.detail
       );
     }
+
+    Ok(())
   }
 
   /// Whether a chat service holds a room, as it says.
-  async fn holds(&self, key: &str, chat_id: i64) -> bool {
-    self.room_of(key, chat_id).await.flatten().is_some()
+  async fn holds(&self, key: &str, chat_id: i64) -> Result<bool, String> {
+    Ok(self.room_of(key, chat_id).await?.flatten().is_some())
   }
 
   /// What each road said of a room let go, so the next read asks again.
@@ -723,51 +709,49 @@ impl Roads {
     self.rooms.forget(|(_, room)| *room == chat_id);
   }
 
-  /// The chat service a room is on: the first that says the room is its own.
-  pub async fn room_road(&self, chat_id: i64) -> Option<String> {
+  /// The chat service a room is on: the first that says the room is its own. A room whose providers cannot be read
+  /// is an error naming the room.
+  pub async fn room_road(&self, chat_id: i64) -> Result<Option<String>, String> {
     for key in self.chats.names() {
-      if self.holds(key, chat_id).await {
-        return Some(key.to_owned());
+      if self.holds(key, chat_id).await? {
+        return Ok(Some(key.to_owned()));
       }
     }
 
-    None
+    Ok(None)
   }
 
   /// What the road a room is on says of it: who the agent is there, and whose one-to-one with the agent it is. Each
   /// road's answer is kept for the span, and the road that holds the room answers both; no room is marked anyone's
   /// in particular. A room no road holds is, where it stands on the record alone as a BMO's private room, one-to-one with its account's record identity, or
   /// sealed where that identity cannot be read.
-  pub async fn room_facts(&self, chat_id: i64) -> Room {
+  /// A room whose providers cannot be read is an error naming the room, never a room sealed or shared.
+  pub async fn room_facts(&self, chat_id: i64) -> Result<Room, String> {
     for key in self.chats.names() {
-      let Some(Some(room)) = self.room_of(key, chat_id).await else { continue };
+      let Some(Some(room)) = self.room_of(key, chat_id).await? else { continue };
 
-      return Room {
+      return Ok(Room {
         identity: room.identity,
         private_to: room.private_to,
         sealed: false,
-      };
+      });
     }
 
     let privacy = self.privacy.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let private = match privacy {
-      Some(privacy) => match refused(chat_id, self.try_record_alone(chat_id).await) {
-        Some(true) => privacy.private_to(chat_id).await,
-        Some(false) => RecordPrivate::Shared,
-        None => RecordPrivate::Sealed,
-      },
-      None => RecordPrivate::Shared,
+      Some(privacy) if self.record_alone(chat_id).await? => privacy.private_to(chat_id).await,
+      _ => RecordPrivate::Shared,
     };
     let private_to = match private {
       RecordPrivate::To(person) => Some(person),
       RecordPrivate::Shared | RecordPrivate::Sealed => None,
     };
 
-    Room {
+    Ok(Room {
       private_to,
       sealed: private == RecordPrivate::Sealed,
       ..Room::default()
-    }
+    })
   }
 
   /// Whether a chat service reads a room in the owner's account alone (docs/receiver.md, 「A read-only room」): its
@@ -775,24 +759,24 @@ impl Roads {
   /// the service declares the `human-reader` mode, and either that is the one voice it has active or it holds the
   /// room under no identity of its own. A service that declares nothing, or does not answer for the room, speaks
   /// there as it always has; a room the record holds alone no service reads.
-  pub async fn reads_only(&self, key: &str, chat_id: i64) -> bool {
-    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
-      return false;
+  pub async fn reads_only(&self, key: &str, chat_id: i64) -> Result<bool, String> {
+    if self.record_alone(chat_id).await? {
+      return Ok(false);
     }
 
-    let room = self.room_of(key, chat_id).await;
+    let room = self.room_of(key, chat_id).await?;
 
     if let Some(Some(ProviderRoom {
       modes: Some(modes), ..
     })) = &room
     {
-      return !modes.is_empty() && modes.iter().all(|voice| *voice == ChatVoice::HumanReader);
+      return Ok(!modes.is_empty() && modes.iter().all(|voice| *voice == ChatVoice::HumanReader));
     }
 
-    let Some(declared) = self.declaration(key).await else { return false };
+    let Some(declared) = self.declaration(key).await else { return Ok(false) };
 
     if !declared.modes.iter().any(|mode| mode.voice == ChatVoice::HumanReader) {
-      return false;
+      return Ok(false);
     }
 
     let active: Vec<ChatVoice> = declared
@@ -803,37 +787,39 @@ impl Roads {
       .collect();
 
     if !active.is_empty() && active.iter().all(|voice| *voice == ChatVoice::HumanReader) {
-      return true;
+      return Ok(true);
     }
 
-    matches!(room, Some(Some(room)) if room.identity.is_none())
+    Ok(matches!(room, Some(Some(room)) if room.identity.is_none()))
   }
 
   /// Who the agent is in a room: the number its words there are filed under, as the room's road says.
-  pub async fn identity_in(&self, chat_id: i64) -> Option<i64> {
-    self.room_facts(chat_id).await.identity
+  pub async fn identity_in(&self, chat_id: i64) -> Result<Option<i64>, String> {
+    Ok(self.room_facts(chat_id).await?.identity)
   }
 
   // Whether a chat service reaches a room: one of its own, or the owner's one-to-one it reaches beyond its own rooms,
   // asked by his sender as anyone's would be.
-  async fn reaches(&self, key: &str, chat_id: i64) -> bool {
-    let Some(service) = self.service(key) else { return false };
+  async fn reaches(&self, key: &str, chat_id: i64) -> Result<bool, String> {
+    let Some(service) = self.service(key) else { return Ok(false) };
 
-    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
-      return false;
+    if self.record_alone(chat_id).await? {
+      return Ok(false);
     }
 
     let Some(owner) = self.owner.get().copied() else {
       return self.holds(key, chat_id).await;
     };
 
-    self.holds(key, chat_id).await
-      || (self.afresh
-        && self
-          .within(key, "the owner's private room", service.private_room(owner))
-          .await
-          .flatten()
-          == Some(chat_id))
+    Ok(
+      self.holds(key, chat_id).await?
+        || (self.afresh
+          && self
+            .within(key, "the owner's private room", service.private_room(owner))
+            .await
+            .flatten()
+            == Some(chat_id)),
+    )
   }
 
   /// The one-to-one a chat service holds with a person, by the person's sender, the first service in the
@@ -857,33 +843,33 @@ impl Roads {
   /// Whether the record is where a line nobody asked for goes in a room: a road reaching the room shows its whole
   /// line, so whatever the record keeps is read there. Where none does, the room's own road carries it; no road
   /// reaches a room the record holds alone.
-  pub async fn shown(&self, chat_id: i64) -> bool {
-    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
-      return false;
+  pub async fn shown(&self, chat_id: i64) -> Result<bool, String> {
+    if self.record_alone(chat_id).await? {
+      return Ok(false);
     }
 
     for key in self.chats.names() {
       let shows = self.declaration(key).await.is_some_and(|declared| declared.shows.is_some());
 
-      if shows && self.reaches(key, chat_id).await {
-        return true;
+      if shows && self.reaches(key, chat_id).await? {
+        return Ok(true);
       }
     }
 
-    false
+    Ok(false)
   }
 
   /// Where a line nobody asked for goes in a room — a turn opened by the system's own lines alone, a line the service says
   /// itself, a send that names no road: the room's record where a road reaching the room shows it, the room's own
   /// road everywhere else, and none where no road holds the room.
-  pub async fn unasked(&self, chat_id: i64) -> Option<Road> {
+  pub async fn unasked(&self, chat_id: i64) -> Result<Option<Road>, String> {
     // A chosen list alone decides: its first provider is where such a line goes.
-    if refused(chat_id, self.chosen(chat_id).await)?.is_some() {
+    if self.chosen(chat_id).await?.is_some() {
       return self.own(chat_id).await;
     }
 
-    if self.shown(chat_id).await {
-      return Some(Road::Record);
+    if self.shown(chat_id).await? {
+      return Ok(Some(Road::Record));
     }
 
     self.own(chat_id).await
@@ -891,29 +877,29 @@ impl Roads {
 
   /// The road a turn in a room answers on, given the road it was asked on: that road where it is the room's own or
   /// reaches the room, and the room's own road everywhere else.
-  pub async fn answering(&self, chat_id: i64, via: Option<&str>) -> Option<Road> {
-    let own = self.own(chat_id).await;
-    let Some(via) = via else { return own };
+  pub async fn answering(&self, chat_id: i64, via: Option<&str>) -> Result<Option<Road>, String> {
+    let own = self.own(chat_id).await?;
+    let Some(via) = via else { return Ok(own) };
 
     // A chosen list alone decides: the road asked on where the list names it, the room's own road otherwise.
-    if let Some(chosen) = refused(chat_id, self.chosen(chat_id).await)? {
-      return if chosen.iter().any(|named| named == via) { Some(Road::of(via)) } else { own };
+    if let Some(chosen) = self.chosen(chat_id).await? {
+      return Ok(if chosen.iter().any(|named| named == via) { Some(Road::of(via)) } else { own });
     }
 
     if via == ROADS.record.key {
-      return if self.shown(chat_id).await { Some(Road::Record) } else { own };
+      return Ok(if self.shown(chat_id).await? { Some(Road::Record) } else { own });
     }
 
-    if own.as_ref().is_some_and(|own| own.key() == via) || self.reaches(via, chat_id).await {
-      return Some(Road::Service(via.to_owned()));
+    if own.as_ref().is_some_and(|own| own.key() == via) || self.reaches(via, chat_id).await? {
+      return Ok(Some(Road::Service(via.to_owned())));
     }
 
-    own
+    Ok(own)
   }
 
   /// The road a send goes out on in a room, given the road its caller named: the one `answering` chooses for a road
   /// named, and the unasked road where none is.
-  pub async fn sending(&self, chat_id: i64, via: Option<&str>) -> Option<Road> {
+  pub async fn sending(&self, chat_id: i64, via: Option<&str>) -> Result<Option<Road>, String> {
     match via {
       Some(via) => self.answering(chat_id, Some(via)).await,
       None => self.unasked(chat_id).await,
@@ -924,7 +910,12 @@ impl Roads {
   /// the one every word came in on, the room's own where they came in on more than one; for a turn of instructions
   /// alone, the road they were asked on where they agree, and otherwise — a turn opened by the system's own lines alone —
   /// the unasked road, whichever road the owner last spoke on.
-  pub async fn turn_road(&self, chat_id: i64, came: &[&str], asked: &[&str]) -> Option<Road> {
+  pub async fn turn_road(
+    &self,
+    chat_id: i64,
+    came: &[&str],
+    asked: &[&str],
+  ) -> Result<Option<Road>, String> {
     let (came, asked) = (distinct(came), distinct(asked));
 
     match (came.as_slice(), asked.as_slice()) {

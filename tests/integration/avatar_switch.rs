@@ -218,14 +218,14 @@ async fn an_agent_holding_the_account_a_room_is_read_through_speaks_in_it_only_w
   front.standing.agency.registering(vec![holder]);
 
   assert_eq!(
-    speaking(&receiver, "road-a", "agent-c", ROOM, Asked::Send).await,
+    speaking(&receiver, "road-a", "agent-c", ROOM, Asked::Send).await.unwrap(),
     Speaking::Voiceless(Voiceless::AvatarOff)
   );
 
   bmo_receiver::roads::avatar::set(receiver.db(), ROOM, true, 1).await.unwrap();
 
   assert_eq!(
-    speaking(&receiver, "road-a", "agent-c", ROOM, Asked::Send).await,
+    speaking(&receiver, "road-a", "agent-c", ROOM, Asked::Send).await.unwrap(),
     Speaking::Service(Some(ChatVoice::HumanAvatar))
   );
 }

@@ -62,6 +62,12 @@ pub enum NotSent {
   Failed(String),
 }
 
+impl From<String> for NotSent {
+  fn from(why: String) -> Self {
+    Self::Failed(why)
+  }
+}
+
 /// What sending stands on: the receiver's own lines, and the agent whose turn asks with the road the caller was
 /// told the turn is read on.
 #[derive(Clone)]
@@ -143,7 +149,7 @@ impl Sends {
   pub async fn room_road(&self, chat_id: i64, verb: &str) -> Result<Going, VerbError> {
     self.writable(chat_id).await?;
 
-    let Some(road) = self.receiver.roads().answering(chat_id, None).await else {
+    let Some(road) = self.receiver.roads().answering(chat_id, None).await? else {
       return Err(VerbError::Refused(no_road(chat_id)));
     };
     let facts = self.receiver.roads().facts(&road).await;
@@ -160,7 +166,7 @@ impl Sends {
 
   /// The verbs the road that answers in a room performs, which says what a document read there may teach.
   pub async fn answering_can(&self, chat_id: i64) -> Result<Vec<String>, VerbError> {
-    let Some(road) = self.receiver.roads().sending(chat_id, self.via.as_deref()).await else {
+    let Some(road) = self.receiver.roads().sending(chat_id, self.via.as_deref()).await? else {
       return Err(VerbError::Refused(no_road(chat_id)));
     };
 
@@ -200,7 +206,14 @@ impl Sends {
       .unwrap_or_else(|| self.receiver.default_answerer());
     let voice = match sent.voice {
       Some(voice) => Some(voice),
-      None => added::voice_in(self.receiver.roads(), key, chat_id).await,
+      None => match added::voice_in(self.receiver.roads(), key, chat_id).await {
+        Ok(voice) => voice,
+        Err(why) => {
+          eprintln!("chat {chat_id}: a send on {key} was not kept: {why}");
+
+          return;
+        }
+      },
     };
     let text = kept_words(request);
     let line = KeptLine {
@@ -227,10 +240,13 @@ impl Sends {
         }
 
         // The line reaches the room's other agents as every message filed in it does.
-        let room = self.receiver.roads().room_facts(chat_id).await;
-
-        if let Err(why) = self.receiver.filed(chat_id, message_id, key, room).await {
-          eprintln!("chat {chat_id}: a send on {key} was not handed to the receiver: {why}");
+        match self.receiver.roads().room_facts(chat_id).await {
+          Ok(room) => {
+            if let Err(why) = self.receiver.filed(chat_id, message_id, key, room).await {
+              eprintln!("chat {chat_id}: a send on {key} was not handed to the receiver: {why}");
+            }
+          }
+          Err(why) => eprintln!("chat {chat_id}: a send on {key} was not handed to the receiver: {why}"),
         }
       }
       Err(why) => eprintln!("chat {chat_id}: a send on {key} was not kept: {why}"),
@@ -268,7 +284,7 @@ impl Sends {
   async fn sending(&self, chat_id: i64, verb: &str) -> Result<Option<Road>, VerbError> {
     self.writable(chat_id).await?;
 
-    let road = self.receiver.roads().sending(chat_id, self.via.as_deref()).await;
+    let road = self.receiver.roads().sending(chat_id, self.via.as_deref()).await?;
 
     let Some(road) = road else { return Ok(None) };
     let facts = self.receiver.roads().facts(&road).await;
@@ -350,7 +366,7 @@ impl Sends {
         .publish(&crate::events::message_changed(request.room_id, message_id));
       // What each provider took the act is said in the log there; the send itself went, since the record kept it.
       let tags = wake::agents::name_tags(&self.receiver).await;
-      let holders = wake::agents::service_holders(&self.receiver, request.room_id).await;
+      let holders = wake::agents::service_holders(&self.receiver, request.room_id).await?;
       let _ = providers::carry_act(
         db,
         self.receiver.roads(),
@@ -369,6 +385,7 @@ impl Sends {
       });
     }
 
+    let room = self.receiver.roads().room_facts(request.room_id).await?;
     let text = kept_words(request);
     let name = match &going.speaker {
       Some(speaker) => speaker.name.clone(),
@@ -379,7 +396,7 @@ impl Sends {
         .await
         .ok()
         .flatten(),
-      None => self.receiver.roads().identity_in(request.room_id).await,
+      None => self.receiver.roads().identity_in(request.room_id).await?,
     };
     let agent = going
       .speaker
@@ -415,8 +432,6 @@ impl Sends {
 
     // The line reaches the room's other agents as every message filed in it does: a call by name or a reply to
     // one of their words wakes them there (docs/wake.md, 「Who is woken」).
-    let room = self.receiver.roads().room_facts(request.room_id).await;
-
     if let Err(why) = self.receiver.filed(request.room_id, message_id, Road::Record.key(), room).await {
       eprintln!("chat {}: a send was not handed to the receiver: {why}", request.room_id);
     }
@@ -445,10 +460,10 @@ impl Sends {
   async fn carried(&self, key: &str, going: &Going, asked: &ChatSendRequest) -> Result<Sent, NotSent> {
     let mode = match asked.mode {
       Some(mode) => Some(mode),
-      None => added::voice_in(self.receiver.roads(), key, asked.room_id).await,
+      None => added::voice_in(self.receiver.roads(), key, asked.room_id).await?,
     };
 
-    if mode != Some(ChatVoice::HumanReader) && self.receiver.roads().reads_only(key, asked.room_id).await {
+    if mode != Some(ChatVoice::HumanReader) && self.receiver.roads().reads_only(key, asked.room_id).await? {
       return Err(NotSent::Refused(
         SendRefusal::ReadOnlyRoom {
           room: asked.room_id,

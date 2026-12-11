@@ -69,7 +69,7 @@ pub async fn raise_order(
   let text = fill_marks(what, &[("where", &where_), ("agent", agent)]);
   // A room no chat service speaks in with its own voice is no place for the order: a turn there could only fail
   // again the way the one before did, so the order goes to the private room as another room's does.
-  let speechless = crate::roads::added::speechless(receiver.roads(), chat_id).await;
+  let speechless = crate::roads::added::speechless(receiver.roads(), chat_id).await?;
   let (room, kind) = if answered && !speechless {
     (chat_id, ORDER_KIND.to_owned())
   } else {

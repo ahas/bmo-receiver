@@ -78,7 +78,7 @@ async fn misfiled(receiver: &Receiver, room: i64) -> Result<Vec<Misfiled>, Fault
     ],
   )
   .await?;
-  let identity = receiver.roads().identity_in(room).await;
+  let identity = receiver.roads().identity_in(room).await?;
   let mut found = vec![];
 
   for row in held {
@@ -369,7 +369,7 @@ pub async fn mend(receiver: &Receiver, room: i64, asked: &LineMend) -> Result<Li
   let db = receiver.db();
   let found = misfiled(receiver, room).await?;
   let road = match asked.fetch_files {
-    true => receiver.roads().room_road(room).await.unwrap_or_default(),
+    true => receiver.roads().room_road(room).await?.unwrap_or_default(),
     false => String::new(),
   };
   let fetching = receiver

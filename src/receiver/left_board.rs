@@ -49,8 +49,21 @@ pub async fn take_down(receiver: &Receiver) {
   };
   // A road the room's chosen providers do not name is sent nothing of it, a take-out among them.
   let road = match receiver.roads().room_road(owner).await {
-    Some(road) if receiver.roads().admits(owner, &road).await => Some(road),
-    _ => None,
+    Ok(Some(road)) => match receiver.roads().admits(owner, &road).await {
+      Ok(true) => Some(road),
+      Ok(false) => None,
+      Err(why) => {
+        eprintln!("bmo-receiver: {why}, so the boards left pinned there wait");
+
+        return;
+      }
+    },
+    Ok(None) => None,
+    Err(why) => {
+      eprintln!("bmo-receiver: {why}, so the boards left pinned there wait");
+
+      return;
+    }
   };
   let mut standing = Vec::new();
 

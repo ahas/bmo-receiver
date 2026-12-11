@@ -573,9 +573,9 @@ async fn a_new_supervisors_console_room_is_born_on_the_record_and_its_first_answ
     ["record"],
     "the room is born with the record as its one provider"
   );
-  assert_eq!(receiver.roads().answering(room, Some("record")).await, Some(Road::Record));
-  assert_eq!(receiver.roads().answering(room, None).await, Some(Road::Record));
-  assert_eq!(receiver.roads().unasked(room).await, Some(Road::Record));
+  assert_eq!(receiver.roads().answering(room, Some("record")).await.unwrap(), Some(Road::Record));
+  assert_eq!(receiver.roads().answering(room, None).await.unwrap(), Some(Road::Record));
+  assert_eq!(receiver.roads().unasked(room).await.unwrap(), Some(Road::Record));
 
   // The agency now registers the supervisor under its label.
   front.standing.agency.registering(vec![Agent {
@@ -636,10 +636,10 @@ async fn a_room_whose_providers_are_the_record_alone_answers_on_it_and_an_unknow
 
   providers::choose(receiver.db(), -77, &["record".to_owned()]).await.unwrap();
 
-  assert_eq!(receiver.roads().answering(-77, Some("record")).await, Some(Road::Record));
-  assert_eq!(receiver.roads().unasked(-77).await, Some(Road::Record));
+  assert_eq!(receiver.roads().answering(-77, Some("record")).await.unwrap(), Some(Road::Record));
+  assert_eq!(receiver.roads().unasked(-77).await.unwrap(), Some(Road::Record));
   assert_eq!(
-    receiver.roads().answering(-78, None).await,
+    receiver.roads().answering(-78, None).await.unwrap(),
     None,
     "a room the receiver never saw has no road"
   );

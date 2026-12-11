@@ -96,7 +96,7 @@ pub async fn recent_lines(receiver: &Receiver, owner: i64, chat_id: i64) -> Resu
 /// What a turn that reads no words of its own knows of its room: whose one-to-one it is, as its road says. Who
 /// spoke and who BMO is there are its messages' to say, and it has none.
 pub async fn quiet_room(receiver: &Receiver, chat_id: i64) -> Result<Room, Fault> {
-  let facts = receiver.roads().room_facts(chat_id).await;
+  let facts = receiver.roads().room_facts(chat_id).await?;
 
   Ok(Room {
     identity: None,

@@ -218,8 +218,14 @@ async fn numbered_room(receiver: &Receiver, chat_id: i64) -> Result<bool, Fault>
 
 /// The picture of a message fetched through the road that holds the room and kept as that message's.
 async fn fetch_picture(receiver: &Receiver, target: &Inbound) -> ReaderPicture {
-  let Some(key) = receiver.roads().room_road(target.chat_id).await else {
-    return ReaderPicture::NoReader;
+  let key = match receiver.roads().room_road(target.chat_id).await {
+    Ok(Some(key)) => key,
+    Ok(None) => return ReaderPicture::NoReader,
+    Err(why) => {
+      eprintln!("chat {}: the picture was not fetched: {why}", target.chat_id);
+
+      return ReaderPicture::Failed;
+    }
   };
   let Some(service) = receiver.roads().chats().road(&key) else {
     return ReaderPicture::NoReader;

@@ -33,6 +33,12 @@ impl From<Fault> for FillRefused {
   }
 }
 
+impl From<String> for FillRefused {
+  fn from(why: String) -> Self {
+    Self::Store(Fault::new(why))
+  }
+}
+
 impl From<FileFillRefusal> for FillRefused {
   fn from(why: FileFillRefusal) -> Self {
     Self::Refused(why)
@@ -312,7 +318,7 @@ pub(crate) async fn record_over(
 pub async fn fill(receiver: &Receiver, room: i64, asked: &FileFill) -> Result<FileFills, FillRefused> {
   let roads = receiver.roads();
   let no_files = FileFillRefusal::RoomFetchesNoFiles { room };
-  let road = roads.room_road(room).await.ok_or(no_files.clone())?;
+  let road = roads.room_road(room).await?.ok_or(no_files.clone())?;
   let declared = roads.declaration(&road).await.ok_or(no_files.clone())?;
   let service = roads.chats().road(&road).filter(|_| added::can(&declared, ChatCapability::FetchMedia));
   let service = service.ok_or(no_files)?;

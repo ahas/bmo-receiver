@@ -30,7 +30,7 @@ use crate::roads::record::{next_room, next_sender};
 use crate::room_record::{Facing, RoomHolding, Says};
 use crate::routes::writable::{WritableRoom, keyed_account};
 use crate::routes::{
-  Accepted, Answered, Refusal, Served, answered, code, query, read, refused, store, unit,
+  Accepted, Answered, Refusal, Served, answered, code, query, read, refused, room_unread, store, unit,
 };
 use crate::store::Fault;
 use crate::{all, one, run};
@@ -668,7 +668,7 @@ pub async fn member_messages(
 /// Whether a supervisor may read a group room: the room is a group, and the supervisor answers it or belongs to
 /// an account that is a member of the room or one of whose senders has stood in the room.
 async fn membership(receiver: &Receiver, agent: &str, room: i64) -> Result<(), Refusal> {
-  let facts = receiver.roads().room_facts(room).await;
+  let facts = receiver.roads().room_facts(room).await.map_err(room_unread)?;
 
   if facts.one_to_one() {
     return Err(code(&RoomReadRefusal::NotAGroup { room }));

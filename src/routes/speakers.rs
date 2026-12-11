@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::rooms::message_shape;
 use super::writable::WritableRoom;
-use super::{Answered, Refusal, Served, answered, code, read, refused, store};
+use super::{Answered, Refusal, Served, answered, code, read, refused, room_unread, store};
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, agent_pictures, rows};
 use crate::roads::added;
@@ -42,8 +42,8 @@ async fn own_number(
   let Some(designated) = agents::registered(receiver, agent).await.map_err(reached)? else {
     return Ok(None);
   };
-  let identity = if receiver.roads().room_road(room).await.as_deref() == Some(via) {
-    receiver.roads().identity_in(room).await
+  let identity = if receiver.roads().room_road(room).await.map_err(room_unread)?.as_deref() == Some(via) {
+    receiver.roads().identity_in(room).await.map_err(room_unread)?
   } else {
     None
   };
@@ -81,7 +81,10 @@ pub async fn change_speaker(
   }
 
   let name = receiver.speech().name_of(agent).await;
-  let voice = added::voice_in(receiver.roads(), &kept.via, room).await.and_then(added::voice_key);
+  let voice = added::voice_in(receiver.roads(), &kept.via, room)
+    .await
+    .map_err(room_unread)?
+    .and_then(added::voice_key);
 
   rows::set_speaker(receiver.db(), room, message, &name, agent, voice.as_deref())
     .await

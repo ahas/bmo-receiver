@@ -41,23 +41,23 @@ async fn a_rooms_facts_are_asked_once_within_the_span_and_again_after_it() {
 
   roads.with_owner(OWNER);
 
-  assert_eq!(roads.room_facts(HELD).await.identity, Some(7));
-  assert_eq!(roads.identity_in(HELD).await, Some(7));
-  assert_eq!(roads.room_road(HELD).await.as_deref(), Some("chat-a"));
+  assert_eq!(roads.room_facts(HELD).await.unwrap().identity, Some(7));
+  assert_eq!(roads.identity_in(HELD).await.unwrap(), Some(7));
+  assert_eq!(roads.room_road(HELD).await.unwrap().as_deref(), Some("chat-a"));
   assert_eq!(asked(&chat), 1, "every fact of the room within the span is the one answer kept");
 
-  assert_eq!(roads.room_road(NOT_HELD).await, None);
-  assert_eq!(roads.identity_in(NOT_HELD).await, None);
+  assert_eq!(roads.room_road(NOT_HELD).await.unwrap(), None);
+  assert_eq!(roads.identity_in(NOT_HELD).await.unwrap(), None);
   assert_eq!(asked(&chat), 2, "a room the service does not hold is kept as not held");
 
   roads.forget_room(HELD);
-  assert_eq!(roads.identity_in(HELD).await, Some(7));
+  assert_eq!(roads.identity_in(HELD).await.unwrap(), Some(7));
   assert_eq!(asked(&chat), 3, "a room let go is asked again");
 
   tokio::time::sleep(SPAN + Duration::from_millis(100)).await;
 
-  assert_eq!(roads.identity_in(HELD).await, Some(7));
-  assert_eq!(roads.identity_in(NOT_HELD).await, None);
+  assert_eq!(roads.identity_in(HELD).await.unwrap(), Some(7));
+  assert_eq!(roads.identity_in(NOT_HELD).await.unwrap(), None);
   assert_eq!(asked(&chat), 5, "past the span each room is asked again");
 }
 
@@ -71,7 +71,7 @@ async fn a_chat_service_that_does_not_answer_is_waited_for_once_and_passed_by_fo
 
   for room in [HELD, NOT_HELD, -703, -704, -705] {
     assert_eq!(
-      roads.identity_in(room).await,
+      roads.identity_in(room).await.unwrap(),
       None,
       "a room its service does not answer for has no identity"
     );
@@ -118,7 +118,7 @@ async fn a_service_that_answers_nothing_of_itself_is_waited_for_a_span_and_asked
     "a service that answers nothing of itself declares nothing"
   );
   assert_eq!(
-    roads.answering(NOT_HELD, Some("chat-a")).await,
+    roads.answering(NOT_HELD, Some("chat-a")).await.unwrap(),
     None,
     "and a room it neither holds nor says it reaches answers no road"
   );
@@ -131,7 +131,7 @@ async fn a_service_that_answers_nothing_of_itself_is_waited_for_a_span_and_asked
   assert_eq!(asked(), (1, 1), "each question of itself was asked once");
 
   assert_eq!(roads.declaration("chat-a").await, None);
-  assert_eq!(roads.answering(NOT_HELD, Some("chat-a")).await, None);
+  assert_eq!(roads.answering(NOT_HELD, Some("chat-a")).await.unwrap(), None);
   assert_eq!(
     asked(),
     (2, 2),

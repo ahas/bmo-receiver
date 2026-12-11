@@ -32,3 +32,9 @@ pub enum VerbError {
   #[error(transparent)]
   Store(#[from] Fault),
 }
+
+impl From<String> for VerbError {
+  fn from(why: String) -> Self {
+    Self::Store(Fault::new(why))
+  }
+}

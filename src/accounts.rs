@@ -364,7 +364,7 @@ pub async fn private_room_of(receiver: &Receiver, account: i64) -> Result<Option
   }
 
   for room in &candidates {
-    if !crate::roads::added::speechless(receiver.roads(), *room).await {
+    if !crate::roads::added::speechless(receiver.roads(), *room).await? {
       return Ok(Some(*room));
     }
   }
@@ -669,7 +669,7 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
     return Ok(Privacy::Of(account));
   }
 
-  let Some(person) = receiver.roads().said_private_to(chat_id).await else {
+  let Some(person) = receiver.roads().said_private_to(chat_id).await? else {
     return Ok(kept.unwrap_or(Privacy::Shared));
   };
 

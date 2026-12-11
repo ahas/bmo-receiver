@@ -381,7 +381,13 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
       continue;
     }
 
-    let road = rooms.room_road(chat_id).await.unwrap_or_default();
+    let road = match rooms.room_road(chat_id).await {
+      Ok(road) => road.unwrap_or_default(),
+      Err(why) => {
+        eprintln!("restart: {why}, so chat {chat_id}'s backlog waits");
+        continue;
+      }
+    };
     let Some(last_read) = rows::last_read(db, chat_id).await.ok().flatten() else {
       if let Some(latest) = latest(db, chat_id).await {
         let _ = rows::set_last_read(db, chat_id, latest).await;
@@ -389,7 +395,13 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
 
       continue;
     };
-    let room = rooms.room_facts(chat_id).await;
+    let room = match rooms.room_facts(chat_id).await {
+      Ok(room) => room,
+      Err(why) => {
+        eprintln!("restart: {why}, so chat {chat_id}'s backlog waits");
+        continue;
+      }
+    };
     let mut unread: Vec<Inbound> = vec![];
     let after = rows::messages_after(db, chat_id, last_read, &road).await.unwrap_or_default();
     // Lines the record keeps as an agent's stand out of the unread: the row names whose it is, and a sender

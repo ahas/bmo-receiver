@@ -21,7 +21,9 @@ use receiver_ports::chat::Chat;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Accepted, Answered, Refusal, Served, answered, code, query, read, refused, store};
+use super::{
+  Accepted, Answered, Refusal, Served, answered, code, query, read, refused, room_unread, store,
+};
 use crate::Fault;
 use crate::accounts;
 use crate::listings::Read;
@@ -102,7 +104,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let on_list = listed::listed(db, room).await.map_err(store)?;
   let avatar_mode = receiver.roads().avatar_on(room).await;
   let brief = brief::brief(db, room).await.map_err(store)?;
-  let pair = crate::receiver::wake::agents::kept_pair(receiver, room).await;
+  let pair = crate::receiver::wake::agents::kept_pair(receiver, room).await.map_err(room_unread)?;
 
   Ok(json!({
     "id": room,
@@ -144,12 +146,14 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
   // with how it stands and the account its words go out in (docs/wake.md, 「Who reaches the session」).
   let awake = agents::awake(receiver).await.map_err(reached)?;
   let named = agents::named_among(receiver.db(), room, &awake).await.map_err(reached)?;
-  let accounted = agents::accounted_in(receiver, room, &awake, crate::listings::Asked::By(ANSWERERS)).await;
+  let accounted = agents::accounted_in(receiver, room, &awake, crate::listings::Asked::By(ANSWERERS))
+    .await
+    .map_err(room_unread)?;
   let off = agents::turned_off(receiver.db(), room).await.map_err(reached)?;
   let owner_voice = added::owner_voice(receiver.db(), receiver.roads(), room).await.map_err(store)?;
   // The account each one's words go out in, by the one rule a send reads (docs/receiver.md, 「A room's chat
   // providers」); on the record alone no chat account carries them: each agent's words stand under its own number.
-  let service = match receiver.roads().own(room).await {
+  let service = match receiver.roads().own(room).await.map_err(room_unread)? {
     Some(Road::Service(key)) => Some(key),
     _ => None,
   };
@@ -174,7 +178,8 @@ async fn answerers_json(receiver: &Receiver, room: i64) -> Result<Value, Refusal
           room,
           crate::listings::Asked::By(ANSWERERS),
         )
-        .await,
+        .await
+        .map_err(room_unread)?,
       ),
       None => None,
     };
@@ -925,7 +930,7 @@ async fn registration(receiver: &Receiver, room: i64) -> Result<Value, Refusal> 
 
     services += 1;
 
-    if receiver.roads().reads_only(key, room).await {
+    if receiver.roads().reads_only(key, room).await.map_err(room_unread)? {
       read_only_by.push(key.clone());
     }
   }
@@ -1014,6 +1019,7 @@ pub async fn room_members(State(served): State<Served>, Path(room): Path<i64>) -
     receiver.listings().spans().wait,
   )
   .await
+  .map_err(room_unread)?
   else {
     return Err(code(&RoomMembersRefusal::RecordOnlyRoom { room }));
   };
@@ -1169,7 +1175,7 @@ pub async fn change_room_title(State(served): State<Served>, writable: WritableR
     return Err(refused(StatusCode::NOT_FOUND, "not-found", &format!("no chat {room} is held")));
   }
 
-  if !receiver.roads().record_alone(room).await {
+  if !receiver.roads().record_alone(room).await.map_err(room_unread)? {
     return Err(refused(
       StatusCode::CONFLICT,
       "titled-by-service",

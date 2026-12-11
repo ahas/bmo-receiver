@@ -184,7 +184,7 @@ async fn a_nickname_two_members_share_the_owner_and_an_agent_are_never_moved() {
   came(&scratch, 5, NEIGHBOUR, "Gone", None).await;
 
   assert_eq!(
-    matched(&front.receiver(), ROOM).await,
+    matched(&front.receiver(), ROOM).await.unwrap(),
     Some(Matched {
       moved: vec![],
       ambiguous: vec!["Twin".to_owned()],

@@ -1037,10 +1037,12 @@ impl Conversations {
   }
 
   // The speaker the agent's turns in a room are shown as, read again as each turn begins.
-  async fn speaker_in(&self, chat_id: i64) {
-    let speaker = speaker(&self.0.receiver, self.agent(), chat_id).await;
+  async fn speaker_in(&self, chat_id: i64) -> Result<(), String> {
+    let speaker = speaker(&self.0.receiver, self.agent(), chat_id).await?;
 
     self.state().speakers.insert(chat_id, speaker);
+
+    Ok(())
   }
 
   /// Waits until no round holds the session's turn: a round ends after it stops counting as in flight, with what it
@@ -1941,10 +1943,17 @@ impl Conversations {
 
   /// Why the delegation chain keeps this agent's answer from the chat service the room is answered on, so the round
   /// ends as a silent one does (docs/wake.md, 「Who reaches the session」); none where nothing keeps it.
-  async fn withheld(&self, receiver: &Receiver, chat_id: i64, via: &str) -> Option<String> {
-    let road = receiver.roads().answering(chat_id, Some(via)).await?;
+  async fn withheld(
+    &self,
+    receiver: &Receiver,
+    chat_id: i64,
+    via: &str,
+  ) -> Result<Option<String>, Failure> {
+    let Some(road) = receiver.roads().answering(chat_id, Some(via)).await.map_err(Failure::Failed)? else {
+      return Ok(None);
+    };
 
-    crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await
+    Ok(crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await)
   }
 
   /// Whether the rest closes this agent's own road, in every room alike: no round on it could be taken now.
@@ -2020,7 +2029,15 @@ impl Conversations {
 
     // Every turn is shown as its agent's, from whatever it comes to: the default answerer as the room's own voice,
     // any other agent under the number its words are filed under.
-    self.speaker_in(chat_id).await;
+    if let Err(why) = self.speaker_in(chat_id).await {
+      eprintln!("chat {chat_id}: {why}; the room's turn does not begin");
+
+      if let Some(conv) = self.state().active.get_mut(&chat_id) {
+        conv.in_flight = false;
+      }
+
+      return;
+    }
 
     if self.silenced(chat_id).await {
       let (message, held, earliest) = {
@@ -2327,18 +2344,21 @@ impl Conversations {
 
   // The road this turn's answer goes back on, as the roads its words came in on and its instructions were asked
   // on choose it.
-  async fn road_of(&self, chat_id: i64, batch: &[Inbound], roads: &[String]) -> String {
+  async fn road_of(&self, chat_id: i64, batch: &[Inbound], roads: &[String]) -> Result<String, Failure> {
     let came: Vec<&str> = batch.iter().map(|message| message.via.as_str()).collect();
     let asked: Vec<&str> = roads.iter().map(String::as_str).collect();
 
-    self
-      .0
-      .receiver
-      .roads()
-      .turn_road(chat_id, &came, &asked)
-      .await
-      .map(|road| road.key().to_owned())
-      .unwrap_or_default()
+    Ok(
+      self
+        .0
+        .receiver
+        .roads()
+        .turn_road(chat_id, &came, &asked)
+        .await
+        .map_err(Failure::Failed)?
+        .map(|road| road.key().to_owned())
+        .unwrap_or_default(),
+    )
   }
 
   // The read position moves to the newest message the round carries, and the answer is pinned to it where a road
@@ -2528,7 +2548,7 @@ impl Conversations {
     }
 
     let _answering = self.begin_answering(answering);
-    let mut via = self.road_of(chat_id, &batch, &roads).await;
+    let mut via = self.road_of(chat_id, &batch, &roads).await?;
 
     // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
     // round writes a note or waits on one: the rooms answered in stay owed theirs until a handoff or a keepalive
@@ -2645,7 +2665,7 @@ impl Conversations {
       record.settling.extend(carried.settling.iter().copied());
 
       if carried.roads.len() > roads.len() {
-        via = self.road_of(chat_id, &batch, &carried.roads).await;
+        via = self.road_of(chat_id, &batch, &carried.roads).await?;
       }
 
       if !carried.pushed_instructions.is_empty() {
@@ -2833,7 +2853,7 @@ impl Conversations {
     // waits for the next.
     let sent = if self.silenced(chat_id).await {
       None
-    } else if let Some(why) = self.withheld(&receiver, chat_id, &via).await {
+    } else if let Some(why) = self.withheld(&receiver, chat_id, &via).await? {
       println!("chat {chat_id}: the answer of {} is withheld: {why}", self.agent());
 
       None
@@ -3283,8 +3303,16 @@ impl Conversations {
   // An answer once filed reaches the receiver as every word filed in a room does, so another agent of the room
   // may be woken by it (docs/wake.md, 「Who is woken」).
   async fn hand_filed(&self, chat_id: i64, message_id: i64, via: &str, room: Room) {
+    let identity = match self.0.receiver.roads().identity_in(chat_id).await {
+      Ok(identity) => identity,
+      Err(why) => {
+        eprintln!("chat {chat_id}: the answer was not handed to the receiver: {why}");
+
+        return;
+      }
+    };
     let declared = Room {
-      identity: self.0.receiver.roads().identity_in(chat_id).await.or(room.identity),
+      identity: identity.or(room.identity),
       private_to: room.private_to,
       sealed: room.sealed,
     };
@@ -4234,11 +4262,11 @@ pub fn told_as(mut event: Value, speaker: Option<Value>) -> Value {
 /// registration name and the number its words are filed under there — the room's own identity for the default
 /// answerer, the number the room's road or else the record gave any other agent — or a null number where the room
 /// gives it none.
-pub async fn speaker(receiver: &Receiver, agent: &str, chat_id: i64) -> Value {
+pub async fn speaker(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<Value, String> {
   let roads = receiver.roads();
-  let identity = roads.identity_in(chat_id).await;
+  let identity = roads.identity_in(chat_id).await?;
   let designated = designated(receiver, agent).await;
-  let tried = roads.room_road(chat_id).await.into_iter().chain([Road::Record.key().to_owned()]);
+  let tried = roads.room_road(chat_id).await?.into_iter().chain([Road::Record.key().to_owned()]);
   let mut id = None;
 
   for road in tried {
@@ -4249,7 +4277,7 @@ pub async fn speaker(receiver: &Receiver, agent: &str, chat_id: i64) -> Value {
     }
   }
 
-  json!({ "id": id, "name": agent })
+  Ok(json!({ "id": id, "name": agent }))
 }
 
 // The agent as the wake judges it: the default answerer known as such whether or not the agency registers it, and
