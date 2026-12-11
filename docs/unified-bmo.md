@@ -25,7 +25,7 @@
   words mid-turn, but only the running round's own room's words, and only where they keep the standing and the
   tools the round's prompt declared. Another room's words wait for that room's own round, because a round's
   answer goes to its room alone.
-- **What stays per room:** a room's message batch, read position, conversation window and reply target remain that
+- **What stays per room:** a room's message batch, read position and conversation window remain that
   room's own. Just before handling, the latest state of the common session is read.
 - **During a rest and a session fold,** waiting rooms are shown no typing.
 

@@ -17,7 +17,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use receiver_codes::SendRefusal;
-use room_calls::sends::{Act, Asked, Asker, ReactInput, SayInput};
+use room_calls::sends::{Act, Asked, Asker, ReactInput};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -147,32 +147,6 @@ impl OwnersChat {
     self.runner.instruct(AGENT, OWNER, text.to_owned(), id, None, vec![]).await;
   }
 
-  // A line the agent's own round says into the owner's chat, as its tools ask it.
-  async fn say(&self, text: &str) -> Value {
-    let asker = Asker {
-      room: Some(OWNER),
-      via: Some("road-a".to_owned()),
-      agent_name: Some(AGENT.to_owned()),
-      by: Some(format!("chat:{OWNER}")),
-      ..Asker::default()
-    };
-    let act = Act::Say(SayInput {
-      chat: None,
-      via: None,
-      text: text.to_owned(),
-      reply: false,
-      reply_to: None,
-    });
-    let request = Request::post("/sends")
-      .header("authorization", format!("Bearer {TOKEN}"))
-      .body(Body::from(serde_json::to_string(&Asked { asker, act }).unwrap()))
-      .unwrap();
-    let answer = routes(self.standing.receiver.clone(), TOKEN).oneshot(request).await.unwrap();
-
-    assert_eq!(answer.status(), StatusCode::OK);
-    serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
-  }
-
   async fn over(&self, prompts: usize) {
     until("the round's end", || {
       self.session.prompts().len() == prompts && self.runner.idle() && !self.session.working()
@@ -244,42 +218,6 @@ async fn an_instruction_round_opening_the_session_is_its_instruction_line_alone(
     "{opening}"
   );
   assert!(!opening.contains(UNCALLED), "{opening}");
-}
-
-#[tokio::test]
-async fn an_instruction_rounds_reply_mark_pins_no_word_that_called_nobody() {
-  let room = OwnersChat::new(
-    StandInSession::new(SESSION, "unused")
-      .answering(&["Here.", "The job ended."])
-      .working_for(Duration::from_millis(400)),
-  )
-  .await;
-
-  room.hear(1, "the first words").await;
-  until("the first round working", || room.session.working()).await;
-  assert!(room.say("Answered.").await.get("refusal").is_none(), "the round says its line");
-  room.over(1).await;
-  room.uncalled(2).await;
-
-  room.instruct("A job of the room ended.", &Queued::default()).await;
-  until("the instruction round working", || {
-    room.session.prompts().len() == 2 && room.session.working()
-  })
-  .await;
-  assert!(room.say("Noted.").await.get("refusal").is_none(), "the instruction round says its line");
-  room.over(2).await;
-
-  let sent = room.chat.sent();
-  let pinned: Vec<Option<i64>> = sent
-    .iter()
-    .map(|send| serde_json::to_value(send).unwrap().get("replyToMessageId").and_then(Value::as_i64))
-    .collect();
-
-  assert_eq!(pinned.len(), 2, "both rounds said their line: {sent:?}");
-  assert_eq!(
-    pinned[1], None,
-    "the instruction round's line is pinned to no word that called nobody: {sent:?}"
-  );
 }
 
 // A send the agent's session asks into the owner's chat from its turn there, and what the receiver answered.

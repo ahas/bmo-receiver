@@ -1505,7 +1505,7 @@ async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_a
 }
 
 // A `say` of the working round goes straight into the room it answers, pinned to the message the call names and,
-// where it names none, to the message the turn answers; the room's window follows it (docs/messages.md,
+// where it names none, to no message; the room's window follows it (docs/messages.md,
 // 「What an agent can send back」).
 #[tokio::test]
 async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
@@ -1547,17 +1547,13 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
     "the line stands as the agent's own"
   );
 
-  let plain = round.say("and this one answers the turn").await;
+  let plain = round.say("and this one names no message").await;
 
   assert!(plain.get("refusal").is_none(), "{plain}");
   let sent = round.chat.sent();
 
   assert_eq!(sent.len(), 2);
-  assert_eq!(
-    sent[1].reply_to_message_id,
-    Some(1),
-    "with none named, the line answers the message the turn took"
-  );
+  assert_eq!(sent[1].reply_to_message_id, None, "with none named, the line answers no message");
 
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;

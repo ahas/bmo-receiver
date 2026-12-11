@@ -359,7 +359,6 @@ pub trait Orders: Send + Sync {
 // A conversation as it stands in a room.
 struct Conv {
   room: Room,
-  reply_target: Option<i64>,
   buffer: Vec<Inbound>,
   instructions: Vec<String>,
   instruction_ids: Vec<i64>,
@@ -387,13 +386,12 @@ struct Conv {
 }
 
 /// The round working in a room, as the round's own `say` sends need it: its name, the moment it began, the road
-/// it answers on, the messages it took and how many quiet instructions it carries.
+/// it answers on, how many quiet instructions it carries.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Working {
   pub round: String,
   pub began: i64,
   pub via: String,
-  pub batch: Vec<Inbound>,
   pub instructions: usize,
 }
 
@@ -627,7 +625,6 @@ impl Conv {
   fn new(_chat_id: i64, room: Room, held: Held) -> Self {
     Self {
       room,
-      reply_target: None,
       buffer: vec![],
       instructions: vec![],
       instruction_ids: vec![],
@@ -1200,12 +1197,6 @@ impl Conversations {
             let mut conv = Conv::new(chat_id, back.room, held);
 
             conv.take_back(back);
-            conv.reply_target = conv
-              .buffer
-              .iter()
-              .rev()
-              .find(|message| !message.via_reader.unwrap_or(false))
-              .map(|message| message.message_id);
             conv.held.all_from_owner = conv
               .buffer
               .iter()
@@ -1465,7 +1456,7 @@ impl Conversations {
 
   /// A room's conversation woken by the words it was handed.
   pub async fn wake(&self, seed: Vec<Inbound>, room: Room) {
-    let (Some(first), Some(last)) = (seed.first().cloned(), seed.last().cloned()) else {
+    let Some(first) = seed.first().cloned() else {
       return;
     };
     let chat_id = first.chat_id;
@@ -1502,7 +1493,6 @@ impl Conversations {
           conv.take_back(back);
         }
 
-        conv.reply_target = (!last.via_reader.unwrap_or(false)).then_some(last.message_id);
         conv.held.all_from_owner = conv
           .buffer
           .iter()
@@ -1700,11 +1690,6 @@ impl Conversations {
       let mut conv = Conv::new(chat_id, back.room, held);
 
       conv.take_back(back);
-      conv.reply_target = conv
-        .buffer
-        .last()
-        .filter(|message| !message.via_reader.unwrap_or(false))
-        .map(|message| message.message_id);
       conv.held.all_from_owner = conv
         .buffer
         .iter()
@@ -1890,16 +1875,9 @@ impl Conversations {
     // The room is shown typing while the words are on their way (docs/messages.md, 「Typing」).
     target.shown_typing(chat_id, true).await;
 
-    // The line answers the message the call names; where it names none, the message the turn itself answers —
-    // no word at all where the round opened on none.
-    let answers = if working.batch.is_empty() { None } else { Some(()) };
-    let (reply_to, asked_at) = {
-      let state = target.state();
-
-      state.active.get(&chat_id).map_or((said.reply_to, None), |conv| {
-        (said.reply_to.or_else(|| answers.and(conv.reply_target)), conv.asked_at)
-      })
-    };
+    // The line answers the message the call names, and no message where it names none.
+    let asked_at = target.state().active.get(&chat_id).and_then(|conv| conv.asked_at);
+    let reply_to = said.reply_to;
     let outgoing = OutgoingReply {
       agent: Some(agent.clone()),
       chat_id,
@@ -2373,10 +2351,12 @@ impl Conversations {
     )
   }
 
-  // The read position moves to the newest message the round carries, and the answer is pinned to it where a road
-  // can aim at it.
+  // The read position moves to the newest message the round carries.
   async fn consume(&self, chat_id: i64, batch: &[Inbound]) {
-    let Some(last) = batch.last() else { return };
+    if batch.is_empty() {
+      return;
+    }
+
     let db = self.0.receiver.db();
     let mut consumed = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
 
@@ -2391,12 +2371,8 @@ impl Conversations {
       }
     }
 
-    let pins = self.0.receiver.roads().pinnable(&last.via, last.mode.as_deref()).await;
-    let target = (!last.via_reader.unwrap_or(false) && pins).then_some(last.message_id);
-
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.held.last_consumed_id = consumed;
-      conv.reply_target = target;
     }
   }
 
@@ -2534,13 +2510,12 @@ impl Conversations {
     );
 
     // The round stands for its own sends to read: its name, the moment it began, the road it answers on, the
-    // messages it took and the instructions it carries.
+    // instructions it carries.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.working = Some(Working {
         round: round.to_owned(),
         began,
         via: via.clone(),
-        batch: batch.clone(),
         instructions: instructions.len(),
       });
     }
@@ -2634,12 +2609,6 @@ impl Conversations {
       batch.extend(pushed);
       self.consume(chat_id, &batch).await;
       held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
-
-      if let Some(conv) = self.state().active.get_mut(&chat_id)
-        && let Some(working) = conv.working.as_mut()
-      {
-        working.batch = batch.clone();
-      }
     }
 
     // An agent-only notice alone in a round is a quiet turn: the agent reads it, and nothing goes into the room.
