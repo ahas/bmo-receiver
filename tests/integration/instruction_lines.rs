@@ -131,3 +131,78 @@ async fn a_row_a_round_that_took_it_never_ended_on_is_again_and_otherwise_the_sa
 
   assert_eq!(lines, [format!("[job][again]{}: #7 started", time_field(created(&scratch, id).await))]);
 }
+
+fn message(id: i64, sent_at: i64, text: &str) -> bmo_receiver::receiver::Inbound {
+  bmo_receiver::receiver::Inbound {
+    chat_id: OWNER,
+    message_id: id,
+    sender_id: Some(OWNER),
+    sender_name: "tester".into(),
+    sent_at,
+    text: text.into(),
+    image_path: None,
+    image_state: None,
+    transcript: None,
+    voice_seconds: None,
+    voice_state: None,
+    reply_to_message_id: None,
+    via: "road-a".into(),
+    mode: None,
+    via_reader: None,
+    agents_own: None,
+    reader_account: None,
+    album: None,
+  }
+}
+
+// What a push carries into a working turn is the lines a round's own turn carries, in the order they arrived: no
+// marker, count or scope line stands about them.
+#[tokio::test]
+async fn words_pushed_into_a_working_turn_are_plain_lines_in_the_order_they_arrived() {
+  use bmo_receiver::chat::mid_turn::{Push, paragraph};
+
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[OWNER]));
+  let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![chat]);
+
+  standing.agency.registering(vec![default_registration()]);
+
+  let queued = Queued {
+    publisher: Some("job"),
+    ..Queued::default()
+  };
+  let row = queue(scratch.db(), AGENT, OWNER, "#7 done", &queued).await.unwrap();
+  let at = created(&scratch, row).await;
+  let messages = [message(1, at - 60_000, "before the row"), message(2, at + 60_000, "after the row")];
+  let instructions = ["#7 done".to_owned()];
+  let held = std::collections::HashSet::new();
+  let made = paragraph(&Push {
+    receiver: &standing.receiver,
+    agent: AGENT,
+    owner: OWNER,
+    chat_id: OWNER,
+    round: "round",
+    messages: &messages,
+    instructions: &instructions,
+    instruction_ids: &[row],
+    events: &[],
+    holds: &held,
+    consumed: None,
+    tools_allowed: true,
+    reader: None,
+  })
+  .await
+  .unwrap();
+  let head = |id: i64| format!("[chat:{OWNER}][user:{OWNER}][message:{id}]");
+
+  assert_eq!(
+    made.text,
+    [
+      format!("{}{}: before the row", head(1), time_field(at - 60_000)),
+      format!("[job]{}: #7 done", time_field(at)),
+      format!("{}{}: after the row", head(2), time_field(at + 60_000)),
+    ]
+    .join("\n")
+  );
+}

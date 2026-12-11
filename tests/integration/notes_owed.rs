@@ -161,7 +161,7 @@ impl Two {
 }
 
 fn is_note_turn(prompt: &str) -> bool {
-  prompt.contains(&CHAT_ROUND.situation.marker) && prompt.contains(&CHAT_ROUND.situation.since)
+  prompt.contains("]: situation note, room ") && prompt.contains(&CHAT_ROUND.situation.since)
 }
 
 #[tokio::test]
@@ -292,7 +292,7 @@ async fn a_touch_writes_the_notes_owed_and_the_keepalive_prompt_goes_in_only_whe
   assert_eq!(touched.outcome, TouchOutcome::Warmed, "{touched:?}");
   assert_eq!(prompts.len(), 2, "{prompts:#?}");
   assert!(
-    is_note_turn(&prompts[1]) && !prompts[1].contains(&KEEPALIVE.prompt),
+    is_note_turn(&prompts[1]) && !prompts[1].contains(&format!("]: {}", KEEPALIVE.prompt)),
     "the note's turn is the touch: {}",
     prompts[1]
   );

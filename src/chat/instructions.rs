@@ -357,6 +357,21 @@ pub fn line(notice: &Notice) -> String {
   super::shape::line(&tags, notice.at, &notice.text, &[])
 }
 
+/// One line of the system's own that stands in a turn with no row behind it, under the tag `publisher`, as a
+/// whisper where the room hears nothing of it, at the moment `at`.
+pub fn plain(publisher: &str, whisper: bool, text: &str, at: i64) -> String {
+  line(&Notice {
+    id: 0,
+    text: text.to_owned(),
+    publisher: publisher.to_owned(),
+    room: 0,
+    names_room: false,
+    whisper,
+    again: false,
+    at,
+  })
+}
+
 /// The quiet instructions as a turn carries them: one line a row, in the order they were handed.
 pub fn shown(notices: &[Notice]) -> Vec<String> {
   notices.iter().map(line).collect()

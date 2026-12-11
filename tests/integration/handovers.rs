@@ -289,7 +289,7 @@ async fn the_handoff_verb_asks_a_handover_and_a_quiet_agents_session_is_replaced
 
   assert_eq!(prompts.len(), before + 2, "the handoff asked, then the next round: {prompts:?}");
   assert!(
-    prompts[before + 1].contains(NOTE),
+    prompts[before + 1].contains("]: new session, handoff "),
     "the new session opens on the note: {}",
     prompts[before + 1]
   );

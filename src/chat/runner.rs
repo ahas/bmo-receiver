@@ -173,8 +173,8 @@ impl crate::receiver::Runner for Runner {
     self.every().iter().all(|conversations| conversations.at_rest(chat_id))
   }
 
-  fn spoken<'a>(&'a self, agent: &'a str, chat_id: i64, line: &'a str) -> BoxFuture<'a, Option<String>> {
-    Box::pin(async move { self.in_room(agent, chat_id).await.spoken(chat_id, line).await })
+  fn spoken<'a>(&'a self, agent: &'a str, chat_id: i64, message_id: i64) -> BoxFuture<'a, Option<String>> {
+    Box::pin(async move { self.in_room(agent, chat_id).await.spoken(chat_id, message_id).await })
   }
 
   fn in_round(&self, agent: &str, chat_id: i64) -> bool {

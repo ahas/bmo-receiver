@@ -1,31 +1,25 @@
 # A talk the owner has with the default answerer from the console about one thing the owner has open there (docs/boundary-
-# api.md, 「For bmo-job」, `POST /talks`): the lines a turn of it is composed in. `{owner}` is the owner's name as
-# the configuration gives it, `{agent}` the default answerer's registered label; `{name}` marks what each other line carries.
+# api.md, 「For bmo-job」, `POST /talks`): the line a turn of it is composed in, on the system's own grammar (docs/messages.md, 「The line grammar」): the
+# tags it stands under, the owner's words, and a note on a line of its own for each fact beside them. `{owner}` is the
+# owner's name as the configuration gives it, `{agent}` the default answerer's registered label; `{name}` marks what
+# each other line carries.
 
 # How many of the last turns a turn restates, and how much of each, in characters.
 turns_given = 6
 turn_clip = 1500
 
-# The turns before this one, restated: how many are shown ({shown}) of how many there are ({all}), each by its
-# speaker; then what the owner says now.
-earlier = "EARLIER IN THIS TALK (the last {shown} of {all} turns, oldest first):"
-earlier_end = "END OF EARLIER TURNS"
+# An earlier turn restated as a note under the words, by its speaker.
+before = "before: {speaker}: {text}"
 owner = "{owner}"
 agent = "{agent}"
-says_now = "{owner} says now:"
 
-# The talk about one item, from the item talk panel: its head, by the item's {id}, {title} and {state}.
+# The talk about one item, from the item talk panel: its tags by the item's {id}, and the note naming it by its
+# {title} and {state}.
 [item]
-head = [
-  "CONSOLE ITEM TALK — item #{id}: {title} ({state})",
-  "{owner} is talking with you about this one item from the item talk panel of the web console, where it stands open beside the queue. This turn belongs to no chat room: your answer is shown in that panel alone, nobody in any room sees it, and nothing is sent to any chat. {owner} is the owner and this run is privileged, with your tools.",
-  "- Read the item before you speak about it: todo_show {id}, which carries what was added to it, its questions and its reports with it. Where the answer is in a job's record, the code or the archive, look it up rather than guess.",
-  "- While the item is not finished and no job is running it, you write it: rewrite_item, item {id}, rewrites its goal and its background, each replaced whole by the words it is given, and todo_set, item {id}, changes its title. The conversation already copied into the item is never rewritten. When this talk settles something about the item, write it into the item in this same turn instead of saying you will; the panel shows the item as it now stands.",
-  "- A running job never sees a rewritten instruction; a condition for it goes on with todo_append, item {id}, by {agent} and the words in text, and only when {owner} asks for it. Approving, holding, dropping and reordering stay the owner's unless the owner tells you to do one here.",
-  "- Answer as you speak to {owner}, and briefly: the panel is narrow and renders markdown. Say what you changed in the item when you changed something. <<WAIT>>, <<SKIP>> and <<REPLY>> mean nothing here. Always answer in words.",
-]
+tag = "[talk][item:{id}]"
+note = "item: {title} ({state})"
 
-# What the item's state is called in its head: finished, merged into {into}, held by kind (and while a run of it
+# What the item's state is called in its note: finished, merged into {into}, held by kind (and while a run of it
 # still ends), and waiting on approval; an approved item is called by its status.
 [item.states]
 done = "done"
@@ -39,19 +33,17 @@ held_failure = "held after a failure"
 held_pending = "waiting to be held"
 waiting = "waiting for approval"
 
-# The talk about one document, from the document viewer: its head, by the {document}, its root's {label} and
-# {writer}, the {file} on this machine and its {version}; then the passage the owner selected, under its {heading}
-# where it has one and marked where it was selected in the translation.
+# The talk about one document, from the document viewer: its tags by the {file} on this machine, the note naming it
+# by its {document}, its root's {label} and {writer} and its {version}; then the passage the owner selected, as a
+# note, under its {heading} where it has one and marked where it was selected in the translation.
 [document]
 passage_clip = 2000
-head = [
-  "CONSOLE DOCUMENT TALK — {document} ({label}, written by {writer})",
-  "{owner} is reading this document in the document viewer of the web console and is talking with you about it. This turn belongs to no chat room: your answer is shown in the viewer alone, nobody in any room sees it, and nothing is sent to any chat. {owner} is the owner and this run is privileged, with your tools.",
-  "- The document is {file} (version sha256:{version}; the file may have moved on since). Read what you need of it with your tools rather than guessing. Where it is a large document, open only the part the question is about, starting from its headings.",
-  "- You do not edit documents here. When the owner asks for a change, file it as an item the way your manual files a request, name this document in it, and say that you filed it. A document written by {writer} is changed by changing what writes it, not the document.",
-  "- Answer as you speak to {owner}, and briefly: the viewer's talk drawer is narrow and renders markdown. <<WAIT>>, <<SKIP>> and <<REPLY>> mean nothing here. Always answer in words.",
-]
-passage = "THE PASSAGE THE OWNER SELECTED{under}{translated}:"
-under = " (under the heading \"{heading}\")"
-translated = " — selected in the viewer's translation, not in the original"
-passage_end = "END OF PASSAGE"
+tag = "[talk][document:{file}]"
+note = "document: {document} ({label}, written by {writer}), version sha256:{version}"
+passage = "passage{under}{translated}: {text}"
+under = " under the heading \"{heading}\""
+translated = ", selected in the viewer's translation, not in the original"
+
+# The talk about anything a caller names, by the {kind} of thing it is.
+[about]
+tag = "[talk][about:{kind}]"

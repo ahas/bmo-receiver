@@ -219,14 +219,13 @@ impl Cut {
     assert_eq!(continuations.len(), 1, "one continuation stands: {continuations:?}");
 
     let (id, row) = &continuations[0];
-    let opening = format!("{AGENT} | {OWNER} | {}\n", CHAT_ROUND.cut.marker);
+    let opening = format!("{AGENT} | {OWNER} | turn cut at ");
 
     assert!(
       row.starts_with(&opening),
       "the agent's continuation in the room the round ran in: {row}"
     );
-    assert!(row.contains(cause), "it names what cut the turn: {row}");
-    assert!(row.contains(" UTC by "), "and when: {row}");
+    assert!(row.ends_with(&format!(" by {cause}")), "it names what cut the turn: {row}");
     assert_eq!(self.orders().await, 0, "a cut turn raises no failure order");
 
     let cut = self.standing.heard.events("run-cut");
@@ -234,7 +233,7 @@ impl Cut {
     assert_eq!(cut.len(), 1, "the round's end is told as cut: {cut:?}");
     assert!(self.standing.heard.events("run-failed").is_empty(), "and never as broken");
 
-    let text = row[row.find(&CHAT_ROUND.cut.marker).unwrap()..].to_owned();
+    let text = row[opening.len() - "turn cut at ".len()..].to_owned();
 
     self.runner.of(AGENT).instruct(OWNER, text, Some(*id), None, vec![]).await;
 
@@ -243,7 +242,10 @@ impl Cut {
     let sends = self.served.sends();
     let prompt = sends.last().unwrap()["prompt"].as_str().unwrap().to_owned();
 
-    assert!(prompt.contains(&CHAT_ROUND.cut.marker), "the turn opens on the continuation: {prompt}");
+    assert!(
+      prompt.contains("[session][time:") && prompt.contains("]: turn cut at "),
+      "the turn opens on the continuation: {prompt}"
+    );
 
     let turn = *self.served.turns().last().unwrap();
 

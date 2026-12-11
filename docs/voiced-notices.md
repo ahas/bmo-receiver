@@ -201,7 +201,7 @@ spoken, and the session writes what is said.
   emotion line: the label `[voice]` `emotion_label` names and one of the briefing emotions, `[voice]`
   `emotions` (`policy/chat-round.toml`), the set the voice engine speaks with and the face draws a face for,
   each one English word, so an emotion is never written in another language.
-  The marker's rule in the room's block lists them and asks for the one that fits what the line tells. The
+  The agent's standing rule lists them and asks for the one that fits what the line tells. The
   receiver takes that line off the answer and hands its emotion to the engine as the briefing's `emotion`, which
   the engine keeps on the briefing and its events, so a face listening shows it while the briefing plays.
 - **A briefing whose emotion is unknown goes without one.** An answer with no emotion line is spoken all the
@@ -263,22 +263,21 @@ spoken, and the session writes what is said.
   whose new messages hold only such lines, as the first round after a restart may hold the going-down notice the
   backlog hands it (`docs/messages.md`, 「Backlog」), still qualifies; one message under any other sender makes
   the round a conversation.
-- **The session writes the summary,** in a quiet instruction of its own, asked of the same session in one turn once the line has gone out and before the round lets go of the room. The instruction is marked and
-  names the line as the message the session just sent (`summary`) and carries it no more: the session wrote it, a stage that writes
-  nothing leaves it as it was, and the round holds the session until the summary is written, so no other room's turn
-  comes between; what the marker asks for — the emotion line, then a one-line title saying what the briefing is about,
+- **The session writes the summary,** in a quiet instruction of its own, asked of the same session in one turn once the line has gone out and before the round lets go of the room. The instruction is one line under the tag `voice`
+  (`policy/chat-round.toml`, `[voice]`, `brief`) naming the message the session just sent by its number and carrying it no more: the session wrote it,
+  and the round holds the session until the summary is written, so no other room's turn
+  comes between; what the line asks for — the emotion line, then a one-line title saying what the briefing is about,
   in the agent's own words for this briefing, then one or two sentences of the line's gist as a spoken script,
-  never the line read out, every notice of the turn covered in its newest state — stands in the room's block
-  (`policy/chat-round.toml`, `[voice]`, `summary_marker`, `summary_rule`). Its answer goes to no road and stands
-  in no room.
+  never the line read out, every notice of the turn covered in its newest state — is the agent's standing rule.
+  Its answer goes to no road and stands in no room.
 - **The answer is the script, and the turn sends nothing.** The voice of a line is that line's own briefing, which
-  the console pairs with the line on its chip, never a message of its own. The marker's rule says tools are off
+  the console pairs with the line on its chip, never a message of its own. The standing rule says tools are off
   for the turn and nothing is sent into any room from it: no talk, no send, no voice note. The receiver holds to
   it: while it carries the summary turn of an agent in a room, every send that agent asks into that room is
   refused `briefing-turn` (`docs/codes.md`, 「SendRefusal」), whatever its act, and nothing reaches the room. A send
   of the agent's into another room, a job's, and any send once the turn has ended are judged as every send is.
 - **A session that gives no summary has its line's opening spoken:** the first sentence, or the first two where
-  the first is short, with no title and no emotion. An answer of `<<SKIP>>`, an empty answer and a failed turn are each this case.
+  the first is short, with no title and no emotion. An empty answer and a failed turn are each this case.
 - **The receiver carries the facts to the engine:** `POST /briefings` of kind `summary`, in the agent's voice,
   naming the room and the message the line went out as, with the title where the session gave one, the
   emotion where it named one of the set, and whether it plays by itself as the second switch stands. The line already stands when the summary is asked for,
@@ -296,14 +295,13 @@ spoken, and the session writes what is said.
   send, with words of its own; any other message is `not-found`.
 - **Nothing is made before it is asked for.** The receiver asks the engine for the line's full reading
   (`GET /briefings` by room, line and kind): one waiting or speaking answers `making`, one done answers `ready`.
-  Where there is none, or the last one failed or was stopped, it answers `making` at once and asks the line's agent, in one turn of its session in the line's room, for the whole line as a spoken script: the turn is marked and carries
-  the line as data, and what the marker asks for stands in the room's block (`policy/chat-round.toml`, `[voice]`,
-  `reading_marker`, `reading_rule`), the emotion line and then every figure, name and conclusion kept, then launches it with `POST /briefings` of kind
+  Where there is none, or the last one failed or was stopped, it answers `making` at once and asks the line's agent, in one turn of its session in the line's room, for the whole line as a spoken script: the turn is one line under the tag `voice` naming the message by its number
+  (`policy/chat-round.toml`, `[voice]`, `read`), and what it asks for is the agent's standing rule, the emotion line and then every figure, name and conclusion kept, then launches it with `POST /briefings` of kind
   `full`, with the emotion the script named; a session that gives no script, or one past its cache lifetime, which is never woken for it
   (`docs/unified-bmo.md`, 「Replacing the session」), has the line spoken as it stands. While the script is being written an
   ask answers `making` with no briefing yet; once launched, the answer names the briefing, whose sound the engine
   serves.
-- **The reading turn sends nothing either.** Its marker's rule says tools are off for the turn and nothing is
+- **The reading turn sends nothing either.** Its standing rule says tools are off for the turn and nothing is
   sent into any room from it, and while the receiver carries it, every send its agent asks into the line's room is
   refused `briefing-turn`, as during a summary turn.
 - **It is kept on the line** by the engine, so a later ask answers `ready` at once. It goes to no road and no

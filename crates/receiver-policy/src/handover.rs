@@ -1,16 +1,8 @@
 //! What passes from a closed session to the one that replaces it (docs/unified-bmo.md, 「Replacing the
 //! session」): the instruction the closing session writes its handoff file by, how much of the old conversation a
-//! transcript keeps, the blocks that are the conversation, and the notes the new session's first turn opens with.
+//! transcript keeps, and the lines the new session's first turn opens with.
 
 use serde::Deserialize;
-
-/// One block of a round's prompt that is the conversation: the line it opens on and the line it closes on.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Block {
-  pub open: String,
-  pub close: String,
-}
 
 /// The line an answer is kept in a transcript by.
 #[derive(Debug, Deserialize)]
@@ -19,30 +11,20 @@ pub struct Transcript {
   pub answer: String,
 }
 
-/// The markers and data of a replacement, with the rules they stand for in the room's block: the instruction
-/// asking the closing session for its handoff file, the one asking a session about to be folded to consolidate
-/// its brain first, the one asking a session about to be closed clean to consolidate and fold with no handoff, and
-/// the three notes a new session is handed: the handoff, the transcript under its heading,
-/// and the word that nothing was recovered.
+/// The lines of a replacement: the tag they stand under, the one asking the closing session for its handoff file
+/// (`{path}`), the one asking a session about to be folded to consolidate its brain, the one asking a session
+/// about to be closed clean, and the three a new session's first turn opens on: where a handoff file stands
+/// (`{path}`), where only the transcript does, and where nothing was recovered.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Notes {
-  pub ask_marker: String,
+  pub tag: String,
   pub ask: String,
-  pub ask_rule: String,
-  pub consolidate_marker: String,
-  pub consolidate_rule: String,
-  pub clean_marker: String,
-  pub clean_rule: String,
-  pub handed_marker: String,
+  pub consolidate: String,
+  pub clean: String,
   pub handed: String,
-  pub handed_rule: String,
-  pub carried_marker: String,
   pub carried: String,
-  pub carried_rule: String,
-  pub lost_marker: String,
   pub lost: String,
-  pub lost_rule: String,
 }
 
 /// The kind of the notice the owner is queued where nothing of a replaced session could be carried over.
@@ -66,7 +48,6 @@ pub struct Handover {
   /// The name the newest handoff is copied to.
   pub latest: String,
   pub transcript: Transcript,
-  pub conversation: Vec<Block>,
   pub chat: Notes,
   pub lost_notice: LostNotice,
 }

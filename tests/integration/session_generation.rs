@@ -17,12 +17,11 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::store::settings;
 use receiver_policy::chat_line::CHAT_LINE;
-use receiver_policy::handover::HANDOVER;
 use receiver_ports::gate::{Entry, Source};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::{StandInSession, no_stages};
+use crate::integration::common::session::{StandInSession, no_stages, session_words};
 use crate::integration::common::units::{
   ADDRESS, AGENT, BRAIN, OWNER, StandInChat, Standing as StandingUnits, deployment, registration, unrun,
   woken,
@@ -488,8 +487,7 @@ async fn a_handoff_kept_ahead_of_a_fresh_generation_rides_its_first_turn() {
 
   let prompt = &round.session.prompts()[1];
 
-  assert!(prompt.starts_with(&HANDOVER.chat.handed_marker), "{prompt}");
-  assert!(prompt.contains(NOTE), "the handoff is not carried: {prompt}");
+  assert!(session_words(prompt).is_some_and(|words| words.starts_with("new session, handoff ")), "{prompt}");
   assert_eq!(
     settings::get(round.scratch.db(), &pending_key(AGENT)).await.unwrap(),
     None,

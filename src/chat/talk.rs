@@ -10,6 +10,7 @@ use receiver_policy::talk::TALK;
 
 use super::ask::Carry;
 use super::conversation::{Asking, BoxFuture, Conversations, Failure, Follower, Talking};
+use super::shape;
 use super::window::{Material, composed, select};
 
 use crate::now_ms;
@@ -22,7 +23,8 @@ pub struct SaidTurn {
   pub text: String,
 }
 
-/// One turn asked: the head the subject opens on, the turns before this one and what he says now.
+/// One turn asked: the head the subject opens on, whose first entry is the tags its line stands under and the rest
+/// the notes beside it, the turns before this one and what he says now.
 #[derive(Clone, Debug)]
 pub struct TalkRequest {
   pub head: Vec<String>,
@@ -112,33 +114,24 @@ pub fn clip(text: &str, limit: usize) -> String {
   }
 }
 
-/// The turn as the session reads it: the head, the last few turns restated, and what he says now. The owner's
-/// name and the default answerer's label stand in the composition's lines in place of the policy's marks.
-pub fn prompt(head: &[String], turns: &[SaidTurn], said: &str, owner: &str, agent: &str) -> String {
-  let mut lines: Vec<String> = head.to_vec();
+/// The turn as the session reads it: one line of the system's own, under the tags the head's first entry names, at
+/// the moment `at`, holding what he says now, then the head's other entries and the last few turns restated, each
+/// as a note on a line of its own. The owner's name and the default answerer's label stand in the notes in place of
+/// the policy's marks.
+pub fn prompt(head: &[String], turns: &[SaidTurn], said: &str, owner: &str, agent: &str, at: i64) -> String {
+  let (tags, rest) = head.split_first().map_or(("", &[][..]), |(tags, rest)| (tags.as_str(), rest));
+  let mut notes: Vec<String> = rest.to_vec();
   let earlier = &turns[turns.len().saturating_sub(TALK.turns_given)..];
   let names = [("owner", owner), ("agent", agent)];
 
-  if !earlier.is_empty() {
-    lines.push(String::new());
-    lines.push(fill_marks(
-      &TALK.earlier,
-      &[("shown", &earlier.len().to_string()), ("all", &turns.len().to_string())],
-    ));
+  for turn in earlier {
+    let speaker = fill_marks(if turn.owner { &TALK.owner } else { &TALK.agent }, &names);
+    let words = shape::indented(&clip(&turn.text, TALK.turn_clip));
 
-    for turn in earlier {
-      let speaker = if turn.owner { &TALK.owner } else { &TALK.agent };
-
-      lines.push(format!("{}: {}", fill_marks(speaker, &names), clip(&turn.text, TALK.turn_clip)));
-    }
-
-    lines.push(TALK.earlier_end.clone());
+    notes.push(fill_marks(&TALK.before, &[("speaker", &speaker), ("text", &words)]));
   }
 
-  lines.push(String::new());
-  lines.push(fill_marks(&TALK.says_now, &names));
-  lines.push(said.to_owned());
-  lines.join("\n")
+  shape::line(tags, at, said, &notes)
 }
 
 /// An item as its talk's head names it.
@@ -188,10 +181,12 @@ pub fn item_state(item: &ItemTopic) -> String {
 pub fn item_request(item: &ItemTopic, turns: Vec<SaidTurn>, said: String) -> TalkRequest {
   let id = item.id.to_string();
   let state = item_state(item);
-  let marks = [("id", id.as_str()), ("title", item.title.as_str()), ("state", state.as_str())];
 
   TalkRequest {
-    head: TALK.item.head.iter().map(|line| fill_marks(line, &marks)).collect(),
+    head: vec![
+      fill_marks(&TALK.item.tag, &[("id", id.as_str())]),
+      fill_marks(&TALK.item.note, &[("title", item.title.as_str()), ("state", state.as_str())]),
+    ],
     turns,
     said,
   }
@@ -210,40 +205,42 @@ pub struct DocumentTopic {
   pub translated: bool,
 }
 
-/// The talk about one document: the head, then the passage he selected, where he selected one.
+/// The talk about one document: its tags and a note naming it, then the passage he selected, where he selected one,
+/// as a note of its own.
 pub fn document_request(topic: &DocumentTopic, turns: Vec<SaidTurn>, said: String) -> TalkRequest {
   let lines = &TALK.document;
   let version: String = topic.version.chars().take(12).collect();
-  let marks = [
-    ("document", topic.document.as_str()),
-    ("label", topic.label.as_str()),
-    ("writer", topic.writer.as_str()),
-    ("file", topic.file.as_str()),
-    ("version", version.as_str()),
+  let mut head = vec![
+    fill_marks(&lines.tag, &[("file", topic.file.as_str())]),
+    fill_marks(
+      &lines.note,
+      &[
+        ("document", topic.document.as_str()),
+        ("label", topic.label.as_str()),
+        ("writer", topic.writer.as_str()),
+        ("version", version.as_str()),
+      ],
+    ),
   ];
-  let mut head: Vec<String> = lines.head.iter().map(|line| fill_marks(line, &marks)).collect();
 
   if let Some(passage) = &topic.passage {
     let translated = if topic.translated { lines.translated.as_str() } else { "" };
-
-    head.push(String::new());
-
-    // The heading goes inside the line that names it.
+    // The heading goes inside the note that names it.
     let under = match &topic.heading {
       Some(heading) => fill_marks(&lines.under, &[("heading", heading)]),
       None => String::new(),
     };
+    let text = shape::indented(&clip(passage, lines.passage_clip));
 
-    head.push(fill_marks(&lines.passage, &[("under", &under), ("translated", translated)]));
-    head.push(clip(passage, lines.passage_clip));
-    head.push(lines.passage_end.clone());
+    head.push(fill_marks(&lines.passage, &[("under", &under), ("translated", translated), ("text", &text)]));
   }
 
   TalkRequest { head, turns, said }
 }
 
-/// The talk about anything a caller names: the kind of thing it is, the head paragraph the caller writes and the
-/// fields it hands, with no kind enumerated here. A caller's own subject needs no code in the receiver.
+/// The talk about anything a caller names: the kind of thing it is, the words the caller writes about it and the
+/// fields it hands, each a note, with no kind enumerated here. A caller's own subject needs no code in the
+/// receiver.
 pub fn general_request(
   kind: &str,
   heading: Option<&str>,
@@ -251,16 +248,16 @@ pub fn general_request(
   turns: Vec<SaidTurn>,
   said: String,
 ) -> TalkRequest {
-  let mut head = vec![format!("This talk is about a {kind}.")];
+  let mut head = vec![fill_marks(&TALK.about.tag, &[("kind", kind)])];
 
   if let Some(heading) = heading.filter(|line| !line.trim().is_empty()) {
-    head.push(heading.to_owned());
+    head.push(format!("about: {}", shape::indented(heading)));
   }
 
   for (name, value) in fields {
     let written = value.as_str().map(str::to_owned).unwrap_or_else(|| value.to_string());
 
-    head.push(format!("{name}: {written}"));
+    head.push(format!("{name}: {}", shape::indented(&written)));
   }
 
   TalkRequest { head, turns, said }
@@ -301,7 +298,7 @@ pub async fn answer(
 
   let said = request.said.clone();
   let names = (receiver.owner_name(owners).await, agent_label(&receiver, conversations.agent()).await);
-  let written = prompt(&request.head, &request.turns, &said, &names.0, &names.1);
+  let written = prompt(&request.head, &request.turns, &said, &names.0, &names.1, now_ms());
   let room = receiver.roads().room_facts(owners).await.map_err(TalkFailure::Other)?;
   let messages: Vec<Inbound> = vec![];
   let recent: Vec<String> = vec![];

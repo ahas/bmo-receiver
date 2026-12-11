@@ -5,6 +5,7 @@
 //! note once, in the round that first takes it into the room.
 
 use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_policy::fill_marks;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
@@ -348,11 +349,18 @@ pub fn catch_up(gap: usize, standing: i64) -> bool {
   gap > 0 && standing > i64::try_from(gap).unwrap_or(i64::MAX)
 }
 
-/// The one turn that updates the note: its short mark, the note as it stands and the room's messages that came in
-/// since the note last read the room's record. What the turn is asked stands in the room's block.
+/// The one turn that updates the note: the system's own whispered line naming the room, the note as it stands and
+/// the room's messages that came in since the note last read the room's record. What the turn is asked is the
+/// page's rule.
 pub fn update_prompt(chat_id: i64, old: Option<&str>, lines: &[String]) -> String {
   let said = &CHAT_ROUND.situation;
-  let mut parts = vec![said.marker.clone(), String::new(), said.previous.clone()];
+  let opening = super::instructions::plain(
+    &said.tag,
+    true,
+    &fill_marks(&said.line, &[("room", &chat_id.to_string())]),
+    now_ms(),
+  );
+  let mut parts = vec![opening, said.previous.clone()];
 
   parts.push(old.map(|note| note_block(chat_id, note)).unwrap_or_else(|| said.none.clone()));
   parts.push(String::new());

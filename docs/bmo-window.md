@@ -122,7 +122,7 @@ is written.
   session (「Quiet instruction」 below): the system telling that session something without the room hearing it, kept in
   its own block with its publisher and its words. A **system instruction** is a turn the round's or the session's own
   work opens in that session: the audit of the people a message answers, an instruction stage of the chain, the closing check, the agent's first judgement, the
-  situation note, a handoff and a consolidation. Each carries a marker naming what it asks, never the shape of a
+  situation note, a handoff and a consolidation. Each is one line of the system's own naming what it asks, never the shape of a
   person's message, so a screen that shows the turn at all shows an instruction and not a message received.
 - **Both kinds of instruction reach the session the rooms' words reach,** hold the round's rules and go through the
   same roads. What differs is what each does with an answer: a stage's answer is the message that goes out, while a
@@ -217,8 +217,8 @@ that session without the room hearing it.
   deployment of the agency leaves it, the one the agent started itself among them — or where it failed while the
   rest closes its agent's road. Such a round counts nothing on its rows or its words, raises no failure order, and
   gives back what it took as every failed round does; the receiver then queues a continuation for its agent in the
-  room the round ran in (`policy/chat-round.toml`, `[cut]`): its marker, the moment the turn was cut and what cut
-  it, and the ask to look at what is already done and carry the work on to its end in that turn. It is a room
+  room the round ran in (`policy/chat-round.toml`, `[cut]`): one line under the tag `session`, naming the moment the turn was cut and what cut
+  it. It is a room
   reply under the kind `turn-cut`, so a later cut in the same room replaces one not yet handed, and the pass hands
   it once the agency answers again or the rest lifts, the words and rows the cut round gave back opening the same
   round with it. The round's end is told as `run-cut`, naming what cut it (`docs/api.md`, 「Events and the live board」).

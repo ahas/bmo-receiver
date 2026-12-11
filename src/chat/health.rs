@@ -121,15 +121,12 @@ pub async fn continue_cut(
   at_ms: i64,
 ) -> Result<i64, Fault> {
   let cut = &CHAT_ROUND.cut;
-  let at = chrono::DateTime::from_timestamp_millis(at_ms)
-    .map(|at| at.format("%Y-%m-%d %H:%M UTC").to_string())
-    .unwrap_or_else(|| at_ms.to_string());
+  let at = super::shape::clock(at_ms);
   let cause = match by {
     CutBy::Agency => &cut.agency,
     CutBy::Rest => &cut.rest,
   };
-  let line = fill_marks(&cut.line, &[("at", &at), ("cause", cause)]);
-  let text = format!("{}\n{line}", cut.marker);
+  let text = fill_marks(&cut.line, &[("at", &at), ("cause", cause)]);
   let row = Queued {
     kind: Some(CUT_KIND),
     events: vec![],
@@ -140,10 +137,10 @@ pub async fn continue_cut(
     whisper: false,
     cause: super::instructions::Cause::Reply,
     sort: Some(CUT_KIND),
-    summary: Some(&line),
+    summary: Some(&text),
     via: None,
     run_id: None,
-    publisher: Some("receiver"),
+    publisher: Some(&cut.tag),
   };
 
   queue_row(receiver.db(), agent, chat_id, &text, &row).await

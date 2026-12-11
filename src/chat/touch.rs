@@ -240,7 +240,8 @@ pub async fn touch(
   let empty: Vec<String> = vec![];
   let none: Vec<Inbound> = vec![];
   let none_events: Vec<TurnEvent> = vec![];
-  let said: Vec<String> = vec![KEEPALIVE.prompt.clone()];
+  let line = super::instructions::plain(&KEEPALIVE.tag, true, &KEEPALIVE.prompt, now);
+  let said: Vec<String> = vec![line.clone()];
   let material = Material {
     agent,
     chat_id,
@@ -267,7 +268,7 @@ pub async fn touch(
   let asking = Asking {
     chat_id,
     session: String::new(),
-    prompt: composed(&selection, &KEEPALIVE.prompt),
+    prompt: composed(&selection, &line),
     via: None,
     privileged: last.privileged,
     answers: vec![],

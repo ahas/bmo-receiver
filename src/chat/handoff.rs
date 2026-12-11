@@ -56,7 +56,7 @@ pub fn instruction(path: &Path) -> String {
   let path = path.display().to_string();
   let chat = &HANDOVER.chat;
 
-  format!("{}\n{}", chat.ask_marker, fill_marks(&chat.ask, &[("path", &path)]))
+  super::instructions::plain(&chat.tag, true, &fill_marks(&chat.ask, &[("path", &path)]), now_ms())
 }
 
 /// The handoff written at `path`, where it stands and is not empty, copied to the newest beside it.
@@ -107,10 +107,10 @@ async fn waited(events: &mut Events, session: &str) -> bool {
   false
 }
 
-/// The instruction a session about to be closed clean consolidates and folds by: its marker, with the rule in the
-/// room's block.
+/// The instruction a session about to be closed clean consolidates and folds by: one whispered line of the
+/// system's own.
 pub fn clean_instruction() -> String {
-  format!("{}\n", HANDOVER.chat.clean_marker)
+  super::instructions::plain(&HANDOVER.chat.tag, true, &HANDOVER.chat.clean, now_ms())
 }
 
 /// The closing session asked one more turn to write its handoff file, waited on until the turn ends however long it
@@ -219,24 +219,17 @@ async fn closing_turn(receiver: &Receiver, agent: &str, session: &str, chat_id: 
   }
 }
 
-/// The note a new session's first turn opens with, in the handover policy's lines.
+/// The note a new session's first turn opens with: one whispered line of the system's own, naming the handoff file
+/// where one stands and neither pasting it nor the transcript.
 pub fn carried_note(note: &Note) -> String {
   let chat = &HANDOVER.chat;
+  let words = match note {
+    Note::Handed(handoff) => fill_marks(&chat.handed, &[("path", &handoff.path.display().to_string())]),
+    Note::Carried(_) => chat.carried.clone(),
+    Note::Lost => chat.lost.clone(),
+  };
 
-  match note {
-    Note::Handed(handoff) => {
-      let path = handoff.path.display().to_string();
-      let block = fill_marks(&chat.handed, &[("path", &path), ("note", handoff.text.trim_end())]);
-
-      format!("{}\n{block}", chat.handed_marker)
-    }
-    Note::Carried(transcript) => {
-      let block = fill_marks(&chat.carried, &[("note", transcript.trim_end())]);
-
-      format!("{}\n{block}", chat.carried_marker)
-    }
-    Note::Lost => format!("{}\n{}", chat.lost_marker, chat.lost),
-  }
+  super::instructions::plain(&chat.tag, true, &words, now_ms())
 }
 
 /// The note a fresh session opens on where the session it replaced left no handoff: the transcript the receiver

@@ -26,43 +26,16 @@ pub struct Voice {
   pub emotions: Vec<String>,
   /// The label a summary's or a reading's answer opens its emotion line on.
   pub emotion_label: String,
-  /// The marker a notice turn's summary carries, the line it reads as data, and the rule the marker stands for
-  /// in the room's block, `{line}` the line the turn sent.
-  pub summary_marker: String,
-  pub summary: String,
-  pub summary_rule: String,
-  /// The marker a line's full reading carries, the line it reads as data, and the rule the marker stands for in
-  /// the room's block, `{line}` the line.
-  pub reading_marker: String,
-  pub reading: String,
-  pub reading_rule: String,
+  /// The tag a summary's or a reading's line stands under, and the words naming the message by its `{id}`.
+  pub tag: String,
+  pub brief: String,
+  pub read: String,
 }
 
 impl Voice {
   /// Whether a word is one of the emotions a briefing may be said with.
   pub fn knows(&self, emotion: &str) -> bool {
     self.emotions.iter().any(|one| one == emotion)
-  }
-
-  /// The summary's rule as the room's block states it, its marker, label and emotions filled in.
-  pub fn summary_rule_stated(&self) -> String {
-    self.stated(&self.summary_rule, &self.summary_marker)
-  }
-
-  /// The full reading's rule as the room's block states it, its marker, label and emotions filled in.
-  pub fn reading_rule_stated(&self) -> String {
-    self.stated(&self.reading_rule, &self.reading_marker)
-  }
-
-  fn stated(&self, rule: &str, marker: &str) -> String {
-    crate::fill_marks(
-      rule,
-      &[
-        ("marker", marker),
-        ("label", &self.emotion_label),
-        ("emotions", &self.emotions.join(", ")),
-      ],
-    )
   }
 }
 
@@ -191,14 +164,13 @@ pub struct QueueLine {
   pub rule: String,
 }
 
-/// The answer one room sent back to another, as a quiet instruction: its marker, its data and the rule the
-/// marker stands for in the room's block.
+/// The answer one room sent back to another, as a quiet instruction: its tag and its words, `{chat}` the room that
+/// answered and `{answer}` what it said.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Relay {
-  pub marker: String,
+  pub tag: String,
   pub answer: String,
-  pub rule: String,
 }
 
 /// A send asked outside its agent's own round, handed to the room's supervisor as an order: who handed it, each
@@ -207,9 +179,10 @@ pub struct Relay {
 #[serde(deny_unknown_fields)]
 pub struct Handed {
   pub sort: String,
-  /// The marker the handed words carry, and the rule it stands for in the room's block.
-  pub marker: String,
-  pub rule: String,
+  /// The tag the handed words carry, and the line around them, `{who}` who handed them and `{asked}` what was
+  /// asked.
+  pub tag: String,
+  pub line: String,
   pub job: String,
   pub agent: String,
   pub nobody: String,
@@ -225,7 +198,6 @@ pub struct Handed {
   pub reply_to: String,
   pub answer_wanted: String,
   pub via: String,
-  pub instruction: String,
   pub answered: String,
 }
 
@@ -238,27 +210,12 @@ pub struct Said {
   pub line: String,
 }
 
-/// What words pushed into a working turn carry: the marker that names the push, what arrived as data, and the
-/// rule the room's block carries for a turn marked with it.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Push {
-  pub marker: String,
-  pub messages: String,
-  pub instructions: String,
-  pub joined: String,
-  /// The line the opening of a push that carries quiet instructions and none of the room's words ends on.
-  pub kept: String,
-  pub scope: String,
-  pub rule: String,
-}
-
-/// The continuation a round whose turn was cut is carried on with: the marker it opens on, its line with the
-/// moment and the cause, and the words each cause is named by.
+/// The continuation a round whose turn was cut is carried on with: the tag its line stands under, its words with
+/// the moment and the cause, and the words each cause is named by.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Cut {
-  pub marker: String,
+  pub tag: String,
   pub line: String,
   pub agency: String,
   pub rest: String,
@@ -347,17 +304,11 @@ pub struct Typing {
   pub every_ms: u64,
 }
 
-/// A line typed into the default answerer's program: the number it is shown under and the lead ahead of its round.
+/// A line typed into the default answerer's program: the tag its line stands under.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Typed {
-  pub number: i64,
-  pub nameless: String,
-  /// The marker a typed line's turn carries, the lead as data, and the rule the marker stands for in the room's
-  /// block.
-  pub marker: String,
-  pub lead: String,
-  pub rule: String,
+  pub tag: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -379,7 +330,6 @@ pub struct ChatRound {
   pub relay: Relay,
   pub handed: Handed,
   pub said: Said,
-  pub push: Push,
   pub cut: Cut,
   pub pushing: Pushing,
   pub attach: Attach,
@@ -403,10 +353,9 @@ pub struct Situation {
   /// The most messages between the note's mark and the newest before the update reads the newest this many alone;
   /// 0 reads every message since the mark.
   pub gap_messages: usize,
-  /// What the note turn is asked, said once in the room's block rather than in the turn.
-  pub instruction: String,
-  /// The short mark the note turn itself carries.
-  pub marker: String,
+  /// The tag the note turn's line stands under, and its words, `{room}` the room the note is of.
+  pub tag: String,
+  pub line: String,
   pub previous: String,
   /// The line the message round reads the note under, ahead of the room's words.
   pub front: String,

@@ -10,8 +10,6 @@ use std::sync::LazyLock;
 use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_policy::handover::HANDOVER;
-use receiver_policy::tool_host::TOOL_HOST;
 use regex::Regex;
 use serde_json::Value;
 
@@ -273,14 +271,6 @@ pub async fn roster(receiver: &Receiver) -> Result<String, Fault> {
   Ok(lines.join("\n"))
 }
 
-// The situation-note instruction, as the room's block carries it (docs/instruction.md, 「The situation note」): the
-// policy's text with its character ceiling.
-fn situation_instruction() -> String {
-  let said = &CHAT_ROUND.situation;
-
-  fill_marks(&said.instruction, &[("ceiling", &said.ceiling_chars.to_string())])
-}
-
 /// The room's block a turn in a room carries, answering on the road it was asked on where that road reaches
 /// the room, and the line that restates it.
 pub async fn room_context(
@@ -304,8 +294,6 @@ pub async fn room_context(
     said.replaces.clone(),
   ];
 
-  parts.push(situation_instruction());
-
   // The rules about the brain's index stand only where the brain reaches the supervisor's turns, as the
   // index itself does.
   if super::window::brain_reaches(receiver, &super::lane::agent_of(agent)).await {
@@ -317,22 +305,6 @@ pub async fn room_context(
 
   parts.extend([
     CHAT_ROUND.queue_line.rule.clone(),
-    fill_marks(&TOOL_HOST.rule, &[("marker", &TOOL_HOST.marker)]),
-    fill_marks(&HANDOVER.chat.ask_rule, &[("marker", &HANDOVER.chat.ask_marker)]),
-    fill_marks(&HANDOVER.chat.consolidate_rule, &[("marker", &HANDOVER.chat.consolidate_marker)]),
-    fill_marks(
-      &HANDOVER.chat.clean_rule,
-      &[("marker", &HANDOVER.chat.clean_marker), ("handoff", &HANDOVER.chat.ask_marker)],
-    ),
-    fill_marks(&HANDOVER.chat.handed_rule, &[("marker", &HANDOVER.chat.handed_marker)]),
-    fill_marks(&HANDOVER.chat.carried_rule, &[("marker", &HANDOVER.chat.carried_marker)]),
-    fill_marks(&HANDOVER.chat.lost_rule, &[("marker", &HANDOVER.chat.lost_marker)]),
-    fill_marks(&CHAT_ROUND.push.rule, &[("marker", &CHAT_ROUND.push.marker)]),
-    fill_marks(&CHAT_ROUND.relay.rule, &[("marker", &CHAT_ROUND.relay.marker)]),
-    fill_marks(&CHAT_ROUND.handed.rule, &[("marker", &CHAT_ROUND.handed.marker)]),
-    fill_marks(&CHAT_ROUND.typed.rule, &[("marker", &CHAT_ROUND.typed.marker)]),
-    CHAT_ROUND.voice.summary_rule_stated(),
-    CHAT_ROUND.voice.reading_rule_stated(),
     said.voice.clone(),
   ]);
 

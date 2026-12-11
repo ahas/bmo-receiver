@@ -417,7 +417,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
 
   tokio::spawn(async move {
     let script = match receiver.runner() {
-      Some(runner) => runner.spoken(&agent, chat_id, &text).await,
+      Some(runner) => runner.spoken(&agent, chat_id, message_id).await,
       None => None,
     };
     let (emotion, text) = reading_of(script.as_deref(), text);

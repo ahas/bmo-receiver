@@ -23,18 +23,16 @@ pub struct WorkerDowngraded {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Overtime {
+  pub publisher: String,
   pub head: String,
-  pub ask: String,
-  pub what: String,
-  pub run: String,
   pub running: String,
   pub bound: String,
   pub activity: String,
   pub activity_at: String,
   pub activity_unknown: String,
   pub activity_none: String,
-  pub nothing_cut: String,
-  pub steps: Vec<String>,
+  pub verdict: String,
+  pub joined: String,
   pub kind: String,
   pub sort: String,
 }

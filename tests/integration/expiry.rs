@@ -129,7 +129,7 @@ async fn an_expired_session_is_not_touched_and_no_housekeeping_wakes_it() {
   assert_eq!((touched.outcome, touched.code), (TouchOutcome::Skipped, Some(SkipReason::Expired)));
   assert!(session.prompts().is_empty(), "nothing went into the session");
   assert_eq!(
-    runner.of(AGENT).spoken(OWNER, "the job is done").await,
+    runner.of(AGENT).spoken(OWNER, 1).await,
     None,
     "no spoken script wakes it"
   );

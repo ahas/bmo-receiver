@@ -2530,6 +2530,12 @@ export interface components {
             summary: string | null;
             /** @default null */
             via: string | null;
+            /**
+             * @description Whether the room hears nothing of it: the agent handles it and says nothing. It still opens a turn, which an
+             *     agent-only row does not.
+             * @default false
+             */
+            whisper: boolean;
         };
         /**
          * @description How far an instruction has gone.
@@ -3753,8 +3759,8 @@ export interface components {
             asker: components["schemas"]["Asker"];
             input: unknown;
             /**
-             * @description The tool's name: `say`, `photo`, `file`, `voice`, `react`, `pin`, `sticker` or `random_draw`, or `speak`, a
-             *     spoken talk asked by its words.
+             * @description The tool's name: `say`, `photo`, `file`, `voice`, `react`, `pin`, `sticker` or `random_draw`, `speak`, words
+             *     said aloud, or a spoken talk asked by its words.
              */
             tool: string;
         };

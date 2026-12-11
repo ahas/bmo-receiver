@@ -656,7 +656,7 @@ impl Carry {
     // A new session's first turn opens on the handoff note, then the room's block with the brain's index at
     // session opening, then the turn.
     let prompt = match note {
-      Some(note) => format!("{note}\n\n{sent}"),
+      Some(note) => format!("{note}\n{sent}"),
       None => sent,
     };
 

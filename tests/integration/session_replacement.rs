@@ -16,10 +16,9 @@ use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
-use receiver_policy::handover::HANDOVER;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::StandInSession;
+use crate::integration::common::session::{StandInSession, session_words};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -177,12 +176,8 @@ async fn two_rounds_of_a_room_on_an_unmoved_head_go_on_the_one_session() {
   assert!(prompts[0].contains("TURN SCOPE") && prompts[1].contains("TURN SCOPE"));
   assert!(unified.standing.agency.ended().is_empty(), "no session was ended");
 
-  let notes = [&HANDOVER.chat.handed_marker, &HANDOVER.chat.carried_marker, &HANDOVER.chat.lost_marker];
-
   assert!(
-    prompts
-      .iter()
-      .all(|prompt| notes.iter().all(|marker| !prompt.starts_with(marker.as_str()))),
+    prompts.iter().all(|prompt| session_words(prompt).is_none()),
     "no turn opens on a replacement note: {prompts:?}"
   );
 }
@@ -207,7 +202,7 @@ async fn a_head_the_agency_says_moved_replaces_the_session_once_the_round_that_f
     "the round's turn goes on in the session as it stands"
   );
   assert!(
-    prompts[2].starts_with(&HANDOVER.chat.ask_marker),
+    session_words(&prompts[2]).is_some_and(|words| words.starts_with("handoff to ")),
     "the handoff is asked once the round ended"
   );
 
@@ -249,8 +244,12 @@ async fn a_replacement_asks_the_old_session_for_its_handoff_file_and_the_new_ses
   assert_eq!(prompts.len(), 3, "{prompts:?}");
 
   // The old session was asked, once the round ended and before it was ended, to write its handoff at a file
-  // under the data root, under the marker alone: the rule stands in the room's block.
-  assert!(prompts[2].starts_with(&HANDOVER.chat.ask_marker), "{}", prompts[2]);
+  // under the data root, as one whispered line of the system's own.
+  assert!(
+    session_words(&prompts[2]).is_some_and(|words| words.starts_with("handoff to ")),
+    "{}",
+    prompts[2]
+  );
   assert!(
     !prompts[2].contains("First, consolidate your brain"),
     "no instruction sentence stands in the ask turn: {}",
@@ -271,15 +270,16 @@ async fn a_replacement_asks_the_old_session_for_its_handoff_file_and_the_new_ses
   );
   assert_eq!(unified.standing.agency.ended(), [SESSION]);
 
-  // The new session's first turn opens on the file's path and its whole text, ahead of the round's own words.
+  // The new session's first turn opens on the file's path alone, ahead of the round's own words; the text is read
+  // from the file.
   unified.round(3, "the third words").await;
 
   let prompts = unified.session.prompts();
   let first = &prompts[3];
 
-  assert!(first.starts_with(&HANDOVER.chat.handed_marker), "{first}");
-  assert!(first.contains(&path) && first.contains(NOTE), "{first}");
-  assert!(first.find(NOTE) < first.find("the third words"), "{first}");
+  assert_eq!(session_words(first), Some(format!("new session, handoff {path}").as_str()), "{first}");
+  assert!(!first.contains(NOTE), "{first}");
+  assert!(first.find(&path) < first.find("the third words"), "{first}");
   assert!(!first.contains("could not be recovered"), "{first}");
   assert!(unified.lost_notices().await.is_empty());
   assert_eq!(unified.standing.agency.ended(), [SESSION], "the fresh session stands");
@@ -304,7 +304,7 @@ async fn words_that_arrive_while_the_replacement_is_made_wait_for_the_fresh_sess
     .await
     .unwrap();
   until("the handoff turn", || unified.session.prompts().len() == 3 && unified.session.working()).await;
-  assert!(unified.session.prompts()[2].starts_with(&HANDOVER.chat.ask_marker));
+  assert!(session_words(&unified.session.prompts()[2]).is_some_and(|words| words.starts_with("handoff to ")));
 
   // Words arriving while the handoff is written go on no turn of the old session, and the room is told once,
   // however many arrive, that the memory is being tidied and the answer comes after.
@@ -333,11 +333,13 @@ async fn words_that_arrive_while_the_replacement_is_made_wait_for_the_fresh_sess
 
   let prompts = unified.session.prompts();
 
-  assert!(prompts[3].starts_with(&HANDOVER.chat.handed_marker), "{}", prompts[3]);
   assert!(
-    prompts[3].contains(NOTE)
-      && prompts[3].contains("the third words")
-      && prompts[3].contains("the fourth words"),
+    session_words(&prompts[3]).is_some_and(|words| words.starts_with("new session, handoff ")),
+    "{}",
+    prompts[3]
+  );
+  assert!(
+    prompts[3].contains("the third words") && prompts[3].contains("the fourth words"),
     "{}",
     prompts[3]
   );
@@ -363,9 +365,8 @@ async fn a_session_that_writes_no_handoff_leaves_the_transcript_of_what_it_answe
   let first = prompts.last().unwrap();
 
   assert_eq!(prompts.len(), 4, "{prompts:?}");
-  assert!(first.starts_with(&HANDOVER.chat.carried_marker), "{first}");
-  assert!(first.contains("WHAT YOU ANSWERED BEFORE"), "{first}");
-  assert!(first.contains(&format!("{AGENT} (room {OWNER}): {ANSWER}")), "{first}");
+  assert_eq!(session_words(first), Some("new session, no handoff"), "{first}");
+  assert!(!first.contains("WHAT YOU ANSWERED BEFORE"), "the transcript is not pasted: {first}");
   assert!(!first.contains("could not be recovered"), "{first}");
   assert!(unified.lost_notices().await.is_empty());
 }
@@ -383,8 +384,7 @@ async fn a_session_the_agency_opened_without_its_handoff_opens_on_the_transcript
   let prompts = unified.session.prompts();
   let first = prompts.last().unwrap();
 
-  assert!(first.starts_with(&HANDOVER.chat.carried_marker), "{first}");
-  assert!(first.contains(&format!("{AGENT} (room {OWNER}): {ANSWER}")), "{first}");
+  assert_eq!(session_words(first), Some("new session, no handoff"), "{first}");
   assert!(unified.lost_notices().await.is_empty(), "a transcript was carried, so nothing is told");
 
   // The agency lets the word go once that turn answered; the next turn goes on as any other.
@@ -393,7 +393,7 @@ async fn a_session_the_agency_opened_without_its_handoff_opens_on_the_transcript
 
   let prompts = unified.session.prompts();
 
-  assert!(!prompts.last().unwrap().starts_with(&HANDOVER.chat.carried_marker), "{prompts:?}");
+  assert!(session_words(prompts.last().unwrap()).is_none(), "{prompts:?}");
 }
 
 #[tokio::test]
@@ -407,7 +407,7 @@ async fn a_session_the_agency_opened_without_its_handoff_and_no_transcript_opens
   let prompts = unified.session.prompts();
   let first = prompts.last().unwrap();
 
-  assert!(first.starts_with(&HANDOVER.chat.lost_marker), "{first}");
+  assert_eq!(session_words(first), Some("new session, nothing recovered"), "{first}");
 
   let told = unified.lost_notices().await;
 
@@ -431,8 +431,7 @@ async fn nothing_is_recovered_only_where_neither_a_handoff_nor_a_transcript_stan
   let first = prompts.last().unwrap();
 
   assert_eq!(prompts.len(), 2, "the handoff was asked, then the round: {prompts:?}");
-  assert!(first.starts_with(&HANDOVER.chat.lost_marker), "{first}");
-  assert!(first.contains(&HANDOVER.chat.lost), "{first}");
+  assert_eq!(session_words(first), Some("new session, nothing recovered"), "{first}");
 
   let told = unified.lost_notices().await;
 
@@ -463,7 +462,7 @@ async fn a_full_session_handed_over_by_its_note_is_replaced_at_its_next_turn_thr
     "{}",
     prompts[1]
   );
-  assert!(prompts[2].contains(NOTE), "{}", prompts[2]);
+  assert!(prompts[2].contains("]: new session, handoff "), "{}", prompts[2]);
   assert_eq!(unified.standing.agency.ended(), [SESSION]);
 }
 

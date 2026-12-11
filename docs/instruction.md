@@ -249,10 +249,9 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   is context for a later opening, while the words waiting are owed their answer now. A room is owed a note from the agent's
   answer in it until its note is updated, kept in `<agent>_notes_owed` (`docs/store.md`), the last of them the room last
   answered in.
-- **The update turn reads only what the note has not.** The note's instruction stands in the room's block, the session's
-  system prompt, beside the rules for reading a turn, assembled from the situation policy with its ceiling rendered into the text
-  (`chat-round.toml`, `[situation]`, `instruction`, `ceiling_chars`). The turn itself carries only a short mark that this is
-  the note turn (`marker`), the note as it stands and the room's messages that came in since the note last read the record, the
+- **The update turn reads only what the note has not.** The note's rule is the agent's standing rule, with the ceiling
+  the policy names (`chat-round.toml`, `[situation]`, `ceiling_chars`). The turn itself opens on one whispered line of the system's own
+  naming the room (`tag`, `line`), then the note as it stands and the room's messages that came in since the note last read the record, the
   agent's own answers among them, under the policy's labels; its answer is the note, and the row of the last message it read to
   is kept with it. The note as it stands goes whole where the session has not read that version, and as the policy's one-line
   marker where it has (`chat-round.toml`, `[situation]`, `unchanged`; the version is the note's text, kept under `bmo_session_notes`,
@@ -275,8 +274,8 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 ## What came in meanwhile
 
 - **Words that come while the message turn works go into it.** Words the room queue hands over while the message turn works are
-  pushed into it at its next look (`docs/bmo-window.md`, `push`): the paragraph carries the push's marker and the words as data, what
-  the marker means standing in the room's block, and the agent's program takes them between tool calls. The turn takes the quiet
+  pushed into it at its next look (`docs/bmo-window.md`, `push`): the paragraph is the lines a round's own turn carries, chat lines and system lines in the order they arrived, with no marker of
+  its own, and the agent's program takes them between tool calls. The turn takes the quiet
   instructions delivered meanwhile in the same paragraph.
 - **What no push put in reaches the agent in the closing check.** Words the turn refused or whose provider takes no words while it
   works, and words that came while the push was held back wait in the room's buffer. Once the message turn's answer comes back, the

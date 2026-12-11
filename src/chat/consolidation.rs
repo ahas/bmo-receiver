@@ -29,10 +29,9 @@ pub async fn due(receiver: &Receiver, agent: &str) -> bool {
   }
 }
 
-/// The instruction a session about to be folded consolidates its brain by: its marker, with the rule in the
-/// room's block.
+/// The instruction a session about to be folded consolidates its brain by: one whispered line of the system's own.
 pub fn instruction() -> String {
-  format!("{}\n", HANDOVER.chat.consolidate_marker)
+  super::instructions::plain(&HANDOVER.chat.tag, true, &HANDOVER.chat.consolidate, now_ms())
 }
 
 /// The session about to be folded asked one quiet turn to consolidate its brain, answering `chat_id` with that

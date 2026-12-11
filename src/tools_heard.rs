@@ -1,9 +1,8 @@
 //! The tool host's catalogue as the receiver hears it (docs/boundary-api.md, 「The tool host」; docs/wake.md,
 //! 「Quiet instructions」): the host's event stream heard for as long as the service runs, resumed after the last
 //! event read and opened afresh where the host holds that event no longer, and each tool placed, updated or
-//! removed told to every supervisor whose standing tool session holds one of its namespaces, as a marker and a
-//! fact that ride the agent's next round in any room and wake nobody. The rule the marker stands for, including
-//! how a tool is read before it is called, stands once in the room's block.
+//! removed told to every supervisor whose standing tool session holds one of its namespaces, as a whispered fact
+//! that rides the agent's next round in any room and wakes nobody.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,9 +20,8 @@ const REMOVED: &str = "tool.removed";
 // The status the host answers a cursor it holds no event after.
 const GONE: u16 = 410;
 
-/// The notice a supervisor is told of a change: the marker naming it, then the fact of what became of the tool
-/// and each entry with how it is reached and its summary. The rule the marker stands for stands once in the
-/// room's block, never in the notice.
+/// The notice a supervisor is told of a change: the fact of what became of the tool and the names of its entries,
+/// as one line.
 pub fn instruction(event: &ToolEvent) -> String {
   let said = &*TOOL_HOST;
   let change = &event.data;
@@ -31,10 +29,7 @@ pub fn instruction(event: &ToolEvent) -> String {
     .entries
     .iter()
     .map(|entry| {
-      fill_marks(
-        &said.entry,
-        &[("name", &entry.tool), ("reached", &entry.reached_by), ("summary", entry.summary.trim())],
-      )
+      fill_marks(&said.entry, &[("name", &entry.tool)])
     })
     .collect();
   let entries = if entries.is_empty() { said.no_entries.clone() } else { entries.join(&said.joint) };
@@ -45,9 +40,8 @@ pub fn instruction(event: &ToolEvent) -> String {
   } else {
     &said.placed
   };
-  let fact = fill_marks(line, &[("tool", &change.tool), ("entries", &entries)]);
 
-  format!("{}\n{fact}", said.marker)
+  fill_marks(line, &[("tool", &change.tool), ("entries", &entries)])
 }
 
 /// The supervisors a change concerns: each supervisor of the agency's whose standing tool session holds one

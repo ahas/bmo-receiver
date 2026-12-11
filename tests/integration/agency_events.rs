@@ -438,14 +438,15 @@ async fn a_closed_road_is_told_to_the_owner_once_its_command_set_apart_exactly_a
     (AGENT, OWNER, 0),
     "it opens the owner's turn"
   );
-  assert!(
-    rows[0].text.lines().any(|line| line == command),
-    "the command stands whole on a line: {}",
-    rows[0].text
+  assert_eq!(
+    rows[0].text,
+    format!(
+      "No road of the role builder can answer now. Why each road could not: claude-code: the login is gone; \
+       deepseek: the balance is spent. The owner reopens it with `{command}`. The first road reopens by itself \
+       at 2030-03-17T17:46:40Z."
+    ),
+    "one line, the command whole in backticks"
   );
-  assert!(rows[0].text.contains("claude-code: the login is gone; deepseek: the balance is spent"));
-  assert!(rows[0].text.contains("2030-03-17T17:46:40Z"), "{}", rows[0].text);
-  assert!(rows[0].text.contains("character for character"));
 
   // A newer fact of the same role takes the place of one not yet told, so none is said twice.
   heard.session.told(
@@ -633,19 +634,24 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
   heard.kept("overtime:run-2", 1).await;
 
   assert_eq!((order[0].agent.as_str(), order[0].chat_id), (AGENT, OWNER));
-  assert!(order[0].text.contains("Ask: #5"));
-  assert!(order[0].text.contains("Clock: 5 minutes"));
-  assert!(order[0].text.contains("Last activity: nothing recorded"));
-  assert!(order[0].text.contains("nothing cuts it without your verdict"), "{}", order[0].text);
+  let text = &order[0].text;
+
+  assert!(!text.contains('\n'), "the order is one line: {text}");
   assert!(
-    order[0].text.contains("`bmo-agency overtime --keep 5 [--for <length>]"),
-    "{}",
-    order[0].text
+    text.starts_with("ask #5: the run run-1 of worker-a (a job's turn) reached its clock; running for 10 minutes"),
+    "{text}"
   );
   assert!(
-    order[0].text.contains("`bmo-agency overtime --list`") && !order[0].text.contains("procedure"),
-    "the order carries its own judgement and names no procedure to read: {}",
-    order[0].text
+    text.ends_with(
+      "; clock 5 minutes; last activity nothing recorded; keep it with `bmo-agency overtime --keep 5` or cut it \
+       with `bmo-agency overtime --cut 5`; nothing is cut before a verdict"
+    ),
+    "{text}"
+  );
+  assert_eq!(
+    heard.count(r#"SELECT 1 FROM "instructions" WHERE "kind" = 'overtime:run-1' AND "publisher" = 'job'"#).await,
+    1,
+    "the order is told as a job's"
   );
 
   // The second order has been handed to a round, which a closing no longer withdraws.
@@ -679,11 +685,7 @@ async fn a_brain_reload_tells_the_named_agents_sessions_in_the_named_rooms_by_a_
 
   assert_eq!(rows[0].chat_id, ALONE, "only a room holding the agent's session is told");
   assert_eq!((rows[0].rides, rows[0].ride_until), (2, None), "it rides any room's round, for good");
-  assert!(
-    rows[0].text.contains(&format!("[{}] (a reference document", whole.display())),
-    "{}",
-    rows[0].text
-  );
+  assert_eq!(rows[0].text, format!("documents updated: {}", whole.display()));
 }
 
 #[tokio::test]
@@ -702,9 +704,5 @@ async fn a_reload_naming_no_rooms_carries_a_shipped_documents_text_read_from_the
   let rows = heard.kept(&format!("reload:{AGENT}"), 1).await;
 
   assert_eq!(rows[0].chat_id, ALONE);
-  assert!(
-    rows[0].text.contains(&format!("[{document}]\nThe note as it stands now.")),
-    "{}",
-    rows[0].text
-  );
+  assert_eq!(rows[0].text, format!("documents updated: {document}"));
 }

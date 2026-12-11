@@ -99,10 +99,10 @@ fn the_rounds_lines_carry_their_marks() {
 #[test]
 fn the_talks_name_the_owner_and_the_agent_by_their_marks() {
   assert_eq!(TALK.turns_given, 6);
-  assert!(TALK.item.head[0].contains("{id}"));
+  assert!(TALK.item.tag.contains("{id}") && TALK.document.tag.contains("{file}"));
   assert_eq!((TALK.owner.as_str(), TALK.agent.as_str()), ("{owner}", "{agent}"));
   assert!(CHAT_LINE.room.roster.contains("{agent}") && !CHAT_LINE.room.roster.contains("{owner}"));
-  assert_eq!(fill_marks(&TALK.says_now, &[("owner", "the-owner")]), "the-owner says now:");
+  assert_eq!(fill_marks(&TALK.owner, &[("owner", "the-owner")]), "the-owner");
 }
 
 #[test]
@@ -119,28 +119,19 @@ fn the_other_lines_carry_their_marks_and_numbers() {
   assert!(!KEEPALIVE.prompt.is_empty());
 }
 
-// Both consolidations, at a hand-off and before a fold, write each memory with the episodes it rests on as its
-// grounds, so a memory names what it was learned from (docs/unified-bmo.md, 「The brain's consolidation」).
+// A replacement's lines are each one tagged line of the system's own, and the first turn of the new session names how
+// it opens (docs/messages.md, 「The line grammar」).
 #[test]
-fn a_consolidation_writes_each_memory_on_its_grounds() {
-  for rule in [&HANDOVER.chat.ask_rule, &HANDOVER.chat.consolidate_rule] {
-    let learn = rule.find("brain_learn").expect(rule);
-    let grounds = rule.find("as its grounds").expect(rule);
-    let marked = rule.find("brain_consolidated").expect(rule);
+fn a_replacement_s_lines_are_short_and_each_names_what_it_asks() {
+  let chat = &HANDOVER.chat;
 
-    assert!(learn < grounds && grounds < marked, "{rule}");
-  }
-}
-
-// A clean close consolidates and folds as the hand-off's turn says, and writes no handoff of its own: its rule names
-// the hand-off's marker and the fold, and no file of its own (docs/unified-bmo.md, 「Replacing the session」).
-#[test]
-fn a_clean_close_consolidates_and_folds_as_the_hand_off_does_and_writes_no_handoff() {
-  let rule = &HANDOVER.chat.clean_rule;
-
-  assert!(rule.contains("{marker}") && rule.contains("{handoff}"), "{rule}");
-  assert!(rule.contains("brain_fold") && rule.contains("Write no handoff"), "{rule}");
-  assert!(!HANDOVER.chat.clean_marker.is_empty() && HANDOVER.chat.clean_marker != HANDOVER.chat.ask_marker);
+  assert_eq!(chat.tag, "session");
+  assert!(chat.ask.contains("{path}") && chat.handed.contains("{path}"));
+  assert!(!chat.consolidate.is_empty() && !chat.clean.is_empty() && chat.clean != chat.consolidate);
+  assert!(chat.lost != chat.carried && chat.carried != chat.handed);
+  assert!([&chat.ask, &chat.consolidate, &chat.clean, &chat.handed, &chat.carried, &chat.lost]
+    .iter()
+    .all(|line| !line.contains('\n')));
 }
 
 #[test]

@@ -130,7 +130,7 @@ pub fn asked(asker: &Asker, act: &Act) -> String {
     lines.push(fill_marks(&handed.via, &[("via", via)]));
   }
 
-  lines.join("\n")
+  lines.join("; ")
 }
 
 /// The line the asker is told where the answer it wanted back will not be brought: it has asked several rooms in a
@@ -160,17 +160,11 @@ pub async fn hand(
   chat_id: i64,
   asked: &str,
 ) -> Result<Handing, NotReceived> {
-  let text = format!(
-    "{}\n{}",
-    CHAT_ROUND.handed.marker,
-    fill_marks(
-      &CHAT_ROUND.handed.instruction,
-      &[("room", &chat_id.to_string()), ("who", &who(asker)), ("asked", asked)],
-    )
-  );
+  let text = fill_marks(&CHAT_ROUND.handed.line, &[("who", &who(asker)), ("asked", asked)]);
   let summary = asked.lines().next().unwrap_or_default().to_owned();
   let queued = Queued {
     sort: Some(&CHAT_ROUND.handed.sort),
+    publisher: Some(&CHAT_ROUND.handed.tag),
     summary: Some(&summary),
     via: asker.via.as_deref(),
     ..Queued::default()

@@ -471,19 +471,12 @@ async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_h
 
   assert_eq!(prompts.len(), 2, "{prompts:#?}");
   assert!(
-    prompts[0].contains(&CHAT_ROUND.voice.summary_rule_stated())
-      && CHAT_ROUND.voice.emotions.iter().all(|emotion| prompts[0].contains(emotion.as_str())),
-    "the room's block says what the marker asks for, every emotion listed: {}",
-    prompts[0]
-  );
-  assert!(
-    prompts[1].contains(&CHAT_ROUND.voice.summary_marker)
-      && !prompts[1].contains(&CHAT_ROUND.voice.summary_rule),
-    "the summary turn carries the marker, no instruction: {}",
+    prompts[1].lines().any(|line| line.starts_with("[voice][time:") && line.contains("]: brief message #")),
+    "the summary turn is one line under the voice tag, no instruction: {}",
     prompts[1]
   );
   assert!(
-    prompts[1].contains(&CHAT_ROUND.voice.summary) && !prompts[1].contains("The nightly backup finished."),
+    !prompts[1].contains("The nightly backup finished."),
     "the line is the session's own message, so the turn names it and carries it no more: {}",
     prompts[1]
   );
@@ -671,7 +664,7 @@ async fn a_lines_full_reading_is_the_script_its_agents_session_writes_sent_as_wr
   let prompts = owner.session.prompts();
 
   assert!(
-    prompts[0].contains("read out in full") && prompts[0].contains("Backup: done (2/2 disks, 0 errors)."),
+    prompts[0].lines().any(|line| line.starts_with("[voice][time:") && line.contains("]: read message #21")),
     "{}",
     prompts[0]
   );
@@ -752,7 +745,7 @@ async fn a_send_the_agent_asks_into_the_room_during_its_summary_turn_is_refused_
     owner.session.prompts().len() == 2 && owner.session.working()
   })
   .await;
-  assert!(owner.session.prompts()[1].contains(&CHAT_ROUND.voice.summary_marker));
+  assert!(owner.session.prompts()[1].lines().any(|line| line.starts_with("[voice][time:")));
 
   for act in [say(LINE), talk(LINE)] {
     let answer = sent(&owner, OWNER, act).await;

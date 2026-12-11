@@ -310,13 +310,9 @@ async fn a_round_holding_a_relayed_answer_is_recorded_as_nobody_s_own() {
   turns
     .instruct(
       OWNER,
-      &format!(
-        "{}\n{}",
-        CHAT_ROUND.relay.marker,
-        fill_marks(
-          &CHAT_ROUND.relay.answer,
-          &[("chat", &GROUP.to_string()), ("opening", "an order"), ("answer", "what that room said")]
-        )
+      &fill_marks(
+        &CHAT_ROUND.relay.answer,
+        &[("chat", &GROUP.to_string()), ("answer", "what that room said")],
       ),
       Some(RELAY_SORT),
     )
@@ -485,13 +481,9 @@ async fn a_relayed_line_is_recorded_as_it_is_handed_to_the_working_turn() {
   turns
     .instruct(
       OWNER,
-      &format!(
-        "{}\n{}",
-        CHAT_ROUND.relay.marker,
-        fill_marks(
-          &CHAT_ROUND.relay.answer,
-          &[("chat", &GROUP.to_string()), ("opening", "an order"), ("answer", "what that room said")]
-        )
+      &fill_marks(
+        &CHAT_ROUND.relay.answer,
+        &[("chat", &GROUP.to_string()), ("answer", "what that room said")],
       ),
       Some(RELAY_SORT),
     )
@@ -575,7 +567,7 @@ async fn a_line_read_aloud_records_no_turn() {
   let turns = Turns::on(StandInSession::new(SESSION, ANSWER).holding_the_first()).await;
   let conversations = turns.added.clone();
 
-  let reading = tokio::spawn(async move { conversations.spoken(OWNER, "a line said aloud").await });
+  let reading = tokio::spawn(async move { conversations.spoken(OWNER, 1).await });
 
   turns.working().await;
 

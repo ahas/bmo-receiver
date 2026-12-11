@@ -122,7 +122,7 @@ async fn an_item_talk_is_answered_and_its_head_names_the_item() {
 
   let asked_turn = taker.asked.lock().unwrap();
 
-  assert!(head(&asked_turn[0])[0].contains("item #900"));
+  assert_eq!(head(&asked_turn[0]), ["[talk][item:900]", "item: Talk about items (waiting)"]);
   assert_eq!(asked_turn[0].said, "Where is it?");
   assert!(asked_turn[0].turns.is_empty());
 }

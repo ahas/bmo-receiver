@@ -12,16 +12,11 @@ silent_seconds = 60
 kind = "tools-changed"
 sort = "tools-changed"
 summary = "The tool host's {tool} changed"
-# The short marker a change's notice opens on, and the rule the room's block carries for it: what the facts after
-# the marker say, that a tool is read with `bmo use <tool> --describe` before it is called, and that nothing needs
-# saying in any room. The notice itself carries only the marker and the facts.
-marker = "TOOL HOST CHANGED."
-rule = "WHEN A QUIET INSTRUCTION IS MARKED {marker} — the tool host's catalogue changed, and the facts after the marker say what became of the tool and each of its entries. Read a tool with `bmo use <tool> --describe` before you call it, and never call one this list says is gone. Nothing needs saying in any room: this only tells you what your tools are now."
-# What became of the {tool}, and its {entries}, each written as `entry` with its full {name}, how it is
-# {reached} and the first sentence of its description ({summary}), joined by `joint`.
-placed = "The tool host now serves {tool}: {entries}."
-updated = "The tool host serves an updated {tool}, replacing the version it served before: {entries}."
-removed = "The tool host no longer serves {tool}; these entries are gone: {entries}."
-entry = "{name} ({reached}) — {summary}"
-joint = "; "
+# What became of the {tool}, and its {entries}, each written as its full {name}, joined by `joint`: one line, told
+# under the tag the kind names and as a whisper, since nothing needs saying in any room.
+placed = "{tool} placed: {entries}"
+updated = "{tool} updated: {entries}"
+removed = "{tool} removed: {entries}"
+entry = "{name}"
+joint = ", "
 no_entries = "no entry shown to a session"

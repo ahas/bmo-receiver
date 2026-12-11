@@ -16,14 +16,13 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
-use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{TOKEN, posted_to};
 use crate::integration::common::session::{
-  StandInSession, handoff_path, prompt_documents, writing_handoff,
+  StandInSession, handoff_path, prompt_documents, session_words, writing_handoff,
 };
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
@@ -182,23 +181,13 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
 
   assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
 
-  // The one turn asked consolidates and folds by its marker, whose rule stands in the room's block, and names no
-  // handoff file.
+  // The one turn asked is the clean close, one whispered line of the system's own, and names no handoff file.
   let turns = session.turns.lock().unwrap().clone();
 
   assert_eq!(turns.len(), 1, "one turn is asked: {:?}", session.prompts());
-  assert!(turns[0].prompt.starts_with(&HANDOVER.chat.clean_marker), "{}", turns[0].prompt);
-  assert!(!turns[0].prompt.contains(&HANDOVER.chat.ask_marker), "{}", turns[0].prompt);
+  assert_eq!(session_words(&turns[0].prompt), Some(HANDOVER.chat.clean.as_str()), "{}", turns[0].prompt);
+  assert!(!turns[0].prompt.contains("handoff to "), "{}", turns[0].prompt);
   assert_eq!(handoff_path(&turns[0].prompt), None, "no handoff file is named");
-
-  let block = &turns[0].room.as_ref().expect("the turn carries its room's block").text;
-  let rule = fill_marks(
-    &HANDOVER.chat.clean_rule,
-    &[("marker", &HANDOVER.chat.clean_marker), ("handoff", &HANDOVER.chat.ask_marker)],
-  );
-
-  assert!(block.contains(&rule), "the clean rule stands in the block");
-  assert!(rule.contains(&HANDOVER.chat.ask_marker) && rule.contains("brain_fold"), "{rule}");
 
   // Nothing is kept for the fresh session, and it is marked to start clean.
   assert_eq!(stood.kept(&pending_key(AGENT)).await, None);
@@ -230,13 +219,10 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
 
   assert!(waited.is_ok(), "the round never ended");
 
-  // A note rides at the head of the first turn; here the room's block, which names every marker's rule, comes
-  // first.
+  // A note rides at the head of the first turn; this one carries none.
   let first = &session.prompts()[1];
 
-  for marker in [&HANDOVER.chat.handed_marker, &HANDOVER.chat.carried_marker, &HANDOVER.chat.lost_marker] {
-    assert!(!first.starts_with(marker.as_str()), "the first turn opens on {marker}: {first}");
-  }
+  assert!(session_words(first).is_none(), "the first turn opens on a note: {first}");
 
   assert!(!first.contains("an old answer"), "no transcript rides the first turn: {first}");
   assert_eq!(stood.kept(&clean_key(AGENT, None)).await, None, "the mark is taken once");

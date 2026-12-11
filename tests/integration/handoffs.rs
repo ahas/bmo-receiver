@@ -32,6 +32,8 @@ use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun, woken,
 };
 
+// The line a new session opens on, naming the handoff file it reads.
+const NEW: &str = "]: new session, handoff ";
 const NOTE: &str = "what the closing session was in the middle of";
 
 #[tokio::test]
@@ -135,7 +137,7 @@ async fn a_session_whose_turn_cannot_be_carried_hands_nothing_over() {
   let session = Arc::new(
     StandInSession::new("agent-c@agent", "unused")
       .acting(writing_handoff(NOTE))
-      .refusing("HANDOFF ASK."),
+      .refusing("handoff to "),
   );
   let mut agent = owned_by(registration("agent-c", "Agent X", vec![ADDRESS], None), OWNERS_ACCOUNT);
 
@@ -360,7 +362,7 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
   assert!(waited.is_ok(), "the round never ended");
 
   let prompt = &session.prompts()[0];
-  let note = prompt.find(NOTE).unwrap_or_else(|| panic!("the handoff is not carried: {prompt}"));
+  let note = prompt.find(NEW).unwrap_or_else(|| panic!("the handoff is not carried: {prompt}"));
   let brain = prompt
     .find(&CHAT_ROUND.index.hint)
     .unwrap_or_else(|| panic!("the brain's index is not in the room's block: {prompt}"));
@@ -577,7 +579,7 @@ async fn words_said_while_a_session_is_handed_off_are_the_fresh_sessions_first_t
   until_turns(&runner, &session, 2).await;
 
   let first = &session.prompts()[1];
-  let note = first.find(NOTE).unwrap_or_else(|| panic!("the handoff is not carried: {first}"));
+  let note = first.find(NEW).unwrap_or_else(|| panic!("the handoff is not carried: {first}"));
   let words = first.find(MEANWHILE).unwrap_or_else(|| panic!("the words are not carried: {first}"));
 
   assert!(note < words, "the handoff, then the words: {first}");
@@ -611,7 +613,7 @@ async fn words_a_failed_round_gave_back_go_to_the_fresh_sessions_first_turn_once
   until_turns(&runner, &session, 3).await;
 
   let first = &session.prompts()[2];
-  let note = first.find(NOTE).unwrap_or_else(|| panic!("the handoff is not carried: {first}"));
+  let note = first.find(NEW).unwrap_or_else(|| panic!("the handoff is not carried: {first}"));
   let words = first.find(WAITING).unwrap_or_else(|| panic!("the words are not carried: {first}"));
 
   assert!(note < words, "the handoff, then the words: {first}");

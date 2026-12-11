@@ -513,3 +513,10 @@ pub fn handoff_path(prompt: &str) -> Option<String> {
     .filter(|line| line.contains("/handoffs/") && line.trim_end().ends_with(".md"))
     .find_map(|line| line.find('/').map(|at| line[at..].trim_end().to_owned()))
 }
+
+/// The words of the system's own whispered session line a prompt opens on, where it opens on one.
+pub fn session_words(prompt: &str) -> Option<&str> {
+  let first = prompt.lines().next()?;
+
+  first.strip_prefix("[session][whisper][time:")?.split_once("]: ").map(|(_, words)| words)
+}

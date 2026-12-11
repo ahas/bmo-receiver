@@ -1,5 +1,5 @@
-//! The talks' composition (docs/api.md, 「Talks」, `POST /talks`): a turn restates only the last
-//! few turns, each clipped, and a subject's head names what it is about.
+//! The talks' composition (docs/api.md, 「Talks」, `POST /talks`): a turn is one tagged line of the system's own, the
+//! last few turns restated as notes under it, each clipped, and a subject's head names what it is about.
 
 use bmo_receiver::chat::talk::{
   DocumentTopic, ItemTopic, SaidTurn, clip, document_request, item_request, prompt,
@@ -14,10 +14,13 @@ fn a_turn_restates_only_the_last_few_turns_each_clipped() {
       text: format!("turn {at}"),
     })
     .collect();
-  let written = prompt(&["HEAD".to_owned()], &turns, "now", "Owner", "Agent A");
+  let written = prompt(&["[talk][about:thing]".to_owned()], &turns, "now", "Owner", "Agent A", 0);
+  let lines: Vec<&str> = written.lines().collect();
 
-  assert!(!written.contains("turn 0") && !written.contains("turn 1\n"));
-  assert!(written.ends_with(&format!("{}\nnow", TALK.says_now.replace("{owner}", "Owner"))));
+  assert_eq!(lines[0], "[talk][about:thing][time:01-01 09:00]: now");
+  assert_eq!(lines.len(), 1 + TALK.turns_given);
+  assert_eq!(lines[1], "before: Owner: turn 2");
+  assert_eq!(lines[TALK.turns_given], "before: Agent A: turn 7");
   assert_eq!(clip("abcdef", 3), "abc…");
 }
 
@@ -39,11 +42,10 @@ fn an_item_turn_opens_on_the_item_by_its_number_title_and_state() {
     "Where is it?".into(),
   );
 
-  assert!(
-    request
-      .head
-      .iter()
-      .any(|line| line.contains("item #900") && line.contains("winding down"))
+  assert_eq!(request.head, ["[talk][item:900]", "item: Talk about items (winding down)"]);
+  assert_eq!(
+    prompt(&request.head, &request.turns, &request.said, "Owner", "Agent A", 0),
+    "[talk][item:900][time:01-01 09:00]: Where is it?\nitem: Talk about items (winding down)"
   );
 }
 
@@ -57,15 +59,20 @@ fn a_document_turn_carries_the_passage_selected_under_its_heading() {
       file: "/repo/docs/wake.md".into(),
       version: "a".repeat(64),
       heading: Some("The window".into()),
-      passage: Some("A room that woke the agent keeps a window.".into()),
+      passage: Some("A room that woke the agent\nkeeps a window.".into()),
       translated: true,
     },
     vec![],
     "Why three minutes?".into(),
   );
-  let written = &request.head;
 
-  assert!(written.iter().any(|line| line.contains("docs/wake.md")));
-  assert!(written.join("\n").contains("A room that woke the agent keeps a window."));
-  assert!(written.join("\n").contains("The window"));
+  assert_eq!(
+    request.head,
+    [
+      "[talk][document:/repo/docs/wake.md]",
+      "document: docs/wake.md (docs, written by the jobs), version sha256:aaaaaaaaaaaa",
+      "passage under the heading \"The window\", selected in the viewer's translation, not in the original: A room \
+       that woke the agent\n  keeps a window.",
+    ]
+  );
 }

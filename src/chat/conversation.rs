@@ -20,14 +20,12 @@ use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 
 use super::ask::Carry;
-use super::context::{remember_held, sent_prompt};
 use super::health::{FailureOrders, RoomHealth};
 use super::lane::Lane;
 use super::mid_turn::{Paragraph, Push};
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::{OutgoingReply, Sender};
-use super::room::room_context;
 use super::talk::{TalkFailure, TalkRequest};
 use super::thread::ThreadMark;
 use super::touch::TouchAnswer;
@@ -2950,7 +2948,12 @@ impl Conversations {
     let asking = Asking {
       chat_id,
       session: held.session.clone().unwrap_or_default(),
-      prompt: format!("{}\n{}", CHAT_ROUND.voice.summary_marker, CHAT_ROUND.voice.summary),
+      prompt: super::instructions::plain(
+        &CHAT_ROUND.voice.tag,
+        false,
+        &fill_marks(&CHAT_ROUND.voice.brief, &[("id", &sent.message_id.to_string())]),
+        now_ms(),
+      ),
       via: (!via.is_empty()).then(|| via.to_owned()),
       privileged: held.all_from_owner,
       answers: vec![],
@@ -2996,7 +2999,7 @@ impl Conversations {
   /// A line written as a spoken script by the agent's own session in the line's room (docs/voiced-notices.md,
   /// 「The full reading on a line's chip」): one turn of the reading's quiet instruction, held behind any
   /// round of the agent's; none where the session wrote nothing or the turn failed.
-  pub async fn spoken(&self, chat_id: i64, line: &str) -> Option<String> {
+  pub async fn spoken(&self, chat_id: i64, message_id: i64) -> Option<String> {
     // A session past its cache lifetime is never woken (docs/unified-bmo.md, 「Replacing the session」).
     match super::cache::expired(self.receiver().db(), self.lane()).await {
       Ok(false) => {}
@@ -3016,10 +3019,11 @@ impl Conversations {
     let asking = Asking {
       chat_id,
       session: String::new(),
-      prompt: format!(
-        "{}\n{}",
-        CHAT_ROUND.voice.reading_marker,
-        fill_marks(&CHAT_ROUND.voice.reading, &[("line", line)])
+      prompt: super::instructions::plain(
+        &CHAT_ROUND.voice.tag,
+        false,
+        &fill_marks(&CHAT_ROUND.voice.read, &[("id", &message_id.to_string())]),
+        now_ms(),
       ),
       via: None,
       privileged: false,
@@ -3239,7 +3243,7 @@ impl Conversations {
     let now = now_ms();
     let row = one(
       db,
-      r#"SELECT "id", "reply_to", "opening" FROM "say_relays"
+      r#"SELECT "id", "reply_to" FROM "say_relays"
          WHERE "chat_id" = $1 AND "delivered_at" IS NULL AND "order_id" IS NULL AND "expires_at" > $2
          ORDER BY "id" ASC LIMIT 1"#,
       vec![chat_id.into(), now.into()],
@@ -3248,11 +3252,7 @@ impl Conversations {
     .ok()
     .flatten();
     let Some(row) = row else { return };
-    let (Ok(id), Ok(reply_to), Ok(opening)) = (
-      row.try_get::<i64>("", "id"),
-      row.try_get::<i64>("", "reply_to"),
-      row.try_get::<String>("", "opening"),
-    ) else {
+    let (Ok(id), Ok(reply_to)) = (row.try_get::<i64>("", "id"), row.try_get::<i64>("", "reply_to")) else {
       return;
     };
 
@@ -3264,16 +3264,11 @@ impl Conversations {
     .await;
     println!("answer from chat {chat_id} relayed to chat {reply_to}");
 
-    let text = format!(
-      "{}\n{}",
-      CHAT_ROUND.relay.marker,
-      fill_marks(
-        &CHAT_ROUND.relay.answer,
-        &[("chat", &chat_id.to_string()), ("opening", &opening), ("answer", answer)],
-      )
-    );
+    let text =
+      fill_marks(&CHAT_ROUND.relay.answer, &[("chat", &chat_id.to_string()), ("answer", answer)]);
     let queued = super::instructions::Queued {
       sort: Some(super::relays::RELAY_SORT),
+      publisher: Some(&CHAT_ROUND.relay.tag),
       ..super::instructions::Queued::default()
     };
 
@@ -3467,77 +3462,16 @@ impl Conversations {
   }
 
   /// What a line a person typed into the default answerer's program at `at_ms` goes with (docs/bmo-window.md,
-  /// 「A line typed into the program」): a round of the owner's private chat holding the line as one new message
-  /// of his, built by the round's own prompt builder over the window's own selection and opened against the
-  /// program's session, which then holds what went in full. Nothing is asked and nothing waits behind a running
-  /// round: the person's turn is already under way in the program, and its answer is the program's.
-  pub async fn typed_line(&self, text: &str, session_id: &str, at_ms: i64) -> Result<String, Fault> {
-    let receiver = self.receiver();
-    let db = receiver.db();
-    let owner = self.owner();
-    let room_id = self
+  /// 「A line typed into the program」): the line itself as one of the system's own, under its tag. Nothing is asked
+  /// and nothing waits behind a running round: the person's turn is already under way in the program, and its
+  /// answer is the program's.
+  pub async fn typed_line(&self, text: &str, _session_id: &str, at_ms: i64) -> Result<String, Fault> {
+    self
       .own_account_room()
       .await
       .ok_or_else(|| Fault::new("the account the agent belongs to has no private room"))?;
-    let name = crate::receiver::reads::display_name(db, owner)
-      .await?
-      .unwrap_or_else(|| CHAT_ROUND.typed.nameless.clone());
-    let batch = [super::typed::message(text, room_id, owner, &name, at_ms)];
-    let pending: HashSet<i64> = self
-      .state()
-      .queue
-      .get(&room_id)
-      .map(|gathering| gathering.iter().map(|message| message.message_id).collect())
-      .unwrap_or_default();
-    let queue_line = self.queue_line(room_id).await;
-    let composed = prompt::compose(
-      &receiver,
-      &Round {
-        agent: self.agent(),
-        lane: self.lane(),
-        chat_id: room_id,
-        room: prompt::quiet_room(&receiver, room_id).await?,
-        owner,
-        batch: &batch,
-        instructions: &[],
-        instruction_ids: &[],
-        events: &[],
-        force: true,
-        tools_allowed: true,
-        waited_on: &HashSet::new(),
-        first_call: false,
-        all_from_owner: true,
-        session: Some(session_id),
-        pending: &pending,
-        queue_line: &queue_line,
-        woken: None,
-        reader: Some(receiver.roads()),
-        round: None,
-      },
-    )
-    .await?;
-    let room = room_context(&receiver, self.agent(), room_id, None).await?;
-    let written = composed.prompt.clone();
-    let (sent, _, notes) =
-      sent_prompt(&receiver, Some(session_id), Some(&room), true, self.agent(), &written).await?;
 
-    // A note the line's context carried is one the session now holds, and no round hands it again.
-    for note in &notes {
-      super::situation::keep(receiver.db(), session_id, note).await?;
-    }
-
-    remember_held(
-      &receiver,
-      Some(session_id),
-      session_id,
-      Some(&room),
-      true,
-      &written,
-      composed.selection.thread_mark,
-    )
-    .await?;
-
-    Ok(super::typed::context(&sent))
+    Ok(super::typed::context(text, at_ms))
   }
 
   /// A turn of a console talk (docs/unified-bmo.md, 「Console conversation in the private chat」): the owner
@@ -3706,7 +3640,6 @@ impl Follower {
       consumed,
       tools_allowed,
       reader: Some(conversations.0.receiver.roads()),
-      announced: true,
     })
     .await;
     let mut state = conversations.state();
