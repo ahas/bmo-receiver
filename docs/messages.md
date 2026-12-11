@@ -231,8 +231,9 @@ and when a room sees it typing.
   message: it stands in the round log alone, and every round ends as a silent one does, its read mark kept and
   its room answered. A `say` of the working round puts its words into a room the agent answers, through the
   round's own gates, and everything that follows the room's answer going out follows that send: the room's
-  window, its situation note, the sent event, the hand to the receiver, the relays waiting on the round's orders
-  and the summary of a notice turn. A line is pinned to the message the call names and, where it names none, to
+  window, its situation note, the sent event, the hand to the receiver and the relays waiting on the round's
+  orders. The summary of a notice turn is no part of a `say`: the round keeps the last line it sent into its own
+  room and asks the session for the summary at its end, before it lets the room go. A line is pinned to the message the call names and, where it names none, to
   the message the turn answers; an answer folded where its road's dialect folds (`docs/wake.md`, 「Folds」).
 - **Each send is an entry of the send tool** (`docs/chat-mcp.md`), and some are a noun of the receiver's command
   line (docs/boundary-api.md, 「The unit command」). A send holding no words is carried in the agent's own round,

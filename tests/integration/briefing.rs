@@ -440,7 +440,8 @@ async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_h
           emotion_line(&CHAT_ROUND.voice.emotions[1])
         ),
       ])
-      .holding_turn(1),
+      .holding_turn(1)
+      .busy(),
     Some(VOICE),
   )
   .await;
@@ -454,11 +455,16 @@ async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_h
     owner.session.prompts().len() == 1 && owner.session.working()
   })
   .await;
-  let said = sent(&owner, OWNER, say("The nightly backup finished.")).await;
+  let said =
+    tokio::time::timeout(Duration::from_secs(5), sent(&owner, OWNER, say("The nightly backup finished.")))
+      .await
+      .expect("the say answers while the notice turn works, asking the session for no turn of its own");
 
   assert!(said.get("refusal").is_none(), "the notice round says its line: {said}");
+  assert_eq!(owner.session.prompts().len(), 1, "no summary turn while the notice turn works");
   owner.session.let_go();
   owner.over(2).await;
+  assert_eq!(owner.session.refused(), 0, "the summary turn waits for the round's end");
 
   let prompts = owner.session.prompts();
 

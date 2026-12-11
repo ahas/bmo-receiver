@@ -379,6 +379,9 @@ struct Conv {
   // Whether the round working here put words in the room with its own `say` calls: such a round ends answered,
   // with no skip written and its window restarted by the send itself.
   said: bool,
+  // The last line the working round sent into this room with its own `say`, and the road it went on: the line its
+  // notice turn's summary names once the round ends.
+  last_line: Option<(Sent, String)>,
   // The round working here, as its own sends read it; none before its turn is carried and none once it ends.
   working: Option<Working>,
 }
@@ -641,6 +644,7 @@ impl Conv {
       carried: None,
       given_back: 0,
       said: false,
+      last_line: None,
       working: None,
     }
   }
@@ -1836,7 +1840,7 @@ impl Conversations {
   /// hold on the agent, the verb the road performs and the agent's standing to send there — then the send on the
   /// road the turn answers on, tried the policy's number of times, then everything that follows the room's answer
   /// going out: the window, the situation note, the sent event, the hand to the receiver, the relays waiting on
-  /// the round's orders and the summary of a notice turn (docs/messages.md, 「What an agent can send back」).
+  /// the round's orders (docs/messages.md, 「What an agent can send back」).
   /// `turn_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the
   /// words go into, `chat_id` — the same room wherever the call named none.
   pub async fn say(
@@ -1917,8 +1921,14 @@ impl Conversations {
       conv.asked_at = None;
     }
 
+    // The line stays for the summary of a notice turn, which the round ends with: asking the session for it here
+    // would put a turn into the session the round is still working in.
     if let Some(conv) = self.state().active.get_mut(&turn_chat) {
       conv.said = true;
+
+      if chat_id == turn_chat {
+        conv.last_line = Some((sent.clone(), via.clone().unwrap_or_default()));
+      }
     }
 
     target.restart_window(chat_id).await;
@@ -1952,24 +1962,6 @@ impl Conversations {
 
     if let Err(why) = super::relays::arm(receiver.db(), chat_id, &ids).await {
       eprintln!("chat {chat_id}: the relays waiting on this round's orders were not armed: {why}");
-    }
-
-    // A notice turn of the room the agent's owner account is reached in is heard as well as read
-    // (docs/voiced-notices.md, 「The summary of a notice turn」): nobody spoke in its round, and it sent a line.
-    let agents = rows::agent_message_ids(receiver.db(), chat_id, &working.batch)
-      .await
-      .unwrap_or_default();
-
-    if !super::briefing::somebody_spoke(&working.batch, &agents)
-      && working.instructions > 0
-      && target.own_account_room().await == Some(chat_id)
-      && super::briefing::speaks(&receiver, target.agent()).await
-    {
-      let mut held = target.state().active.get(&chat_id).map(|conv| conv.held.clone());
-
-      if let Some(held) = held.as_mut() {
-        target.summarise(chat_id, held, via.as_deref().unwrap_or_default(), &sent).await;
-      }
     }
 
     Ok(sent)
@@ -2066,6 +2058,7 @@ impl Conversations {
       conv.in_flight = true;
       // The round has said nothing yet, and stands by no name yet.
       conv.said = false;
+      conv.last_line = None;
       conv.working = None;
     }
 
@@ -2654,12 +2647,12 @@ impl Conversations {
       && !instructions.is_empty()
       && Self::agent_only_round(&receiver, &record.settling).await
     {
-      return self.silent_end(chat_id, &batch, &held, None).await;
+      return self.silent_end(chat_id, &batch, &mut held, None).await;
     }
 
     // A turn that says nothing sends nothing.
     if stripped.is_empty() {
-      return self.silent_end(chat_id, &batch, &held, None).await;
+      return self.silent_end(chat_id, &batch, &mut held, None).await;
     }
 
     let reply = Reply {
@@ -2703,7 +2696,7 @@ impl Conversations {
     // (docs/messages.md, 「What an agent can send back」). The round log keeps the text, and the round ends as a
     // silent one does — its read mark kept and its room answered — its skip written only where the round said
     // nothing at all.
-    self.silent_end(chat_id, &batch, &held, None).await?;
+    self.silent_end(chat_id, &batch, &mut held, None).await?;
 
     log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
 
@@ -2721,20 +2714,28 @@ impl Conversations {
     &self,
     chat_id: i64,
     batch: &[Inbound],
-    held: &Held,
+    held: &mut Held,
     reason: Option<&str>,
   ) -> Result<(), Failure> {
     self.keep_session(chat_id, held);
 
-    let (consumed, said) = {
+    let (consumed, said, line) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
         return Ok(());
       };
 
       conv.asked_at = None;
-      (conv.held.last_consumed_id, conv.said)
+      (conv.held.last_consumed_id, conv.said, conv.last_line.take())
     };
+
+    // The round still holds the session, so the summary of a notice turn is asked of it here, once the round's
+    // own turn is over (docs/voiced-notices.md, 「The summary of a notice turn」).
+    if let Some((sent, via)) = line
+      && self.summary_owed(chat_id, batch).await
+    {
+      self.summarise(chat_id, held, &via, &sent).await;
+    }
 
     self.persist(held).await;
 
@@ -2807,6 +2808,24 @@ impl Conversations {
     {
       eprintln!("chat {chat_id}: the situation note was not kept on the judged messages: {}", why.detail);
     }
+  }
+
+  // Whether the round that ends heard nobody speak and carried quiet instructions in the room the agent's owner
+  // account is reached in, and the agent speaks: a notice turn that is heard as well as read.
+  async fn summary_owed(&self, chat_id: i64, batch: &[Inbound]) -> bool {
+    let receiver = self.receiver();
+    let agents = rows::agent_message_ids(receiver.db(), chat_id, batch).await.unwrap_or_default();
+    let instructions = self
+      .state()
+      .active
+      .get(&chat_id)
+      .and_then(|conv| conv.working.as_ref().map(|working| working.instructions))
+      .unwrap_or(0);
+
+    !super::briefing::somebody_spoke(batch, &agents)
+      && instructions > 0
+      && self.own_account_room().await == Some(chat_id)
+      && super::briefing::speaks(&receiver, self.agent()).await
   }
 
   // A notice turn's summary, written by the same session in one turn of the summary's quiet instruction once
