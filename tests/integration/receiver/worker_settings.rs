@@ -169,6 +169,7 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "voiceSeconds": null,
         "voiceState": null,
         "replyToMessageId": null,
+        "quotedPassage": null,
         "answerSeconds": null,
         "round": null,
         "album": null,
