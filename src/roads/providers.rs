@@ -295,6 +295,7 @@ impl Carried {
       text: text.to_owned(),
       silent: false,
       fold: false,
+      mentions: vec![],
     })
   }
 }
@@ -601,6 +602,7 @@ pub fn file_sends(files: &[Weighed], caption: &str, limit: Option<u64>, takes: T
           text: caption.to_owned(),
           silent: false,
           fold: false,
+          mentions: vec![],
         },
         files: vec![],
       },

@@ -475,6 +475,7 @@ impl Sends {
       reply_to_message_id: asked.reply_to_message_id,
       account_id: asked.account_id,
       messenger_account: None,
+      quoted_passage: None,
     };
     // An agent's send that names no voice goes in the one its answers go in there: the service's own where its
     // account is the one the service answers the room by, its own account where one stands in the room, else its
