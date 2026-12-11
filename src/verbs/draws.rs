@@ -704,6 +704,7 @@ pub async fn draw(
           text: line.clone(),
           silent: false,
           fold: false,
+          mentions: Vec::new(),
         },
       ),
     )

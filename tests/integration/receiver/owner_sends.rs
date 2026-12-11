@@ -16,7 +16,7 @@ use axum::{
   extract::Request,
   http::StatusCode,
 };
-use bmo_chat_client::{AlbumItem, ChatCapability, ChatSend, ChatVerb, ChatVoice, FileItem};
+use bmo_chat_client::{AlbumItem, ChatCapability, ChatMention, ChatSend, ChatVerb, ChatVoice, FileItem};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -154,7 +154,8 @@ async fn a_line_the_owner_typed_in_his_own_chat_is_kept_under_a_console_number_a
       ChatSend::Text {
         text: "Later, please.".to_owned(),
         silent: false,
-        fold: false
+        fold: false,
+        mentions: Vec::new(),
       },
       Some(ChatVoice::HumanReader)
     )],
@@ -172,6 +173,49 @@ async fn a_line_the_owner_typed_in_his_own_chat_is_kept_under_a_console_number_a
       .await,
     ["owner-a".to_owned()],
     "the owner's words stand under the name the console gives, never the agent's name",
+  );
+}
+
+#[tokio::test]
+async fn the_people_a_line_names_cross_to_the_room_service_as_spans_of_the_trimmed_words_in_utf16_units() {
+  let (_scratch, port, road) = stood(&[ROOM]).await;
+  let span =
+    |offset: u32, length: u32, person: i64| json!({ "offset": offset, "length": length, "person": person });
+  let (status, _) = asked(
+    &port,
+    &format!("/rooms/{OWNER}/words"),
+    TOKEN,
+    json_post(json!({
+      "account": OWNERS_ACCOUNT,
+      "name": "owner-a",
+      "text": "  \u{1F600} Ada and Bo  ",
+      // Ada after the picture, which counts as two units; one that starts in the trimmed blank, one past the end and one with no length.
+      "mentions": [span(5, 3, 42), span(0, 4, 7), span(13, 2, 43), span(17, 9, 8), span(12, 0, 9)],
+    })),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED);
+  assert_eq!(
+    road.sent().iter().map(|held| held.send.clone()).collect::<Vec<ChatSend>>(),
+    [ChatSend::Text {
+      text: "\u{1F600} Ada and Bo".to_owned(),
+      silent: false,
+      fold: false,
+      mentions: vec![
+        ChatMention {
+          offset: 3,
+          length: 3,
+          person: 42
+        },
+        ChatMention {
+          offset: 11,
+          length: 2,
+          person: 43
+        },
+      ],
+    }],
+    "each name is carried at its own place in the words as they went out, and a span outside them is dropped",
   );
 }
 
@@ -235,7 +279,8 @@ async fn a_line_the_owner_typed_in_another_room_is_kept_as_his_and_carried_to_it
     [ChatSend::Text {
       text: "The game begins.".to_owned(),
       silent: false,
-      fold: false
+      fold: false,
+      mentions: Vec::new(),
     }]
     .to_vec(),
   );
@@ -370,7 +415,8 @@ async fn a_reply_to_a_message_the_room_does_not_hold_is_refused_and_one_it_holds
     [ChatSend::Text {
       text: "words".to_owned(),
       silent: false,
-      fold: false
+      fold: false,
+      mentions: Vec::new(),
     }]
     .to_vec(),
   );

@@ -7,7 +7,7 @@ use axum::{
   extract::{Multipart, Path, State},
   http::StatusCode,
 };
-use bmo_chat_client::{ChatFileKind, FileBody, FileItem, MessageFile};
+use bmo_chat_client::{ChatFileKind, ChatMention, FileBody, FileItem, MessageFile};
 use receiver_codes::{Code, FileUnsent, OwnerSendRefusal};
 use receiver_policy::roads::ROADS;
 use serde::Deserialize;
@@ -98,6 +98,31 @@ pub(super) struct Speaking {
   pub said_by: SaidBy,
 }
 
+/// The mentions of words that were trimmed, moved to the trimmed text's own places and kept where they still stand
+/// whole inside it; a span is counted in UTF-16 code units, as the mention carries it.
+pub(super) fn mentions_in(written: &str, trimmed: &str, mentions: Vec<ChatMention>) -> Vec<ChatMention> {
+  let lead = written.len() - written.trim_start().len();
+  let lead = written[..lead].encode_utf16().count();
+  let end = trimmed.encode_utf16().count();
+
+  mentions
+    .into_iter()
+    .filter_map(|mention| {
+      let start = usize::try_from(mention.offset).ok()?.checked_sub(lead)?;
+      let stop = start.checked_add(usize::try_from(mention.length).ok()?)?;
+
+      if mention.length == 0 || stop > end {
+        return None;
+      }
+
+      Some(ChatMention {
+        offset: u32::try_from(start).ok()?,
+        ..mention
+      })
+    })
+    .collect()
+}
+
 /// Words to put into a room as they were written: refused where nothing is left, where the receiver does not hold
 /// the room, and where the room is archived.
 pub(super) async fn speakable(receiver: &Receiver, chat_id: i64, text: &str) -> Result<String, Refusal> {
@@ -129,6 +154,7 @@ pub(super) async fn said(
   text: &str,
   reply_to: Option<&Value>,
   speaking: Speaking,
+  mentions: Vec<ChatMention>,
 ) -> Result<i64, Refusal> {
   let reply = reply_target(receiver, chat_id, reply_to).await?;
   let message_id = record::next_number(receiver.db(), chat_id).await.map_err(store)?;
@@ -162,7 +188,7 @@ pub(super) async fn said(
     unwoken(&message, &why);
   }
 
-  carried_after_keeping(receiver, &message, speaking.said_by, Carried::words(text)).await;
+  carried_after_keeping(receiver, &message, speaking.said_by, Carried::words_naming(text, mentions)).await;
 
   Ok(message_id)
 }

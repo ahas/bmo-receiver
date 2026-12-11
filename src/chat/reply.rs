@@ -197,6 +197,7 @@ async fn carry(
       text: text.to_owned(),
       silent: false,
       fold,
+      mentions: Vec::new(),
     },
   };
   let mut request = ChatSendRequest::new(chat_id, send.clone());

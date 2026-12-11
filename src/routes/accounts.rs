@@ -15,13 +15,14 @@ use receiver_codes::{FixedLine, RoomAccountRefusal};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::say::{Speaking, files_form, files_said, said, sendable, speakable};
+use super::say::{Speaking, files_form, files_said, mentions_in, said, sendable, speakable};
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, query, read, refused, store};
 use crate::accounts::{self, Member, Privacy};
 use crate::receiver::{NotReceived, Receiver};
 use crate::roads::providers::SaidBy;
 use crate::routes::say::known;
+use bmo_chat_client::ChatMention;
 use receiver_ports::web::{EntryAct, EntryCheck};
 
 /// Words an account said in the console.
@@ -35,6 +36,9 @@ pub struct Words {
   text: String,
   #[serde(default)]
   reply_to: Option<Value>,
+  /// People the text names, as spans of the text as it was written.
+  #[serde(default)]
+  mentions: Vec<ChatMention>,
 }
 
 pub(super) fn reached(why: NotReceived) -> Refusal {
@@ -509,7 +513,8 @@ pub async fn words(
   let receiver: Receiver = (*served.receiver).clone();
   let text = speakable(&receiver, room, &asked.text).await?;
   let speaking = speaker(&receiver, account, &name).await?;
-  let id = said(&receiver, room, &text, asked.reply_to.as_ref(), speaking).await?;
+  let mentions = mentions_in(&asked.text, &text, asked.mentions);
+  let id = said(&receiver, room, &text, asked.reply_to.as_ref(), speaking, mentions).await?;
 
   Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }

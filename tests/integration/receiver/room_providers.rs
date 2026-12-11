@@ -142,7 +142,8 @@ async fn a_kept_message_goes_to_every_provider_of_its_room_but_the_ones_it_stand
     ChatSend::Text {
       text: "kept in the record".to_owned(),
       silent: false,
-      fold: false
+      fold: false,
+      mentions: Vec::new(),
     }
   );
   assert!(sent[0].tag.is_some(), "the send names its delivery");
@@ -582,16 +583,19 @@ async fn an_answer_folds_only_where_its_own_mark_asks_it() {
         text: long.to_owned(),
         silent: false,
         fold: false,
+        mentions: Vec::new(),
       },
       ChatSend::Text {
         text: long.to_owned(),
         silent: false,
         fold: true,
+        mentions: Vec::new(),
       },
       ChatSend::Text {
         text: "Quoted: `<<FOLD>>`".to_owned(),
         silent: false,
         fold: false,
+        mentions: Vec::new(),
       },
     ],
     "an unmarked answer goes out unfolded however long it runs, and the mark never reaches the room"

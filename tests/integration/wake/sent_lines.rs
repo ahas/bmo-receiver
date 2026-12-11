@@ -142,6 +142,7 @@ async fn a_line_in_a_room_on_the_record_alone_is_kept_under_the_records_own_numb
     text: "kept here alone".to_owned(),
     silent: false,
     fold: false,
+    mentions: Vec::new(),
   };
 
   sends.send(&going, &ChatSendRequest::new(ROOM, line)).await.unwrap();

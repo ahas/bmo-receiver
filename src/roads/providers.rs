@@ -7,7 +7,8 @@
 use std::path::Path;
 
 use bmo_chat_client::{
-  AlbumItem, ChatCapability, ChatSend, ChatSendRequest, ChatVoice, ClientFailure, FileBody, FileItem,
+  AlbumItem, ChatCapability, ChatMention, ChatSend, ChatSendRequest, ChatVoice, ClientFailure, FileBody,
+  FileItem,
 };
 use receiver_client::UnsentFile;
 use receiver_codes::OwnerSendRefusal;
@@ -291,10 +292,16 @@ impl Carried {
   /// Words, as a person or an agent said them, unfolded: a fold is asked by the send that carries one
   /// (docs/wake.md, 「Folds」).
   pub fn words(text: &str) -> Self {
+    Self::words_naming(text, Vec::new())
+  }
+
+  /// Words that name people: each mention is a span of the text, which a provider with real mentions makes one.
+  pub fn words_naming(text: &str, mentions: Vec<ChatMention>) -> Self {
     Self::Send(ChatSend::Text {
       text: text.to_owned(),
       silent: false,
       fold: false,
+      mentions,
     })
   }
 }
@@ -601,6 +608,7 @@ pub fn file_sends(files: &[Weighed], caption: &str, limit: Option<u64>, takes: T
           text: caption.to_owned(),
           silent: false,
           fold: false,
+          mentions: Vec::new(),
         },
         files: vec![],
       },

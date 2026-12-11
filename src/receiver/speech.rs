@@ -445,6 +445,7 @@ impl Speech {
       text: text.to_owned(),
       silent: false,
       fold: false,
+      mentions: Vec::new(),
     };
     let number = self.act(key, &ChatSendRequest::new(chat_id, send)).await?;
 

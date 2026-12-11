@@ -67,6 +67,7 @@ fn text(text: &str) -> ChatSendRequest {
       text: text.to_owned(),
       silent: false,
       fold: false,
+      mentions: Vec::new(),
     },
   )
 }

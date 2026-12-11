@@ -50,6 +50,7 @@ fn said(account: Option<i64>, mode: Option<ChatVoice>, speaker: Option<&str>) ->
       text: "hello".into(),
       silent: false,
       fold: false,
+      mentions: Vec::new(),
     },
   );
 
