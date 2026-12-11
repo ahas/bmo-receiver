@@ -131,19 +131,6 @@ impl Sends {
     })
   }
 
-  /// The road a room's send of a verb goes out on in the road's own voice, whoever's turn it is: a line that
-  /// stands without any agent's turn, such as one said straight to the owner.
-  pub async fn own_road(&self, chat_id: i64, verb: &str) -> Result<Going, VerbError> {
-    let Some(road) = self.sending(chat_id, verb).await? else {
-      return Err(VerbError::Refused(no_road(chat_id)));
-    };
-
-    Ok(Going {
-      road,
-      speaker: None,
-    })
-  }
-
   /// The room's own road for a send of a verb in the road's own voice, whatever road the caller named: where a
   /// line the room's record could not take must still reach the room.
   pub async fn room_road(&self, chat_id: i64, verb: &str) -> Result<Going, VerbError> {
@@ -602,19 +589,6 @@ pub fn verb_refusal(label: &str, verb: &str) -> String {
     verb: capability(verb),
   }
   .to_string()
-}
-
-/// Pictures of which none went, said with each one's address and why.
-pub fn pictures_refusal(label: &str, missed: &[MissedPicture]) -> String {
-  std::iter::once(
-    SendRefusal::NoPicture {
-      road: label.to_string(),
-    }
-    .to_string(),
-  )
-  .chain(missed.iter().map(|missed| format!("{}: {}", missed.address, missed.reason)))
-  .collect::<Vec<_>>()
-  .join("\n")
 }
 
 /// A verb as the chat protocol names it, for the sentence refusing one a road does not perform.

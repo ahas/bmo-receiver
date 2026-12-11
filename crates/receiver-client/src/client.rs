@@ -214,17 +214,6 @@ impl ReceiverClient {
     Self::answered(self.get(&["rooms", &room_id.to_string(), "messages"], query)).await
   }
 
-  /// `GET /supervisors/{supervisorName}/rooms/{roomId}/messages`.
-  pub async fn supervisor_room_messages(
-    &self,
-    supervisor: &str,
-    room_id: i64,
-    query: &MemberRead,
-  ) -> Answer<Page<Message>> {
-    Self::answered(self.get(&["supervisors", supervisor, "rooms", &room_id.to_string(), "messages"], query))
-      .await
-  }
-
   /// `GET /rooms/{roomId}/messages/{messageId}`.
   pub async fn message(&self, room_id: i64, message_id: i64) -> Answer<Message> {
     Self::answered(
@@ -295,15 +284,6 @@ impl ReceiverClient {
     }
 
     Self::bytes(request).await
-  }
-
-  /// `GET /rooms/{roomId}/messages/{messageId}/picture`.
-  pub async fn message_picture(&self, room_id: i64, message_id: i64) -> Answer<Vec<u8>> {
-    Self::bytes(self.request(
-      Method::GET,
-      &["rooms", &room_id.to_string(), "messages", &message_id.to_string(), "picture"],
-    ))
-    .await
   }
 
   /// `GET /rooms/{roomId}/messages/{messageId}/sender-is-owner`.
@@ -454,20 +434,6 @@ impl ReceiverClient {
     Self::answered(self.get(&["providers", key, "contacts"], &given)).await
   }
 
-  /// `GET /providers/{key}/people`: the people the service finds by name for the account `account_id` names, beyond
-  /// its contacts, each a contact a one-to-one start takes; an empty page found nobody.
-  pub async fn find_people(
-    &self,
-    key: &str,
-    name: &str,
-    account_id: Option<i64>,
-  ) -> Answer<Page<AccountContact>> {
-    let mut given = vec![("name", name.to_owned())];
-    given.extend(account_id.map(|account| ("accountId", account.to_string())));
-
-    Self::answered(self.get(&["providers", key, "people"], &given)).await
-  }
-
   /// `GET /rooms/{roomId}/providers`.
   pub async fn room_providers(&self, room_id: i64) -> Answer<RoomProviders> {
     Self::answered(self.request(Method::GET, &["rooms", &room_id.to_string(), "providers"])).await
@@ -513,30 +479,6 @@ impl ReceiverClient {
     Self::nothing(self.request(Method::DELETE, &path).query(&[("by", by.to_string())])).await
   }
 
-  /// `PUT /accounts/{account}/identity`, naming the identity where `naming` is given.
-  pub async fn account_identity(
-    &self,
-    account: i64,
-    naming: Option<&AccountNaming>,
-  ) -> Answer<AccountIdentity> {
-    let path = ["accounts", &account.to_string(), "identity"];
-
-    match naming {
-      Some(naming) => Self::answered(self.send(Method::PUT, &path, naming)).await,
-      None => Self::answered(self.request(Method::PUT, &path)).await,
-    }
-  }
-
-  /// `GET /accounts/{account}/rooms`.
-  pub async fn account_memberships(&self, account: i64) -> Answer<AccountMemberships> {
-    Self::answered(self.request(Method::GET, &["accounts", &account.to_string(), "rooms"])).await
-  }
-
-  /// `GET /accounts/{account}/linked-rooms`.
-  pub async fn account_linked_rooms(&self, account: i64) -> Answer<AccountLinkedRooms> {
-    Self::answered(self.request(Method::GET, &["accounts", &account.to_string(), "linked-rooms"])).await
-  }
-
   /// `GET /accounts/{account}/removal`, asked as the administrator `key` names.
   pub async fn account_removal(&self, account: i64, key: &str) -> Answer<RemovalCounts> {
     let asked = self.request(Method::GET, &["accounts", &account.to_string(), "removal"]);
@@ -575,11 +517,6 @@ impl ReceiverClient {
   /// `POST /rooms/{roomId}/typing`.
   pub async fn account_typing(&self, room_id: i64, typing: &AccountTyping) -> Answer<()> {
     Self::nothing(self.send(Method::POST, &["rooms", &room_id.to_string(), "typing"], typing)).await
-  }
-
-  /// `POST /rooms/{roomId}/words`.
-  pub async fn account_words(&self, room_id: i64, words: &AccountWords) -> Answer<Created> {
-    Self::answered(self.send(Method::POST, &["rooms", &room_id.to_string(), "words"], words)).await
   }
 
   /// `PUT /rooms/{roomId}/providers`.
@@ -633,14 +570,6 @@ impl ReceiverClient {
     .await
   }
 
-  /// `GET /rooms/{roomId}/read-marks`.
-  pub async fn read_marks(&self, room_id: i64, agent_name: &str) -> Answer<ReadMarkCount> {
-    Self::answered(
-      self.get(&["rooms", &room_id.to_string(), "read-marks"], &[("agentName", agent_name.to_owned())]),
-    )
-    .await
-  }
-
   /// `POST /rooms/{roomId}/read-marks`.
   pub async fn keep_marks(&self, room_id: i64, agent_name: &str, message_ids: &[i64]) -> Answer<()> {
     #[derive(Serialize)]
@@ -671,43 +600,6 @@ impl ReceiverClient {
     .await
   }
 
-  /// `POST /read-mark-counts`.
-  pub async fn read_mark_counts(
-    &self,
-    agent_name: &str,
-    since: &[(i64, i64)],
-  ) -> Answer<Page<RoomReadCount>> {
-    #[derive(Serialize)]
-    struct RoomSince {
-      room: i64,
-      since: i64,
-    }
-    #[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Counts<'a> {
-      agent_name: &'a str,
-      since: Vec<RoomSince>,
-    }
-
-    Self::answered(
-      self.send(
-        Method::POST,
-        &["read-mark-counts"],
-        &Counts {
-          agent_name,
-          since: since
-            .iter()
-            .map(|(room, at)| RoomSince {
-              room: *room,
-              since: *at,
-            })
-            .collect(),
-        },
-      ),
-    )
-    .await
-  }
-
   /// `GET /rooms/{roomId}/notices`.
   pub async fn notices(&self, room_id: i64, query: &NoticeQuery) -> Answer<Page<Notice>> {
     Self::answered(self.get(&["rooms", &room_id.to_string(), "notices"], query)).await
@@ -718,25 +610,9 @@ impl ReceiverClient {
     Self::answered(self.send(Method::POST, &["rooms", &room_id.to_string(), "notices"], &fact)).await
   }
 
-  /// `GET /rooms/{roomId}/send-verbs`.
-  pub async fn send_verbs(&self, room_id: i64, via: Option<&str>) -> Answer<SendVerbs> {
-    let request = match via {
-      Some(via) => self.get(&["rooms", &room_id.to_string(), "send-verbs"], &[("via", via)]),
-      None => self.request(Method::GET, &["rooms", &room_id.to_string(), "send-verbs"]),
-    };
-
-    Self::answered(request).await
-  }
-
   /// `GET /people`.
   pub async fn people(&self, ids: &[i64]) -> Answer<Page<Person>> {
     Self::answered(self.get(&["people"], &[("ids", joined(ids))])).await
-  }
-
-  /// `POST /promise-readings`.
-  pub async fn promise_reading(&self, text: &str) -> Answer<PromiseReading> {
-    Self::answered(self.send(Method::POST, &["promise-readings"], &serde_json::json!({ "text": text })))
-      .await
   }
 
   /// `POST /instructions`.
@@ -747,16 +623,6 @@ impl ReceiverClient {
   /// `GET /instructions/{instructionId}`.
   pub async fn instruction(&self, instruction_id: i64) -> Answer<Instruction> {
     Self::answered(self.request(Method::GET, &["instructions", &instruction_id.to_string()])).await
-  }
-
-  /// `DELETE /instructions/{instructionId}`.
-  pub async fn withdraw_instruction(&self, instruction_id: i64) -> Answer<()> {
-    Self::nothing(self.request(Method::DELETE, &["instructions", &instruction_id.to_string()])).await
-  }
-
-  /// `PUT /room-holders/{holderName}`.
-  pub async fn declare_holder(&self, holder_name: &str, holder: &RoomHolder) -> Answer<()> {
-    Self::nothing(self.send(Method::PUT, &["room-holders", holder_name], holder)).await
   }
 
   /// `POST /sends`.
@@ -810,34 +676,9 @@ impl ReceiverClient {
     Self::answered(self.send(Method::POST, &["hooks", point], &ask)).await
   }
 
-  /// `DELETE /rooms/{roomId}`, its preview where `dry_run`.
-  pub async fn remove_room(&self, room_id: i64, by: &str, dry_run: bool) -> Answer<Value> {
-    let query = [("by", by.to_owned()), ("dryRun", dry_run.to_string())];
-
-    Self::answered(self.request(Method::DELETE, &["rooms", &room_id.to_string()]).query(&query)).await
-  }
-
   /// `GET /room-moves`.
   pub async fn room_moves(&self) -> Answer<Page<RoomMoved>> {
     Self::answered(self.request(Method::GET, &["room-moves"])).await
-  }
-
-  /// `GET /room-moves/{roomId}`.
-  pub async fn room_lead(&self, room_id: i64, message_id: Option<i64>) -> Answer<RoomLead> {
-    let query: Vec<(&str, String)> =
-      message_id.map(|id| ("messageId", id.to_string())).into_iter().collect();
-
-    Self::answered(self.get(&["room-moves", &room_id.to_string()], &query)).await
-  }
-
-  /// `DELETE /room-moves/{roomId}`.
-  pub async fn undo_room_move(&self, room_id: i64, by: &str) -> Answer<RoomMoved> {
-    Self::answered(
-      self
-        .request(Method::DELETE, &["room-moves", &room_id.to_string()])
-        .query(&[("by", by.to_owned())]),
-    )
-    .await
   }
 
   /// `GET /rounds/openings`.
@@ -852,14 +693,6 @@ impl ReceiverClient {
   pub async fn opening(&self, room_id: i64, instruction_id: i64) -> Answer<OpeningText> {
     Self::answered(
       self.get(&["rounds", "openings", &instruction_id.to_string()], &[("room", room_id.to_string())]),
-    )
-    .await
-  }
-
-  /// `GET /rounds/pipeline`.
-  pub async fn round_pipeline(&self, room_id: i64, rounds: &[String]) -> Answer<Page<RoundPipeline>> {
-    Self::answered(
-      self.get(&["rounds", "pipeline"], &[("room", room_id.to_string()), ("rounds", rounds.join(","))]),
     )
     .await
   }
@@ -910,17 +743,6 @@ impl ReceiverClient {
     Self::answered(self.get(&["acting-ground"], &[("supervisor", supervisor.to_owned())])).await
   }
 
-  /// `GET /rooms/{roomId}/accounts/{account}/entry`.
-  pub async fn room_entry(&self, room_id: i64, account: i64, by: i64, act: EntryAct) -> Answer<RoomEntry> {
-    let path = ["rooms", &room_id.to_string(), "accounts", &account.to_string(), "entry"];
-    let act = match act {
-      EntryAct::LetIn => "let-in",
-      EntryAct::TakeOut => "take-out",
-    };
-
-    Self::answered(self.get(&path, &[("by", by.to_string()), ("act", act.to_owned())])).await
-  }
-
   /// `GET /default-answerer`.
   pub async fn default_answerer(&self) -> Answer<DefaultAnswerer> {
     Self::answered(self.request(Method::GET, &["default-answerer"])).await
@@ -929,46 +751,6 @@ impl ReceiverClient {
   /// `PUT /default-answerer`.
   pub async fn set_default_answerer(&self, answerer: &DefaultAnswerer) -> Answer<DefaultAnswerer> {
     Self::answered(self.send(Method::PUT, &["default-answerer"], answerer)).await
-  }
-
-  /// `PUT /rooms/{roomId}/supervisors`.
-  pub async fn set_room_supervisors(
-    &self,
-    room_id: i64,
-    list: &RoomSupervisors,
-  ) -> Answer<RoomSupervisorsSet> {
-    Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "supervisors"], list)).await
-  }
-
-  /// `POST /rooms/{roomId}/supervisors`.
-  pub async fn add_room_supervisor(
-    &self,
-    room_id: i64,
-    supervisor: &RoomSupervisor,
-  ) -> Answer<RoomSupervisorsSet> {
-    Self::answered(self.send(Method::POST, &["rooms", &room_id.to_string(), "supervisors"], supervisor))
-      .await
-  }
-
-  /// `DELETE /rooms/{roomId}/supervisors/{supervisorName}`.
-  pub async fn remove_room_supervisor(&self, room_id: i64, name: &str) -> Answer<RoomSupervisorsSet> {
-    Self::answered(self.request(Method::DELETE, &["rooms", &room_id.to_string(), "supervisors", name]))
-      .await
-  }
-
-  /// `PUT /pinned-rooms`.
-  pub async fn pin_rooms(&self, rooms: &PinRooms) -> Answer<PinnedRooms> {
-    Self::answered(self.send(Method::PUT, &["pinned-rooms"], rooms)).await
-  }
-
-  /// `POST /pinned-rooms`.
-  pub async fn pin_room(&self, room: &PinRoom) -> Answer<PinnedRooms> {
-    Self::answered(self.send(Method::POST, &["pinned-rooms"], room)).await
-  }
-
-  /// `DELETE /pinned-rooms/{roomId}`.
-  pub async fn unpin_room(&self, room_id: i64) -> Answer<PinnedRooms> {
-    Self::answered(self.request(Method::DELETE, &["pinned-rooms", &room_id.to_string()])).await
   }
 }
 

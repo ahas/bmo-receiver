@@ -278,33 +278,6 @@ pub async fn rooms_of(db: &DatabaseConnection, account: i64) -> Result<Vec<i64>,
   .collect()
 }
 
-/// The name a room stands under on the record, a supervisor's own room's being the supervisor's name: none for an
-/// agent room, which stands under its own number, and for every room not on the record.
-pub async fn own_room_name(db: &DatabaseConnection, chat_id: i64) -> Result<Option<String>, Fault> {
-  let named = one(
-    db,
-    r#"SELECT "room_id" FROM "provider_rooms" WHERE "provider" = $1 AND "chat_id" = $2"#,
-    vec![Road::Record.key().into(), chat_id.into()],
-  )
-  .await?
-  .map(|row| row.try_get::<String>("", "room_id"))
-  .transpose()?;
-
-  Ok(named.filter(|named| *named != chat_id.to_string()))
-}
-
-/// The supervisor whose own room on the record a room is, the one written under its name as it was added: none for
-/// any other room.
-pub async fn supervisor_of_room(
-  db: &DatabaseConnection,
-  chat_id: i64,
-  agents: &[Designated],
-) -> Result<Option<Designated>, Fault> {
-  let named = own_room_name(db, chat_id).await?;
-
-  Ok(named.and_then(|named| agents.iter().find(|agent| agent.name == named).cloned()))
-}
-
 /// The supervisor's own room on the record, where it was given one.
 pub async fn room_of_supervisor(db: &DatabaseConnection, name: &str) -> Result<Option<i64>, Fault> {
   one(

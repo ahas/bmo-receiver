@@ -26,8 +26,6 @@ static BARE: LazyLock<Regex> = LazyLock::new(|| {
 static SENTENCE_LETTER: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(&format!(r#"[{SPACE}<>"'`{}]"#, hangul_body())).expect("a sentence's letter")
 });
-static GLUED: LazyLock<Regex> =
-  LazyLock::new(|| Regex::new(&format!(r"^[)\]}}.,;:!?]*[{}]", hangul_body())).expect("a glued letter"));
 static TRAILING: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new("[.,;:!?'\"\u{2026}\u{3002}\u{3001}\u{300d}\u{300f}\u{300b}\u{ff09}]+$")
     .expect("trailing marks")
@@ -127,12 +125,6 @@ pub fn bare_address_at(text: &[char], at: usize) -> Option<String> {
   let url = address_as_written(found.as_str());
 
   (!url.is_empty() && is_web_address(&url)).then_some(url)
-}
-
-/// Whether the sentence runs on with no space after the address that ends at `end`: a Korean letter straight
-/// after it, or after the closing brackets and punctuation it left behind.
-pub fn glued_after_address(text: &[char], end: usize) -> bool {
-  GLUED.is_match(&self::text(&text[end.min(text.len())..]))
 }
 
 /// Where a web address stands in a text, end exclusive.

@@ -16,9 +16,7 @@ use receiver_policy::wake::WAKE;
 
 use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows};
 use crate::roads::{Road, providers};
-use agents::{
-  Designated, default_designated, group_room, holds_own, owned_by, room_designated, window_until,
-};
+use agents::{Designated, group_room, holds_own, owned_by, room_designated, window_until};
 use rest::{resting, road_answers};
 
 /// How a message is woken on: the words its call is read from, a file's caption where it carries one, and
@@ -597,41 +595,4 @@ async fn speaks_in(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<(),
     }
     _ => Ok(()),
   }
-}
-
-/// Words the owner said through another road — the screen, a talk — handed straight to his own conversation as
-/// his own, opening nothing; whether a conversation took them.
-pub async fn hand_owner_words(receiver: &Receiver, message: Inbound) -> Result<bool, NotReceived> {
-  let Some(runner) = receiver.runner() else {
-    eprintln!(
-      "chat {}: no conversations stand to take message {}",
-      message.chat_id, message.message_id
-    );
-
-    return Ok(false);
-  };
-
-  // The room the words are handed to, as its road says it; these words name no answerer.
-  let room = Room {
-    identity: None,
-    ..receiver.roads().room_facts(message.chat_id).await?
-  };
-  let agent = default_designated(receiver).await?;
-
-  Ok(
-    runner
-      .hand(
-        &agent.name,
-        &[],
-        &Inbound {
-          via_reader: Some(false),
-          agents_own: Some(false),
-          ..message
-        },
-        room,
-        false,
-        false,
-      )
-      .await,
-  )
 }

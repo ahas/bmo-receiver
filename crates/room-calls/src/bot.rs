@@ -43,22 +43,6 @@ pub struct Service {
   pub source: Option<PathBuf>,
 }
 
-/// The tree a placed tool stands in, whose documents and scripts the receiver itself reads: the nearest folder
-/// above where the call runs holding them, as the `bmo` command finds the tree it stands in; else the tree the
-/// env file names.
-pub fn placed_tree(data_root: &Path) -> PathBuf {
-  std::env::current_dir()
-    .ok()
-    .and_then(|here| {
-      here
-        .ancestors()
-        .find(|tree| tree.join("prompts").is_dir() && tree.join("scripts").is_dir())
-        .map(|tree| tree.to_path_buf())
-    })
-    .or_else(|| Service::of(data_root).source)
-    .unwrap_or_default()
-}
-
 impl Service {
   /// The receiver the data root's env file describes, each variable this process holds standing first. A data
   /// root with no such file names what this process holds alone.

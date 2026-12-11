@@ -1980,22 +1980,6 @@ pub struct HookAnswer {
   pub answer: Value,
 }
 
-/// What a room's removal would do, answered by `DELETE /rooms/{roomId}?dryRun=true`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RemovalPreview {
-  pub room: i64,
-  pub refused: Option<String>,
-  pub warnings: Value,
-  pub warns: Value,
-  pub goes: Value,
-  pub stays: Value,
-  pub pictures: Value,
-  pub settings: Value,
-  pub folders: Value,
-  pub units: Value,
-}
-
 /// What a room's removal took.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

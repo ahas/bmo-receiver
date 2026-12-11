@@ -962,12 +962,6 @@ impl Conversations {
     Ok(())
   }
 
-  /// Waits until no round holds the session's turn: a round ends after it stops counting as in flight, with what it
-  /// tells around it as it lets go.
-  pub async fn turn_free(&self) {
-    drop(self.0.turn.lock().await);
-  }
-
   /// What the room queue is gathering for a room and has not yet handed to its conversation.
   pub fn gathering(&self, chat_id: i64) -> Vec<Inbound> {
     self.state().queue.get(&chat_id).cloned().unwrap_or_default()
@@ -1045,19 +1039,6 @@ impl Conversations {
     }
 
     self.shown_typing(chat_id, false).await;
-  }
-
-  /// The runs of the agent's own going now in a room, which its removal stands its cancellation over
-  /// (docs/receiver.md, 「Removing a room's registration」).
-  pub fn going_in(&self, chat_id: i64) -> Vec<String> {
-    let state = self.state();
-
-    state
-      .going
-      .iter()
-      .filter(|(_, room)| **room == chat_id)
-      .map(|(run, _)| run.clone())
-      .collect()
   }
 
   /// Whether a conversation stands in the room.
@@ -1784,16 +1765,6 @@ impl Conversations {
   /// carried in the room now.
   pub fn in_briefing(&self, chat_id: i64) -> bool {
     self.0.briefings.in_flight(chat_id)
-  }
-
-  /// Whether a round of the agent's is working in the room now, which is the one place its own `say` sends put
-  /// words into a room (docs/messages.md, 「What an agent can send back」).
-  pub fn round_working(&self, chat_id: i64) -> bool {
-    self
-      .state()
-      .active
-      .get(&chat_id)
-      .is_some_and(|conv| conv.in_flight && conv.working.is_some())
   }
 
   /// Whether a room has fallen silent for this agent: the rest closes its road and nothing else would answer it.
@@ -3001,44 +2972,6 @@ impl Conversations {
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
       conv.carried = Some(carried);
     }
-  }
-
-  // A round that comes to no turn: the room free for the next round, and nothing of it kept.
-  pub fn no_turn(&self, chat_id: i64) {
-    if let Some(conv) = self.state().active.get_mut(&chat_id) {
-      conv.in_flight = false;
-    }
-
-    self.pump_pending(chat_id);
-  }
-
-  /// What came into a room while its round waited, taken now for the turn that waited: the words and the quiet
-  /// instructions with the rows they came as.
-  pub fn take_waiting(&self, chat_id: i64) -> Waiting {
-    let mut state = self.state();
-    let Some(conv) = state.active.get_mut(&chat_id) else {
-      return Waiting::default();
-    };
-    let words = std::mem::take(&mut conv.buffer);
-    let ids = std::mem::take(&mut conv.instruction_ids);
-    let events = std::mem::take(&mut conv.instruction_events);
-    let mut quiet: Vec<Quiet> = std::mem::take(&mut conv.instructions)
-      .into_iter()
-      .enumerate()
-      .map(|(at, text)| Quiet {
-        id: ids.get(at).copied().unwrap_or_default(),
-        text,
-        events: vec![],
-      })
-      .collect();
-
-    conv.instruction_roads.clear();
-
-    if let Some(first) = quiet.first_mut() {
-      first.events = events;
-    }
-
-    Waiting { words, quiet }
   }
 
   // What the turn's session keeps of the room: the read mark the conversation holds, and whether every word it

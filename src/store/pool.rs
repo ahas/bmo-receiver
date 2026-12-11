@@ -153,13 +153,6 @@ pub async fn connect(address: &str, pool: PgPoolOptions) -> Result<DatabaseConne
   Ok(SqlxPostgresConnector::from_sqlx_postgres_pool(pool))
 }
 
-/// The same, connecting nothing until the first statement asks.
-pub fn connect_lazy(address: &str, pool: PgPoolOptions) -> Result<DatabaseConnection, sqlx::Error> {
-  Ok(SqlxPostgresConnector::from_sqlx_postgres_pool(
-    pool.connect_lazy_with(options(address)?),
-  ))
-}
-
 /// Work on the database run once more where it met a statement prepared before the database's shape
 /// moved, after marking the shape moved, so the second run stands on a connection that prepares it
 /// afresh. A second run that fails too answers the first error: inside a transaction it can only

@@ -10,7 +10,6 @@ use crate::reading::{MAX_VALUE_CHARS, Said, cap_items, cap_value, count_text};
 
 /// How many messages a scan answers at most, and where it is asked for none.
 pub const SCAN_MOST: i64 = 500;
-pub const SCAN_DEFAULT: i64 = 100;
 
 /// What a scan of a room's messages asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

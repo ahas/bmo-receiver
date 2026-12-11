@@ -16,7 +16,7 @@ use serde_json::Value as Json;
 
 use crate::receiver::Receiver;
 use crate::room_record::{As, RoomHolding, Rows};
-use crate::{Fault, all, run};
+use crate::{Fault, all};
 
 // A run's records go with its room: a chat run's by the room its name opens with, any other run's where its log
 // lines are the room's, but a job's, whose run and records stay with the job.
@@ -57,32 +57,6 @@ pub fn mcp_call_of(name: &str) -> Option<(String, String)> {
     .captures(name)
     .or_else(|| CODEX_MCP_NAME.captures(name))
     .map(|found| (found[1].to_owned(), found[2].to_owned()))
-}
-
-/// What a writing verb kept under the run it was working for, for that turn to be asked of afterwards. A verb
-/// working for no run — one a person ran in a shell — keeps nothing, since no turn will ever ask for it.
-pub async fn keep_run_record<C: sea_orm::ConnectionTrait>(
-  db: &C,
-  run_name: Option<&str>,
-  record: &TurnRecord,
-  now: i64,
-) -> Result<(), Fault> {
-  let Some(run_name) = run_name else { return Ok(()) };
-
-  run(
-    db,
-    r#"INSERT INTO "run_records" ("run", "kind", "text", "record_id", "wakes", "at") VALUES ($1, $2, $3, $4, $5, $6)"#,
-    vec![
-      run_name.into(),
-      record.kind.as_str().into(),
-      record.text.as_str().into(),
-      record.id.into(),
-      i64::from(record.wakes).into(),
-      now.into(),
-    ],
-  )
-    .await
-    .map(drop)
 }
 
 /// A logged call: the tool it named, the arguments it was handed as the log keeps them, and what it answered

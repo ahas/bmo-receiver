@@ -31,7 +31,6 @@ pub const STOPPING_FRAME: &str = "event: stopping\ndata: {}\n\n";
 #[derive(Clone)]
 pub struct Events {
   hub: Arc<Mutex<Hub>>,
-  relays: Arc<relay::RelayBurst>,
 }
 
 struct Hub {
@@ -80,7 +79,6 @@ impl Events {
         present: std::collections::BTreeMap::new(),
         listeners: Vec::new(),
       })),
-      relays: Arc::new(relay::RelayBurst::default()),
     }
   }
 
@@ -185,11 +183,6 @@ impl Events {
     let gone = join_all(told.iter().map(UnboundedSender::closed));
 
     gone.await;
-  }
-
-  /// One relay of the news counted; the line to write where it completed a burst.
-  pub fn relay_seen(&self, who: &str) -> Option<String> {
-    self.relays.saw(who, now_ms())
   }
 
   /// A turn of this process's own begun in a room, as the picture's turns hold one: the id it is moved and

@@ -505,23 +505,6 @@ pub async fn shown_name(
   )
 }
 
-/// The last message one sender left in the room, or nothing where they never spoke there.
-pub async fn last_from(
-  db: &DatabaseConnection,
-  chat_id: i64,
-  sender_id: i64,
-  via: &str,
-) -> Result<Option<Inbound>, Fault> {
-  let row = one(
-    db,
-    r#"SELECT * FROM "messages" WHERE "chat_id" = $1 AND "sender_id" = $2 ORDER BY "sent_at" DESC, "rowid" DESC LIMIT 1"#,
-    vec![chat_id.into(), sender_id.into()],
-  )
-  .await?;
-
-  Ok(row.map(|row| inbound_of(&row, via)).transpose()?)
-}
-
 /// The room's read position moved to a message.
 pub async fn set_last_read(db: &DatabaseConnection, chat_id: i64, message_id: i64) -> Result<(), Fault> {
   run(

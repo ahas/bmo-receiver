@@ -7,7 +7,7 @@
 //! A document in the brain is runtime data: it keeps its absolute path and is told from wherever this runs. A
 //! document that ships with the code is named relative to its tree.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use futures_util::future::BoxFuture;
@@ -24,10 +24,6 @@ use crate::{Fault, all, now_ms, one, run};
 
 /// What `bmo reload` takes, as its refusal of a call naming no document says.
 pub const RELOAD_USAGE: &str = "usage: bmo reload --path <file> [--path <file>...] [--now]";
-
-// The tree's document directories a session relies on, relative to its root.
-const DOCUMENT_DIRS: [&str; 5] =
-  ["docs/lore", "prompts/persona", "prompts/rules", "prompts/platform", "prompts/agents"];
 
 // The rulebooks and the default answerer's own documents a chat session is given as its system prompt, the
 // platform's rulebooks the agency puts before the role of a supervisor of the platform administrator's among them.
@@ -156,18 +152,6 @@ fn pathdiff(path: &Path, base: &Path) -> String {
   out.to_string_lossy().into_owned()
 }
 
-/// Of the repository-relative paths named, the documents a session relies on that ship with the code: these go
-/// live with the deployment and nowhere earlier.
-pub fn tree_documents(paths: &[String]) -> Vec<String> {
-  paths
-    .iter()
-    .filter(|path| {
-      path.ends_with(".md") && DOCUMENT_DIRS.iter().any(|dir| path.starts_with(&format!("{dir}/")))
-    })
-    .cloned()
-    .collect()
-}
-
 // What a tree document is classified by: the container every prompt document stands in dropped first.
 fn document_parts(path: &str) -> Vec<&str> {
   let parts: Vec<&str> = path.split('/').collect();
@@ -177,11 +161,6 @@ fn document_parts(path: &str) -> Vec<&str> {
 
 fn stem(file: &str) -> &str {
   file.strip_suffix(".md").unwrap_or(file)
-}
-
-/// Whether a document is a rulebook, one of the platform's, or one of the agents' own documents.
-pub fn is_agent_document(path: &str) -> bool {
-  matches!(document_parts(path).first(), Some(&"rules" | &"platform" | &"agents"))
 }
 
 /// Whether a document is part of a chat session's turn rather than its system prompt or something read with a
@@ -202,38 +181,6 @@ pub fn is_chat_prompt_document(path: &str) -> bool {
   let joined = parts.join("/");
 
   CHAT_SYSTEM_DOCUMENTS.contains(&joined.as_str()) || CHAT_DOCUMENTS.contains(&joined.as_str())
-}
-
-/// Whether a document is a reference document, attached in full with the next turn that needs it once per
-/// session (docs/bmo-window.md, 「Loaded once per session」).
-pub fn loads_once(places: &Places, path: &str) -> bool {
-  if let Some(inside) = places.brain_relative(path) {
-    let parts: Vec<&str> = inside.split('/').collect();
-    let markdown = inside.ends_with(".md");
-
-    return markdown
-      && match parts.as_slice() {
-        [KNOWLEDGE_ROOT, _] => true,
-        [ROOMS_ROOT, chat, kind, _, ..] => {
-          let digits = chat.strip_prefix('-').unwrap_or(chat);
-
-          !digits.is_empty()
-            && digits.bytes().all(|byte| byte.is_ascii_digit())
-            && matches!(*kind, "rules" | "people")
-        }
-        [PEOPLE_ROOT, person, _, ..] => {
-          !person.is_empty() && person.bytes().all(|byte| byte.is_ascii_digit())
-        }
-        _ => false,
-      };
-  }
-
-  let path = path.replace('\\', "/");
-  let parts: Vec<&str> = path.split('/').collect();
-
-  path == "docs/lore/index.md"
-    || path == "docs/reference-index.md"
-    || matches!(parts.as_slice(), ["docs", "lore", "chunks", file] if file.ends_with(".md"))
 }
 
 /// The instruction a session gets: the changed files, named on one line. It rides a round opened for something
@@ -411,52 +358,6 @@ async fn last_told(db: &DatabaseConnection, chat_id: i64) -> Option<i64> {
     .await
     .unwrap_or(None)
     .map(|row| row.try_get::<i64>("", "at").unwrap_or_default())
-}
-
-/// Every room whose gathered changes have waited out the cooldown told them, each session once for a path two
-/// of its rooms both had waiting; the rooms told are answered. `now` is in epoch milliseconds.
-pub async fn flush_due(receiver: &Receiver, now: i64) -> Vec<i64> {
-  let db = receiver.db();
-  let waiting: Vec<i64> =
-    all(db, r#"SELECT DISTINCT "chat_id" FROM "reload_pending" ORDER BY "chat_id""#, vec![])
-      .await
-      .unwrap_or_default()
-      .iter()
-      .map(|row| row.try_get::<i64>("", "chat_id").unwrap_or_default())
-      .collect();
-  let mut told_session: HashMap<String, HashSet<String>> = HashMap::new();
-  let mut told: Vec<i64> = vec![];
-
-  for chat_id in waiting {
-    let last = last_told(db, chat_id).await;
-
-    if last.is_some_and(|last| now - last < RELOAD_COOLDOWN_SECONDS * 1_000) {
-      continue;
-    }
-
-    let already = told_session.entry(session_key(receiver, chat_id).await).or_default();
-    let paths: Vec<String> = take_pending(db, chat_id)
-      .await
-      .into_iter()
-      .filter(|path| already.insert(path.clone()))
-      .collect();
-
-    if !paths.is_empty() {
-      let _ = tell_chat(receiver, &receiver.default_answerer(), chat_id, &paths, now, true).await;
-      told.push(chat_id);
-    }
-  }
-
-  told
-}
-
-// The session a room's turns go to: the agent's own where one session is shared across rooms, the room's else.
-async fn session_key(receiver: &Receiver, chat_id: i64) -> String {
-  if unified_session(receiver, &receiver.default_answerer()).await {
-    receiver.default_answerer()
-  } else {
-    format!("chat:{chat_id}")
-  }
 }
 
 /// A reload as the receiver runs it: the documents named told to every session of the default answerer's they concern,

@@ -56,7 +56,7 @@ use serde_json::{Value, json};
 
 use crate::Fault;
 use crate::chat::conversation::{Talking, Touching, Typing};
-use crate::chat::talk::{Standing, TalkState};
+use crate::chat::talk::Standing;
 use crate::data_root::DataRoot;
 use crate::now_ms;
 use crate::roads::{Road, Roads};
@@ -901,11 +901,6 @@ impl Receiver {
   /// What takes a talk's turns, where any stand.
   pub fn talks(&self) -> Option<Arc<dyn Talking>> {
     self.talking.taker()
-  }
-
-  /// Where one talk stands: whether a turn is being answered, and why the last went unanswered.
-  pub fn talk_state(&self, key: &str) -> TalkState {
-    self.talking.state(key)
   }
 
   /// The receiver telling its news to this hearer, its own lines' too.

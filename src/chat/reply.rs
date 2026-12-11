@@ -102,17 +102,6 @@ async fn answer_wait(receiver: &Receiver, chat_id: i64, message_id: i64, asked_a
   }
 }
 
-/// What an agent speaking under its own name is called in a room: its label, or its name where it has none.
-pub async fn speaker_label(receiver: &Receiver, agent: &str) -> String {
-  let listed = receiver.agents().await.ok();
-
-  listed
-    .as_ref()
-    .and_then(|listed| listed.agents.iter().find(|one| one.name == agent))
-    .and_then(|found| found.label.clone())
-    .unwrap_or_else(|| agent.to_owned())
-}
-
 /// The answer sent: the message it went out as and its words as the room received them, or why it did not reach
 /// the room, which the journal is told too.
 pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Sent, Unsent> {
