@@ -409,7 +409,7 @@ flowchart TD
 ## Who may call the receiver
 
 - **A unit calls under a key of its own,** the file `env/identity/receiver.token` of the data root for the receiver's
-  own, made by the `identity` deploy step (`bmo-testbed identity receiver`). The receiver names itself by it in a
+  own, made by the `identity` deploy step. The receiver names itself by it in a
   `Caller-Key` header on its calls to the web unit's user, sender and relation routes and on its declaration, which
   still take the service's token as the bearer; a key it judges is sent in the body of the question, never as a header.
 - **`relations.toml` at the repository's root is the receiver's design as relations:** the units that call it, the
