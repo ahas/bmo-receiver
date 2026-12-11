@@ -87,6 +87,10 @@ pub struct Inbound {
   /// `heard` or `failed`, for a voice note whose recording was heard; none for a message that carries no voice.
   pub voice_state: Option<String>,
   pub reply_to_message_id: Option<i64>,
+  /// The part of the answered message the reply quotes, where its sender chose it; none for a reply to the whole
+  /// message and for a message that answers nothing.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub quoted_passage: Option<String>,
   /// The key of the road that took it in. Kept and handed on; never compared to a literal.
   pub via: String,
   /// The person's account whose messenger account carried it in, where a chat service read the room through one

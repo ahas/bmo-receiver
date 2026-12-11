@@ -127,6 +127,8 @@ pub struct Shape {
   pub quoted_empty: String,
   pub quoted_missing: String,
   pub quoted_shown: String,
+  pub quoted_passage: String,
+  pub quoted_passage_missing: String,
 }
 
 #[derive(Debug, Deserialize)]

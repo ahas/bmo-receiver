@@ -50,6 +50,7 @@ pub fn inbound(room_id: i64, message_id: i64, account_id: Option<i64>, message: 
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: message.reply_to_message_id,
+    quoted_passage: message.context.quoted_passage.clone(),
     via: message.via.clone(),
     reader_account: account_id,
     mode: serde_json::to_value(message.mode)

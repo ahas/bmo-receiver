@@ -40,6 +40,7 @@ mod owner_room;
 mod platform_mode;
 mod private_thread;
 mod quiet_turns;
+mod quoted_lines;
 mod reattach;
 mod receiver;
 mod relaunch;

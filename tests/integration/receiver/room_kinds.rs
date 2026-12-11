@@ -279,6 +279,7 @@ fn spoken(
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via,
     mode,
     via_reader: None,
@@ -480,6 +481,7 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
         .message(
           &Inbound {
             reply_to_message_id: Some(REPLY_TARGET),
+            quoted_passage: None,
             ..line(kind, REPLY, "an answer to the line before", false, false)
           },
           &said,
@@ -918,6 +920,7 @@ impl BotGroup {
       voice_seconds: None,
       voice_state: None,
       reply_to_message_id: None,
+      quoted_passage: None,
       via: "road-a".to_owned(),
       mode: Some(voice.to_owned()),
       via_reader: None,
@@ -1123,6 +1126,7 @@ async fn a_members_line_handed_in_the_avatar_voice_stays_theirs_and_wakes_as_any
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "kakaotalk".to_owned(),
     mode: Some("human-avatar".to_owned()),
     via_reader: None,
@@ -1196,6 +1200,7 @@ fn read_through(message: i64, sender: i64, name: &str, text: &str, voice: &str) 
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "road-a".to_owned(),
     mode: Some(voice.to_owned()),
     via_reader: None,

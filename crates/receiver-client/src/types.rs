@@ -375,6 +375,10 @@ pub struct Message {
   #[serde(default)]
   pub album_pictures: Option<i64>,
   pub reply_to_message_id: Option<i64>,
+  /// The part of the answered message the reply quotes, where its sender chose it; null for a reply to the whole
+  /// message.
+  #[serde(default)]
+  pub quoted_passage: Option<String>,
   pub answer_seconds: Option<i64>,
   pub round: Option<String>,
   pub album: Option<i64>,

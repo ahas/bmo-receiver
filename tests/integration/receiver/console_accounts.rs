@@ -825,6 +825,7 @@ async fn a_messengers_member_with_no_console_membership_is_answered_as_before() 
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "road-a".to_owned(),
     mode: None,
     via_reader: None,

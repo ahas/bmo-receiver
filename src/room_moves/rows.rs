@@ -68,6 +68,7 @@ pub const MERGED: &[(&str, &str)] = &[
     "CASE WHEN o.image_path IS NOT NULL THEN o.image_state ELSE COALESCE(n.image_state, o.image_state) END",
   ),
   ("reply_to_message_id", "COALESCE(n.reply_to_message_id, o.reply_to_message_id)"),
+  ("quoted_passage", "COALESCE(n.quoted_passage, o.quoted_passage)"),
   ("answer_seconds", "COALESCE(o.answer_seconds, n.answer_seconds)"),
   ("round", "COALESCE(o.round, n.round)"),
   ("album", "COALESCE(n.album, o.album)"),

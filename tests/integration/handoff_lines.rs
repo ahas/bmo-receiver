@@ -142,6 +142,7 @@ fn worded(message_id: i64, text: &str) -> Inbound {
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "road-a".into(),
     mode: Some("bot-account".into()),
     via_reader: None,

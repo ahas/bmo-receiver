@@ -111,6 +111,8 @@ quoted = "[replies to message {id}, sent by {name} at {when}, which said: {quote
 quoted_empty = "[replies to message {id}, sent by {name} at {when}, which carried no text]"
 quoted_missing = "[replies to message {id}, which the archive no longer holds, so its words cannot be shown]"
 quoted_shown = "[replies to message {id}, sent by {name}, shown elsewhere in this prompt]"
+quoted_passage = "[quotes part of message {id}, sent by {name} at {when}: {quote}]"
+quoted_passage_missing = "[quotes part of message {id}, which the archive no longer holds: {quote}]"
 
 # The closing rules, said once in the room's block (the session's system prompt) rather than as a reminder on
 # every turn: how a turn opens and closes, when a WAIT is right, and that the owner's own words in his own chat

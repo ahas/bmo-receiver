@@ -31,6 +31,7 @@ fn said_by(sender_id: Option<i64>) -> Inbound {
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "road-a".into(),
     mode: None,
     via_reader: None,

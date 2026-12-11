@@ -28,6 +28,7 @@ pub fn message(text: &str, room: i64, owner: i64, name: &str, at_ms: i64) -> Inb
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: String::new(),
     mode: None,
     via_reader: None,

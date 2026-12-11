@@ -534,6 +534,7 @@ async fn a_room_that_speaks_again_afterwards_is_a_new_registration_with_an_empty
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "road-a".into(),
     mode: None,
     via_reader: None,

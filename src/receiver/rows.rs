@@ -187,8 +187,8 @@ pub async fn save_message(
 ) -> Result<(), Fault> {
   run(
     db,
-    r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "image_path", "image_state", "transcript", "voice_seconds", "voice_state", "reply_to_message_id", "via", "album", "agent_name", "voice", "reader_account")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+    r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "image_path", "image_state", "transcript", "voice_seconds", "voice_state", "reply_to_message_id", "quoted_passage", "via", "album", "agent_name", "voice", "reader_account")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        ON CONFLICT ("chat_id", "message_id") DO UPDATE SET "sender_id" = excluded."sender_id",
          "sender_name" = CASE WHEN excluded."agent_name" IS NULL AND "messages"."agent_name" IS NOT NULL
            THEN "messages"."sender_name" ELSE excluded."sender_name" END,
@@ -200,7 +200,8 @@ pub async fn save_message(
          "transcript" = COALESCE(excluded."transcript", "messages"."transcript"),
          "voice_seconds" = COALESCE(excluded."voice_seconds", "messages"."voice_seconds"),
          "voice_state" = COALESCE(excluded."voice_state", "messages"."voice_state"),
-         "reply_to_message_id" = excluded."reply_to_message_id", "via" = excluded."via", "album" = excluded."album",
+         "reply_to_message_id" = excluded."reply_to_message_id", "quoted_passage" = excluded."quoted_passage",
+         "via" = excluded."via", "album" = excluded."album",
          "agent_name" = COALESCE(excluded."agent_name", "messages"."agent_name"),
          "voice" = CASE WHEN excluded."agent_name" IS NULL THEN "messages"."voice" ELSE excluded."voice" END,
          "reader_account" = COALESCE(excluded."reader_account", "messages"."reader_account")"#,
@@ -217,6 +218,7 @@ pub async fn save_message(
       message.voice_seconds.into(),
       message.voice_state.clone().into(),
       message.reply_to_message_id.into(),
+      message.quoted_passage.clone().into(),
       message.via.clone().into(),
       message.album.into(),
       agent_name.into(),
@@ -269,6 +271,7 @@ fn inbound_of(row: &QueryResult, via: &str) -> Result<Inbound, DbErr> {
     voice_seconds: row.try_get("", "voice_seconds")?,
     voice_state: row.try_get("", "voice_state")?,
     reply_to_message_id: row.try_get("", "reply_to_message_id")?,
+    quoted_passage: row.try_get("", "quoted_passage")?,
     via: row.try_get::<Option<String>>("", "via")?.unwrap_or_else(|| via.to_owned()),
     reader_account: row.try_get("", "reader_account")?,
     mode: None,

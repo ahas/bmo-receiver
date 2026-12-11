@@ -390,13 +390,28 @@ impl Reading<'_> {
     if let Some(reply_to) = message.reply_to_message_id {
       let target = rows::message(self.receiver.db(), message.chat_id, reply_to, &message.via).await?;
       let id = reply_to.to_string();
+      let passage = message.quoted_passage.as_deref().map(clip_quote).filter(|passage| !passage.is_empty());
 
-      notes.push(match &target {
-        None => fill_marks(&shape.quoted_missing, &[("id", &id)]),
-        Some(target) if self.shown.contains(&reply_to) => {
+      notes.push(match (&target, &passage) {
+        (None, Some(passage)) => {
+          fill_marks(&shape.quoted_passage_missing, &[("id", &id), ("quote", passage.as_str())])
+        }
+        (Some(target), Some(passage)) => {
+          let when = iso_instant(target.sent_at);
+          let values = [
+            ("id", id.as_str()),
+            ("name", target.sender_name.as_str()),
+            ("when", when.as_str()),
+            ("quote", passage.as_str()),
+          ];
+
+          fill_marks(&shape.quoted_passage, &values)
+        }
+        (None, None) => fill_marks(&shape.quoted_missing, &[("id", &id)]),
+        (Some(target), None) if self.shown.contains(&reply_to) => {
           fill_marks(&shape.quoted_shown, &[("id", &id), ("name", &target.sender_name)])
         }
-        Some(target) => {
+        (Some(target), None) => {
           let quote = clip_quote(&target.text);
           let when = iso_instant(target.sent_at);
           let values = [

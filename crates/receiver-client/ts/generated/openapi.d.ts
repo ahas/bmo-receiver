@@ -2928,6 +2928,12 @@ export interface components {
              */
             pinnedAt: number | null;
             /**
+             * @description The part of the answered message the reply quotes, where its sender chose it; null for a reply to the whole
+             *     message.
+             * @default null
+             */
+            quotedPassage: string | null;
+            /**
              * @description The reactions the record keeps on the message, in the order they were put there.
              * @default []
              */

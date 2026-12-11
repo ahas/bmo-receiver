@@ -104,6 +104,7 @@ pub async fn keep(
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: kept.reply_to,
+    quoted_passage: None,
     via: kept.via.to_owned(),
     mode: None,
     via_reader: None,

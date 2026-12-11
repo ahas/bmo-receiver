@@ -25,6 +25,7 @@ pub mod m20261207_000074_read_counts;
 pub mod m20261208_000075_added_by;
 pub mod m20261208_000076_unlisted_rooms;
 pub mod m20261209_000077_avatar_rooms;
+pub mod m20261211_000078_quoted_passage;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -65,6 +66,8 @@ pub const ADDED_BY: &str = m20261208_000075_added_by::NAME;
 pub const UNLISTED_ROOMS: &str = m20261208_000076_unlisted_rooms::NAME;
 /// The migration that keeps each room's avatar switch.
 pub const AVATAR_ROOMS: &str = m20261209_000077_avatar_rooms::NAME;
+/// The migration that keeps the part of an answered message a reply quotes.
+pub const QUOTED_PASSAGE: &str = m20261211_000078_quoted_passage::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -154,6 +157,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261208_000075_added_by::Migration),
       Box::new(m20261208_000076_unlisted_rooms::Migration),
       Box::new(m20261209_000077_avatar_rooms::Migration),
+      Box::new(m20261211_000078_quoted_passage::Migration),
     ]
   }
 }

@@ -513,7 +513,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (how many pictures the album the message went out in holds, every message of it counted, the same number on a
   received album's every message and on an agent's album's one; on a message in no album, how many it holds where
   that is more than one; null on any other),
-  `replyToMessageId` (or null), `answerSeconds`, `round`, `album`, `via`, `readerAccount` (the person's account whose messenger account carried the line in, or null for every line a service read through its own account: `docs/receiver.md`, 「A room read through a person's account」), `agentName` (or null), `voice` (or null),
+  `replyToMessageId` (or null), `quotedPassage` (the part of the answered message the reply quotes, where its sender chose it; null for a reply to the whole message), `answerSeconds`, `round`, `album`, `via`, `readerAccount` (the person's account whose messenger account carried the line in, or null for every line a service read through its own account: `docs/receiver.md`, 「A room read through a person's account」), `agentName` (or null), `voice` (or null),
   `transcript` (the words heard in a voice note, or null), `voiceSeconds` (how long the recording ran, or null),
   `voiceState` (`heard`, `failed`, or null), `kind` (`sticker` for a sticker the record sent and for a message a chat service handed a sticker over on, as its picture or as a file of any type (`docs/room-files.md`, 「What the console reads of them」), `thinking` for a thinking block a record holds as a message, `fixed-line` for a fixed line the receiver said into the room itself (`docs/voiced-notices.md`, 「Lines that stay fixed」) and for a line a chat service handed over (「The chat services」), or null for any other), `line` (on a message of kind `fixed-line`, the line it was said from, its `code` and its `fields`: as `docs/codes.md`, 「Fixed lines」, names them on the receiver's own, and as the chat service handed them over on a provider's, a code the receiver does not know among them, and null on any other), `editedAt`, `deletedAt` and
   `pinnedAt` (epoch milliseconds, or null), `reactions`, each `emoji` with `by`, who put it there (an agent's name
@@ -601,6 +601,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   is one `Reheard` per note the pass took up: `message`, `sentAt`, `state` (`heard` or `failed`, null on a dry
   run), `seconds` where it was heard, and `reason` where it could not be.
 - **The metadata is opaque:** it is kept and handed back unread, so what it holds is the chat service's to state.
+- **A quoted part is kept beside the reply's number:** a chat service that hands a reply over with `context.quotedPassage` (bmo-chat's `docs/contract.md`) has that part kept as the row's `quotedPassage`, with `replyToMessageId` naming the message it was taken from; a reply to the whole message keeps none, and an edit leaves it as it was.
 - **A `Picture`** is `id`, `album`, `pictures` (how many the message holds), `senderName`, `sentAt`, `text` and `file` (`name`, `bytes`, `type`), null where
   the stored picture is gone. `at` answers that picture alone, `before` the stretch ending before it, `after` the
   stretch past it, and none the newest.

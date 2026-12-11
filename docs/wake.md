@@ -280,7 +280,9 @@ its rounds.
 - **A message that replies to another carries that message into the transcript** on its own line: the target's
   number, who sent it, when, and its words clipped to a couple of lines. A target the same prompt already shows
   is pointed at by number and sender alone, since its words are on the page anyway, and a target the archive
-  does not hold is named as absent rather than left as a bare number.
+  does not hold is named as absent rather than left as a bare number. A reply whose sender chose a part of the
+  target to quote carries that part instead of the target's words, in all three cases, since the part is what
+  the reply answers.
 
 ## Folds
 
