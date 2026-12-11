@@ -713,6 +713,18 @@
         ],
         "type": "object"
       },
+      "AvatarMode": {
+        "description": "A room's avatar switch: whether an agent's words may go out in a person's own messenger account there.",
+        "properties": {
+          "avatarMode": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "avatarMode"
+        ],
+        "type": "object"
+      },
       "Avatars": {
         "description": "The profile pictures kept, oldest taken first.",
         "properties": {
@@ -2615,7 +2627,7 @@
         "description": "Why an agent with no account of its own in a room cannot answer it in the owner's account there.",
         "properties": {
           "code": {
-            "description": "`owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its\nanswer for the room states modes without it.",
+            "description": "`owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its\nanswer for the room states modes without it; `avatar-off`: the service allows it and the room's avatar switch\nis off.",
             "type": "string"
           },
           "label": {
@@ -3643,6 +3655,11 @@
             "description": "Whether the room was added from a chat service.",
             "type": "boolean"
           },
+          "avatarMode": {
+            "default": false,
+            "description": "Whether an agent's words may go out in a person's own messenger account in the room, its avatar switch.",
+            "type": "boolean"
+          },
           "brief": {
             "default": null,
             "description": "The room's brief, null where it has none.",
@@ -3759,6 +3776,7 @@
           "sealed",
           "ownProgram",
           "listed",
+          "avatarMode",
           "brief",
           "pair"
         ],
@@ -8945,6 +8963,81 @@
         "x-codes": [
           "unauthorized",
           "not-found"
+        ]
+      }
+    },
+    "/rooms/{roomId}/avatar-mode": {
+      "put": {
+        "operationId": "setAvatarMode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarMode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvatarMode"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-room-leader, not-found, failed"
+          }
+        },
+        "summary": "Sets a room's avatar switch, whether an agent's words may go out in a person's own messenger account there, by an account that governs it.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-room-leader",
+          "not-found",
+          "failed"
         ]
       }
     },

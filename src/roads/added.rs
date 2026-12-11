@@ -96,11 +96,22 @@ pub fn sole_voice(declared: &ChatDeclaration) -> Option<ChatVoice> {
 }
 
 /// The voice the service under `key` answers a room by, the one a send that names none of its own goes in there
-/// (docs/receiver.md, 「A room's chat providers」): the default answerer's, which is the service's own account where
-/// that is in the room and the owner's where it is not. Where the service's answer for the room states modes, they
-/// decide it: none where they hold `bot-account` or `own-account`, an account of the service's own, which the service
-/// answers in where it stands in the room, else `human-avatar` where they hold it. Where it states none, the one voice the service stands on, else none.
+/// (docs/receiver.md, 「A room's chat providers」): [`reading_voice`], except that `human-avatar`, a person's own
+/// account, is the voice only where the room's avatar switch is on (「A room's avatar switch」), and none where it
+/// is off.
 pub async fn voice_in(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
+  match reading_voice(roads, key, chat_id).await {
+    Some(ChatVoice::HumanAvatar) if !roads.avatar_on(chat_id).await => None,
+    voice => voice,
+  }
+}
+
+/// The voice the service under `key` reads a room by, whatever the room's avatar switch says: the default
+/// answerer's, which is the service's own account where that is in the room and the owner's where it is not. Where
+/// the service's answer for the room states modes, they decide it: none where they hold `bot-account` or
+/// `own-account`, an account of the service's own, which the service answers in where it stands in the room, else
+/// `human-avatar` where they hold it. Where it states none, the one voice the service stands on, else none.
+pub async fn reading_voice(roads: &Roads, key: &str, chat_id: i64) -> Option<ChatVoice> {
   match roads.room_of(key, chat_id).await.flatten().and_then(|room| room.modes) {
     Some(modes) if modes.iter().any(ones_own_voice) => None,
     Some(modes) => modes.contains(&ChatVoice::HumanAvatar).then_some(ChatVoice::HumanAvatar),
@@ -171,7 +182,7 @@ async fn states_voices(roads: &Roads, key: &str, chat_id: i64) -> bool {
 /// services (docs/api.md, 「Rooms」, `ownerVoice`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OwnerVoiceBlocked {
-  /// `owner-voice-inactive` or `room-read-only`.
+  /// `owner-voice-inactive`, `room-read-only` or `avatar-off`.
   pub code: &'static str,
   /// The chat service's key.
   pub provider: String,
@@ -182,12 +193,16 @@ pub struct OwnerVoiceBlocked {
 }
 
 /// Whether the owner's account answers a room on each chat service of its list: none where every one of them
-/// takes it, else the first that does not, and why.
+/// takes it, else the first that does not, and why. A service that blocks it itself is told before the room's avatar
+/// switch, which turning on would not mend; where none does and the switch is off, the first chat service of the list
+/// is named with `avatar-off` and no reason. A room on the record alone is never blocked.
 pub async fn owner_voice(
   db: &DatabaseConnection,
   roads: &Roads,
   chat_id: i64,
 ) -> Result<Option<OwnerVoiceBlocked>, Fault> {
+  let mut first = None;
+
   for key in providers::listed(db, roads, chat_id).await?.providers {
     if roads.chats().road(&key).is_none() {
       continue;
@@ -195,6 +210,8 @@ pub async fn owner_voice(
 
     let declared = roads.declaration(&key).await;
     let label = declared.as_ref().map_or_else(|| key.clone(), |declared| declared.label.clone());
+
+    first.get_or_insert_with(|| (key.clone(), label.clone()));
     let avatar = declared.as_ref().and_then(|declared| {
       declared.modes.iter().find(|mode| mode.voice == ChatVoice::HumanAvatar).cloned()
     });
@@ -223,7 +240,15 @@ pub async fn owner_voice(
     }
   }
 
-  Ok(None)
+  Ok(match first {
+    Some((provider, label)) if !roads.avatar_on(chat_id).await => Some(OwnerVoiceBlocked {
+      code: "avatar-off",
+      provider,
+      label,
+      reason: None,
+    }),
+    _ => None,
+  })
 }
 
 /// A room added on the service under `key`, through the person's account `through` where one is named: its title

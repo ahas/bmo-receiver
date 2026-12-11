@@ -28,6 +28,8 @@ async fn a_line_under_the_agents_own_number_is_filed_as_its_own_and_no_other_is(
   let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
 
   front.standing.agency.registering(vec![registration(AGENT, SENDER, vec![], None)]);
+  // The room's voice is the person's account only with its avatar switch on.
+  bmo_receiver::roads::avatar::set(scratch.db(), ROOM, true, 0).await.unwrap();
   // The agent's line read back under the name the platform shows its number by, and a member's line.
   for (message, sender) in [(1, AGENT_NUMBER), (2, MEMBER)] {
     scratch

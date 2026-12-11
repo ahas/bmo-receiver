@@ -107,7 +107,9 @@ its rounds.
   quiet instructions are let go; a web unit that cannot be asked leaves the supervisor standing.
 - **A supervisor with no voice a room's services take is woken nowhere there.** A supervisor with no account of its
   own in a chat service's room answers it in its owner's account, and one whose registration names no owner account
-  has no voice there at all (`docs/receiver.md`, 「A room's chat providers」); where it has none, or where a service
+  has no voice there at all (`docs/receiver.md`, 「A room's chat providers」); a person's own account is spoken in
+  only where the room's avatar switch is on (「A room's avatar switch」), so in a room with it off a supervisor with
+  no account of its own is woken nowhere. Where it has no voice, or where a service
   on the room's list does not take its owner's account, its `human-avatar` mode not standing or the room read in
   the owner's account alone, words that would wake it are kept and wake nothing there, and the journal names why.
   A supervisor holding the account the service answers the room by is not held by it. The room's answerers say

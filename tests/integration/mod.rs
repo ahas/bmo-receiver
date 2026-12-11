@@ -19,6 +19,7 @@ mod cut_agency;
 mod data_root;
 mod double_slots;
 
+mod avatar_switch;
 mod expiry;
 mod failure_orders;
 mod handed_sends;

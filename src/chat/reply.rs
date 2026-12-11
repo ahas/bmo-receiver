@@ -377,6 +377,8 @@ pub enum Voiceless {
   Unlisted,
   /// No account of its own stands in the room and its registration names no owner account.
   NoOwner,
+  /// Its words would go out in a person's own account, and the room's avatar switch is off.
+  AvatarOff,
 }
 
 impl Speaking {
@@ -396,6 +398,7 @@ impl Voiceless {
       Self::Unread => "agency-unread",
       Self::Unlisted => "unregistered",
       Self::NoOwner => "no-owner-account",
+      Self::AvatarOff => "avatar-off",
     }
   }
 }
@@ -414,13 +417,20 @@ pub fn voiceless(agent: &str, chat_id: i64, why: Voiceless) -> String {
       "{agent} has no account of its own in room {chat_id} and its registration names no owner account, so its \
        words go out in no account there"
     ),
+    Voiceless::AvatarOff => format!(
+      "room {chat_id} has its avatar switch off, so {agent}'s words go out in no person's account there and \
+       nothing was sent"
+    ),
   }
 }
 
 /// How an agent speaks in a room on the service under `key`, as its registration says what it holds: the service's
 /// own voice where one of its accounts on the service is the one the service answers the room by; its own account
 /// where one stands among the room's members, or where it holds one and the members are not known; else the
-/// messenger account of the person who owns it, and no voice where it names no owner. It never speaks in another agent's account or another person's.
+/// messenger account of the person who owns it, and no voice where it names no owner. A person's account, the
+/// owner's or the one the service reads the room through, is spoken in only where the room's avatar switch is on,
+/// and no voice stands where it is off (docs/receiver.md, 「A room's avatar switch」). It never speaks in another
+/// agent's account or another person's.
 pub async fn speaking(
   receiver: &Receiver,
   key: &str,
@@ -435,8 +445,13 @@ pub async fn speaking(
   };
   let identity = receiver.roads().room_of(key, chat_id).await.flatten().and_then(|room| room.identity);
 
+  let avatar_on = receiver.roads().avatar_on(chat_id).await;
+
   if identity.is_some_and(|identity| designated.holds(key, identity)) {
-    return Speaking::Service(added::voice_in(receiver.roads(), key, chat_id).await);
+    return match added::reading_voice(receiver.roads(), key, chat_id).await {
+      Some(ChatVoice::HumanAvatar) if !avatar_on => Speaking::Voiceless(Voiceless::AvatarOff),
+      voice => Speaking::Service(voice),
+    };
   }
 
   // An agent with an account on the service speaks through it where that stands among the room's members, and
@@ -449,9 +464,11 @@ pub async fn speaking(
     _ => {}
   }
 
-  designated
-    .owner_account
-    .map_or(Speaking::Voiceless(Voiceless::NoOwner), Speaking::Owners)
+  match designated.owner_account {
+    None => Speaking::Voiceless(Voiceless::NoOwner),
+    Some(_) if !avatar_on => Speaking::Voiceless(Voiceless::AvatarOff),
+    Some(account) => Speaking::Owners(account),
+  }
 }
 
 /// The voice an agent's send to a room goes in, its typing mark among them, as `speaking` decides it; why where it

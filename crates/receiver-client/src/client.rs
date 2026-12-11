@@ -410,6 +410,24 @@ impl ReceiverClient {
     Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "listed"], listed)).await
   }
 
+  /// `PUT /rooms/{roomId}/avatar-mode`, by an account that governs the room.
+  pub async fn set_avatar_mode(&self, room_id: i64, by: &str, avatar_mode: bool) -> Answer<AvatarMode> {
+    #[derive(Serialize)]
+    struct Asked<'a> {
+      by: &'a str,
+    }
+
+    let room = room_id.to_string();
+
+    Self::answered(
+      self
+        .request(Method::PUT, &["rooms", &room, "avatar-mode"])
+        .query(&Asked { by })
+        .json(&AvatarMode { avatar_mode }),
+    )
+    .await
+  }
+
   /// `PUT /rooms/{roomId}/brief`.
   pub async fn set_brief(&self, room_id: i64, brief: &RoomBrief) -> Answer<RoomBrief> {
     Self::answered(self.send(Method::PUT, &["rooms", &room_id.to_string(), "brief"], brief)).await

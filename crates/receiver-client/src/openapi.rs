@@ -744,6 +744,21 @@ pub fn openapi() -> Value {
   );
   add!(
     "PUT",
+    "/rooms/{roomId}/avatar-mode",
+    "setAvatarMode",
+    "Rooms",
+    "Sets a room's avatar switch, whether an agent's words may go out in a person's own messenger account there, by an account that governs it.",
+    vec![
+      path_parameter("roomId"),
+      parameter("by", "string", true),
+      parameter("account", "integer", false)
+    ],
+    Some(generator.subschema_for::<AvatarMode>()),
+    vec![(200, json_answer::<AvatarMode>(&mut generator))],
+    vec!["unauthorized", "bad-request", "not-room-leader", "not-found", "failed"]
+  );
+  add!(
+    "PUT",
     "/rooms/{roomId}/brief",
     "setRoomBrief",
     "Rooms",

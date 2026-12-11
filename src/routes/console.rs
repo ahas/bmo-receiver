@@ -160,6 +160,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let work = rows::KeptWorkRoom::of(room.chat_id, None, registered);
     let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
     let on_list = crate::roads::listed::listed(db, room.chat_id).await.map_err(store)?;
+    let avatar_mode = receiver.roads().avatar_on(room.chat_id).await;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
     let pair = crate::receiver::wake::agents::kept_pair(&receiver, room.chat_id).await;
     let standing = Standing {
@@ -185,6 +186,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "sealed": privacy.sealed(),
       "ownProgram": own_program,
       "listed": on_list,
+      "avatarMode": avatar_mode,
       "brief": brief,
       "pair": pair,
     }));

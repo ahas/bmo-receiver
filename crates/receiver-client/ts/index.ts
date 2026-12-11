@@ -20,6 +20,7 @@ export type ServiceKeeping = Schemas["ServiceKeeping"];
 export type RoomKeeping = Schemas["RoomKeeping"];
 export type OwnProgram = Schemas["OwnProgram"];
 export type Listed = Schemas["Listed"];
+export type AvatarMode = Schemas["AvatarMode"];
 export type RoomBrief = Schemas["RoomBrief"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
@@ -405,6 +406,16 @@ export function receiverClient(options: ReceiverOptions) {
     /** `PUT /rooms/{roomId}/listed`. */
     async setListed(roomId: number, body: Listed): Promise<Listed> {
       return answered(await client.PUT("/rooms/{roomId}/listed", { params: { path: { roomId } }, body }));
+    },
+
+    /** `PUT /rooms/{roomId}/avatar-mode`, as an account that governs the room. */
+    async setAvatarMode(roomId: number, by: string, body: AvatarMode): Promise<AvatarMode> {
+      return answered(
+        await client.PUT("/rooms/{roomId}/avatar-mode", {
+          params: { path: { roomId }, query: { by } },
+          body,
+        }),
+      );
     },
 
     /** `PUT /rooms/{roomId}/brief`. */

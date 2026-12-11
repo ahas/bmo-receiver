@@ -425,6 +425,12 @@ async fn one_table_of_line_ownership_runs_through_every_kind_of_room() {
         .await;
     }
 
+    // The agent holds no account of its own, so an answered messenger room is answered in its owner's account
+    // wherever the service's own account does not answer it, which takes the room's avatar switch on.
+    if kind.answered && !kind.record_only {
+      bmo_receiver::roads::avatar::set(scratch.db(), kind.room, true, 0).await.unwrap();
+    }
+
     if kind.record_only {
       scratch
         .run(

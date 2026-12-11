@@ -3,7 +3,7 @@
 //! same pooled connection (`docs/store.md`).
 
 use bmo_receiver::store::migration::{
-  ADDED_BY, ADDED_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES,
+  ADDED_BY, ADDED_ROOMS, AVATAR_ROOMS, BASELINE, BEFORE, LISTINGS, MESSAGE_READER, Migrator, NO_ROOM_TONES,
   PERSON_ACCOUNTS, READ_COUNTS, RECORD_TABLE, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
   ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, UNDELIVERED, UNDELIVERED_FILES, UNLISTED_ROOMS, migrate,
 };
@@ -23,11 +23,12 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 63] = [
+const MADE: [&str; 64] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
   "allowed_chats",
+  "avatar_rooms",
   "avatar_sets",
   "avatars",
   "bmo_room_contexts",
@@ -116,7 +117,8 @@ async fn the_migrations_make_every_table_once_and_take_them_down_again() {
       ROOM_PROGRAMS,
       READ_COUNTS,
       ADDED_BY,
-      UNLISTED_ROOMS
+      UNLISTED_ROOMS,
+      AVATAR_ROOMS
     ]
   );
 
@@ -156,6 +158,38 @@ async fn a_room_added_record_only_is_denied_once_rooms_carry_no_mode() {
       .texts(r#"SELECT "chat_id"::text FROM "added_rooms" ORDER BY "added_rooms"."chat_id""#)
       .await,
     ["-2", "-1"]
+  );
+}
+
+// A room starts with its avatar switch on only where the record shows an agent speaking there in a person's own
+// account and never in one of the service's own (docs/receiver.md, 「A room's avatar switch」).
+#[tokio::test]
+async fn a_room_starts_with_its_avatar_switch_on_only_where_agents_spoke_in_a_persons_account_alone() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before =
+    Migrator::migrations().iter().position(|step| step.name() == AVATAR_ROOMS).unwrap() as u32 - 1;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  database
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "agent_name", "voice")
+         VALUES (-1, 1, 'a', 1, 't', 'agent-a', 'human-avatar'),
+                (-1, 2, 'a', 1, 't', 'agent-a', 'human-avatar'),
+                (-2, 1, 'a', 1, 't', 'agent-a', 'human-avatar'),
+                (-2, 2, 'a', 1, 't', 'agent-a', 'bot-account'),
+                (-3, 1, 'a', 1, 't', 'agent-a', NULL),
+                (-4, 1, 'a', 1, 't', NULL, 'human-avatar')"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(r#"SELECT "chat_id"::text || ' ' || "avatar"::text FROM "avatar_rooms""#)
+      .await,
+    ["-1 true"]
   );
 }
 
@@ -205,7 +239,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 16);
+  assert_eq!(migrate(db).await.unwrap(), 17);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -225,7 +259,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ROOM_PROGRAMS,
       READ_COUNTS,
       ADDED_BY,
-      UNLISTED_ROOMS
+      UNLISTED_ROOMS,
+      AVATAR_ROOMS
     ]
   );
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
@@ -252,7 +287,8 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
       ROOM_PROGRAMS,
       READ_COUNTS,
       ADDED_BY,
-      UNLISTED_ROOMS
+      UNLISTED_ROOMS,
+      AVATAR_ROOMS
     ]
   );
 }
@@ -289,6 +325,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/read_counts.sql"),
     include_str!("../../src/store/migration/added_by.sql"),
     include_str!("../../src/store/migration/unlisted_rooms.sql"),
+    include_str!("../../src/store/migration/avatar_rooms.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

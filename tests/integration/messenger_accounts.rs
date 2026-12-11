@@ -421,6 +421,11 @@ async fn an_agents_send_in_a_persons_voice_names_its_owner_whatever_supervisors_
   let (front, _) = stood_in_rooms(&scratch, StandInChat::new(ROAD)).await;
   let receiver = front.receiver();
 
+  // The agent's words go out in its owner's own account in every room, which takes their avatar switch on.
+  for room in ROOMS {
+    bmo_receiver::roads::avatar::set(receiver.db(), room, true, 0).await.unwrap();
+  }
+
   for room in ROOMS {
     let mut request = ChatSendRequest::new(room, ChatSend::Typing { on: true });
 

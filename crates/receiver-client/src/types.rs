@@ -63,6 +63,9 @@ pub struct Room {
   /// Whether the room stands on the console's room list; a room left off it belongs to another unit's screen.
   #[serde(default = "on_the_list")]
   pub listed: bool,
+  /// Whether an agent's words may go out in a person's own messenger account in the room, its avatar switch.
+  #[serde(default)]
+  pub avatar_mode: bool,
   /// The room's brief, null where it has none.
   #[serde(default)]
   pub brief: Option<String>,
@@ -183,6 +186,13 @@ pub struct Listed {
   pub listed: bool,
 }
 
+/// A room's avatar switch: whether an agent's words may go out in a person's own messenger account there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AvatarMode {
+  pub avatar_mode: bool,
+}
+
 /// A room's brief: null where it has none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -236,7 +246,8 @@ pub struct Answerer {
 #[serde(rename_all = "camelCase")]
 pub struct OwnerVoice {
   /// `owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its
-  /// answer for the room states modes without it.
+  /// answer for the room states modes without it; `avatar-off`: the service allows it and the room's avatar switch
+  /// is off.
   pub code: String,
   /// The chat service's key.
   pub provider: String,

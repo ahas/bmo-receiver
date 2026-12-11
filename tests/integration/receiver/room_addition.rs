@@ -456,6 +456,8 @@ async fn an_agent_answers_in_its_own_account_where_it_is_in_the_room_and_in_its_
     elsewhere,
     owned,
   ]);
+  // The agents with no account in the room answer in their owners' own accounts, which takes its avatar switch on.
+  bmo_receiver::roads::avatar::set(scratch.db(), -100, true, 0).await.unwrap();
 
   // An agent whose own account is in the room speaks through it, naming no voice.
   assert_eq!(spoken_as(&front, "agent-c").await, Ok((None, Some("agent-c".to_owned()), None)));
@@ -497,6 +499,8 @@ async fn the_services_own_voice_goes_to_the_agent_registered_with_the_services_a
     json!([{ "service": "road-a", "number": "6161", "secret": "a-bot" }]),
   );
   front.standing.agency.registering(vec![answerer, holder]);
+  // The default answerer answers in its owner's own account, which takes the room's avatar switch on.
+  bmo_receiver::roads::avatar::set(scratch.db(), -100, true, 0).await.unwrap();
 
   assert_eq!(spoken_as(&front, "agent-c").await, Ok((None, None, None)));
   assert_eq!(spoken_as(&front, &default).await, Ok((Some(ChatVoice::HumanAvatar), None, Some(88))));

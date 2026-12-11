@@ -163,7 +163,8 @@ flowchart TD
     - every other send an agent speaks goes in `human-avatar`, behind the agent's name tag, naming the account the
       agency registers as the agent's owner (`ownerAccount`): the words go out in that person's messenger account
       on the service (「A person's messenger account」), so the owner's own account carries only the owner's own
-      agents. A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes
+      agents. This holds only where the room's avatar switch is on (「A room's avatar switch」); where it is off,
+      the agent has no voice there. A service whose `human-avatar` mode does not stand active, or whose answer for the room states modes
       without it, refuses that send with its reason, and nothing goes out in another account instead;
     - an agent that has none of these, no account of its own there and no `ownerAccount`, has no voice in the room:
       its sends are refused saying so.
@@ -175,7 +176,8 @@ flowchart TD
     again in: the service's own account's, held by the agent registered with it, where the service's answer for
     the room states modes; where it states none, `human-avatar` where the service's declaration holds exactly one mode active and that
     mode is `human-avatar`, the one voice the service stands on; and none otherwise, the send naming no voice
-    and the service answering in its own. A voice the send names, the owner's own among them, stands above it.
+    and the service answering in its own. `human-avatar` is that voice only where the room's avatar switch is on;
+    where it is off, the voice is none. A voice the send names, the owner's own among them, stands above it.
     The owner's own voice, `human-reader`, is never the voice a room is answered by, even where it is the one mode
     a service has active: it goes on a person's own words alone, and a send in it is the one a read-only room takes
     (「A read-only room」).
@@ -439,6 +441,28 @@ flowchart TD
   guard on another account's private room refuses it nowhere, a supervisor it adds may be for any account, and a
   picture it sets or lets go is judged by no one's standing. The acts that name who asks them, `by` for a lock, a
   removal, a member's rights or a member's mute, and a message's delete, which a person makes, are not its.
+
+## A room's avatar switch
+
+- **A room's avatar switch says whether an agent's words may go out in a person's own messenger account there,**
+  the avatar voice (`human-avatar`). It is a fact of the room the receiver keeps, set in the console by whoever
+  governs the room (「Who governs a room」) with `PUT /rooms/{roomId}/avatar-mode` (`docs/api.md`, 「Rooms」), and
+  every room answer carries it as `avatarMode`.
+- **A room starts with it off,** every room added or first read included, until someone turns it on.
+- **Where it is off, nothing speaks in a person's account there.** An agent that would speak in its owner's
+  account, or in the service's voice where the service reads the room through a person's account, has no voice in
+  the room: its words wake it nowhere there and its sends are refused saying the switch is off. A send that names
+  no voice goes in the service's own account where the service has one there, and the service refuses it where it
+  has none. A person's own words, `human-reader`, are theirs and go as they always do.
+- **The rooms the receiver held when the switch came in start from the record:** the migration wrote it on for each
+  room whose agent lines were kept in `human-avatar` and never in `bot-account` or `own-account`, as each such room
+  was answered until then, and every other room, one with no agent line among them, has no row and so has it off.
+  Nothing asks a chat service, since a service states the voices it holds for the service as a whole more often than
+  for a room. A store that cannot be read reads the switch off, and the journal says so.
+- **A room's `ownerVoice` tells it** (`docs/api.md`, 「Rooms」): where no service on the room's list blocks the
+  owner's account itself, a switch that is off is answered as `avatar-off`.
+- **Why nothing was sent is kept where it already is:** the journal, the send's verdict (`judge`, `FAILED`) and the
+  room's answerers, whose `voiceless` is `avatar-off`.
 
 ## An archived room
 

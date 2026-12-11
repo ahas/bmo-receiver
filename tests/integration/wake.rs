@@ -85,8 +85,10 @@ async fn stood(rooms: &[i64]) -> (Scratch, tempfile::TempDir, Standing) {
 
   let stood = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
 
+  // A supervisor answering in the owner's account there takes each room's avatar switch on.
   for room in rooms {
     rows::allow_chat(scratch.db(), *room).await.unwrap();
+    bmo_receiver::roads::avatar::set(scratch.db(), *room, true, 0).await.unwrap();
   }
 
   (scratch, data, stood)

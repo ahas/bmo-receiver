@@ -6,6 +6,7 @@
 
 pub mod added;
 pub mod archived;
+pub mod avatar;
 pub mod brief;
 pub mod declared;
 pub mod keeping;

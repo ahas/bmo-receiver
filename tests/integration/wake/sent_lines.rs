@@ -37,6 +37,8 @@ async fn two_answerers() -> (Scratch, tempfile::TempDir, Arc<StandInChat>, Stand
     .agency
     .registering([registration(AGENT, "Agent A", vec![ADDRESS], None), other].to_vec());
   everyone_heard(&scratch).await;
+  // Agent C answers in its owner's account there, which takes the room's avatar switch on.
+  bmo_receiver::roads::avatar::set(scratch.db(), ROOM, true, 0).await.unwrap();
   scratch
     .run(
       r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, 'agent-a'), ($1, 'agent-c')"#,

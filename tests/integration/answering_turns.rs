@@ -131,6 +131,11 @@ impl Turns {
 
     no_stages(scratch.db()).await;
 
+    // The added agent answers in the owner's own account in both rooms, which takes their avatar switch on.
+    for room in [OWNER, GROUP] {
+      bmo_receiver::roads::avatar::set(scratch.db(), room, true, 0).await.unwrap();
+    }
+
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[GROUP]));
 

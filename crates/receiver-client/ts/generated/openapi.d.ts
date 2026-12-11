@@ -957,6 +957,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/avatar-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets a room's avatar switch, whether an agent's words may go out in a person's own messenger account there, by an account that governs it. */
+        put: operations["setAvatarMode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/brief": {
         parameters: {
             query?: never;
@@ -2281,6 +2298,10 @@ export interface components {
              */
             takenAt: number;
         };
+        /** @description A room's avatar switch: whether an agent's words may go out in a person's own messenger account there. */
+        AvatarMode: {
+            avatarMode: boolean;
+        };
         /** @description The profile pictures kept, oldest taken first. */
         Avatars: {
             items: components["schemas"]["Avatar"][];
@@ -3060,7 +3081,8 @@ export interface components {
         OwnerVoice: {
             /**
              * @description `owner-voice-inactive`: the chat service's `human-avatar` mode does not stand active; `room-read-only`: its
-             *     answer for the room states modes without it.
+             *     answer for the room states modes without it; `avatar-off`: the service allows it and the room's avatar switch
+             *     is off.
              */
             code: string;
             /** @description The chat service's label. */
@@ -3469,6 +3491,11 @@ export interface components {
              * @default false
              */
             added: boolean;
+            /**
+             * @description Whether an agent's words may go out in a person's own messenger account in the room, its avatar switch.
+             * @default false
+             */
+            avatarMode: boolean;
             /**
              * @description The room's brief, null where it has none.
              * @default null
@@ -6407,6 +6434,44 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, not-found */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    setAvatarMode: {
+        parameters: {
+            query: {
+                by: string;
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvatarMode"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarMode"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-room-leader, not-found, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

@@ -626,6 +626,9 @@ async fn a_room_never_added_is_answered_in_the_one_voice_its_service_stands_on_a
   .await;
   let receiver = front.receiver();
 
+  // The receiver's own line goes in a person's account only where the room's avatar switch is on.
+  bmo_receiver::roads::avatar::set(receiver.db(), ROOM, true, 0).await.unwrap();
+
   // A line that names no voice goes in human-avatar, the one mode the service has active.
   let line = receiver.speech().kept(ROOM, "answered as the person", None, None, None).await.unwrap();
 
@@ -676,6 +679,9 @@ async fn a_rooms_stated_modes_say_whether_the_services_own_account_or_the_owners
   let front = stood_on(&scratch, OWNER, vec![road.clone()]).await;
   let receiver = front.receiver();
   let speech = receiver.speech();
+
+  // The owner's account answers the second room only with its avatar switch on.
+  bmo_receiver::roads::avatar::set(receiver.db(), -200, true, 0).await.unwrap();
 
   // The service's own account is in the first room, so it answers there in its own voice; it is not in the second,
   // so the owner's account answers there.
@@ -728,6 +734,8 @@ async fn an_agent_with_no_account_registered_answers_in_its_owners_account_and_t
     owned_by(registration("agent-b", "Agent B", vec!["agent-b"], None), 88),
     registration("agent-x", "Agent X", vec!["agent-x"], None),
   ]);
+  // The agent answers in its owner's own account, which takes the room's avatar switch on.
+  bmo_receiver::roads::avatar::set(receiver.db(), ROOM, true, 0).await.unwrap();
 
   assert!(send_reply(&receiver, &answer(Some("agent-b".to_owned()))).await.is_ok());
   assert!(send_reply(&receiver, &answer(Some(receiver.default_answerer()))).await.is_ok());
@@ -765,6 +773,8 @@ async fn an_answer_hands_its_agents_name_tag_as_the_sends_prefix() {
     .standing
     .agency
     .registering(vec![owned_by(registration("agent-b", "agent-b", vec!["agent-b"], None), 88)]);
+  // The agent answers in its owner's own account, which takes the room's avatar switch on.
+  bmo_receiver::roads::avatar::set(receiver.db(), ROOM, true, 0).await.unwrap();
   // The agent wrote its own tag before its words, with the line break the service puts there.
   let answer = OutgoingReply {
     agent: Some("agent-b".to_owned()),

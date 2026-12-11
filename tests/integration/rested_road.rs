@@ -144,8 +144,10 @@ impl Rested {
     // supervisor's round is not held behind the default answerer's.
     receiver.launches().lock().await.rooms.extend([OWNER, PRIVATE, GROUP]);
 
+    // The supervisor answers both rooms in its owner's account, which takes their avatar switch on.
     for chat_id in [PRIVATE, GROUP] {
       rows::allow_chat(scratch.db(), chat_id).await.unwrap();
+      bmo_receiver::roads::avatar::set(scratch.db(), chat_id, true, 0).await.unwrap();
     }
 
     scratch

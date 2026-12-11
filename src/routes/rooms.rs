@@ -28,7 +28,7 @@ use crate::listings::Read;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, reads, rows};
 use crate::roads::{Road, providers};
-use crate::roads::{added, brief, keeping, listed, own_program};
+use crate::roads::{added, avatar, brief, keeping, listed, own_program};
 use crate::routes::say::known;
 use crate::routes::writable::{WritableRoom, queried_account};
 
@@ -100,6 +100,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let privacy = accounts::privacy(receiver, room).await.map_err(reached)?;
   let own_program = own_program::own_program(db, room).await.map_err(store)?;
   let on_list = listed::listed(db, room).await.map_err(store)?;
+  let avatar_mode = receiver.roads().avatar_on(room).await;
   let brief = brief::brief(db, room).await.map_err(store)?;
   let pair = crate::receiver::wake::agents::kept_pair(receiver, room).await;
 
@@ -119,6 +120,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "sealed": privacy.sealed(),
     "ownProgram": own_program,
     "listed": on_list,
+    "avatarMode": avatar_mode,
     "brief": brief,
     "pair": pair,
   }))
@@ -1207,6 +1209,13 @@ struct ListedBody {
   listed: bool,
 }
 
+/// A room's avatar switch as a write carries it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AvatarModeBody {
+  avatar_mode: bool,
+}
+
 /// A room's brief as a write carries it: null takes it away.
 #[derive(Deserialize)]
 struct BriefBody {
@@ -1299,6 +1308,35 @@ pub async fn set_listed(State(served): State<Served>, writable: WritableRoom) ->
   listed::set(receiver.db(), room, asked.listed, crate::now_ms()).await.map_err(store)?;
 
   answered(json!({ "listed": asked.listed }))
+}
+
+/// `PUT /rooms/{roomId}/avatar-mode?by=`: a room's avatar switch, whether an agent's words may go out in a
+/// person's own messenger account there, set by an account that governs the room (docs/receiver.md, 「A room's
+/// avatar switch」). What the room's chat services said of it is let go, so the next send reads it afresh.
+pub async fn set_avatar_mode(
+  State(served): State<Served>,
+  raw: RawQuery,
+  writable: WritableRoom,
+) -> Answered {
+  let room = writable.room;
+  let asked = query::<ByAdministrator>(raw)?;
+  let changing = read::<AvatarModeBody>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let by = asked.by.trim().to_owned();
+
+  if !known(&receiver, room).await? && !added::is_added(receiver.db(), room).await.map_err(store)? {
+    return Err(refused(StatusCode::NOT_FOUND, "not-found", &format!("no chat {room} is held")));
+  }
+
+  if !super::governs_room(&receiver, &by, room).await? {
+    return Err(super::not_room_leader("a room's avatar switch is set"));
+  }
+
+  avatar::set(receiver.db(), room, changing.avatar_mode, crate::now_ms())
+    .await
+    .map_err(store)?;
+
+  answered(json!({ "avatarMode": changing.avatar_mode }))
 }
 
 /// `PUT /rooms/{roomId}/brief`: the room's brief, or none where it is null or blank (docs/bmo-window.md, 「What

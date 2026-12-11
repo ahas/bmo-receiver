@@ -40,6 +40,7 @@ async fn a_room_reads_as_the_deployment_sees_it() {
         "sealed": false,
         "ownProgram": false,
         "listed": true,
+        "avatarMode": false,
         "brief": null,
         "pair": null,
       })
@@ -65,6 +66,7 @@ async fn a_room_reads_as_the_deployment_sees_it() {
         "sealed": false,
         "ownProgram": false,
         "listed": true,
+        "avatarMode": false,
         "brief": null,
         "pair": null,
       })
