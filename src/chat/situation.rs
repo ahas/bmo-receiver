@@ -259,8 +259,8 @@ pub async fn settle(db: &DatabaseConnection, agent: &str, chat_id: i64) {
 pub struct Update {
   pub chat_id: i64,
   pub prompt: String,
-  lines: Vec<String>,
-  old: Option<String>,
+  pub lines: Vec<String>,
+  pub old: Option<String>,
   through: Option<i64>,
 }
 
