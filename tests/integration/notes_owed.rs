@@ -359,13 +359,14 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
 
   let update = update_of(&two.standing.receiver, OWNER).await.unwrap().expect("the record moved");
 
+  let read = update.lines.join("\n");
+
   assert!(
-    !update.prompt.contains("m-001") && !update.prompt.contains("m-002"),
-    "a gap longer than the bound is not read whole: {}",
-    update.prompt
+    !read.contains("m-001") && !read.contains("m-002"),
+    "a gap longer than the bound is not read whole: {read}"
   );
-  assert!(update.prompt.contains("m-003") && update.prompt.contains("m-202"), "{}", update.prompt);
-  assert!(update.prompt.contains("a standing note"), "{}", update.prompt);
+  assert!(read.contains("m-003") && read.contains("m-202"), "{read}");
+  assert_eq!(update.old.as_deref(), Some("a standing note"));
 
   written(db, &update, "").await.unwrap();
 

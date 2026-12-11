@@ -242,7 +242,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 21);
+  assert_eq!(migrate(db).await.unwrap(), 22);
   assert_eq!(
     database.texts(RECORDED).await,
     [
@@ -343,7 +343,6 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/instruction_whisper.sql"),
     include_str!("../../src/store/migration/room_contexts_dropped.sql"),
     include_str!("../../src/store/migration/instruction_tables_dropped.sql"),
-    include_str!("../../src/store/migration/session_notes_dropped.sql"),
     include_str!("../../src/store/migration/session_notes_dropped.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
