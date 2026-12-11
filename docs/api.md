@@ -196,7 +196,14 @@ placeholder that never moves; the package is never taken from a registry, and no
   (`docs/receiver.md`, 「Adding a room」). Every room is answered by the one rule, added or not: each agent in its
   own account where that is in the room, and in its owner's account where it is not (`docs/receiver.md`, 「A room's
   chat providers」). It also carries `ownProgram`, whether the room keeps a program of its own, `listed`, whether it
-  stands on the console's room list, and `brief`, the room's brief or null (below).
+  stands on the console's room list, `brief`, the room's brief or null (below), and `pair` (below).
+- **`pair`** is the two sender numbers a room's last kept member list holds, in the order its chat service listed
+  them, where it holds exactly two people and each has a number; null for a room of any other count, one whose
+  members were never kept or no longer stand (`docs/receiver.md`, 「A listing is read beside the call」), and one on
+  no chat service. It is read off the store alone and asks the chat service nothing, however many rooms a list
+  names. It says who a one-to-one is between, which `GET /rooms/{roomId}/roads` does not: that route marks only a
+  room with an agent's account. The reader who is one of the two is told the other by the sender numbers they
+  hold.
 - **`privateOf`** is the key of the account whose private room the room is, or null for every other room: a BMO's
   own room on the record is its supervisor's owner account's, and a one-to-one or the room `owner-room` stood up
   the account's the web unit links to its person's sender, the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads

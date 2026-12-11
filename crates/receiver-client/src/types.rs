@@ -66,6 +66,11 @@ pub struct Room {
   /// The room's brief, null where it has none.
   #[serde(default)]
   pub brief: Option<String>,
+  /// The two people the room's last kept member list holds, where it holds exactly two, each with a sender
+  /// number; null for a room of any other count or whose members were never kept. It is read off the store alone,
+  /// so it names who a one-to-one is between and never asks the chat service.
+  #[serde(default)]
+  pub pair: Option<[i64; 2]>,
 }
 
 // A room in an answer that predates the field is listed.

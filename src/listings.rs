@@ -345,6 +345,11 @@ impl Row {
   }
 }
 
+// The key a listing is kept under where it is read of no messenger account.
+fn plain_key(key: &str, road: &str, subject: &str) -> String {
+  format!("{key} {road} {subject}")
+}
+
 /// One listing's ask, its answer brought back as the JSON it is kept as.
 type Ask = Box<dyn FnOnce(Arc<dyn Chat>) -> BoxFuture<'static, Result<Value, Denial>> + Send + 'static>;
 
@@ -403,7 +408,7 @@ impl Listings {
         asking.subject,
         serde_json::to_string(through).unwrap_or_default()
       ),
-      None => format!("{} {} {}", asking.key, asking.road, asking.subject),
+      None => plain_key(asking.key, asking.road, asking.subject),
     };
     let ask: Ask = Box::new(move |service| {
       Box::pin(async move {
@@ -458,6 +463,21 @@ impl Listings {
     }
 
     answer
+  }
+
+  /// What stands kept of a listing that is read of no messenger account, read off the store alone: nobody is asked
+  /// and no ask starts beside the reading. None where nothing answers, as a listing never made, one whose road
+  /// has gone quiet past the bound, or one the road refused and means it.
+  pub async fn standing<T: DeserializeOwned>(&self, key: &str, road: &str, subject: &str) -> Option<T> {
+    let row = self.row(&plain_key(key, road, subject)).await?;
+
+    if row.quiet(self.spans.stale) || row.refusal().is_some_and(|denial| denial.lasting()) {
+      return None;
+    }
+
+    let (answer, _) = row.listed()?;
+
+    serde_json::from_str(&answer).ok()
   }
 
   /// What a reading answers of a listing's row as it stands: the refusal the road means ahead of everything, since

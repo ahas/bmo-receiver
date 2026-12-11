@@ -3681,6 +3681,20 @@
             "description": "Whether the room keeps a program of its own, its supervisors' turns there going on a lane and a session of\nthe room's own.",
             "type": "boolean"
           },
+          "pair": {
+            "default": null,
+            "description": "The two people the room's last kept member list holds, where it holds exactly two, each with a sender\nnumber; null for a room of any other count or whose members were never kept. It is read off the store alone,\nso it names who a one-to-one is between and never asks the chat service.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "pinned": {
             "type": "boolean"
           },
@@ -3745,7 +3759,8 @@
           "sealed",
           "ownProgram",
           "listed",
-          "brief"
+          "brief",
+          "pair"
         ],
         "type": "object"
       },

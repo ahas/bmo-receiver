@@ -161,6 +161,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
     let own_program = crate::roads::own_program::own_program(db, room.chat_id).await.map_err(store)?;
     let on_list = crate::roads::listed::listed(db, room.chat_id).await.map_err(store)?;
     let brief = crate::roads::brief::brief(db, room.chat_id).await.map_err(store)?;
+    let pair = crate::receiver::wake::agents::kept_pair(&receiver, room.chat_id).await;
     let standing = Standing {
       allowed: listen_list.contains(&room.chat_id),
       denied: denied.contains(&room.chat_id),
@@ -185,6 +186,7 @@ pub async fn rooms(State(served): State<Served>) -> Answered {
       "ownProgram": own_program,
       "listed": on_list,
       "brief": brief,
+      "pair": pair,
     }));
   }
 

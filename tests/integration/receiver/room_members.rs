@@ -131,3 +131,65 @@ async fn a_room_with_no_chat_service_behind_it_is_refused_and_a_room_not_held_is
 
   assert_eq!((status.as_u16(), body["code"].as_str()), (404, Some("not-found")), "{body}");
 }
+
+// The `pair` a room's reads carry, by the room's own answer and by the room list.
+async fn pair_of(front: &Front) -> (serde_json::Value, serde_json::Value) {
+  let one = get(front, &format!("/rooms/{ROOM}")).await.1;
+  let listed = get(front, "/rooms").await.1;
+  let line = listed["items"].as_array().unwrap().iter().find(|room| room["id"] == ROOM).cloned();
+
+  (one["pair"].clone(), line.map_or(serde_json::Value::Null, |line| line["pair"].clone()))
+}
+
+#[tokio::test]
+async fn a_room_of_two_numbered_members_names_them_off_the_kept_list_and_asks_no_service() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM])
+      .canning(&[ChatCapability::MemberList])
+      .membering(ROOM, vec![member(Some(11), "Person One", None), member(Some(12), "Person Two", None)]),
+  );
+  let front = front(&scratch, vec![road.clone()]).await;
+
+  assert_eq!(pair_of(&front).await.0, json!(null), "a room whose members were never kept names no pair");
+  assert!(road.members_asked.lock().unwrap().is_empty(), "reading a room asks no service for its members");
+
+  assert_eq!(get(&front, &format!("/rooms/{ROOM}/members")).await.0.as_u16(), 200);
+
+  let asked = road.members_asked.lock().unwrap().len();
+
+  assert_eq!(pair_of(&front).await, (json!([11, 12]), json!([11, 12])), "the kept list of two names the pair");
+  assert_eq!(road.members_asked.lock().unwrap().len(), asked, "the room reads ask the service nothing more");
+}
+
+#[tokio::test]
+async fn a_room_of_any_other_count_or_with_an_unnumbered_member_names_no_pair() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM])
+      .canning(&[ChatCapability::MemberList])
+      .membering(
+        ROOM,
+        vec![member(Some(11), "Person One", None), member(Some(12), "Person Two", None), member(Some(13), "Person Three", None)],
+      ),
+  );
+  let front = front(&scratch, vec![road.clone()]).await;
+
+  get(&front, &format!("/rooms/{ROOM}/members")).await;
+
+  assert_eq!(pair_of(&front).await, (json!(null), json!(null)), "three members are a group");
+
+  road.relisting(ROOM, vec![member(Some(11), "Person One", None), member(None, "Person Two", None)]);
+  scratch.run(r#"UPDATE "chat_listings" SET "listed_at" = 1"#, vec![]).await;
+  get(&front, &format!("/rooms/{ROOM}/members")).await;
+
+  assert_eq!(pair_of(&front).await, (json!(null), json!(null)), "a member with no number leaves the pair unsaid");
+
+  road.relisting(ROOM, vec![member(Some(11), "Person One", None)]);
+  scratch.run(r#"UPDATE "chat_listings" SET "listed_at" = 1"#, vec![]).await;
+  get(&front, &format!("/rooms/{ROOM}/members")).await;
+
+  assert_eq!(pair_of(&front).await, (json!(null), json!(null)), "one member is no pair");
+}

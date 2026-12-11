@@ -620,6 +620,23 @@ pub async fn members_of(
   Some((key.clone(), members_on(receiver, &key, chat_id, asked, wait).await?))
 }
 
+/// The two people a room's last kept member list holds, in the order the road lists them, where it holds exactly two
+/// and each has a number: who a one-to-one on a chat service is between. It reads the store alone and asks no chat
+/// service, so a screen drawing every room costs the services nothing. None for a room of any other count, a
+/// listing never kept or no longer standing, and a room on no chat service.
+pub async fn kept_pair(receiver: &Receiver, chat_id: i64) -> Option<[i64; 2]> {
+  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await else {
+    return None;
+  };
+  let members: bmo_chat_client::ChatMembers =
+    receiver.listings().standing("members", &key, &format!("room {chat_id}")).await?;
+
+  match members.members.as_slice() {
+    [one, other] => Some([one.person?, other.person?]).filter(|[one, other]| one != other),
+    _ => None,
+  }
+}
+
 /// The room's chat service and the numbers of the members it lists, read off what it last listed. Where no listing
 /// answers, only a reading that carries words into the room — the wake, and the send answering it — reads the room
 /// off its own record, so a first message there is not lost and the answer goes out in the account that woke: what

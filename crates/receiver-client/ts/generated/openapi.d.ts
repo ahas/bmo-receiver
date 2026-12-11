@@ -3499,6 +3499,13 @@ export interface components {
              * @default false
              */
             ownProgram: boolean;
+            /**
+             * @description The two people the room's last kept member list holds, where it holds exactly two, each with a sender
+             *     number; null for a room of any other count or whose members were never kept. It is read off the store alone,
+             *     so it names who a one-to-one is between and never asks the chat service.
+             * @default null
+             */
+            pair: number[] | null;
             pinned: boolean;
             /**
              * Format: int64

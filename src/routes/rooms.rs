@@ -101,6 +101,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
   let own_program = own_program::own_program(db, room).await.map_err(store)?;
   let on_list = listed::listed(db, room).await.map_err(store)?;
   let brief = brief::brief(db, room).await.map_err(store)?;
+  let pair = crate::receiver::wake::agents::kept_pair(receiver, room).await;
 
   Ok(json!({
     "id": room,
@@ -119,6 +120,7 @@ async fn room_read(receiver: &Receiver, room: i64) -> Result<Value, Refusal> {
     "ownProgram": own_program,
     "listed": on_list,
     "brief": brief,
+    "pair": pair,
   }))
 }
 
