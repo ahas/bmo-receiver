@@ -21,9 +21,7 @@ use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{TOKEN, posted_to};
-use crate::integration::common::session::{
-  StandInSession, handoff_path, prompt_documents, session_words, writing_handoff,
-};
+use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -53,8 +51,6 @@ impl Stood {
 
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[OTHER]));
-
-    prompt_documents(data.path());
 
     let mut standing =
       woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
@@ -185,7 +181,12 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
   let turns = session.turns.lock().unwrap().clone();
 
   assert_eq!(turns.len(), 1, "one turn is asked: {:?}", session.prompts());
-  assert_eq!(session_words(&turns[0].prompt), Some(HANDOVER.chat.clean.as_str()), "{}", turns[0].prompt);
+  assert_eq!(
+    session_words(&turns[0].prompt),
+    Some(HANDOVER.chat.clean.as_str()),
+    "{}",
+    turns[0].prompt
+  );
   assert!(!turns[0].prompt.contains("handoff to "), "{}", turns[0].prompt);
   assert_eq!(handoff_path(&turns[0].prompt), None, "no handoff file is named");
 

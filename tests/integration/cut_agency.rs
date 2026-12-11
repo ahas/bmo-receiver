@@ -7,7 +7,6 @@
 //! rather than holding the agent behind an end nobody will tell. A work turn the agency's restart or the rest cut
 //! is continued in its room rather than ordered as a broken run, its end told as cut.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +15,6 @@ use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::instructions::{Queued, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::{Rest, RestKind};
 
@@ -45,15 +43,6 @@ fn timings() -> Timings {
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
   }
-}
-
-// The room's documents a turn's block cannot go out without, under the data root.
-fn documents(data: &Path) {
-  let chat = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&chat).unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 }
 
 // Waits, bounded, until `holds` does.
@@ -98,8 +87,6 @@ impl Cut {
 
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-
-    documents(data.path());
 
     let mut standing =
       woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));

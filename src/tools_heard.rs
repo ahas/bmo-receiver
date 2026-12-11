@@ -28,9 +28,7 @@ pub fn instruction(event: &ToolEvent) -> String {
   let entries: Vec<String> = change
     .entries
     .iter()
-    .map(|entry| {
-      fill_marks(&said.entry, &[("name", &entry.tool)])
-    })
+    .map(|entry| fill_marks(&said.entry, &[("name", &entry.tool)]))
     .collect();
   let entries = if entries.is_empty() { said.no_entries.clone() } else { entries.join(&said.joint) };
   let line = if event.kind == REMOVED {

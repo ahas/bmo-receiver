@@ -83,8 +83,6 @@ impl Two {
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[ROOM]).agent_in(ROOM, IDENTITY));
 
-    crate::integration::common::session::prompt_documents(data.path());
-
     let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
 
     standing.receiver = standing.receiver.with_situation_updates(true);
@@ -252,13 +250,9 @@ async fn a_handoff_writes_the_notes_owed_first_and_the_fresh_session_reads_them_
 
   assert!(prompts[4].contains(HANDOFF), "the fresh session opens on the handoff: {}", prompts[4]);
   assert!(
-    prompts[4].contains(&format!("{}\n{OWNERS_NOTE}", CHAT_ROUND.situation.front)),
-    "and reads the room's note in its first round there: {}",
+    !prompts[4].contains(OWNERS_NOTE),
+    "no round carries the room's note, which is the console's and the note turn's own: {}",
     prompts[4]
-  );
-  assert!(
-    !prompts[4].contains(&format!("{HANDOFF}\n{OWNERS_NOTE}")),
-    "the note is the room's own and no part of the handoff document"
   );
 
   two.owner(4, "yet another thing", 6).await;

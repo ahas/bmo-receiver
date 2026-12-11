@@ -14,7 +14,6 @@ use sea_orm::{DatabaseConnection, Value};
 use serde::Serialize;
 use serde_json::Value as Json;
 
-use super::room::server_facts;
 use crate::receiver::Receiver;
 use crate::room_record::{As, RoomHolding, Rows};
 use crate::{Fault, all, run};
@@ -669,9 +668,8 @@ pub async fn run_records(
       });
     }
   }
-  let declared: HashMap<String, String> = server_facts(receiver).await.records.into_iter().collect();
-
-  records.extend(turn_records(&calls, &declared));
+  // The tool host declares no recording tool the receiver reads, so only a recording verb run from a shell counts.
+  records.extend(turn_records(&calls, &HashMap::new()));
 
   Ok(records)
 }

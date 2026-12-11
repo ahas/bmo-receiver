@@ -227,13 +227,11 @@ impl SessionMember {
   }
 }
 
-/// The room a turn answers: its chat, its block's text and the mark its answer carries.
+/// The room a turn answers: its chat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRoom {
   pub chat_id: i64,
-  pub text: String,
-  pub mark: String,
 }
 
 /// One turn carried into a session: its prompt and the context the receiver composed around it, every part of

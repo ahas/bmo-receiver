@@ -27,7 +27,6 @@ use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::{OutgoingReply, Sender};
 use super::talk::{TalkFailure, TalkRequest};
-use super::thread::ThreadMark;
 use super::touch::TouchAnswer;
 use super::turnover::Noter;
 
@@ -221,8 +220,6 @@ pub struct Asking {
   /// What the turn was built with, each document by its source and its path, which the carrying writes down
   /// beside its run.
   pub context: Vec<(String, String)>,
-  /// The thread line this turn handed, kept under the session once the turn is delivered.
-  pub thread_mark: Option<ThreadMark>,
   /// The turn goes on the session as it stands, and no replacement is judged for it: a situation note is written
   /// by the session that answered in the room, whatever is about to become of that session.
   pub standing: bool,
@@ -466,11 +463,7 @@ impl Carried {
   /// A working turn of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the
   /// room's words where they keep the round's privilege, and the quiet instructions too where `takes_instructions`;
   /// `roads` are the roads it was opened with.
-  pub fn open(
-    privileged: bool,
-    takes_instructions: bool,
-    roads: Vec<String>,
-  ) -> Self {
+  pub fn open(privileged: bool, takes_instructions: bool, roads: Vec<String>) -> Self {
     Carried {
       privileged,
       takes_instructions,
@@ -2210,8 +2203,7 @@ impl Conversations {
     let round = rounds::new_name(chat_id);
     let mut record = Record::default();
     // A round's future holds the whole of its asking: it stands on the heap, not on a worker's stack.
-    let ended =
-      rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await;
+    let ended = rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await;
     let ended = self.cut_or(ended).await;
     // A round that failed for anything but a stop asked of it gives back every row and word it took, the failure
     // counted only where the agency answered it; one where the agency was unreachable holds the agent's rows until
@@ -2509,12 +2501,7 @@ impl Conversations {
   }
 
   // One round, from what is waiting to whatever it ends in.
-  async fn round(
-    &self,
-    chat_id: i64,
-    round: &str,
-    record: &mut Record,
-  ) -> Result<(), Failure> {
+  async fn round(&self, chat_id: i64, round: &str, record: &mut Record) -> Result<(), Failure> {
     let receiver = self.receiver();
 
     while self.state().folding.contains(&chat_id) {
@@ -2616,13 +2603,9 @@ impl Conversations {
 
     self.carry_turn(
       chat_id,
-      Carried::open(
-        held.all_from_owner,
-        true,
-        roads.clone(),
-      )
-      .holding(ids.clone())
-      .quiet(quiet),
+      Carried::open(held.all_from_owner, true, roads.clone())
+        .holding(ids.clone())
+        .quiet(quiet),
     );
 
     // The round stands for its own sends to read: its name, the moment it began, the road it answers on, the
@@ -2650,7 +2633,6 @@ impl Conversations {
       answers: batch.iter().map(|message| message.message_id).collect(),
       began: started,
       context: composed.context.clone(),
-      thread_mark: None,
       standing: false,
     };
 
@@ -2765,7 +2747,6 @@ impl Conversations {
       chat_id,
       held.session.as_deref(),
       &reply.before,
-      &[],
       &reply.run.iter().cloned().collect::<Vec<_>>(),
     )
     .await;
@@ -2917,7 +2898,6 @@ impl Conversations {
       answers: vec![],
       began: now_ms(),
       context: vec![],
-      thread_mark: None,
       standing: false,
     };
     let follower = Follower::new(self, chat_id);
@@ -2988,7 +2968,6 @@ impl Conversations {
       answers: vec![],
       began: now_ms(),
       context: vec![],
-      thread_mark: None,
       standing: false,
     };
     let follower = Follower::new(self, chat_id);
@@ -3222,8 +3201,7 @@ impl Conversations {
     .await;
     println!("answer from chat {chat_id} relayed to chat {reply_to}");
 
-    let text =
-      fill_marks(&CHAT_ROUND.relay.answer, &[("chat", &chat_id.to_string()), ("answer", answer)]);
+    let text = fill_marks(&CHAT_ROUND.relay.answer, &[("chat", &chat_id.to_string()), ("answer", answer)]);
     let queued = super::instructions::Queued {
       sort: Some(super::relays::RELAY_SORT),
       publisher: Some(&CHAT_ROUND.relay.tag),
@@ -3871,7 +3849,6 @@ async fn update_note(
     answers: vec![],
     began: now_ms(),
     context: vec![],
-    thread_mark: None,
     standing: true,
   };
   let held = Held {

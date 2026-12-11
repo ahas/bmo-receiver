@@ -18,15 +18,12 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_ports::agency::Turn;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
-use crate::integration::common::session::{
-  StandInSession, handoff_path, prompt_documents, writing_handoff,
-};
+use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun, woken,
 };
@@ -40,7 +37,6 @@ async fn the_route_has_the_standing_session_write_its_handoff_keeps_it_and_queue
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
-  prompt_documents(front.data.path());
   let session = Arc::new(
     StandInSession::new("agent-a@agent", "unused")
       .at_generation(3)
@@ -105,7 +101,6 @@ async fn a_standing_session_the_agency_names_no_generation_for_is_still_asked() 
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
-  prompt_documents(front.data.path());
   // The agency lets its record of the session go before it asks, so its state names no generation while the
   // program still stands and can write the handoff.
   let session = Arc::new(StandInSession::new("agent-c@agent", "unused").acting(writing_handoff(NOTE)));
@@ -132,7 +127,6 @@ async fn a_session_whose_turn_cannot_be_carried_hands_nothing_over() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
-  prompt_documents(front.data.path());
   let session = Arc::new(
     StandInSession::new("agent-c@agent", "unused")
       .acting(writing_handoff(NOTE))
@@ -176,8 +170,6 @@ async fn a_session_whose_turn_cannot_be_carried_hands_nothing_over() {
 async fn a_handoff_turn_that_meets_the_session_in_a_turn_waits_for_it_to_end() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
-
-  prompt_documents(front.data.path());
 
   let session = Arc::new(
     StandInSession::new("agent-a@agent", "unused")
@@ -245,7 +237,6 @@ async fn a_handoff_asked_again_within_the_span_does_not_reach_the_session_and_an
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
-  prompt_documents(front.data.path());
   let session = Arc::new(
     StandInSession::new("agent-b@agent", "unused")
       .at_generation(3)
@@ -283,8 +274,7 @@ fn owners_room() -> Room {
 }
 
 #[tokio::test]
-async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_rooms_words()
-{
+async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_rooms_words() {
   const MISSED: &str = "words said while the handoff was under way";
 
   let scratch = Scratch::new().await;
@@ -293,11 +283,6 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
 
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-  let prompts = data.path().join("prompts").join("chat");
-
-  std::fs::create_dir_all(&prompts).unwrap();
-  std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
   // The fresh session the agency opened: its state says it was never opened.
@@ -434,8 +419,6 @@ async fn stood_handing(
 
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-
-  prompt_documents(data.path());
 
   let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
 

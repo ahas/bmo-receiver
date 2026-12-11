@@ -190,8 +190,6 @@ pub fn is_chat_turn_document(path: &str) -> bool {
   let joined = document_parts(path).join("/");
 
   joined.starts_with("persona/")
-    || joined == "agents/chat/owner.md"
-    || joined == "agents/chat/capabilities.md"
 }
 
 /// Whether a document is part of a chat session's own system prompt.

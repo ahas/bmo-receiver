@@ -31,71 +31,25 @@
 
 ## The system prompt and the room switch
 
-- **The fixed system prompt** is the chat line's, which the agency composes and keeps (the room-switch contract,
-  the absolute rules, the common manual, the answer rules, the base persona). It is the same for every room.
+- **The fixed system prompt** is the chat line's, which the agency composes and keeps. It is the same for every
+  room, and it says once what a turn's lines mean: how a line's tags read, that a quiet instruction comes from the
+  system and may be skipped, how a message is answered and how an answer is said. The receiver hands no system
+  prompt with a turn.
 - **The base persona is the agent's own,** the base layer of its brain, which the agency reads itself when it
-  launches the supervisor and puts after the line's documents. The receiver hands no base persona with a turn.
+  launches the supervisor. The receiver hands no base persona with a turn.
 - **A room adds no manner of speech:** the supervisor speaks in its own persona in every room. Who the people of a
   room are is the brain's, never a room's document.
-- **What a turn's scaffolding means is said there once**, not on every turn: that a quiet instruction comes from
-  the system, is acted on as the owner's word and may be skipped (in a round of a room, in the round's form, which
-  names why: `docs/instruction.md`, 「What it is」); that a reference block outranks
-  the session's memory and what its already-loaded marks are; what a room context mark is; that the system lines
-  are English while the language an answer is written in is the agent's own judgement, never a line of the turn;
-  and what the owed-answer line withholds. The rules for reading a message and an instruction and for answering each
-  stand there, and so do the voice a message is written in, the
-  situation-note instruction with its ceiling, the closing rules (how a turn opens and closes, when a `<<WAIT>>`
-  is right, and that the owner's own words in his own chat are always answered), the queue rule, the brain's
-  rule and the memories rule, so a note turn carries only its mark, and an instruction stage's turn carries
-  only its mark, its own words and the material it reads. The turn carries
-  only what changes from turn to turn: the room and its facts, the words themselves, the round's mark and the
-  material the gate attaches.
-- **Kept out of the system prompt:** the private chat's
-  instructions and agent list, and the capability document's sections for what the answering road performs (an
-  answer aimed at a message, a folded answer), which the room's chat service declares and which reach the turn
-  marked by capability, with one line naming what that service cannot do. A section stands where the road performs
-  its verb, and the one on folding where the road's dialect folds. The sending entries are not named in the block:
-  the tool shows them in every room, and the road judges each send itself.
-- **The two documents the block is built with stand under the data root:** `prompts/chat/owner.md`, the line the
-  owner's own chat carries, and `prompts/chat/capabilities.md`, read whole on every turn and sectioned by the
-  verb each heading names. Each is required: a turn whose document does not stand fails with the path and what
-  the file system said, named on the journal and in the round's record (`docs/instruction.md`, 「The round
-  log」). The install places the folder from the agency's release, so the documents move with every release.
-- **The room-switch block is the receiver's,** handed to the agency as the turn's `room` (`chatId`, `text`,
-  `mark`):
-  - When the room changes in the actual run order, the room's context stands at the very front of the request
-    prompt: in full once per session per version, and as a one-line mark after that.
-  - The same room is not repeated.
-  - **The mark** names the room (its chat id, its kind and its name), says that this room's context, in this same
-    version, was given in full earlier in this session, and says that it is in force again and that every other
-    room's context given since no longer applies. So the room a turn is in is never left to be inferred from what
-    came before it.
-  - **What a version is:** the whole block as composed for the turn (the owner's chat's names of the agents and its
-    roster, the road it answers on). Whose words wake a supervisor is settled before the turn, by the room's place
-    on the listen list and each member's do-not-wake setting (`docs/wake.md`, 「Who reaches the session」), so a
-    room's own guidance reaches a turn as the brain's rows about it. Any change to any of them is
-    a new version and goes in full.
-  - **After a new session, a session fold, a new generation the agency opens under the session** or anything
-    that changes the block, it goes in full again; a fold, a new generation and a new session empty the record
-    of what the session holds.
-  - Two records stand in the receiver's database, both written only after the answer succeeds under the session
-    that answered, so they survive restarts and a failed call is never recorded as having delivered the settings:
-    the room whose block the session read last, and each room's version the session was sent in full. A session
-    that answered under a new id is recorded as holding the block only where the block went in full.
-- **Reference documents:**
-  - Every reference document the gate hands is loaded in full once per session per version, and recorded the
-    same way only after success, in the agency's record of the session's loads (`PUT /session-loads/{sessionId}`).
-  - That record is not emptied by a room switch; only a new session, a session fold, a new generation the
-    agency opens under the session, and a turn whose end says its program compacted the session inside it
-    (`compacted`) empty it (`DELETE /session-loads/{sessionId}`). The fold and the compaction let go of the room's
-    block and the note versions the session read with it, so the next turn hands each in full again.
-  - **A person's own thread** is the receiver's own document, not the gate's: a session is handed it whole on its
-    first turn in the person's private room, then only the lines added since the last line it was handed, under a
-    heading saying so; a turn with no new line attaches nothing and its pipeline record lists the piece as `held`. The
-    last line handed is kept for that session, not the room: a session continued across a restart keeps it and
-    gets only the added lines, while a new or replaced session, a fold's included, and a new generation the agency
-    opens under it start again from the whole thread. The mark is let go when that session is replaced or folds,
-    and when a new generation opens under it.
+- **A turn carries its lines and nothing before them.** Its prompt opens on its first tagged line
+  (`docs/messages.md`, 「The line grammar」): no room block, no room mark, no brief and no index stands in front.
+  The turn's `room` is the room's chat id alone, which the agency answers the room's line by. What the room is,
+  who it speaks to and what it may do the agent learns from the lines and from its brain.
+- **No leaking between rooms:** a session that answers several rooms is handed each room's words under that
+  room's own tags, and a group room is never shown information from another room or the private chat.
+- **Reference documents:** every document the gate hands the session reads is loaded in full once per session per
+  version, and recorded in the agency's record of the session's loads (`PUT /session-loads/{sessionId}`). A new
+  session, a session fold, a new generation the agency opens under the session and a turn whose end says its
+  program compacted the session inside it (`compacted`) empty that record (`DELETE /session-loads/{sessionId}`).
+  The note versions the session read are let go with it.
 - **A road with no session** needs the context on every request; the agency carries it as that road's line
   declares.
 
@@ -105,8 +59,8 @@
   delegated, and the answer's destination.
 - **No leaking between rooms:** even if one session remembers several rooms' conversations, a group room is never
   shown information from another room or the private chat.
-- **The switch block covers only the current room.** The previous room's rights and instructions do not
-  carry over to the next room, whether the room is restated in full or by its mark.
+- **A turn's lines cover only its own room.** The previous room's rights and instructions do not carry over to
+  the next room.
 
 ## Console conversation in the private chat
 
@@ -182,9 +136,8 @@
   there. In a room whose whole line no road's screen shows, such a line goes on the room's own road.
 - **An instruction pushed into a working turn counts with the round's own.** Its road joins the roads the round
   was opened with, and the answer's road is decided again over all of them.
-- **The turn is taught its road, not the room's.** Its room context carries the dialect and the capabilities of
-  the road it answers on and names that road's key, and every send and launch it makes is given that key as
-  `via`.
+- **The turn is taught its road by the agency, not the room's.** Every send and launch the turn makes is given the
+  road's key as `via`.
 
 ### Group rooms
 
@@ -239,16 +192,15 @@
   handover asked on it ends with the failure named in the log.
 - **The head is what the session's cache stands on:** the common system prompt, which the agency composes and
   keeps. A turn the receiver composes is appended after the session's own history and moves nothing ahead of
-  it, so no part of a turn is the head: not the room-switch block or its mark, its opening index, the turn's
-  scope line, the room's facts, or the words and instructions it carries, and not an instruction stage or the
+  it, so no part of a turn is the head: not the words and instructions it carries, and not an instruction stage or the
   closing check of the round. A turn of any room on an unmoved head resumes the session.
 - **The agency says whether the head moved.** The session's state names why its prefix changed where the
   agency names it (`prefixChangeReason`, the agency's `docs/api.md`, 「Sessions」); each turn the receiver
   carries keeps the reason the state named, and a later turn whose state names another replaces the session.
   Where the agency names none, the receiver's own measure stands in: the fingerprint of the fixed lines every
-  round's turn is written in (the round policy's header, block, closing, queue and push lines), which a
+  round's turn is written in (the round policy's line and shape, the relay, handed and typed lines), which a
   deployment that rewrites them moves and nothing a room or a turn fills in does.
-- **The rules for reading a turn are read once by a session.** That part of the room's block — how a room's words
+- **The rules for reading a turn are read once by a session.** That part of the fixed system prompt — how a room's words
   are answered, how a message and an instruction are read and answered, and the agent's first judgement
   (`docs/instruction.md`, 「What reaches an agent」) — is the deployment's, the same for every supervisor in every
   room, and it is what tells the session how each turn is read. A chain or a stage's words the console sets
@@ -270,7 +222,7 @@
   `system-prompt-changed` for the one session across rooms, whose state names no higher generation. A turn that
   finds the state past the generation this session last answered on, the session gone where one was answered on,
   or the agency's announcement of the session on its stream releases what the ended generation held before its
-  prompt is composed: the room block, the note versions, the cache record and the count of what the round log says
+  prompt is composed: the note versions, the cache record and the count of what the round log says
   it read (`docs/instruction.md`, 「The round log」), and the fold reported to the brain
   so the marks it handed that session clear (`docs/boundary-api.md`, 「The brain」). The session's loads are the
   agency's, and it releases them as it opens the generation; the receiver deletes them only where they still
@@ -285,32 +237,24 @@
 - **Before the old session is ended it consolidates and writes its handoff,** whatever the reason. The receiver
   asks it one more turn marked `HANDOFF ASK.` and naming, as data, the file it writes with its file tool:
   `handoffs/<agent>/<epoch-ms>.md` under the data root (`docs/store.md`, 「The data root's folders」); the rule
-  for the turn stands in the room's block (`handover.toml`, `ask_rule`). The turn goes in one order, none of it
+  for the turn stands in the fixed system prompt (`handover.toml`, `ask_rule`). The turn goes in one order, none of it
   said in any room: the brain's consolidation first (「The brain's consolidation」 below), then the fold told to
   the brain with `brain_fold`, then the file, then the exact skip. The file
   holds what the session was in the middle of and how far it got, the promises it made and what wakes them,
   the open threads of each room, what the next session must do first, and what it learned was wrong. The turn
   is waited on until it ends, however long it takes; a run that fails ends the session all the same. A session
   already in a turn is waited for: the asking waits for that turn's end on the agency's event stream and asks
-  again, however long it takes. The turn answers a room, as every turn of a session across rooms does, carrying
-  that room's block: the room the replacement is made in, or the room the agency's asking named, and the owner's
+  again, however long it takes. The turn answers a room, as every turn of a session across rooms does: the room the replacement is made in, or the room the agency's asking named, and the owner's
   private chat where neither names one.
   A file that stands and is not empty is copied to `handoffs/<agent>/latest.md`, the newest handoff.
-- **The new session's first turn carries the note at its head:** `HANDOFF.`, then the handoff file's path and its
-  whole content in its block, so the session can read it again with its file tool; the rule the marker stands for
-  is in the room's block.
-- **Where the old session wrote nothing,** the note is `WHAT YOU ANSWERED BEFORE.` with the transcript the
-  receiver keeps of what the session answered in each room, the tail of it kept on the road the session stands
-  on, in its own block.
-- **Only where neither stands** does the first turn open on `NEW SESSION.` saying memory could not be restored;
-  the whole old context is never read again. The owner's private chat is then queued one notice
-  (`handoff-lost`, `docs/codes.md`) that the handoff could not be recovered.
+- **The new session's first turn opens on one system line** (`handover.toml`, `handed`, `carried`, `lost`): `new
+  session, handoff <path>` where a handoff file stands, so the session reads it with its file tool, `new session, no
+  handoff` where the old session wrote none and the transcript the receiver keeps of what it answered is kept for
+  it, and `new session, nothing recovered` where neither stands, the owner told once (`handoff-lost`,
+  `docs/codes.md`) that the handoff could not be recovered. The file's text and the transcript are not pasted.
 - **A fresh session the agency opened without its handoff opens the same way.** Where the agency's state of the
   session names `handoffLost` — its ask for the handoff failed, or a room's own handoff turn failed or wrote no
-  note — the first turn on it that carries no note of its own opens on `WHAT YOU ANSWERED BEFORE.` with the
-  transcript, and where none is kept on `NEW SESSION.`, the owner told once. For a room's own session the
-  transcript is what the agent answered in that room alone, kept by the agent and the room, so no other room's
-  words reach it.
+  note — the first turn on it that carries no note of its own opens on the line that tells so, the owner told once.
 - **The owner's word to start afresh is spent** by the replacement it asked for: one word, one replacement.
 - **No fresh session opens without its handoff, whoever opens it.** Where the agency is about to open a fresh
   session for an agent that had one — the kept session gone, a program stood anew that cannot resume it, its own
@@ -341,7 +285,7 @@
   `NEW SESSION.` with the owner told once, as above. Where the agent has no session to ask, nothing is kept.
 - **A reset asked through the agency starts the fresh session clean.** The agency asks with `clean`
   (`docs/api.md`, 「Handoffs」): the standing session is asked one turn marked `CLEAN CLOSE.`, whose rule stands in
-  the room's block (`handover.toml`, `clean_rule`), and in it consolidates its brain and tells the brain it folds
+  the fixed system prompt (`handover.toml`, `clean_rule`), and in it consolidates its brain and tells the brain it folds
   exactly as the `HANDOFF ASK.` turn does, writes no handoff file and nothing else, and answers the exact skip;
   no owed situation note is written ahead of it. Nothing is kept for the fresh session: a handoff, a transcript
   or the word of a lost memory kept for it before is let go, and a mark is kept in their place
@@ -355,10 +299,8 @@
   such asking is logged with how many have come in a row, and so is a replacement for the same reason within
   the span of the last one, so a road whose program cannot keep its session shows in the journal instead of
   asking turn after turn.
-- **The first turn goes in one order: the handoff, then the room, then the brain.** First the note above; then
-  the room's block, in full since the new session holds nothing yet, and the room's state note in full, since the
-  new session holds no version of it (`docs/bmo-window.md`, 「What every turn carries」), and the turn as it would
-  have gone to the old session, the room's messages archived since the agent last answered there among them, so what arrived
+- **The first turn goes in one order: the handoff, then the room's words.** First the note above; then the turn
+  as it would have gone to the old session, the room's messages archived since the agent last answered there among them, so what arrived
   while the handover was under way and the old session never read stands right behind the handoff, up to the
   catch-up cap: the newest of them (`docs/bmo-window.md`, 「What every turn carries」).
 - **Every word the old session left unanswered is the fresh session's to answer.** Words a failed round gave back,
@@ -370,12 +312,8 @@
   refused because the session is held by the handoff never fails for it: the handoff holds the agent's turn, so
   the round waits behind it, and a refusal of any other turn in the session is waited out as
   `docs/bmo-window.md`, 「Rounds」 states.
-- **The brain's index rides the room's block, not the turn.** The block goes in full when the session opens on
-  a room, and that opening block carries the room's groups with their unread counts and hints as the gate's
-  index gives them for the new session (`GET /reference/index`), and the index's one hint; where the brain says
-  a consolidation is due at that opening, the due line follows. No cross-room walk rides the first turn: the
-  handoff note carries what the old session was doing, and the agent opens the brain's index with its tools as
-  later rounds need it. It is a hint and no obligation.
+- **The brain's index rides no turn.** The handoff note carries what the old session was doing, and the agent opens
+  the brain's index with its tools as later rounds need it. It is a hint and no obligation.
 - **Only the one session is replaced this way.** The receiver judges a replacement only for an agent whose row
   keeps one session across its rooms; a room's own session is the agency's to resume.
 - **Moving between rooms carries no summary of a room:** the room's messages archived since the agent last answered
@@ -413,7 +351,7 @@
   held (「Replacing the session」 above), and the line is the agency's asking's alone, so no handover is told
   twice.
 - **A handover touches nothing of the room's record.** No message, file or minutes is deleted or hidden: only the
-  session is replaced. What goes with an ended session is the session's own — the room block it read, the note
+  session is replaced. What goes with an ended session is the session's own — the note
   versions it was handed, the record of its cache and the round log's count of what it read — and the agency
   keeps the old session's own record as it stands.
 
@@ -446,12 +384,11 @@ at those moments and tells the brain of a fold it asks of the session itself.
   receiver reports that fold as it releases the generation that ended. A session asked to close clean
   consolidates and tells the brain it folds the same way, and writes no handoff (「Replacing the session」 above).
   No handover of either kind lets a session go without consolidating.
-- **When the brain says it is due,** the room's block carries the due line at session opening
-  (`docs/bmo-window.md`, 「What every turn carries」), and the round's message turn consolidates in that turn,
+- **When the brain says it is due,** the agent consolidates in a turn it chooses,
   bounded to what the turn can afford: the first episodes the brain answers, never all of them, and no
   `brain_fold`.
 - **At a fold the receiver asks of the session,** in this order: one quiet turn on the session, tools on, carrying
-  the `CONSOLIDATE.` marker with the room's block, whose rule (`handover.toml`, `consolidate_rule`) says what the
+  the `CONSOLIDATE.` marker, whose rule (`handover.toml`, `consolidate_rule`) says what the
   turn is: the session consolidates the first of its unconsolidated episodes, as many as the turn can afford and
   never all,
   calls no `brain_fold`, says nothing in any room and answers exactly the skip; then the fold, the agency's

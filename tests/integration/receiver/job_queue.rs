@@ -403,7 +403,11 @@ async fn a_notice_voiced_in_a_room_is_queued_for_the_rooms_voice_and_replaces_on
 
   assert_eq!(made, StatusCode::CREATED);
   assert_eq!(
-    texts(&scratch, r#"SELECT "text" FROM "instructions" WHERE "chat_id" = 7 AND "kind" = 'rest-lifted'"#).await,
+    texts(
+      &scratch,
+      r#"SELECT "text" FROM "instructions" WHERE "chat_id" = 7 AND "kind" = 'rest-lifted'"#
+    )
+    .await,
     [r#"{"code":"rest-lifted"}"#],
   );
 

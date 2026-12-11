@@ -51,18 +51,13 @@ pub async fn compact(receiver: &Receiver, agent: &str, chat_id: i64, session: Op
 }
 
 /// What a folded session no longer holds, let go: the brain's marks of what it handed the session, every
-/// document and note version handed in full and the room's block it read, so the next turn hands them in full
-/// again. A session its program compacted inside a turn is let go of the same way (docs/unified-bmo.md, 「The
+/// document and note version handed in full, so the next turn hands them in full again. A session its program compacted inside a turn is let go of the same way (docs/unified-bmo.md, 「The
 /// system prompt and the room switch」).
 pub async fn forget_held(receiver: &Receiver, agent: &str, chat_id: i64, session: &str) {
   super::consolidation::report_fold(receiver, agent, session).await;
 
   if let Err(why) = super::context::forget_documents(receiver, Some(session)).await {
     eprintln!("the folded session's loads were not forgotten for chat {chat_id}: {}", why.detail);
-  }
-
-  if let Err(why) = super::context::forget_room(receiver.db(), Some(session)).await {
-    eprintln!("the folded session's room block was not forgotten for chat {chat_id}: {}", why.detail);
   }
 
   if let Err(why) = super::situation::forget(receiver.db(), Some(session)).await {

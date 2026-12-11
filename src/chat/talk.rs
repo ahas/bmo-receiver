@@ -11,10 +11,9 @@ use receiver_policy::talk::TALK;
 use super::ask::Carry;
 use super::conversation::{Asking, BoxFuture, Conversations, Failure, Follower, Talking};
 use super::shape;
-use super::window::{Material, composed, select};
 
 use crate::now_ms;
-use crate::receiver::{Inbound, Receiver};
+use crate::receiver::Receiver;
 
 /// One earlier turn as a turn restates it: whether the owner said it, and its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,7 +117,14 @@ pub fn clip(text: &str, limit: usize) -> String {
 /// the moment `at`, holding what he says now, then the head's other entries and the last few turns restated, each
 /// as a note on a line of its own. The owner's name and the default answerer's label stand in the notes in place of
 /// the policy's marks.
-pub fn prompt(head: &[String], turns: &[SaidTurn], said: &str, owner: &str, agent: &str, at: i64) -> String {
+pub fn prompt(
+  head: &[String],
+  turns: &[SaidTurn],
+  said: &str,
+  owner: &str,
+  agent: &str,
+  at: i64,
+) -> String {
   let (tags, rest) = head.split_first().map_or(("", &[][..]), |(tags, rest)| (tags.as_str(), rest));
   let mut notes: Vec<String> = rest.to_vec();
   let earlier = &turns[turns.len().saturating_sub(TALK.turns_given)..];
@@ -232,7 +238,10 @@ pub fn document_request(topic: &DocumentTopic, turns: Vec<SaidTurn>, said: Strin
     };
     let text = shape::indented(&clip(passage, lines.passage_clip));
 
-    head.push(fill_marks(&lines.passage, &[("under", &under), ("translated", translated), ("text", &text)]));
+    head.push(fill_marks(
+      &lines.passage,
+      &[("under", &under), ("translated", translated), ("text", &text)],
+    ));
   }
 
   TalkRequest { head, turns, said }
@@ -299,39 +308,16 @@ pub async fn answer(
   let said = request.said.clone();
   let names = (receiver.owner_name(owners).await, agent_label(&receiver, conversations.agent()).await);
   let written = prompt(&request.head, &request.turns, &said, &names.0, &names.1, now_ms());
-  let room = receiver.roads().room_facts(owners).await.map_err(TalkFailure::Other)?;
-  let messages: Vec<Inbound> = vec![];
-  let recent: Vec<String> = vec![];
-  let instructions: Vec<String> = vec![];
-  let events: Vec<receiver_ports::gate::TurnEvent> = vec![];
-  let material = Material {
-    agent: conversations.agent(),
-    chat_id: owners,
-    room,
-    messages: &messages,
-    instructions: &instructions,
-    said: std::slice::from_ref(&said),
-    events: &events,
-    recent: &recent,
-    holds: None,
-    round: None,
-    session: None,
-  };
-  let selection = match select(&receiver, &material).await {
-    Ok(selection) => selection,
-    Err(why) => return Err(TalkFailure::Other(why.detail)),
-  };
   let held = conversations.held_session(owners).await;
   let asking = Asking {
     chat_id: owners,
     session: held.session.clone().unwrap_or_default(),
-    prompt: composed(&selection, &written),
+    prompt: written,
     via: None,
     privileged: true,
     answers: Vec::new(),
     began: now_ms(),
-    context: selection.context.clone(),
-    thread_mark: selection.thread_mark,
+    context: vec![],
     standing: false,
   };
   let follower = Follower::new(conversations, owners);

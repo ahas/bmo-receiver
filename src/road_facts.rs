@@ -200,7 +200,6 @@ impl RoadFact {
       }
     }
   }
-
 }
 
 /// The roads' facts as the service hears them on the agency's stream.

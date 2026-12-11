@@ -3,7 +3,6 @@
 
 use receiver_policy::answer_reading::ANSWER_READING;
 use receiver_policy::chat_health::CHAT_HEALTH;
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::commands::COMMANDS;
 use receiver_policy::files::FILES;
@@ -31,7 +30,7 @@ const POLICY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../policy");
 
 /// Every part, by its file, read here so a file that does not read as its type fails this test.
 fn parts() -> Vec<&'static str> {
-  let _ = (&*CHAT_HEALTH, &*CHAT_LINE, &*CHAT_ROUND, &*COMMANDS);
+  let _ = (&*CHAT_HEALTH, &*CHAT_ROUND, &*COMMANDS);
   let _ = (&*FILES, &*HANDOVER, &*KEEPALIVE, &*PROVIDERS);
   let _ = (&*RESIDENT_TURN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*RUN_LINES, &*SCRIPTS);
   let _ = (&*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
@@ -40,7 +39,6 @@ fn parts() -> Vec<&'static str> {
   vec![
     "answer-reading.toml",
     "chat-health.toml",
-    "chat-line.toml",
     "chat-round.toml",
     "commands.toml",
     "files.toml",
@@ -86,11 +84,6 @@ fn the_rounds_lines_carry_their_marks() {
     "the archived block carries 100 unread messages by default"
   );
   assert_eq!(CHAT_ROUND.line.utc_offset_minutes, 540);
-  assert!(!CHAT_ROUND.index.rule.is_empty());
-  for word in ["quiet memory", "memory_done", "memory_update"] {
-    assert!(CHAT_ROUND.index.memories.contains(word), "{word}");
-  }
-  assert!(CHAT_ROUND.index.memories.contains("{chat}"));
   assert_eq!(CHAT_ROUND.situation.gap_messages, 200);
   assert_eq!(CHAT_ROUND.voice.emotions.len(), 10);
 }
@@ -100,7 +93,6 @@ fn the_talks_name_the_owner_and_the_agent_by_their_marks() {
   assert_eq!(TALK.turns_given, 6);
   assert!(TALK.item.tag.contains("{id}") && TALK.document.tag.contains("{file}"));
   assert_eq!((TALK.owner.as_str(), TALK.agent.as_str()), ("{owner}", "{agent}"));
-  assert!(CHAT_LINE.room.roster.contains("{agent}") && !CHAT_LINE.room.roster.contains("{owner}"));
   assert_eq!(fill_marks(&TALK.owner, &[("owner", "the-owner")]), "the-owner");
 }
 
@@ -128,9 +120,11 @@ fn a_replacement_s_lines_are_short_and_each_names_what_it_asks() {
   assert!(chat.ask.contains("{path}") && chat.handed.contains("{path}"));
   assert!(!chat.consolidate.is_empty() && !chat.clean.is_empty() && chat.clean != chat.consolidate);
   assert!(chat.lost != chat.carried && chat.carried != chat.handed);
-  assert!([&chat.ask, &chat.consolidate, &chat.clean, &chat.handed, &chat.carried, &chat.lost]
-    .iter()
-    .all(|line| !line.contains('\n')));
+  assert!(
+    [&chat.ask, &chat.consolidate, &chat.clean, &chat.handed, &chat.carried, &chat.lost]
+      .iter()
+      .all(|line| !line.contains('\n'))
+  );
 }
 
 #[test]

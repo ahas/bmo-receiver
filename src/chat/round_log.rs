@@ -11,29 +11,12 @@ use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 use crate::{all, now_ms, one, run};
 
-/// What the session held as a round's turn went out: the session it continued, each path it held with the
-/// version, what each document of the turn's core held, and what each named document holds.
+/// What the session held as a round's turn went out: the session it continued and each path it held with the
+/// version.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Before {
   pub session: Option<String>,
   pub loads: HashMap<String, String>,
-  pub core: HashMap<String, super::context::State>,
-  /// What each document of the core holds, where it went named.
-  pub names: HashMap<String, String>,
-}
-
-/// The pieces a turn's selection leaves out of its core because the session was handed all of them before, as the
-/// round's log lists them: held by their path, with what they hold.
-pub fn held_reads(held: &[(String, Option<String>)]) -> Vec<Read> {
-  held
-    .iter()
-    .map(|(path, holds)| Read {
-      path: path.clone(),
-      holds: holds.clone(),
-      memory_id: None,
-      how: "held".to_owned(),
-    })
-    .collect()
 }
 
 /// The brain memory a piece read is, off the two path forms the gate builds for one memory: `memories/<id>` and
@@ -50,16 +33,15 @@ pub fn memory_of(path: &str, chat_id: i64) -> Option<i64> {
   }
 }
 
-/// What a round read from the brain (docs/instruction.md, 「The round log」): the core its turn carried, in full or
-/// as a mark, then every piece the session read itself through the index, by the loads it gained or changed and by
-/// the index reads its runs logged, a piece the session already held at that version standing as held.
+/// What a round read from the brain (docs/instruction.md, 「The round log」): every piece the session read itself
+/// through the index, by the loads it gained or changed and by the index reads its runs logged, a piece the session
+/// already held at that version standing as held.
 pub async fn reads(
   receiver: &Receiver,
   agent: &str,
   chat_id: i64,
   session: Option<&str>,
   before: &Before,
-  held: &[(String, Option<String>)],
   runs: &[String],
 ) -> Vec<Read> {
   let after = super::context::loaded_in(receiver, session).await.unwrap_or_default();
@@ -89,36 +71,19 @@ pub async fn reads(
     index.iter().map(|(_, entry)| (entry.path.as_str(), entry)).collect();
   let read = |path: &str, how: &str| Read {
     path: path.to_owned(),
-    holds: named
-      .get(path)
-      .map(|entry| entry.holds.clone())
-      .or_else(|| before.names.get(path).cloned()),
+    holds: named.get(path).map(|entry| entry.holds.clone()),
     memory_id: named.get(path).and_then(|entry| entry.memory_id).or_else(|| memory_of(path, chat_id)),
     how: how.to_owned(),
   };
-  let mut core: Vec<(&String, &super::context::State)> = before.core.iter().collect();
-
-  core.sort_by(|one, other| one.0.cmp(other.0));
-
-  let mut reads: Vec<Read> = core
-    .into_iter()
-    .map(|(path, state)| {
-      read(path, if *state == super::context::State::Held { "held" } else { "attached" })
-    })
-    .collect();
-
-  reads.extend(held_reads(held).into_iter().filter(|read| !before.core.contains_key(&read.path)));
-
-  let outside = |path: &str| !before.core.contains_key(path) && !super::context::room_block(path);
   let mut pulled: BTreeSet<(String, &'static str)> = after
     .iter()
-    .filter(|(path, version)| outside(path) && earlier.get(*path) != Some(*version))
+    .filter(|(path, version)| earlier.get(*path) != Some(*version))
     .map(|(path, _)| (path.clone(), "read"))
     .collect();
   let gained: HashSet<String> = pulled.iter().map(|(path, _)| path.clone()).collect();
 
   for path in logged_reads(receiver, runs, &index).await {
-    if !outside(&path) || gained.contains(&path) {
+    if gained.contains(&path) {
       continue;
     }
 
@@ -129,8 +94,7 @@ pub async fn reads(
     pulled.insert((path, if held { "held" } else { "read" }));
   }
 
-  reads.extend(pulled.into_iter().map(|(path, how)| read(&path, how)));
-  reads
+  pulled.into_iter().map(|(path, how)| read(&path, how)).collect()
 }
 
 // The paths of the index's pieces a round's runs logged a read of: each call whose input names an entry of the

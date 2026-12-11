@@ -5,12 +5,10 @@
 //! stands unnamed until the test names it; a turn ends answered, or as the test set it to end.
 
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::{Delivery, Event, Events, RunLine, Scope, Session, SessionState, Turn};
 use receiver_ports::http::{Answer, WireError};
@@ -488,15 +486,6 @@ pub async fn set_chain(_db: &sea_orm::DatabaseConnection, _chain: &[&str]) {}
 /// No stage follows a turn: its own answer is the message.
 pub async fn no_stages(_db: &sea_orm::DatabaseConnection) {}
 
-/// The prompt documents a room's block is composed from, stood under `data` so a turn can name its room.
-pub fn prompt_documents(data: &Path) {
-  let chat = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&chat).unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
-}
-
 /// What a session with a file tool does with the handoff instruction: `note` written to the file it names.
 pub fn writing_handoff(note: &'static str) -> impl Fn(&Turn) + Send + Sync + 'static {
   move |turn: &Turn| {
@@ -518,5 +507,8 @@ pub fn handoff_path(prompt: &str) -> Option<String> {
 pub fn session_words(prompt: &str) -> Option<&str> {
   let first = prompt.lines().next()?;
 
-  first.strip_prefix("[session][whisper][time:")?.split_once("]: ").map(|(_, words)| words)
+  first
+    .strip_prefix("[session][whisper][time:")?
+    .split_once("]: ")
+    .map(|(_, words)| words)
 }

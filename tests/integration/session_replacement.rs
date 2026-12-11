@@ -98,8 +98,6 @@ impl Unified {
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
-    crate::integration::common::session::prompt_documents(data.path());
-
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
     let session = Arc::new(session);
     let receiver = standing.receiver.clone();
@@ -304,7 +302,9 @@ async fn words_that_arrive_while_the_replacement_is_made_wait_for_the_fresh_sess
     .await
     .unwrap();
   until("the handoff turn", || unified.session.prompts().len() == 3 && unified.session.working()).await;
-  assert!(session_words(&unified.session.prompts()[2]).is_some_and(|words| words.starts_with("handoff to ")));
+  assert!(
+    session_words(&unified.session.prompts()[2]).is_some_and(|words| words.starts_with("handoff to "))
+  );
 
   // Words arriving while the handoff is written go on no turn of the old session, and the room is told once,
   // however many arrive, that the memory is being tidied and the answer comes after.

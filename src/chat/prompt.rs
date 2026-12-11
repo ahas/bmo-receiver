@@ -11,7 +11,7 @@ use receiver_policy::fill_marks;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
 use super::shape::{Reading, sends};
-use crate::receiver::{Inbound, Receiver, Room, rows};
+use crate::receiver::{Inbound, Receiver, rows};
 use crate::{Fault, one};
 
 /// What a round is composed for: its room, the words it reads, its quiet instructions with the rows they carry, and
@@ -38,26 +38,6 @@ pub struct Round<'a> {
 pub struct Composed {
   pub prompt: String,
   pub context: Vec<(String, String)>,
-}
-
-/// The room's recent messages in the room shape, as a turn that reads no words of its own is handed them: a
-/// fold's line before it and the keepalive's touch.
-pub async fn recent_lines(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, Fault> {
-  let recent = rows::recent_messages(receiver.db(), chat_id, CHAT_ROUND.recent_messages, "").await?;
-
-  Reading { receiver }.lines(&recent).await
-}
-
-/// What a turn that reads no words of its own knows of its room: whose one-to-one it is, as its road says. Who
-/// spoke and who BMO is there are its messages' to say, and it has none.
-pub async fn quiet_room(receiver: &Receiver, chat_id: i64) -> Result<Room, Fault> {
-  let facts = receiver.roads().room_facts(chat_id).await?;
-
-  Ok(Room {
-    identity: None,
-    private_to: facts.private_to,
-    sealed: facts.sealed,
-  })
 }
 
 // Whether the turn opens on a session that does not hold the room's conversation: a handover, to a session the
@@ -275,7 +255,11 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     lines.extend(Reading { receiver }.lines(&archived).await?);
   }
 
-  lines.extend(lines_in_order(receiver, round.batch, round.instruction_ids, round.instructions).await?.0);
+  lines.extend(
+    lines_in_order(receiver, round.batch, round.instruction_ids, round.instructions)
+      .await?
+      .0,
+  );
 
   Ok(Composed {
     prompt: lines.join("\n"),

@@ -4,7 +4,6 @@
 //! round log the console reads then starts from zero. A room's own session handed over by the agency tells its room
 //! nothing of itself as a turn finds the generation: the agency asks for that line.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +15,6 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::store::settings;
-use receiver_policy::chat_line::CHAT_LINE;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
@@ -36,7 +34,6 @@ const UNIFIED_SESSION: &str = "agent-a@agent";
 const OTHER: i64 = -7;
 
 const ANSWER: &str = "Here is what was asked.";
-
 
 fn owners_room() -> Room {
   Room {
@@ -87,14 +84,6 @@ fn timings() -> Timings {
   }
 }
 
-fn documents(data: &Path) {
-  let chat = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&chat).unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
-}
-
 async fn until(what: &str, holds: impl Fn() -> bool) {
   let waited = tokio::time::timeout(Duration::from_secs(20), async {
     while !holds() {
@@ -125,8 +114,6 @@ impl Round {
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[OTHER]));
 
-    documents(data.path());
-
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
     // The rooms stand on the console's room list, so the receiver listens to them (docs/wake.md).
     bmo_receiver::receiver::rows::allow_chat(scratch.db(), OTHER).await.unwrap();
@@ -139,7 +126,6 @@ impl Round {
       .await;
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
-
 
     let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
 
@@ -292,14 +278,16 @@ async fn a_return_to_another_room_of_the_one_session_releases_nothing() {
     "a return to another room releases nothing: {:?}",
     round.folds()
   );
-  assert!(
+  assert_eq!(
     round
-      .standing
-      .agency
-      .loaded()
-      .get(UNIFIED_SESSION)
-      .is_some_and(|loads| loads.iter().any(|load| load.path.starts_with("room-context/"))),
-    "the one session keeps what it holds across rooms"
+      .scratch
+      .count(
+        r#"SELECT count(*) FROM "bmo_session_rooms" WHERE "session_id" = $1"#,
+        vec![UNIFIED_SESSION.into()]
+      )
+      .await,
+    2,
+    "the one session keeps the rooms it has been in"
   );
 }
 
@@ -347,34 +335,12 @@ async fn the_release_forgets_the_receivers_records_and_reports_the_fold() {
     .await
     .unwrap();
 
-  assert_eq!(
-    round
-      .scratch
-      .count(
-        r#"SELECT count(*) FROM "bmo_room_contexts" WHERE "session_id" = $1"#,
-        vec![SESSION.into()]
-      )
-      .await,
-    1
-  );
-
   // The agency released the session's loads as it opened the generation; the receiver does not delete an
   // already-empty record again.
   round.standing.agency.loads.lock().unwrap().remove(SESSION);
 
   generation::release(&round.standing.receiver, AGENT, SESSION).await;
 
-  assert_eq!(
-    round
-      .scratch
-      .count(
-        r#"SELECT count(*) FROM "bmo_room_contexts" WHERE "session_id" = $1"#,
-        vec![SESSION.into()]
-      )
-      .await,
-    0,
-    "the room block it read is gone"
-  );
   assert_eq!(
     round
       .scratch
@@ -432,7 +398,10 @@ async fn a_handoff_kept_ahead_of_a_fresh_generation_rides_its_first_turn() {
 
   let prompt = &round.session.prompts()[1];
 
-  assert!(session_words(prompt).is_some_and(|words| words.starts_with("new session, handoff ")), "{prompt}");
+  assert!(
+    session_words(prompt).is_some_and(|words| words.starts_with("new session, handoff ")),
+    "{prompt}"
+  );
   assert_eq!(
     settings::get(round.scratch.db(), &pending_key(AGENT)).await.unwrap(),
     None,

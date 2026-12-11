@@ -148,8 +148,6 @@ const AVATARS: TableMap = TableMap {
   times: &["updated_at"],
   ..same("avatars", "avatars", &["kind", "subject_id", "photo_id", "path", "updated_at"])
 };
-const BMO_ROOM_CONTEXTS: TableMap =
-  same("bmo_room_contexts", "bmo_room_contexts", &["session_id", "fingerprint"]);
 const BMO_ROOMS: TableMap = same("bmo_rooms", "bmo_rooms", &["chat_id"]);
 const BMO_SESSION_ROOMS: TableMap =
   same("bmo_session_rooms", "bmo_session_rooms", &["session_id", "chat_id"]);
@@ -322,7 +320,6 @@ const SETTINGS: TableMap = same("settings", "settings", &["key", "value"]);
 pub const TABLES: &[TableMap] = &[
   ALLOWED_CHATS,
   AVATARS,
-  BMO_ROOM_CONTEXTS,
   BMO_ROOMS,
   BMO_SESSION_ROOMS,
   CHAT_NOTICES,

@@ -25,11 +25,6 @@ use crate::{Fault, now_ms, one, run};
 const NOTE_OPEN: &str = "\u{e000}SITUATION-ONCE ";
 const NOTE_CLOSE: &str = "\u{e000}END SITUATION-ONCE";
 
-// The place a round's one reading of the room's note stands at until the session it goes to is settled: the note
-// is read then, so one written while the turn waited, as before a handoff, is the one the session reads.
-const FIRST_OPEN: &str = "\u{e000}SITUATION-FIRST ";
-const FIRST_CLOSE: &str = "\u{e000}";
-
 static NOTE: LazyLock<Regex> = LazyLock::new(|| {
   Regex::new(r"\x{e000}SITUATION-ONCE (\{[^\n]*\})\n((?s:.*?))\n\x{e000}END SITUATION-ONCE")
     .expect("a wrapped situation note")
@@ -78,33 +73,24 @@ pub fn note_block(chat_id: i64, note: &str) -> String {
   format!("{NOTE_OPEN}{}\n{note}\n{NOTE_CLOSE}", serde_json::to_string(&head).unwrap_or_default())
 }
 
-/// The place a round's turn reads the room's note at, filled once the session the turn goes to is settled
-/// (`resolve`): the note as it stands then, under the policy's line, where that session holds no note of the
-/// room, and nothing where it holds one or the room has none, since a session reads a room's note once.
-pub fn first_reading(chat_id: i64) -> String {
-  format!("{FIRST_OPEN}{chat_id}{FIRST_CLOSE}")
-}
-
-/// Each wrapped note opened against the session the turn settled on. An update turn's: the note whole where the
-/// session has not read this version, the policy's one-line marker where it has. A round's one reading: the room's
-/// note as it stands now, whole under its line, where the session holds none of the room, and nothing where it
-/// holds one or the room has none, the blank lines after its place going with it. With the marks to record once the
-/// turn is delivered, which are none for a note that did not go whole.
+/// Each wrapped note opened against the session the turn settled on: the note whole where the session has not read
+/// this version, the policy's one-line marker where it has. With the marks to record once the turn is delivered,
+/// which are none for a note that did not go whole.
 pub async fn resolve(
   db: &DatabaseConnection,
   session: Option<&str>,
   prompt: &str,
 ) -> (String, Vec<NoteMark>) {
-  let (prompt, mut marks) = first_readings(db, session, prompt).await;
+  let mut marks = vec![];
 
   if !prompt.contains(NOTE_OPEN) {
-    return (prompt, marks);
+    return (prompt.to_owned(), marks);
   }
 
   let mut out = String::new();
   let mut at = 0;
 
-  for found in NOTE.captures_iter(&prompt) {
+  for found in NOTE.captures_iter(prompt) {
     let whole = found.get(0).expect("the whole note block");
     let head = serde_json::from_str::<NoteHead>(&found[1]).ok();
     let note = &found[2];
@@ -125,48 +111,6 @@ pub async fn resolve(
   }
 
   out.push_str(&prompt[at..]);
-
-  (out, marks)
-}
-
-// Each place a round reads its room's note at, filled against the session the turn settled on.
-async fn first_readings(
-  db: &DatabaseConnection,
-  session: Option<&str>,
-  prompt: &str,
-) -> (String, Vec<NoteMark>) {
-  let mut out = String::new();
-  let mut rest = prompt;
-  let mut marks = vec![];
-
-  while let Some(at) = rest.find(FIRST_OPEN) {
-    let after = &rest[at + FIRST_OPEN.len()..];
-    let Some(end) = after.find(FIRST_CLOSE) else { break };
-    let chat = after[..end].parse::<i64>().ok();
-
-    out.push_str(&rest[..at]);
-    rest = &after[end + FIRST_CLOSE.len()..];
-
-    let note = match chat {
-      Some(chat) if !holds(db, session, chat).await => {
-        read(db, chat).await.unwrap_or(None).map(|note| (chat, note))
-      }
-      _ => None,
-    };
-
-    match note {
-      Some((chat, note)) => {
-        marks.push(NoteMark {
-          chat_id: chat,
-          fingerprint: fingerprint(&note),
-        });
-        out.push_str(&format!("{}\n{note}", CHAT_ROUND.situation.front));
-      }
-      None => rest = rest.trim_start_matches('\n'),
-    }
-  }
-
-  out.push_str(rest);
 
   (out, marks)
 }

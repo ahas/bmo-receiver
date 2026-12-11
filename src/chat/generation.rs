@@ -11,7 +11,7 @@ use super::cache::forget_state;
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 
-/// What a session that ended or was handed over no longer holds: the room blocks it read, the note versions it
+/// What a session that ended or was handed over no longer holds: the note versions it
 /// was handed, the cache record of its head, and the round log's count of what it read, cut where it ended
 /// (docs/unified-bmo.md, 「Replacing the session」; docs/instruction.md, 「The round log」). The agency
 /// releases the loads as it opens the generation, so a record already emptied is not deleted again; a turn the
@@ -25,10 +25,6 @@ pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
     && let Err(why) = super::context::forget_documents(receiver, Some(session)).await
   {
     eprintln!("{agent}: session {session}'s loads were not forgotten: {}", why.detail);
-  }
-
-  if let Err(why) = super::context::forget_room(db, Some(session)).await {
-    eprintln!("{agent}: session {session}'s room block was not forgotten: {}", why.detail);
   }
 
   if let Err(why) = super::situation::forget(db, Some(session)).await {

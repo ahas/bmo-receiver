@@ -11,17 +11,13 @@ use receiver_codes::SkipReason;
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_policy::providers::PROVIDERS;
 
-use receiver_ports::gate::TurnEvent;
-
 use super::ask::Carry;
 use super::cache::active_route;
 use super::conversation::{Asking, BoxFuture, Carrying, Conversations, Follower, Held, unified_session};
-use super::prompt::{quiet_room, recent_lines};
 use super::turnover::last_launch_key;
-use super::window::{Material, composed, select};
 use crate::now_ms;
+use crate::receiver::Receiver;
 use crate::receiver::wake::rest;
-use crate::receiver::{Inbound, Receiver, Room};
 use crate::store::{Fault, settings};
 
 /// What the warmer's ping names the touch of: the consumer, the target, its subject and its kind, when it fell
@@ -235,46 +231,16 @@ pub async fn touch(
     }
   }
 
-  let room = quiet_room(receiver, chat_id).await.unwrap_or(Room::default());
-  let recent = recent_lines(receiver, chat_id).await.unwrap_or_default();
-  let empty: Vec<String> = vec![];
-  let none: Vec<Inbound> = vec![];
-  let none_events: Vec<TurnEvent> = vec![];
   let line = super::instructions::plain(&KEEPALIVE.tag, true, &KEEPALIVE.prompt, now);
-  let said: Vec<String> = vec![line.clone()];
-  let material = Material {
-    agent,
-    chat_id,
-    room,
-    messages: &none,
-    instructions: &empty,
-    said: &said,
-    events: &none_events,
-    recent: &recent,
-    holds: None,
-    round: None,
-    session: None,
-  };
-  let selection = match select(receiver, &material).await {
-    Ok(selection) => selection,
-    Err(why) => {
-      return TouchAnswer {
-        outcome: TouchOutcome::Failed,
-        code: None,
-        reason: Some(why.detail),
-      };
-    }
-  };
   let asking = Asking {
     chat_id,
     session: String::new(),
-    prompt: composed(&selection, &line),
+    prompt: line,
     via: None,
     privileged: last.privileged,
     answers: vec![],
     began: now,
-    context: selection.context.clone(),
-    thread_mark: None,
+    context: vec![],
     standing: false,
   };
   let held = Held {

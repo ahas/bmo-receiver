@@ -15,7 +15,6 @@ use receiver_ports::agency::{Events, Turn, TurnRoom};
 use receiver_ports::http::PortFailure;
 
 use super::notices::{self, Voiced};
-use super::room::room_context;
 use crate::receiver::Receiver;
 use crate::{now_ms, rounds};
 
@@ -146,25 +145,13 @@ pub async fn close_clean(receiver: &Receiver, agent: &str, session: &str, chat_i
   closing_turn(receiver, agent, session, chat_id, clean_instruction()).await;
 }
 
-// One more turn of a closing session, answering `chat_id` with that room's block, waited on until it ends however
+// One more turn of a closing session, answering `chat_id`, waited on until it ends however
 // long it takes: a turn the session is already in is waited out on the agency's stream and the asking made again.
 async fn closing_turn(receiver: &Receiver, agent: &str, session: &str, chat_id: i64, prompt: String) {
-  let room = match room_context(receiver, agent, chat_id, None).await {
-    Ok(room) => room,
-    Err(why) => {
-      eprintln!("{agent}: the closing turn's room {chat_id} could not be composed: {}", why.detail);
-
-      return;
-    }
-  };
   let turn = Turn {
     session: session.to_owned(),
     prompt,
-    room: Some(TurnRoom {
-      chat_id,
-      text: room.text,
-      mark: room.mark,
-    }),
+    room: Some(TurnRoom { chat_id }),
     via: None,
     privileged: None,
     answers: vec![],
@@ -261,7 +248,7 @@ pub async fn tell_lost(receiver: &Receiver, agent: &str, reason: SessionReason) 
       agent: super::lane::agent_of(agent),
       reason: reason.to_string(),
     }
-.to_string(),
+    .to_string(),
     kind: Some(said.kind.clone()),
     events: vec![],
     rides_ms: None,

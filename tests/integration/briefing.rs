@@ -22,7 +22,6 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use receiver_codes::SendRefusal;
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use room_calls::sends::{Act, Asked, Asker, SayInput, SpeakInput, TalkInput};
@@ -391,11 +390,6 @@ impl Owner {
 
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(chat);
-    let prompts = data.path().join("prompts").join("chat");
-
-    std::fs::create_dir_all(&prompts).unwrap();
-    std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-    std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
 
@@ -471,7 +465,9 @@ async fn a_notice_turn_of_the_owners_chat_is_summarised_by_its_own_session_and_h
 
   assert_eq!(prompts.len(), 2, "{prompts:#?}");
   assert!(
-    prompts[1].lines().any(|line| line.starts_with("[voice][time:") && line.contains("]: brief message #")),
+    prompts[1]
+      .lines()
+      .any(|line| line.starts_with("[voice][time:") && line.contains("]: brief message #")),
     "the summary turn is one line under the voice tag, no instruction: {}",
     prompts[1]
   );
@@ -664,7 +660,9 @@ async fn a_lines_full_reading_is_the_script_its_agents_session_writes_sent_as_wr
   let prompts = owner.session.prompts();
 
   assert!(
-    prompts[0].lines().any(|line| line.starts_with("[voice][time:") && line.contains("]: read message #21")),
+    prompts[0]
+      .lines()
+      .any(|line| line.starts_with("[voice][time:") && line.contains("]: read message #21")),
     "{}",
     prompts[0]
   );

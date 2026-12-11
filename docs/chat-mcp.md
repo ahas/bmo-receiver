@@ -93,7 +93,7 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 
 - **The tool shows the same entries in every room and on every road,** since one session serves every room and the
   tools it is shown are the front of that session's cached prefix.
-- **The room's block names no sending entries.** It carries the capability document's sections for what the
+- **The turn names no sending entries.** It carries the capability document's sections for what the
   answering road performs, the reply and the fold, and the rest of the block says what that road cannot do. The
   sending entries are shown by the tool alone, and the road a send goes out on judges its verb itself, so no list
   in the block can disagree with what the road does. `POST /sends/can` answers the verbs a room's road performs,

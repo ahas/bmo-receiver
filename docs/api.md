@@ -228,10 +228,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   set; a room off the list belongs to another unit's screen, which shows it in a page of its own. Every room answer,
   the room list's among them, still carries the room, with `listed` false, and the console leaves it out.
 - **A room's brief** is a text the service that holds the room sets for it with `PUT /rooms/{roomId}/brief`: what
-  the room is for, read by every supervisor that answers there. It rides that room's turns alone, never the
-  system prompt: whole after the room's block where a session opens on the room, and as one line saying it changed,
-  with its new text, on the first turn of a session that held it before (`docs/bmo-window.md`, 「What every turn
-  carries」). A blank brief is none.
+  the room is for. It is the room's record the console and the brain read; no turn carries it. A blank brief is
+  none.
 - **Every write in a room names the account it acts for** where the console acts for a person: `account`, a number,
   in the body or the query; `by` where a route takes one; or the relay's `Owner-Key`. Wherever it is named it is one
   account, and two that differ are refused 400 `bad-request`. Every route that changes a room, a message in it or

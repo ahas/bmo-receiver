@@ -326,7 +326,9 @@ pub async fn speaks(receiver: &Receiver, agent: &str) -> bool {
 /// neither an agent's line, which the row's agent or the handed line's stamp names, nor a line the service
 /// itself put in the room, which stands under no sender (`docs/messages.md`, 「The archive」).
 pub fn somebody_spoke(batch: &[Inbound], agents: &std::collections::HashSet<i64>) -> bool {
-  batch.iter().any(|message| super::window::is_somebody(message, agents))
+  batch.iter().any(|message| {
+    message.sender_id.is_some() && message.agents_own != Some(true) && !agents.contains(&message.message_id)
+  })
 }
 
 /// Where a line's full reading stands: being made, or ready to be heard, with the engine's briefing.

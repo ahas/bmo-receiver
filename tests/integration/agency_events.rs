@@ -638,7 +638,9 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
 
   assert!(!text.contains('\n'), "the order is one line: {text}");
   assert!(
-    text.starts_with("ask #5: the run run-1 of worker-a (a job's turn) reached its clock; running for 10 minutes"),
+    text.starts_with(
+      "ask #5: the run run-1 of worker-a (a job's turn) reached its clock; running for 10 minutes"
+    ),
     "{text}"
   );
   assert!(
@@ -649,7 +651,9 @@ async fn a_run_past_its_clock_is_an_order_withdrawn_where_its_ask_closes_before_
     "{text}"
   );
   assert_eq!(
-    heard.count(r#"SELECT 1 FROM "instructions" WHERE "kind" = 'overtime:run-1' AND "publisher" = 'job'"#).await,
+    heard
+      .count(r#"SELECT 1 FROM "instructions" WHERE "kind" = 'overtime:run-1' AND "publisher" = 'job'"#)
+      .await,
     1,
     "the order is told as a job's"
   );

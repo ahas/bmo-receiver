@@ -7,7 +7,6 @@
 use receiver_policy::handover::HANDOVER;
 use receiver_ports::agency::{Delivery, Turn, TurnRoom};
 
-use super::room::room_context;
 use crate::receiver::Receiver;
 use crate::{now_ms, rounds};
 
@@ -34,8 +33,7 @@ pub fn instruction() -> String {
   super::instructions::plain(&HANDOVER.chat.tag, true, &HANDOVER.chat.consolidate, now_ms())
 }
 
-/// The session about to be folded asked one quiet turn to consolidate its brain, answering `chat_id` with that
-/// room's block, waited on until it ends; whether it was carried. The fold never waits on more than this: where the
+/// The session about to be folded asked one quiet turn to consolidate its brain, answering `chat_id`, waited on until it ends; whether it was carried. The fold never waits on more than this: where the
 /// turn cannot be composed, is refused or fails, the journal says the consolidation was skipped.
 pub async fn before_fold(receiver: &Receiver, agent: &str, session: &str, chat_id: i64) -> bool {
   let skipped = |why: String| {
@@ -45,18 +43,10 @@ pub async fn before_fold(receiver: &Receiver, agent: &str, session: &str, chat_i
 
     false
   };
-  let room = match room_context(receiver, agent, chat_id, None).await {
-    Ok(room) => room,
-    Err(why) => return skipped(format!("the room {chat_id} could not be composed: {}", why.detail)),
-  };
   let turn = Turn {
     session: session.to_owned(),
     prompt: instruction(),
-    room: Some(TurnRoom {
-      chat_id,
-      text: room.text,
-      mark: room.mark,
-    }),
+    room: Some(TurnRoom { chat_id }),
     via: None,
     privileged: None,
     answers: vec![],

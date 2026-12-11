@@ -79,7 +79,6 @@ pub fn composed_head() -> &'static str {
 
 static HEAD: LazyLock<String> = LazyLock::new(|| {
   let mut sections = vec![
-    format!("{:?}", CHAT_ROUND.blocks),
     format!("{:?}", CHAT_ROUND.relay),
     format!("{:?}", CHAT_ROUND.handed),
     format!("{:?}", CHAT_ROUND.typed),

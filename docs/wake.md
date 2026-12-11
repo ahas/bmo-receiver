@@ -184,8 +184,9 @@ its rounds.
 - **A call opens it the moment the receiver sees the call,** so what the caller adds before the answer needs no
   name either.
 - **While it runs, new messages keep streaming into the same session.** The agent decides each round whether to
-  answer, keep waiting while the author may still be typing (`<<WAIT>>`), or stay silent because the messages
-  were not addressed to it (a skip in its form, group chats only: members talking to each other are left alone).
+  answer, keep waiting while the author may still be typing, or stay silent because the messages
+  were not addressed to it (group chats only: members talking to each other are left alone). It says words only
+  with `say`; a turn that says nothing sends nothing.
 - **Two things restart the window and no others:** an answer that goes out, and a call. Each answer restarts it,
   so a follow-up needs no name; the conversation ends once the window has run out with nothing left to read.
 - **The room merely speaking again does not restart it**: that would let a room that talks among itself hold the
@@ -220,7 +221,7 @@ its rounds.
 
 ## Waiting
 
-- **The words a `<<WAIT>>` held stay unanswered and ride every later round** until a round answers or passes
+- **The words a wait held stay unanswered and ride every later round** until a round answers or passes
   over them, whoever spoke to open that round: the prompt shows them again under a heading of their own, ahead
   of the new messages, so somebody else talking in the meantime never pushes them out of the turn.
 - **The wait is kept per person**, apart from the room's window. Each person whose words a wait holds is waited
@@ -270,8 +271,7 @@ its rounds.
   however far back it is. The number is the message's own as the transcript shows it: the road's where a road
   numbered it, negative where the record did. A bare `<<REPLY>>`, zero, or a number too large to name a message either side of zero pins it to
   the newest message the round answers, and a number the room's record does not hold pins it to nothing.
-- **The sentinel is stripped either way,** and every send to a chat removes any `<<REPLY>>`, `<<FOLD>>`,
-  `<<WAIT>>`, `<<SKIP>>` or `<<SKIP: <reason>>>` still standing in the text as its last step, leaving one alone
+- **The sentinel is stripped either way,** and every send to a chat removes any `<<REPLY>>` or `<<FOLD>>` still standing in the text as its last step, leaving one alone
   only inside a code span or fence, where it is being quoted.
 - **Nothing checks the number beyond the room's record:** the chat service refuses a message it cannot reach, the
   answer goes out pinned to nothing and reaches the room either way, and the room and the number it was pointing
@@ -287,7 +287,7 @@ its rounds.
 ## Folds
 
 - **Answers go out unfolded, and folding one is the agent's own judgement.** An answer folds only where the agent
-  marks it so, on a road whose dialect declares it folds (its declaration's `foldable`); the room's block carries
+  marks it so, on a road whose dialect declares it folds (its declaration's `foldable`); the fixed system prompt carries
   the rule for folding only on such a road. The receiver never folds an answer the agent left unmarked, whatever
   its length, and never drops a fold the agent asked for: the send carries the decision to the chat service as its
   `fold`, and where the fold falls in the words is the dialect's.
@@ -312,7 +312,7 @@ its rounds.
   round's turn works join that turn (`docs/bmo-window.md`, 「The openings」, `push`), so nothing is held back to be
   gathered.
 - **Each turn says in the journal how long its selection took:** the gate's reference, split into the supervisor's
-  switches, the room's audience and the gate's own answer, the person's thread and the whole, so a turn slow to reach
+  switches, the room's audience and the gate's own answer, and the whole, so a turn slow to reach
   the agent's program names which read held it.
 - **The queues can be held.** Whoever holds an agent's conversations may hold every room's queue: a timer that
   fires while the hold stands waits until it is let go, and everything gathered by then is handed over as one.
@@ -349,9 +349,8 @@ its rounds.
   else of the room: the room's situation note goes in with the chat turn the judgement opens, where the session has
   not read it (`docs/instruction.md`, 「The situation note」), and the session holds what earlier turns handed it and
   reads the room with `bmo message list` where it needs more. What the marker asks is the round policy's head and question (`chat-round.toml`, `[supervisor]`), said in
-  the room's block. The turn carries no reference and no index,
-  and nothing of it passes any gate. A skip in the round's form (`<<SKIP: <reason>>>`, `docs/instruction.md`, 「What
-  it is」) ends the round there: nothing is sent, the words are
+  the fixed system prompt. The turn carries no reference and no index,
+  and nothing of it passes any gate. A turn that says nothing ends the round there: nothing is sent, the words are
   read and the window keeps the time it had, as a skipped round leaves it, and the judgement's row of the round log
   carries the reason it named. An answer skipping with no reason is no verdict: the same judgement turn is asked
   once more under one line naming the form, and a second answer naming none ends the round with its reason recorded

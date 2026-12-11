@@ -92,7 +92,7 @@ item #1737 that carried it. The sets are the ones the work order numbered S1 to 
 
 | Member | Stands here as | Carried by |
 |---|---|---|
-| `messages`, `instructions`, `bmo_rooms`, `bmo_room_contexts`, `bmo_session_rooms`, `chat_notices`, `chat_reads`, `chat_titles`, `collected_items`, `delegate_chats`, `room_answerers`, `tool_chats`, `reload_sent`, `photo_chats`, `say_relays`, `muted_members`, `random_draws`, `random_draw_rooms`, `provider_rooms`, `provider_users`, `provider_private_rooms`, `provider_owner_users`, `avatars`, `allowed_chats`, `reload_pending` | one migration, `src/store/migration/m20261017_000001_receiver.rs`, with the settings table beside them | build-4 (Stand up the store) |
+| `messages`, `instructions`, `bmo_rooms`, `bmo_session_rooms`, `chat_notices`, `chat_reads`, `chat_titles`, `collected_items`, `delegate_chats`, `room_answerers`, `tool_chats`, `reload_sent`, `photo_chats`, `say_relays`, `muted_members`, `random_draws`, `random_draw_rooms`, `provider_rooms`, `provider_users`, `provider_private_rooms`, `provider_owner_users`, `avatars`, `allowed_chats`, `reload_pending` | one migration, `src/store/migration/m20261017_000001_receiver.rs`, with the settings table beside them | build-4 (Stand up the store) |
 | `message_number_marks` | `src/store/migration/m20261017_000002_record_numbers.rs`: the room's own record numbers with it, so it is this repository's rather than a provider's | build-6 |
 | `room_windows` | `src/store/migration/m20261017_000003_room_windows.rs`; the wake reads and writes it, and the receiver alone keeps it | build-7 (Wake decisions) |
 | `run_records` | `src/store/migration/m20261017_000001_receiver.rs`: the conversations write what a turn recorded, and the shape is the pinned archive's unchanged | build-8 (Queue, window and prompt) |
@@ -106,7 +106,7 @@ item #1737 that carried it. The sets are the ones the work order numbered S1 to 
 | Member | Stands here as | Carried by |
 |---|---|---|
 | own: `chat-round`, `roads`, `wake`, `talk`, `restart`, `answer-reading`, `handover`, `files`, `code-review`, `queue` | `policy/` of the same names | build-3 (Copy the receiver's policy) |
-| shared, the keys the receiver acts on: `chat-health`, `chat-line`, `rest`, `resident-turn`, `run-lines`, `roles`, `keepalive`, `providers` | `policy/` of the same names, the old `providers/` folder become one `providers.toml` | build-3 |
+| shared, the keys the receiver acts on: `chat-health`, `rest`, `resident-turn`, `run-lines`, `roles`, `keepalive`, `providers` | `policy/` of the same names, the old `providers/` folder become one `providers.toml` | build-3 |
 | `commands.toml` | `policy/commands.toml`: the phrases the owner's commands are matched by, the polite endings and the option suffixes | build-2 (Turn room words into codes) |
 | the loader | `crates/receiver-policy`, one module per file, held to the folder by its load test | build-3 |
 
@@ -116,7 +116,6 @@ Each became a code with fields in `crates/receiver-codes`, or a line an agent re
 
 | Old module | Became |
 |---|---|
-| `agent_catalogue` | the roster line in `policy/chat-line.toml`, written with the `{owner}` and `{agent}` marks |
 | `chat_health` | `FixedLine::ProviderDown`, the turn openings of kind `fold` and `fold-deferred` |
 | `chat_turn` | `RunTitle::Chat`, `RunTitle::Fold` |
 | the added supervisors' words | `SupervisorRefusal`, `SupervisorFact::RoomTakenBack` |
@@ -151,7 +150,6 @@ Each became a code with fields in `crates/receiver-codes`, or a line an agent re
 | `tests/integration/receiver.rs`, `receiver/owner_road.rs`, `room_record.rs` | of the same names under `tests/integration/` | build-6 |
 | `tests/integration/receiver/wake.rs`, the colocated `wake/question` and `wake/rest` modules | `tests/integration/wake.rs`, `tests/integration/wake/question.rs`, `tests/integration/wake/rest.rs` | build-7 |
 | the colocated modules of `chat/conversation`, `mid_turn`, `window`, `shape`, `room`, `context`, `records`, `form`, `text`, `dashes`, `js`, `web_address` | `tests/` of those names | build-8 |
-| `tests/integration/private_thread.rs` | of the same name | build-8 |
 | the colocated modules of `chat/ask`, `progress`, `again`, and the promises reading | `tests/ask.rs`, `tests/progress.rs`, `tests/stages.rs`, `tests/promises.rs` | build-9 |
 | `tests/integration/stop_notice.rs` | of the same name | build-9 |
 | `receiver/talk.rs` and `chat/talk`'s colocated module | `tests/integration/talks.rs`, `tests/talk.rs` | build-10 |

@@ -3,7 +3,6 @@
 //! somebody's words open, a turn that opens a session shows them as background only, its answer is pinned to none
 //! of them, and a quiet turn holding agent-only rows alone refuses a send into its room.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,7 +17,6 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use receiver_codes::SendRefusal;
-use receiver_policy::chat_line::CHAT_LINE;
 use room_calls::sends::{Act, Asked, Asker, ReactInput, SayInput};
 use serde_json::Value;
 use tower::ServiceExt;
@@ -74,14 +72,6 @@ fn timings() -> Timings {
   }
 }
 
-fn documents(data: &Path) {
-  let chat = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&chat).unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
-}
-
 async fn until(what: &str, holds: impl Fn() -> bool) {
   let waited = tokio::time::timeout(Duration::from_secs(20), async {
     while !holds() {
@@ -110,8 +100,6 @@ impl OwnersChat {
     crate::integration::common::session::no_stages(scratch.db()).await;
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-
-    documents(data.path());
 
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
     let session = Arc::new(session);
@@ -231,8 +219,13 @@ async fn an_instruction_round_leaves_out_words_that_called_nobody_and_the_next_c
   let lines: Vec<&str> = called.lines().collect();
 
   assert_eq!(lines.len(), 2, "the catch-up line, then the round's own: {called}");
-  assert!(lines[0].starts_with("[chat:") && lines[0].contains("[message:2]") && lines[0].ends_with(UNCALLED));
-  assert!(lines[1].contains("[message:3]") && lines[1].ends_with("the owner speaks again"), "{called}");
+  assert!(
+    lines[0].starts_with("[chat:") && lines[0].contains("[message:2]") && lines[0].ends_with(UNCALLED)
+  );
+  assert!(
+    lines[1].contains("[message:3]") && lines[1].ends_with("the owner speaks again"),
+    "{called}"
+  );
 }
 
 #[tokio::test]
@@ -247,7 +240,10 @@ async fn an_instruction_round_opening_the_session_is_its_instruction_line_alone(
 
   let line = opening.lines().last().unwrap_or_default();
 
-  assert!(line.starts_with("[system][time:") && line.ends_with("]: A job of the room ended."), "{opening}");
+  assert!(
+    line.starts_with("[system][time:") && line.ends_with("]: A job of the room ended."),
+    "{opening}"
+  );
   assert!(!opening.contains(UNCALLED), "{opening}");
 }
 

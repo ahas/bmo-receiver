@@ -6,7 +6,6 @@
 //! fresh one's first turn. What the turn's run leaves in the agency's log is drawn into the room's picture of
 //! the turn as it goes.
 
-use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -24,7 +23,7 @@ use super::cache::{
   Leaving, Route, active_route, owe_replacement, owed_replacement, remember, reset_reason,
   settle_replacement, spend_force, waits_for_quiet,
 };
-use super::context::{RoomSend, State, loaded_in, remember_held, sent_prompt, states};
+use super::context::{loaded_in, remember_room, sent_prompt};
 use super::conversation::{
   Aside, Asking, BoxFuture, Carrying, CutBy, Failure, Follower, Held, Reply, unified_session,
 };
@@ -32,7 +31,6 @@ use super::generation::{self, Standing};
 use super::handoff::{self, Note, carried_note};
 use super::lane::{Lane, agent_of};
 use super::progress::RunProgress;
-use super::room::{RoomContext, room_context};
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::room_record::RoomForget;
@@ -94,30 +92,9 @@ async fn pace_first_launch(receiver: &Receiver, chat_id: i64) {
   }
 }
 
-/// What a turn was handed, by where it came from, what it is and how it went in: the stretch of the room where it
-/// went, then each document the turn was built with, held where the session already had it.
-pub fn handed_of(
-  chat_id: i64,
-  send: Option<RoomSend>,
-  built: &[(String, String)],
-  held: &HashMap<String, State>,
-) -> Vec<(String, String, Option<&'static str>)> {
-  let room = match send {
-    Some(send @ (RoomSend::Full | RoomSend::Mark)) => {
-      Some(("room".to_owned(), format!("chat {chat_id}"), (send == RoomSend::Mark).then_some("held")))
-    }
-    _ => None,
-  };
-  let documents = built.iter().map(|(source, text)| {
-    let state = held.get(text).map(|state| match state {
-      State::Held => "held",
-      State::Attached => "attached",
-    });
-
-    (source.clone(), text.clone(), state)
-  });
-
-  room.into_iter().chain(documents).collect()
+/// What a turn was handed, by where it came from and what it is: the stretch of the room the turn went back and read.
+pub fn handed_of(built: &[(String, String)]) -> Vec<(String, String, Option<&'static str>)> {
+  built.iter().map(|(source, text)| (source.clone(), text.clone(), None)).collect()
 }
 
 /// The situation notes an agent owes written by its session before that session is asked for its handoff
@@ -290,20 +267,12 @@ pub fn scope_of(lane: &str, unified: bool, chat_id: i64) -> Scope {
 }
 
 /// The turn the agency carries: its prompt and the context the receiver composed around it.
-fn turn_of(
-  asking: &Asking,
-  session: &Session,
-  room: &RoomContext,
-  prompt: &str,
-  files: Vec<String>,
-) -> Turn {
+fn turn_of(asking: &Asking, session: &Session, prompt: &str, files: Vec<String>) -> Turn {
   Turn {
     session: session.id.to_owned(),
     prompt: prompt.to_owned(),
     room: Some(TurnRoom {
       chat_id: asking.chat_id,
-      text: room.text.to_owned(),
-      mark: room.mark.to_owned(),
     }),
     via: asking.via.clone(),
     privileged: Some(asking.privileged),
@@ -521,10 +490,6 @@ impl Carry {
     let started = agency.start(&agent_of(agent), scope).await.map_err(fault_of)?;
     let started_id = started.id.to_owned();
 
-    let room = room_context(receiver, agent, chat_id, asking.via.as_deref())
-      .await
-      .map_err(|why| Failure::Failed(why.detail))?;
-
     // A session the agency has just started is not opened until its first turn, so a state it answers
     // "not opened" for is the fresh session's, with no provider or model to resume yet.
     let read = agency.state(&started_id).await;
@@ -637,24 +602,19 @@ impl Carry {
     };
     let note = note.or_else(|| lost.as_ref().map(carried_note));
 
-    // The turn is composed for the session it goes on: a new one holds nothing yet, so the room's block and every
-    // reference document go in full.
-    let (sent, send, notes) =
-      sent_prompt(receiver, Some(session.id.as_str()), Some(&room), true, agent, &asking.prompt)
-        .await
-        .map_err(|why| Failure::Failed(why.detail))?;
+    // The turn is opened for the session it goes on: a situation note it carries goes whole where that session has
+    // not read this version.
+    let (sent, notes) = sent_prompt(receiver, Some(session.id.as_str()), &asking.prompt)
+      .await
+      .map_err(|why| Failure::Failed(why.detail))?;
     let loaded = loaded_in(receiver, Some(session.id.as_str()))
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
-    let marked = states(&asking.prompt, &loaded);
     let before = super::round_log::Before {
       session: Some(session.id.clone()),
-      core: marked.clone(),
-      names: super::context::core_names(&asking.prompt),
       loads: loaded,
     };
-    // A new session's first turn opens on the handoff note, then the room's block with the brain's index at
-    // session opening, then the turn.
+    // A new session's first turn opens on the handoff note, then the turn.
     let prompt = match note {
       Some(note) => format!("{note}\n{sent}"),
       None => sent,
@@ -664,7 +624,7 @@ impl Carry {
     let files = crate::receiver::files::named_in(receiver.db(), chat_id, &prompt)
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
-    let turn = turn_of(asking, &session, &room, &prompt, files);
+    let turn = turn_of(asking, &session, &prompt, files);
     let mark = heard_mark(receiver).await;
     let mut followed =
       Followed::open(agency.clone(), &session.id, TURN_KINDS, mark, receiver.re_attach_pace()).await;
@@ -681,7 +641,7 @@ impl Carry {
     let mut delivered: Option<Delivery> = None;
     let mut carrying: Option<i64> = None;
 
-    let handed = handed_of(chat_id, send, &asking.context, &marked);
+    let handed = handed_of(&asking.context);
     let mut picture = RunProgress::starting(&handed);
     let mut after: i64 = 0;
     let mut ended: Option<Value> = None;
@@ -953,17 +913,7 @@ impl Carry {
     let outcome = ended.get("outcome").and_then(Value::as_str).unwrap_or_default();
 
     if delivered == Delivery::Delivered {
-      let resumed = replaced.is_empty().then_some(started_id.as_str());
-      let _ = remember_held(
-        receiver,
-        resumed,
-        &session.id,
-        Some(&room),
-        true,
-        &asking.prompt,
-        asking.thread_mark.clone(),
-      )
-      .await;
+      let _ = remember_room(receiver, &session.id, chat_id).await;
 
       for note in &notes {
         if let Err(why) = super::situation::keep(db, &session.id, note).await {

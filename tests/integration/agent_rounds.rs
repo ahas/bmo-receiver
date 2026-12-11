@@ -3,7 +3,6 @@
 //! own number, and its reset's cut-off lets go unread what waited for its turns, a push under way into its working
 //! turn among it.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +15,6 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::hearing::Hearing;
 use bmo_receiver::receiver::{Inbound, Room};
 use bmo_receiver::{now_ms, one};
-use receiver_policy::chat_line::CHAT_LINE;
 use serde_json::json;
 use tokio::sync::Notify;
 
@@ -91,15 +89,6 @@ fn timings() -> Timings {
   }
 }
 
-// The room's documents a turn's block cannot go out without, under the data root.
-fn documents(data: &Path) {
-  let chat = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&chat).unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
-}
-
 // Waits, bounded, until `holds` does.
 async fn until(what: &str, holds: impl Fn() -> bool) {
   let waited = tokio::time::timeout(BOUND, async {
@@ -134,8 +123,6 @@ impl Rounds {
 
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-
-    documents(data.path());
 
     let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
     let session = Arc::new(session);

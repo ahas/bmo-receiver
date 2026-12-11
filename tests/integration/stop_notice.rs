@@ -211,7 +211,11 @@ fn the_back_notice_names_the_unit_commit_subject_item_and_whether_it_cut_a_turn_
   );
 
   let job = json!({ "unit": "unit-a", "commit": "0123456789ab", "subject": "s", "cut": "job" });
-  assert!(back_notice(Some(&job)).fact.ends_with("it cut a job that was running; the job's own report follows when it ends"));
+  assert!(
+    back_notice(Some(&job))
+      .fact
+      .ends_with("it cut a job that was running; the job's own report follows when it ends")
+  );
 
   let none = json!({ "unit": "unit-a", "commit": "0123456789ab", "subject": "s" });
   assert!(back_notice(Some(&none)).fact.ends_with("; no chat turn or job was cut"));

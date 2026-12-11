@@ -21,7 +21,7 @@ use receiver_ports::agency::{Rest, RestKind};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::{StandInSession, no_stages, prompt_documents};
+use crate::integration::common::session::{StandInSession, no_stages};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -104,8 +104,6 @@ impl Rested {
     no_stages(scratch.db()).await;
 
     let data = tempfile::tempdir().unwrap();
-
-    prompt_documents(data.path());
 
     let chat = Arc::new(
       StandInChat::new("road-a")

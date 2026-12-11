@@ -18,7 +18,6 @@ use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::store::settings;
 use futures_util::future::BoxFuture;
 use receiver_codes::SkipReason;
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_ports::gate::TurnEvent;
 use serde_json::json;
 
@@ -52,11 +51,6 @@ async fn kept(scratch: &Scratch, idle_minutes: i64) {
 
 fn agent_standing(scratch: &Scratch, data: &std::path::Path, session: &Arc<StandInSession>) -> Standing {
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-  let prompts = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&prompts).unwrap();
-  std::fs::write(prompts.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(prompts.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data), vec![chat], deployment()));
   let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
@@ -128,11 +122,7 @@ async fn an_expired_session_is_not_touched_and_no_housekeeping_wakes_it() {
 
   assert_eq!((touched.outcome, touched.code), (TouchOutcome::Skipped, Some(SkipReason::Expired)));
   assert!(session.prompts().is_empty(), "nothing went into the session");
-  assert_eq!(
-    runner.of(AGENT).spoken(OWNER, 1).await,
-    None,
-    "no spoken script wakes it"
-  );
+  assert_eq!(runner.of(AGENT).spoken(OWNER, 1).await, None, "no spoken script wakes it");
   assert!(session.prompts().is_empty(), "nothing went into the session for a script either");
 
   let housekeeping = Queued {

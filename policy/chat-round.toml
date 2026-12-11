@@ -21,11 +21,6 @@ tag = "voice"
 brief = "brief message #{id}"
 read = "read message #{id}"
 
-# The blocks a document the session once read stands in.
-[blocks]
-reference = "Reference for this message ({count}):"
-reference_end = "END OF REFERENCE"
-
 # The lines a turn's log is told of what it went back to read.
 [reads]
 range = "chat {chat} · {span} · {count} messages"
@@ -66,20 +61,6 @@ file_not_stored = "file: {name} not stored"
 quote_limit = 200
 quote_cut = "…(cut short)"
 quoted_passage = "quote: {quote}"
-
-[thread]
-setting = "private_thread"
-days = 7
-lookback = 400
-line_chars = 600
-ceiling_chars = 12000
-path = "threads/user-{user}"
-holds = "this person's thread from the group rooms they are in"
-heading = "What this person and you said to each other in the group rooms they are in, over the last seven days: their own words and your answers to them, and nobody else's. Continue it here, with them; it is said in no other room."
-added = "What this person and you have said to each other since this person's thread was last handed: their own words and your answers to them, and nobody else's. Continue it here, with them; it is said in no other room."
-room = "[room {room}]"
-line = "{at} {who}: {text}"
-cut = "…"
 
 # How the conversations keep time (docs/wake.md): how long the room queue gathers a room's words before a
 # round reads them, how long a round's held words wait, in milliseconds, and how long a room the chat
@@ -209,26 +190,9 @@ within_minutes = 360
 [typed]
 tag = "typed"
 
-# What the gate is handed to choose a turn's reference: how much of the closing words of the message a turn
-# follows on from, in characters, stands in front of it.
-[reference]
-answered_chars = 300
-
-# What a round's reads name a piece of the turn's core by where neither the gate's index nor the gate names it, by
-# the gate's word for the piece's sort (docs/instruction.md, 「The round log」).
-[reference.holds]
-document = "a reference document"
-person = "a person's sheet"
-situation = "a situation rule"
-knowledge = "a piece of knowledge"
-memory = "the room's memories now due"
-room = "the room"
-archive = "the room's archive"
-
 # The room's situation note, written by a turn of its own at a handoff or a keepalive touch and never before a
-# round (docs/instruction.md, 「The situation note」), the owner's private chat included: the instruction the room's
-# block carries once per session, the mark the note turn carries, and the lines the note as it stands and the
-# messages that came in since it last read the room's record stand under.
+# round (docs/instruction.md, 「The situation note」), the owner's private chat included: the mark the note turn carries, and the
+# lines the note as it stands and the messages that came in since it last read the room's record stand under.
 [situation]
 ceiling_chars = 600
 # The most messages that may stand between the note's mark and the newest before the update reads the newest this
@@ -239,7 +203,6 @@ gap_messages = 200
 tag = "session"
 line = "situation note, room {room}"
 previous = "The room's situation note as it stands:"
-front = "The room's situation note as it was last written, which this session reads once:"
 none = "There is no situation note for this room yet."
 since = "The room's messages since the note was written:"
 # The one-line marker a turn carries in the note's place where the session already read this version of it.
@@ -248,26 +211,3 @@ cut = "…"
 # A first-person claim in the room's language that a reply, fix, attachment or send happened: the note may hold
 # none, fresh or copied.
 claim = "(제가|내가|저는|나는).{0,40}(보냈|답했|첨부했|고쳤|처리했|전달했|수정했|올렸|썼|작성했)"
-
-[index]
-# The brain's standing rule, said in the room's block. The counts and the due line ride the room block of the
-# session's opening turn only; a turn carries no index line.
-rule = "THE BRAIN — it is your own memory: documents, rules, knowledge, the people you know, memories, the lessons you have learned and your organisation's memories. Before you answer a request, recall what it holds about the situation, unless you already did in this session, and let that shape what you do; it finds things by meaning, so ask it in whatever words fit. Before you speak about someone or to someone, even a person only mentioned, look them up in your people book, so you speak of them as you know them. You may make at most five memory lookups in one turn; when one comes back empty, do not rephrase it and ask again — answer with what you have on hand at that point. Never speak of what you have not read as fact. When someone corrects you, take it as a lesson: write it into the brain in the same round, as what to do next time and the situation it is for, so that you find it when that situation comes again, sharpening the lesson you already hold rather than writing a second. When the brain has unconsolidated episodes, the memory round consolidates them as that question says."
-# The memories rule, said in the room's block: how the entry a turn carries is read, and how an item is checked off
-# or a state moved. The entry itself carries only its head, its rows and their data.
-memories = "THE MEMORIES A TURN CARRIES — they are your own quiet memory: do not recite them, and do not bring an item up unless someone asks about it; act on them when their time comes. Once an item is kept, or dropped by the person it was for, check it off: memory_done with chat {chat}, memory <id> and text '<how it ended>'. A state goes on from where it stands: as it moves, rewrite it with memory_update, memory <id> and action '<where it stands now>'; once it ends, is called off or has plainly stopped, release it with memory_done."
-head = "BRAIN — entries this session has not read:"
-group = "{group} {count}"
-group_hint = "{group} {count} ({hint})"
-hint = "Recall what it holds before you answer a request, unless you already did in this session."
-due = "The brain says consolidation is due."
-system_documents = "documents"
-situation_rules = "situation rules"
-knowledge = "knowledge"
-people = "people"
-room_memories = "memories"
-organisation = "organisation"
-walk_head = "WHAT THE BRAIN HOLDS IN EVERY ROOM YOU ANSWER — this session is new; look it over once, where that is worth it, before you answer:"
-walk_room = "Chat {chat} ({title}):"
-walk_untitled = "Chat {chat}:"
-walk_unknown = "its index tells what the brain holds there"

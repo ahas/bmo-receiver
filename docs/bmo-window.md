@@ -1,8 +1,7 @@
 # The one window
 
 Everything that speaks to a supervisor or wakes it reaches the supervisor's chat session through one window. The
-window is where every turn is composed, and it hands every turn the same reference a turn of the owner's own
-words is handed. There is no second way in.
+window is where every turn is composed, from the room's lines and nothing else. There is no second way in.
 
 ## The shape
 
@@ -91,7 +90,7 @@ is written.
 | A run past its clock | the agency's events | instruction table | `round` | opens | — |
 | A talk from the console about an item or a document | `POST /talks` | — | `talk` | opens | — |
 | The keepalive touch | the cache warmer's ping | — | `keepalive` | opens | — |
-| The consolidation before a fold: the session asked, tools on, to consolidate its brain and answer the skip (`docs/unified-bmo.md`, 「The brain's consolidation」) | the conversation's fold | — | none: the handover policy's `CONSOLIDATE.` marker with the room's block, composed by no window | opens, waited on before the fold | — |
+| The consolidation before a fold: the session asked, tools on, to consolidate its brain and answer the skip (`docs/unified-bmo.md`, 「The brain's consolidation」) | the conversation's fold | — | none: the handover policy's `CONSOLIDATE.` marker, composed by no window | opens, waited on before the fold | — |
 | A line a person types into the agent's program | the agency's `typed-line` hook | — | none: composed, never asked | the person's own turn of the program | — |
 | An instruction stage of the chain, or the closing check, asked inside a round after its message turn (`docs/instruction.md`) | the round itself | — | `question` | inside the round | the round's |
 
@@ -343,13 +342,13 @@ round.
 - **What stays the same for a rider:** it is still a row of the instruction table, it carries its events like any
   row, it waits until a round takes it, and it is settled with the round that took it.
 - **A rider is not waiting behind a turn.** Only a row that would open a turn waits behind one, and no turn
-  counts those rows now: the room's block states the agent's queue choice once.
+  counts those rows now.
 
 ## What every turn carries
 
 A turn is lines and nothing else (`docs/messages.md`, 「The line grammar」): no scope line, no head naming the room,
-no block with a count or an end line, no reference, no queue line and no closing rule. The receiver composes it from
-what the room brought and hands the gate nothing: what the brain holds of the room and its people is the agent's to
+no block with a count or an end line, no room block, no reference, no queue line and no closing rule. The receiver
+composes it from what the room brought and hands the gate nothing: what the brain holds of the room and its people is the agent's to
 read from the brain itself.
 
 - **The words, in the order they arrived.** One chat line to each message of the batch and one system line to each
@@ -401,7 +400,7 @@ read from the brain itself.
     once the round's message is made and opens the round after as the room's question; one set aside is read,
     the read mark moving past it, and nothing is sent for it or owed it. A turn that writes no mark takes every
     message pushed into it. A turn whose run failed, or a round that is stopped, gives its pushed messages back to
-    wait; a round's own turn that answers `<<WAIT>>` keeps them among the words it waits with.
+    wait; a round's own turn that says nothing keeps them among the words it waits with.
   - **How the round settles each pushed instruction.** An instruction pushed into the round's own turn joins the
     rows the round took and is settled with the round, under its name.
   - **What the agency answers.** Words it answers `delivered` are the round's from then on; words it answers
@@ -414,8 +413,7 @@ read from the brain itself.
 - **`question`**: a system instruction inside the same round (`docs/instruction.md`): an instruction stage of the
   chain, or the closing check. The message turn itself rides the round's own turn. It carries its marker and its data
   — for a stage the stage's own words, for the closing check the room's words that came in meanwhile, and never the
-  message, which is the session's own last one — and no reference of its own: the core went in with the round's turn
-  and the brain's index with the room's block at session opening. The closing check, once the
+  message, which is the session's own last one — and no reference of its own. The closing check, once the
   message stands, carries the room's words that came in meanwhile and no push put in as one block.
 - **`talk`**: one turn of a console talk. The window selects over what the owner said and the subject.
 - **`keepalive`**: the touch that keeps the prefix warm while nothing is happening. Where a room is owed its
@@ -515,13 +513,12 @@ flowchart TD
 
 ## Timing is the agent's
 
-- **The agent chooses when to answer.** The room's block states the choice once: answer now, or answer
-  `<<WAIT>>` to take the next words in. A turn no longer counts what
+- **The agent chooses when to answer.** The fixed system prompt states the choice once. A turn no longer counts what
   waits behind it.
 - **No content judgement stands between the agent and any room.** A round sends what the agent wrote at the end
   of its pipeline, held only to the code's own items and checks below and the words' form.
 - **The instruction pipeline asks the agent its questions** (`docs/instruction.md`): the round's turn names the first
-  round, each question's own text stands in the room's block, the agent establishes what the message needs
+  round, each question's own text stands in the fixed system prompt, the agent establishes what the message needs
   before it writes it, and what it answers is its own; no model judges the answer.
 - **What checks a message before it goes out is the supervisor's chain of instruction stages** (`docs/instruction.md`,
   「The stages before the send」): a system instruction a stage, each answered with the message reprinted or nothing,

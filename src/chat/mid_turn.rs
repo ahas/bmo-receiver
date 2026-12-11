@@ -25,7 +25,8 @@ pub struct Paragraph {
 /// to an instruction, in the order they arrived.
 pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   let (lines, shown) =
-    super::prompt::lines_in_order(push.receiver, push.messages, push.instruction_ids, push.instructions).await?;
+    super::prompt::lines_in_order(push.receiver, push.messages, push.instruction_ids, push.instructions)
+      .await?;
 
   Ok(Paragraph {
     text: lines.join("\n"),

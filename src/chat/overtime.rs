@@ -88,7 +88,10 @@ pub fn order(asked: &Asked, now: i64) -> String {
   };
   let started = asked.started_at.unwrap_or(now);
   let mut parts = vec![
-    fill_marks(&said.head, &[("ask", &ask), ("agent", &asked.agent), ("run", &asked.run), ("what", &asked.what)]),
+    fill_marks(
+      &said.head,
+      &[("ask", &ask), ("agent", &asked.agent), ("run", &asked.run), ("what", &asked.what)],
+    ),
     fill_marks(&said.running, &[("running", &spoken(now - started)), ("since", &moment(started))]),
   ];
 

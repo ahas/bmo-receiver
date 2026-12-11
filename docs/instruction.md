@@ -12,7 +12,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   message is a room's words, and the turn that carries them is the round's message turn. An instruction is a quiet one the
   system hands the session, or a system instruction the round itself opens: the audit of the people the message answers,
   each instruction stage of the chain, and the turn that shows the words that arrived meanwhile.
-- **The room's block says how to read each and how to answer each, and nothing more.** It carries, once: how a turn that
+- **The fixed system prompt says how to read each and how to answer each, and nothing more.** It carries, once: how a turn that
   carries a room's words is read and that its answer is the message (`instruction.toml`, `message_rule`); how a turn marked
   `INSTRUCTION` is read, the system speaking and no room, one instruction about the message, which is the agent's last
   answer (`instruction_rule`); how an instruction is answered, the whole message as it should now go out, or the keep mark
@@ -40,7 +40,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 - **The message turn is one turn, and its answer is the message.** A round's turn goes to the agent as every round's
   does (`docs/wake.md`, 「The room's queue and the round」), after that judgement where one is asked, and after the
   window's pregate: the core the gate attaches, where the supervisor's brain is on (「How a supervisor reads the chain」
-  below). The brain's index rides the room's block at session opening, never the turn. The turn carries the room's words
+  below). The brain's index rides no turn. The turn carries the room's words
   as every round's does; in that one turn the agent thinks, reads with its tools what the message needs, engraves what
   it establishes in the brain, and then writes the message as its answer: its output is the message. Nothing stands as a
   message before that answer.
@@ -132,7 +132,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   ends at its stop with the work still running, so the round takes that turn's answer as its message at once and runs its
   stages on it, and the work, living only inside the program, is lost with it; a job item for work whose result is code or
   a document. The agent comes back to the room with the result, in the round that result opens. The pipeline's fixed rules
-  say so (`chat-line.toml`, `process`). A subagent run inside the turn, for reading whose conclusion the message needs,
+  say so. A subagent run inside the turn, for reading whose conclusion the message needs,
   holds the round while it runs.
 - **The end of background work opens its room's round as an instruction.** The agency hands the receiver an order for the
   supervisor in the room the work was launched in, under the sort `background`, the kind `background-ended:<task>` or
@@ -143,7 +143,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 ## A voice note
 
 - **The message turn reads a voice note as text.** The receiver transcribes the saved recording before the turn (`docs/messages.md`,
-  「Every kind of message」), and the line stands as a voice message with its length and what was said. The room block tells
+  「Every kind of message」), and the line stands as a voice message with its length and what was said. The fixed system prompt tells
   the agent voice arrives as text. A recording that could not be transcribed is one line saying so, never nothing.
 - **The transcript is not the message's words.** The archived text stays the service's voice mark and its caption; the
   transcript stands on its own column and the console reads it under the player.
@@ -186,9 +186,9 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   that a skip in its form ends the round and is for words that ask nothing and change nothing (naming its reason on one
   line, never standing bare), that a person's telling the agent something of themselves which it keeps is answered in the
   same round, that an earlier unsent answer or a note is not a message the room has heard and never a reason for a skip,
-  and the marks a message that arrived meanwhile takes (`chat-line.toml`, `[room]`, `process`). The pipeline asks the agent
+  and the marks a message that arrived meanwhile takes. The pipeline asks the agent
   for no progress line: what a working turn shows the room is read off its run as it goes (`docs/receiver.md`, 「The event
-  stream」). The block goes to a session once per version and by its mark after that, so a turn carries only what changes
+  stream」). A turn carries only what changes
   from round to round.
 - **A session reads one set of reading rules, never two.** The block's rules for reading and answering a turn are the
   deployment's, the same for every supervisor. Where they are no longer what the last turn of an agent's one session across
@@ -220,10 +220,8 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   that does not answer reads as on, so every round runs as it did.
 - **Where either is off, nothing of the brain reaches the supervisor's turns from the receiver:** the reference switch off
   closes what the receiver carries exactly as the brain switch off does, since the index, the core and the rules about them
-  are the turn's reference: the room's block carries no index, no hint and no due line, and none of the block's rules about
-  the index (`docs/bmo-window.md`, 「What every turn carries」); the turn's core is not asked of the gate's reference selection,
-  so no sheet, memory, holder row, errand or woken row is attached; a person's own thread, which is the room's record,
-  still goes in.
+  are the turn's reference: the turn carries no index, no hint and no due line (`docs/bmo-window.md`, 「What every turn carries」); the turn's core is not asked of the gate's reference selection,
+  so no sheet, memory, holder row, errand or woken row is attached; a turn carries no thread.
 - **The tools that reach the brain are the agency's to leave out** of the supervisor's session record under the same switch
   (the agency's `docs/supervisors.md`). A stage that asks the brain (like the `review` stage) still runs while the brain
   is off; the agent answers it with what it holds.
@@ -268,7 +266,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
   the round found it; its `changed` is false, since no round writes the note. A room answers the note as it stands now, with when
   it last changed, at `GET /rooms/{roomId}/situation`.
 - **An owner's directive is not skipped because a note or an earlier unsent answer says it was handled.** The block says so
-  (`chat-line.toml`, `[room]`, `process`): a note, a stage or a turn of this session is not a sent message, and only a message the
+ : a note, a stage or a turn of this session is not a sent message, and only a message the
   room's record holds counts.
 
 ## What came in meanwhile
@@ -280,14 +278,14 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 - **What no push put in reaches the agent in the closing check.** Words the turn refused or whose provider takes no words while it
   works, and words that came while the push was held back wait in the room's buffer. Once the message turn's answer comes back, the
   receiver takes what waited and shows it in the closing check as one block, composed as a push's paragraph is but for the rule each
-  message is judged by, which the room's block states: each message stands with its number.
+  message is judged by, which the fixed system prompt states: each message stands with its number.
 - **A busy room does not keep the lane.** Where another room waits for the lane when the message comes to stand, no closing
   check is asked: the message goes out as it stands, and the words that waited open this room's next round, which takes the lane
   after the rooms already waiting for it.
 - **Once the message stands, one closing check.** Where words waited when the message came to stand and no other room waits for the
   lane, the session is asked once more before the stages: the marker that names the check (`arrived_marker`), then the block of what arrived; the message is the
   last one the session wrote, and the turn carries it no more (「What reaches an agent」 above).
-  What the check does stands in the room's block (`instruction.toml`, `arrived`). The answer, marks taken out, is the whole message as
+  What the check does stands in the fixed system prompt (`instruction.toml`, `arrived`). The answer, marks taken out, is the whole message as
   it should now go out, answering the words that arrived as well, and it takes the standing message's place, unless it carries the
   append mark: then its words, the mark taken out, are added after the standing message, so only the part for the words that arrived
   is written and nothing of the message goes out twice. The keep mark, an empty answer or one that is nothing but marks sends the
@@ -414,7 +412,7 @@ record each turn of it leaves. A quiet instruction is a different thing — a ro
 
 ## The supervisor's opening
 
-- **The room's block carries the shape of a turn and its rounds.** One short line names a **turn** as one pass over a room's words and its **rounds** as the turns the session is asked
+- **The fixed system prompt carries the shape of a turn and its rounds.** One short line names a **turn** as one pass over a room's words and its **rounds** as the turns the session is asked
   inside it, this round's rule (a skip in its form or one short line, and no other action), and that the block's rules for reading a message and an instruction and for answering each are
   the rulebooks for the rest (`chat-round.toml`, `[supervisor]`, `structure`). The judgement turn itself carries a marker, the room's note where the session has not read it, and the room's
   words as data; the block says what the marker asks, the judgement's head and question with it, both the policy's.

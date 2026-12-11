@@ -1,33 +1,27 @@
 //! A room that keeps a program of its own (docs/unified-bmo.md, 「A room with a program of its own」; docs/api.md,
 //! 「Rooms」 and 「Handoffs」): the property and the room's brief set and read through the routes; a supervisor's turn
 //! in such a room going on the room's own lane and session, never waiting on a turn the main lane holds, for both
-//! session scopes; the agency's handoff asking by the own room's session id answered in that lane and room; and the
-//! brief riding that room's turns alone, whole where its block goes in full and as one line once it changed.
+//! session scopes; the agency's handoff asking by the own room's session id answered in that lane and room.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::StatusCode;
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::context::{remember_held, sent_prompt};
-use bmo_receiver::chat::conversation::Saying;
-use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::conversation::{Saying, Timings};
 use bmo_receiver::chat::handoff::pending_key;
 use bmo_receiver::chat::lane::Lane;
-use bmo_receiver::chat::room::room_context;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Inbound, Room};
-use bmo_receiver::roads::{brief, own_program};
+use bmo_receiver::roads::own_program;
 use bmo_receiver::store::settings;
-use receiver_policy::chat_line::CHAT_LINE;
-use receiver_policy::fill_marks;
 use receiver_ports::agency::Scope;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{get, post, put, stood};
-use crate::integration::common::session::{StandInSession, prompt_documents, writing_handoff};
+use crate::integration::common::session::{StandInSession, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, deployment, registration, unrun, woken,
 };
@@ -140,8 +134,6 @@ async fn an_own_room_s_turn_goes_on_beside_the_main_lane_s_held_turn(scope: Opti
 
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[OWN]));
-
-  prompt_documents(data.path());
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let session =
@@ -266,8 +258,6 @@ async fn the_handoff_asked_by_an_own_room_s_session_id_is_that_lane_s_and_answer
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
-  prompt_documents(front.data.path());
-
   let session = Arc::new(
     StandInSession::new("agent-a@own--5", "unused")
       .at_generation(2)
@@ -305,90 +295,4 @@ async fn the_handoff_asked_by_an_own_room_s_session_id_is_that_lane_s_and_answer
     None,
     "nothing is kept for the main lane"
   );
-}
-
-#[tokio::test]
-async fn the_brief_rides_its_room_s_turns_alone_whole_at_the_opening_and_as_a_line_once_changed() {
-  let scratch = Scratch::new().await;
-  let front = stood(&scratch, OWNER).await;
-  let receiver = front.receiver();
-  let db = receiver.db();
-  let quoted = |text: &str| serde_json::to_string(text).unwrap();
-
-  prompt_documents(front.data.path());
-  front
-    .standing
-    .agency
-    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
-  brief::set(db, OWN, Some("The room plans the trip."), 1).await.unwrap();
-
-  let briefed = room_context(&receiver, AGENT, OWN, None).await.unwrap();
-  let other = room_context(&receiver, AGENT, SHARED, None).await.unwrap();
-  let whole = fill_marks(&CHAT_LINE.room.brief, &[("brief", &quoted("The room plans the trip."))]);
-
-  assert!(
-    !briefed.text.contains("plans the trip"),
-    "the brief is no part of the block's own version"
-  );
-
-  // The opening turn carries the block in full, the brief after it; another room's turn carries none.
-  let (opening, _, _) = sent_prompt(&receiver, Some("s-1"), Some(&briefed), true, AGENT, "the turn")
-    .await
-    .unwrap();
-  let (elsewhere, _, _) = sent_prompt(&receiver, Some("s-2"), Some(&other), true, AGENT, "the turn")
-    .await
-    .unwrap();
-
-  assert!(opening.contains(&whole), "{opening}");
-  assert!(!elsewhere.contains("plans the trip"), "{elsewhere}");
-
-  remember_held(&receiver, Some("s-1"), "s-1", Some(&briefed), true, "the turn", None)
-    .await
-    .unwrap();
-
-  // A later turn on the same block carries nothing of the brief it holds.
-  let (later, _, _) = sent_prompt(&receiver, Some("s-1"), Some(&briefed), true, AGENT, "the turn")
-    .await
-    .unwrap();
-
-  assert!(!later.contains("plans the trip") && !later.contains("ROOM BRIEF"), "{later}");
-
-  // A change is one line, the block not sent again.
-  brief::set(db, OWN, Some("The room books the flights."), 2).await.unwrap();
-
-  let changed = room_context(&receiver, AGENT, OWN, None).await.unwrap();
-  let (told, _, _) = sent_prompt(&receiver, Some("s-1"), Some(&changed), true, AGENT, "the turn")
-    .await
-    .unwrap();
-
-  assert!(
-    told.contains(&fill_marks(
-      &CHAT_LINE.room.brief_changed,
-      &[("brief", &quoted("The room books the flights."))]
-    )),
-    "{told}"
-  );
-  assert!(!told.contains(&CHAT_LINE.room.end), "the block is not sent again: {told}");
-  remember_held(&receiver, Some("s-1"), "s-1", Some(&changed), true, "the turn", None)
-    .await
-    .unwrap();
-
-  // Taken away, it is told once as gone.
-  brief::set(db, OWN, None, 3).await.unwrap();
-
-  let cleared = room_context(&receiver, AGENT, OWN, None).await.unwrap();
-  let (gone, _, _) = sent_prompt(&receiver, Some("s-1"), Some(&cleared), true, AGENT, "the turn")
-    .await
-    .unwrap();
-
-  assert!(gone.contains(&CHAT_LINE.room.brief_cleared), "{gone}");
-  remember_held(&receiver, Some("s-1"), "s-1", Some(&cleared), true, "the turn", None)
-    .await
-    .unwrap();
-
-  let (after, _, _) = sent_prompt(&receiver, Some("s-1"), Some(&cleared), true, AGENT, "the turn")
-    .await
-    .unwrap();
-
-  assert!(!after.contains("ROOM BRIEF"), "{after}");
 }

@@ -107,11 +107,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
   let turn = Turn {
     session: started.id.clone(),
     prompt: "words".to_owned(),
-    room: Some(TurnRoom {
-      chat_id: -7,
-      text: "the room".to_owned(),
-      mark: "m".to_owned(),
-    }),
+    room: Some(TurnRoom { chat_id: -7 }),
     via: None,
     privileged: Some(true),
     answers: vec![11],
@@ -179,7 +175,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
         "",
         Some(json!({
           "prompt": "words",
-          "room": { "chatId": -7, "text": "the room", "mark": "m" },
+          "room": { "chatId": -7 },
           "privileged": true,
           "answers": [11],
           "began": 1000,

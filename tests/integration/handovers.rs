@@ -23,9 +23,7 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
-use crate::integration::common::session::{
-  StandInSession, handoff_path, prompt_documents, writing_handoff,
-};
+use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -37,7 +35,6 @@ async fn the_route_writes_the_word_with_the_reason_asked_and_runs_no_turn() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
-  prompt_documents(front.data.path());
   let session = Arc::new(
     StandInSession::new("agent-a@agent", "unused")
       .at_generation(3)
@@ -199,8 +196,6 @@ async fn stood_handing_on(
   crate::integration::common::session::no_stages(scratch.db()).await;
 
   let data = tempfile::tempdir().unwrap();
-
-  prompt_documents(data.path());
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
   let receiver = standing.receiver.clone();

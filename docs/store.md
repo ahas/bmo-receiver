@@ -58,7 +58,6 @@ takes it outright: the table holds no default agent.
 | `room_windows` | when a room's window for an agent closes, in epoch milliseconds (`docs/wake.md`, 「The names and the window」) | room and agent |
 | `run_records` | what one of a room's runs wrote down beside it: the run it was written under, the kind of record, its words, the number of the row it wrote, whether it woke the agent and when (`docs/answer-checks.md`) | its number |
 | `bmo_rooms` | a room a supervisor's one shared session has answered in (`docs/unified-bmo.md`) | room |
-| `bmo_room_contexts` | the fingerprint of the room context a chat session was last given | session |
 | `bmo_session_rooms` | a room a chat session has been given the context of | session and room |
 | `bmo_session_notes` | the rooms whose situation note a chat session holds, each with the version it read or wrote, by its fingerprint (`docs/bmo-window.md`, 「What every turn carries」) | session and room |
 | `collected_items` | a file a message carried, kept in the message-file store (`docs/room-files.md`) | its number; one per room, message and the file's id among its message's files, `file_unique_id` |
@@ -141,9 +140,7 @@ such a family is kept for; each key is named by the code that writes it, and the
 |---|---|---|
 | `default_answerer` | no longer read: the platform's own BMO is the configuration's `agent` (`docs/api.md`, 「Supervisors」) | the start, `PUT /default-answerer` |
 | `photos_look` | `on` while the agent opens the pictures rooms store; absent otherwise | the photos switch |
-| `private_thread` | `off` turns a person's own thread in a group room off (`chat-round.toml`, its `setting`) | the thread |
 | `turn_mark:<turn>` | what one turn has handed: each document by path and version and the room lines by number; later rounds of the turn carry them as lines, and it is let go when the turn ends (`docs/instruction.md`, 「The turn's mark」) | the turn |
-| `thread_mark:<path>` | the last line of a person's own thread handed, as `room:messageId`; it is the thread's own, so a session folded, replaced or started again is handed only what came after it (`docs/bmo-window.md`, 「What every turn carries」) | the thread |
 | `voice_briefing` | `off` while voice briefings are switched off | the voice switch |
 | `voice_briefing_autoplay` | `off` while a briefing does not play by itself | the voice switch |
 | `record_room_mark` | the lowest room number the record ever gave, so a number once given is never given again (`docs/rooms.md`, 「A room's number」) | the record's room numbering |

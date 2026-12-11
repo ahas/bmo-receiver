@@ -25,13 +25,6 @@ impl Voice {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Blocks {
-  pub reference: String,
-  pub reference_end: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Reads {
   pub range: String,
   pub one: String,
@@ -81,36 +74,6 @@ pub struct Shape {
   pub quote_limit: usize,
   pub quote_cut: String,
   pub quoted_passage: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Thread {
-  pub setting: String,
-  pub days: i64,
-  pub lookback: u64,
-  pub line_chars: usize,
-  pub ceiling_chars: usize,
-  pub path: String,
-  /// What a round's reads name the thread by (docs/instruction.md, 「The round log」).
-  pub holds: String,
-  pub heading: String,
-  /// The heading of the lines added since the session was last handed the thread.
-  pub added: String,
-  pub room: String,
-  pub line: String,
-  pub cut: String,
-}
-
-/// What the gate is handed to choose a turn's reference.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Reference {
-  /// How much of the closing words of the message a turn follows on from, in characters.
-  pub answered_chars: usize,
-  /// What a round's reads name a piece of the turn's core by where neither the index nor the gate names it, by the
-  /// gate's word for the piece's sort (docs/instruction.md, 「The round log」).
-  pub holds: std::collections::BTreeMap<String, String>,
 }
 
 /// How the conversations keep time.
@@ -275,11 +238,9 @@ pub struct ChatRound {
   pub recent_messages: u64,
   pub archived_messages: u64,
   pub voice: Voice,
-  pub blocks: Blocks,
   pub reads: Reads,
   pub line: Line,
   pub shape: Shape,
-  pub thread: Thread,
   pub conversation: Conversation,
   pub relay: Relay,
   pub handed: Handed,
@@ -294,9 +255,7 @@ pub struct ChatRound {
   pub instructions: Instructions,
   pub backlog: Backlog,
   pub typed: Typed,
-  pub reference: Reference,
   pub situation: Situation,
-  pub index: Index,
 }
 
 /// The room's situation note, updated by one turn before the supervisor's judgement.
@@ -311,8 +270,7 @@ pub struct Situation {
   pub tag: String,
   pub line: String,
   pub previous: String,
-  /// The line the message round reads the note under, ahead of the room's words.
-  pub front: String,
+  /// The line the note turn carries where the room has no note yet.
   pub none: String,
   /// The line the messages that came in since the note last read the room's record stand under.
   pub since: String,
@@ -321,33 +279,6 @@ pub struct Situation {
   pub cut: String,
   /// A first-person claim in the room's language that a reply, fix, attachment or send happened.
   pub claim: String,
-}
-
-/// The agent's own judgement that opens a round its every message reached on the open window alone.
-/// The brain's index a turn carries in place of the pieces, and the walk a new session's first turn carries.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Index {
-  /// The brain's standing rule, said in the room's block; a turn carries no index line.
-  pub rule: String,
-  /// The rule for the memories entry a turn carries, said in the room's block, `{chat}` the room.
-  pub memories: String,
-  pub head: String,
-  pub group: String,
-  pub group_hint: String,
-  pub hint: String,
-  /// The line the block gains where the turn's agent's brain says a consolidation is due.
-  pub due: String,
-  pub system_documents: String,
-  pub situation_rules: String,
-  pub knowledge: String,
-  pub people: String,
-  pub room_memories: String,
-  pub organisation: String,
-  pub walk_head: String,
-  pub walk_room: String,
-  pub walk_untitled: String,
-  pub walk_unknown: String,
 }
 
 crate::part!(pub CHAT_ROUND: ChatRound = "chat-round.toml");

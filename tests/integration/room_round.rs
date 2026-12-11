@@ -6,7 +6,6 @@
 //! and out of the queue, and each carries a verdict of what the round's marks made of it. A turn and the words pushed
 //! into it name the room's files they hand over.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -25,7 +24,6 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::events::Events;
 use bmo_receiver::receiver::{Context, Inbound, Room};
-use receiver_policy::chat_line::CHAT_LINE;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::agency::{Agent, Said};
@@ -91,15 +89,6 @@ fn timings() -> Timings {
     window: Some(Duration::from_secs(60)),
     look: Duration::from_millis(5),
   }
-}
-
-// The default answerer's documents a room's block cannot go out without, under the data root.
-fn documents(data: &Path) {
-  let chat = data.join("prompts").join("chat");
-
-  std::fs::create_dir_all(&chat).unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.room.owner_document), "The owner's own chat.").unwrap();
-  std::fs::write(chat.join(&CHAT_LINE.capabilities.document), "What the agent can do.").unwrap();
 }
 
 // Waits, bounded, until `holds` does.
@@ -186,8 +175,6 @@ impl Round {
     crate::integration::common::session::no_stages(scratch.db()).await;
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(chat);
-
-    documents(data.path());
 
     let mut standing =
       woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
@@ -764,7 +751,6 @@ async fn a_turn_hands_the_agency_no_base_persona_even_where_the_deployment_keeps
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
   let persona = data.path().join("prompts").join("persona");
 
-  documents(data.path());
   std::fs::create_dir_all(&persona).unwrap();
   std::fs::write(persona.join("base.md"), BASE).unwrap();
 
@@ -924,8 +910,6 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
-  documents(data.path());
-
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let session = Arc::new(
     StandInSession::new(SESSION, ANSWER)
@@ -988,7 +972,10 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   );
   assert!(!prompt.contains(STATE), "no turn carries the room's state note: {prompt}");
   assert!(prompt.contains(MISSED), "what the agent never read reaches the new session: {prompt}");
-  assert!(prompt.find("]: new session, handoff ") < prompt.find(MISSED), "the note stands ahead of the words");
+  assert!(
+    prompt.find("]: new session, handoff ") < prompt.find(MISSED),
+    "the note stands ahead of the words"
+  );
 
   let lines: Vec<&str> = prompt.lines().collect();
   let at = lines.iter().position(|line| line.contains(MISSED)).expect("the catch-up line");
@@ -1004,8 +991,6 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
   crate::integration::common::session::no_stages(scratch.db()).await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
-
-  documents(data.path());
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let session = Arc::new(StandInSession::new(SESSION, ANSWER).answering(&["First.", ANSWER]));
@@ -1094,8 +1079,6 @@ async fn folds_after_a_round(folds_itself: bool, refuses: bool) -> Folded {
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
-  documents(data.path());
-
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let consolidate = bmo_receiver::chat::consolidation::instruction();
   let folds_before = Arc::new(std::sync::Mutex::new(None));
@@ -1171,22 +1154,19 @@ async fn a_refused_consolidation_turn_never_holds_the_fold() {
   assert_eq!(folded.reported, vec![(BRAIN, SESSION.to_owned())]);
 }
 
-// The first prompt of a round of the owner's words, the agent's brain saying a consolidation is due or not.
-async fn first_prompt_with_due(due: bool) -> String {
+// The first prompt of a round of the owner's words.
+async fn first_prompt() -> String {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
-  documents(data.path());
-
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let session = Arc::new(StandInSession::new(SESSION, ANSWER));
   let receiver = standing.receiver.clone();
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
 
-  *standing.brain.due.lock().unwrap() = due;
   standing.agency.registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None)]);
   standing.agency.carrying_on(session.clone());
   receiver.hold_runner(Arc::new(runner.clone()));
@@ -1200,19 +1180,12 @@ async fn first_prompt_with_due(due: bool) -> String {
 }
 
 #[tokio::test]
-async fn a_turn_says_a_consolidation_is_due_only_where_the_agent_s_brain_says_so() {
-  let due = &CHAT_ROUND.index.due;
-  let prompt = first_prompt_with_due(true).await;
+async fn a_turns_prompt_opens_on_its_first_tagged_line_and_carries_nothing_of_its_room_before_it() {
+  let prompt = first_prompt().await;
 
-  assert!(prompt.contains(due.as_str()), "{prompt}");
-  assert!(
-    prompt.find(CHAT_ROUND.index.hint.as_str()) < prompt.find(due.as_str()),
-    "the due line stands after the index's hint: {prompt}"
-  );
-
-  let prompt = first_prompt_with_due(false).await;
-
-  assert!(!prompt.contains(due.as_str()), "{prompt}");
+  assert!(prompt.starts_with("[chat:"), "{prompt}");
+  assert_eq!(prompt.lines().count(), 1, "{prompt}");
+  assert!(prompt.ends_with(FIRST), "{prompt}");
 }
 
 // The owner's words in a room that is not his private room, as the road hands them over.
@@ -1234,8 +1207,6 @@ async fn a_round_of_the_owners_own_words_is_privileged_in_any_room_after_a_quiet
   crate::integration::common::session::no_stages(scratch.db()).await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").holding(&[LAB]).owners(OWNER));
-
-  documents(data.path());
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   // The rooms stand on the console's room list, so the receiver listens to them (docs/wake.md).
@@ -1303,8 +1274,6 @@ async fn an_agents_line_beside_the_owners_words_in_one_round_leaves_the_round_hi
   crate::integration::common::session::no_stages(scratch.db()).await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").holding(&[LAB]).owners(OWNER));
-
-  documents(data.path());
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   // The rooms stand on the console's room list, so the receiver listens to them (docs/wake.md).
@@ -1461,8 +1430,6 @@ async fn held_after_a_round(compacted: bool) -> (Option<usize>, bool, Vec<(i64, 
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
-  documents(data.path());
-
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
   let session = Arc::new(StandInSession::new(SESSION, ANSWER).ending_with(json!({
     "outcome": "answered",
@@ -1495,7 +1462,7 @@ async fn held_after_a_round(compacted: bool) -> (Option<usize>, bool, Vec<(i64, 
 async fn a_turn_whose_program_compacted_the_session_lets_go_of_what_the_session_held() {
   let (held, forgotten, reported) = held_after_a_round(false).await;
 
-  assert!(held.is_some_and(|held| held > 0), "a turn's room block is kept as held");
+  assert_eq!(held, None, "a turn keeps no room block as held");
   assert!(!forgotten, "nothing is let go after an ordinary turn");
   assert!(reported.is_empty(), "nor is a fold reported");
 
