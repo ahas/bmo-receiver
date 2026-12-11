@@ -54,6 +54,7 @@ fn the_brain_is_the_one_the_file_names_else_the_one_its_env_file_names_else_none
     Some(Peer {
       base: "http://[::1]:7".to_owned(),
       token: "brain-token".to_owned(),
+      old_token: None,
     }),
     "the brain's own env file stands in"
   );
@@ -62,6 +63,7 @@ fn the_brain_is_the_one_the_file_names_else_the_one_its_env_file_names_else_none
     Some(Peer {
       base: "http://127.0.0.1:8".to_owned(),
       token: "named".to_owned(),
+      old_token: None,
     }),
     "the configuration's own stands over it"
   );
@@ -119,14 +121,34 @@ fn a_unit_the_configuration_lists_as_keyed_is_called_under_the_receivers_key_and
   let peer = |token: &str| Peer {
     base: "http://[::1]:7".to_owned(),
     token: token.to_owned(),
+    old_token: None,
+  };
+  let keyed_over = |key: &str, old: Option<&str>| Peer {
+    old_token: old.map(str::to_owned),
+    ..peer(key)
   };
 
-  assert_eq!(keyed.reaching("agency", &peer("agency-token")), peer("receivers-key"));
-  assert_eq!(keyed.reaching("roads.road-a", &peer("road-token")), peer("receivers-key"));
+  assert_eq!(
+    keyed.reaching("agency", &peer("agency-token")),
+    keyed_over("receivers-key", Some("agency-token")),
+    "the key first, the unit's token held for the one retry"
+  );
+  assert_eq!(
+    keyed.reaching("roads.road-a", &peer("road-token")),
+    keyed_over("receivers-key", Some("road-token"))
+  );
+  assert_eq!(
+    keyed.reaching("agency", &peer("")),
+    keyed_over("receivers-key", None),
+    "a unit with no token has no old one to retry under"
+  );
   assert_eq!(keyed.reaching("gate", &peer("gate-token")), peer("gate-token"), "a unit not listed");
   assert_eq!(config.reaching("agency", &peer("agency-token")), peer("agency-token"), "nothing listed");
   assert!(
-    keyed.peers().iter().any(|peer| peer.token == "receivers-key"),
+    keyed
+      .peers()
+      .iter()
+      .any(|peer| peer.token == "receivers-key" && peer.old_token.is_some()),
     "the holders are reached as the units are"
   );
 

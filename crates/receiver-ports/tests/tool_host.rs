@@ -262,6 +262,7 @@ async fn a_call_of_a_tool_the_session_does_not_name_is_answered_not_found() {
     &Peer {
       base: "http://tool-host".to_owned(),
       token: ISSUER.to_owned(),
+      old_token: None,
     },
   );
   let made: Value = issuer
@@ -276,6 +277,7 @@ async fn a_call_of_a_tool_the_session_does_not_name_is_answered_not_found() {
     &Peer {
       base: "http://tool-host".to_owned(),
       token: made["token"].as_str().unwrap().to_owned(),
+      old_token: None,
     },
   );
   match holder

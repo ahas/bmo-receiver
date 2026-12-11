@@ -25,7 +25,8 @@ deploy_roots = ".local/share"
 consumer = "receiver"
 
 # The units the receiver calls under its own key as the bearer in place of the token given below, each by the name it
-# stands under in this file; the key is the data root's env/identity/receiver.token.
+# stands under in this file; the key is the data root's env/identity/receiver.token. A unit that refuses the key with
+# 401 or 403 is called once more under the token given below.
 keyed = ["agency", "gate"]
 
 # The console relay's own credential, apart from the receiver's token: the one bearer the routes that file a

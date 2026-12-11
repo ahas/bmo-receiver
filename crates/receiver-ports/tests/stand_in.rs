@@ -145,6 +145,7 @@ impl StandIn {
     Peer {
       base: self.base.clone(),
       token: token.to_owned(),
+      old_token: None,
     }
   }
 

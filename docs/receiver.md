@@ -433,7 +433,9 @@ flowchart TD
 - **The chat services' receiving-side routes** admit a key by the same asking, `receiver/chat:*`; the warmer's ping
   admits a key in the bearer or the query beside the receiver's token.
 - **The units the receiver calls** are called under its key as the bearer where the configuration's `keyed` lists
-  them (`agency`, `gate`, `job`, `brain`, `warmer`, `voice` or `roads.<key>`), and under their tokens otherwise.
+  them (`agency`, `gate`, `job`, `brain`, `warmer`, `voice` or `roads.<key>`), and under their tokens otherwise. A
+  keyed unit that refuses the key with 401 or 403 is called once more under its token (`docs/boundary-api.md`,
+  「Configuration」); neither credential is shown or logged.
 
 ## Who governs a room
 

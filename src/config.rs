@@ -180,16 +180,27 @@ impl Config {
   }
 
   /// The unit `name` names as this configuration has it, called under the receiver's key as the bearer where the
-  /// configuration lists it as keyed and under its own token otherwise. A key that cannot be read is no token: the
-  /// call goes with no credential and the unit refuses it, never under the token the file gives.
+  /// configuration lists it as keyed and under its own token otherwise. A call under the key that the unit refuses
+  /// with 401 or 403 is made once more under the token the file gives the unit, the one it took before it took
+  /// keys. A key that cannot be read is no token: the call goes with no credential, and never under the token the
+  /// file gives.
   pub fn reaching(&self, name: &str, peer: &Peer) -> Peer {
     if !self.keyed.iter().any(|keyed| keyed == name) {
       return peer.clone();
     }
 
+    let Ok(key) = self.key() else {
+      return Peer {
+        base: peer.base.clone(),
+        token: String::new(),
+        old_token: None,
+      };
+    };
+
     Peer {
       base: peer.base.clone(),
-      token: self.key().unwrap_or_default(),
+      token: key,
+      old_token: Some(peer.token.clone()).filter(|old| !old.trim().is_empty()),
     }
   }
 
@@ -289,6 +300,7 @@ impl Config {
     Some(Peer {
       base: value(BRAIN_ADDRESS)?,
       token: value(BRAIN_TOKEN).unwrap_or_default(),
+      old_token: None,
     })
   }
 

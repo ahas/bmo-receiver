@@ -111,6 +111,7 @@ impl HttpToolHost {
       &Peer {
         base: BASE.to_owned(),
         token,
+        old_token: None,
       },
     )
   }

@@ -61,6 +61,7 @@ impl HttpHearing {
       &Peer {
         base: "http://tool-host".to_owned(),
         token,
+        old_token: None,
       },
     );
 
@@ -101,6 +102,7 @@ impl HttpHearing {
       &Peer {
         base: "http://tool-host".to_owned(),
         token: token.to_owned(),
+        old_token: None,
       },
     );
     let answer: CallAnswer = caller

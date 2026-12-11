@@ -366,6 +366,7 @@ async fn a_relation_call_with_no_token_is_not_made_and_refuses() {
   let unnamed = HttpWeb::new(&Peer {
     base: String::new(),
     token: "t".to_owned(),
+    old_token: None,
   });
 
   assert!(matches!(unnamed.relation_allowed(&room).await, Err(PortFailure::NotAnAddress { .. })));
