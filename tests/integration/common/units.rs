@@ -2692,6 +2692,7 @@ pub struct Taken {
   idle: std::sync::atomic::AtomicBool,
   answering: Mutex<Option<Answering>>,
   room_lane: std::sync::atomic::AtomicBool,
+  working: Mutex<std::collections::BTreeSet<i64>>,
 }
 
 impl Taken {
@@ -2702,6 +2703,18 @@ impl Taken {
       idle: std::sync::atomic::AtomicBool::new(false),
       answering: Mutex::default(),
       room_lane: std::sync::atomic::AtomicBool::new(false),
+      working: Mutex::default(),
+    }
+  }
+
+  /// Whether a round stands in the room, so it is not at rest.
+  pub fn working_in(&self, room: i64, working: bool) {
+    let mut rooms = self.working.lock().unwrap();
+
+    if working {
+      rooms.insert(room);
+    } else {
+      rooms.remove(&room);
     }
   }
 
@@ -2759,6 +2772,10 @@ impl Runner for Taken {
 
   fn forget(&self, _chat_id: i64) -> BoxFuture<'_, ()> {
     Box::pin(async {})
+  }
+
+  fn at_rest(&self, chat_id: i64) -> bool {
+    !self.working.lock().unwrap().contains(&chat_id)
   }
 
   fn in_round(&self, _agent: &str, _chat_id: i64) -> bool {

@@ -77,6 +77,33 @@ async fn a_clear_takes_the_messages_and_files_and_leaves_the_room_and_every_othe
 }
 
 #[tokio::test]
+async fn a_clear_is_refused_while_a_round_stands_in_the_room_and_goes_through_once_it_ends() {
+  let (scratch, front, _news) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+  front.standing.taken.working_in(ROOM, true);
+
+  let before = rows_of(&scratch, ROOM).await;
+  let (status, refused) = remove(&front, &format!("/rooms/{ROOM}/messages?by={ADMIN}")).await;
+
+  assert_eq!(
+    (status, refused["code"].as_str()),
+    (StatusCode::CONFLICT, Some("round-running")),
+    "{refused}"
+  );
+  assert_eq!(rows_of(&scratch, ROOM).await, before, "a refused clear takes nothing");
+  assert!(data.join("collected").join(ROOM.to_string()).exists());
+
+  front.standing.taken.working_in(ROOM, false);
+
+  let (status, cleared) = remove(&front, &format!("/rooms/{ROOM}/messages?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{cleared}");
+  assert_eq!(rows_of(&scratch, ROOM).await["messages"], 0);
+}
+
+#[tokio::test]
 async fn a_clear_names_an_account_that_governs_the_room_and_another_accounts_private_room_stays_shut() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();
