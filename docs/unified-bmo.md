@@ -235,6 +235,8 @@
   provider read its whole prefix again for nothing. The lifetime is the one the agency's warm and cold
   criterion reads (its `docs/sessions.md`, 「The warm/cold criterion」), the same minutes in
   `providers.toml` here.
+  A route or cache state that cannot be read is neither warm nor cold: the touch answers `failed`, and a fold or a
+  handover asked on it ends with the failure named in the log.
 - **The head is what the session's cache stands on:** the common system prompt, which the agency composes and
   keeps. A turn the receiver composes is appended after the session's own history and moves nothing ahead of
   it, so no part of a turn is the head: not the room-switch block or its mark, its opening index, the turn's

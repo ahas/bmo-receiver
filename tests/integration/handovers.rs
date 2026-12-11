@@ -13,6 +13,7 @@ use axum::http::StatusCode;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::force_key;
 use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::fold::handover_of;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
@@ -397,4 +398,16 @@ async fn a_handover_asked_with_a_room_and_an_asker_keeps_one_line_there_and_send
   .await;
 
   assert_eq!((status, body["code"].as_str()), (StatusCode::NOT_FOUND, Some("not-found")), "{body}");
+}
+
+#[tokio::test]
+async fn a_route_that_cannot_be_read_hands_over_nothing_rather_than_folding() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  scratch.run(r#"ALTER TABLE "settings" RENAME TO "settings_gone""#, vec![]).await;
+
+  let fault = handover_of(&front.receiver(), AGENT).await.expect_err("an unread route is refused");
+
+  assert!(!fault.detail.is_empty());
 }

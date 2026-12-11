@@ -10,6 +10,7 @@ use receiver_policy::resident_turn::RESIDENT_TURN;
 
 use super::cache::{active_route, force_reset};
 use crate::receiver::Receiver;
+use crate::store::Fault;
 
 /// Whether a room's session is past its fold: a session stands, and the context it carries is past the share the
 /// resident turn folds at.
@@ -73,12 +74,12 @@ pub async fn forget_held(receiver: &Receiver, agent: &str, chat_id: i64, session
 }
 
 /// How an agent's one session is handed over once full, as the provider of the road it stands on declares it.
-pub async fn handover_of(receiver: &Receiver, agent: &str) -> Handover {
+pub async fn handover_of(receiver: &Receiver, agent: &str) -> Result<Handover, Fault> {
   let db = receiver.db();
-  let held = active_route(db, agent).await.ok().flatten();
+  let held = active_route(db, agent).await?;
   let provider = held.map(|route| route.provider).unwrap_or_default();
 
-  PROVIDERS.provider(&provider).map(|found| found.handover).unwrap_or(Handover::Fold)
+  Ok(PROVIDERS.provider(&provider).map(|found| found.handover).unwrap_or(Handover::Fold))
 }
 
 /// An agent's one full session handed over by its own note rather than folded: the owner's word to start it

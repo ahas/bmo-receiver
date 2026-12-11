@@ -163,3 +163,21 @@ async fn a_room_a_road_may_hold_still_asks_that_road() {
   assert_eq!(status, StatusCode::CREATED, "{answer}");
   assert!(road.rooms_asked.load(Ordering::SeqCst) > 0, "the road is asked of the room it may hold");
 }
+
+#[tokio::test]
+async fn a_room_whose_chosen_providers_cannot_be_read_is_refused_not_taken_for_unchosen() {
+  let (scratch, _data, standing, _road, _port) = stood().await;
+  let roads = standing.receiver.roads();
+
+  scratch
+    .run(r#"ALTER TABLE "room_providers" RENAME TO "room_providers_gone""#, vec![])
+    .await;
+
+  let fault = roads.chosen(TITLED).await.expect_err("an unread list is refused");
+
+  assert!(fault.contains(&TITLED.to_string()), "{fault}");
+  assert!(!roads.admits(TITLED, "road-a").await, "no road takes a room whose list did not read");
+  assert_eq!(roads.own(TITLED).await, None);
+  assert_eq!(roads.unasked(TITLED).await, None);
+  assert_eq!(roads.answering(TITLED, Some("road-a")).await, None);
+}

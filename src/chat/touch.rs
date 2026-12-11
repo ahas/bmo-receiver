@@ -174,12 +174,22 @@ pub async fn touch(
   }
 
   // A session past its cache lifetime stays as it stands: waking it pays its whole prefix again for nothing.
-  if super::cache::expired(db, agent).await {
-    return TouchAnswer {
-      outcome: TouchOutcome::Skipped,
-      code: Some(SkipReason::Expired),
-      reason: Some("the session's cache lifetime passed".to_owned()),
-    };
+  match super::cache::expired(db, agent).await {
+    Ok(false) => {}
+    Ok(true) => {
+      return TouchAnswer {
+        outcome: TouchOutcome::Skipped,
+        code: Some(SkipReason::Expired),
+        reason: Some("the session's cache lifetime passed".to_owned()),
+      };
+    }
+    Err(why) => {
+      return TouchAnswer {
+        outcome: TouchOutcome::Failed,
+        code: None,
+        reason: Some(format!("the session's cache lifetime could not be read: {}", why.detail)),
+      };
+    }
   }
 
   let Some(last) = last_launch(db, agent).await else {

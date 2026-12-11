@@ -62,6 +62,14 @@ crate::room_forget!(RoomForget {
   forget: forget_facts,
 });
 
+/// What a read of a room's providers answered, or, where it failed, nothing, the failure named in the log with the
+/// room refused; no other list stands in for the one that did not read.
+fn refused<T>(chat_id: i64, read: Result<T, String>) -> Option<T> {
+  read
+    .map_err(|why| eprintln!("bmo-receiver: {why}; room {chat_id} is refused until its providers read"))
+    .ok()
+}
+
 /// A road a line goes out on: the room's own record, or a chat service by its key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Road {
@@ -235,7 +243,7 @@ impl Roads {
   /// Whose one-to-one with the account a chat service says a room is, by the person's sender: none for a room the
   /// record holds alone, which no chat service carries, and for every room no service says is one.
   pub async fn said_private_to(&self, chat_id: i64) -> Option<i64> {
-    if self.record_alone(chat_id).await {
+    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
       return None;
     }
 
@@ -391,83 +399,96 @@ impl Roads {
   /// Whether a room no chat service holds stands on the record alone (docs/receiver.md, 「A room's chat
   /// providers」): its list of providers names the record, or, where none was chosen, the room is one the receiver
   /// numbered on the record or keeps messages of.
-  async fn on_record(&self, chat_id: i64) -> bool {
-    let Some(db) = self.store.get() else { return false };
+  async fn on_record(&self, chat_id: i64) -> Result<bool, String> {
+    let Some(db) = self.store.get() else { return Ok(false) };
     let record = Road::Record.key();
-    let chosen: Vec<String> = all(
-      db,
-      r#"SELECT "provider" FROM "room_providers" WHERE "chat_id" = $1"#,
-      vec![chat_id.into()],
-    )
-    .await
-    .map(|rows| rows.iter().filter_map(|row| row.try_get::<String>("", "provider").ok()).collect())
-    .unwrap_or_default();
 
-    if !chosen.is_empty() {
-      return chosen.iter().any(|key| key == record);
+    if let Some(chosen) = self.chosen(chat_id).await? {
+      return Ok(chosen.iter().any(|key| key == record));
     }
 
-    one(
+    let known = one(
       db,
       r#"SELECT 1 AS "known" WHERE EXISTS (SELECT 1 FROM "provider_rooms" WHERE "provider" = $1 AND "chat_id" = $2)
            OR EXISTS (SELECT 1 FROM "messages" WHERE "chat_id" = $2)"#,
       vec![record.into(), chat_id.into()],
     )
     .await
-    .ok()
-    .flatten()
-    .is_some()
+    .map_err(|why| format!("room {chat_id}: whether the record holds it could not be read: {}", why.detail))?;
+
+    Ok(known.is_some())
   }
 
   /// Whether the record holds a room alone by its own rows (docs/receiver.md, 「A room's chat providers」): its
   /// chosen list names no chat service the configuration lists, or, where none was chosen, the record gave its
   /// number. No chat service is asked of such a room: what it is, the record says.
+  ///
+  /// A room whose providers cannot be read is refused, its failure named in the log: no chat service is asked of
+  /// it, so it stands as the record alone.
   pub async fn record_alone(&self, chat_id: i64) -> bool {
-    let Some(db) = self.store.get() else { return false };
+    refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true)
+  }
 
-    if let Some(chosen) = self.chosen(chat_id).await {
-      return !chosen.iter().any(|key| self.service(key).is_some());
+  /// `record_alone`, the failure to read the room's providers answered as an error naming the room.
+  async fn try_record_alone(&self, chat_id: i64) -> Result<bool, String> {
+    let Some(db) = self.store.get() else { return Ok(false) };
+
+    if let Some(chosen) = self.chosen(chat_id).await? {
+      return Ok(!chosen.iter().any(|key| self.service(key).is_some()));
     }
 
-    one(
+    let numbered = one(
       db,
       r#"SELECT 1 AS "numbered" FROM "provider_rooms" WHERE "provider" = $1 AND "chat_id" = $2"#,
       vec![Road::Record.key().into(), chat_id.into()],
     )
     .await
-    .ok()
-    .flatten()
-    .is_some()
+    .map_err(|why| {
+      format!("room {chat_id}: whether the record numbered it could not be read: {}", why.detail)
+    })?;
+
+    Ok(numbered.is_some())
   }
 
   /// The providers a room's list names, in order, where its list was chosen; none where it was never set
-  /// (docs/receiver.md, 「A room's chat providers」).
-  pub async fn chosen(&self, chat_id: i64) -> Option<Vec<String>> {
-    let db = self.store.get()?;
-    let chosen: Vec<String> = all(
+  /// (docs/receiver.md, 「A room's chat providers」). A list that cannot be read is an error naming the room, never a
+  /// list not chosen.
+  pub async fn chosen(&self, chat_id: i64) -> Result<Option<Vec<String>>, String> {
+    let Some(db) = self.store.get() else { return Ok(None) };
+    let rows = all(
       db,
       r#"SELECT "provider" FROM "room_providers" WHERE "chat_id" = $1 ORDER BY "place""#,
       vec![chat_id.into()],
     )
     .await
-    .map(|rows| rows.iter().filter_map(|row| row.try_get::<String>("", "provider").ok()).collect())
-    .unwrap_or_default();
+    .map_err(|why| format!("room {chat_id}: its chosen providers could not be read: {}", why.detail))?;
+    let chosen = rows
+      .iter()
+      .map(|row| {
+        row
+          .try_get::<String>("", "provider")
+          .map_err(|why| format!("room {chat_id}: a chosen provider could not be read: {why}"))
+      })
+      .collect::<Result<Vec<String>, String>>()?;
 
-    (!chosen.is_empty()).then_some(chosen)
+    Ok((!chosen.is_empty()).then_some(chosen))
   }
 
   /// Whether a room takes and is sent what a road carries: every road where its list was never chosen, and the
-  /// roads its chosen list names where it was.
+  /// roads its chosen list names where it was; no road where the list cannot be read, the failure named in the log.
   pub async fn admits(&self, chat_id: i64, key: &str) -> bool {
-    self.chosen(chat_id).await.is_none_or(|chosen| chosen.iter().any(|named| named == key))
+    refused(chat_id, self.chosen(chat_id).await)
+      .is_some_and(|chosen| chosen.is_none_or(|chosen| chosen.iter().any(|named| named == key)))
   }
 
   /// The chat services of a room that declare they tell how many people have read a message, by key
   /// (docs/messages.md, 「Read counts」): the roads its chosen list names where it names one, every configured
   /// service where it names none. A service that declares nothing, or does not answer for its declaration, tells
-  /// no reads.
+  /// no reads; none where the room's list cannot be read, the failure named in the log.
   pub async fn telling_reads(&self, chat_id: i64) -> Vec<String> {
-    let chosen = self.chosen(chat_id).await;
+    let Some(chosen) = refused(chat_id, self.chosen(chat_id).await) else {
+      return Vec::new();
+    };
     let mut telling = Vec::new();
 
     for key in self.chats().names() {
@@ -487,9 +508,10 @@ impl Roads {
   }
 
   /// The room's own road: the first provider its chosen list names; where none was chosen, the chat service that
-  /// holds it, else the record where the room stands on it alone.
+  /// holds it, else the record where the room stands on it alone; none where the room's providers cannot be read,
+  /// the failure named in the log.
   pub async fn own(&self, chat_id: i64) -> Option<Road> {
-    if let Some(chosen) = self.chosen(chat_id).await {
+    if let Some(chosen) = refused(chat_id, self.chosen(chat_id).await)? {
       return chosen.first().map(|key| Road::of(key));
     }
 
@@ -497,7 +519,7 @@ impl Roads {
       return Some(Road::Service(key));
     }
 
-    self.on_record(chat_id).await.then_some(Road::Record)
+    refused(chat_id, self.on_record(chat_id).await)?.then_some(Road::Record)
   }
 
   pub fn chats(&self) -> &ChatServices {
@@ -618,7 +640,7 @@ impl Roads {
   /// record holds alone is held by no service, and no service is asked of it; the roads reading what is kept alone
   /// read nothing where nothing is kept.
   pub async fn room_of(&self, key: &str, chat_id: i64) -> Option<Option<ProviderRoom>> {
-    if self.record_alone(chat_id).await {
+    if refused(chat_id, self.try_record_alone(chat_id).await)? {
       return Some(None);
     }
 
@@ -671,7 +693,8 @@ impl Roads {
   // was chosen, any service that holds it. A title that could not be written is said and the facts stand.
   async fn retitle(&self, key: &str, chat_id: i64, title: &str) {
     let Some(db) = self.store.get() else { return };
-    let titles = match self.chosen(chat_id).await {
+    let Some(chosen) = refused(chat_id, self.chosen(chat_id).await) else { return };
+    let titles = match chosen {
       Some(chosen) => {
         chosen.iter().find(|named| self.service(named).is_some()).is_some_and(|own| own == key)
       }
@@ -728,8 +751,12 @@ impl Roads {
 
     let privacy = self.privacy.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let private = match privacy {
-      Some(privacy) if self.record_alone(chat_id).await => privacy.private_to(chat_id).await,
-      _ => RecordPrivate::Shared,
+      Some(privacy) => match refused(chat_id, self.try_record_alone(chat_id).await) {
+        Some(true) => privacy.private_to(chat_id).await,
+        Some(false) => RecordPrivate::Shared,
+        None => RecordPrivate::Sealed,
+      },
+      None => RecordPrivate::Shared,
     };
     let private_to = match private {
       RecordPrivate::To(person) => Some(person),
@@ -749,7 +776,7 @@ impl Roads {
   /// room under no identity of its own. A service that declares nothing, or does not answer for the room, speaks
   /// there as it always has; a room the record holds alone no service reads.
   pub async fn reads_only(&self, key: &str, chat_id: i64) -> bool {
-    if self.record_alone(chat_id).await {
+    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
       return false;
     }
 
@@ -792,7 +819,7 @@ impl Roads {
   async fn reaches(&self, key: &str, chat_id: i64) -> bool {
     let Some(service) = self.service(key) else { return false };
 
-    if self.record_alone(chat_id).await {
+    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
       return false;
     }
 
@@ -831,7 +858,7 @@ impl Roads {
   /// line, so whatever the record keeps is read there. Where none does, the room's own road carries it; no road
   /// reaches a room the record holds alone.
   pub async fn shown(&self, chat_id: i64) -> bool {
-    if self.record_alone(chat_id).await {
+    if refused(chat_id, self.try_record_alone(chat_id).await).unwrap_or(true) {
       return false;
     }
 
@@ -851,7 +878,7 @@ impl Roads {
   /// road everywhere else, and none where no road holds the room.
   pub async fn unasked(&self, chat_id: i64) -> Option<Road> {
     // A chosen list alone decides: its first provider is where such a line goes.
-    if self.chosen(chat_id).await.is_some() {
+    if refused(chat_id, self.chosen(chat_id).await)?.is_some() {
       return self.own(chat_id).await;
     }
 
@@ -869,7 +896,7 @@ impl Roads {
     let Some(via) = via else { return own };
 
     // A chosen list alone decides: the road asked on where the list names it, the room's own road otherwise.
-    if let Some(chosen) = self.chosen(chat_id).await {
+    if let Some(chosen) = refused(chat_id, self.chosen(chat_id).await)? {
       return if chosen.iter().any(|named| named == via) { Some(Road::of(via)) } else { own };
     }
 

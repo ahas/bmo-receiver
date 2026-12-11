@@ -129,7 +129,8 @@ flowchart TD
 - **The list is read over `GET /rooms/{roomId}/providers` and set over its `PUT`** (`docs/api.md`, 「Rooms」). A room
   whose list was never set is on every provider that has handed it a message or kept one in it, in the order
   each first did, and on the chat service that says the room is its own, so a room stands where it stood until
-  its list is set.
+  its list is set. A list that cannot be read is not a list never set: the room is refused, the failure named in the
+  log, and no road takes or carries for it until it reads.
 - **An added room's chat service is fixed as it is added.** Adding sets its list to the chat service it was chosen
   on and the record (「Adding a room」), and the list stays so while the room stands added: a `PUT` of an added
   room's list is refused 409 `providers-fixed` and nothing is written. Which chat service carries a room is chosen

@@ -3222,8 +3222,17 @@ impl Conversations {
   /// round of the agent's; none where the session wrote nothing or the turn failed.
   pub async fn spoken(&self, chat_id: i64, line: &str) -> Option<String> {
     // A session past its cache lifetime is never woken (docs/unified-bmo.md, 「Replacing the session」).
-    if super::cache::expired(self.receiver().db(), self.lane()).await {
-      return None;
+    match super::cache::expired(self.receiver().db(), self.lane()).await {
+      Ok(false) => {}
+      Ok(true) => return None,
+      Err(why) => {
+        eprintln!(
+          "chat {chat_id}: no spoken reading, the session's cache lifetime did not read: {}",
+          why.detail
+        );
+
+        return None;
+      }
     }
 
     let _turn = self.0.turn.lock().await;
@@ -3698,9 +3707,21 @@ impl Conversations {
     }
 
     // A session past its cache lifetime is not folded: the fold would pay its whole prefix again for nothing.
-    if super::cache::expired(self.0.receiver.db(), self.lane()).await {
-      eprintln!("chat {chat_id}: no fold of session {held} at {carried:.2}: it is past its cache lifetime");
-      return;
+    match super::cache::expired(self.0.receiver.db(), self.lane()).await {
+      Ok(false) => {}
+      Ok(true) => {
+        eprintln!(
+          "chat {chat_id}: no fold of session {held} at {carried:.2}: it is past its cache lifetime"
+        );
+        return;
+      }
+      Err(why) => {
+        eprintln!(
+          "chat {chat_id}: no fold of session {held} at {carried:.2}: its cache lifetime did not read: {}",
+          why.detail
+        );
+        return;
+      }
     }
 
     eprintln!("chat {chat_id}: folding session {held} at {carried:.2} of its window");

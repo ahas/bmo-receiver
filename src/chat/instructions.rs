@@ -774,7 +774,7 @@ pub async fn deliver_pending(
     if cold
       && !interrupted
       && row.cause == Cause::Housekeeping
-      && super::cache::expired(db, &lane_of(receiver, &row.agent, row.chat_id).await.key()).await
+      && super::cache::expired(db, &lane_of(receiver, &row.agent, row.chat_id).await.key()).await?
     {
       continue;
     }

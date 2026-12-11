@@ -234,27 +234,28 @@ pub async fn settle_replacement(db: &DatabaseConnection, agent: &str) -> Result<
 }
 
 /// Whether the agent's one session has outlived its cache (docs/bmo-window.md, 「The touch」): its last turn older
-/// than the lifetime its provider declares. A session with no record, or a provider declaring none, has not.
-pub async fn expired(db: &DatabaseConnection, agent: &str) -> bool {
-  let Some(route) = active_route(db, agent).await.ok().flatten() else {
-    return false;
+/// than the lifetime its provider declares. A session with no record, or a provider declaring none, has not; a
+/// record that cannot be read is a fault, not a session that has not.
+pub async fn expired(db: &DatabaseConnection, agent: &str) -> Result<bool, Fault> {
+  let Some(route) = active_route(db, agent).await? else {
+    return Ok(false);
   };
   let Some(session) = route.session.as_deref() else {
-    return false;
+    return Ok(false);
   };
-  let Some(state) = settings::get(db, &state_key(agent, session))
-    .await
-    .ok()
-    .flatten()
-    .and_then(|held| serde_json::from_str::<CacheState>(&held).ok())
-  else {
-    return false;
+  let Some(held) = settings::get(db, &state_key(agent, session)).await? else {
+    return Ok(false);
   };
+  let state = serde_json::from_str::<CacheState>(&held).map_err(|why| {
+    Fault::new(format!("{agent}: the cache state of session {session} does not read: {why}"))
+  })?;
 
-  PROVIDERS
-    .provider(&route.provider)
-    .and_then(|found| found.lifetime_minutes())
-    .is_some_and(|lifetime| now_ms() - state.at >= lifetime as i64 * 60_000)
+  Ok(
+    PROVIDERS
+      .provider(&route.provider)
+      .and_then(|found| found.lifetime_minutes())
+      .is_some_and(|lifetime| now_ms() - state.at >= lifetime as i64 * 60_000),
+  )
 }
 
 /// Whether the head a session's last turn stood on has moved: the agency naming a reason for a changed prefix

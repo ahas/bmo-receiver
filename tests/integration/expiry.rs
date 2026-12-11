@@ -119,7 +119,10 @@ async fn an_expired_session_is_not_touched_and_no_housekeeping_wakes_it() {
   let mut last = 0;
 
   kept(&scratch, 61).await;
-  assert!(expired(scratch.db(), AGENT).await, "past its cache lifetime the session is expired");
+  assert!(
+    expired(scratch.db(), AGENT).await.unwrap(),
+    "past its cache lifetime the session is expired"
+  );
 
   let touched = touch(&receiver, &runner.of(AGENT), AGENT, None).await;
 
@@ -160,7 +163,7 @@ async fn an_expired_session_is_not_touched_and_no_housekeeping_wakes_it() {
 
   // Inside its lifetime the same row is handed over, and the session is not expired, past its touch's due time.
   kept(&scratch, 45).await;
-  assert!(!expired(scratch.db(), AGENT).await);
+  assert!(!expired(scratch.db(), AGENT).await.unwrap());
   deliver_pending(&receiver, &rooms, &mut last, now_ms(), 0).await.unwrap();
   assert_eq!(*rooms.0.lock().unwrap(), [id, only]);
 }
@@ -175,7 +178,7 @@ async fn a_room_reply_landing_on_an_expired_session_is_handed_at_once() {
   let mut last = 0;
 
   kept(&scratch, 600).await;
-  assert!(expired(scratch.db(), AGENT).await);
+  assert!(expired(scratch.db(), AGENT).await.unwrap());
 
   let id = queue(
     scratch.db(),
@@ -331,4 +334,18 @@ async fn a_real_message_after_expiry_resumes_the_session_as_it_stands() {
   );
   assert!(prompts[0].contains("are you there"), "{}", prompts[0]);
   assert!(standing.agency.ended().is_empty(), "the session is not replaced for its lifetime");
+}
+
+#[tokio::test]
+async fn a_cache_state_that_does_not_read_is_a_fault_not_a_session_that_has_not_expired() {
+  let scratch = Scratch::new().await;
+
+  kept(&scratch, 600).await;
+  settings::set(scratch.db(), &state_key(AGENT, SESSION), "not a cache state")
+    .await
+    .unwrap();
+
+  let fault = expired(scratch.db(), AGENT).await.expect_err("an unreadable state is refused");
+
+  assert!(fault.detail.contains(SESSION), "{}", fault.detail);
 }

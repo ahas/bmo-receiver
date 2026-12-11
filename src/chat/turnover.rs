@@ -161,10 +161,23 @@ impl Noting for Noter {
   ) -> BoxFuture<'a, ()> {
     Box::pin(async move {
       // A full session its provider hands over by its own note is replaced at its next turn, not folded.
-      if unified_session(receiver, agent).await && handover_of(receiver, agent).await == Handover::Handoff {
-        hand_off(receiver, agent).await;
+      if unified_session(receiver, agent).await {
+        match handover_of(receiver, agent).await {
+          Ok(Handover::Handoff) => {
+            hand_off(receiver, agent).await;
 
-        return;
+            return;
+          }
+          Ok(_) => {}
+          Err(why) => {
+            eprintln!(
+              "{agent}: the full session is neither handed over nor folded, its road did not read: {}",
+              why.detail
+            );
+
+            return;
+          }
+        }
       }
 
       compact(receiver, agent, chat_id, held.session.as_deref()).await;
