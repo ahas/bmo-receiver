@@ -81,16 +81,10 @@ pub fn scope_line(scope: &Scope) -> String {
 
 /// The room's recent messages in the room shape, as a turn that reads no words of its own is handed them: a
 /// fold's line before it and the keepalive's touch.
-pub async fn recent_lines(receiver: &Receiver, owner: i64, chat_id: i64) -> Result<Vec<String>, Fault> {
+pub async fn recent_lines(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, Fault> {
   let recent = rows::recent_messages(receiver.db(), chat_id, CHAT_ROUND.recent_messages, "").await?;
-  let reading = Reading {
-    receiver,
-    owner,
-    fetch_on_demand: false,
-    shown: &recent.iter().map(|message| message.message_id).collect(),
-  };
 
-  reading.lines(&recent).await
+  Reading { receiver }.lines(&recent).await
 }
 
 /// What a turn that reads no words of its own knows of its room: whose one-to-one it is, as its road says. Who
@@ -208,7 +202,9 @@ async fn archived(
     _ => false,
   };
   let context = match last_read {
-    Some(last) if !fresh && !(unified && !seen) => rows::messages_after(db, round.chat_id, last, "").await?,
+    Some(last) if !fresh && !(unified && !seen) => {
+      rows::messages_after(db, round.chat_id, last, "").await?
+    }
     _ => rows::recent_messages(db, round.chat_id, CHAT_ROUND.recent_messages, "").await?,
   };
   let batch: HashSet<i64> = round.batch.iter().map(|message| message.message_id).collect();
@@ -377,13 +373,8 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     ),
   });
 
-  let plain = Reading {
-    receiver,
-    owner: round.owner,
-    fetch_on_demand: false,
-    shown: &recent.iter().map(|message| message.message_id).collect(),
-  };
-  let recent_lines = plain.lines(&recent).await?;
+  let reading = Reading { receiver };
+  let recent_lines = reading.lines(&recent).await?;
   let selection = window::select(
     receiver,
     &Material {
@@ -411,17 +402,10 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
 
   parts[scope_at] = scope_line(&scope);
 
-  let reading = |fetch: bool| Reading {
-    receiver,
-    owner: round.owner,
-    fetch_on_demand: fetch,
-    shown: &shown,
-  };
-
   if !archived.is_empty() {
     context.push(("archive".to_owned(), archive_range(chat_id, &archived)));
 
-    let lines = reading(false).lines(&archived).await?;
+    let lines = reading.lines(&archived).await?;
 
     parts.push(String::new());
     parts.extend(archived_head(lines.len(), left_out));
@@ -444,7 +428,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     .collect();
 
   if !waited.is_empty() {
-    let lines = reading(round.tools_allowed).lines(&waited).await?;
+    let lines = reading.lines(&waited).await?;
 
     parts.push(String::new());
     parts.push(fill_marks(&blocks.waited, &[("count", &lines.len().to_string())]));
@@ -453,7 +437,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   }
 
   if !fresh.is_empty() {
-    let lines = reading(round.tools_allowed).lines(&fresh).await?;
+    let lines = reading.lines(&fresh).await?;
 
     parts.push(String::new());
     parts.push(fill_marks(&blocks.fresh, &[("count", &lines.len().to_string())]));

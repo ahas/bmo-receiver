@@ -1,20 +1,19 @@
-//! A room's words as the default answerer's session reads them (docs/bmo-window.md, 「What every turn carries」;
-//! docs/pictures.md, 「Pictures received」): one line to a send in the room shape — the instant, the message's
-//! number, its sender with the owner's tag, its words and a bracketed note for each thing it carries: a picture,
-//! a file, the number of pictures and the album it went out in, the message it replies to and that message's
-//! picture.
+//! A room's words as the default answerer's session reads them (docs/messages.md, 「The line grammar」;
+//! docs/pictures.md, 「Pictures received」): one line to a send, its head naming the room, the sender, the
+//! message and where it carries them the message it replies to and the length of its voice, its time and its
+//! words, and a note on its own line under the words for each file, picture or album it carries.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::js;
-use bmo_chat_client::ChatMediaRequest;
 use chrono::DateTime;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
 
 use crate::Fault;
+use crate::receiver::wake::agents;
 use crate::receiver::{Inbound, Receiver, files, rows};
 use crate::store::settings::get;
 use crate::{all, one};
@@ -27,12 +26,50 @@ pub fn iso_instant(milliseconds: i64) -> String {
     .to_string()
 }
 
-/// A message's instant as its line writes one: the month and day, the hour and minute, in UTC.
+/// An instant as a line writes one: the month and day, the hour and minute, at the policy's fixed offset from UTC.
 pub fn clock(milliseconds: i64) -> String {
-  DateTime::from_timestamp_millis(milliseconds)
+  let line = &CHAT_ROUND.line;
+  let shifted = milliseconds.saturating_add(line.utc_offset_minutes.saturating_mul(60_000));
+
+  DateTime::from_timestamp_millis(shifted)
     .unwrap_or_default()
-    .format("%m-%d %H:%MZ")
+    .format(&line.time_format)
     .to_string()
+}
+
+/// The time field a line carries at the end of its head.
+pub fn time_field(milliseconds: i64) -> String {
+  fill_marks(&CHAT_ROUND.line.time, &[("at", &clock(milliseconds))])
+}
+
+/// The words of a line as it carries them: every line after the first begins with the indent, so no line of a
+/// person's words can open as a line of the system's.
+pub fn indented(words: &str) -> String {
+  let indent = &CHAT_ROUND.line.indent;
+  let mut lines = words.trim_end_matches(['\r', '\n']).lines();
+  let mut written = lines.next().unwrap_or_default().to_owned();
+
+  for line in lines {
+    written.push('\n');
+    written.push_str(indent);
+    written.push_str(line);
+  }
+
+  written
+}
+
+/// One line as the session reads it: the head's fields, the time, then the colon and the words, the notes
+/// each on a line of its own at the first column.
+pub fn line(fields: &str, sent_at: i64, words: &str, notes: &[String]) -> String {
+  let head = format!("{fields}{}{}", time_field(sent_at), CHAT_ROUND.line.colon);
+  let mut written = format!("{head}{}", indented(words)).trim_end().to_owned();
+
+  for note in notes {
+    written.push('\n');
+    written.push_str(note);
+  }
+
+  written
 }
 
 /// One send: the message its line stands under, and the other messages of its album.
@@ -84,15 +121,6 @@ pub fn send_words(send: &Send<'_>) -> String {
   if said.is_empty() { send.message.text.clone() } else { said.join("\n") }
 }
 
-/// The note naming the other messages a send went out with.
-pub fn album_note(send: &Send<'_>) -> Option<String> {
-  (!send.rest.is_empty()).then(|| {
-    let ids: Vec<String> = send.rest.iter().map(|message| format!("#{}", message.message_id)).collect();
-
-    fill_marks(&CHAT_ROUND.shape.album, &[("ids", &ids.join(", "))])
-  })
-}
-
 /// A quoted message on its way into a one-line note: its line breaks gone, cut at the limit with a mark.
 pub fn clip_quote(text: &str) -> String {
   let mut flat = String::new();
@@ -122,32 +150,49 @@ pub fn clip_quote(text: &str) -> String {
   format!("{}{}", String::from_utf16_lossy(&units), shape.quote_cut)
 }
 
-/// One message's line in the room shape: when it was said, in which room, its number, who said it and its words.
+/// The note naming the other messages a send went out with.
+pub fn album_note(send: &Send<'_>) -> Option<String> {
+  (!send.rest.is_empty()).then(|| {
+    let ids: Vec<String> = send.rest.iter().map(|message| format!("#{}", message.message_id)).collect();
+
+    fill_marks(&CHAT_ROUND.shape.album, &[("ids", &ids.join(", "))])
+  })
+}
+
+/// One message's line: when it was said, in which room, its number, who said it, what it replies to, the length
+/// of its voice and its words.
 pub struct ShapeLine<'a> {
   pub sent_at: i64,
   pub chat_id: i64,
   pub message_id: i64,
-  pub sender_name: &'a str,
-  pub owner: bool,
+  pub sender: &'a str,
+  pub reply_to: Option<i64>,
+  pub audio_seconds: Option<&'a str>,
   pub text: &'a str,
   pub notes: &'a [String],
 }
 
 pub fn shape_line(line: &ShapeLine<'_>) -> String {
   let shape = &CHAT_ROUND.shape;
-  let sender = if line.sender_name.is_empty() { shape.unknown.as_str() } else { line.sender_name };
-  let tag = if line.owner { shape.owner_tag.as_str() } else { "" };
-  let notes = if line.notes.is_empty() { String::new() } else { format!(" {}", line.notes.join(" ")) };
+  let sender = if line.sender.is_empty() { shape.unknown.as_str() } else { line.sender };
+  let mut fields = fill_marks(
+    &shape.head,
+    &[
+      ("chat", &line.chat_id.to_string()),
+      ("user", sender),
+      ("message", &line.message_id.to_string()),
+    ],
+  );
 
-  let room = fill_marks(&shape.room, &[("chat", &line.chat_id.to_string())]);
+  if let Some(reply) = line.reply_to {
+    fields.push_str(&fill_marks(&shape.reply, &[("id", &reply.to_string())]));
+  }
 
-  format!(
-    "[{}] {room} #{} {}{tag}: {}{notes}",
-    clock(line.sent_at),
-    line.message_id,
-    sender,
-    line.text
-  )
+  if let Some(seconds) = line.audio_seconds {
+    fields.push_str(&fill_marks(&shape.audio, &[("seconds", seconds)]));
+  }
+
+  self::line(&fields, line.sent_at, line.text, line.notes)
 }
 
 /// Whether the agent looks at the pictures of a room: the room's own switch, the deployment's otherwise.
@@ -175,149 +220,36 @@ fn image_attached(look: bool, stored: Option<&str>) -> String {
   }
 }
 
-fn image_replied(look: bool, id: i64, stored: Option<&str>) -> String {
-  let shape = &CHAT_ROUND.shape;
-  let id = id.to_string();
-
-  match (look, stored) {
-    (false, _) => fill_marks(&shape.image_replied_blind, &[("id", &id), ("blind", &shape.image_blind)]),
-    (true, None) => fill_marks(&shape.image_replied_gone, &[("id", &id)]),
-    (true, Some(path)) => {
-      fill_marks(&shape.image_replied, &[("id", &id), ("path", path), ("look", &shape.image_look)])
-    }
-  }
-}
-
 // A path the disk still holds.
 fn present(path: &str) -> bool {
   Path::new(path).exists()
 }
 
-/// What a picture fetched for a reply came to: where it now stands, that the message holds none, that no road
-/// reaches the room to fetch from, or that the fetch failed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReaderPicture {
-  Stored(String),
-  None,
-  NoReader,
-  Failed,
-}
-
-// Whether the room is one a chat service numbered, so its pictures are a service's to fetch.
-async fn numbered_room(receiver: &Receiver, chat_id: i64) -> Result<bool, Fault> {
-  Ok(
-    one(
-      receiver.db(),
-      r#"SELECT 1 AS "one" FROM "provider_rooms" WHERE "chat_id" = $1"#,
-      vec![chat_id.into()],
-    )
-    .await?
-    .is_some(),
-  )
-}
-
-/// The picture of a message fetched through the road that holds the room and kept as that message's.
-async fn fetch_picture(receiver: &Receiver, target: &Inbound) -> ReaderPicture {
-  let key = match receiver.roads().room_road(target.chat_id).await {
-    Ok(Some(key)) => key,
-    Ok(None) => return ReaderPicture::NoReader,
-    Err(why) => {
-      eprintln!("chat {}: the picture was not fetched: {why}", target.chat_id);
-
-      return ReaderPicture::Failed;
-    }
-  };
-  let Some(service) = receiver.roads().chats().road(&key) else {
-    return ReaderPicture::NoReader;
-  };
-  let request = ChatMediaRequest {
-    room_id: target.chat_id,
-    message_id: target.message_id,
-    sent_at: Some(target.sent_at),
-  };
-
-  let room = target.chat_id;
-
-  match service.message_files(&request).await {
-    Ok(page) if !page.items.is_empty() => {
-      if let Err(why) = files::keep(receiver.db(), receiver.data_root(), target, &page.items).await {
-        eprintln!("chat {room}: a reply's picture was not kept: {why}");
-
-        return ReaderPicture::Failed;
-      }
-
-      let read = rows::message(receiver.db(), room, target.message_id, &target.via).await.ok().flatten();
-
-      match read.as_ref().and_then(|row| row.image_path.clone()) {
-        Some(path) => ReaderPicture::Stored(path.clone()),
-        None => ReaderPicture::None,
-      }
-    }
-    Ok(_) => ReaderPicture::None,
-    Err(why) => {
-      eprintln!("chat {room}: the road did not answer for a reply's picture: {why}");
-
-      ReaderPicture::Failed
-    }
-  }
-}
-
-/// What reading a room's words needs beyond the archive: the owner, whether a reply's picture may be fetched
-/// on demand, and the stretch of messages the prompt shows, a reply to one of which is pointed at rather than
-/// quoted.
+/// What reading a room's words needs beyond the archive.
 pub struct Reading<'a> {
   pub receiver: &'a Receiver,
-  pub owner: i64,
-  pub fetch_on_demand: bool,
-  pub shown: &'a HashSet<i64>,
 }
 
 impl Reading<'_> {
-  // The note on a reply's picture: what the archive holds, or, where the agent looks and may fetch, the room's
-  // road's answer.
-  async fn reply_image_note(
-    &self,
-    chat_id: i64,
-    reply_to: i64,
-    target: Option<&Inbound>,
-    look: bool,
-  ) -> Option<String> {
-    let had_image = target.is_some_and(|target| target.image_path.is_some());
-    let may_have = target.is_none()
-      || had_image
-      || target.is_some_and(|target| target.text.starts_with(ROADS.marks.picture.as_str()));
-
-    if !look {
-      return (target.is_some() && may_have).then(|| image_replied(false, reply_to, None));
+  // Who a message stands under: its sender's number; where it names none, the agent whose words it keeps, under
+  // the number the room gave that agent, else the number its newest words there are archived under, else its
+  // registration name.
+  async fn sender_of(&self, message: &Inbound) -> String {
+    if let Some(sender) = message.sender_id {
+      return sender.to_string();
     }
 
-    if let Some(path) = target.and_then(|target| target.image_path.as_deref()).filter(|path| present(path))
-    {
-      return Some(image_replied(true, reply_to, Some(path)));
-    }
+    let kept = rows::kept_agent(self.receiver.db(), message.chat_id, message.message_id)
+      .await
+      .ok()
+      .flatten();
 
-    let numbered = numbered_room(self.receiver, chat_id).await.unwrap_or(false);
-
-    if !self.fetch_on_demand || !may_have || !numbered {
-      return had_image.then(|| image_replied(true, reply_to, None));
-    }
-
-    let own = self.receiver;
-    let read = rows::message(own.db(), chat_id, reply_to, "").await.ok().flatten();
-    let found = match target {
-      Some(target) => Some(target),
-      None => read.as_ref(),
-    };
-    let target = found?;
-
-    let id = reply_to.to_string();
-    let shape = &CHAT_ROUND.shape;
-
-    match fetch_picture(own, target).await {
-      ReaderPicture::Stored(path) => Some(image_replied(true, reply_to, Some(&path))),
-      ReaderPicture::None => None,
-      ReaderPicture::NoReader => Some(fill_marks(&shape.image_no_reader, &[("id", &id)])),
-      ReaderPicture::Failed => Some(fill_marks(&shape.image_fetch_failed, &[("id", &id)])),
+    match kept {
+      Some(agent) => match agents::number_in(self.receiver, message.chat_id, &agent).await {
+        Ok(Some(number)) => number.to_string(),
+        _ => agent,
+      },
+      None => String::new(),
     }
   }
 
@@ -328,6 +260,7 @@ impl Reading<'_> {
     let mut notes = Vec::new();
     let look = looks_in(self.receiver, message.chat_id).await?;
     let mut pictures = 0;
+    let mut heard: Option<(String, String)> = None;
 
     for one in std::iter::once(message).chain(send.rest.iter().copied()) {
       if let Some(path) = &one.image_path {
@@ -354,16 +287,18 @@ impl Reading<'_> {
           .collect::<Vec<_>>()
           .join(" ");
 
-        notes.push(match state.as_str() {
-          "heard" if transcript.is_empty() => fill_marks(&shape.voice_empty, &[("seconds", &seconds)]),
-          "heard" => fill_marks(&shape.voice, &[("seconds", &seconds), ("transcript", &transcript)]),
-          _ => shape.voice_failed.clone(),
-        });
+        match state.as_str() {
+          "heard" if transcript.is_empty() => notes.push(shape.voice_empty.clone()),
+          "heard" => {}
+          _ => notes.push(shape.voice_failed.clone()),
+        }
+
+        heard.get_or_insert((seconds, transcript));
       }
 
       let kept = all(
         self.receiver.db(),
-        r#"SELECT "source", "stored_path", "summary" FROM "collected_items"
+        r#"SELECT "source", "stored_path", "summary", "kind" FROM "collected_items"
              WHERE "chat_id" = $1 AND "message_id" = $2 AND "kind" IN ('audio', 'video', 'animation', 'sticker', 'document')
                AND "source" NOT LIKE 'agent:%'
              ORDER BY "id""#,
@@ -372,6 +307,13 @@ impl Reading<'_> {
       .await?;
 
       for file in kept {
+        let kind: String = file.try_get("", "kind")?;
+
+        // A voice message's sound is its transcript, or the word that none could be made, and has no line of its own.
+        if one.voice_state.is_some() && kind == "audio" {
+          continue;
+        }
+
         let name: String = file.try_get("", "source")?;
         let stored: Option<String> = file.try_get("", "stored_path")?;
         let summary: Option<String> = file.try_get("", "summary")?;
@@ -392,55 +334,27 @@ impl Reading<'_> {
     }
     notes.extend(album_note(send));
 
-    // The replied-to message is read once and stands for both notes: what it said, then its picture.
-    if let Some(reply_to) = message.reply_to_message_id {
-      let target = rows::message(self.receiver.db(), message.chat_id, reply_to, &message.via).await?;
-      let id = reply_to.to_string();
-      let passage = message.quoted_passage.as_deref().map(clip_quote).filter(|passage| !passage.is_empty());
-
-      notes.push(match (&target, &passage) {
-        (None, Some(passage)) => {
-          fill_marks(&shape.quoted_passage_missing, &[("id", &id), ("quote", passage.as_str())])
-        }
-        (Some(target), Some(passage)) => {
-          let when = iso_instant(target.sent_at);
-          let values = [
-            ("id", id.as_str()),
-            ("name", target.sender_name.as_str()),
-            ("when", when.as_str()),
-            ("quote", passage.as_str()),
-          ];
-
-          fill_marks(&shape.quoted_passage, &values)
-        }
-        (None, None) => fill_marks(&shape.quoted_missing, &[("id", &id)]),
-        (Some(target), None) if self.shown.contains(&reply_to) => {
-          fill_marks(&shape.quoted_shown, &[("id", &id), ("name", &target.sender_name)])
-        }
-        (Some(target), None) => {
-          let quote = clip_quote(&target.text);
-          let when = iso_instant(target.sent_at);
-          let values = [
-            ("id", id.as_str()),
-            ("name", target.sender_name.as_str()),
-            ("when", when.as_str()),
-            ("quote", quote.as_str()),
-          ];
-
-          fill_marks(if quote.is_empty() { &shape.quoted_empty } else { &shape.quoted }, &values)
-        }
-      });
-      notes.extend(self.reply_image_note(message.chat_id, reply_to, target.as_ref(), look).await);
+    if let Some(passage) =
+      message.quoted_passage.as_deref().map(clip_quote).filter(|passage| !passage.is_empty())
+    {
+      notes.push(fill_marks(&shape.quoted_passage, &[("quote", passage.as_str())]));
     }
 
-    let text = send_words(send);
+    // A voice message's words are what was heard in it, and the mark a chat service keeps it under says nothing.
+    let text = match &heard {
+      Some((_, transcript)) => transcript.clone(),
+      None => send_words(send),
+    };
+    let seconds = heard.as_ref().map(|(seconds, _)| seconds.as_str());
+    let sender = self.sender_of(message).await;
 
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,
       chat_id: message.chat_id,
       message_id: message.message_id,
-      sender_name: &message.sender_name,
-      owner: message.sender_id == Some(self.owner) && message.agents_own != Some(true),
+      sender: &sender,
+      reply_to: message.reply_to_message_id,
+      audio_seconds: seconds,
       text: &text,
       notes: &notes,
     }))

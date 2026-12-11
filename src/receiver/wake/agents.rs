@@ -1048,6 +1048,25 @@ pub async fn archived_number(
   Ok(row.map(|row| row.try_get("", "sender_id")).transpose()?)
 }
 
+/// The sender the agent's own words stand under in a room: the number the room's road gave it, else the one its
+/// newest own words in the room's record are archived under; none where neither is.
+pub async fn number_in(receiver: &Receiver, chat_id: i64, agent: &str) -> Result<Option<i64>, NotReceived> {
+  let designated = registered(receiver, agent).await?;
+  let given = match (&designated, receiver.roads().room_road(chat_id).await) {
+    (Some(designated), Some(road)) => {
+      let identity = receiver.roads().identity_in(chat_id).await;
+
+      own_number(receiver, designated, &road, identity).await?
+    }
+    _ => None,
+  };
+
+  match given {
+    Some(number) => Ok(Some(number)),
+    None => archived_number(receiver.db(), chat_id, agent).await,
+  }
+}
+
 /// Whether a message of a room's record holds an agent's own words (docs/wake.md, 「Who reaches the session」):
 /// the row names the agent whose words it keeps, the one decision having written its verdict there
 /// (`docs/messages.md`, 「The archive」). A sender's number says nothing of it: in a room read through a person's

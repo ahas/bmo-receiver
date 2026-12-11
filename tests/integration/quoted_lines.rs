@@ -1,14 +1,11 @@
 //! How a reply that quotes a part of the message it answers reads in the session's transcript, beside a reply to the
 //! whole message (docs/wake.md, 「Folds」).
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use bmo_receiver::chat::shape::Reading;
 use bmo_receiver::receiver::Inbound;
 use bmo_receiver::receiver::rows;
-use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_policy::fill_marks;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::stood_on;
@@ -40,28 +37,16 @@ fn said(message_id: i64, text: &str, answers: Option<i64>, passage: Option<&str>
   }
 }
 
-async fn line_of(
-  receiver: &bmo_receiver::receiver::Receiver,
-  message: i64,
-  shown: &HashSet<i64>,
-) -> String {
+async fn line_of(receiver: &bmo_receiver::receiver::Receiver, message: i64) -> String {
   let row = rows::message(receiver.db(), ROOM, message, "road-a").await.unwrap().unwrap();
-  let lines = Reading {
-    receiver,
-    owner: OWNER,
-    fetch_on_demand: false,
-    shown,
-  }
-  .lines(&[row])
-  .await
-  .unwrap();
+  let lines = Reading { receiver }.lines(&[row]).await.unwrap();
 
   assert_eq!(lines.len(), 1, "{lines:?}");
   lines[0].clone()
 }
 
 #[tokio::test]
-async fn a_reply_quoting_a_part_reads_as_that_part_and_a_reply_to_the_whole_as_the_whole() {
+async fn a_reply_quoting_a_part_carries_that_part_as_a_note_and_a_reply_to_the_whole_none() {
   let scratch = Scratch::new().await;
   let chat = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
   let receiver = stood_on(&scratch, OWNER, vec![chat]).await.receiver();
@@ -75,35 +60,20 @@ async fn a_reply_quoting_a_part_reads_as_that_part_and_a_reply_to_the_whole_as_t
     rows::save_message(receiver.db(), &message, None, None).await.unwrap();
   }
 
-  let nothing = HashSet::new();
-  let shape = &CHAT_ROUND.shape;
-  let part = line_of(&receiver, 2, &nothing).await;
+  let part = line_of(&receiver, 2).await;
 
-  assert!(part.contains("[quotes part of message 1, sent by someone at "), "{part}");
-  assert!(part.contains(": then more]"), "{part}");
+  assert!(part.contains("[reply:1]"), "{part}");
+  assert!(part.ends_with("\nquote: then more"), "{part}");
   assert!(
     !part.contains("the whole first message"),
     "the answered message's own words stay out: {part}"
   );
 
-  let whole = line_of(&receiver, 3, &nothing).await;
-  let quoted = whole.contains("which said: the whole first message and then more]");
+  let whole = line_of(&receiver, 3).await;
 
-  assert!(quoted, "{whole}");
-  assert!(!whole.contains("quotes part"), "{whole}");
+  assert!(!whole.contains("quote:") && !whole.contains("the whole first message"), "{whole}");
 
-  let gone = line_of(&receiver, 4, &nothing).await;
+  let gone = line_of(&receiver, 4).await;
 
-  assert!(
-    gone.contains(&fill_marks(&shape.quoted_passage_missing, &[("id", "99"), ("quote", "a gone part")])),
-    "{gone}"
-  );
-
-  let shown = HashSet::from([1]);
-  let shown_part = line_of(&receiver, 2, &shown).await;
-
-  assert!(
-    shown_part.contains(": then more]"),
-    "a part is shown even where its message is shown elsewhere: {shown_part}"
-  );
+  assert!(gone.ends_with("\nquote: a gone part"), "{gone}");
 }

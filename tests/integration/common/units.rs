@@ -2828,7 +2828,10 @@ impl Runner for Taken {
     });
 
     Box::pin(async move {
-      Ok(bmo_receiver::chat::conversation::Sent { message_id, text: words })
+      Ok(bmo_receiver::chat::conversation::Sent {
+        message_id,
+        text: words,
+      })
     })
   }
 

@@ -142,7 +142,7 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   being fetched when the request arrives goes in without a note, and a file a turn already read is not read
   again by the same conversation.
 - **The note beside the message.** Whenever a session is shown such a message it carries a note beside it for
-  every thing it carried: a file (`[attached file job.wav saved at <path>]`, or `was not stored` when keeping it
+  every thing it carried: a file (`file: <path>`, or `file: <name> not stored` when keeping it
   failed) read from the message's `collected_items` rows, a picture's stored path or its not-stored line, a voice
   note's transcript or the line saying it could not be heard, and a sticker's picture. A message with no caption
   is not an empty line: its words stand empty and its notes follow them. The note is written from the message as

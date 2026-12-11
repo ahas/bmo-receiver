@@ -94,12 +94,33 @@ pub struct Reads {
   pub quoted: String,
 }
 
+/// The head every line a session reads opens with, as the grammar of docs/messages.md, 「The line grammar」 states.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Line {
+  /// The offset from UTC, in minutes, the time of every line is shown at, whatever zone the machine is in.
+  pub utc_offset_minutes: i64,
+  /// How the time is written, as a chrono format string, and the bracketed field it stands in, `{at}` the time.
+  pub time_format: String,
+  pub time: String,
+  /// What the words' own later lines are indented with.
+  pub indent: String,
+  /// The separator between a line's head and its words.
+  pub colon: String,
+}
+
+/// One message's line: its head fields and the notes under its words.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
-  pub room: String,
+  /// The head of a message's line: `{chat}`, `{user}` and `{message}`.
+  pub head: String,
+  /// The fields that follow the head where the message carries them: `{id}` the message it replies to and
+  /// `{seconds}` the length of a voice message.
+  pub reply: String,
+  pub audio: String,
+  /// The sender a line names where neither the message nor the agent's record names one.
   pub unknown: String,
-  pub owner_tag: String,
   pub album: String,
   pub album_pictures: String,
   pub image_look: String,
@@ -108,24 +129,13 @@ pub struct Shape {
   pub image_attached_gone: String,
   pub image_not_stored: String,
   pub image_attached: String,
-  pub image_replied_blind: String,
-  pub image_replied_gone: String,
-  pub image_replied: String,
-  pub image_no_reader: String,
-  pub image_fetch_failed: String,
-  pub voice: String,
   pub voice_empty: String,
   pub voice_failed: String,
   pub file_saved: String,
   pub file_not_stored: String,
   pub quote_limit: usize,
   pub quote_cut: String,
-  pub quoted: String,
-  pub quoted_empty: String,
-  pub quoted_missing: String,
-  pub quoted_shown: String,
   pub quoted_passage: String,
-  pub quoted_passage_missing: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -381,6 +391,7 @@ pub struct ChatRound {
   pub voice: Voice,
   pub blocks: Blocks,
   pub reads: Reads,
+  pub line: Line,
   pub shape: Shape,
   pub thread: Thread,
   pub conversation: Conversation,

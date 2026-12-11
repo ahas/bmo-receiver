@@ -1870,7 +1870,11 @@ impl Conversations {
   /// Whether a round of the agent's is working in the room now, which is the one place its own `say` sends put
   /// words into a room (docs/messages.md, 「What an agent can send back」).
   pub fn round_working(&self, chat_id: i64) -> bool {
-    self.state().active.get(&chat_id).is_some_and(|conv| conv.in_flight && conv.working.is_some())
+    self
+      .state()
+      .active
+      .get(&chat_id)
+      .is_some_and(|conv| conv.in_flight && conv.working.is_some())
   }
 
   /// Whether a room has fallen silent for this agent: the rest closes its road and nothing else would answer it.
@@ -1997,7 +2001,9 @@ impl Conversations {
     }));
 
     let room = target.state().active.get(&chat_id).map_or(Room::default(), |conv| conv.room);
-    target.hand_filed(chat_id, sent.message_id, via.as_deref().unwrap_or_default(), room).await;
+    target
+      .hand_filed(chat_id, sent.message_id, via.as_deref().unwrap_or_default(), room)
+      .await;
     target.relay_answer(chat_id, &sent.text).await;
 
     // A line handed here with an answer wanted back is out now, so the room's next answer goes back to the room
@@ -2015,7 +2021,9 @@ impl Conversations {
 
     // A notice turn of the room the agent's owner account is reached in is heard as well as read
     // (docs/voiced-notices.md, 「The summary of a notice turn」): nobody spoke in its round, and it sent a line.
-    let agents = rows::agent_message_ids(receiver.db(), chat_id, &working.batch).await.unwrap_or_default();
+    let agents = rows::agent_message_ids(receiver.db(), chat_id, &working.batch)
+      .await
+      .unwrap_or_default();
 
     if !super::briefing::somebody_spoke(&working.batch, &agents)
       && working.instructions > 0
@@ -4023,7 +4031,7 @@ async fn update_note(
   session: Option<&str>,
 ) -> Result<bool, Failure> {
   let db = receiver.db();
-  let update = super::situation::update_of(receiver, receiver.owner_id(), chat_id)
+  let update = super::situation::update_of(receiver, chat_id)
     .await
     .map_err(|why| Failure::Failed(why.detail))?;
   let Some(update) = update else {

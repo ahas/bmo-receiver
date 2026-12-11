@@ -323,13 +323,7 @@ pub async fn album(
     ));
   }
 
-  Ok((
-    ChatSend::Album {
-      items,
-      caption,
-    },
-    lines,
-  ))
+  Ok((ChatSend::Album { items, caption }, lines))
 }
 
 /// One file of a file send: the path it stands at, and the name the room reads it under where one is named.
@@ -520,9 +514,7 @@ pub async fn files_album(
     let path = file.path.trim();
 
     if !path.is_empty() {
-      held.push(
-        taken_file(reach, data_root, chat_id, path, file.name.as_deref(), job, limit).await?,
-      );
+      held.push(taken_file(reach, data_root, chat_id, path, file.name.as_deref(), job, limit).await?);
     }
   }
 
@@ -541,10 +533,7 @@ pub async fn files_album(
     })
     .collect();
 
-  Ok(ChatSend::Album {
-    items,
-    caption,
-  })
+  Ok(ChatSend::Album { items, caption })
 }
 
 // One picture resolved: a web address as it stands, or a file under the data root by where it stands. An address

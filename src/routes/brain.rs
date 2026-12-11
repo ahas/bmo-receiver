@@ -230,19 +230,7 @@ pub async fn spoke_between(State(served): State<Served>, Path(room): Path<i64>, 
 pub async fn own_number(State(served): State<Served>, Path(room): Path<i64>, raw: RawQuery) -> Answered {
   let asked = query::<OwnNumberAsk>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
-  let designated = agents::registered(&receiver, &asked.agent_name).await.map_err(reached)?;
-  let given = match (&designated, receiver.roads().room_road(room).await.map_err(room_unread)?) {
-    (Some(designated), Some(road)) => {
-      let identity = receiver.roads().identity_in(room).await.map_err(room_unread)?;
-
-      agents::own_number(&receiver, designated, &road, identity).await.map_err(reached)?
-    }
-    _ => None,
-  };
-  let number = match given {
-    Some(number) => Some(number),
-    None => agents::archived_number(receiver.db(), room, &asked.agent_name).await.map_err(reached)?,
-  };
+  let number = agents::number_in(&receiver, room, &asked.agent_name).await.map_err(reached)?;
 
   answered(json!({ "number": number }))
 }

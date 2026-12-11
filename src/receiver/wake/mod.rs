@@ -569,8 +569,9 @@ pub async fn hand(
     ..message.clone()
   };
   let carried_files = files.iter().map(carried).collect::<Vec<Inbound>>();
-  let taken =
-    runner.hand(agent, &carried_files, &carried(inbound), room, opens_window, window_only).await;
+  let taken = runner
+    .hand(agent, &carried_files, &carried(inbound), room, opens_window, window_only)
+    .await;
 
   if taken { Ok(()) } else { Err("its conversations did not take it") }
 }

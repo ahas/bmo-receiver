@@ -1,7 +1,6 @@
 //! The sends of the receiver's verbs over a scratch database (docs/messages.md): the acts on a message, a room's
 //! file kept to its room, pictures and files carried with no caption, and the record's own acts.
 
-use std::collections::HashSet;
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -18,8 +17,6 @@ use bmo_receiver::verbs::VerbError;
 use bmo_receiver::verbs::messages::{Picture, SendFile, file, photo, pin, react, sticker};
 use bmo_receiver::verbs::room_files::{room_file_refusal, room_stores};
 use bmo_receiver::verbs::sends::{Sends, verb_refusal};
-use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_policy::fill_marks;
 use room_calls::reach::Reach;
 
 use crate::integration::common::Scratch;
@@ -238,12 +235,8 @@ async fn an_album_of_ten_an_agent_sent_reads_as_one_line_with_every_picture_and_
 
   let receiver = sends.receiver();
   let row = rows::message(receiver.db(), ROOM, 900, "road-a").await.unwrap().unwrap();
-  let shown = HashSet::new();
   let lines = Reading {
     receiver: &receiver,
-    owner: OWNER,
-    fetch_on_demand: false,
-    shown: &shown,
   }
   .lines(&[row])
   .await
@@ -256,11 +249,7 @@ async fn an_album_of_ten_an_agent_sent_reads_as_one_line_with_every_picture_and_
   for name in names {
     assert!(lines[0].contains(&format!("images/{ROOM}/{name}")), "{name} is noted: {}", lines[0]);
   }
-  assert!(
-    lines[0].contains(&fill_marks(&CHAT_ROUND.shape.album_pictures, &[("count", "10")])),
-    "{}",
-    lines[0]
-  );
+  assert!(lines[0].contains("\nalbum: 10 pictures"), "{}", lines[0]);
 }
 
 #[tokio::test]

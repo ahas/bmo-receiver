@@ -891,10 +891,7 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
   assert!(said.get("refusal").is_none(), "{said}");
   assert_eq!(
     said["lines"],
-    json!([fill_marks(
-      &CHAT_ROUND.said.line,
-      &[("room", &OWNER.to_string()), ("id", "1")]
-    )])
+    json!([fill_marks(&CHAT_ROUND.said.line, &[("room", &OWNER.to_string()), ("id", "1")])])
   );
 
   owner.session.let_go();

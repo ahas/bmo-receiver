@@ -837,12 +837,8 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
     .await
     .unwrap()
     .unwrap();
-  let shown = std::collections::HashSet::new();
   let read_line = bmo_receiver::chat::shape::Reading {
     receiver: &standing.receiver,
-    owner: 55,
-    fetch_on_demand: false,
-    shown: &shown,
   }
   .lines(&[message])
   .await
@@ -850,8 +846,8 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
 
   assert_eq!(read_line.len(), 1, "{read_line:?}");
   assert_eq!(read_line[0].matches("Both trips.").count(), 1, "{read_line:?}");
-  assert_eq!(read_line[0].matches("attached file plan.pdf").count(), 2, "{read_line:?}");
-  assert_eq!(read_line[0].matches("an image is attached").count(), 2, "{read_line:?}");
+  assert_eq!(read_line[0].matches("\nfile: ").count(), 2, "{read_line:?}");
+  assert_eq!(read_line[0].matches("\nimage: you do not look").count(), 2, "{read_line:?}");
 
   // An agent that looks at the room's pictures is handed each of them on the same line.
   scratch
@@ -864,9 +860,6 @@ async fn files_put_in_with_words_in_one_press_stand_as_one_message_carrying_ever
     .unwrap();
   let looked = bmo_receiver::chat::shape::Reading {
     receiver: &standing.receiver,
-    owner: 55,
-    fetch_on_demand: false,
-    shown: &shown,
   }
   .lines(&[message])
   .await

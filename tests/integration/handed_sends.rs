@@ -204,7 +204,11 @@ async fn a_caption_in_the_agents_own_round_goes_straight_there_and_what_holds_no
   let (status, answer) = asked(&port, "/sends", photo).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
-  assert_eq!(answer["refusal"], Value::Null, "the round's own caption goes with its picture: {answer:?}");
+  assert_eq!(
+    answer["refusal"],
+    Value::Null,
+    "the round's own caption goes with its picture: {answer:?}"
+  );
   assert!(road.sent().is_empty(), "the stand-in conversations carry the round, not the road");
 
   let says = standing.taken.says();

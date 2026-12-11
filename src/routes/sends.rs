@@ -82,9 +82,9 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
     Act::Sticker(input) => messages::sticker(&sends, chat, &input.emoji, input.reply_to).await,
     Act::RandomDraw(input) => draws::draw(&sends, chat, &input.request(), asker.via.as_deref()).await,
     // Words are never carried: `sends` sends them in the round's own room or hands them before it comes here.
-    Act::Say(_) | Act::Talk(_) | Act::Voice(_) | Act::Speak(_) => {
-      Err(VerbError::Refused("words go into a room with a say of the agent's own round".to_owned()))
-    }
+    Act::Say(_) | Act::Talk(_) | Act::Voice(_) | Act::Speak(_) => Err(VerbError::Refused(
+      "words go into a room with a say of the agent's own round".to_owned(),
+    )),
   }
 }
 
@@ -101,9 +101,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
     .filter(|agent| !agent.is_empty())
     .ok_or_else(|| "no agent's round asks this send".to_owned())?;
   let turn_chat = handed::turn_room(asker).ok_or_else(|| NO_ROOM.to_owned())?;
-  let runner = receiver
-    .runner()
-    .ok_or_else(|| "no conversations stand to say anything".to_owned())?;
+  let runner = receiver.runner().ok_or_else(|| "no conversations stand to say anything".to_owned())?;
   let (words, send, reply_to, via, spoken, mut lines) = match act {
     Act::Say(input) => (
       input.text.clone(),
@@ -127,12 +125,7 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
         .carried(&input.path)
         .map_err(|why| format!("{} is no file on this machine: {why}", input.path))?;
       let caption = input.caption.as_deref().map(outgoing).filter(|caption| !caption.trim().is_empty());
-      let said = input
-        .said
-        .as_deref()
-        .or(input.caption.as_deref())
-        .map(outgoing)
-        .unwrap_or_default();
+      let said = input.said.as_deref().or(input.caption.as_deref()).map(outgoing).unwrap_or_default();
       let send = ChatSend::Voice {
         audio,
         transcript: input.transcript.as_deref().map(outgoing),
@@ -140,7 +133,14 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
         said: said.clone(),
       };
 
-      (said, Some(send), input.reply_to, input.via.clone().or_else(|| asker.via.clone()), None, vec![])
+      (
+        said,
+        Some(send),
+        input.reply_to,
+        input.via.clone().or_else(|| asker.via.clone()),
+        None,
+        vec![],
+      )
     }
     Act::Photo(input) => {
       let reach = reach(receiver, asker).await.map_err(|why| why.to_string())?;
@@ -158,7 +158,14 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
           .await
           .map_err(|why| why.to_string())?;
 
-      (caption.unwrap_or_default(), Some(send), input.reply_to, input.via.clone().or_else(|| asker.via.clone()), None, lines)
+      (
+        caption.unwrap_or_default(),
+        Some(send),
+        input.reply_to,
+        input.via.clone().or_else(|| asker.via.clone()),
+        None,
+        lines,
+      )
     }
     Act::File(input) => {
       let reach = reach(receiver, asker).await.map_err(|why| why.to_string())?;
@@ -213,10 +220,10 @@ async fn said(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, String>
     )
     .await?;
 
-  lines.push(fill_marks(&CHAT_ROUND.said.line, &[
-    ("room", &chat.to_string()),
-    ("id", &sent.message_id.to_string()),
-  ]));
+  lines.push(fill_marks(
+    &CHAT_ROUND.said.line,
+    &[("room", &chat.to_string()), ("id", &sent.message_id.to_string())],
+  ));
 
   Ok(lines)
 }

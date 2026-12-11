@@ -689,7 +689,11 @@ async fn a_said_line_that_may_have_reached_the_room_is_not_sent_again() {
     1,
     "the send is offered once, never again"
   );
-  assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round read its words whatever the say came to");
+  assert_eq!(
+    read_mark(&round).await,
+    ["1".to_owned()],
+    "the round read its words whatever the say came to"
+  );
 }
 
 #[tokio::test]

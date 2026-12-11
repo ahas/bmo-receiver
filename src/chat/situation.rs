@@ -8,7 +8,6 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
-use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -492,7 +491,7 @@ pub struct Update {
 /// stands and what it has not read — the room's record after the row it read to, or, where the room has no note
 /// yet, the latest messages the policy names, so the first note has a room to stand on. A gap longer than the
 /// policy's bound is read as its newest messages alone. None where the record holds nothing the note has not read.
-pub async fn update_of(receiver: &Receiver, owner: i64, chat_id: i64) -> Result<Option<Update>, Fault> {
+pub async fn update_of(receiver: &Receiver, chat_id: i64) -> Result<Option<Update>, Fault> {
   let db = receiver.db();
   let gap = CHAT_ROUND.situation.gap_messages;
   let unread = match read_through(db, chat_id).await? {
@@ -517,14 +516,7 @@ pub async fn update_of(receiver: &Receiver, owner: i64, chat_id: i64) -> Result<
 
   messages.sort_by_key(|message| (message.sent_at, message.message_id));
 
-  let shown: HashSet<i64> = messages.iter().map(|message| message.message_id).collect();
-  let reading = Reading {
-    receiver,
-    owner,
-    fetch_on_demand: false,
-    shown: &shown,
-  };
-  let lines = reading.lines(&messages).await?;
+  let lines = Reading { receiver }.lines(&messages).await?;
   let old = read(db, chat_id).await?;
 
   Ok(Some(Update {

@@ -60,7 +60,12 @@ pub async fn said_aloud(receiver: &Receiver, agent: &str, input: &SpeakInput) ->
   }
 
   if voice_of(receiver, agent).await.is_none() {
-    return Err(SendRefusal::SpeakVoiceless { agent: agent.to_owned() }.to_string());
+    return Err(
+      SendRefusal::SpeakVoiceless {
+        agent: agent.to_owned(),
+      }
+      .to_string(),
+    );
   }
 
   Ok(Spoken { emotion })

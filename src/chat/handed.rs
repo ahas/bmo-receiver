@@ -58,13 +58,7 @@ pub async fn goes_direct(receiver: &Receiver, asker: &Asker, chat: i64) -> Resul
 
   let agent = asker.agent_name.as_deref().map(str::trim).unwrap_or_default();
 
-  agents::answers(
-    receiver,
-    agent,
-    chat,
-    crate::listings::Asked::By("a line said in its own turn"),
-  )
-  .await
+  agents::answers(receiver, agent, chat, crate::listings::Asked::By("a line said in its own turn")).await
 }
 
 /// Who handed the words, as the order names them.

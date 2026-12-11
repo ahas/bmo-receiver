@@ -78,13 +78,7 @@ pub fn note(messages: usize, instructions: usize) -> String {
 pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   let receiver = push.receiver;
   let blocks = &CHAT_ROUND.blocks;
-  let shown = HashSet::new();
-  let reading = |fetch: bool| Reading {
-    receiver,
-    owner: push.owner,
-    fetch_on_demand: fetch,
-    shown: &shown,
-  };
+  let reading = Reading { receiver };
   let mut parts = if push.announced {
     vec![note(sends(push.messages).len(), push.instructions.len())]
   } else {
@@ -92,7 +86,7 @@ pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   };
 
   if !push.messages.is_empty() {
-    let lines = reading(push.tools_allowed).lines(push.messages).await?;
+    let lines = reading.lines(push.messages).await?;
     let ids: Vec<i64> = push.messages.iter().map(|message| message.message_id).collect();
 
     parts.push(String::new());

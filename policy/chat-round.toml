@@ -77,39 +77,39 @@ one = "#{first}"
 span = "#{first}–#{last}"
 quoted = "chat {chat} · quoted {ids}"
 
-# One message's line in the room shape, and the notes it carries.
-[shape]
-# The room a message line names, by its {chat}: every line says which room it was said in.
-room = "chat {chat}"
-unknown = "unknown"
-owner_tag = " (OWNER)"
-album = "[sent together with {ids} as one album]"
-album_pictures = "[{count} pictures in this album]"
-image_look = "look at it with the vision unit's tools called as tools, never from a shell: eye/read for a page of text such as a document, a form or a table, eye/see for anything else; where no backend can answer, the tool hands you the picture itself, which `bmo see` from a shell never does; open the file yourself only where you can reach it and neither tool answered; then decide whether it calls for an answer from you — answer when it is addressed to you, asks something, or plainly invites a reaction; otherwise answer with nothing this time"
-image_blind = "you do not look at images, so you cannot see it"
-image_attached_blind = "[an image is attached; {blind}]"
-image_attached_gone = "[an attached image is no longer stored]"
-image_not_stored = "[an attached image was not stored]"
-image_attached = "[attached image saved at {path} — {look}]"
-image_replied_blind = "[replies to message {id}, which carries an image; {blind}]"
-image_replied_gone = "[replies to message {id}, whose image is no longer stored]"
-image_replied = "[replies to message {id}, whose image is saved at {path} — {look}]"
-image_no_reader = "[replies to message {id}; if it holds an image, it cannot be fetched because the reader is not configured]"
-voice = "[voice message, {seconds}s — heard as: {transcript}]"
-voice_empty = "[voice message, {seconds}s — no speech was heard]"
-voice_failed = "[voice message — could not be transcribed]"
+# What every line a session reads opens on (docs/messages.md, 「The line grammar」): the time, shown at a fixed
+# offset from UTC in minutes so no machine's zone moves it, the indent of the words' later lines, and the colon that
+# ends the head.
+[line]
+utc_offset_minutes = 540
+time_format = "%m-%d %H:%M"
+time = "[time:{at}]"
+indent = "  "
+colon = ": "
 
-image_fetch_failed = "[replies to message {id}; fetching its image failed, so you cannot see it]"
-file_saved = "[attached file {name} saved at {path}]"
-file_not_stored = "[attached file {name} was not stored]"
+# One message's line (docs/messages.md, 「The line grammar」): its head fields, and the notes that stand at the first
+# column right under its words.
+[shape]
+head = "[chat:{chat}][user:{user}][message:{message}]"
+reply = "[reply:{id}]"
+audio = "[audio:{seconds}s]"
+unknown = "unknown"
+album = "album: sent together with {ids}"
+album_pictures = "album: {count} pictures"
+image_look = "look at it with the vision unit's tools called as tools, never from a shell: eye/read for a page of text such as a document, a form or a table, eye/see for anything else; where no backend can answer, the tool hands you the picture itself, which `bmo see` from a shell never does; open the file yourself only where you can reach it and neither tool answered; then decide whether it calls for an answer from you"
+image_blind = "you do not look at images, so you cannot see it"
+image_attached_blind = "image: {blind}"
+image_attached_gone = "image: no longer stored"
+image_not_stored = "image: not stored"
+image_attached = "image: {path} ({look})"
+voice_empty = "audio: no speech was heard"
+voice_failed = "audio: could not be transcribed"
+file_saved = "file: {path}"
+file_not_stored = "file: {name} not stored"
+# The part of an answered message a reply quotes, cut at `quote_limit` characters with `quote_cut`.
 quote_limit = 200
 quote_cut = "…(cut short)"
-quoted = "[replies to message {id}, sent by {name} at {when}, which said: {quote}]"
-quoted_empty = "[replies to message {id}, sent by {name} at {when}, which carried no text]"
-quoted_missing = "[replies to message {id}, which the archive no longer holds, so its words cannot be shown]"
-quoted_shown = "[replies to message {id}, sent by {name}, shown elsewhere in this prompt]"
-quoted_passage = "[quotes part of message {id}, sent by {name} at {when}: {quote}]"
-quoted_passage_missing = "[quotes part of message {id}, which the archive no longer holds: {quote}]"
+quoted_passage = "quote: {quote}"
 
 [thread]
 setting = "private_thread"

@@ -164,6 +164,28 @@ and when a room sees it typing.
   agent's own words stand under, and a sender the member list already names. A room whose road lists no members,
   holds none of the room or does not answer is left as it stands and asked again at the next start.
 
+## The line grammar
+
+- **A message reaches a session as one line.** `[chat:<room>][user:<sender>][message:<id>]`, then `[reply:<id>]` where
+  it replies to a message and `[audio:<n>s]` where it is a voice message, then `[time:MM-DD HH:MM]`, then `: ` and
+  its words. Nothing else opens a line: no turn head, block head, end line or marker. The head's brackets are data
+  and are read only at the very front of a line.
+- **The sender is the message's sender number.** Where the message names none and keeps an agent's words, the number
+  the room's road gave that agent, else the one its newest own words there are archived under, else its registration
+  name. The owner's mark and the sender's name are not written.
+- **The time is at a fixed offset from UTC,** `[line] utc_offset_minutes` of `policy/chat-round.toml`, the month and
+  day, the hour and minute, whatever zone the machine is in. A message's is its `sent_at`.
+- **The words stand as written, indented after the first line.** Every later line of them begins with two spaces
+  (`[line] indent`), so a line that opens with `[` or with a note word at the first column is always the system's.
+  The notes stand at the first column right under the words, each on a line of its own: `file: <path>` or
+  `file: <name> not stored`, `image: <path> (<how to look>)` or the line saying it is not looked at, no longer stored
+  or not stored, `album: <n> pictures`, `album: sent together with <ids>` and `audio: ...` where a voice message
+  carried no speech or could not be heard.
+- **A voice message's words are its transcript.** Where nothing was heard the words are empty and the `audio:` note
+  says why. What a message replies to is its number in `[reply:<id>]` alone; its words and its picture are not
+  repeated and are read from the room by that number.
+- **One line to a send:** the rows of an album stand under its first row.
+
 ## Words as written
 
 - **A message's words stand as they were written** wherever they are kept or go: the row the record keeps, the

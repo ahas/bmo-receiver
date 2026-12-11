@@ -7,7 +7,6 @@
 //! file that could not be written leaving its row for a later hand-over; and the stored files of a room some
 //! words name, read from that room's rows alone.
 
-use std::collections::HashSet;
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -108,13 +107,9 @@ async fn voice_line(standing: &Standing, message_id: i64) -> String {
     .await
     .unwrap()
     .unwrap();
-  let shown = HashSet::new();
 
   Reading {
     receiver: &standing.receiver,
-    owner: 55,
-    fetch_on_demand: false,
-    shown: &shown,
   }
   .lines(&[message])
   .await
@@ -127,19 +122,22 @@ async fn line(standing: &Standing, message_id: i64) -> String {
     .await
     .unwrap()
     .unwrap();
-  let shown = HashSet::new();
 
   Reading {
     receiver: &standing.receiver,
-    owner: 55,
-    fetch_on_demand: false,
-    shown: &shown,
   }
   .lines(&[message])
   .await
   .unwrap()
   .remove(0)
 }
+
+// The head of a line the helpers' messages stand under: their sender, and the time 1_760_000_000 ms is at UTC+9.
+fn head(message_id: i64) -> String {
+  format!("[chat:{ROOM}][user:55][message:{message_id}]")
+}
+
+const THEN: &str = "[time:01-21 17:53]";
 
 fn encoded(picture: image::DynamicImage, format: ImageFormat) -> Vec<u8> {
   let mut out = Cursor::new(Vec::new());
@@ -604,7 +602,7 @@ async fn a_voice_note_is_heard_before_its_turn_and_kept_with_its_transcript() {
 
   let line = voice_line(&standing, 1).await;
 
-  assert!(line.contains("heard as: Good morning, the backup finished."), "{line}");
+  assert_eq!(line, format!("{}[audio:2.5s]{THEN}: Good morning, the backup finished.", head(1)));
 
   let page = bmo_receiver::receiver::reads::latest(scratch.db(), ROOM, 1).await.unwrap();
   let shown = serde_json::to_value(&page[0]).unwrap();
@@ -625,7 +623,7 @@ async fn a_voice_note_that_cannot_be_heard_is_one_line_saying_so() {
 
   let line = voice_line(&standing, 1).await;
 
-  assert!(line.contains(&CHAT_ROUND.shape.voice_failed), "{line}");
+  assert_eq!(line, format!("{}[audio:?s]{THEN}:\n{}", head(1), CHAT_ROUND.shape.voice_failed));
 }
 
 #[tokio::test]
@@ -641,14 +639,7 @@ async fn a_picture_with_no_caption_carries_its_note_and_path() {
   let path = image_path(&scratch, 1).await;
   let line = line(&standing, 1).await;
 
-  assert!(line.contains(&path), "{line}");
-  assert!(
-    line.contains(&receiver_policy::fill_marks(
-      &CHAT_ROUND.shape.image_attached,
-      &[("path", &path), ("look", &CHAT_ROUND.shape.image_look)]
-    )),
-    "the note stands with the path: {line}"
-  );
+  assert_eq!(line, format!("{}{THEN}:\nimage: {path} ({})", head(1), CHAT_ROUND.shape.image_look));
 }
 
 // An album of ten received, one row a picture under its first message, reads as one line: a note for each picture,
@@ -686,12 +677,8 @@ async fn a_received_album_of_ten_reads_as_one_line_with_every_picture_and_their_
         .unwrap(),
     );
   }
-  let shown = HashSet::new();
   let lines = Reading {
     receiver: &standing.receiver,
-    owner: 55,
-    fetch_on_demand: false,
-    shown: &shown,
   }
   .lines(&rows)
   .await
@@ -701,11 +688,8 @@ async fn a_received_album_of_ten_reads_as_one_line_with_every_picture_and_their_
   for message_id in 500..510 {
     assert!(lines[0].contains(&format!("{ROOM}/{message_id}.jpg")), "{}", lines[0]);
   }
-  assert!(
-    lines[0].contains(&receiver_policy::fill_marks(&CHAT_ROUND.shape.album_pictures, &[("count", "10")])),
-    "{}",
-    lines[0]
-  );
+  assert!(lines[0].starts_with(&format!("{}{THEN}:\n", head(500))), "{}", lines[0]);
+  assert!(lines[0].contains("\nalbum: 10 pictures"), "{}", lines[0]);
 }
 
 // The room's message list the message tool reads answers an album of ten an agent sent as a received one: its one
@@ -793,8 +777,7 @@ async fn a_picture_that_could_not_be_kept_says_it_was_not_stored() {
   let line = line(&standing, 2).await;
 
   assert_eq!(image_path_or_none(&scratch, 2).await, String::new());
-  assert!(line.contains(&CHAT_ROUND.shape.image_not_stored), "{line}");
-  assert!(!line.trim_end().ends_with("):"), "the line is not empty words: {line}");
+  assert_eq!(line, format!("{}{THEN}:\nimage: not stored", head(2)));
 }
 
 async fn image_path_or_none(scratch: &Scratch, message_id: i64) -> String {
@@ -819,9 +802,9 @@ async fn a_file_and_a_voice_note_with_no_caption_carry_their_notes() {
   let file_line = line(&standing, 3).await;
   let voice_line = line(&standing, 4).await;
 
-  assert!(file_line.contains("notes.txt") && file_line.contains("saved at"), "{file_line}");
-  assert!(voice_line.contains("heard as: the backup finished"), "{voice_line}");
-  assert!(!file_line.trim_end().ends_with("):") && !voice_line.trim_end().ends_with("):"));
+  assert!(file_line.starts_with(&format!("{}{THEN}:\nfile: ", head(3))), "{file_line}");
+  assert!(file_line.ends_with("3-notes.txt"), "{file_line}");
+  assert_eq!(voice_line, format!("{}[audio:2.5s]{THEN}: the backup finished", head(4)));
 }
 
 #[tokio::test]
@@ -836,8 +819,7 @@ async fn a_text_message_is_unchanged() {
 
   let line = line(&standing, 5).await;
 
-  assert!(line.ends_with("): hello there"), "{line}");
-  assert!(!line.contains("[attached"), "{line}");
+  assert_eq!(line, format!("{}{THEN}: hello there", head(5)));
 }
 
 #[tokio::test]
@@ -852,8 +834,7 @@ async fn a_message_that_carried_nothing_stays_empty() {
 
   let line = line(&standing, 6).await;
 
-  assert!(line.ends_with("): "), "{line}");
-  assert!(!line.contains("[attached"), "{line}");
+  assert_eq!(line, format!("{}{THEN}:", head(6)));
 }
 
 #[tokio::test]
@@ -866,11 +847,7 @@ async fn a_file_that_could_not_be_written_says_it_was_not_stored() {
 
   let line = line(&standing, 7).await;
 
-  assert!(
-    line.contains(&receiver_policy::fill_marks(&CHAT_ROUND.shape.file_not_stored, &[("name", "big.bin")])),
-    "{line}"
-  );
-  assert!(!line.trim_end().ends_with("):"), "{line}");
+  assert_eq!(line, format!("{}{THEN}:\nfile: big.bin not stored", head(7)));
 }
 
 #[tokio::test]

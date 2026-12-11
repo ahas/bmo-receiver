@@ -359,10 +359,7 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
     )
     .await;
 
-  let update = update_of(&two.standing.receiver, OWNER, OWNER)
-    .await
-    .unwrap()
-    .expect("the record moved");
+  let update = update_of(&two.standing.receiver, OWNER).await.unwrap().expect("the record moved");
 
   assert!(
     !update.prompt.contains("m-001") && !update.prompt.contains("m-002"),
@@ -388,7 +385,7 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
     "the mark moves to the newest message read"
   );
   assert!(
-    update_of(&two.standing.receiver, OWNER, OWNER).await.unwrap().is_none(),
+    update_of(&two.standing.receiver, OWNER).await.unwrap().is_none(),
     "nothing is left to read"
   );
 }
