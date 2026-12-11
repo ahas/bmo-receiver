@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use bmo_receiver::roads::record::next_number;
 
 use super::room_removal::{ADMIN, OTHER, ROOM, bench, fill, rows_of};
+use crate::integration::common::Scratch;
 use crate::integration::common::queue::{get, keyed, remove};
 use crate::integration::common::units::AGENT;
 
@@ -23,7 +24,64 @@ const KEPT: &[&str] = &[
   "unlisted_rooms",
   "random_draw_rooms",
   "instructions",
+  "instruction_rounds",
+  "room_situations",
+  "random_draws",
+  "message_number_marks",
 ];
+
+// A room a messenger's group stands as, which is nobody's default room.
+const GROUP: i64 = -4_310;
+
+// The rows a clear leaves that `fill` does not write, and the kept tables that name the room by something other than
+// `chat_id`.
+async fn fill_kept(scratch: &Scratch, room: i64) {
+  for (sql, values) in [
+    (
+      r#"INSERT INTO "instruction_rounds" ("round", "chat_id", "agent", "number", "question", "kind", "answer_chars", "changed", "outcome", "ms", "at")
+         VALUES ('r1', $1, $2, 1, 'q', 'draft', 1, false, 'done', 1, 1)"#,
+      vec![room.into(), AGENT.into()],
+    ),
+    (
+      r#"INSERT INTO "room_situations" ("chat_id", "text", "updated_at") VALUES ($1, 'a note', 1)"#,
+      vec![room.into()],
+    ),
+    (
+      r#"INSERT INTO "random_draws" ("chat_id", "mode", "shape", "spec", "seed", "result", "next_commitment", "method", "created_at")
+         VALUES ($1, 'm', 's', 'p', 'seed', 'r', 'c', 'x', 1)"#,
+      vec![room.into()],
+    ),
+    (
+      r#"INSERT INTO "message_number_marks" ("chat_id", "lowest", "highest") VALUES ($1, -3, 3) ON CONFLICT DO NOTHING"#,
+      vec![room.into()],
+    ),
+    (
+      r#"INSERT INTO "room_moves" ("from_room", "to_room", "via", "numbers", "asked_at") VALUES ($1, -4999, 'road-a', 'same', 1)"#,
+      vec![room.into()],
+    ),
+    (
+      r#"INSERT INTO "room_move_messages" ("from_room", "from_message", "to_message") VALUES ($1, 1, 1)"#,
+      vec![room.into()],
+    ),
+  ] {
+    scratch.run(sql, values).await;
+  }
+}
+
+// How many rows of the kept tables that name the room by something other than `chat_id` it holds.
+async fn kept_elsewhere(scratch: &Scratch, room: i64) -> (i64, i64) {
+  (
+    scratch
+      .count(
+        r#"SELECT count(*) FROM "run_records" WHERE "run" LIKE $1"#,
+        vec![format!("chat:{room}:%").into()],
+      )
+      .await,
+    scratch
+      .count(r#"SELECT count(*) FROM "room_move_messages" WHERE "from_room" = $1"#, vec![room.into()])
+      .await,
+  )
+}
 
 #[tokio::test]
 async fn a_clear_takes_the_messages_and_files_and_leaves_the_room_and_every_other_room_standing() {
@@ -32,12 +90,19 @@ async fn a_clear_takes_the_messages_and_files_and_leaves_the_room_and_every_othe
 
   fill(&scratch, &data, ROOM).await;
   fill(&scratch, &data, OTHER).await;
+  fill_kept(&scratch, ROOM).await;
 
   let given = next_number(front.standing.receiver.db(), ROOM).await.unwrap();
   let before = rows_of(&scratch, ROOM).await;
   let other_before = rows_of(&scratch, OTHER).await;
+  let elsewhere = kept_elsewhere(&scratch, ROOM).await;
 
   assert!(before["messages"] > 0);
+  assert!(elsewhere.0 > 0 && elsewhere.1 > 0);
+
+  for table in KEPT {
+    assert!(before[*table] > 0, "{table} holds a row of the room before the clear");
+  }
 
   let (status, cleared) = remove(&front, &format!("/rooms/{ROOM}/messages?by={ADMIN}")).await;
 
@@ -54,6 +119,12 @@ async fn a_clear_takes_the_messages_and_files_and_leaves_the_room_and_every_othe
   for table in KEPT {
     assert_eq!(after[*table], before[*table], "{table} after the clear");
   }
+
+  assert_eq!(
+    kept_elsewhere(&scratch, ROOM).await,
+    elsewhere,
+    "run_records and room_move_messages after the clear"
+  );
 
   for folder in ["collected", "images"] {
     assert!(!data.join(folder).join(ROOM.to_string()).exists(), "{folder}");
@@ -163,6 +234,10 @@ async fn the_default_room_read_names_the_supervisor_of_a_room_standing_under_its
       r#"INSERT INTO "provider_rooms" ("provider", "room_id", "chat_id", "title") VALUES ('road-a', 'person', $1, 'chat')"#,
       vec![OTHER.into()],
     ),
+    (
+      r#"INSERT INTO "provider_rooms" ("provider", "room_id", "chat_id", "title") VALUES ('road-a', 'group-1', $1, 'group')"#,
+      vec![GROUP.into()],
+    ),
   ] {
     scratch.run(sql, values).await;
   }
@@ -178,6 +253,11 @@ async fn the_default_room_read_names_the_supervisor_of_a_room_standing_under_its
     messenger["supervisor"].is_null(),
     "a messenger's one-to-one is no default room: {messenger}"
   );
+
+  let (status, group) = get(&front, &format!("/rooms/{GROUP}/own-room")).await;
+
+  assert_eq!(status, StatusCode::OK, "{group}");
+  assert!(group["supervisor"].is_null(), "a messenger's group is no default room: {group}");
 
   let (_, unknown) = get(&front, "/rooms/-4999/own-room").await;
 
