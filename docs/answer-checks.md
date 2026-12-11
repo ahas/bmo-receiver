@@ -2,8 +2,7 @@
 
 The readings the code holds a chat answer and the owner's words to: the answer's own sentences, with code and
 anything it quotes set aside, and whether a text waits for something to happen before it can be done. Nothing
-on the send path asks the session again over what a reading finds: what holds a message to its rules before it
-goes out are the instruction stages the supervisor chains (`docs/instruction.md`, 「The stages before the send」).
+on the send path asks the session again over what a reading finds.
 
 ## Where the readings stand
 

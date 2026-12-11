@@ -167,7 +167,7 @@ agent that answers the room says the line.
      whole account and not a summary of it, in the same shape (a summary paragraph, the detail, a closing line of
      figures), commits, paths, commands and counts kept as they stand, followed by what the report could not say:
      a deployment it starts, the next item it launches, why a run failed, a decision the owner has to make. A fact
-     carrying a report is never answered with a skip.
+     carrying a report is always said.
   2. A room other than the owner's own that asked for the work hears one voiced line as well: that the work it
      asked for is finished, or that it is not, and what it came to for the people there.
   3. The facts of that line are the report's summary paragraph with every sentence that names the system or
@@ -256,7 +256,7 @@ spoken, and the session writes what is said.
 ### The summary of a notice turn
 
 - **A turn qualifies** when all of these hold: it is the private room of the account owning the agent; nobody spoke in its round, so it
-  carried quiet instructions and no message of anyone; it sent a line, so a skip or a wait is not
+  carried quiet instructions and no message of anyone; it sent a line, so a round that said nothing is not
   spoken; the switch is on; and its agent has a voice.
 - **A line the service itself put in the room is nobody speaking.** Such a line stands under no sender, or under
   the room's own account on a chat service's road; the going-down notice (「System notices」) is one. A round
@@ -321,36 +321,34 @@ spoken, and the session writes what is said.
 
 ## An answer said aloud
 
-An agent asked to say something aloud in a room it answers says its round's answer in its own voice: the answer
-goes out as a voice note, and the voice engine keeps it as the agent speaking as itself (its `docs/boundary-api.md`,
+An agent asked to say something aloud in a room it answers says its words in its own voice: they go out as a voice
+note, and the voice engine keeps it as the agent speaking as itself (its `docs/boundary-api.md`,
 「Briefings」, the kind `speech`), which a listener showing the agent's face plays as it is said. Any other sound
 an agent makes, a voice generated through the voice's own tool among them, is a file it sends, and is no speech.
 
-- **The round asks it with `speak`,** an entry of the send tool (`docs/chat-mcp.md`), naming the emotion the answer
-  is said with, one of `[voice]` `emotions` (`policy/chat-round.toml`), or none. It carries no words: it marks the
-  answer the round writes, which the message turn writes and the instruction stages check as every answer is
-  (`docs/instruction.md`), and is answered with the line `[voice]` `speak_marked` says. A later `speak` of the same
-  round replaces the earlier mark, and a round that ends without sending leaves no mark on the next.
-- **Only the agent's own round, in the room it answers, is marked.** `speak` asked anywhere else, from a shell, a
-  job, another room or once the round has ended, is refused `speak-outside-round`; one naming an emotion outside the
-  set is refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`;
-  and one where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」). A voice
-  briefing turn's refusal, `briefing-turn`, comes before every other.
+- **The round asks it with `speak`,** an entry of the send tool (`docs/chat-mcp.md`), carrying the words to say and
+  naming the emotion they are said with, one of `[voice]` `emotions` (`policy/chat-round.toml`), or none. It goes out
+  at once, as every `say` of the round does (`docs/messages.md`, 「What an agent can send back」), and is answered
+  with the line saying the note went out and under which message number.
+- **Only the agent's own round, in a room it answers, says it.** `speak` asked for another supervisor's room, or
+  from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
+  refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
+  where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」). A voice briefing
+  turn's refusal, `briefing-turn`, comes before every other.
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs
-  `voice`, and is refused with the road's own sentence where it does not, so the round answers in writing. A room's
+  `voice`, and is refused with the road's own sentence where it does not, so the agent says it in writing. A room's
   block leaves the entry out where its road does not perform `voice` (`docs/chat-mcp.md`, 「One list in every room」).
-- **The answer is spoken once it has passed its stages.** As the round's message goes out, the receiver hands the
-  answer, as it stands then, to the engine with `POST /briefings` of kind `speech`: in the agent's voice, for the
+- **The words are spoken as the note goes out.** The receiver hands them to the engine with `POST /briefings` of kind `speech`: in the agent's voice, for the
   room, awaiting its line, with the emotion named, playing by itself, and keyed by the round, so a send tried again
   takes the same speech. It reads the speech at the pace `speech_read_every_ms` sets (`policy/voice-briefing.toml`)
   until it is done, and fetches its sound.
-- **It goes out as a voice note with its words.** The note carries the answer as what it says, which a road shows or
+- **It goes out as a voice note with its words.** The note carries the words as what it says, which a road shows or
   folds with the note, so the words stand in the room as well as the sound; the room's record keeps the message under
   the voice mark and the note's sound under it (`docs/room-files.md`, 「Message files」), and the speech is told the
   line it went out as (`POST /briefings/{briefingId}/line`).
-- **An answer that could not be said goes out written.** Where the road answering does not perform `voice`, the
-  engine refuses or fails the speech, or the speech has not ended within `speech_within_ms`, the answer goes out as
-  text, as any answer does, the journal saying why; a speech the bound let go is stopped (`POST /briefings/stop`, the
+- **Words that could not be said go out written.** Where the road answering does not perform `voice`, the
+  engine refuses or fails the speech, or the speech has not ended within `speech_within_ms`, the words go out as
+  text, as any line does, the journal saying why; a speech the bound let go is stopped (`POST /briefings/stop`, the
   room and the kind `speech`).
 - **The voice briefing's switches do not govern it.** Somebody asked for it, so it is said with the whole briefing
   switched off, and it plays by itself whatever the second switch says.
@@ -419,7 +417,7 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
   the agent going to sleep to tidy its memories and waking in a fresh session for every other cause. Where the policy holds no sentence for the code in that language, the line is dropped, nothing reaches the room,
   and the journal says which line and why. A code and its fields, or any JSON, never stand in a room.
 - **A fixed line is the service's own, never an agent's.** No send asks for one: a session's words reach a room
-  only as its round's message, which its instruction stages check (`docs/instruction.md`).
+  only as its sends in its own round (`docs/messages.md`, 「What an agent can send back」).
 - **A line a chat service hands over is kept as a fixed line.** A person coming into a room or going out of it, said
   by the platform as a line (bmo-chat's `docs/contract.md`, 「Lines」), is kept with the kind `fixed-line` and its
   code and fields as they came, beside the plain sentence the service wrote for it (`docs/api.md`, 「The chat

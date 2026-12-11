@@ -102,7 +102,7 @@
     service's own number for the words it handed over and for every line the receiver sent there, an agent's
     answer, a message of its tools and a line the receiver says itself alike. A sent line is kept once
     the send has answered, under the number the answer names, so the transcript shows it under that number,
-    `<<REPLY:n>>` pins by it and a reply on that service names it.
+    a `say`'s `replyTo` pins by it and a reply on that service names it.
   - Only a message no road numbered takes the archive's own number (negative), unique within that room: words
     from the console, every message of a room on the record alone, and a send on a road that gave no number.
   - A number once given is never given again in that room, even after the message holding it is taken out of the
@@ -149,7 +149,7 @@
 ## Replacing the session
 
 - **The session is replaced, not burned again,** when its head moved, its road moved (another provider or model),
-  the instruction pipeline's instructions it was handed changed, or the owner asked for a fresh start. A move of
+  or the owner asked for a fresh start. A move of
   the effort or of the login is the agency's to find and replace: its state of a session names neither, and it
   asks the old session's handoff through `POST /handoffs/{sessionId}` before it opens the fresh one (below). A
   road moved only where the agency's state of the session names a provider and a model that differ
@@ -161,7 +161,7 @@
   reads its prefix again.
 - **A replacement never stands between a question and its answer.** A session that cannot take the turn — its
   road moved, its window full, its model replaced on its own — is replaced ahead of the turn. For every other
-  reason (its head moved, no record of its head, the instruction pipeline's instructions changed, a handover asked
+  reason (its head moved, no record of its head, a handover asked
   for) the turn goes on in the session as it stands, and the replacement is written down as owed, with the
   reason it was first owed for. It is made once the agent is quiet, behind the agent's turn: right after the
   round that found it ends with no words of any room waiting, else after the next round that ends so, ahead of
@@ -192,28 +192,17 @@
   handover asked on it ends with the failure named in the log.
 - **The head is what the session's cache stands on:** the common system prompt, which the agency composes and
   keeps. A turn the receiver composes is appended after the session's own history and moves nothing ahead of
-  it, so no part of a turn is the head: not the words and instructions it carries, and not an instruction stage or the
-  closing check of the round. A turn of any room on an unmoved head resumes the session.
+  it, so no part of a turn is the head: not the words and instructions it carries. A turn of any room on an unmoved head resumes the session.
 - **The agency says whether the head moved.** The session's state names why its prefix changed where the
   agency names it (`prefixChangeReason`, the agency's `docs/api.md`, 「Sessions」); each turn the receiver
   carries keeps the reason the state named, and a later turn whose state names another replaces the session.
   Where the agency names none, the receiver's own measure stands in: the fingerprint of the fixed lines every
   round's turn is written in (the round policy's line and shape, the relay, handed and typed lines), which a
   deployment that rewrites them moves and nothing a room or a turn fills in does.
-- **The rules for reading a turn are read once by a session.** That part of the fixed system prompt — how a room's words
-  are answered, how a message and an instruction are read and answered, and the agent's first judgement
-  (`docs/instruction.md`, 「What reaches an agent」) — is the deployment's, the same for every supervisor in every
-  room, and it is what tells the session how each turn is read. A chain or a stage's words the console sets
-  stand in no block and move nothing here. The receiver keeps, with what it knows of
-  the session's cache, the fingerprint of that part as the session's last turn carried it; a turn that finds
-  it another leaves the replacement owed, with the reason `process`, and the session is replaced once the agent
-  is quiet, so no session answers for long with the instructions as they were beside the instructions as they
-  are. It is not the head: the agency's prefix stands unmoved, and the
-  replacement is the receiver's own. A record that kept no fingerprint has nothing to compare.
-- **Only a turn that judged a replacement writes the fingerprints down.** A turn that goes on the session as it
-  stands — the situation note a session writes as it leaves a room — judges none, so it leaves the head's and
-  the process's fingerprints as the last judged turn left them: the next round's turn still finds the change a
-  deployment made, however many such turns ran first. Where the record holds none yet, that turn's own are
+- **Only a turn that judged a replacement writes the fingerprint down.** A turn that goes on the session as it
+  stands — the situation note a session writes as it leaves a room — judges none, so it leaves the head's
+  fingerprint as the last judged turn left it: the next round's turn still finds the change a deployment made,
+  however many such turns ran first. Where the record holds none yet, that turn's own is
   kept.
 - **A session with no record of its head** is resumed where the agency's state says it was never opened (its
   generation is 0 or not named), the record starting with its first turn, and owes a replacement otherwise.
@@ -232,14 +221,14 @@
 - **Before the old session is asked for its handoff it writes the notes it owes.** The situation note of every
   room the agent answered in since that room's note was last updated is updated first, one turn a room on
   the session that is about to end (`docs/instruction.md`, 「The situation note」). The notes are the rooms' own and
-  no part of the handoff document: the fresh session reads each room's note in its first round there. The
-  handoff the agency asks for ahead of a fresh session writes them the same way.
+  no part of the handoff document. The handoff the agency asks for ahead of a fresh session writes them the same
+  way.
 - **Before the old session is ended it consolidates and writes its handoff,** whatever the reason. The receiver
   asks it one more turn marked `HANDOFF ASK.` and naming, as data, the file it writes with its file tool:
   `handoffs/<agent>/<epoch-ms>.md` under the data root (`docs/store.md`, 「The data root's folders」); the rule
   for the turn stands in the fixed system prompt (`handover.toml`, `ask_rule`). The turn goes in one order, none of it
   said in any room: the brain's consolidation first (「The brain's consolidation」 below), then the fold told to
-  the brain with `brain_fold`, then the file, then the exact skip. The file
+  the brain with `brain_fold`, then the file. The file
   holds what the session was in the middle of and how far it got, the promises it made and what wakes them,
   the open threads of each room, what the next session must do first, and what it learned was wrong. The turn
   is waited on until it ends, however long it takes; a run that fails ends the session all the same. A session
@@ -286,7 +275,7 @@
 - **A reset asked through the agency starts the fresh session clean.** The agency asks with `clean`
   (`docs/api.md`, 「Handoffs」): the standing session is asked one turn marked `CLEAN CLOSE.`, whose rule stands in
   the fixed system prompt (`handover.toml`, `clean_rule`), and in it consolidates its brain and tells the brain it folds
-  exactly as the `HANDOFF ASK.` turn does, writes no handoff file and nothing else, and answers the exact skip;
+  exactly as the `HANDOFF ASK.` turn does, writes no handoff file and nothing else;
   no owed situation note is written ahead of it. Nothing is kept for the fresh session: a handoff, a transcript
   or the word of a lost memory kept for it before is let go, and a mark is kept in their place
   (`<agent>_handoff_clean`, or `<agent>_handoff_clean:<room>` for a room's own session, `docs/store.md`) that
@@ -391,7 +380,7 @@ at those moments and tells the brain of a fold it asks of the session itself.
   the `CONSOLIDATE.` marker, whose rule (`handover.toml`, `consolidate_rule`) says what the
   turn is: the session consolidates the first of its unconsolidated episodes, as many as the turn can afford and
   never all,
-  calls no `brain_fold`, says nothing in any room and answers exactly the skip; then the fold, the agency's
+  calls no `brain_fold`, says nothing in any room; then the fold, the agency's
   command; then, once the agency answers it, the fold reported to the brain by the receiver itself
   (`docs/wake.md`, 「The room's queue and the round」). The fold never waits on the consolidation: where the
   session cannot take the turn or the turn fails, the journal says the consolidation was skipped and the fold

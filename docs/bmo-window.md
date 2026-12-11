@@ -51,9 +51,8 @@ flowchart TB
   backlog, and from the web console's own chat service.
 - **A room's words do not wait for the round that is working.** Words the room queue hands over while a turn of
   that room's round works go into that turn at its next look, in one paragraph with any quiet instruction pushed
-  with them (「The openings」, `push`), and the agent judges each itself; what no push puts in waits for the
-  round's closing check, or, where another room waits for the lane, for this room's next round behind it
-  (`docs/instruction.md`, 「What came in meanwhile」).
+  with them (「The openings」, `push`), and the agent judges each itself; what no push puts in waits for this room's
+  next round (`docs/instruction.md`, 「What came in meanwhile」).
 
 ## Every road into the agent
 
@@ -68,7 +67,7 @@ is written.
 | Unread words at start-up, every room's | backlog | room queue | `round` | opens | — |
 | A quiet instruction arriving while a turn works | instruction pass | instruction table | `push` | joins the working one | the pushed rows' |
 | A room's words arriving while a round's turn works | room queue | room queue | `push` | joins the working one, the agent judging each message | — |
-| A room's words no push put in: arriving between the round's turns, refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `question` | in the round's closing check, or in the room's next round where another room waits for the lane (`docs/instruction.md`, 「What came in meanwhile」) | — |
+| A room's words no push put in: refused by the turn, or for a turn that takes no words while it works | room queue | room queue | `round` | opens the room's next round (`docs/instruction.md`, 「What came in meanwhile」) | — |
 | A job's end and its report, a dead pane's among them | the agency's `POST /instructions` | instruction table | `round` | opens | `job-ended` |
 | A change of an item or a job told to the supervisor that ordered it: an item awaiting a launch or an approval, an item its paused queue holds or one no checkout takes, an item moved under its running job or closed by another, a job waiting for a road or a slot, an ended job's item left unclosed, an idle agent, a job's question past its due time or settled on its recommendation because the owner did not answer in time, a job that failed in another room, told in the orderer's owner account's private room as well | the agency's `POST /instructions` | instruction table | `round` | opens | the item's own, named by its kind (the agency's `docs/agent-control.md`, 「An item's change is told to its orderer」) |
 | A job's question for the supervisor to judge — settle it itself, talk it over with the job or put it to the owner — withdrawn once it is settled or put to the owner | `POST /instructions`, from `bmo job ask` in the job's own process | instruction table | `round` | opens | `question-for-supervisor` |
@@ -90,9 +89,8 @@ is written.
 | A run past its clock | the agency's events | instruction table | `round` | opens | — |
 | A talk from the console about an item or a document | `POST /talks` | — | `talk` | opens | — |
 | The keepalive touch | the cache warmer's ping | — | `keepalive` | opens | — |
-| The consolidation before a fold: the session asked, tools on, to consolidate its brain and answer the skip (`docs/unified-bmo.md`, 「The brain's consolidation」) | the conversation's fold | — | none: the handover policy's `CONSOLIDATE.` marker, composed by no window | opens, waited on before the fold | — |
+| The consolidation before a fold: the session asked, tools on, to consolidate its brain and say nothing (`docs/unified-bmo.md`, 「The brain's consolidation」) | the conversation's fold | — | none: the handover policy's `CONSOLIDATE.` marker, composed by no window | opens, waited on before the fold | — |
 | A line a person types into the agent's program | the agency's `typed-line` hook | — | none: composed, never asked | the person's own turn of the program | — |
-| An instruction stage of the chain, or the closing check, asked inside a round after its message turn (`docs/instruction.md`) | the round itself | — | `question` | inside the round | the round's |
 
 - **The session handover** is not a turn. The note a replaced session leaves rides at the head of whichever
   turn first goes out on the new session, and that turn came through the window like every other: it goes whole,
@@ -114,18 +112,17 @@ is written.
 ## A message and an instruction
 
 - **What reaches an agent is one of two things, and the window says which.** A **message** is a room's words, sent by
-  a person through a chat service: the agent answers it, and its answer is the message that goes back to the room. An
-  **instruction** is the system speaking into the agent's own session; nobody sent it, and none of it goes out as words
-  a person wrote.
+  a person through a chat service: the agent answers it with its own sends. An **instruction** is the system speaking
+  into the agent's own session; nobody sent it, and none of it goes out as words a person wrote.
 - **An instruction divides.** A **quiet instruction** is a row of the instruction table handed to the chat's own
   session (「Quiet instruction」 below): the system telling that session something without the room hearing it, kept in
-  its own block with its publisher and its words. A **system instruction** is a turn the round's or the session's own
-  work opens in that session: the audit of the people a message answers, an instruction stage of the chain, the closing check, the agent's first judgement, the
-  situation note, a handoff and a consolidation. Each is one line of the system's own naming what it asks, never the shape of a
-  person's message, so a screen that shows the turn at all shows an instruction and not a message received.
+  its own block with its publisher and its words. A **system instruction** is a turn the session's own work opens in
+  that session: the situation note, a handoff and a consolidation. Each is one line of the system's own naming what it
+  asks, never the shape of a person's message, so a screen that shows the turn at all shows an instruction and not a
+  message received.
 - **Both kinds of instruction reach the session the rooms' words reach,** hold the round's rules and go through the
-  same roads. What differs is what each does with an answer: a stage's answer is the message that goes out, while a
-  quiet instruction's, a note's, a judgement's and a consolidation's reach no room.
+  same roads. What differs is what each does with an answer: a quiet instruction's, a note's and a consolidation's
+  reach no room.
 
 ## The owner's answer to a job's question
 
@@ -184,7 +181,7 @@ that session without the room hearing it.
   room's conversation (`handed_at`). It is carried once a turn holds its text: the round's own turn where the row
   stands in its prompt, or the working turn a push put it into, the turn's session and id written on the row as
   the agency names the turn. It is settled (`delivered_at`, and the round that settled it) only once its round
-  ended with its message or its skip, after the turn that carried it ended answered in the session that received
+  ended, after the turn that carried it ended answered in the session that received
   its text. Every other end returns the row to pending with its carrying cleared: a round that failed, a restart
   of the receiver, a round that ended before any turn carried the row. A row that is not to be carried is let go: kept
   on the table, settled with the reason it went (`let_go`) and no round — a newer row of its kind replaced it,
@@ -248,21 +245,17 @@ that session without the room hearing it.
   standing under it. While
   the agency answers nothing the round keeps asking, and only after the round policy's `reattach_ms` without an
   answer does it fail, uncounted.
-- **Acted on as the owner's word in that chat.** The session may skip the instruction in any chat, the owner's
-  private chat included, when acting on it needs nothing said; where the instruction rode a round of a room, the
-  skip goes in the round's form, which names why (`docs/instruction.md`, 「What it is」). The permission covers the
-  instruction and not the
-  round it rides in, so where the same round also read the owner's own words in the owner's own chat the silence
-  is withdrawn and those words are answered along with the instruction.
-- **The two markers are stripped from outgoing text** like every other piece of prompt scaffolding, so neither
-  can leak into a message. That cut is made the moment a reply comes back from the session, before any gate
-  reads it: a session sometimes writes on past its answer and invents the next prompt, a "New messages" block
-  carrying words nobody sent, and a gate that read it would take the invented message for a real one. A reply
-  that was nothing but such scaffolding counts as a skip naming no reason, so a round's turn is asked once over it.
+- **Acted on as the owner's word in that chat.** The session may say nothing of an instruction in any chat, the
+  owner's private chat included, when acting on it needs nothing said. The permission covers the instruction and not
+  the round it rides in, so where the same round also read the owner's own words in the owner's own chat those words
+  are answered along with the instruction.
+- **Prompt scaffolding is cut from a turn's text** the moment the turn's text comes back from the session, before
+  anything reads it: a session sometimes writes on past its text and invents the next prompt, a block carrying words
+  nobody sent. A text that was nothing but such scaffolding is no text, and the round ends in silence.
 - **A chat already talking takes it into that conversation,** and it runs as soon as the reply in flight is
   done; otherwise it opens a conversation of its own, carrying the archived messages since the last reply as an
   ordinary wake would, and consumes nothing: the read marker never moves for it.
-- **It never holds a room open.** A skip of an instruction opens no window, and a conversation opened for
+- **It never holds a room open.** An instruction nobody says anything for opens no window, and a conversation opened for
   an instruction closes as soon as it is done, so a room is never listened to on an instruction's account; an
   answer to the room's own messages is the one thing that keeps the room open.
 - **The pass skips the rows of an agent whose road the usage rest closes,** in every chat, the owner's private
@@ -382,25 +375,20 @@ read from the brain itself.
   - **Only this room's words.** The push takes its messages from the room's own conversation, keyed by its chat
     id, and its quiet instructions from that same room's rows: another room's message or instruction never joins
     it, and its lines name only this room's own message numbers. A test pins this isolation.
-  - **Which turns take it.** The round's own turn, its message turn, takes the room's words and the quiet
-    instructions. The closing check and the instruction stages take no
-    push, and words that come while they work wait (`docs/instruction.md`, 「What came in meanwhile」).
+  - **Which turns take it.** The round's own turn takes the room's words and the quiet instructions; the turns of
+    the session's own work take no push, and words that come while they work wait (`docs/instruction.md`, 「What came
+    in meanwhile」).
   - **Only while the turn works.** The round looks at its working turn every `look_ms` (`chat-round.toml`,
     `[pushing]`), and offers nothing for `refused_gap_ms` after the agency refused a push. The agency decides
     twice whether the turn still works and puts the words in only where the turn's provider declares that it
-    takes words mid-turn; a provider that does not answers every push refused, and its words wait for the
-    closing check. A push that went in is waited on, bounded, until the session's record holds it.
-  - **The round's privilege holds.** The room's words go in only where they keep the round's standing, read as
-    the closing check reads it (`docs/instruction.md`, 「What came in meanwhile」); the others wait and open the
-    round after.
-  - **How the round settles each pushed message.** A pushed message is shown to the round as one in the closing
-    check is, and the round settles it by the marks its answers set (`docs/instruction.md`, 「What came in
-    meanwhile」): one marked neither way is the round's own, answered or heeded by its message, the read mark
-    moving to it and the owner's words among it owed an answer; one held goes back to the front of what waits
-    once the round's message is made and opens the round after as the room's question; one set aside is read,
-    the read mark moving past it, and nothing is sent for it or owed it. A turn that writes no mark takes every
-    message pushed into it. A turn whose run failed, or a round that is stopped, gives its pushed messages back to
-    wait; a round's own turn that says nothing keeps them among the words it waits with.
+    takes words mid-turn; a provider that does not answers every push refused, and its words wait for the next
+    round. A push that went in is waited on, bounded, until the session's record holds it.
+  - **The round's privilege holds.** The room's words go in only where they keep the round's standing, read by
+    people's words alone (`docs/instruction.md`, 「What came in meanwhile」); the others wait and open the round after.
+  - **How the round settles each pushed message.** A message pushed into the turn is the round's own once the agency
+    says it was delivered: the read mark moves past it when the turn ends, and the agent answers it or leaves it
+    unanswered as it judges, with its own sends. A turn whose run failed, or a round that is stopped, gives its pushed
+    messages back to wait.
   - **How the round settles each pushed instruction.** An instruction pushed into the round's own turn joins the
     rows the round took and is settled with the round, under its name.
   - **What the agency answers.** Words it answers `delivered` are the round's from then on; words it answers
@@ -410,11 +398,6 @@ read from the brain itself.
     lets them go unread with everything else waiting for the agent (`docs/wake.md`, 「An agent's reset」), a push
     it overtook before it went out does not go out, and whatever the agency answers one already sent, nothing
     of it joins the round or goes back to wait.
-- **`question`**: a system instruction inside the same round (`docs/instruction.md`): an instruction stage of the
-  chain, or the closing check. The message turn itself rides the round's own turn. It carries its marker and its data
-  — for a stage the stage's own words, for the closing check the room's words that came in meanwhile, and never the
-  message, which is the session's own last one — and no reference of its own. The closing check, once the
-  message stands, carries the room's words that came in meanwhile and no push put in as one block.
 - **`talk`**: one turn of a console talk. The window selects over what the owner said and the subject.
 - **`keepalive`**: the touch that keeps the prefix warm while nothing is happening. Where a room is owed its
   situation note, the touch is that note's update turn, one a room (`docs/instruction.md`, 「The situation note」).
@@ -475,8 +458,7 @@ flowchart TD
   saves to a file beside the session and hands over the path and the first 2 KB, so the model reads the rest
   with a tool call.
 - **What does not follow:** the answer stays on the program's screen. Nothing the receiver does with a round's
-  answer reaches it (the output gates, the instruction pipeline, formatting, sending to a room) and
-  the line is not archived.
+  sends reaches it (the output gates, formatting, sending to a room) and the line is not archived.
 - **When the receiver cannot compose it** (down, failing, or slower than the hook's bound) the hook answers no
   context and the line goes on as typed.
 
@@ -515,14 +497,8 @@ flowchart TD
 
 - **The agent chooses when to answer.** The fixed system prompt states the choice once. A turn no longer counts what
   waits behind it.
-- **No content judgement stands between the agent and any room.** A round sends what the agent wrote at the end
-  of its pipeline, held only to the code's own items and checks below and the words' form.
-- **The instruction pipeline asks the agent its questions** (`docs/instruction.md`): the round's turn names the first
-  round, each question's own text stands in the fixed system prompt, the agent establishes what the message needs
-  before it writes it, and what it answers is its own; no model judges the answer.
-- **What checks a message before it goes out is the supervisor's chain of instruction stages** (`docs/instruction.md`,
-  「The stages before the send」): a system instruction a stage, each answered with the message reprinted or nothing,
-  and the checks that stay in code are the ones `docs/answer-checks.md` names.
+- **No content judgement stands between the agent and any room.** A send goes out as the agent wrote it, held only
+  to the code's own items and checks below and the words' form.
 
 ## What keeps the window the only way in
 

@@ -8,27 +8,27 @@ reminders and watches are `docs/reminders.md`'s. The other tools of the catalogu
 
 ## Its entries
 
-No entry puts words in a room. An agent's words reach a room only as its round's message, which its message turn
-writes and its instruction stages check (`docs/instruction.md`); an entry that holds words is refused in the round's own room and handed to
-the supervisor of any other (`docs/messages.md`, 「Words handed to the room's supervisor」).
+An agent's words reach a room only through these entries (`docs/messages.md`, 「What an agent can send back」): an entry
+that holds words, asked in the agent's own round for a room the agent answers, goes straight into that room, and one
+asked for another supervisor's room is handed to that room's supervisor (`docs/messages.md`, 「Words handed to the
+room's supervisor」).
 
-- **`say`**: words for another room, the room `chat` names, handed to that room's supervisor, whose round there
-  writes and reviews them, on the road `via` names where given, with an optional `replyTo` naming the message
-  there the line is to reply to; `reply` asks for that room's answer back. Asked for the round's own room it is
-  refused: the words go into the round's answer.
+- **`say`**: words in the room `chat` names, the room the turn answers where none is named, on the road `via` names
+  where given, with an optional `replyTo` naming the message there the line is to reply to; `reply` asks for that
+  room's answer back. In a room the agent answers it goes out at once; for another supervisor's room it is handed to
+  that room's supervisor, whose round there says it.
 - **`photo`**: one picture or an album, each `url` with an optional `label` (`docs/pictures.md`), and an optional
-  `replyTo` naming the message it replies to. A `caption` is words, refused in the round's own room.
+  `replyTo` naming the message it replies to. A `caption` is words, sent as `say` sends.
 - **`file`**: one file from this machine, or several as one album, each a `path` and an optional `name`, with an
   optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes only
   into that room, and a job sends none of them (`docs/room-files.md`). It is for a file a room saves or opens;
   a picture a room is to look at goes through `photo`, and the entry's manual says so.
-- **`speak`**: the round's own answer said aloud, with an optional `emotion`: in the agent's own round it marks
-  the answer that round writes to go out as a voice note in the agent's own voice, and it is refused anywhere else
-  (`docs/voiced-notices.md`, 「An answer said aloud」). Its verb is `voice`, so a room whose road sends no voice note
+- **`speak`**: the `text` said aloud, with an optional `emotion`: in the agent's own round it goes out at once as a
+  voice note in the agent's own voice (`docs/voiced-notices.md`, 「An answer said aloud」); asked elsewhere it is
+  handed. Its verb is `voice`, so a room whose road sends no voice note
   is not shown it.
 - **`voice`**: an OGG/Opus voice note at `path`, with its `caption`, what it `said`, the `transcript` read out and
-  an optional `replyTo` naming the message it replies to. A voice note is words, so it is refused in the round's
-  own room and handed anywhere else.
+  an optional `replyTo` naming the message it replies to. A voice note is words, sent as `say` sends them.
 - **`react`**: an emoji reaction on a message, or none to clear it.
 - **`pin`**: a message pinned, or unpinned.
 - **`sticker`**: one of the deployment's stickers, picked by its emoji, with an optional `replyTo` naming the
@@ -49,8 +49,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   words as `began`, the chat that set it off as `by`, and whether a job asks). Where that agent's round is working
   in the room that set it off and the act holds no words, the receiver carries the act as that agent, on its own
   lines, and answers the lines it said, or those lines with the refusal it ended in; an act holding words asked
-  there into that room is refused `words-in-answer`; anything else (words for another room, a job's call, a
-  worker's, a call made outside any round) it hands to the room's supervisor and answers the line saying so
+  in that round for a room the agent answers goes out as the agent's own line, and anything else (words for another
+  supervisor's room, a job's call, a worker's, a call made outside any round) it hands to the room's supervisor and answers the line saying so
   (`docs/messages.md`, 「Words handed to the room's supervisor」).
 - **An overtaken turn sends nothing.** The receiver reads the agent's reset point from the agency's reset-point read as
   each send asks, beside the one it keeps from the agency's cut-off (`docs/wake.md`, 「An agent's
@@ -111,9 +111,9 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 The receiver's command line carries the same sends: `bmo room say`, `bmo talk`, `bmo photo`, `bmo react`,
 `bmo pin`, `bmo sticker` and `bmo draw draw` (docs/boundary-api.md, 「The unit command」).
 Each asks the receiver the same way, from its own shell's turn, so a tool and a command cannot send differently:
-in a shell of the supervisor's own working round a command carries what holds no words as that supervisor and is
-refused words for that round's room, and for words for another room, a person, a job, a script or a turn whose
-tool call failed it hands the words to the room's supervisor, who writes them as its own round's message.
+in a shell of the supervisor's own working round a command carries what holds no words as that supervisor, and says
+words into a room that supervisor answers; for words for another supervisor's room, a person, a job, a script or a
+turn whose tool call failed it hands the words to the room's supervisor, who says them in its own round.
 
 ## The rooms tool
 

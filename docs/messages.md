@@ -179,8 +179,8 @@ and when a room sees it typing.
   (`[line] indent`), so a line that opens with `[` or with a note word at the first column is always the system's.
   The notes stand at the first column right under the words, each on a line of its own: `file: <path>` or
   `file: <name> not stored`, `image: <path> (<how to look>)` or the line saying it is not looked at, no longer stored
-  or not stored, `album: <n> pictures`, `album: sent together with <ids>` and `audio: ...` where a voice message
-  carried no speech or could not be heard.
+  or not stored, `album: <n> pictures`, `album: sent together with <ids>`, `quote: <part>` where a reply chose a part of the message it answers to quote (cut
+  at `quote_limit`) and `audio: ...` where a voice message carried no speech or could not be heard.
 - **A voice message's words are its transcript.** Where nothing was heard the words are empty and the `audio:` note
   says why. What a message replies to is its number in `[reply:<id>]` alone; its words and its picture are not
   repeated and are read from the room by that number.
@@ -289,17 +289,15 @@ and when a room sees it typing.
   moment it went, so the console can still open it. Each tells the room's screens with `message.changed`. A
   reaction change for a message the room does not hold is answered `not-found`, and a deletion passes over one.
 - **Everyday conversation is answered with a sticker** (a greeting, a joke, small talk, a remark that only wants a
-  nod) when one of the set fits, sending it and then skipping in the round's form so no words follow; words are for
-  questions, errands and reports.
+  nod) when one of the set fits, sending it and saying no words after it; words are for questions, errands and
+  reports.
 
 ## A working turn's thinking
 
 - **A working turn's thinking is shown in the turn's picture and never sent as a message.** The picture of a
   supervisor's turn working in the owner's private chat carries the last thinking block its run wrote, as
   `thinking` (`docs/receiver.md`, 「The event stream」): the block as it stands, in its own language and
-  untranslated, cut at the policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its place, unless it holds one
-  of the instruction pipeline's answer marks, which keeps it out of the picture (`docs/receiver.md`, 「The event
-  stream」), and it goes with the picture when the turn ends: no room's record keeps it.
+  untranslated, cut at the policy's ceiling with an ellipsis marking the cut (`chat-round.toml`, `[thinking]`). A newer block takes its place, and it goes with the picture when the turn ends: no room's record keeps it.
 - **Only a turn in the owner's private chat carries it.** Thinking can quote private or other-room material and a
   group room holds other people, so the picture of a turn in any other room carries none.
 - **A message of kind `thinking` is no part of a room's conversation.** Where a room's record holds one, the room
@@ -342,14 +340,13 @@ words to that room's supervisor, whose round there says them, or lets them go.
 - **Who it is handed to:** the asker's own agent where that agent answers the room (a supervisor's round in
   another room, its shell outside its round, a process of its own past its turn), and the room's voice otherwise
   (`docs/voiced-notices.md`, 「The rule」).
-- **The supervisor says it as its round's message.** The instruction is an order of the sort `handed`, queued for
+- **The supervisor says it in its own round.** The instruction is an order of the sort `handed`, queued for
   the room the words are for and on the road the asker named; it opens a turn there and never rides. The
-  supervisor writes the handed words into its round's answer, in its own words and voice, as its rule for handed
-  lines says (the agency's chat manual): it relays them as they stand, rephrases them, folds them, pins them as a
-  reply, or judges them not worth saying and skips in the round's form. The answer is the round's message and
-  passes every instruction stage its round runs. A spoken talk and a voice note handed are said
-  as words in that message. A picture or a file handed goes out through that same entry with no caption, and the
-  caption's words are written into the message.
+  supervisor says the handed words with its own `say`, in its own words and voice, as its rule for handed
+  lines says (the agency's chat manual): it relays them as they stand, rephrases them, pins them as a
+  reply, or judges them not worth saying and says nothing. A spoken talk and a voice note handed are said
+  as words in that line. A picture or a file handed goes out through the `photo` or `file` entry with no caption,
+  and the caption's words are said with `say`.
 - **An answer wanted back is armed when the line goes out.** A line asked with `reply` from a round of another
   room (the asker's `by`) names that room as the one waiting. Once the round carrying the order sends its message,
   the room it went to is armed to relay its next answer to the waiting room as a quiet instruction (sort `relay`,
@@ -361,13 +358,9 @@ words to that room's supervisor, whose round there says them, or lets them go.
 
 ## Typing
 
-- **The typing state is shown only while an answer is actually on its way to the room.**
-- **Nothing reaches a room until the round's checks have let an answer through:** the run's words come back whole,
-  not as they are written, and until the code's own checks are done the round may still end in silence, whether
-  the run skipped or waited.
-- **So every round shows typing from the moment an answer is let through,** one that read new messages and one
-  that carries only a quiet instruction alike, through the send, and a round that ends without
-  sending anything never shows it at all.
+- **The typing state is shown only while a line is actually on its way to the room.**
+- **A round shows typing from the moment a `say` of it starts its send,** through the send, whether the round read
+  new messages or carries only a quiet instruction, and a round that sends nothing never shows it at all.
 - **Nothing shows it** in a room whose turn the rest's gate holds back, before the provider has answered again
   after an outage, or while that room's compaction is in progress, and a turn of a console talk never moves a
   room's typing state.

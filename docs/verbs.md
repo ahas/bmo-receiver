@@ -78,7 +78,7 @@ either.
 
 Each is refused with where it is done:
 
-- **New words and a forward.** Words reach a room only as a round's message (`docs/messages.md`, 「What an agent
+- **New words and a forward.** Words reach a room only as the agent's own sends (`docs/messages.md`, 「What an agent
   can send back」), handed with `bmo/say`; a forward files a person's words, which the receiver takes under the
   console's token alone (`docs/api.md`, 「The wire」), so a person forwards from the console.
 - **An edit.** A message's words are changed by the person who said them, from the console, for the same reason.

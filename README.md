@@ -38,7 +38,7 @@ holds any).
 | `docs/wake.md` | Who an agent's session is woken for, the window a room keeps, waiting, replies, and the room's queue |
 | `docs/bmo-window.md` | The one window every turn passes: the queue, every road in, quiet instructions, rows that ride, what a turn carries, the openings, the touch, a typed line, document reloads, events |
 | `docs/unified-bmo.md` | One supervisor on one session across rooms: the room switch, the console conversation in the private chat, replacing the session, default access and delegations |
-| `docs/instruction.md` | The instruction pipeline: the message turn whose answer is the message, the stage chain the message passes before it goes out and its texts, the closing check, and the round log |
+| `docs/instruction.md` | The round: what reaches the agent, the one turn a round asks, the words that arrive while it works, the situation note, and the round log |
 | `docs/answer-checks.md` | The checks an answer passes before it goes out |
 | `docs/voiced-notices.md` | How a room is told something on the system's own account, and the few lines that stay fixed |
 | `docs/rooms.md` | The per-room switches, the infrastructure room, delegations and the reply budget |

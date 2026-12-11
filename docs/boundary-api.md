@@ -134,7 +134,7 @@ the operations machine's:
 
 | Noun | Words | What it asks |
 |---|---|---|
-| `room say` | `[--chat <id>] [--by <who>] [--reply] [--reply-to <id>] [--text <words>]` | `POST /sends`, the act `say`; the words come from standard input where `--text` names none, and the room is the chat the configuration's owner number names where `--chat` names none; `--reply-to` names the message the line replies to; `--by` names the chat that set it off, the turn's own room where none is named; `--reply` asks that room's answer back; it answers at once with the line saying to whom the words were handed and the order's number, or the refusal (`words-in-answer` for words asked in the shell's own round into that round's room), and where the receiver has not answered within a minute it ends with an error saying so (`docs/chat-mcp.md`, 「How a call runs」) |
+| `room say` | `[--chat <id>] [--by <who>] [--reply] [--reply-to <id>] [--text <words>]` | `POST /sends`, the act `say`; the words come from standard input where `--text` names none, and the room is the chat the configuration's owner number names where `--chat` names none; `--reply-to` names the message the line replies to; `--by` names the chat that set it off, the turn's own room where none is named; `--reply` asks that room's answer back; it answers at once with the line saying to whom the words were handed and the order's number, or the refusal, and where the receiver has not answered within a minute it ends with an error saying so (`docs/chat-mcp.md`, 「How a call runs」) |
 | `room registration` | `--room <id> --by <account>` | `GET /rooms/{roomId}/registration`, printing whether the room was added, the providers and whether the list was chosen, whether the room is read-only and by which chat services, and the answerers |
 | `room add` | `--provider <key> [--room-id <id> \| --contact-id <id> \| --contact-ids <id,…>] [--title <words>]` | `POST /rooms`, carrying `provider` and the one of `roomId`, `contactId` or `contactIds` named, with `title` where one is; a call naming none prints the provider's rooms and contacts by name, each with whether the receiver holds it, through `GET /providers`, `GET /providers/{key}/rooms` and `GET /providers/{key}/contacts`; the room's refusals are the receiver's own. Only the owner's word in the turn is served |
 | `room fill-files` | `--room <id> [--rows <n>] [--dry-run]` | `POST /rooms/{roomId}/file-fills` (`docs/room-files.md`, 「Files filled in later」): one line for each row the pass reached, its number, what the road answered and the kinds and bytes kept, and a last line counting the rows filled and the bytes; `--dry-run` prints the rows it would ask and asks nothing |
@@ -168,11 +168,11 @@ the operations machine's:
 - **A send is asked as the shell's turn:** the room, the agent whose turn the process works in, the chat that set
   it off (the turn's own room where `--by` names none), whether a job asks and the noun it came through are read
   from the environment and the words, and the running receiver carries it on its own lines.
-- **A noun sends no words.** Run in a shell of the room's supervisor's working round, a noun carries what holds no
-  words as that supervisor, and is refused `words-in-answer` for words into that round's room, which go into the
-  round's answer; words for another room, and anything run anywhere else (the operator's shell, a job, a worker, a
-  script, a turn whose tool call failed over to the shell), are handed to the room's supervisor, whose round there
-  writes and reviews them, and nothing is sent (`docs/messages.md`, 「Words handed to the room's supervisor」). It
+- **A noun's words go out only from the supervisor's own round.** Run in a shell of the supervisor's working round,
+  a noun carries what holds no words as that supervisor, and says words into a room that supervisor answers; words
+  for another supervisor's room, and anything run anywhere else (the operator's shell, a job, a worker, a script, a
+  turn whose tool call failed over to the shell), are handed to the room's supervisor, whose round there says them,
+  and nothing is sent (`docs/messages.md`, 「Words handed to the room's supervisor」). It
   prints the line the receiver answered with, naming the agent it was handed to, and ends 0. The address and token
   come from the process's environment, else from the data root's `env/receiver.env` (「Its tools」).
 - **`room add` is the owner's own, wherever it runs.** It answers only where the turn is the owner's, and refuses a
@@ -286,7 +286,7 @@ Of the events whose shape the receiver reads:
   the send answers it: the turn under `turn`, `run`, `outcome`, `answer`, `answers`, `reason`, `engineError` and
   `delivery`, `taken` or `blocked`, which the receiver reads as the send's `delivered` and `blocked`. `answers` is
   each turn's answer of the program the round spanned, `text` and `opened` (`handed` or `program`), which the
-  round's answer is built from (`docs/instruction.md`, 「What it is」); an end that carries
+  round's answer is built from; an end that carries
   none is read by its `answer` alone.
 
 - **`road.changed`** names its row as `supervisor` or `role`, the other null, beside its `fact` and what the fact
@@ -300,7 +300,7 @@ Of the events whose shape the receiver reads:
   it judges, so a cut-off the receiver never heard still counts.
 
 A turn of a round names the round in its body, and the agency opens the turn's run in its ledger under that name.
-Once the round's answer is filed in the room, the receiver asks for the round's runs and attaches the answer, as
+Once a line the round said is filed in the room, the receiver asks for the round's runs and attaches the line, as
 the room keeps it (under the number its road gave it, the record's own where the road gave none), to the newest
 of them, so the message reads back the run that wrote it. A round that opened no run is attached to nothing, and
 one whose runs cannot be read or whose attach is refused says so in the journal.
@@ -313,8 +313,7 @@ over them by path.
 
 Its `docs/boundary-api.md`, in camelCase and behind its token, at the `brain` the configuration names or the
 address its `env/brain.env` gives. The receiver reaches it for the two moments the brain's consolidation answers
-to (the brain's `docs/design.md`, 「Consolidation」), for what it holds of the people a round's audit names
-(`docs/instruction.md`, 「The audit before the stages」), and for nothing else the agent reads or writes: what the agent remembers
+to (the brain's `docs/design.md`, 「Consolidation」), and for nothing else the agent reads or writes: what the agent remembers
 it writes with its own brain tool, and the rest a turn is handed of the brain is the gate's choice (「The gate」
 below).
 
@@ -613,16 +612,6 @@ Statements the receiver makes that a sibling's document does not yet match, each
 - **No unit's document states how a deployment records its purpose** before the receiver stops; the receiver keeps
   what was recorded as its `restart_reason` setting, and where none was, reads its own deployment record
   (「The deployments」) at start-up for the purpose and the commit.
-- **The gate's `draft` stage** reads the receiver's event stream (`GET /events`) and takes every frame whose
-  data's `type` is `draft` as one row of a round's pipeline, with the fields the receiver's
-  `docs/receiver.md`, 「The event stream」, names: `chatId`, `round`, `agentName`, `number` (from 1), `question`,
-  `kind`, `answerChars`, `changed`, `outcome`, `detail`, `ms`, `at`, `reads`, `session`, `loaded` and
-  `versions`, the last four of which the gate does not read. A `draft` event of kind `start` is no row:
-  it tells a turn of the round as it starts, with its `number`, `count`, name and `input` (`message` or
-  `system`), for the console's running line, and carries no `answerChars`, `changed`, `outcome` or `ms`. The gate is to let a
-  `start` frame go by its `kind` before it reads a row's fields; its port reads every `draft` frame as a row and
-  refuses each `start` as missing `answerChars` until it does. The receiver writes no `draft` judgement at the
-  gate itself.
 - **The gate's room facts** (the gate's `docs/boundary-api.md`, 「bmo-receiver」) are read through the receiver's
   fixed API in the common format, each at the route `docs/api.md` states: every room's title and senders off
   `GET /rooms` (each `Room`'s `id`, `title` and `senders`); a room's kind off `GET /rooms/{roomId}/roads`;
@@ -648,6 +637,6 @@ Statements the receiver makes that a sibling's document does not yet match, each
   chat session, while the receiver reports a fold under the agency's id of the session (「The brain」 above): the
   fold the agent reports at a hand-off clears the marks of no key that outlives its own turn, until the brain's
   tool reports under a name the session keeps across its turns.
-- **The agency's usage by turn** is read by round: every turn of the instruction pipeline goes out naming its round, as
-  the round's own turn does, so the agency's ledger opens each under the round's name. No document of the agency
+- **The agency's usage by turn** is read by round: every turn of a round goes out naming its round, so the agency's
+  ledger opens each under the round's name. No document of the agency
   states a per-turn usage record the console reads beside a round's pipeline rows yet.

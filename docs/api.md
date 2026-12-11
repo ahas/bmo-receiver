@@ -735,10 +735,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   written `text` and its `spoken?` words. Any other tool is refused 400 `bad-request`. An act that holds no words (a
   picture or a file with no caption, a reaction, a pin, a sticker, a draw) goes out as the asker's agent, on the
   road the turn names, only where that agent's round is working in the room `by` names and no job asks. An act
-  that holds words (`say`, `talk`, `voice`, a `photo` or `file` with a `caption`) never goes out: asked in that
-  round into the room `by` names, it is refused, its `refusal` code `words-in-answer` (409), and anywhere else it
-  is handed. `speak` marks that round's answer to go out as a voice note and is refused anywhere else
-  (`docs/voiced-notices.md`, 「An answer said aloud」). Every send not carried or refused is handed to the room's supervisor as a quiet instruction and
+  that holds words (`say`, `voice`, `speak`, a `photo` or `file` with a `caption`) asked in that round for a room the
+  agent answers goes out at once as the agent's own line, and anywhere else it is handed; a spoken `talk` is always
+  handed (`docs/voiced-notices.md`, 「An answer said aloud」). Every send not carried or refused is handed to the room's supervisor as a quiet instruction and
   nothing goes out (`docs/messages.md`, 「Words handed to the room's supervisor」). `from` names the command or
   unit the words came through, which the handed words carry.
 - **A path an act names is judged by the account the asker's supervisor acts as**, the one rule every caller
@@ -885,7 +884,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   whenever it changes as `live.changed`, a typing mark as `typing` and a presence as `presence` (「Typing and
   presence」 below), and what `POST /events` says: `message.created`, `briefing.created` or `avatars.changed`.
 - **A turn's events name whose turn it is.** Every event a conversation tells of its room's turn — `run-started`,
-  `run-progress`, `sent`, `draft`, `run-failed` and `waited` among them — and the turn as the picture holds it
+  `run-progress`, `sent`, `run-failed` and `waited` among them — and the turn as the picture holds it
   carry `speaker`, `{id, name}`: `name` is the registration name of the agent whose turn it is, the default
   answerer's as much as any other agent's, and `id` is the number that agent's words are filed under in the room —
   the room's own identity for the default answerer, the number the room's road or the record gave any other
@@ -1074,49 +1073,16 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `GET /rounds/openings/{instructionId}` | `room` | `id`, `text`: one quiet instruction whole |
 | `GET /rounds/pipeline` | `room`, `rounds` (comma-separated), `limit` | a page of `{round, rows}`, each row a `PipelineRound` |
 
-- **An `InstructionChain`** and an `InstructionText` are described in 「The routes」 of `docs/instruction.md`: the chain a round runs, and each stage's editable text.
-- **A `PipelineRound`** is one turn of a round's pipeline, or its end (`docs/instruction.md`, 「The round log」):
-  `id`, `agentName`, `number` (from 1, the round's own turn first and then the check of the words that arrived meanwhile, the audit and each instruction stage in the order asked; 0 for the agent's own
-  judgement before a round), `question` (the row's name: the stage it ran, `arrived` for the closing check, `message` for the round's own turn), `kind` (`supervisor`, the agent's own judgement whether to answer words
-  its open window alone let in; `turn`, the round's own turn; `arrived`, the closing check; `audit`, the audit of the people the message answers; `stage`, an instruction stage; or `end`), `answerChars`,
-  `changed`, `outcome` (`answered`, `send`, `no-verdict`, `skip` or `failed` for a turn or check, and `pass` for a check whose empty answer kept the message; `pass`, `revised` or `failed` for the audit and a stage, each row carrying its answer; `message` or `skip` for the end), `detail` (or null: a row ending `skip` names there why the
-  round sent nothing and a row ending `failed` why its run failed, `none given` where nothing was named), `answer` (or null), `ms`, `at` and `reads`:
-  on the end, what the round read from the brain, each `path`, `holds` (or null) and `how` (`attached`, `held` or
-  `read`; `docs/instruction.md`, 「The round log」), and empty on every other row; `session` and `loaded`: on the end,
-  the agency session the round's turn ran on (or null) and how many pieces that session's earlier rounds in the room
-  read in full (`docs/instruction.md`, 「The round log」), and null on every other row; `versions`: on a turn's row
-  whose turn spanned more than one turn of the agent's program, each of those turns' answers in order, `text` and
-  `opened` (`handed` or `program`), the row's `answer` built from them (`docs/instruction.md`, 「The round log」), and
-  empty on every other row. The rows of a round stand in the order they were written.
-
-## The instruction stages
-
-| Route | Body | Answers |
-|---|---|---|
-| `GET /instruction-stages` | query `agentName?` | a page of `InstructionChain`: the policy's chain and each supervisor's own; with `agentName`, the one chain that supervisor follows |
-| `PUT /instruction-stages/{agentName}`, the agent a supervisor's name | `stages` | the `InstructionChain` as it now stands |
-| `DELETE /instruction-stages/{agentName}` | | 204; `not-found` where the console set no chain of that name |
-| `GET /instruction-texts` | query `agentName?` | a page of `InstructionText`: that supervisor's catalogue, or the policy's alone where none is named |
-| `PUT /instruction-texts/{agentName}/{name}` | `text` | the `InstructionText` as it now stands |
-| `DELETE /instruction-texts/{agentName}/{name}` | | 204; `not-found` where the console set that supervisor no text of the name, `conflict` where a chain of its supervisor still names a stage the console added |
-
-- **An `InstructionChain`** is `agentName` (the supervisor's name, or `*` for the policy's default chain every
-  supervisor follows until it sets one), `stages` (the chain's stage names, in the order they are asked once the
-  message stands; empty runs no stage and the message goes out unchecked) and `source` (`set` where the console set
-  the chain, `default` where the policy's stands). The page opens with the policy's chain, then each supervisor's own
-  by name.
-- **An `InstructionText`** is `name`, `text`, `source` and `policyText`: the policy's text of the stage wherever the
-  policy holds it, so a screen can set a supervisor's text back to it, and null for a stage the console added. The page carries the policy's
-  stages, each text replaced by the console's for that supervisor, then the stages the console added for it.
-- **A chain set is refused `bad-request`,** with nothing written, where it names a stage whose text the catalogue
-  does not hold; an empty chain is allowed and runs no stage. A stage's name that is not a lowercase word of letters,
-  digits and dashes opening on a letter, of at most 40 characters, or one of the fixed turns' names `message`,
-  `arrived` and `audit`, or a text that is empty or past 4,000 characters, is refused the same way.
-- **A stage's text taken away** leaves the catalogue where the console added the stage, and stands again in the
-  policy's text where the policy holds it. A stage the console added that a chain of its supervisor still names is
-  refused `conflict`, since the chain would name nothing: it is taken out of the chain first.
-- **A set or a removal reaches the supervisor's next round** and replaces no session: a stage's words ride its own
-  turn, and nothing of the room's block moves with them (`docs/instruction.md`, 「The stage chain and its texts」).
+- **A `PipelineRound`** is one turn of a round, or its end (`docs/instruction.md`, 「The round log」):
+  `id`, `agentName`, `number` (from 1: the round's own turn, then its end), `question` (the row's name: `message`
+  for the round's own turn, empty for its end), `kind` (`turn` or `end`), `answerChars`, `changed`, `outcome`
+  (`answered` or `failed` for the turn, `message` for the end), `detail` (or null: a turn that failed says there why
+  its run failed, `none given` where nothing was named), `answer` (or null: the text the turn ended on, which no room
+  reads), `ms`, `at` and `reads`: on the end, what the round read from the brain, each `path`, `holds` (or null) and
+  `how` (`attached`, `held` or `read`; `docs/instruction.md`, 「The round log」), and empty on every other row;
+  `session` and `loaded`: on the end, the agency session the round's turn ran on (or null) and how many pieces that
+  session's earlier rounds in the room read in full (`docs/instruction.md`, 「The round log」), and null on every
+  other row; `versions`, always empty. The rows of a round stand in the order they were written.
 
 ## Supervisors
 
@@ -1130,8 +1096,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `GET /acting-ground` | `supervisor`, the agent | `supervisor`, `subject`, the relation store's subject the agent's ground is judged as (`user:<account>` or `unit:<unit>`), `account` and `unit`, the one of them it acts as and null for the other, and `folders`, that ground's folders on this machine; `unknown-supervisor` (404), `no-agent` (409), `no-owner-account` (409) |
 | `GET /default-answerer` | | `supervisor`, the platform's own BMO, the agent the configuration names |
 
-- **Every supervisor is alike to the receiver.** Its rounds are the same rounds, its judgement of window words
-  first and its pipeline among them (`docs/wake.md`); what tells one from another is its own row at the
+- **Every supervisor is alike to the receiver.** Its rounds are the same rounds (`docs/wake.md`); what tells one from another is its own row at the
   agency and the rooms that name it here.
 - **A room names the supervisors that answer it,** the room's `supervisors`. A room that names none is answered by
   the supervisor the user it is a one-to-one with owns, where one stands, and otherwise by the default answerer;
@@ -1248,8 +1213,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `DELETE /supervisors/{supervisorName}` with `rooms`, every room that names it, read there as rooms it shares so
   each keeps its record, and `forgetBrain` and `force` as the console gave them; the agency's `running` comes back
   as `running` with the `label`. Once the agency has taken its half, the receiver lets go of every number it gave
-  the supervisor that no kept message is filed under, with its picture, of every room's naming of it, and of its
-  instruction stage chain and its question texts (`docs/instruction.md`, 「The stage chain and its texts」); a room left naming none is
+  the supervisor that no kept message is filed under, with its picture, and of every room's naming of it; a room left naming none is
   the default answerer's.
 - **A reset is the agency's, with the rooms the receiver names.** `POST /supervisors/{supervisorName}/resets`
   hands the agency's reset (the agency's `docs/supervisors.md`, 「Starting it afresh」) `conversation`, `person`,

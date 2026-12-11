@@ -184,26 +184,20 @@ its rounds.
 - **A call opens it the moment the receiver sees the call,** so what the caller adds before the answer needs no
   name either.
 - **While it runs, new messages keep streaming into the same session.** The agent decides each round whether to
-  answer, keep waiting while the author may still be typing, or stay silent because the messages
-  were not addressed to it (group chats only: members talking to each other are left alone). It says words only
-  with `say`; a turn that says nothing sends nothing.
+  answer or stay silent because the messages were not addressed to it (group chats only: members talking to each
+  other are left alone). It says words only with `say`; a turn that says nothing sends nothing.
 - **Two things restart the window and no others:** an answer that goes out, and a call. Each answer restarts it,
   so a follow-up needs no name; the conversation ends once the window has run out with nothing left to read.
 - **The room merely speaking again does not restart it**: that would let a room that talks among itself hold the
   agent awake with no one ever calling it.
-- **A round that ends in silence leaves the time it already had to run out** (a skip) because passing over
+- **A round that ends in silence leaves the time it already had to run out** because passing over
   what a room said is not answering it, and a window that grew every time the agent stayed quiet would hold a
   session open through a conversation it is not in.
-- **A round that ends in silence is written down with why.** Its ending is a judgement of the stage `skipped`
-  with the verdict `SKIP`, under the last message the round read, or under none where it read nothing of the
-  room, and its `detail` is why the round sent nothing: the reason the skip named, on the one line it is, as the
-  round log keeps it, whether the agent's own judgement of the room's words or the round's pipeline ended in
-  the skip; and `none given` where the agent named none even when asked over (`docs/instruction.md`, 「The round
-  log」). Only a round
-  that holds no reason at all carries none, as a quiet turn that only read an instruction does. The stream is told
-  the same as `skipped`, with the room, that message, the verdict and that `detail`, so a screen says why the
-  agent held its peace.
-- **The message the agent writes for words handed to it is an answer** (`docs/messages.md`, 「Words handed to the
+- **A round that sends nothing at all is written down.** Its ending is a judgement of the stage `skipped` with the
+  verdict `SKIP`, under the last message the round read, or under none where it read nothing of the room, and its
+  `detail` is null: the round names no reason. The stream is told the same as `skipped`, with the room, that
+  message and the verdict. A round that sent a line writes none.
+- **The line the agent says for words handed to it is an answer** (`docs/messages.md`, 「Words handed to the
   room's supervisor」) and opens one as any answer does: the room has been spoken to, so what anyone there says
   back needs no name to reach the session. Words handed to the agent and not yet said open nothing, since nothing
   reached the room.
@@ -219,87 +213,33 @@ its rounds.
   its end, and only the end that stands closes it, once. The receiver watches every end it writes, and as it
   starts every end its database holds still to come.
 
-## Waiting
+## The owner's own words
 
-- **The words a wait held stay unanswered and ride every later round** until a round answers or passes
-  over them, whoever spoke to open that round: the prompt shows them again under a heading of their own, ahead
-  of the new messages, so somebody else talking in the meantime never pushes them out of the turn.
-- **The wait is kept per person**, apart from the room's window. Each person whose words a wait holds is waited
-  on for the round policy's `wait_ms`, ten seconds, from the wait that took their latest words; a message of
-  theirs reaching the room starts their ten seconds over, even while the room's queue still holds it, and
-  anybody else's words leave it running.
-- **Those words open a round of their own,** which reads the held words with them and may wait again.
-- **Once any held person has stood quiet for their ten seconds** the turn opens on the held words, with whatever
-  came since, and the agent must then answer with what it has; a skip stays valid even then.
-- **The room's window is unaffected by the wait** and still runs its three minutes from the call or the answer.
-
-## The owner's own chat is always answered
-
-- **A round that read the owner's own words in the owner's own chat answers them in its own message,** and the
-  process's fixed rules hold the agent to that: every message of the owner's the round took is owed a reply
-  whatever else the round was carrying, so a skip there is only for words that ask nothing of the agent. A
-  supervisor that wants a room held to this chains an instruction stage whose text asks whether the owner's words
-  were answered.
-- **The turn is told so in as many words**: the permission a quiet instruction brings covers the instruction
-  alone, and the line a closed window puts in front of the turn withholds the silence too.
-- **A skip that comes back anyway is not taken,** and nothing asks the round a second time over its silence: where
-  the message turn skips, the round ends with nothing sent and every turn of it stands in the round log. The
-  instruction stages run only once a message stands, so they never turn a silence into a message.
-- **The round is where this is held, because the round is what consumed the messages:** they are spliced out of
-  the room's buffer as it opens and are nowhere else to be found once it has them, so a silence taken there is a
-  question of the owner's that nothing will ever come back to.
 - **The owner's own words are those filed under his sender,** on a messenger and in the console alike: words the
   account the web unit links to his sender says in the console stand under it, and another account's words stand
-  under that account's record identity and are owed nothing of this (`docs/receiver.md`, 「Console rooms and
-  accounts」).
-- **A room is judged the other way round and keeps its silence,** because there the agent is one voice among
-  several and staying out of an exchange is an answer.
+  under that account's record identity (`docs/receiver.md`, 「Console rooms and accounts」).
+- **A round is the owner's where every person whose words it took is the owner,** whatever room it is in; an agent's
+  line neither grants nor takes that, and a round of no person's words is nobody's. The words that join a working
+  round are held to it (`docs/instruction.md`, 「What came in meanwhile」).
 
 ## Replies
 
-- **Answers go out as plain messages, and pinning one to a message is the agent's own judgement.** An answer is
-  sent as a reply only where the agent marks it so, in a room whose chat service declares it can point an answer
-  at a message; where it cannot, the words simply land in the room. The receiver never pins an answer the agent
-  left unmarked and never withholds or moves a pin the agent set: when an answer is pinned, and to what, is a rule
-  the agent is given, which the round's pipeline restates where it names the mark (`docs/instruction.md`).
-- **The rule the agent is given:** a plain message is the default. A reply is for when the room has moved past the
-  message being answered, other people's words standing between them, or when the answer takes one of several
-  open questions and has to say which; never in the owner's private chat. Its target is the message the answer
-  actually answers, named by the number the transcript shows for it, never a message the answer does not
-  address, and an answer carries one reply at most.
-- **`<<REPLY:<message number>>` or `<<REPLY #<message number>>>` pins it to the message that number names,**
-  however far back it is. The number is the message's own as the transcript shows it: the road's where a road
-  numbered it, negative where the record did. A bare `<<REPLY>>`, zero, or a number too large to name a message either side of zero pins it to
-  the newest message the round answers, and a number the room's record does not hold pins it to nothing.
-- **The sentinel is stripped either way,** and every send to a chat removes any `<<REPLY>>` or `<<FOLD>>` still standing in the text as its last step, leaving one alone
-  only inside a code span or fence, where it is being quoted.
-- **Nothing checks the number beyond the room's record:** the chat service refuses a message it cannot reach, the
-  answer goes out pinned to nothing and reaches the room either way, and the room and the number it was pointing
-  at go to the log, which is how a session aiming at another room's numbers or at messages that are gone is ever
-  noticed.
-- **A message that replies to another carries that message into the transcript** on its own line: the target's
-  number, who sent it, when, and its words clipped to a couple of lines. A target the same prompt already shows
-  is pointed at by number and sender alone, since its words are on the page anyway, and a target the archive
-  does not hold is named as absent rather than left as a bare number. A reply whose sender chose a part of the
-  target to quote carries that part instead of the target's words, in all three cases, since the part is what
-  the reply answers.
+- **Answers go out as plain messages, and pinning one to a message is the agent's own judgement.** A `say` is sent
+  as a reply only where it is pinned: to the message its `replyTo` names, by that message's number in the target room,
+  or, where it names none, to the newest message the round took, in a room whose chat service declares it can point
+  an answer at a message and through a road that is not a reader's. Where a chat service cannot, the words simply
+  land in the room. A round no person's words opened pins nothing by itself.
+- **Nothing checks the number beyond the room's record:** the chat service refuses a message it cannot reach, and
+  the answer reaches the room either way.
+- **A message that replies to another names it** in its line as `[reply:<id>]` (`docs/messages.md`, 「The line
+  grammar」); the target's words are read from the room by that number. A reply whose sender chose a part of the
+  target to quote carries that part as a `quote:` note under its words, cut at the policy's limit, since the part is
+  what the reply answers.
 
 ## Folds
 
-- **Answers go out unfolded, and folding one is the agent's own judgement.** An answer folds only where the agent
-  marks it so, on a road whose dialect declares it folds (its declaration's `foldable`); the fixed system prompt carries
-  the rule for folding only on such a road. The receiver never folds an answer the agent left unmarked, whatever
-  its length, and never drops a fold the agent asked for: the send carries the decision to the chat service as its
-  `fold`, and where the fold falls in the words is the dialect's.
-- **The rule the agent is given:** an answer whose body runs long behind a lead the room reads first folds: past
-  about 600 characters or eight lines, a lead of a sentence or a short paragraph, then sections, a list, a
-  quotation, code or details a reader opens only if they want them, however warmly it is written. A short
-  answer, a back-and-forth reply of a few lines and an answer that is all one piece with no lead standing apart
-  stay open. The measure is the dialect's own fold measure, so an answer the agent folds is long enough to fold.
-- **`<<FOLD>>` in the message asks its fold.** It is the message's own mark, so it travels with the message's
-  words: whichever answer of the instruction pipeline becomes the message carries it or not, and an answer of nothing
-  but the mark is no words. It counts outside a code span or fence, where it is not being quoted, and every send
-  to a chat removes it with the other markers.
+- **Answers go out unfolded.** No send asks a fold, whatever its length, and the send carries `fold` false to the chat
+  service. A road's dialect declares whether it can fold (its declaration's `foldable`).
 - **The copy the room's record keeps carries the same decision** to the room's other providers, and every other
   line the receiver carries to a provider (a person's words, a forwarded copy, a line the record keeps) goes
   unfolded.
@@ -322,62 +262,35 @@ its rounds.
   and agent its unread lines wake, in a room the receiver listens to, handed in room order by the backlog's rule
   (`docs/messages.md`, 「Backlog」); its lines are read as the turn goes out, a room with nothing waiting is not
   served, and a line served is not served again.
-- **A lane answers one round at a time, and a round is over only once its answer has gone out.** A supervisor's
+- **A lane answers one round at a time, and a round is over only once its turn has ended.** A supervisor's
   rooms share one lane, but for each room keeping a program of its own, whose rounds go on a lane and a session
-  of their own beside the others (`docs/unified-bmo.md`, 「A room with a program of its own」). Sending is
-  not instant (the road's send may have to be waited out) so a round that counted
-  itself finished before it had sent would let the next message start a second run of the same session, and the
-  room would read two answers to one thing, the older one arriving last.
-- **A message that did not go out is sent again, and a round none of whose sends put it in fails.** The send
-  is tried on the road the turn answers on up to the round policy's `[send]` `tries`, `gap_ms` apart; each send
-  that put nothing in the room says why in the journal and in the send's `FAILED` verdict. A send that failed
-  after it may have reached the chat service, its request broken once it could have been read or its success
-  answered in a shape the route does not have, is not tried again and fails the round at once, so the room
-  never reads the message twice; a road that carried the message and gave it no number has sent it, and the
-  record keeps it under its own number (`docs/unified-bmo.md`, 「The cases」). The round counts as
-  answered, its read mark written and its window restarted, only once its message went out. A message no try
-  put in fails the round as a failure of the receiver's own, counted: its words, and every word it read
-  meanwhile, are left unread and open the next round (`docs/messages.md`, 「Read marker」), and the round's
-  failure order is raised.
+  of their own beside the others (`docs/unified-bmo.md`, 「A room with a program of its own」). The agent's sends
+  are calls inside the turn, each waiting for its road's send, so the next message never starts a second run of the
+  same session while the turn works.
+- **A line that did not go out is sent again.** A `say` of the round is tried on the road the turn answers on up to
+  the round policy's `[send]` `tries`, `gap_ms` apart; a send that put nothing in the room says why in the journal
+  and in the answer the agent's tool gets. A send that failed after it may have reached the chat service, its request
+  broken once it could have been read or its success answered in a shape the route does not have, is not tried again,
+  so the room never reads the line twice; a road that carried the line and gave it no number has sent it, and the
+  record keeps it under its own number (`docs/unified-bmo.md`, 「The cases」). A line that went out restarts the room's
+  window; a send that failed fails no round, and what the round read stays read (`docs/messages.md`, 「Read marker」).
 - **What arrives while a round is running waits in the buffer** and is read when that round hands over.
-- **Words the agent was not named in are judged first, by the agent itself.** In
-  a room that is not the owner's private chat, a round whose every message reached the session on its open window
-  alone — none of them names the agent (「The names and the window」), replies to its words or stands in a private
-  chat — opens with the agent's own judgement of whether to answer, before every pregate. The
-  judgement is one turn of the same session carrying a marker and the words being judged as data, one line each
-  naming its time, room, number and sender — whether they are said to it or want its answer. It carries nothing
-  else of the room: the room's situation note goes in with the chat turn the judgement opens, where the session has
-  not read it (`docs/instruction.md`, 「The situation note」), and the session holds what earlier turns handed it and
-  reads the room with `bmo message list` where it needs more. What the marker asks is the round policy's head and question (`chat-round.toml`, `[supervisor]`), said in
-  the fixed system prompt. The turn carries no reference and no index,
-  and nothing of it passes any gate. A turn that says nothing ends the round there: nothing is sent, the words are
-  read and the window keeps the time it had, as a skipped round leaves it, and the judgement's row of the round log
-  carries the reason it named. An answer skipping with no reason is no verdict: the same judgement turn is asked
-  once more under one line naming the form, and a second answer naming none ends the round with its reason recorded
-  as `none given`. Any other answer opens the ordinary
-  round, its reference and its pipeline. A round with a named call, a reply, words of a
-  private chat or the owner's chat skips this step. The judgement is a row of the round log of its own kind,
-  `supervisor` (`docs/instruction.md`, 「The round log」).
 - **A round goes through the receiver's own parts, every agent's conversations alike:** the turn composed by the
   window is carried into the agent's session through the agency (`POST /sessions`, `GET /sessions/{sessionId}`,
   `POST /sessions/{sessionId}/turns`, and the turn's `turn.created` and `turn.ended` on the event stream); every
-  agent's turn, every supervisor's alike, opens the same way as the round's message turn, whose answer is the
-  message, which then passes the supervisor's chain of instruction stages (`docs/instruction.md`); the message is
-  sent on the road the turn
-  answers on, then handed back to the receiver as filed. The round's session is noted, a failed round of the
-  agent's own raises its failure order, and the failure orders are looked over on the conversations' own clock.
-- **A room's words go into the working turn.** Words the room queue hands over while a turn of a round works, from
-  the round's own turn to the question that writes the message, are pushed into that turn
-  (`POST /sessions/{sessionId}/turns/{turnId}/inputs`) at the round's next look at it, with the quiet
-  instructions delivered meanwhile where the turn is the round's own (`docs/bmo-window.md`, `push`). The agent
-  judges each message: answered with the message, set aside as needing no answer, or held to be answered in a
-  round of its own (`docs/instruction.md`, 「What came in meanwhile」). What the agency says was `delivered` is the
-  round's; what is `waiting` or `refused` goes back to wait, and a `waiting` turn is offered nothing more.
-- **What no push put in waits for a question boundary:** under the round's next question, or in the one closing
-  check before the message is sent, where the agent marks it the same way. A message pushed or shown inside a
-  round opens no round afterwards unless the agent held it; only words the round neither pushed nor showed open
-  the next.
-- **A round folds its session only past the fold share:** once its answer has gone out, the session is folded as
+  agent's turn, every supervisor's alike, opens the same way, and what the agent says in it goes out as its own
+  sends (`docs/instruction.md`, 「What it is」), each handed back to the receiver as filed. The round's session is
+  noted, a failed round of the agent's own raises its failure order, and the failure orders are looked over on the
+  conversations' own clock.
+- **A room's words go into the working turn.** Words the room queue hands over while a turn of a round works are
+  pushed into that turn (`POST /sessions/{sessionId}/turns/{turnId}/inputs`) at the round's next look at it, with the
+  quiet instructions delivered meanwhile where the turn is the round's own (`docs/bmo-window.md`, `push`). The agent
+  judges each message and answers it with its own sends (`docs/instruction.md`, 「What came in meanwhile」). What the
+  agency says was `delivered` is the round's; what is `waiting` or `refused` goes back to wait, and a `waiting` turn is
+  offered nothing more.
+- **What no push put in opens the next round.** A message pushed into a round opens no round afterwards; only words
+  the round did not take open the next.
+- **A round folds its session only past the fold share:** once its turn has ended, the session is folded as
   work of its own where the context the agency reports it carrying after the round's last turn (its session
   state's `context`, `carried` against `window`) has reached the
   session's fold ratio, and not otherwise. The ratio is the agency's, read with the session's state
@@ -395,7 +308,7 @@ its rounds.
 - **A session whose program carries its own fold is never folded by the receiver:** where the session's state
   says so (`foldsItself`), no fold is judged or asked for it, whatever its context; the journal says it once for
   the session, "the program carries its fold".
-- **A round whose answer went out and whose session does not fold says why** in the service's journal, where
+- **A round whose turn ended and whose session does not fold says why** in the service's journal, where
   the reason is other than a context under the share: no session held, no context the session's state names (a
   state that could not be read, with the agency's answer, among them), a fold of the room already under way, or
   the session past its cache lifetime.
