@@ -27,10 +27,6 @@ pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
     eprintln!("{agent}: session {session}'s loads were not forgotten: {}", why.detail);
   }
 
-  if let Err(why) = super::situation::forget(db, Some(session)).await {
-    eprintln!("{agent}: session {session}'s note versions were not forgotten: {}", why.detail);
-  }
-
   if let Err(why) = forget_state(db, agent, session).await {
     eprintln!("{agent}: session {session}'s cache record was not forgotten: {}", why.detail);
   }

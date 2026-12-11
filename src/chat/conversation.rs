@@ -3780,7 +3780,7 @@ async fn update_note(
 
   let reply = carried?;
 
-  if let Err(why) = super::situation::written(db, &update, reply.session.as_deref(), &reply.text).await {
+  if let Err(why) = super::situation::written(db, &update, &reply.text).await {
     eprintln!("chat {chat_id}: the situation note was not kept: {}", why.detail);
   }
 

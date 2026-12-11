@@ -268,13 +268,6 @@ pub struct Situation {
   /// The tag the note turn's line stands under, and its words, `{room}` the room the note is of.
   pub tag: String,
   pub line: String,
-  pub previous: String,
-  /// The line the note turn carries where the room has no note yet.
-  pub none: String,
-  /// The line the messages that came in since the note last read the room's record stand under.
-  pub since: String,
-  /// The one-line marker a turn carries in the note's place where the session already read this version of it.
-  pub unchanged: String,
   pub cut: String,
   /// A first-person claim in the room's language that a reply, fix, attachment or send happened.
   pub claim: String,

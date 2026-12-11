@@ -23,7 +23,7 @@ use super::cache::{
   Leaving, Route, active_route, owe_replacement, owed_replacement, remember, reset_reason,
   settle_replacement, spend_force, waits_for_quiet,
 };
-use super::context::{loaded_in, remember_room, sent_prompt};
+use super::context::{loaded_in, remember_room};
 use super::conversation::{
   Aside, Asking, BoxFuture, Carrying, CutBy, Failure, Follower, Held, Reply, unified_session,
 };
@@ -602,11 +602,6 @@ impl Carry {
     };
     let note = note.or_else(|| lost.as_ref().map(carried_note));
 
-    // The turn is opened for the session it goes on: a situation note it carries goes whole where that session has
-    // not read this version.
-    let (sent, notes) = sent_prompt(receiver, Some(session.id.as_str()), &asking.prompt)
-      .await
-      .map_err(|why| Failure::Failed(why.detail))?;
     let loaded = loaded_in(receiver, Some(session.id.as_str()))
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
@@ -616,8 +611,8 @@ impl Carry {
     };
     // A new session's first turn opens on the handoff note, then the turn.
     let prompt = match note {
-      Some(note) => format!("{note}\n{sent}"),
-      None => sent,
+      Some(note) => format!("{note}\n{}", asking.prompt),
+      None => asking.prompt.clone(),
     };
 
     // The room's files the prompt names go with it, so the agency lays them where the session's program opens them.
@@ -914,12 +909,6 @@ impl Carry {
 
     if delivered == Delivery::Delivered {
       let _ = remember_room(receiver, &session.id, chat_id).await;
-
-      for note in &notes {
-        if let Err(why) = super::situation::keep(db, &session.id, note).await {
-          eprintln!("chat {chat_id}: the situation note's version was not kept: {}", why.detail);
-        }
-      }
 
       // A turn whose program compacted the session inside it left what it was handed, and what the session held
       // before, as a summary alone: the record of what it holds is let go as after a fold, so the next turn hands

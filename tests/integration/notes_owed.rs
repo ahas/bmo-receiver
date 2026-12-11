@@ -14,7 +14,6 @@ use bmo_receiver::chat::touch::{TouchOutcome, touch};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use receiver_codes::SessionReason;
-use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::keepalive::KEEPALIVE;
 
 use crate::integration::common::Scratch;
@@ -160,7 +159,7 @@ impl Two {
 }
 
 fn is_note_turn(prompt: &str) -> bool {
-  prompt.contains("]: situation note, room ") && prompt.contains(&CHAT_ROUND.situation.since)
+  prompt.contains("]: situation note, room ")
 }
 
 #[tokio::test]
@@ -265,7 +264,7 @@ async fn a_handoff_writes_the_notes_owed_first_and_the_fresh_session_reads_them_
   let prompts = two.session.prompts();
 
   assert!(
-    !prompts[5].contains(OWNERS_NOTE) && !prompts[5].contains(&CHAT_ROUND.situation.unchanged),
+    !prompts[5].contains(OWNERS_NOTE),
     "the fresh session reads the note once: {}",
     prompts[5]
   );
@@ -368,7 +367,7 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
   assert!(update.prompt.contains("m-003") && update.prompt.contains("m-202"), "{}", update.prompt);
   assert!(update.prompt.contains("a standing note"), "{}", update.prompt);
 
-  written(db, &update, None, "").await.unwrap();
+  written(db, &update, "").await.unwrap();
 
   assert_eq!(
     two.note_of(OWNER).await,

@@ -323,13 +323,6 @@ async fn the_release_forgets_the_receivers_records_and_reports_the_fold() {
   let round = Round::new(StandInSession::new(SESSION, ANSWER).at_generation(1), false).await;
 
   round.round(1).await;
-  round
-    .scratch
-    .run(
-      r#"INSERT INTO "bmo_session_notes" ("session_id", "chat_id", "fingerprint") VALUES ($1, $2, 'v1')"#,
-      vec![SESSION.into(), OTHER.into()],
-    )
-    .await;
   settings::set(round.scratch.db(), &state_key(AGENT, SESSION), "a cache record")
     .await
     .unwrap();
@@ -340,17 +333,6 @@ async fn the_release_forgets_the_receivers_records_and_reports_the_fold() {
 
   generation::release(&round.standing.receiver, AGENT, SESSION).await;
 
-  assert_eq!(
-    round
-      .scratch
-      .count(
-        r#"SELECT count(*) FROM "bmo_session_notes" WHERE "session_id" = $1"#,
-        vec![SESSION.into()]
-      )
-      .await,
-    0,
-    "the note versions it held are gone"
-  );
   assert_eq!(
     settings::get(round.scratch.db(), &state_key(AGENT, SESSION)).await.unwrap(),
     None,

@@ -29,6 +29,7 @@ pub mod m20261211_000078_quoted_passage;
 pub mod m20261211_000079_instruction_whisper;
 pub mod m20261211_000080_room_contexts_dropped;
 pub mod m20261211_000081_instruction_tables_dropped;
+pub mod m20261211_000082_session_notes_dropped;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -77,6 +78,8 @@ pub const INSTRUCTION_WHISPER: &str = m20261211_000079_instruction_whisper::NAME
 pub const ROOM_CONTEXTS_DROPPED: &str = m20261211_000080_room_contexts_dropped::NAME;
 /// The migration that drops the two instruction staging tables nothing reads.
 pub const INSTRUCTION_TABLES_DROPPED: &str = m20261211_000081_instruction_tables_dropped::NAME;
+/// The migration that drops the record of the situation note a session held.
+pub const SESSION_NOTES_DROPPED: &str = m20261211_000082_session_notes_dropped::NAME;
 
 /// The record an install from before 1.0.0 holds once every migration of its last release ran. Its schema
 /// is the baseline's.
@@ -170,6 +173,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261211_000079_instruction_whisper::Migration),
       Box::new(m20261211_000080_room_contexts_dropped::Migration),
       Box::new(m20261211_000081_instruction_tables_dropped::Migration),
+      Box::new(m20261211_000082_session_notes_dropped::Migration),
     ]
   }
 }

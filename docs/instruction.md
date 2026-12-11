@@ -102,16 +102,13 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   room on the agent's one session across rooms: a handoff and a keepalive touch. A round in another room never waits
   on one. A room is owed a note from the agent's answer in it until its note is updated, kept in
   `<agent>_notes_owed` (`docs/store.md`), the last of them the room last answered in.
-- **The update turn reads only what the note has not.** The turn opens on one whispered line of the system's own
-  naming the room (`chat-round.toml`, `[situation]`, `tag`, `line`), then the note as it stands and the room's messages
-  that came in since the note last read the record, the agent's own answers among them; its answer is the note, and
-  the row of the last message it read to is kept with it. The note as it stands goes whole where the session has not
-  read that version, and as the policy's one-line marker where it has (`unchanged`; the version is the note's text,
-  kept under `bmo_session_notes`, `docs/store.md`). Where the room has no note yet, the turn carries the latest
-  messages the policy names (`recent_messages`) and takes its first position at the newest of them. A turn that
-  answers nothing leaves the note's words as they stood but takes its position forward with what it read. Where more
-  messages stand between the note's mark and the newest than `gap_messages`, the update reads the newest
-  `gap_messages` alone instead of the whole gap. The note stays under `ceiling_chars`.
+- **The update turn is one line.** It is the system's own whispered line naming the room (`chat-round.toml`,
+  `[situation]`, `tag`, `line`) and carries neither the note nor the room's messages; the session reads the room for
+  itself. Its answer is the note, and the row of the last message the note has read to is kept with it, where the room
+  has no note yet at the newest of the latest messages the policy names (`recent_messages`). A turn that answers
+  nothing leaves the note's words as they stood but takes its position forward. Where more messages stand between the
+  note's mark and the newest than `gap_messages`, the position is taken over the newest `gap_messages` alone instead
+  of the whole gap. The note stays under `ceiling_chars`.
 - **The console reads the note beside each judgement.** The note as it stood when a round opened stands on every
   message that round judged (`docs/api.md`, the `Message`'s `situation`), so a message's judgement record says what the
   room's situation was as the round found it; its `changed` is false, since no round writes the note. A room answers

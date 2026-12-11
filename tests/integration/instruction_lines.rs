@@ -146,6 +146,7 @@ fn message(id: i64, sent_at: i64, text: &str) -> bmo_receiver::receiver::Inbound
     voice_seconds: None,
     voice_state: None,
     reply_to_message_id: None,
+    quoted_passage: None,
     via: "road-a".into(),
     mode: None,
     via_reader: None,

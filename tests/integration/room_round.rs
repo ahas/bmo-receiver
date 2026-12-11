@@ -958,12 +958,6 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
     .await;
   scratch
     .run(
-      r#"INSERT INTO "bmo_session_notes" ("session_id", "chat_id", "fingerprint") VALUES ($1, $2, $3)"#,
-      vec![SESSION.into(), OWNER.into(), bmo_receiver::js::bun_hash(STATE).to_string().into()],
-    )
-    .await;
-  scratch
-    .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
          VALUES ($1, 5, $1, 'tester', 1760000000000, $2, 'road-a')"#,
       vec![OWNER.into(), MISSED.into()],

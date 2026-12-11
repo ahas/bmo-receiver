@@ -9,7 +9,6 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
-use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::{Delivery, Event, Events, RunLine, Scope, Session, SessionState, Turn};
 use receiver_ports::http::{Answer, WireError};
 use serde_json::json;
@@ -409,8 +408,7 @@ impl StandInSession {
         });
       }
 
-      let hidden =
-        *self.hide_situation.lock().unwrap() && turn.prompt.contains(&CHAT_ROUND.situation.previous);
+      let hidden = *self.hide_situation.lock().unwrap() && turn.prompt.contains("]: situation note, room ");
       let number = {
         let mut turns = self.turns.lock().unwrap();
 

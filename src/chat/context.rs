@@ -26,16 +26,6 @@ pub async fn loaded_in(
   Ok(loads.into_iter().map(|load| (load.path, load.version)).collect())
 }
 
-/// The prompt a turn goes out with: a situation note it carries opened against the session, and the marks to
-/// record once the turn is delivered. Any other prompt goes as it is.
-pub async fn sent_prompt(
-  receiver: &Receiver,
-  session: Option<&str>,
-  prompt: &str,
-) -> Result<(String, Vec<super::situation::NoteMark>), Fault> {
-  Ok(super::situation::resolve(receiver.db(), session, prompt).await)
-}
-
 /// Everything read let go of a session that folds: it keeps its name and loses the detail.
 pub async fn forget_documents(receiver: &Receiver, session: Option<&str>) -> Result<(), Fault> {
   if let Some(session) = session {

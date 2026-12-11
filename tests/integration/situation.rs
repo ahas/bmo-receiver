@@ -8,7 +8,6 @@ use serde_json::json;
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{get, stood};
 use bmo_receiver::chat::situation::{note_from_answer, update_prompt};
-use receiver_policy::chat_round::CHAT_ROUND;
 
 const ROOM: i64 = -5_200;
 const OTHER: i64 = -5_201;
@@ -119,11 +118,9 @@ fn a_gap_past_the_policys_bound_is_read_as_its_newest_messages_alone() {
 
 #[test]
 fn the_note_turn_opens_on_one_whispered_session_line_naming_the_room() {
-  let prompt = update_prompt(42, None, &[]);
-  let first = prompt.lines().next().unwrap();
+  let prompt = update_prompt(42);
 
-  assert!(first.starts_with("[session][whisper][time:"), "{first}");
-  assert!(first.ends_with("]: situation note, room 42"), "{first}");
-  assert!(prompt.contains(&CHAT_ROUND.situation.none), "{prompt}");
-  assert!(prompt.ends_with(&CHAT_ROUND.situation.since), "{prompt}");
+  assert!(prompt.starts_with("[session][whisper][time:"), "{prompt}");
+  assert!(prompt.ends_with("]: situation note, room 42"), "{prompt}");
+  assert_eq!(prompt.lines().count(), 1, "{prompt}");
 }

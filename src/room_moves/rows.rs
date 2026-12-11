@@ -36,7 +36,6 @@ pub const PATH_COLUMNS: &[(&str, &str)] =
 
 /// The columns naming an agent's session, whose name ends in the room it answers where it is one room's alone.
 pub const SESSION_COLUMNS: &[(&str, &str)] = &[
-  ("bmo_session_notes", "session_id"),
   ("bmo_session_rooms", "session_id"),
   ("instruction_rounds", "session"),
   ("instructions", "session"),
