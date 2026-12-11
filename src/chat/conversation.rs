@@ -1867,7 +1867,12 @@ impl Conversations {
       return Err(format!("chat {chat_id} has fallen silent for {agent}: nothing was sent there"));
     }
 
-    if let Some(why) = target.withheld(&receiver, chat_id, via.as_deref().unwrap_or_default()).await {
+    let kept = target
+      .withheld(&receiver, chat_id, via.as_deref().unwrap_or_default())
+      .await
+      .map_err(|failure| failure.reason())?;
+
+    if let Some(why) = kept {
       println!("chat {chat_id}: the words of {agent} are withheld: {why}");
 
       return Err(why);

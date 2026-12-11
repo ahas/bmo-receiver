@@ -1052,9 +1052,9 @@ pub async fn archived_number(
 /// newest own words in the room's record are archived under; none where neither is.
 pub async fn number_in(receiver: &Receiver, chat_id: i64, agent: &str) -> Result<Option<i64>, NotReceived> {
   let designated = registered(receiver, agent).await?;
-  let given = match (&designated, receiver.roads().room_road(chat_id).await) {
+  let given = match (&designated, receiver.roads().room_road(chat_id).await?) {
     (Some(designated), Some(road)) => {
-      let identity = receiver.roads().identity_in(chat_id).await;
+      let identity = receiver.roads().identity_in(chat_id).await?;
 
       own_number(receiver, designated, &road, identity).await?
     }
