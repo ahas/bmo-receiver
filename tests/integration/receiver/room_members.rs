@@ -152,15 +152,30 @@ async fn a_room_of_two_numbered_members_names_them_off_the_kept_list_and_asks_no
   );
   let front = front(&scratch, vec![road.clone()]).await;
 
-  assert_eq!(pair_of(&front).await.0, json!(null), "a room whose members were never kept names no pair");
-  assert!(road.members_asked.lock().unwrap().is_empty(), "reading a room asks no service for its members");
+  assert_eq!(
+    pair_of(&front).await.0,
+    json!(null),
+    "a room whose members were never kept names no pair"
+  );
+  assert!(
+    road.members_asked.lock().unwrap().is_empty(),
+    "reading a room asks no service for its members"
+  );
 
   assert_eq!(get(&front, &format!("/rooms/{ROOM}/members")).await.0.as_u16(), 200);
 
   let asked = road.members_asked.lock().unwrap().len();
 
-  assert_eq!(pair_of(&front).await, (json!([11, 12]), json!([11, 12])), "the kept list of two names the pair");
-  assert_eq!(road.members_asked.lock().unwrap().len(), asked, "the room reads ask the service nothing more");
+  assert_eq!(
+    pair_of(&front).await,
+    (json!([11, 12]), json!([11, 12])),
+    "the kept list of two names the pair"
+  );
+  assert_eq!(
+    road.members_asked.lock().unwrap().len(),
+    asked,
+    "the room reads ask the service nothing more"
+  );
 }
 
 #[tokio::test]
@@ -172,7 +187,11 @@ async fn a_room_of_any_other_count_or_with_an_unnumbered_member_names_no_pair() 
       .canning(&[ChatCapability::MemberList])
       .membering(
         ROOM,
-        vec![member(Some(11), "Person One", None), member(Some(12), "Person Two", None), member(Some(13), "Person Three", None)],
+        vec![
+          member(Some(11), "Person One", None),
+          member(Some(12), "Person Two", None),
+          member(Some(13), "Person Three", None),
+        ],
       ),
   );
   let front = front(&scratch, vec![road.clone()]).await;
@@ -185,7 +204,11 @@ async fn a_room_of_any_other_count_or_with_an_unnumbered_member_names_no_pair() 
   scratch.run(r#"UPDATE "chat_listings" SET "listed_at" = 1"#, vec![]).await;
   get(&front, &format!("/rooms/{ROOM}/members")).await;
 
-  assert_eq!(pair_of(&front).await, (json!(null), json!(null)), "a member with no number leaves the pair unsaid");
+  assert_eq!(
+    pair_of(&front).await,
+    (json!(null), json!(null)),
+    "a member with no number leaves the pair unsaid"
+  );
 
   road.relisting(ROOM, vec![member(Some(11), "Person One", None)]);
   scratch.run(r#"UPDATE "chat_listings" SET "listed_at" = 1"#, vec![]).await;
