@@ -79,10 +79,7 @@ pub fn composed_head() -> &'static str {
 
 static HEAD: LazyLock<String> = LazyLock::new(|| {
   let mut sections = vec![
-    format!("{:?}", CHAT_ROUND.header),
-    format!("{:?}", CHAT_ROUND.kinds),
     format!("{:?}", CHAT_ROUND.blocks),
-    format!("{:?}", CHAT_ROUND.queue_line),
     format!("{:?}", CHAT_ROUND.relay),
     format!("{:?}", CHAT_ROUND.handed),
     format!("{:?}", CHAT_ROUND.typed),
@@ -100,7 +97,7 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
     CHAT_ROUND.instructions.again.clone(),
   ]);
 
-  let lines = format!("{}\n{}", CHAT_ROUND.scope, sections.join("\n"));
+  let lines = sections.join("\n");
 
   format!("{:x}", Sha256::digest(lines.as_bytes()))
 });

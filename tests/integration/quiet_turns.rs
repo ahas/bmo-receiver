@@ -32,8 +32,6 @@ use crate::integration::common::units::{
 const SESSION: &str = "agent-a@room";
 const TOKEN: &str = "the-token";
 const UNCALLED: &str = "words that called nobody";
-const ARCHIVED: &str = "Archived messages since your last reply";
-const BACKGROUND: &str = "Messages of this room that called nobody";
 
 fn owners_room() -> Room {
   Room {
@@ -230,11 +228,15 @@ async fn an_instruction_round_leaves_out_words_that_called_nobody_and_the_next_c
 
   let called = &room.session.prompts()[2];
 
-  assert!(called.contains(ARCHIVED) && called.contains(UNCALLED), "{called}");
+  let lines: Vec<&str> = called.lines().collect();
+
+  assert_eq!(lines.len(), 2, "the catch-up line, then the round's own: {called}");
+  assert!(lines[0].starts_with("[chat:") && lines[0].contains("[message:2]") && lines[0].ends_with(UNCALLED));
+  assert!(lines[1].contains("[message:3]") && lines[1].ends_with("the owner speaks again"), "{called}");
 }
 
 #[tokio::test]
-async fn an_instruction_round_opening_the_session_shows_words_that_called_nobody_as_background_only() {
+async fn an_instruction_round_opening_the_session_is_its_instruction_line_alone() {
   let room = OwnersChat::new(StandInSession::new(SESSION, "Here.")).await;
 
   room.uncalled(1).await;
@@ -243,8 +245,10 @@ async fn an_instruction_round_opening_the_session_shows_words_that_called_nobody
 
   let opening = &room.session.prompts()[0];
 
-  assert!(opening.contains(BACKGROUND) && opening.contains(UNCALLED), "{opening}");
-  assert!(!opening.contains(ARCHIVED), "{opening}");
+  let line = opening.lines().last().unwrap_or_default();
+
+  assert!(line.starts_with("[system][time:") && line.ends_with("]: A job of the room ended."), "{opening}");
+  assert!(!opening.contains(UNCALLED), "{opening}");
 }
 
 #[tokio::test]

@@ -5,22 +5,6 @@ use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Header {
-  pub line: String,
-  pub line_untitled: String,
-  pub privileged: String,
-  pub restricted: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Kinds {
-  pub user: String,
-  pub group: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Voice {
   /// The emotions a briefing may be said with.
   pub emotions: Vec<String>,
@@ -42,18 +26,6 @@ impl Voice {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Blocks {
-  pub archived: String,
-  pub archived_end: String,
-  pub uncalled: String,
-  pub archived_left_out: String,
-  pub waited: String,
-  pub waited_end: String,
-  pub fresh: String,
-  pub fresh_end: String,
-  pub people: String,
-  pub nothing: String,
-  pub quiet: String,
-  pub quiet_end: String,
   pub reference: String,
   pub reference_end: String,
 }
@@ -148,20 +120,6 @@ pub struct Conversation {
   pub queue_ms: u64,
   pub wait_ms: u64,
   pub window_seconds: i64,
-}
-
-/// What waits in the agent's queue behind a turn.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct QueueLine {
-  pub nothing: String,
-  pub words: String,
-  pub instructions: String,
-  pub rooms: String,
-  pub waiting: String,
-  /// What the agent may do when words wait behind its turn, said once in the room's block; a turn carries no
-  /// queue counts.
-  pub rule: String,
 }
 
 /// The answer one room sent back to another, as a quiet instruction: its tag and its words, `{chat}` the room that
@@ -316,9 +274,6 @@ pub struct Typed {
 pub struct ChatRound {
   pub recent_messages: u64,
   pub archived_messages: u64,
-  pub scope: String,
-  pub header: Header,
-  pub kinds: Kinds,
   pub voice: Voice,
   pub blocks: Blocks,
   pub reads: Reads,
@@ -326,7 +281,6 @@ pub struct ChatRound {
   pub shape: Shape,
   pub thread: Thread,
   pub conversation: Conversation,
-  pub queue_line: QueueLine,
   pub relay: Relay,
   pub handed: Handed,
   pub said: Said,

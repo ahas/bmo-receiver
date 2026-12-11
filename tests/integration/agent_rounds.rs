@@ -243,8 +243,12 @@ async fn another_supervisors_round_is_the_default_answerers_round() {
 
   let prompt = &rounds.session.prompts()[0];
 
-  assert!(prompt.contains("TURN SCOPE"), "the round is composed as every agent's is: {prompt}");
-  assert!(prompt.contains(FIRST));
+  let line = prompt.lines().last().unwrap_or_default();
+
+  assert!(
+    line.starts_with(&format!("[chat:{OWNER}][user:{OWNER}][message:1][time:")) && line.ends_with(FIRST),
+    "the round is composed as every agent's is, one tagged line: {prompt}"
+  );
   assert!(
     rounds.sent().iter().all(|send| !send.contains(ANSWER)),
     "the round's own text goes out as no message: {:?}",

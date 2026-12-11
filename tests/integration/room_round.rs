@@ -417,7 +417,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
   let next = &turns.last().unwrap().prompt;
 
   assert!(turns.len() > 1, "the next round carried a turn of its own");
-  assert!(next.contains(r#""messageIds":[1]"#), "the turn stands under the message: {next}");
+  assert!(next.contains("[message:1]"), "the turn stands under the message: {next}");
   assert!(next.contains(FIRST), "{next}");
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that answered them read them");
 }
@@ -986,32 +986,16 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
     prompt.contains("]: new session, handoff "),
     "the note rides at the head of the new session's first turn: {prompt}"
   );
-  assert!(
-    prompt.contains(STATE),
-    "the new session's first turn carries the room's state whole: {prompt}"
-  );
-  assert!(
-    !prompt.contains(&CHAT_ROUND.situation.unchanged),
-    "the state note is no marker on a handoff's first turn: {prompt}"
-  );
-  assert!(prompt.contains("Archived messages since your last reply"), "{prompt}");
+  assert!(!prompt.contains(STATE), "no turn carries the room's state note: {prompt}");
   assert!(prompt.contains(MISSED), "what the agent never read reaches the new session: {prompt}");
-  assert!(
-    !prompt.contains("left out of this block"),
-    "within the cap nothing is left out: {prompt}"
-  );
-  assert!(prompt.find(NOTE) < prompt.find(MISSED), "the note stands ahead of the turn");
+  assert!(prompt.find("]: new session, handoff ") < prompt.find(MISSED), "the note stands ahead of the words");
 
-  // The brain's rule and the session-opening index stand in the room's block, and no walk rides the turn.
-  assert!(
-    prompt.contains(&CHAT_ROUND.index.rule),
-    "the brain's rule stands in the block: {prompt}"
-  );
-  assert!(
-    prompt.contains(&fill_marks(&CHAT_ROUND.index.memories, &[("chat", &OWNER.to_string())])),
-    "the memories rule stands in the block: {prompt}"
-  );
-  assert!(!prompt.contains(&CHAT_ROUND.index.walk_head), "no walk rides the turn: {prompt}");
+  let lines: Vec<&str> = prompt.lines().collect();
+  let at = lines.iter().position(|line| line.contains(MISSED)).expect("the catch-up line");
+
+  assert!(lines[at].starts_with("[chat:") && lines[at].contains("[message:5]"), "{prompt}");
+  assert!(lines[at + 1].contains("[message:6]") && lines[at + 1].ends_with(FIRST), "{prompt}");
+  assert_eq!(lines.len(), at + 2, "the round's own line closes the turn: {prompt}");
 }
 
 #[tokio::test]
@@ -1076,14 +1060,14 @@ async fn a_turn_carries_the_newest_unread_messages_up_to_the_cap_and_counts_the_
   let prompt = &session.prompts()[1];
   let words = |n: i64| format!("unread words {n:03}");
 
-  assert!(
-    prompt.contains(&format!("Archived messages since your last reply ({cap}):")),
-    "{prompt}"
+  let chat_lines = prompt.lines().filter(|line| line.starts_with("[chat:")).count();
+
+  assert_eq!(
+    chat_lines,
+    usize::try_from(cap).unwrap() + 1,
+    "the newest unread up to the cap, then the round's own line: {prompt}"
   );
-  assert!(
-    prompt.contains("3 older unread messages"),
-    "the block counts what it left out: {prompt}"
-  );
+  assert!(!prompt.contains("older unread messages"), "no line counts what was left out: {prompt}");
   assert!(!prompt.contains(&words(4)), "the oldest unread are left in the archive: {prompt}");
   assert!(prompt.contains(&words(5)) && prompt.contains(&words(unread + 1)), "{prompt}");
   assert!(

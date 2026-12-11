@@ -1,29 +1,13 @@
-# What a round of a chat session is handed (docs/bmo-window.md, 「What every turn carries」): every fixed line its
-# prompt is written in — the scope and header lines, the blocks the room's words stand in, the notes each message
-# carries, and the lines that close the prompt; and the clocks of the conversations and the instruction pass.
+# What a round of a chat session is handed (docs/bmo-window.md, 「What every turn carries」): the fixed words of its
+# lines — the head and the notes each message carries and the tags of the system's own lines — and the clocks of the
+# conversations and the instruction pass.
 # `{name}` marks what each line carries.
 
 # How many of the room's latest messages a round reads beside its own.
 recent_messages = 30
 
-# How many of the messages a turn has not read its archived block carries at most: the newest, in their order.
+# How many of the messages a turn has not read its catch-up lines carry at most: the newest, in their order.
 archived_messages = 100
-
-# The turn's scope, one line of JSON after its opening.
-scope = "TURN SCOPE: "
-
-# The header line: the room, its title where it has one, the kind of room, the privilege the turn runs under and
-# the owner's account.
-[header]
-line = "Chat {chat} ({title}) · {kind} · {privilege} · owner {owner}"
-line_untitled = "Chat {chat} · {kind} · {privilege} · owner {owner}"
-privileged = "PRIVILEGED"
-restricted = "RESTRICTED"
-
-# What kind of room the turn is in.
-[kinds]
-user = "a user's own private chat with you, where everything they say is addressed to you"
-group = "a group chat with other members"
 
 # The emotions a briefing may be said with, in English alone, which the listeners showing a face are told; a launch
 # naming any other, a word in another language among them, is refused. A summary or a full reading is asked of the
@@ -37,24 +21,8 @@ tag = "voice"
 brief = "brief message #{id}"
 read = "read message #{id}"
 
-# The blocks the room's words stand in.
+# The blocks a document the session once read stands in.
 [blocks]
-archived = "Archived messages since your last reply ({count}):"
-archived_end = "END OF ARCHIVED MESSAGES"
-# The archived block's head on a turn no room's words opened, which carries the room's unread messages as
-# background alone: none of them called the agent, and the turn answers its quiet instructions only.
-uncalled = "Messages of this room that called nobody, since your last reply ({count}) - background only: this turn answers its quiet instructions, so give none of these an answer:"
-# The line under the archived block's head where more were unread than it carries: {count} older ones left out.
-archived_left_out = "{count} older unread messages of this room are left out of this block; they stand in the room's archive, where your tools can read them."
-waited = "Messages you waited on, still unanswered ({count}):"
-waited_end = "END OF WAITED MESSAGES"
-fresh = "New messages ({count}):"
-fresh_end = "END OF NEW MESSAGES"
-# The line under the round's words where several people said them: {count} the number of people.
-people = "These messages come from {count} people. Your answer answers each of them, so no one's words are passed over in silence."
-nothing = "No further messages arrived."
-quiet = "Quiet instruction from the system ({count}):"
-quiet_end = "END OF QUIET INSTRUCTION"
 reference = "Reference for this message ({count}):"
 reference_end = "END OF REFERENCE"
 
@@ -122,18 +90,6 @@ cut = "…"
 queue_ms = 0
 wait_ms = 10000
 window_seconds = 180
-
-# What waits in the agent's queue behind a turn, which the session reads to choose when to answer: nothing, or
-# the parts that do wait — the room's {words} not yet taken, the quiet {instructions} not yet delivered and the
-# other {rooms} waiting — joined into the one line.
-[queue_line]
-nothing = ""
-words = "{count} word(s) here"
-instructions = "{count} quiet instruction(s)"
-rooms = "{count} other room(s)"
-waiting = "YOUR QUEUE: {parts} — answer now, or take the next words in with these."
-# Said once in the room's block: a turn carries no queue counts.
-rule = "WHEN WORDS WAIT BEHIND YOUR TURN — answer now, or take the next words in with these."
 
 # The answer a room sent back to the room that wrote to it, handed to that room as a quiet instruction under the
 # tag `tag`: the room that answered ({chat}) and its {answer}.

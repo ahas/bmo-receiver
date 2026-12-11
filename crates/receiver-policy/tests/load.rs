@@ -85,9 +85,8 @@ fn the_rounds_lines_carry_their_marks() {
     CHAT_ROUND.archived_messages, 100,
     "the archived block carries 100 unread messages by default"
   );
-  assert!(CHAT_ROUND.blocks.archived_left_out.contains("{count}"));
   assert_eq!(CHAT_ROUND.line.utc_offset_minutes, 540);
-  assert!(!CHAT_ROUND.index.rule.is_empty() && !CHAT_ROUND.queue_line.rule.is_empty());
+  assert!(!CHAT_ROUND.index.rule.is_empty());
   for word in ["quiet memory", "memory_done", "memory_update"] {
     assert!(CHAT_ROUND.index.memories.contains(word), "{word}");
   }

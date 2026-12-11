@@ -17,7 +17,6 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::store::settings;
 use receiver_policy::chat_line::CHAT_LINE;
-use receiver_ports::gate::{Entry, Source};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
@@ -38,8 +37,6 @@ const OTHER: i64 = -7;
 
 const ANSWER: &str = "Here is what was asked.";
 
-const PIECE: &str = "knowledge/plans";
-const PIECE_TEXT: &str = "the plan for the week";
 
 fn owners_room() -> Room {
   Room {
@@ -109,16 +106,6 @@ async fn until(what: &str, holds: impl Fn() -> bool) {
   assert!(waited.is_ok(), "{what} never came");
 }
 
-fn piece() -> Entry {
-  Entry {
-    path: PIECE.to_owned(),
-    text: PIECE_TEXT.to_owned(),
-    source: Source::Knowledge,
-    fragment: None,
-    holds: None,
-  }
-}
-
 /// The owner's chat with the default answerer's conversations standing on the stand-in units, its session answering
 /// as the test scripts it.
 struct Round {
@@ -153,7 +140,6 @@ impl Round {
     let receiver = standing.receiver.clone();
     let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
 
-    *standing.gate.entries.lock().unwrap() = vec![piece()];
 
     let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
 
@@ -233,29 +219,9 @@ impl Round {
     tokio::time::sleep(Duration::from_millis(100)).await;
   }
 
-  /// The read marks the round logs build, the end row of each round in order.
-  async fn reads(&self) -> Vec<Value> {
-    self
-      .scratch
-      .texts(r#"SELECT "reads" FROM "instruction_rounds" WHERE "kind" = 'end' ORDER BY "id""#)
-      .await
-      .into_iter()
-      .map(|row| serde_json::from_str(&row).unwrap())
-      .collect()
-  }
-
   fn folds(&self) -> Vec<(i64, String)> {
     self.standing.brain.folds()
   }
-}
-
-fn how_of(reads: &Value, path: &str) -> Option<String> {
-  reads
-    .as_array()?
-    .iter()
-    .find(|read| read["path"] == json!(path))
-    .and_then(|read| read["how"].as_str())
-    .map(str::to_owned)
 }
 
 #[test]
@@ -282,7 +248,6 @@ async fn a_generation_the_agency_opens_releases_the_session_once_and_the_round_l
 
   round.round(1).await;
   assert!(round.folds().is_empty(), "the first generation releases nothing: {:?}", round.folds());
-  assert_eq!(how_of(&round.reads().await[0], PIECE).as_deref(), Some("attached"));
 
   // The agency opens a generation under the session as it hands it over, releasing its loads there.
   round.opens_generation(2);
@@ -292,11 +257,6 @@ async fn a_generation_the_agency_opens_releases_the_session_once_and_the_round_l
     round.folds(),
     [(BRAIN, SESSION.to_owned())],
     "the ended generation's handouts clear, once"
-  );
-  assert_eq!(
-    how_of(&round.reads().await[1], PIECE).as_deref(),
-    Some("attached"),
-    "the first turn of the new generation holds nothing"
   );
   assert!(
     round.standing.agency.loads_forgotten().is_empty(),
@@ -308,11 +268,6 @@ async fn a_generation_the_agency_opens_releases_the_session_once_and_the_round_l
   round.round(3).await;
 
   assert_eq!(round.folds(), [(BRAIN, SESSION.to_owned())], "released once and only then");
-  assert_eq!(
-    how_of(&round.reads().await[2], PIECE).as_deref(),
-    Some("held"),
-    "the same generation holds what it read"
-  );
 }
 
 #[tokio::test]
@@ -323,11 +278,6 @@ async fn a_session_resumed_on_its_generation_releases_nothing() {
   round.round(2).await;
 
   assert!(round.folds().is_empty(), "a plain turn releases nothing: {:?}", round.folds());
-  assert_eq!(
-    how_of(&round.reads().await[1], PIECE).as_deref(),
-    Some("held"),
-    "the resumed session holds what it read"
-  );
 }
 
 #[tokio::test]
@@ -368,11 +318,6 @@ async fn a_generation_the_agency_announces_for_the_one_session_across_rooms_is_r
     round.folds(),
     [(BRAIN, UNIFIED_SESSION.to_owned())],
     "the announced generation's handouts clear"
-  );
-  assert_eq!(
-    how_of(&round.reads().await[1], PIECE).as_deref(),
-    Some("attached"),
-    "the turn after the handover holds nothing"
   );
 
   round.round(3).await;

@@ -438,10 +438,8 @@ struct GivenBack {
 /// The turn of a round that is working, as what is pushed into it grows it: whether the round is the owner's and
 /// whether this turn takes quiet instructions as well as the room's words, the room's messages pushed into it and
 /// waiting for the round's marks, the instructions it took with their roads and rows, the paragraphs pushed and the
-/// instructions among them as the session read them, what it holds by path, and whether it still takes more.
+/// instructions among them as the session read them, and whether it still takes more.
 pub struct Carried {
-  round: String,
-  tools_allowed: bool,
   privileged: bool,
   takes_instructions: bool,
   shown: Vec<Inbound>,
@@ -449,7 +447,6 @@ pub struct Carried {
   settling: Vec<i64>,
   pushed: Vec<String>,
   pushed_instructions: Vec<String>,
-  holds: HashSet<String>,
   open: bool,
   shut: bool,
   pushing: bool,
@@ -466,20 +463,15 @@ pub struct Carried {
 }
 
 impl Carried {
-  /// A working turn of the round `round` opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the
+  /// A working turn of a round opened to pushes (docs/bmo-window.md, 「The openings」, `push`): the
   /// room's words where they keep the round's privilege, and the quiet instructions too where `takes_instructions`;
-  /// `holds` is what the round already holds by path, `roads` the roads it was opened with.
+  /// `roads` are the roads it was opened with.
   pub fn open(
-    round: &str,
-    tools_allowed: bool,
     privileged: bool,
     takes_instructions: bool,
-    holds: HashSet<String>,
     roads: Vec<String>,
   ) -> Self {
     Carried {
-      round: round.to_owned(),
-      tools_allowed,
       privileged,
       takes_instructions,
       shown: vec![],
@@ -487,7 +479,6 @@ impl Carried {
       settling: vec![],
       pushed: vec![],
       pushed_instructions: vec![],
-      holds,
       open: true,
       shut: false,
       pushing: false,
@@ -1253,7 +1244,7 @@ impl Conversations {
       );
 
       if pumps {
-        self.spawn_pump(chat_id, false);
+        self.spawn_pump(chat_id);
       }
     }
   }
@@ -1429,7 +1420,7 @@ impl Conversations {
 
     // The round the deadline sets going is no part of the deadline's own task.
     if pumps {
-      self.spawn_pump(chat_id, true);
+      self.spawn_pump(chat_id);
     }
   }
 
@@ -1578,14 +1569,14 @@ impl Conversations {
     };
 
     if pumps {
-      self.spawn_pump(chat_id, false);
+      self.spawn_pump(chat_id);
     }
   }
 
   async fn forward(&self, message: Inbound) {
     let chat_id = message.chat_id;
     let admins = self.0.receiver.admin_senders();
-    let (restarts, pumps, force) = {
+    let (restarts, pumps) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
         return;
@@ -1608,7 +1599,7 @@ impl Conversations {
         conv.answered = false;
       }
 
-      (restarts, !conv.in_flight, conv.expired)
+      (restarts, !conv.in_flight)
     };
 
     if restarts {
@@ -1616,7 +1607,7 @@ impl Conversations {
     }
 
     if pumps {
-      self.spawn_pump(chat_id, force);
+      self.spawn_pump(chat_id);
     }
   }
 
@@ -1633,7 +1624,7 @@ impl Conversations {
     self.remember_room(chat_id).await;
     println!("quiet instruction for chat {chat_id}: {}", text.split('\n').next().unwrap_or_default());
 
-    let (exists, pumps, force) = {
+    let (exists, pumps) = {
       let mut state = self.state();
 
       match state.active.get_mut(&chat_id) {
@@ -1642,15 +1633,15 @@ impl Conversations {
           conv.instruction_ids.extend(id);
           conv.instruction_roads.extend(via.clone());
           conv.instruction_events.extend(events.clone());
-          (true, !conv.in_flight, conv.expired)
+          (true, !conv.in_flight)
         }
-        None => (false, false, false),
+        None => (false, false),
       }
     };
 
     if exists {
       if pumps {
-        self.spawn_pump(chat_id, force);
+        self.spawn_pump(chat_id);
       }
 
       return;
@@ -1705,7 +1696,7 @@ impl Conversations {
     };
 
     if pumps {
-      self.spawn_pump(chat_id, false);
+      self.spawn_pump(chat_id);
     }
   }
 
@@ -1781,27 +1772,26 @@ impl Conversations {
       println!(
         "chat {chat_id}: the lane opens the room's next round on the words its failed rounds gave back"
       );
-      self.spawn_pump(chat_id, false);
+      self.spawn_pump(chat_id);
     }
   }
 
-  fn spawn_pump(&self, chat_id: i64, force: bool) {
+  fn spawn_pump(&self, chat_id: i64) {
     let this = self.clone();
 
-    tokio::spawn(async move { Box::pin(this.pump(chat_id, force)).await });
+    tokio::spawn(async move { Box::pin(this.pump(chat_id)).await });
   }
 
   // Whatever arrived while a reply was in flight runs as soon as that reply is done.
   fn pump_pending(&self, chat_id: i64) {
-    let pending = self.state().active.get(&chat_id).map(|conv| {
-      (
-        (!conv.instructions.is_empty() || !conv.buffer.is_empty()) && !conv.in_flight,
-        conv.expired,
-      )
-    });
+    let pending = self
+      .state()
+      .active
+      .get(&chat_id)
+      .map(|conv| (!conv.instructions.is_empty() || !conv.buffer.is_empty()) && !conv.in_flight);
 
-    if let Some((true, force)) = pending {
-      self.spawn_pump(chat_id, force);
+    if pending == Some(true) {
+      self.spawn_pump(chat_id);
     }
   }
 
@@ -2111,7 +2101,7 @@ impl Conversations {
     }
   }
 
-  async fn pump(&self, chat_id: i64, force: bool) {
+  async fn pump(&self, chat_id: i64) {
     // Words that arrive while the agent's session is replaced wait for the fresh session; the room is told so once
     // (docs/unified-bmo.md, 「Replacing the session」).
     if self.0.receiver.replacing_untold(self.lane(), chat_id) {
@@ -2221,7 +2211,7 @@ impl Conversations {
     let mut record = Record::default();
     // A round's future holds the whole of its asking: it stands on the heap, not on a worker's stack.
     let ended =
-      rounds::within(round.clone(), Box::pin(self.round(chat_id, force, &round, &mut record))).await;
+      rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await;
     let ended = self.cut_or(ended).await;
     // A round that failed for anything but a stop asked of it gives back every row and word it took, the failure
     // counted only where the agency answered it; one where the agency was unreachable holds the agent's rows until
@@ -2522,18 +2512,16 @@ impl Conversations {
   async fn round(
     &self,
     chat_id: i64,
-    force: bool,
     round: &str,
     record: &mut Record,
   ) -> Result<(), Failure> {
     let receiver = self.receiver();
-    let owner = self.owner();
 
     while self.state().folding.contains(&chat_id) {
       tokio::time::sleep(Duration::from_millis(50)).await;
     }
 
-    // The round begins here: every judgement the gate writes of it, its reference's among them, comes after.
+    // The round begins here: every judgement the gate writes of it comes after.
     let began = now_ms();
 
     // The rows waiting to ride this room's next round go in now, before the round takes what it carries.
@@ -2544,8 +2532,7 @@ impl Conversations {
       let Some(conv) = state.active.get_mut(&chat_id) else {
         return Ok(());
       };
-      let held_words = conv.held_words.clone();
-      let mut batch = held_words.clone();
+      let mut batch = conv.held_words.clone();
 
       batch.append(&mut conv.buffer);
 
@@ -2557,25 +2544,15 @@ impl Conversations {
 
       let instructions = std::mem::take(&mut conv.instructions);
       let ids = std::mem::take(&mut conv.instruction_ids);
-      let events = std::mem::take(&mut conv.instruction_events);
 
+      conv.instruction_events.clear();
       record.settling.extend(ids.iter().copied());
       record.took = batch.clone();
       record.read_before = conv.held.last_consumed_id;
 
-      (
-        held_words,
-        batch,
-        roads,
-        instructions,
-        ids,
-        events,
-        conv.room,
-        conv.first_call,
-        conv.held.clone(),
-      )
+      (batch, roads, instructions, ids, conv.first_call, conv.held.clone())
     };
-    let (held_words, mut batch, roads, mut instructions, ids, events, room, first_call, mut held) = taken;
+    let (mut batch, roads, mut instructions, ids, first_call, mut held) = taken;
     // The round's privilege is its own people's words', in any room and whatever an earlier round of the
     // conversation read; an agent's line neither grants nor takes it, and a round of no people's words is nobody's,
     // whichever room it is in (docs/unified-bmo.md).
@@ -2608,35 +2585,19 @@ impl Conversations {
       self.note_judged(chat_id, &batch).await;
     }
 
-    let final_round = force || (batch.is_empty() && !instructions.is_empty());
-    let tools_allowed = true;
-    let waited_on: HashSet<i64> = held_words.iter().map(|message| message.message_id).collect();
     let pending: HashSet<i64> = self.pending(chat_id).into_iter().collect();
-    let queue_line = self.queue_line(chat_id).await;
-    let woken = self.state().woken.get(&chat_id).cloned();
     let composed = prompt::compose(
       &receiver,
       &Round {
         agent: self.agent(),
         lane: self.lane(),
         chat_id,
-        room,
-        owner,
         batch: &batch,
         instructions: &instructions,
         instruction_ids: &ids,
-        events: &events,
-        force: final_round,
-        tools_allowed,
-        waited_on: &waited_on,
         first_call,
-        all_from_owner: held.all_from_owner,
         session: held.session.as_deref(),
         pending: &pending,
-        queue_line: &queue_line,
-        woken: woken.as_deref(),
-        reader: Some(receiver.roads()),
-        round: Some(round.to_owned()),
       },
     )
     .await
@@ -2656,11 +2617,8 @@ impl Conversations {
     self.carry_turn(
       chat_id,
       Carried::open(
-        round,
-        tools_allowed,
         held.all_from_owner,
         true,
-        composed.selection.entries.iter().map(|entry| entry.path.clone()).collect(),
         roads.clone(),
       )
       .holding(ids.clone())
@@ -2692,7 +2650,7 @@ impl Conversations {
       answers: batch.iter().map(|message| message.message_id).collect(),
       began: started,
       context: composed.context.clone(),
-      thread_mark: composed.selection.thread_mark.clone(),
+      thread_mark: None,
       standing: false,
     };
 
@@ -2807,7 +2765,7 @@ impl Conversations {
       chat_id,
       held.session.as_deref(),
       &reply.before,
-      &composed.selection.held,
+      &[],
       &reply.run.iter().cloned().collect::<Vec<_>>(),
     )
     .await;
@@ -3277,54 +3235,6 @@ impl Conversations {
     }
   }
 
-  // What waits in the agent's queue behind this turn: the room's words not yet taken, the quiet instructions not
-  // yet delivered, and the other rooms waiting their turn.
-  async fn queue_line(&self, chat_id: i64) -> String {
-    let words = self.pending(chat_id).len();
-    let (held, rooms) = {
-      let state = self.state();
-
-      (
-        state.active.get(&chat_id).map_or(0, |conv| conv.instructions.len()),
-        state
-          .active
-          .iter()
-          .filter(|(other, conv)| {
-            **other != chat_id && (!conv.buffer.is_empty() || !conv.instructions.is_empty())
-          })
-          .count(),
-      )
-    };
-    let waiting = one(
-      self.0.receiver.db(),
-      r#"SELECT count(*) AS "waiting" FROM "instructions"
-         WHERE "delivered_at" IS NULL AND "handed_at" IS NULL AND "agent" = $1
-           AND ("rides" = 0 OR ("ride_until" IS NOT NULL AND "ride_until" <= $2))"#,
-      vec![self.agent().into(), now_ms().into()],
-    )
-    .await
-    .ok()
-    .flatten()
-    .and_then(|row| row.try_get::<i64>("", "waiting").ok())
-    .unwrap_or(0) as usize;
-    let instructions = held + waiting;
-    let lines = &CHAT_ROUND.queue_line;
-    let mut parts: Vec<String> = Vec::new();
-
-    for (count, line) in [(words, &lines.words), (instructions, &lines.instructions), (rooms, &lines.rooms)]
-    {
-      if count > 0 {
-        parts.push(fill_marks(line, &[("count", &count.to_string())]));
-      }
-    }
-
-    if parts.is_empty() {
-      return lines.nothing.clone();
-    }
-
-    fill_marks(&lines.waiting, &[("parts", &parts.join(" · "))])
-  }
-
   // The words a room still has waiting for a round: its buffer and what the queue is gathering.
   /// The messages waiting for a room's next round: those its conversation holds and those its queue gathers.
   /// The words a room's conversation holds for its next look, those the queue still gathers left out: what a
@@ -3552,7 +3462,6 @@ impl Follower {
   pub async fn offer(&self) -> Option<String> {
     let chat_id = self.chat_id;
     let conversations = &self.conversations;
-    let owner = conversations.owner();
     let privileged = {
       let mut state = conversations.state();
       let carried = state.active.get_mut(&chat_id)?.carried.as_mut()?;
@@ -3567,7 +3476,7 @@ impl Follower {
     let messages = conversations.meanwhile(chat_id, privileged).await;
     // What the push takes stands with the turn until the agency answers, where a cut-off reaches it; the paragraph
     // is built from a copy.
-    let (instructions, ids, events, holds, round, consumed, tools_allowed) = {
+    let (instructions, ids) = {
       let mut state = conversations.state();
       let conv = state.active.get_mut(&chat_id)?;
       let Some(takes_instructions) = conv.carried.as_ref().map(|carried| carried.takes_instructions) else {
@@ -3595,17 +3504,8 @@ impl Follower {
         return None;
       }
 
-      let consumed = conv.held.last_consumed_id;
       let carried = conv.carried.as_mut()?;
-      let built = (
-        instructions.clone(),
-        ids.clone(),
-        events.clone(),
-        carried.holds.clone(),
-        carried.round.clone(),
-        consumed,
-        carried.tools_allowed,
-      );
+      let built = (instructions.clone(), ids.clone());
 
       carried.taken = Some(Taken {
         messages: messages.clone(),
@@ -3628,18 +3528,9 @@ impl Follower {
 
     let built = super::mid_turn::paragraph(&Push {
       receiver: &conversations.0.receiver,
-      agent: conversations.agent(),
-      owner,
-      chat_id,
-      round: &round,
       messages: &messages,
       instructions: &instructions,
       instruction_ids: &ids,
-      events: &events,
-      holds: &holds,
-      consumed,
-      tools_allowed,
-      reader: Some(conversations.0.receiver.roads()),
     })
     .await;
     let mut state = conversations.state();
@@ -3731,7 +3622,6 @@ impl Follower {
         carried.roads.extend(roads);
         carried.settling.extend(ids);
         carried.pushed.push(paragraph.text);
-        carried.holds.extend(paragraph.reference);
 
         if !paragraph.instructions.is_empty() {
           carried.pushed_instructions.push(paragraph.instructions);

@@ -128,7 +128,7 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
 ### Who a file wakes
 
 - **Most files wake nobody:** a voice note is not something a session can hear, and waking one for every note in a
-  busy room would be paid for and answer nothing, so the next turn reads the line out of the archived block like
+  busy room would be paid for and answer nothing, so the next turn reads the line among its catch-up lines like
   any other.
 - **A file is held to the same grounds as words** (`docs/wake.md`, 「Who reaches the session」), its caption
   read as its words: a caption that calls the agent by name, a reply to a message of the agent's own, the room's

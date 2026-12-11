@@ -1,26 +1,21 @@
-//! What a round of BMO's chat session is handed (docs/bmo-window.md, 「What every turn carries」): its scope and
-//! header lines, the reference the window selects, the stretch of the room archived since the last reply, the
-//! words a wait still owes and the new words, its quiet instructions cleaned, the agents' windows and the other
-//! agents' work, and the lines that close it.
+//! What a round of BMO's chat session is handed (docs/bmo-window.md, 「What every turn carries」): the lines the
+//! room's catch-up gives where its window opens again, then the batch's chat lines and the quiet instructions' lines
+//! in the order they arrived (docs/messages.md, 「The line grammar」). A turn carries no head, scope, count or
+//! closing line of its own.
 
 use std::collections::HashSet;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use serde::Serialize;
 
 use super::cache::{self, Route};
 use super::conversation::unified_session;
-use super::shape::Reading;
-use super::window::{self, Material, Selection};
+use super::shape::{Reading, sends};
 use crate::receiver::{Inbound, Receiver, Room, rows};
-use crate::roads::Roads;
 use crate::{Fault, one};
 
-use receiver_ports::gate::TurnEvent;
-
-/// What a round is composed for: its room and what the road declares of it, the words it reads, its quiet
-/// instructions with the rows and events they carry, and what the conversation knows of the round.
+/// What a round is composed for: its room, the words it reads, its quiet instructions with the rows they carry, and
+/// what the conversation knows of the round.
 pub struct Round<'a> {
   /// The agent whose turn it is.
   pub agent: &'a str,
@@ -28,55 +23,21 @@ pub struct Round<'a> {
   /// keeping a program of its own (docs/unified-bmo.md, 「A room with a program of its own」).
   pub lane: &'a str,
   pub chat_id: i64,
-  pub room: Room,
-  pub owner: i64,
   pub batch: &'a [Inbound],
   pub instructions: &'a [String],
   pub instruction_ids: &'a [i64],
-  pub events: &'a [TurnEvent],
-  /// The waiting window is over: the round must answer.
-  pub force: bool,
-  pub tools_allowed: bool,
-  /// The messages of the batch a wait held over from an earlier round.
-  pub waited_on: &'a HashSet<i64>,
   /// Whether this is the conversation's first asking, which carries what the session missed.
   pub first_call: bool,
-  pub all_from_owner: bool,
   /// The session the round goes on in, which says whether a unified session has seen this room.
   pub session: Option<&'a str>,
   /// The room's words not yet taken, which the prompt does not show.
   pub pending: &'a HashSet<i64>,
-  /// What waits in BMO's queue behind this turn.
-  pub queue_line: &'a str,
-  /// Why the session's memory was just replaced, where it was.
-  pub woken: Option<&'a str>,
-  /// The owner's reader, where a reply's picture may be fetched on demand.
-  pub reader: Option<&'a Roads>,
-  pub round: Option<String>,
 }
 
-/// The scope a round's turn is about.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Scope {
-  pub chat_id: i64,
-  pub message_ids: Vec<i64>,
-  pub reference_message_ids: Vec<i64>,
-  #[serde(skip)]
-  pub instructions: String,
-}
-
-/// A round's prompt, with what it read and what it was handed.
+/// A round's prompt, with what it read.
 pub struct Composed {
   pub prompt: String,
-  pub scope: Scope,
   pub context: Vec<(String, String)>,
-  pub selection: Selection,
-}
-
-/// The scope as the session reads it, on one line; the instructions stand in their own block.
-pub fn scope_line(scope: &Scope) -> String {
-  format!("{}{}", CHAT_ROUND.scope, serde_json::to_string(scope).unwrap_or_default())
 }
 
 /// The room's recent messages in the room shape, as a turn that reads no words of its own is handed them: a
@@ -97,19 +58,6 @@ pub async fn quiet_room(receiver: &Receiver, chat_id: i64) -> Result<Room, Fault
     private_to: facts.private_to,
     sealed: facts.sealed,
   })
-}
-
-// What kind of room the turn is in: a user's own private chat, or a group.
-async fn chat_kind(receiver: &Receiver, room: Room) -> Result<&'static str, Fault> {
-  let kinds = &CHAT_ROUND.kinds;
-
-  if let Some(person) = room.private_to
-    && receiver.units().web.user_of_sender(person).await.ok().flatten().is_some()
-  {
-    return Ok(&kinds.user);
-  }
-
-  Ok(&kinds.group)
 }
 
 // Whether the turn opens on a session that does not hold the room's conversation: a handover, to a session the
@@ -247,23 +195,6 @@ pub fn carried_unread(mut unread: Vec<Inbound>, cap: usize) -> (Vec<Inbound>, us
   (unread.split_off(left_out), left_out)
 }
 
-/// The archived block's opening: its head counting the messages it carries, and where it left older ones out,
-/// the line counting them.
-pub fn archived_head(carried: usize, left_out: usize) -> Vec<String> {
-  block_head(&CHAT_ROUND.blocks.archived, carried, left_out)
-}
-
-fn block_head(opening: &str, carried: usize, left_out: usize) -> Vec<String> {
-  let blocks = &CHAT_ROUND.blocks;
-  let mut head = vec![fill_marks(opening, &[("count", &carried.to_string())])];
-
-  if left_out > 0 {
-    head.push(fill_marks(&blocks.archived_left_out, &[("count", &left_out.to_string())]));
-  }
-
-  head
-}
-
 // The stretch of a room a turn went back and read, as one line.
 fn archive_range(chat_id: i64, messages: &[Inbound]) -> String {
   let reads = &CHAT_ROUND.reads;
@@ -281,29 +212,43 @@ fn archive_range(chat_id: i64, messages: &[Inbound]) -> String {
   )
 }
 
-// The messages a reply reached back for, which stand on their own rather than inside the stretch.
-fn quoted_range(chat_id: i64, ids: &[i64]) -> String {
-  let mut numbers: Vec<i64> = ids.to_vec();
+/// The lines a turn's words are, one to a message and one to an instruction, in the order they arrived, and the
+/// instructions' own lines as the session reads them.
+pub async fn lines_in_order(
+  receiver: &Receiver,
+  messages: &[Inbound],
+  instruction_ids: &[i64],
+  instructions: &[String],
+) -> Result<(Vec<String>, Vec<String>), Fault> {
+  let reading = Reading { receiver };
+  let mut lines: Vec<(i64, String)> = vec![];
 
-  numbers.sort_unstable();
-  numbers.dedup();
+  for send in sends(messages) {
+    lines.push((send.message.sent_at, reading.send_line(&send).await?));
+  }
 
-  let named: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
+  let mut shown = vec![];
 
-  fill_marks(&CHAT_ROUND.reads.quoted, &[("chat", &chat_id.to_string()), ("ids", &named.join(", "))])
+  if !instructions.is_empty() {
+    let notices = super::instructions::notices(receiver, instruction_ids, instructions).await;
+
+    shown = super::instructions::shown(&notices);
+    lines.extend(notices.iter().map(|notice| (notice.at, super::instructions::line(notice))));
+  }
+
+  lines.sort_by_key(|(at, _)| *at);
+
+  Ok((lines.into_iter().map(|(_, line)| line).collect(), shown))
 }
 
-/// The round's prompt.
+/// The round's prompt: the catch-up lines where its window opens again, then the words of the batch and the quiet
+/// instructions as lines in the order they arrived.
 pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed, Fault> {
-  let db = receiver.db();
-  let header = &CHAT_ROUND.header;
-  let blocks = &CHAT_ROUND.blocks;
   let chat_id = round.chat_id;
-  let mut parts: Vec<String> = Vec::new();
+  let mut lines: Vec<String> = Vec::new();
   let mut context: Vec<(String, String)> = Vec::new();
-  // The session the turn goes on, which the index counts the read entries out by and which says whether the
-  // session already holds the conversation: the one the round holds, else the one the agency stands for the
-  // agent, which a start writes nothing of.
+  // The session the turn goes on, which says whether it already holds the conversation: the one the round holds,
+  // else the one the agency stands for the agent, which a start writes nothing of.
   let standing = match round.session {
     Some(session) => Some(session.to_owned()),
     None => {
@@ -313,7 +258,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       receiver.units().agency.start(round.agent, scope).await.ok().map(|session| session.id)
     }
   };
-  // The catch-up block rides the turn that opens a conversation on the room's words, which is the room's window
+  // The catch-up lines ride the turn that opens a conversation on the room's words, which is the room's window
   // opening after it was off, and the turn that opens a session or returns to a room; never an ordinary round. A
   // session fresh to the room reads the room's recent messages there before it answers.
   let reopening = round.first_call && !round.batch.is_empty();
@@ -323,195 +268,17 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     .into_iter()
     .filter(|message| !round.pending.contains(&message.message_id))
     .collect();
-  let (archived, left_out) = carried_unread(unread, CHAT_ROUND.archived_messages as usize);
-  let recent_rows: Vec<Inbound> = rows::recent_messages(db, chat_id, CHAT_ROUND.recent_messages, "")
-    .await?
-    .into_iter()
-    .filter(|message| !round.pending.contains(&message.message_id))
-    .collect();
-  // The room's recent messages, what it missed and the batch, once each, the first place each stands.
-  let mut recent: Vec<Inbound> = Vec::new();
-
-  for message in recent_rows.iter().chain(archived.iter()).chain(round.batch.iter()) {
-    match recent.iter().position(|one| one.message_id == message.message_id) {
-      Some(at) => recent[at] = message.clone(),
-      None => recent.push(message.clone()),
-    }
-  }
-
-  // The scope line leads the prompt but carries the cleaned instructions, so its place is kept here.
-  let scope_at = parts.len();
-
-  parts.push(String::new());
-
-  let shown: HashSet<i64> =
-    archived.iter().chain(round.batch.iter()).map(|message| message.message_id).collect();
-  let title = rows::chat_title(db, chat_id).await?;
-  let kind = chat_kind(receiver, round.room).await?;
-  let privilege = if round.all_from_owner { &header.privileged } else { &header.restricted };
-  let owner = round.owner.to_string();
-
-  parts.push(match &title {
-    Some(title) => fill_marks(
-      &header.line,
-      &[
-        ("chat", &chat_id.to_string()),
-        ("title", title),
-        ("kind", kind),
-        ("privilege", privilege),
-        ("owner", &owner),
-      ],
-    ),
-    None => fill_marks(
-      &header.line_untitled,
-      &[
-        ("chat", &chat_id.to_string()),
-        ("kind", kind),
-        ("privilege", privilege),
-        ("owner", &owner),
-      ],
-    ),
-  });
-
-  let reading = Reading { receiver };
-  let recent_lines = reading.lines(&recent).await?;
-  let selection = window::select(
-    receiver,
-    &Material {
-      agent: round.agent,
-      chat_id,
-      room: round.room,
-      messages: round.batch,
-      instructions: round.instructions,
-      said: &[],
-      events: round.events,
-      recent: &recent_lines,
-      holds: None,
-      round: round.round.clone(),
-      session: standing.as_deref(),
-    },
-  )
-  .await?;
-  let instructions = round.instructions.join("\n\n");
-  let scope = Scope {
-    chat_id,
-    message_ids: round.batch.iter().map(|message| message.message_id).collect(),
-    reference_message_ids: archived.iter().map(|message| message.message_id).collect(),
-    instructions: instructions.clone(),
-  };
-
-  parts[scope_at] = scope_line(&scope);
+  let (archived, _) = carried_unread(unread, CHAT_ROUND.archived_messages as usize);
 
   if !archived.is_empty() {
     context.push(("archive".to_owned(), archive_range(chat_id, &archived)));
-
-    let lines = reading.lines(&archived).await?;
-
-    parts.push(String::new());
-    parts.extend(archived_head(lines.len(), left_out));
-    parts.extend(lines);
-    parts.push(blocks.archived_end.clone());
+    lines.extend(Reading { receiver }.lines(&archived).await?);
   }
 
-  // What an earlier round waited on stands apart, as words the session has not answered.
-  let waited: Vec<Inbound> = round
-    .batch
-    .iter()
-    .filter(|message| round.waited_on.contains(&message.message_id))
-    .cloned()
-    .collect();
-  let fresh: Vec<Inbound> = round
-    .batch
-    .iter()
-    .filter(|message| !round.waited_on.contains(&message.message_id))
-    .cloned()
-    .collect();
-
-  if !waited.is_empty() {
-    let lines = reading.lines(&waited).await?;
-
-    parts.push(String::new());
-    parts.push(fill_marks(&blocks.waited, &[("count", &lines.len().to_string())]));
-    parts.extend(lines);
-    parts.push(blocks.waited_end.clone());
-  }
-
-  if !fresh.is_empty() {
-    let lines = reading.lines(&fresh).await?;
-
-    parts.push(String::new());
-    parts.push(fill_marks(&blocks.fresh, &[("count", &lines.len().to_string())]));
-    parts.extend(lines);
-    parts.push(blocks.fresh_end.clone());
-  } else if round.instructions.is_empty() {
-    parts.push(String::new());
-    parts.push(blocks.nothing.clone());
-  }
-
-  // Words of several people are each answered or set apart by mark, so no one's words pass unanswered in
-  // silence (docs/instruction.md, 「What came in meanwhile」).
-  let people = speakers(round.batch);
-
-  if people > 1 {
-    parts.push(fill_marks(&blocks.people, &[("count", &people.to_string())]));
-  }
-
-  if !round.instructions.is_empty() {
-    let notices = super::instructions::notices(receiver, round.instruction_ids, round.instructions).await;
-
-    parts.push(String::new());
-    parts.push(fill_marks(&blocks.quiet, &[("count", &notices.len().to_string())]));
-    parts.extend(super::instructions::shown(&notices));
-    parts.push(blocks.quiet_end.clone());
-  }
-
-  // What the gate attaches stands after the turn's words, so the session reads what came in before it decides
-  // whether to look anything up; a person's own thread from their group rooms goes in beside it whole
-  // (docs/bmo-window.md, 「What every turn carries」). The brain's index and the closing rules stand in the
-  // room's block, never in the turn.
-  if !selection.block.is_empty() {
-    parts.push(String::new());
-    parts.push(selection.block.clone());
-  }
-
-  // The language an answer is written in is the agent's own judgement, from the person and the room as the
-  // brain holds them; no line of the turn names one (docs/answer-checks.md). The closing rules stand in the
-  // room's block, never in the turn.
-
-  // A reply whose target the prompt does not otherwise show pulls that message out of the archive on its own.
-  let quoted: Vec<i64> = archived
-    .iter()
-    .chain(round.batch.iter())
-    .filter_map(|message| message.reply_to_message_id)
-    .filter(|id| !shown.contains(id))
-    .collect();
-
-  if !quoted.is_empty() {
-    context.push(("archive".to_owned(), quoted_range(chat_id, &quoted)));
-  }
-
-  // A session reads a room's situation note once (docs/instruction.md, 「The situation note」): the round's turn
-  // carries its place at its head, above the room's words, filled where the session the turn settles on holds
-  // none of this room.
-  let prompt = format!("{}\n\n{}", super::situation::first_reading(chat_id), parts.join("\n"));
+  lines.extend(lines_in_order(receiver, round.batch, round.instruction_ids, round.instructions).await?.0);
 
   Ok(Composed {
-    prompt,
-    scope,
+    prompt: lines.join("\n"),
     context,
-    selection,
   })
-}
-
-/// How many people said the words given: each sender once, a message naming no sender counted by the name it
-/// came under.
-pub fn speakers(words: &[Inbound]) -> usize {
-  words
-    .iter()
-    .map(|message| match message.sender_id {
-      Some(sender) => sender.to_string(),
-      None => format!("name:{}", message.sender_name),
-    })
-    .collect::<HashSet<String>>()
-    .len()
 }

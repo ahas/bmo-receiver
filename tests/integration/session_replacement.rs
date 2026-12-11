@@ -170,10 +170,10 @@ async fn two_rounds_of_a_room_on_an_unmoved_head_go_on_the_one_session() {
 
   let prompts = unified.session.prompts();
 
-  // The two turns differ in their scope line and their words, and neither replaces the session.
+  // The two turns differ in their words, each one tagged line, and neither replaces the session.
   assert_eq!(prompts.len(), 2, "{prompts:?}");
   assert_ne!(prompts[0], prompts[1]);
-  assert!(prompts[0].contains("TURN SCOPE") && prompts[1].contains("TURN SCOPE"));
+  assert!(prompts[0].ends_with("the first words") && prompts[1].ends_with("the second words"));
   assert!(unified.standing.agency.ended().is_empty(), "no session was ended");
 
   assert!(

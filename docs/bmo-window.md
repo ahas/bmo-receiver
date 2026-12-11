@@ -97,7 +97,7 @@ is written.
 
 - **The session handover** is not a turn. The note a replaced session leaves rides at the head of whichever
   turn first goes out on the new session, and that turn came through the window like every other: it goes whole,
-  the room's messages archived since the agent last answered there with it, up to the archived block's cap
+  the room's messages archived since the agent last answered there with it, up to the catch-up cap
   (「What every turn carries」).
 - **Not turns at all:**
   - Another agent's wait come due or memory event never reaches the default answerer: it wakes its own agent
@@ -347,154 +347,42 @@ round.
 
 ## What every turn carries
 
-Every opening is composed the same way, whatever brought it. The receiver hands the gate the turn's envelope
-(`POST /reference/selected`, `docs/boundary-api.md`, 「The gate」) and puts in the turn what the gate answers;
-which of the brain's material that is, is the gate's decision alone (the gate's `docs/reference-selection.md`).
+A turn is lines and nothing else (`docs/messages.md`, 「The line grammar」): no scope line, no head naming the room,
+no block with a count or an end line, no reference, no queue line and no closing rule. The receiver composes it from
+what the room brought and hands the gate nothing: what the brain holds of the room and its people is the agent's to
+read from the brain itself.
 
-- **What the receiver hands the gate:**
-  - the room, and the message the turn stands under;
-  - the turn's lines: the room's new words, each as its sender and text, each quiet instruction's text as a
-    line of the agent's own, and the words of a console talk. A turn with no line at all hands none;
-  - the numbers of the people who spoke this turn;
-  - the situation: the turn's agent, the room's kind, the events the turn carries and the moment it is asked;
-  - the room's audience for the turn's agent, whether anyone outside the company of its owner sits there
-    (`docs/receiver.md`, 「Whether someone outside the company sits in a room」), read only where the agent's brain
-    and reference are on;
-  - for what a round puts into its turns after its own — a push, or the words a later question carries — what
-    the round already holds, so nothing it carries is handed again (「The openings」 below), and the round the
-    turn belongs to;
-  - whether anybody spoke: one test, kept beside the turn's shape: a message of anyone but the agent, or words
-    handed in from the console. A turn it answers no to brought the system's own lines alone: a notice turn;
-  - what the turn answered already, where it is asked again, the gates switched off for the agent, and whether
-    the turn's road records its gates.
-- **What the gate decides:** the entries the turn carries, all of the turn's agent's own and of rows marked for
-  every agent, never another agent's. Nothing of a room attaches for standing there, and no gate picks: the gate
-  answers what attaches without a pick — the head of the standing sheet of each person who spoke, the org sheet of
-  the person the agent serves, the sheet of the rows the services of the deployment left standing in the agent's
-  brain (the brain's `docs/design.md`, 「What a holder leaves」), the room's due memories, the errands whose event
-  has come, at most three, and the rows the turn's events wake. The room's situation rules, its other memories and the
-  brain's references are no turn's to be handed, and neither is any sheet, the holders' among them: those come
-  only as the gate's answer, never from the room's block. The agent reads what else it needs through the index.
-  A turn with no line at all still carries what attaches.
-
-**A supervisor whose brain or reference is off asks the gate for no core.** Its turns carry no entry the gate
-would attach, and its room's block no index, hint or due line, nor the block's rules about the index; a person's own
-thread still goes in (`docs/instruction.md`, 「A supervisor whose brain or reference is off」). Everything below holds
-for a supervisor whose brain and reference are both on, which every supervisor is unless its settings say
-otherwise.
-
-**What the gate answers is the turn's core and goes in whole.** Each entry goes to the session in full once per
-version, then as a mark naming it while the session holds that version, in one reference block with a person's
-own thread. A block whose every entry the session holds brings nothing new and goes out of the turn whole, so a
-turn of a conversation already talking carries its lines alone.
-
-The brain's index is not carried by a turn. It rides the room's block, the session's system prompt, when the
-block goes in full — the session's opening on that room — and the agent reads anything more it needs itself:
-
-- **One line, once** — the system documents, the room's situation rules, knowledge, the people the brain knows, the
-  room's memories and the organisation's, the memories of the units the agent's owner stands in beyond the org
-  sheet a turn carries, each with how many entries of it the session had not read when it opened and, where the
-  gate gives one, what changed in it lately (`chat-round.toml`, `[index]`). An entry the session holds at its
-  version, by the agency's record of the session's loads (`GET /session-loads/{sessionId}`), is read and counted
-  out.
-- **Then one hint:** recall what the brain holds before answering a request, unless the session already did. It
-  closes the index the opening block carries. The block's standing rule for the brain says the same as guidance
-  rather than a procedure (`chat-round.toml`, `[index]`, `rule`): the brain is the agent's own memory, so before it
-  answers anything but plain chatter it recalls what the brain holds of the situation, unless it already did in this
-  session, and lets that shape what it does; the brain finds things by meaning, so it is asked in whatever words
-  fit, and its lessons come up with the rest. Before it speaks about someone or to someone, even a person only
-  mentioned, it looks them up in its people book, since a turn's sheet carries only the head of a speaker's record
-  and nothing of a person mentioned. Nothing counts or holds it to having recalled; the hard rule stands in the
-  instruction pipeline's `facts` question: nothing unread is spoken of as fact.
-- **A correction becomes a lesson in the same round.** Where someone corrects the agent, because it misread what
-  they asked, did the wrong thing or they say how it should have been, the same rule has it write the lesson into
-  its brain then, as what to do next time and the situation it is for, sharpening a lesson it already holds rather
-  than writing a second, so it finds the lesson when the situation comes again.
-- **Then the due line, where the brain said a consolidation was due at that opening.** The receiver asks the
-  agent's brain whether one is (`docs/boundary-api.md`, 「The brain」), and where it answers `consolidationDue`
-  true the line stands after the hint (`chat-round.toml`, `[index]`, `due`). The room's block also carries the
-  standing rule that the `memory` question consolidates when the brain has unconsolidated episodes
-  (`docs/instruction.md`, 「The stage chain and its texts」); a brain that does not answer, or answers false, carries no due line.
-- **The counts are the gate's** (`GET /reference/index`, `docs/boundary-api.md`, 「The gate」): its `unread`, what
-  the session's loads do not hold, and its `hint`, one line of what changed in the last three days. A piece the
-  session already loaded is counted out of its group. Where the gate serves no index, the hint and the due line
-  stand with no group counted.
-- **No walk rides a turn.** A new session opens on its handoff note and then the room's block, whose own-room
-  index is the only one that turn carries; each later room's opening block carries that room's index in turn.
-- **A person's own thread** from the group rooms they share with the agent, handed to a turn in their private
-  room (`docs/unified-bmo.md`), is the receiver's own words of rooms rather than the brain's. It is handed whole
-  the first time and then only the lines added since the last line it handed, under the same path and a heading
-  saying so; a turn with no new line attaches nothing and the pipeline record lists the piece as `held`. The mark is
-  the thread's own, kept under `thread_mark:<path>` in the settings: a session folded, replaced or started again
-  is handed only what came after it, within the days the thread reaches, so the raw lines a session has already
-  read are never handed to the next one again.
-- **A turn's material is handed once.** The round's first turn carries the core's documents and references and
-  the room's words whole; a later round of the same turn carries each as a line and only what is new whole, under
-  the turn's own mark (`docs/instruction.md`, 「The turn's mark」).
-- **The room's situation** is the receiver's own note, one row a room (`docs/instruction.md`, 「The situation note」):
-  it is written when the session leaves the room, before a handoff and on a touch, and the round that first takes
-  a session into the room reads it, in its judgement turn or at the head of its message turn, ahead of the room's
-  words. It is no reference document,
-  it stands nowhere in the core, and it is not a brain memory. A session reads a room's note once: a round
-  carries it only where the session holds none of that room, which is its first round there since it opened,
-  folded or was handed over. The turn that updates a note carries the note whole where the session has not read
-  that version and otherwise the policy's one-line marker that it is unchanged
-  (`chat-round.toml`, `[situation]`, `unchanged`); what a session holds is kept under `bmo_session_notes`
-  (`docs/store.md`).
-- **The room's brief** is what the service holding the room says the room is for (`docs/api.md`, 「Rooms」), and it
-  rides that room's turns alone, never the system prompt, so no change of it moves the cached prefix. It goes in
-  whole after the room's block where the block goes in full, the session's opening on that room; and where the
-  session already holds the room and the brief it last read differs from the one standing, the turn carries one
-  line saying the brief changed, with its new text, or that it was taken away (`chat-line.toml`, `[room]`,
-  `brief`, `brief_changed`, `brief_cleared`). The version a session read is kept with the agency's record of its
-  loads, under `room-brief/<room>`, as the room's block is; the brief is no part of the block's own version, so a
-  change of it never sends the block again. A room with no brief carries none.
-- **The memories entry carries data alone.** How it is read stands in the room's block (`chat-round.toml`,
-  `[index]`, `memories`): that these are the agent's own quiet memory, never recited and never brought up unless
-  someone asks, acted on when their time comes; how an item is checked off with `memory_done`; and how a state is
-  moved with `memory_update`, or released when it ends. The entry itself carries only its head, its rows and the
-  line on those not carried.
-- **The block stands after the turn's words and instructions,** ahead of the round's marker, so a session reads
-  what came in before it decides whether to look anything up. The turn carries no closing lines: the closing
-  rules, the queue rule and the brain's rule stand in the room's block.
-
-Beside the reference, a turn carries the room's messages the agent has not read:
-
-- **A turn that opens or returns carries everything since the agent last answered there:** the archived block
-  rides the turn that opens a session holding nothing (a handover, whether the session was replaced or the
-  agency opened it fresh) and the first turn in a room the agent's one session has not answered in (a return),
-  with every message after the room's read marker.
-- **An ordinary round carries what its session was never handed:** its session holds every message a turn put
-  into it, so the block carries only the messages after the room's read marker that no turn handed it — words
-  that called nobody, said in a group room before someone called the agent — leaving the agent's own out. A
-  round with none such carries no block. The words that arrived after its message turn went out and no push put
-  in still stand in the closing check (`docs/instruction.md`, 「What came in meanwhile」). A round no room's
-  words opened carries none of them (「Quiet instruction」).
-- **At most a set number of them:** the archived block carries the newest unread messages in their order, as
-  many as the chat round's policy sets (`archived_messages`, 100 by default). Where more were unread, the block
-  says in one line how many older ones it left out and that they stand in the room's archive, where the agent's
-  own tools read them; the turn's scope names only the messages the block carries.
+- **The words, in the order they arrived.** One chat line to each message of the batch and one system line to each
+  quiet instruction, by the time each carries (`chat-round.toml`, `[line]`); a turn of two messages and one
+  instruction is three lines.
+- **A turn that opens or returns is preceded by what the agent missed.** The room's window opening again, a session
+  that holds nothing (a handover, whether the session was replaced or the agency opened it fresh) and the first turn
+  in a room the agent's one session has not answered in carry every message after the room's read marker, the agent's
+  own among them where the session lacks them, as chat lines of their own ahead of the batch's.
+- **An ordinary round carries only what its session was never handed:** the messages after the read marker that no
+  turn put into the session, words that called nobody said in a group room before someone called the agent, the
+  agent's own left out. A round with none such carries no catch-up lines, and a round no room's words opened carries
+  none (「Quiet instruction」).
+- **At most a set number of them:** the catch-up is the newest unread messages in their order, as many as the
+  policy sets (`archived_messages`, 100 by default). Older ones stand in the room's archive, where the agent's own
+  tools read them; no line counts them.
 - **A job's report is not among them.** It is no message of any room: the agent is handed it with the job's
-  ending and tells the requester in its own words, so what a later turn reads of it is the agent's own answer in
-  its session (`docs/voiced-notices.md`, 「A job's end」).
+  ending and tells the requester in its own words (`docs/voiced-notices.md`, 「A job's end」).
+- **The room's situation note** is the receiver's own note, one row a room (`docs/instruction.md`, 「The situation
+  note」), written when the session leaves the room, before a handoff and on a touch. No turn carries it: the agent
+  keeps what it knows of a room in the brain, and the note turn writes it there.
 
 ## The openings
 
-- **`round`**: a room's words, its quiet instructions, or both. The window selects over the batch and the
-  instructions, with the instructions' events.
+- **`round`**: a room's words, its quiet instructions, or both, as lines in the order they arrived.
 - **`push`**: what came for the room while a turn of its round works, put into that turn at its next look, where
   the agent's program takes it between tool calls.
   - **What it carries.** The room's words the room queue handed over since the turn went out, and the quiet
-    instructions delivered meanwhile, in one paragraph: the short marker that names the push, what arrived as
-    data, the messages as a round's block renders them, each line with its time, its room, its number, its sender and its words, the
-    numbers named as added to the turn's scope, then the instructions in their own block. A push that carries
-    quiet instructions and none of the room's words adds one line to its opening (`kept`): the message written
-    before it stands and goes out unless the turn writes a new one, so writing nothing keeps it. No other
-    instruction sentence stands in it: what the marker means stands in the room's block. No piece goes in with it: the
-    brain's index went in with the room's block at session opening.
+    instructions delivered meanwhile, in one paragraph: the lines a round's own turn is made of, chat lines and
+    system lines in the order they arrived, with no marker, count or scope line of their own.
   - **Only this room's words.** The push takes its messages from the room's own conversation, keyed by its chat
     id, and its quiet instructions from that same room's rows: another room's message or instruction never joins
-    it, and the block names only this room's own message numbers. A test pins this isolation.
+    it, and its lines name only this room's own message numbers. A test pins this isolation.
   - **Which turns take it.** The round's own turn, its message turn, takes the room's words and the quiet
     instructions. The closing check and the instruction stages take no
     push, and words that come while they work wait (`docs/instruction.md`, 「What came in meanwhile」).
@@ -506,15 +394,6 @@ Beside the reference, a turn carries the room's messages the agent has not read:
   - **The round's privilege holds.** The room's words go in only where they keep the round's standing, read as
     the closing check reads it (`docs/instruction.md`, 「What came in meanwhile」); the others wait and open the
     round after.
-  - **The judgement is the agent's.** The room's block says, for the marker, that the words arrived while this
-    answer was being made and that each is judged on its own: a message that asks something new or changes what was asked is answered in
-    the reply being made, a cancellation or a correction heeded at once, the work it cancels stopped and the
-    reply saying so; a message that needs an answer of its own that does not fit this reply is held with
-    `<<SEPARATE #<number>>>`; a message that only continues or restates what this reply already answers is set
-    aside with `<<DONE #<number>>>`. The block also says that what is written after the marker replaces the
-    reply written before it, so a reply that changes is written whole after it, and that writing nothing after
-    it keeps the reply written before it, as it does in every round where a message stands
-    (`docs/instruction.md`, 「What it is」).
   - **How the round settles each pushed message.** A pushed message is shown to the round as one in the closing
     check is, and the round settles it by the marks its answers set (`docs/instruction.md`, 「What came in
     meanwhile」): one marked neither way is the round's own, answered or heeded by its message, the read mark
@@ -571,37 +450,25 @@ flowchart TD
   P[A person types a line] --> H[The program's submit hook]
   H -->|the place names a run of the system's| L[Left as it is]
   H -->|a person's turn| C[The agency's typed-line hook]
-  C --> W[The window composes<br/>a round of the owner's chat]
+  C --> W[The receiver tags the line]
   W --> X[Hook context<br/>beside the line]
   X --> M[The model]
 ```
 
 - **What it is:** a line a person types into the program standing in the default answerer's pane, rather than words
   the system puts in. It holds on whichever road the program is on.
-- **Whose it is:** the owner's. The line carries no sender, and only the owner reaches the agent's program, so
-  it is composed as the owner's: the owner's id with the owner mark, with the privilege of the owner's own
-  room. While the program answers it, the turn is the owner's own for his own data's tools, as the agency reads
-  it (`docs/api.md`, 「Supervisors」).
-- **Which room:** the private room of the account owning the agent, the room a console talk runs as. The session is the program's own,
-  which the reference documents and the room's block are settled against.
-- **What it is handed:** what a round of that private room would carry for one new message of the
-  owner's, made by the round's own prompt builder and the window's own selection, then opened the way a round's
-  run is opened on its way out:
-  - the reference selected over the line, each document in full or as a mark as the session holds it, and the
-    room's block where the session does not hold it;
-  - the turn scope and the line itself as the one new message; the closing rules, the queue rule, the
-    brain's rule and the memories rule stand in the room's block;
-  - headed by a marker and, as data, the line saying the owner typed it into the program and that its number
-    `#0` is no message of the archive; the rule the marker stands for — that the answer is read on that screen
-    and goes to no room, and that a composition the program keeps in a file is read whole before answering —
-    stands in the room's block.
+- **Whose it is:** the owner's. The line carries no sender, and only the owner reaches the agent's program. While
+  the program answers it, the turn is the owner's own for his own data's tools, as the agency reads it
+  (`docs/api.md`, 「Supervisors」).
+- **Which room:** the private room of the account owning the agent, the room a console talk runs as.
+- **What it is handed:** one system line under the tag `typed` (`chat-round.toml`, `[typed]`), the line as typed and
+  the moment it was typed (`[typed][time:…]: <line>`). Nothing else rides it: no reference, no room block and no
+  scope; the program's own session already holds what a round would add.
 - **How it reaches the model:** the agency asks the `typed-line` hook with the line and the session, and the
   program puts the composition beside the line as the hook's added context; the model reads the line as typed
   and the composition carrying it, never the composition alone.
 - **Once for each typed line:** the hook runs when a prompt is submitted and at no other time, and the context
   is written into the session's record with the line, so it is never composed twice and the prefix cache holds.
-  What went in full is recorded against the session, as a round's run records it, so the next round sends those
-  documents as marks.
 - **What is left alone:** a prompt submitted while the agent's place names a run of the system's (every round,
   fold and touch the system puts in, which carries its own composition), a word the system pushed into its
   round that the program took only after the turn had ended, a slash command, and every other agent's program:

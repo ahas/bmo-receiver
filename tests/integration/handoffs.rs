@@ -19,7 +19,6 @@ use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use receiver_policy::chat_line::CHAT_LINE;
-use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Turn;
 use serde_json::json;
 
@@ -284,7 +283,7 @@ fn owners_room() -> Room {
 }
 
 #[tokio::test]
-async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_rooms_words_then_the_brain()
+async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_rooms_words()
 {
   const MISSED: &str = "words said while the handoff was under way";
 
@@ -363,18 +362,11 @@ async fn the_next_fresh_sessions_first_turn_opens_on_the_kept_handoff_then_the_r
 
   let prompt = &session.prompts()[0];
   let note = prompt.find(NEW).unwrap_or_else(|| panic!("the handoff is not carried: {prompt}"));
-  let brain = prompt
-    .find(&CHAT_ROUND.index.hint)
-    .unwrap_or_else(|| panic!("the brain's index is not in the room's block: {prompt}"));
   let missed = prompt
     .find(MISSED)
     .unwrap_or_else(|| panic!("the words said meanwhile are not carried: {prompt}"));
 
-  assert!(
-    note < brain && brain < missed,
-    "the handoff, then the room's block with the brain's index, then the words: {prompt}"
-  );
-  assert!(!prompt.contains(&CHAT_ROUND.index.walk_head), "no walk rides the turn: {prompt}");
+  assert!(note < missed, "the handoff, then the words: {prompt}");
   assert_eq!(
     settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(),
     None,
@@ -583,7 +575,7 @@ async fn words_said_while_a_session_is_handed_off_are_the_fresh_sessions_first_t
   let words = first.find(MEANWHILE).unwrap_or_else(|| panic!("the words are not carried: {first}"));
 
   assert!(note < words, "the handoff, then the words: {first}");
-  assert!(first.contains(r#""messageIds":[1]"#), "the turn stands under the words: {first}");
+  assert!(first.contains("[message:1]"), "the turn stands under the words: {first}");
   assert_eq!(session.refused(), 0, "the round waited behind the handoff");
 }
 
@@ -617,7 +609,7 @@ async fn words_a_failed_round_gave_back_go_to_the_fresh_sessions_first_turn_once
   let words = first.find(WAITING).unwrap_or_else(|| panic!("the words are not carried: {first}"));
 
   assert!(note < words, "the handoff, then the words: {first}");
-  assert!(first.contains(r#""messageIds":[1]"#), "the turn stands under the words: {first}");
+  assert!(first.contains("[message:1]"), "the turn stands under the words: {first}");
 }
 
 #[tokio::test]
@@ -663,7 +655,7 @@ async fn a_round_refused_because_the_session_is_in_another_turn_waits_for_it_and
   let sent = &session.prompts()[1];
 
   assert!(sent.contains(WORDS), "the round sent its turn again once the other ended: {sent}");
-  assert!(sent.contains(r#""messageIds":[1]"#), "{sent}");
+  assert!(sent.contains("[message:1]"), "{sent}");
 }
 
 #[tokio::test]

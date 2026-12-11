@@ -304,7 +304,6 @@ pub async fn room_context(
   }
 
   parts.extend([
-    CHAT_ROUND.queue_line.rule.clone(),
     said.voice.clone(),
   ]);
 

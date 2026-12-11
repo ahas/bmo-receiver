@@ -360,8 +360,7 @@
   new session holds no version of it (`docs/bmo-window.md`, 「What every turn carries」), and the turn as it would
   have gone to the old session, the room's messages archived since the agent last answered there among them, so what arrived
   while the handover was under way and the old session never read stands right behind the handoff, up to the
-  archived block's cap: the newest of them, with a line counting the older ones left in the room's archive
-  (`docs/bmo-window.md`, 「What every turn carries」); the room's block carries the brain's index at that opening.
+  catch-up cap: the newest of them (`docs/bmo-window.md`, 「What every turn carries」).
 - **Every word the old session left unanswered is the fresh session's to answer.** Words a failed round gave back,
   words buffered for a round still to come and words that arrived while the handover held the agent's turn go to
   the fresh session's first turn in their room as its new messages, right behind the handoff note, never only as
@@ -379,9 +378,9 @@
   later rounds need it. It is a hint and no obligation.
 - **Only the one session is replaced this way.** The receiver judges a replacement only for an agent whose row
   keeps one session across its rooms; a room's own session is the agency's to resume.
-- **Moving between rooms carries no summary of a room:** the room's block and its archived messages since the
-  agent last answered there, up to the archived block's cap, are what a turn that returns to a room reads. An
-  ordinary round in a room the session already holds carries no archived block.
+- **Moving between rooms carries no summary of a room:** the room's messages archived since the agent last answered
+  there, up to the catch-up cap, are what a turn that returns to a room reads. An ordinary round in a room the
+  session already holds carries no catch-up lines.
 
 ### The room's line
 

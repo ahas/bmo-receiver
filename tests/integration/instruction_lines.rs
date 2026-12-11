@@ -176,21 +176,11 @@ async fn words_pushed_into_a_working_turn_are_plain_lines_in_the_order_they_arri
   let at = created(&scratch, row).await;
   let messages = [message(1, at - 60_000, "before the row"), message(2, at + 60_000, "after the row")];
   let instructions = ["#7 done".to_owned()];
-  let held = std::collections::HashSet::new();
   let made = paragraph(&Push {
     receiver: &standing.receiver,
-    agent: AGENT,
-    owner: OWNER,
-    chat_id: OWNER,
-    round: "round",
     messages: &messages,
     instructions: &instructions,
     instruction_ids: &[row],
-    events: &[],
-    holds: &held,
-    consumed: None,
-    tools_allowed: true,
-    reader: None,
   })
   .await
   .unwrap();
