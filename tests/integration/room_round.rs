@@ -1016,8 +1016,6 @@ async fn a_replaced_sessions_first_turn_carries_the_archived_messages_behind_the
   assert!(!prompt.contains(&CHAT_ROUND.index.walk_head), "no walk rides the turn: {prompt}");
 
   let rules = [
-    fill_marks(&CHAT_ROUND.notice.rule, &[("marker", &CHAT_ROUND.notice.marker)]),
-    fill_marks(&CHAT_ROUND.notice.optional_rule, &[("marker", &CHAT_ROUND.notice.optional_marker)]),
     fill_marks(&TOOL_HOST.rule, &[("marker", &TOOL_HOST.marker)]),
     fill_marks(&HANDOVER.chat.ask_rule, &[("marker", &HANDOVER.chat.ask_marker)]),
     fill_marks(&HANDOVER.chat.consolidate_rule, &[("marker", &HANDOVER.chat.consolidate_marker)]),

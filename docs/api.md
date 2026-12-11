@@ -631,7 +631,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | Route | Body or query | Answers |
 |---|---|---|
 | `GET /rooms/{roomId}/notices` | `before`, `after`, `limit`, `kind`, `from`, `to` | a page of `Notice` |
-| `POST /rooms/{roomId}/notices` | `fact`, `intent`, `followUp?`, `optional`, `kind?`, `events?`, `ridesUntil?` | 201, `{id}`: the instruction it was queued as |
+| `POST /rooms/{roomId}/notices` | `fact`, `kind?`, `events?`, `ridesUntil?` | 201, `{id}`: the instruction it was queued as; the fact is the row's text, as its string or its compact JSON |
 
 - **A `Notice`** is `id`, `kind`, `summary`, `text` and `createdAt`. The list is walked by `before` or
   `after`, an instruction id, and narrowed by `kind` and by the span it was queued in, both ends included.

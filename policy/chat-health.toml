@@ -1,4 +1,4 @@
-# What a room's session is told of its health (docs/voiced-notices.md): the facts and intents of the notices a
+# What a room's session is told of its health (docs/voiced-notices.md): the facts of the notices a
 # room or the owner hears in the agent's own voice, what a failure order names a broken chat turn as, and the chat
 # touch target as the receiver declares it. The agency keeps its own copy of the parts it says itself; these are the
 # parts the receiver queues. `{name}` marks what each line carries. A round that stopped, failed or ended with
@@ -7,14 +7,12 @@
 # The provider answered again after an outage.
 [outage_lifted]
 fact = "The provider had stopped answering; a run has just come back from it, so the outage is over."
-intent = "tell the owner the connection is back and you are answering again."
 kind = "outage-lifted"
 
 # A limit's rest over, told to the owner: the window has reset. An outage's rest lifts in silence, since whether
 # the service is back is known only when a run answers.
 [rest_lifted]
 fact = "The usage limit's rest is over: the window has reset and you answer again as usual."
-intent = "say you are back from the rest and answering again."
 kind = "rest-lifted"
 
 # What a failure order names a broken chat turn as, by where it was ({where}): the default answerer's own, and
@@ -22,8 +20,8 @@ kind = "rest-lifted"
 # answer that room. And how often, in seconds, the orders nobody took up are looked over for the receiver's own last
 # line.
 [order]
-what = "a chat turn of your own in {where}"
-another = "a chat turn of {agent} in {where}"
+what = "a chat turn of your own in {where} broke"
+another = "a chat turn of {agent} in {where} broke"
 check_seconds = 60
 
 # The cache warmer's touch of a quiet room's session: the chat touch target as the receiver declares it to the

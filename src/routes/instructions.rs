@@ -2,8 +2,8 @@
 //! its state read, one not yet taken withdrawn, and the notices a room was voiced. Bodies are camelCase, times are
 //! epoch milliseconds and every refusal is the common error shape.
 //!
-//! An instruction whose `said` holds a fact is framed the way every voiced notice is, so the room's voice says it;
-//! one whose `said` holds an order goes to the session as the words it was given. One for a room whose
+//! An instruction whose `said` holds a fact or an order goes to the session as the words it was given, a fact as
+//! its string or its compact JSON. One for a room whose
 //! registration is gone goes to the administrator's private room instead, naming the room, never into the platform room.
 //! A job's status notice follows the supervisor that ordered its item to a room it answers; any other row whose
 //! agent no longer answers its room goes to the room's voice.
@@ -23,7 +23,6 @@ use super::rooms::no_private_room;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
 use crate::accounts;
 use crate::chat::instructions::{Cause, Queued, queue, queue_told};
-use crate::receiver::notices::frame;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, rows};
 use crate::room_moves::led;
@@ -103,11 +102,6 @@ struct Instruction {
 #[serde(rename_all = "camelCase")]
 struct Notice {
   fact: Value,
-  intent: String,
-  #[serde(default)]
-  follow_up: Option<String>,
-  #[serde(default)]
-  optional: bool,
   #[serde(default)]
   kind: Option<String>,
   #[serde(default)]
@@ -405,12 +399,10 @@ pub async fn notice(State(served): State<Served>, writable: WritableRoom) -> Acc
   let asked = read::<Notice>(writable.writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
   let agent = voice(&receiver, room).await.map_err(reached)?;
-  let text = frame(
-    &json!(asked.fact).to_string(),
-    &asked.intent,
-    asked.follow_up.as_deref(),
-    asked.optional,
-  );
+  let text = said(&Said {
+    order: None,
+    fact: Some(asked.fact.clone()),
+  });
   let queued = Queued {
     kind: asked.kind.as_deref(),
     events: asked.events.clone(),

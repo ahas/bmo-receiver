@@ -11,18 +11,6 @@ use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, post, put, remove, stood};
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, owned_by, registration};
 
-// How many instruction rows hold every one of these pieces, in whatever order their facts are written.
-async fn told(scratch: &Scratch, pieces: &[String]) -> i64 {
-  let wheres = (1..=pieces.len()).map(|at| format!(r#""text" LIKE ${at}"#)).collect::<Vec<String>>();
-
-  scratch
-    .count(
-      &format!(r#"SELECT COUNT(*) FROM "instructions" WHERE {}"#, wheres.join(" AND ")),
-      pieces.iter().map(|piece| format!("%{piece}%").into()).collect(),
-    )
-    .await
-}
-
 async fn rows(scratch: &Scratch, sql: &str, values: Vec<Value>) -> i64 {
   scratch.count(sql, values).await
 }
@@ -221,7 +209,7 @@ async fn an_instruction_withdrawn_before_a_took_it_leaves_nothing_and_a_handed_o
 }
 
 #[tokio::test]
-async fn a_fact_queued_for_a_room_is_framed_for_the_rooms_voice_to_say() {
+async fn a_fact_queued_for_a_room_stands_as_its_compact_json_alone() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -245,18 +233,8 @@ async fn a_fact_queued_for_a_room_is_framed_for_the_rooms_voice_to_say() {
     1,
   );
   assert_eq!(
-    told(&scratch, &[r#""code":"job-ended""#.to_owned(), "END OF FACTS".to_owned()]).await,
-    1,
-  );
-  assert!(
-    texts(&scratch, &format!(r#"SELECT "text" FROM "instructions" WHERE "id" = {id}"#))
-      .await
-      .first()
-      .cloned()
-      .unwrap_or_default()
-      .contains(
-        "tell this chat what the system recorded, and carry on, in this turn, whatever work it calls for."
-      ),
+    texts(&scratch, &format!(r#"SELECT "text" FROM "instructions" WHERE "id" = {id}"#)).await,
+    [r#"{"code":"job-ended","item":12}"#],
   );
 }
 
@@ -390,7 +368,7 @@ async fn an_instruction_for_a_room_whose_registration_is_gone_goes_to_the_owners
   let text = texts(&scratch, &format!(r#"SELECT "text" FROM "instructions" WHERE "id" = {id}"#)).await;
 
   assert!(text[0].starts_with("This came back from work started in room 9,"), "{}", text[0]);
-  assert!(text[0].ends_with("\n\nthe search came back."), "{}", text[0]);
+  assert!(text[0].ends_with(" the search came back."), "{}", text[0]);
 
   // Nothing is written for the removed room, and the owner's own row of that kind stands.
   assert_eq!(
@@ -418,9 +396,6 @@ async fn a_notice_voiced_in_a_room_is_queued_for_the_rooms_voice_and_replaces_on
     "/rooms/7/notices",
     json!({
       "fact": { "code": "rest-lifted" },
-      "intent": "tell the chat you are answering again.",
-      "followUp": "nothing follows.",
-      "optional": false,
       "kind": "rest-lifted",
     }),
   )
@@ -428,25 +403,15 @@ async fn a_notice_voiced_in_a_room_is_queued_for_the_rooms_voice_and_replaces_on
 
   assert_eq!(made, StatusCode::CREATED);
   assert_eq!(
-    told(
-      &scratch,
-      &[
-        r#""code":"rest-lifted""#.to_owned(),
-        "tell the chat you are answering again.".to_owned(),
-        "nothing follows.".to_owned(),
-      ],
-    )
-    .await,
-    1,
+    texts(&scratch, r#"SELECT "text" FROM "instructions" WHERE "chat_id" = 7 AND "kind" = 'rest-lifted'"#).await,
+    [r#"{"code":"rest-lifted"}"#],
   );
 
   let (_, again) = post(
     &front,
     "/rooms/7/notices",
     json!({
-      "fact": { "code": "rest-lifted" },
-      "intent": "tell the chat you are answering again.",
-      "optional": true,
+      "fact": "the rest is over",
       "kind": "rest-lifted",
     }),
   )
@@ -462,6 +427,14 @@ async fn a_notice_voiced_in_a_room_is_queued_for_the_rooms_voice_and_replaces_on
     1,
   );
   assert_ne!(again["id"].as_i64().unwrap(), queued["id"].as_i64().unwrap());
+  assert_eq!(
+    texts(
+      &scratch,
+      r#"SELECT "text" FROM "instructions" WHERE "chat_id" = 7 AND "kind" = 'rest-lifted' AND "let_go" IS NULL"#
+    )
+    .await,
+    ["the rest is over"],
+  );
   assert_eq!(front.kicked.times(), 0);
 }
 

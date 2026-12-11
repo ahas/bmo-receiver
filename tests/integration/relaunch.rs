@@ -14,7 +14,6 @@ use bmo_receiver::chat::conversation::Hooks;
 use bmo_receiver::chat::relaunch::{Briefings, deployments, instruction};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
-use receiver_policy::restart::RESTART;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, deployment, unrun};
@@ -39,16 +38,6 @@ fn named(at: i64) -> String {
   chrono::DateTime::from_timestamp_millis(at)
     .unwrap()
     .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-}
-
-// The instruction around the facts.
-fn brief(fact: &str) -> String {
-  bmo_receiver::receiver::notices::frame(
-    fact,
-    &RESTART.briefing.intent,
-    Some(&RESTART.briefing.follow_up),
-    false,
-  )
 }
 
 // The briefing rows a chat holds: each its text and how it rides.
@@ -96,13 +85,9 @@ async fn a_round_is_told_of_the_deployments_since_the_owner_was_last_briefed() {
   assert_eq!(
     rows(&scratch, OWNER).await,
     [format!(
-      "{} | 1 deployments-briefed",
-      brief(&format!(
-        "These deployments went live since you last briefed the owner on what went live: approval 1.2.0 went live at {}: message a \
-         (commit aaaaaaaaaaaa); attendance 0.3.0 went live at {}: subject b (commit 0123456789ab).",
-        named(now - 60_000),
-        named(now - 30_000),
-      ))
+      "approval 1.2.0 live {}: message a (aaaaaaaaaaaa); attendance 0.3.0 live {}: subject b (0123456789ab) | 1 deployments-briefed",
+      named(now - 60_000),
+      named(now - 30_000),
     )],
   );
   // The briefing is the owner's alone: the room whose round found the deployments hears nothing of it.
@@ -127,12 +112,8 @@ async fn a_round_is_told_of_the_deployments_since_the_owner_was_last_briefed() {
   assert_eq!(
     rows(&scratch, OWNER).await,
     [format!(
-      "{} | 1 deployments-briefed",
-      brief(&format!(
-        "These deployments went live since you last briefed the owner on what went live: agency dddddddddddd went live at {}: agency \
-         subject (commit dddddddddddd).",
-        named(agency_at),
-      ))
+      "agency dddddddddddd live {}: agency subject (dddddddddddd) | 1 deployments-briefed",
+      named(agency_at),
     )],
   );
 
@@ -153,7 +134,7 @@ async fn a_round_is_told_of_the_deployments_since_the_owner_was_last_briefed() {
   );
   tokio::time::sleep(Duration::from_millis(20)).await;
   around.riders(AGENT, ROOM).await;
-  assert!(rows(&scratch, OWNER).await[0].contains("attendance 0.4.0 went live"));
+  assert!(rows(&scratch, OWNER).await[0].contains("attendance 0.4.0 live"));
 
   // The next process's first round, with nothing deployed since, writes nothing more.
   Briefings::new(Some(roots.path().to_path_buf())).note(&receiver, AGENT, ROOM).await;
@@ -186,8 +167,10 @@ fn a_record_missing_its_commit_or_message_is_named_by_what_it_holds() {
 
   let text = instruction(&deployments(roots.path(), None));
 
-  assert!(text.contains("approval 1.0.0 went live at 2023-11-14T22:13:20Z: no commit"));
-  assert!(text.contains("attendance 2.0.0 went live at 2023-11-14T22:13:21Z."));
+  assert_eq!(
+    text,
+    "approval 1.0.0 live 2023-11-14T22:13:20Z: no commit; attendance 2.0.0 live 2023-11-14T22:13:21Z"
+  );
 }
 
 #[tokio::test]

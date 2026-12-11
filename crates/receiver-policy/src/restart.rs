@@ -9,8 +9,6 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct Unannounced {
   pub fact: String,
-  pub intent: String,
-  pub follow_up: String,
 }
 
 /// A deployment's restart.
@@ -30,9 +28,7 @@ pub struct Deployed {
   pub cut_turn: String,
   pub cut_job: String,
   pub cut_none: String,
-  pub intent: String,
-  pub job_follow_up: String,
-  pub follow_up: String,
+  pub joiner: String,
 }
 
 /// The deployment briefing (docs/wake.md, 「Quiet instructions」).
@@ -41,14 +37,11 @@ pub struct Deployed {
 pub struct Briefing {
   pub kind: String,
   pub sort: String,
-  pub fact: String,
   pub deployed: String,
   pub no_message: String,
   pub deployed_no_commit: String,
   pub no_message_no_commit: String,
   pub joiner: String,
-  pub intent: String,
-  pub follow_up: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -39,13 +39,3 @@ role = "roles: what a piece of work you hand off runs as — a delegation, a job
 document = "capabilities.md"
 withheld = "NOT SENT ON THIS ROAD — the road this turn answers on cannot send these, whatever an earlier room's block said: {names}. That is what this road can send, never what the room's readers can see or hear."
 handed = "The room's own road, {key}, sends these into this same room: {names}. When one of them is asked for here, give its tool via {key} — or its script --via {key} — instead of this turn's road."
-
-# What the owner is told, by the default answerer in the owner's own chat, where a room's answer came off a lesser model
-# than the session was launched on: {where} names the room and {model} the model it fell to.
-[downgrade]
-fact = "An answer {where} came off {model} instead of the model the session was launched on: the account's safeguard balked at that chat's context and put the run on a lesser model."
-intent = "tell the owner which chat fell to which model."
-follow_up = "The session will be woken fresh to bring it back."
-# The room as the fact names it, by its title ({title}).
-room = "in the room \"{title}\""
-

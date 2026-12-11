@@ -12,9 +12,8 @@ fact = "A job run as the role \"{role}\" in {place} came off {model} instead of 
 place = "the repository \"{repository}\" (checkout \"{checkout}\")"
 place_none = "the checkout \"{checkout}\", which no repository holds any longer"
 job = " It happened on job #{job}."
-intent = "tell the owner which role, in which repository, fell to which model."
-dropped = "That session has been dropped; the next job of this role in this checkout opens a fresh one. No room is waiting on it."
-kept = "The owner turned the downgrade heal off for this repository, so that session is kept: the next job of this role in this checkout goes on in the same session, launched on {model} rather than on the model the role's order names, until a fresh session is opened. No room is waiting on it."
+dropped = "That session has been dropped; the next job of this role in this checkout opens a fresh one."
+kept = "The owner turned the downgrade heal off for this repository, so that session is kept: the next job of this role in this checkout goes on in the same session, on {model}, until a fresh session is opened."
 # The role a run names where the agency names none.
 role_none = "unnamed"
 # One line of it stands at a time for each checkout and role: the kind is this, the checkout and the role.
@@ -52,8 +51,8 @@ sort = "overtime"
 
 # A supervisor's or a role's road the agency moved, returned or found closed (docs/wake.md, 「Quiet instructions」,
 # 「A road's change」): the {row}, a supervisor or a role by its {name}, a road as its {provider}, {model} and
-# {account}, each provider's {reason}, the {command} a person reopens a road with, set apart exactly as the agency
-# wrote it, and the moment ({at}) the first road reopens. One line stands at a time for each supervisor and each
+# {account}, each provider's {reason}, the {command} a person reopens a road with, as the agency wrote it and set in backticks,
+# and the moment ({at}) the first road reopens. One line stands at a time for each supervisor and each
 # role: the kind is this, `supervisor:<name>` or `role:<name>`.
 [road]
 kind = "road-changed"
@@ -70,10 +69,6 @@ reasons_none = "the agency named no reason"
 moved = "The work of {row} moved from {from} to {to}. The roads passed, and why: {reasons}."
 returned = "The work of {row} is back on {to}, from {from}."
 closed = "No road of {row} can answer now. Why each road could not: {reasons}."
-command = "The owner reopens it with this command, written here exactly as the agency gave it, on a line of its own:\n{command}"
+command = "The owner reopens it with `{command}`."
 no_command = "Nothing waits on the owner: each road reopens by itself."
 reopens = "The first road reopens by itself at {at}."
-intent = "tell the owner, in his private chat, what became of the road the work goes out on."
-follow_up = "Tell the owner now in one sentence, in his language and in your own words: what moved from what to what and why, or what is closed and why. Where the facts carry a command, give it after that sentence exactly as written, character for character, in a code span: never reword, shorten or translate it, since a command reworded does not run. Name the moment it reopens where the facts name one. Do not skip: the owner is to hear it."
-# How the instruction is laid out: the {fact}, then what it is for ({intent}) and what follows ({follow_up}).
-frame = "{fact}\n\nWhat this is for: {intent}\n\nWhat follows: {follow_up}"

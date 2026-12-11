@@ -73,8 +73,7 @@ lost_marker = "NEW SESSION."
 lost = "What the previous session was in the middle of could not be recovered."
 lost_rule = "WHEN A TURN IS MARKED {marker} — your previous session was closed and this is a new one. Nothing of this room's recent conversation could be recovered. If someone refers to something you cannot place, say plainly that you have lost the thread and ask. The replacement itself is said in no room: answer the rest of this turn as it asks."
 
-# The notice the owner's private chat is queued where the handoff could not be recovered: what it is for and the
-# kind it stands under, one at a time.
+# The notice the owner's private chat is queued where the handoff could not be recovered: the kind it stands under,
+# one at a time.
 [lost_notice]
-intent = "tell the owner, in one short line, that your session was replaced and nothing of it could be carried over, so you have lost the thread of the rooms' recent conversation."
 kind = "handoff-lost"

@@ -103,7 +103,7 @@ pub async fn raise_order(
     summary: reason,
     via: None,
     run_id: None,
-    publisher: Some("receiver"),
+    publisher: None,
   };
 
   queue_row(receiver.db(), answerer, room, &text, &row).await.map(drop)

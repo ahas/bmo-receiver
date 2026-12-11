@@ -27,26 +27,18 @@ agent that answers the room says the line.
   its turns take, so a notice for a room the default answerer does not answer reaches the room rather than being let
   go as its.
 - **The caller owns its facts.** The code that knows what happened writes what the session is told: what
-  happened, who asked for it, whether anything follows, as a code with its fields. There is no shared table of
-  wordings; the only shared piece is the frame around the facts.
-- **The frame is a marker and data.** The turn opens on `NOTICE.`, or `NOTICE, MAY SKIP.` where the line may be
-  left unsaid, then the facts whole, then what the line is for and what follows it. It carries no instruction
-  sentence: the room's block says, for each marker, that the session says the line in the room's language, plain
-  text, one short line, in this room's manner; that it says nothing about models, code, prompts, hosts or other
-  internals unless the chat is the owner's private chat; that it uses its own words, never copying the fact text
-  out; and that it answers no `<<WAIT>>` or `<<REPLY>>`, and skips only under the optional marker, in the round's
-  form, which names why (`docs/instruction.md`, 「What it is」).
+  happened, who asked for it, whether anything follows, as one short English line. There is no shared table of
+  wordings and no frame around the facts: the row's text is the fact alone.
+- **A fact is one line the session reads on the system's grammar.** The line opens on the tag of the unit that
+  published its row, then `[time:MM-DD HH:MM]`, then the fact (`docs/messages.md`, 「The line grammar」). What the line
+  is for, whether it may be left unsaid, and what follows it are not written in each turn: the chat system prompt
+  states them once for each tag. A fact queued as a string stands as it is; one that is no string stands as its
+  compact JSON.
 - **A notice turn is a whole turn, and its line promises nothing it leaves undone.** The turn a notice opens is a
-  round of the agent's session with its tools, like any other. Where the facts call for work — a call the agent
-  started has ended, the rest it waited out is over, a deployment it was waiting on went live — or the agent
-  had work in hand that the notice's moment lets go on, the rule has it do that work in this same turn, before
-  the line, and say in the line what it came to. The line never announces work as coming next: what it would
-  announce is done in the turn, or set as the agent's own wake for later (`docs/reminders.md`), or left unsaid.
-  The receiver opens no second turn on the strength of a notice's words: what a line means to do is never read
-  out of its words, since the receiver matches no person's language in code, so the turn the notice opened is
-  the one that carries the work.
-- **A fact queued with no intent of its own** is framed to be told and carried on: the intent says to tell the
-  chat what the system recorded and to carry on, in that turn, whatever work it calls for.
+  round of the agent's session with its tools, like any other. Where the facts call for work, the session does it
+  in that turn and says in its line what it came to; it never announces work as coming next. The receiver opens no
+  second turn on the strength of a notice's words: what a line means to do is never read out of its words, since
+  the receiver matches no person's language in code.
 - **Recipients and switches are the notice's own.** A voiced notice goes to exactly the chats the line is for,
   under the per-chat switches (「Operating notices per chat」), and the rest rule holds: a rest and its lifting are
   told to the owner alone, and a room's session folding says nothing to any room.
@@ -179,8 +171,7 @@ agent that answers the room says the line.
   2. A room other than the owner's own that asked for the work hears one voiced line as well: that the work it
      asked for is finished, or that it is not, and what it came to for the people there.
   3. The facts of that line are the report's summary paragraph with every sentence that names the system or
-     carries code taken out whole, so the session is never handed the internals to leave out, and its frame asks
-     for nothing of the system on top of that.
+     carries code taken out whole, so the session is never handed the internals to leave out.
   4. **The report is told once.** The ending fact names the room that heard a line of it, so the agent does not
      tell that room again.
   5. A fact with no report in it is an ending the agent tells by itself, from what the fact says.

@@ -411,7 +411,7 @@ async fn a_mute_names_the_person_answered_and_never_the_owner_or_the_agent() {
     )
     .await
     .unwrap()
-    .contains("The owner unmuted a member of this chat")
+    == "The owner unmuted a member of this chat: you answer that person here again."
   );
 }
 

@@ -88,7 +88,6 @@ static HEAD: LazyLock<String> = LazyLock::new(|| {
     format!("{:?}", CHAT_ROUND.handed),
     format!("{:?}", CHAT_ROUND.typed),
     format!("{:?}", CHAT_ROUND.voice),
-    format!("{:?}", CHAT_ROUND.notice),
     format!("{:?}", HANDOVER),
   ];
 

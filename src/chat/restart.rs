@@ -107,9 +107,6 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
     let said = &CHAT_HEALTH.rest_lifted;
     let notice = Voiced {
       fact: said.fact.clone(),
-      intent: said.intent.clone(),
-      follow_up: said.follow_up.clone(),
-      optional: false,
       kind: Some(said.kind.clone()),
       events: vec![],
       rides_ms: None,
@@ -227,9 +224,6 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
 
     return Voiced {
       fact: said.fact.clone(),
-      intent: said.intent.clone(),
-      follow_up: Some(said.follow_up.clone()),
-      optional: false,
       kind,
       events: vec![],
       rides_ms: None,
@@ -253,15 +247,14 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
     facts.push(fill_marks(&said.unit, &[("unit", unit)]));
   }
 
-  facts.push(format!("{purpose}\n{}", fill_marks(&said.commit, &[("commit", &commit)])));
+  facts.push(purpose);
+  facts.push(fill_marks(&said.commit, &[("commit", &commit)]));
 
   if let Some(subject) = subject {
     facts.push(fill_marks(&said.subject, &[("subject", subject)]));
   }
 
-  let job = reason.get("job").filter(|job| job.is_object());
-
-  if let Some(job) = job {
+  if let Some(job) = reason.get("job").filter(|job| job.is_object()) {
     let item = match (job["todoId"].as_i64(), job["title"].as_str()) {
       (None, _) => said.no_item.clone(),
       (Some(item), None) => fill_marks(&said.item, &[("item", &item.to_string())]),
@@ -284,10 +277,7 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
   facts.push(cut.clone());
 
   Voiced {
-    fact: facts.join("\n"),
-    intent: said.intent.clone(),
-    follow_up: Some(if job.is_some() { said.job_follow_up.clone() } else { said.follow_up.clone() }),
-    optional: false,
+    fact: facts.join(&said.joiner),
     kind,
     events: vec![],
     rides_ms: Some(RESTART.ride_minutes * 60_000),

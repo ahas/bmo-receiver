@@ -65,17 +65,14 @@ impl Downgraded {
       &said.fact,
       &[("role", role), ("place", &place), ("model", model), ("launched", &self.launched)],
     );
-    let follow_up = if self.dropped {
+    let healed = if self.dropped {
       said.dropped.clone()
     } else {
       fill_marks(&said.kept, &[("model", model)])
     };
 
     Some(Voiced {
-      fact: format!("{fact}{job}"),
-      intent: said.intent.clone(),
-      follow_up: Some(follow_up),
-      optional: false,
+      fact: format!("{fact}{job} {healed}"),
       kind: Some(format!("{}:{}:{role}", said.kind, self.worker)),
       events: vec![],
       rides_ms: None,

@@ -493,16 +493,14 @@ A quiet instruction reaches an agent's session as `docs/bmo-window.md`, 「Quiet
   who answers a room. A round of any other agent — a person's own supervisor in their room, a group's BMO — looks
   for nothing and writes nothing, and its moment stays unset: a row for an agent that does not answer that
   room would never be handed there. An agent whose owner account keeps no private room writes nothing. Where who answers cannot be read, nothing is written either.
-- **One instruction names them,** in the restart policy's words (`restart.toml`, `briefing`): what went live
-  since the last briefing, one clause a unit naming its unit, version, deploy message or subject, commit and the
-  moment it went live, as the deployment record holds them. Its row is of the sort `briefing` and the kind
-  `deployments-briefed`, which a newer one replaces while it waits, and writing it moves the session's moment to
-  now.
-- **It asks for the owner's briefing.** Its intent and follow-up tell the session to tell the owner, in his
-  private room, what went live: one short paragraph in his language and in the agent's own words, with no talk of
-  tools and nothing claimed of a release beyond its message, subject and commit. The instruction withholds the
-  silence: a turn that carries only it writes the brief. A turn the owner's own words opened answers him first
-  and gives the brief after it.
+- **One line names them,** in the restart policy's words (`restart.toml`, `briefing`): what went live since the
+  last briefing, one clause a unit naming its unit, version, moment, deploy message or subject and commit, as the
+  deployment record holds them, the clauses joined by `; ` into the one line the row carries, shown as
+  `[deployments][time:…]: <line>`. Its row is of the sort `briefing` and the kind `deployments-briefed`, which a
+  newer one replaces while it waits, and writing it moves the session's moment to now.
+- **The line carries facts and nothing else.** What the owner is to be told and in what manner is the chat system
+  prompt's rule for the `[deployments]` tag, not part of the row. A turn that carries only the line writes the
+  brief; a turn the owner's own words opened answers him first.
 - **It is the owner's own** (`docs/bmo-window.md`, 「Rows that ride」): the row is queued for his private room, and
   only a round of that room carries it. It is written before that round asks for its riders, so the round's own
   turn carries it. Unridden past the restart policy's ride while, it opens a turn of that room.

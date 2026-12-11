@@ -59,10 +59,6 @@ pub async fn set(receiver: &Receiver, key: &str, value: bool) -> Result<(), NotR
     let fact = if value { VoiceFact::BriefingOn } else { VoiceFact::BriefingOff };
     let notice = Voiced {
       fact: fact.to_string(),
-      intent: "tell the owner that the voice briefing was switched, and what that means for what he hears."
-        .to_owned(),
-      follow_up: None,
-      optional: false,
       kind: Some(SWITCH_KIND.to_owned()),
       events: vec![],
       rides_ms: None,

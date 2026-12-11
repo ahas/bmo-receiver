@@ -45,11 +45,10 @@ pub struct Notes {
   pub lost_rule: String,
 }
 
-/// The notice the owner is queued where nothing of a replaced session could be carried over.
+/// The kind of the notice the owner is queued where nothing of a replaced session could be carried over.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LostNotice {
-  pub intent: String,
   pub kind: String,
 }
 

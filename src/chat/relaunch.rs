@@ -105,8 +105,7 @@ pub fn deployments(roots: &Path, only: Option<&[String]>) -> Vec<Deployed> {
   found
 }
 
-/// The instruction asking for the owner's briefing on the deployments since the last, in the restart policy's
-/// words.
+/// The one line naming the deployments since the last briefing, in the restart policy's words.
 pub fn instruction(deployed: &[Deployed]) -> String {
   let said = &RESTART.briefing;
   let clauses: Vec<String> = deployed
@@ -131,9 +130,8 @@ pub fn instruction(deployed: &[Deployed]) -> String {
       }
     })
     .collect();
-  let fact = fill_marks(&said.fact, &[("deployed", &clauses.join(&said.joiner))]);
 
-  crate::receiver::notices::frame(&fact, &said.intent, Some(&said.follow_up), false)
+  clauses.join(&said.joiner)
 }
 
 /// Where the units' deploy roots stand, which leaves the briefing unwritten where it names none.

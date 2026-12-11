@@ -46,19 +46,9 @@ pub struct Capabilities {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Downgrade {
-  pub fact: String,
-  pub intent: String,
-  pub follow_up: String,
-  pub room: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ChatLine {
   pub room: Room,
   pub capabilities: Capabilities,
-  pub downgrade: Downgrade,
 }
 
 crate::part!(pub CHAT_LINE: ChatLine = "chat-line.toml");

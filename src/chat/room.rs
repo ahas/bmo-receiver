@@ -317,8 +317,6 @@ pub async fn room_context(
 
   parts.extend([
     CHAT_ROUND.queue_line.rule.clone(),
-    fill_marks(&CHAT_ROUND.notice.rule, &[("marker", &CHAT_ROUND.notice.marker)]),
-    fill_marks(&CHAT_ROUND.notice.optional_rule, &[("marker", &CHAT_ROUND.notice.optional_marker)]),
     fill_marks(&TOOL_HOST.rule, &[("marker", &TOOL_HOST.marker)]),
     fill_marks(&HANDOVER.chat.ask_rule, &[("marker", &HANDOVER.chat.ask_marker)]),
     fill_marks(&HANDOVER.chat.consolidate_rule, &[("marker", &HANDOVER.chat.consolidate_marker)]),

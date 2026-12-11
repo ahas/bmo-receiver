@@ -4,14 +4,11 @@
 
 use serde::Deserialize;
 
-/// A notice's fact, what it is for, its kind and how long it stays worth saying.
+/// A notice's fact, as one English line, and the kind it stands under.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Notice {
   pub fact: String,
-  pub intent: String,
-  #[serde(default)]
-  pub follow_up: Option<String>,
   pub kind: String,
 }
 

@@ -13,7 +13,6 @@ pub struct WorkerDowngraded {
   pub place: String,
   pub place_none: String,
   pub job: String,
-  pub intent: String,
   pub dropped: String,
   pub kept: String,
   pub role_none: String,
@@ -61,9 +60,6 @@ pub struct Road {
   pub command: String,
   pub no_command: String,
   pub reopens: String,
-  pub intent: String,
-  pub follow_up: String,
-  pub frame: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -12,42 +12,35 @@ kind = "restart-back"
 
 # A restart no deployment announced.
 [unannounced]
-fact = "The service has just started again after a restart that no deployment announced."
-intent = "tell the owner you are back."
-follow_up = "Nobody said why it restarted; do not guess a reason."
+fact = "The service restarted and no deployment announced it, so nobody said why."
 
-# A deployment's restart: the back line, the unit deployed, its {commit} and {subject}, why it went live ({purpose})
-# or that nobody said, the job it ran inside where it did — its TODO item ({item}, its {title} where it has one) or
-# none, and whether it cut a turn or a job.
+# A deployment's restart, its facts joined by {joiner} into one line: the back line, the unit deployed, why it went
+# live ({purpose}) or that nobody said, its {commit} and {subject}, the job it ran inside where it did (its TODO
+# item ({item}, its {title} where it has one) or none), and whether it cut a turn or a job.
 [deployed]
-back = "The service is back up after the deployment."
-unit = "Unit: {unit}."
-subject = "Subject: {subject}."
-purpose = "Why it goes live now, as the deployer put it: {purpose}"
-no_purpose = "The deployer gave no reason for it."
-commit = "Commit: {commit}."
+joiner = "; "
+back = "The service is back up after a deployment"
+unit = "unit {unit}"
+subject = "subject: {subject}"
+purpose = "why it went live, as the deployer put it: {purpose}"
+no_purpose = "the deployer gave no reason"
+commit = "commit {commit}"
 item = "the job for TODO #{item}"
 titled_item = "the job for TODO #{item} \"{title}\""
 no_item = "a job with no TODO item"
-job = "The deployment was run by {job}, which is still at work and will send its own report when it ends."
-cut_turn = "It cut a chat turn that was still running; what that turn had read is handed to the agent again after the restart."
-cut_job = "It cut a job that was still running; the job's own report follows when it ends."
-cut_none = "No chat turn or job was cut by it."
-intent = "tell the owner you are back, in the light of why this went live."
-job_follow_up = "The job is not done yet. Do not summarise the work, do not say what changed, and do not call it finished: the job's own report is the one account of it."
-follow_up = "Do not describe the change beyond its reason."
+job = "the deployment was run by {job}, which is still at work and sends its own report when it ends"
+cut_turn = "it cut a chat turn that was running; what that turn had read is handed back after the restart"
+cut_job = "it cut a job that was running; the job's own report follows when it ends"
+cut_none = "no chat turn or job was cut"
 
 # The deployment briefing (docs/wake.md, 「Quiet instructions」): what its row is kept as and sorted under, and its
-# words: the fact naming the deployments since the owner was last briefed ({deployed}, the clauses joined), one
-# clause a unit ({unit}, {version}, {at}, {message}, {commit}), its intent, and what follows it.
+# words: one clause a unit ({unit}, {version}, {at}, {message}, {commit}), the clauses joined by {joiner} into the
+# one line the row carries.
 [briefing]
 kind = "deployments-briefed"
 sort = "briefing"
-fact = "These deployments went live since you last briefed the owner on what went live: {deployed}."
-deployed = "{unit} {version} went live at {at}: {message} (commit {commit})"
-no_message = "{unit} {version} went live at {at} (commit {commit})"
-deployed_no_commit = "{unit} {version} went live at {at}: {message}"
-no_message_no_commit = "{unit} {version} went live at {at}"
+deployed = "{unit} {version} live {at}: {message} ({commit})"
+no_message = "{unit} {version} live {at} ({commit})"
+deployed_no_commit = "{unit} {version} live {at}: {message}"
+no_message_no_commit = "{unit} {version} live {at}"
 joiner = "; "
-intent = "tell the owner, in his private room, what went live: each deployment's unit, version, message or subject, commit and the moment it went live."
-follow_up = "Write the brief now, in the owner's language and in your own words: one short paragraph naming each deployment with the unit, version, message or subject, commit and moment above, and nothing of what a release carries beyond them. Do not mention tools or other internals. Do not skip: the owner is to hear it. Where this turn also carries the owner's own words, answer him first and give the brief after."

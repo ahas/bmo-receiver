@@ -268,10 +268,7 @@ pub async fn tell_lost(receiver: &Receiver, agent: &str, reason: SessionReason) 
       agent: super::lane::agent_of(agent),
       reason: reason.to_string(),
     }
-    .to_string(),
-    intent: said.intent.clone(),
-    follow_up: None,
-    optional: false,
+.to_string(),
     kind: Some(said.kind.clone()),
     events: vec![],
     rides_ms: None,

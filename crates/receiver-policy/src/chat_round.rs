@@ -253,17 +253,6 @@ pub struct Push {
   pub rule: String,
 }
 
-/// The frame a quiet notice is carried in: the markers that name it, and the rules they stand for in the room's
-/// block.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Notice {
-  pub marker: String,
-  pub optional_marker: String,
-  pub rule: String,
-  pub optional_rule: String,
-}
-
 /// The continuation a round whose turn was cut is carried on with: the marker it opens on, its line with the
 /// moment and the cause, and the words each cause is named by.
 #[derive(Debug, Deserialize)]
@@ -391,7 +380,6 @@ pub struct ChatRound {
   pub handed: Handed,
   pub said: Said,
   pub push: Push,
-  pub notice: Notice,
   pub cut: Cut,
   pub pushing: Pushing,
   pub attach: Attach,

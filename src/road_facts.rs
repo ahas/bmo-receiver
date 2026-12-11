@@ -1,8 +1,8 @@
 //! A supervisor's or a role's road the agency moved, returned or found closed, told to the person it concerns
 //! (docs/wake.md, 「Quiet instructions」, 「A road's change」): each `road.changed` one instruction for the session of
-//! the voice of that person's private room, the account that owns the supervisor or the owner for a role, a newer fact of the same supervisor or role in place
-//! of one still waiting, asking for one sentence in the owner's language, a reopening command set apart
-//! exactly as the agency wrote it.
+//! the voice of that person's private room, the account that owns the supervisor or the owner for a role, a newer
+//! fact of the same supervisor or role in place of one still waiting; the fact is one line, a reopening command in
+//! backticks as the agency wrote it.
 
 use futures_util::future::BoxFuture;
 use receiver_policy::fill_marks;
@@ -151,7 +151,7 @@ impl RoadFact {
     }
   }
 
-  /// What happened, in the policy's words: a reopening command on a line of its own, as the agency wrote it.
+  /// What happened, in the policy's words, as one line: a reopening command in backticks, as the agency wrote it.
   pub fn fact(&self) -> String {
     let said = &OWNER_FACTS.road;
 
@@ -196,20 +196,11 @@ impl RoadFact {
           parts.push(fill_marks(&said.reopens, &[("at", &moment_text(*at))]));
         }
 
-        parts.join("\n")
+        parts.join(" ")
       }
     }
   }
 
-  /// The instruction the owner is told by: the fact, what it is for and what follows.
-  pub fn instruction(&self) -> String {
-    let said = &OWNER_FACTS.road;
-
-    fill_marks(
-      &said.frame,
-      &[("fact", &self.fact()), ("intent", &said.intent), ("follow_up", &said.follow_up)],
-    )
-  }
 }
 
 /// The roads' facts as the service hears them on the agency's stream.
@@ -247,7 +238,7 @@ impl RoadChanges {
       let voice = voice_of(receiver, room, crate::listings::Asked::Notice)
         .await
         .map_err(|why| why.to_string())?;
-      let id = queue(receiver.db(), &voice, room, &fact.instruction(), &queued)
+      let id = queue(receiver.db(), &voice, room, &fact.fact(), &queued)
         .await
         .map_err(|why| why.to_string())?;
 
