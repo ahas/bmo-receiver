@@ -818,6 +818,9 @@ pub async fn noun_step(
     .map_err(VerbError::Refused)?
     .with_http(http);
   let agent = crate::verbs::turn::agent();
+  // An agent's step goes under the agency's key; a shell standing in no turn keeps the token.
+  let receiver =
+    receiver.keyed(agent.as_ref().and_then(|_| room_calls::bot::agency_key(&config.data_root)));
   let actor = receiver
     .actor(agent.as_deref())
     .await

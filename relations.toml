@@ -113,6 +113,18 @@ relation = "editor"
 object = "receiver/person:*"
 why = "The agency reads the account a holder acts for."
 
+[[relation]]
+subject = "service:agency"
+relation = "act_for"
+object = "receiver/user:*"
+why = "An agent's tools act for the account its turn's agent acts as, named by Owner-Key, account or by."
+
+[[relation]]
+subject = "service:agency"
+relation = "viewer"
+object = "receiver/supervisor:*"
+why = "An agent's rooms tool lists the rooms of a supervisor."
+
 # The cache warmer, which pings the receiver's hook when a session cache is due.
 [[relation]]
 subject = "service:cache-warmer"
@@ -317,9 +329,7 @@ relation = "editor"
 object = "receiver/chat:*"
 why = "The chat service hands over messages, edits, reactions, deletions, typing and presence, and reads the rooms and accounts the receiver keeps of it."
 
-# No relation stands for the accesses below: they are not between two principals of the web unit, or their relation
-# is the callee's own, declared in its own namespace.
-#
+# The console's health read, and the units' reads of rooms and their notices queued into them.
 
 [[relation]]
 subject = "service:web"
@@ -393,15 +403,20 @@ relation = "editor"
 object = "receiver/instruction:*"
 why = "The tool host tells a room that a call it ran in the background ended."
 
+# No relation stands for the accesses below: they are not between two principals of the web unit, or their relation
+# is the callee's own, declared in its own namespace.
+#
 # no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, import, deliver-waiting, tool-env, draw
 #   verify) work on the database directly, guarded by whoever holds the configuration file on the host.
-# no relation: the placed tools (rooms, send, wait) and the command line of this binary call the routes under the
-#   receiver's own token, which the deploy writes to env/receiver.env; they are no unit with a key.
+# no relation: the placed tools (rooms, send) and this binary's commands in an agent's turn call the routes under the
+#   agency's key, judged by the `service:agency` lines above, and once more under the receiver's token, which the deploy
+#   writes to env/receiver.env, where the key is refused; a command in no agent's turn holds the token alone.
 # no relation: the receiver's calls to the agency, the gate, bmo-job, the brain, the cache warmer, the chat services and
 #   the tool host are relations of those units, declared by each in its own namespace.
 # no relation: the receiver's calls on the web unit (users, senders, relations, the delegation chain) are made
 #   under the receiver's key and the service's own token; what a key may write there is the key's own namespace.
-# no relation: the receiver issues itself a tool-host session for `ear/listen` over the host's own socket and token file.
+# no relation: the receiver issues itself a tool-host session for `ear/listen` over the host's own socket, under its own
+#   key, or the host's issuer token file where the key is refused; what the session may call is the tool host's to say.
 # no relation: a platform administrator's standing is `admin` on `platform:root`, held by accounts of the account
 #   service and read from it, never written here.
 # no relation: whether words typed in the console count as privileged, whether an agent speaks as its owner's account and

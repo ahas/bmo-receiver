@@ -419,6 +419,9 @@ flowchart TD
   declared to the web unit under the receiver's key in the background as the service starts, asked again
   every five seconds until the service answers; a refusal is logged once and not asked again. In standalone mode
   nothing is declared.
+- **The agents' tools call under the agency's key.** The rooms and send tools, and this binary's noun commands run
+  in an agent's turn, present `env/identity/agency.token` first and the receiver's token once where the key is
+  refused; `service:agency` acts for the turn's agent's account by its `act_for` line.
 - **A bearer that is neither the receiver's token nor the console relay's is a unit's key.** The web unit is
   asked whether the unit it belongs to holds `viewer` (a read) or `editor` (any other call) on the kind of object the
   route is about: `receiver/room:*` for rooms and what they keep, `receiver/person:*` for accounts and the account a

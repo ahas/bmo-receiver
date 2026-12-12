@@ -418,3 +418,37 @@ async fn an_agent_that_answers_in_a_room_is_written_its_member_and_a_room_nobody
     "no account and no unit leads it"
   );
 }
+
+// The calls the agents' tools make, under the agency's key alone, on the lines the file declares for it and the tuple
+// an account's own person object is written with.
+#[tokio::test]
+async fn the_agencys_declared_lines_let_its_tools_calls_in_under_its_key_for_the_account_they_name() {
+  let (_scratch, front) = bench().await;
+  let web = &front.standing.web;
+
+  web.keying(KEY, "agency");
+  for line in bmo_receiver::designed::lines().unwrap() {
+    if line.subject == "service:agency" {
+      web.granting("agency", &line.relation, &line.object);
+    }
+  }
+  web.relating(relations::tuple(relations::user(PERSON), "owner", relations::person(PERSON)));
+
+  let owner = PERSON.to_string();
+  let by = format!("/rooms?by={PERSON}");
+  let account = format!("/accounts/{PERSON}/rooms?account={PERSON}");
+
+  for (method, path, headers) in [
+    ("GET", "/acting-account", vec![]),
+    ("GET", "/supervisors/agent-a/rooms", vec![]),
+    ("POST", "/sends", vec![]),
+    ("POST", "/rooms", vec![("owner-key", owner.as_str())]),
+    ("GET", by.as_str(), vec![]),
+    ("GET", account.as_str(), vec![]),
+    ("GET", "/default-answerer", vec![]),
+  ] {
+    let (status, body) = under(&front.routes, KEY, method, path, &headers).await;
+
+    assert!(let_in(status, &body), "{method} {path}: {status} {body}");
+  }
+}
