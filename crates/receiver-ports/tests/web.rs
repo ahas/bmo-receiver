@@ -412,8 +412,10 @@ async fn a_web_unit_called_under_a_key_names_it_in_a_caller_key_header_beside_th
 
   unit.answer("PUT /relations", 204, json!({}));
   unit.answer("POST /callers/check", 200, json!({ "caller": "agent-b", "holds": true }));
+  unit.answer("GET /chain/kinds/chat.services/resolve", 200, json!({ "value": [], "layers": [] }));
 
   web.relation_written(&room).await.unwrap();
+  web.chat_services_of(7).await.unwrap();
 
   let verdict = web
     .caller_verdict("agent-b-key", "editor", "receiver/room:*", Some("user:5"))
@@ -431,15 +433,16 @@ async fn a_web_unit_called_under_a_key_names_it_in_a_caller_key_header_beside_th
       .collect::<Vec<_>>(),
     [
       ("PUT /relations", Some("receiver-key"), Some("Bearer t")),
-      ("POST /callers/check", None, Some("Bearer t")),
+      ("GET /chain/kinds/chat.services/resolve", Some("receiver-key"), Some("Bearer t")),
+      ("POST /callers/check", Some("receiver-key"), Some("Bearer t")),
     ]
   );
   assert_eq!(
-    calls[1].body,
+    calls[2].body,
     Some(
       json!({ "key": "agent-b-key", "relation": "editor", "object": "receiver/room:*", "for": "user:5" })
     ),
-    "the key judged goes in the body, and the person it acts for beside it, not in a header"
+    "the key judged goes in the body, and the person it acts for beside it, the receiver's own key in the header"
   );
 }
 

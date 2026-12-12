@@ -151,6 +151,29 @@ async fn an_account_service_that_does_not_answer_refuses_the_key_503_and_lets_no
 }
 
 #[tokio::test]
+async fn an_account_made_after_the_start_is_acted_for_once_its_identity_is_asked() {
+  let (_scratch, front) = bench().await;
+  let web = &front.standing.web;
+  let acting = [("Owner-Key", "5")];
+
+  web.granting(UNIT, "viewer", "receiver/health:root");
+  web.granting(UNIT, "act_for", "receiver/user:*");
+
+  let (status, body) = under(&front.routes, KEY, "GET", "/health", &acting).await;
+
+  assert_eq!((status, code(&body)), (StatusCode::FORBIDDEN, "forbidden"), "{body}");
+
+  let path = format!("/accounts/{PERSON}/identity");
+  let (status, body) = under(&front.routes, RECEIVER_TOKEN, "PUT", &path, &[]).await;
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+
+  let (status, body) = under(&front.routes, KEY, "GET", "/health", &acting).await;
+
+  assert!(let_in(status, &body), "{status} {body}");
+}
+
+#[tokio::test]
 async fn a_call_that_names_the_account_it_acts_for_needs_the_unit_to_act_for_them_and_them_to_hold_it() {
   let (_scratch, front) = bench().await;
   let web = &front.standing.web;

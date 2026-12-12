@@ -3,10 +3,14 @@
 //! its own file there.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use bmo_receiver::config::Config;
 use bmo_receiver::platform_mode::PlatformMode;
+use bmo_receiver::service_start::Standing;
 use receiver_ports::Peer;
+
+use crate::integration::common::Scratch;
 
 // A configuration whose data root is `data`, with `extra` after its units.
 fn configured(data: &Path, extra: &str) -> Config {
@@ -158,6 +162,54 @@ fn a_unit_the_configuration_lists_as_keyed_is_called_under_the_receivers_key_and
     keyed.reaching("agency", &peer("agency-token")),
     peer(""),
     "a key that cannot be read leaves no credential, never the token"
+  );
+}
+
+#[tokio::test]
+async fn the_start_reads_the_agency_under_the_receivers_key_where_the_agency_is_listed_as_keyed() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let identity = data.path().join("env/identity");
+
+  std::fs::create_dir_all(&identity).unwrap();
+  std::fs::write(identity.join("receiver.token"), "receivers-key\n").unwrap();
+
+  let heard = Arc::<Mutex<Vec<(String, String)>>>::default();
+  let seen = heard.clone();
+  let agency = axum::Router::new().fallback(move |request: axum::extract::Request| {
+    let bearer = request
+      .headers()
+      .get("authorization")
+      .and_then(|value| value.to_str().ok())
+      .unwrap_or_default()
+      .to_owned();
+
+    seen.lock().unwrap().push((request.uri().path().to_owned(), bearer));
+    std::future::ready(axum::http::StatusCode::NOT_FOUND)
+  });
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let base = format!("http://{}", listener.local_addr().unwrap());
+
+  tokio::spawn(async move { axum::serve(listener, agency).await });
+
+  let mut config = configured(data.path(), "");
+
+  config.agency = Peer {
+    base,
+    token: "agency-token".to_owned(),
+    old_token: None,
+  };
+  config.keyed = vec!["agency".to_owned()];
+
+  // The stand-in answers nothing the start can go on with; what it was asked under is what is read.
+  let _ = Standing::stood(&config, scratch.db().clone()).await;
+
+  let heard = heard.lock().unwrap().clone();
+
+  assert_eq!(
+    heard.first(),
+    Some(&("/supervisors".to_owned(), "Bearer receivers-key".to_owned())),
+    "the call names the agent is called by are read off: {heard:?}"
   );
 }
 

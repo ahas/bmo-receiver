@@ -379,7 +379,8 @@ flowchart TD
   is asked as `admin` on it, which the store's own rules give from the object's tuples. No account, room or call
   is a special case in the receiver.
 - **Who writes the tuples:** the agency writes the `owner` tuples of its supervisors and agents. The receiver
-  writes `user:<a> owner receiver/person:<a>` for each person, at start and before a write that needs it, and a
+  writes `user:<a> owner receiver/person:<a>` for each person, at start, as an account's identity is asked (`PUT
+  /accounts/{account}/identity`) and before a write that needs it, and a
   room's tuples: `owner`, the room's leaders (`user:`), its leading units (`unit:`) and the account the room is
   kept private to; `member`, the room's accounts. A room's tuples are written only where its registration or lead
   changes (a room added, an agent's room opened, a supervisor named or unnamed, a member let in or taken out, a
@@ -410,8 +411,9 @@ flowchart TD
 
 - **A unit calls under a key of its own,** the file `env/identity/receiver.token` of the data root for the receiver's
   own, made by the `identity` deploy step. The receiver names itself by it in a
-  `Caller-Key` header on its calls to the web unit's user, sender and relation routes and on its declaration, which
-  still take the service's token as the bearer; a key it judges is sent in the body of the question, never as a header.
+  `Caller-Key` header on its calls to the web unit's user, sender and relation routes, its asks of the delegation
+  chain and of whom a key belongs to, and its declaration, which still take the service's token as the bearer; a key
+  it judges is sent in the body of the question, never as a header.
 - **`relations.toml` at the repository's root is the receiver's design as relations:** the units that call it, the
   console acting for people, and the chat services that hand it messages. It is compiled into the binary and
   declared to the web unit under the receiver's key in the background as the service starts, asked again

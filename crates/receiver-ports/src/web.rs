@@ -394,11 +394,12 @@ impl HttpWeb {
     }
   }
 
-  /// The same, naming the receiver by its `key` in a `Caller-Key` header on every call it makes, so the account
-  /// service answers who is calling; the bearer is taken as before.
+  /// The same, naming the receiver by its `key` in a `Caller-Key` header on every call it makes, the delegation
+  /// chain's asks among them, so the web unit answers who is calling; the bearer is taken as before.
   #[must_use]
   pub fn with_caller_key(mut self, key: &str) -> Self {
     self.caller = self.caller.with_key(key);
+    self.chain = self.chain.keyed(key.to_owned());
     self
   }
 }
