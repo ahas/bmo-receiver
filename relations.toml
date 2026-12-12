@@ -320,6 +320,79 @@ why = "The chat service hands over messages, edits, reactions, deletions, typing
 # No relation stands for the accesses below: they are not between two principals of the web unit, or their relation
 # is the callee's own, declared in its own namespace.
 #
+
+[[relation]]
+subject = "service:web"
+relation = "viewer"
+object = "receiver/health:root"
+why = "The console reads whether the receiver is ready."
+
+[[relation]]
+subject = "service:approval"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The approval finds the private room of the person it tells."
+
+[[relation]]
+subject = "service:attendance"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The attendance queues its notices into a room."
+
+[[relation]]
+subject = "service:attendance"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The attendance finds the private room of the person it tells."
+
+[[relation]]
+subject = "service:attendance"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The attendance asks whose account a supervisor's verbs act as."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The calendar reads the room an alarm names."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/person:*"
+why = "The calendar reads a person's rooms and whose account a supervisor's verbs act as."
+
+[[relation]]
+subject = "service:calendar"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The calendar queues its alarms into a room."
+
+[[relation]]
+subject = "service:calendar"
+relation = "viewer"
+object = "receiver/chat:*"
+why = "The calendar reads the messenger account a person's day is read through."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "receiver/event:*"
+why = "The gate watches the receiver's news."
+
+[[relation]]
+subject = "service:gate"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The gate asks the audience of the room a reference is read for."
+
+[[relation]]
+subject = "service:pocket"
+relation = "editor"
+object = "receiver/instruction:*"
+why = "The tool host tells a room that a call it ran in the background ended."
+
 # no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, import, deliver-waiting, tool-env, draw
 #   verify) work on the database directly, guarded by whoever holds the configuration file on the host.
 # no relation: the placed tools (rooms, send, wait) and the command line of this binary call the routes under the

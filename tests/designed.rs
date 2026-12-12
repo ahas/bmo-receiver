@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use axum::http::Method;
 use bmo_receiver::designed::lines;
-use bmo_receiver::routes::keys::{Kind, kind_of, relation_of};
+use bmo_receiver::routes::keys::{CHAT, Kind, kind_of, relation_of};
 
 // The relations the web unit takes.
 const RELATIONS: [&str; 6] = ["owner", "editor", "viewer", "member", "admin", "act_for"];
@@ -175,23 +175,40 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
 }
 
 #[test]
-fn the_job_unit_reads_an_accounts_private_room_and_queues_and_reads_its_notices() {
+fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
   let lines = lines().expect("the file reads");
-  let held = |object: &str, relation: &str| {
+  let held = |unit: &str, object: &str, relation: &str| {
     lines.iter().any(|line| {
-      line.subject == "service:job"
+      line.subject == format!("service:{unit}")
         && line.object == object
         && (line.relation == relation || line.relation == "editor")
     })
   };
 
-  for (method, path, relation) in [
-    (Method::GET, "/accounts/7/private-room", "viewer"),
-    (Method::POST, "/instructions", "editor"),
-    (Method::GET, "/instructions/1", "viewer"),
-    (Method::DELETE, "/instructions/1", "editor"),
+  for (unit, method, path) in [
+    ("web", Method::GET, "/health"),
+    ("approval", Method::GET, "/accounts/7/private-room"),
+    ("attendance", Method::POST, "/instructions"),
+    ("attendance", Method::GET, "/accounts/7/private-room"),
+    ("attendance", Method::GET, "/acting-account"),
+    ("calendar", Method::GET, "/rooms/7"),
+    ("calendar", Method::GET, "/accounts/7/rooms"),
+    ("calendar", Method::GET, "/acting-account"),
+    ("calendar", Method::POST, "/instructions"),
+    ("gate", Method::GET, "/events"),
+    ("gate", Method::GET, "/rooms/7/audience"),
+    ("job", Method::GET, "/accounts/7/private-room"),
+    ("job", Method::POST, "/instructions"),
+    ("job", Method::GET, "/instructions/1"),
+    ("job", Method::DELETE, "/instructions/1"),
+    ("pocket", Method::POST, "/instructions"),
+    ("testbed", Method::POST, "/instructions"),
   ] {
-    assert_eq!(relation_of(&method), relation, "{method} {path}");
-    assert!(held(kind_of(&method, path).object(), relation), "{method} {path}");
+    let object = kind_of(&method, path).object();
+
+    assert!(held(unit, object, relation_of(&method)), "{unit} {method} {path} on {object}");
   }
+
+  // The chat services' routes are judged on an object of their own.
+  assert!(held("calendar", CHAT, relation_of(&Method::GET)), "calendar reads a chat account");
 }
