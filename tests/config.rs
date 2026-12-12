@@ -156,6 +156,14 @@ fn a_unit_the_configuration_lists_as_keyed_is_called_under_the_receivers_key_and
     "the holders are reached as the units are"
   );
 
+  let web = |peers: Vec<Peer>| peers.into_iter().find(|peer| peer.base == keyed.web.base);
+
+  assert_eq!(
+    web(keyed.peers()).map(|peer| (peer.token, peer.old_token)),
+    Some(("receivers-key".to_owned(), Some(keyed.web.token.clone()).filter(|old| !old.is_empty()))),
+    "the web unit is told of a moved room under the key"
+  );
+
   std::fs::remove_file(identity.join("receiver.token")).unwrap();
 
   assert_eq!(

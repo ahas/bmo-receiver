@@ -204,6 +204,19 @@ impl Config {
     }
   }
 
+  // The web unit as the calls that send no header of their own reach it: under the receiver's key as the bearer
+  // with the token the old one, where the platform judges and the key stands.
+  fn web_peer(&self) -> Peer {
+    match self.platform_mode().judges().then(|| self.key()) {
+      Some(Ok(key)) => Peer {
+        base: self.web.base.clone(),
+        token: key,
+        old_token: Some(self.web.token.clone()).filter(|old| !old.trim().is_empty()),
+      },
+      _ => self.web.clone(),
+    }
+  }
+
   /// The web unit, which takes the receiver's token as its bearer and its key beside it, where the platform judges
   /// by the web unit's relation store and the key stands.
   fn web_unit(&self) -> HttpWeb {
@@ -257,26 +270,21 @@ impl Config {
     brain
       .into_iter()
       .chain(named.map(|(name, peer)| (name.to_owned(), self.reaching(name, peer))))
-      .chain([("web".to_owned(), self.web.clone())])
+      .chain([("web".to_owned(), self.web_peer())])
       .collect()
   }
 
   /// Every unit this configuration names, in the order a declared holder's token is looked up in
   /// (docs/boundary-api.md, 「A declared holder」).
   pub fn peers(&self) -> Vec<Peer> {
-    [
-      ("agency", &self.agency),
-      ("gate", &self.gate),
-      ("job", &self.job),
-      ("web", &self.web),
-      ("warmer", &self.warmer),
-    ]
-    .into_iter()
-    .map(|(name, peer)| self.reaching(name, peer))
-    .chain(self.voice.as_ref().map(|peer| self.reaching("voice", peer)))
-    .chain(self.brain().map(|peer| self.reaching("brain", &peer)))
-    .chain(self.roads.iter().map(|(road, peer)| self.reaching(&format!("roads.{road}"), peer)))
-    .collect()
+    [("agency", &self.agency), ("gate", &self.gate), ("job", &self.job)]
+      .into_iter()
+      .map(|(name, peer)| self.reaching(name, peer))
+      .chain([self.web_peer(), self.reaching("warmer", &self.warmer)])
+      .chain(self.voice.as_ref().map(|peer| self.reaching("voice", peer)))
+      .chain(self.brain().map(|peer| self.reaching("brain", &peer)))
+      .chain(self.roads.iter().map(|(road, peer)| self.reaching(&format!("roads.{road}"), peer)))
+      .collect()
   }
 
   /// Where the brain answers and the token it takes (docs/boundary-api.md, 「Configuration」): the `brain` the
