@@ -7,11 +7,12 @@ use std::process::{Command, Output};
 use bmo_receiver::routes::served;
 
 // The commands the binary declares, as its subcommands' names come to.
-const COMMANDS: [&str; 22] = [
+const COMMANDS: [&str; 23] = [
   "serve",
   "routes",
   "deliver-waiting",
   "tool-env",
+  "keyed",
   "health",
   "nouns",
   "private-rooms",
@@ -33,11 +34,12 @@ const COMMANDS: [&str; 22] = [
 ];
 
 // What the help lists: the commands, and the built-in `help` beside them.
-const LISTED: [&str; 23] = [
+const LISTED: [&str; 24] = [
   "serve",
   "routes",
   "deliver-waiting",
   "tool-env",
+  "keyed",
   "health",
   "nouns",
   "private-rooms",
