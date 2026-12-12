@@ -173,3 +173,25 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     assert_eq!(relation_of(&write), "editor", "{write}");
   }
 }
+
+#[test]
+fn the_job_unit_reads_an_accounts_private_room_and_queues_and_reads_its_notices() {
+  let lines = lines().expect("the file reads");
+  let held = |object: &str, relation: &str| {
+    lines.iter().any(|line| {
+      line.subject == "service:job"
+        && line.object == object
+        && (line.relation == relation || line.relation == "editor")
+    })
+  };
+
+  for (method, path, relation) in [
+    (Method::GET, "/accounts/7/private-room", "viewer"),
+    (Method::POST, "/instructions", "editor"),
+    (Method::GET, "/instructions/1", "viewer"),
+    (Method::DELETE, "/instructions/1", "editor"),
+  ] {
+    assert_eq!(relation_of(&method), relation, "{method} {path}");
+    assert!(held(kind_of(&method, path).object(), relation), "{method} {path}");
+  }
+}

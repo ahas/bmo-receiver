@@ -69,9 +69,11 @@ fn code(body: &Value) -> &str {
   body.get("code").and_then(Value::as_str).unwrap_or_default()
 }
 
-// Whether the key was let in: neither refused for its credential nor for what it holds.
+// Whether the key was let in: the route stands, and neither its credential nor what it holds is refused.
 fn let_in(status: StatusCode, body: &Value) -> bool {
-  status != StatusCode::UNAUTHORIZED && !(status == StatusCode::FORBIDDEN && code(body) == "forbidden")
+  status != StatusCode::NOT_FOUND
+    && status != StatusCode::UNAUTHORIZED
+    && !(status == StatusCode::FORBIDDEN && code(body) == "forbidden")
 }
 
 #[tokio::test]
@@ -255,7 +257,7 @@ async fn the_routes_that_file_a_persons_words_take_a_key_only_where_the_unit_hol
     let (status, body) = under(&front.routes, KEY, method, path, &[]).await;
 
     assert!(
-      !(status == StatusCode::FORBIDDEN && code(&body) == "forbidden"),
+      let_in(status, &body),
       "{method} {path} under the words relation is read: {status} {body}"
     );
   }

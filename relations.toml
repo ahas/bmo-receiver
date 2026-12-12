@@ -128,6 +128,12 @@ object = "receiver/instruction:*"
 why = "The job unit posts the instruction a job's end calls for and the notices of its runs."
 
 [[relation]]
+subject = "service:job"
+relation = "viewer"
+object = "receiver/room:*"
+why = "The job unit reads an account's private room, where the question its job asks is told."
+
+[[relation]]
 subject = "service:approval"
 relation = "editor"
 object = "receiver/instruction:*"

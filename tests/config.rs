@@ -160,3 +160,89 @@ fn a_unit_the_configuration_lists_as_keyed_is_called_under_the_receivers_key_and
     "a key that cannot be read leaves no credential, never the token"
   );
 }
+
+/// The command of the declared deploy step `keyed-units`.
+fn keyed_step() -> String {
+  let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("testbed.toml")).unwrap();
+  let declaration: toml::Table = toml::from_str(&text).unwrap();
+  let steps = declaration["deploy"]["step"].as_array().unwrap();
+  let step = steps.iter().find(|step| step["id"].as_str() == Some("keyed-units")).unwrap();
+
+  step["command"].as_str().unwrap().to_owned()
+}
+
+// A configuration holding `extra` as it stands before and after the step, run twice from a release folder
+// whose settings link to it.
+fn around_the_keyed_step(extra: &str) -> (String, String) {
+  let folder = tempfile::tempdir().unwrap();
+  let release = folder.path().join("release");
+  let held = folder.path().join("receiver.toml");
+  let mut lines: Vec<String> = [
+    "listen = \"[::1]:9\"",
+    "token = \"t\"",
+    "database = \"postgres://nowhere/receiver\"",
+    "data_root = \"/nowhere\"",
+    "owner = 42",
+    "agent = \"agent-a\"",
+    "sender_name = \"Agent A\"",
+    "language = \"en\"",
+    extra,
+  ]
+  .map(str::to_owned)
+  .to_vec();
+
+  for peer in ["agency", "gate", "job", "web", "warmer"] {
+    lines.extend([format!("[{peer}]"), "base = \"http://[::1]:9\"".to_owned(), "token = \"t\"".to_owned()]);
+  }
+
+  lines.push("[roads]".to_owned());
+
+  let before = lines.join("\n");
+
+  std::fs::create_dir_all(release.join("bin")).unwrap();
+  std::fs::write(&held, &before).unwrap();
+  std::os::unix::fs::symlink(&held, release.join("settings.toml")).unwrap();
+  std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_bmo-receiver"), release.join("bin/bmo-receiver")).unwrap();
+
+  for _ in 0..2 {
+    let ran = std::process::Command::new("sh")
+      .args(["-c", &keyed_step()])
+      .current_dir(&release)
+      .output()
+      .unwrap();
+
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+  }
+
+  assert!(release.join("settings.toml").is_symlink(), "the link stays a link");
+
+  (before, std::fs::read_to_string(&held).unwrap())
+}
+
+// The `keyed` list the install writes into a new configuration.
+fn installed_keyed() -> Vec<String> {
+  let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("install.toml")).unwrap();
+  let line = text.lines().find(|line| line.starts_with("keyed = ")).unwrap();
+  let table: toml::Table = toml::from_str(line).unwrap();
+
+  table["keyed"].clone().try_into().unwrap()
+}
+
+#[test]
+fn a_deployment_lists_the_installs_keyed_units_in_a_configuration_that_lists_none() {
+  let (before, after) = around_the_keyed_step("");
+  let (first, rest) = after.split_once('\n').unwrap();
+  let written: toml::Table = toml::from_str(first).unwrap();
+
+  assert_eq!(rest, before, "one line is added, once");
+  assert_eq!(written["keyed"].clone().try_into::<Vec<String>>().unwrap(), installed_keyed());
+}
+
+#[test]
+fn a_deployment_leaves_a_keyed_list_that_stands() {
+  for held in ["keyed = [\"agency\"]", "keyed = []"] {
+    let (before, after) = around_the_keyed_step(held);
+
+    assert_eq!(after, before);
+  }
+}
