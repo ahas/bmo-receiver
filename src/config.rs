@@ -251,7 +251,8 @@ impl Config {
         .brain()
         .map(|peer| Arc::new(HttpBrain::new(&self.reaching("brain", &peer))) as Arc<dyn BrainUnit>),
       hearing: self.tool_host().map(|(socket, token)| {
-        Arc::new(HttpHearing::new(socket, token, self.data_root.clone())) as Arc<dyn Hearing>
+        Arc::new(HttpHearing::new(socket, token, self.data_root.clone(), self.key().ok()))
+          as Arc<dyn Hearing>
       }),
       holders: Arc::new(HttpHolders::new(self.peers())),
       followers: Arc::new(HttpFollowers::new(self.followers())),

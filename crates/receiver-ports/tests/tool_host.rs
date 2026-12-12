@@ -146,7 +146,9 @@ async fn issue_session(
     return StatusCode::FORBIDDEN.into_response();
   }
 
-  *held.0.lock().unwrap() = body.0.clone();
+  let mut body = body.0.clone();
+  body["askedWith"] = json!(headers.get("authorization").and_then(|value| value.to_str().ok()));
+  *held.0.lock().unwrap() = body;
 
   axum::Json(json!({ "token": "session-a", "expiresAt": null, "createdAt": 1 })).into_response()
 }
@@ -211,7 +213,7 @@ async fn a_recording_is_heard_through_a_tool_session_the_receiver_issues_itself(
 
   let (issued, _served) = hearing_host(&socket).await;
 
-  let hearing = HttpHearing::new(socket, token, dir.path().to_path_buf());
+  let hearing = HttpHearing::new(socket, token, dir.path().to_path_buf(), Some("refused-key".to_owned()));
   let heard = hearing.transcribe(std::path::Path::new("/tmp/voice.oga")).await.unwrap();
 
   assert_eq!(
@@ -225,6 +227,11 @@ async fn a_recording_is_heard_through_a_tool_session_the_receiver_issues_itself(
 
   let record = issued.record();
 
+  assert_eq!(
+    record["askedWith"],
+    format!("Bearer {ISSUER}"),
+    "a host that refuses the key is asked once more with the issuer token"
+  );
   assert_eq!(
     record["namespaces"]
       .as_array()

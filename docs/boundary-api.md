@@ -437,8 +437,8 @@ read again at every connection. Where no socket can be named, nothing is heard o
   hears neither a frame nor the host's ping for a minute, is opened again after the policy's wait
   (`policy/tool-host.toml`). What the host published while nothing listened is heard by nobody, as the host's own
   document says.
-- **A voice note is heard through the listening tool.** The receiver issues a tool session for itself with the issuer token
-  (`POST /tool-sessions`; the `ear` namespace, the `room.tools` capability, `BMO_DATA_DIR`) and calls
+- **A voice note is heard through the listening tool.** The receiver issues a tool session for itself under its
+  own key, or under the issuer token where the host refuses the key (`POST /tool-sessions`; the `ear` namespace, the `room.tools` capability, `BMO_DATA_DIR`) and calls
   `ear/listen` with the saved recording's path (`POST /tool-calls`), keeping the session for the next call. The
   session names the namespace of the tool its call names, since the host gives a session only the entries of the
   namespaces its record names and answers a call outside them `not-found` (bmo-pocket's `docs/api.md`,
