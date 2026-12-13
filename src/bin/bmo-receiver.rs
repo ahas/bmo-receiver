@@ -298,7 +298,8 @@ async fn serve(config: &Config) -> Result<(), String> {
   // The tool host's catalogue is heard where a control socket can be named (docs/boundary-api.md, 「The tool
   // host」).
   if let Some((socket, token_file)) = config.tool_host() {
-    let host = HttpToolHost::new(socket, token_file, Duration::from_secs(TOOL_HOST.silent_seconds));
+    let silent = Duration::from_secs(TOOL_HOST.silent_seconds);
+    let host = HttpToolHost::new(socket, token_file, config.key().ok(), silent);
 
     bmo_receiver::tools_heard::keep(standing.receiver.clone(), Arc::new(host));
   }

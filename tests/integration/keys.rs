@@ -452,3 +452,34 @@ async fn the_agencys_declared_lines_let_its_tools_calls_in_under_its_key_for_the
     assert!(let_in(status, &body), "{method} {path}: {status} {body}");
   }
 }
+
+// The calls this binary's commands make in a shell, under the command line's key alone, on the lines the file declares
+// for it.
+#[tokio::test]
+async fn the_command_lines_declared_lines_let_its_shell_commands_calls_in_under_its_key() {
+  let (_scratch, front) = bench().await;
+  let web = &front.standing.web;
+
+  web.keying(KEY, "cli");
+  for line in bmo_receiver::designed::lines().unwrap() {
+    if line.subject == "service:cli" {
+      web.granting("cli", &line.relation, &line.object);
+    }
+  }
+  web.relating(relations::tuple(relations::user(PERSON), "owner", relations::person(PERSON)));
+
+  let registration = format!("/rooms/{ROOM}/registration?by={PERSON}");
+  let fills = format!("/rooms/{ROOM}/file-fills");
+  let mends = format!("/rooms/{ROOM}/line-mends");
+
+  for (method, path) in [
+    ("GET", registration.as_str()),
+    ("POST", fills.as_str()),
+    ("POST", mends.as_str()),
+    ("POST", "/handovers/agent-a"),
+  ] {
+    let (status, body) = under(&front.routes, KEY, method, path, &[]).await;
+
+    assert!(let_in(status, &body), "{method} {path}: {status} {body}");
+  }
+}

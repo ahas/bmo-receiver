@@ -298,6 +298,12 @@ relation = "editor"
 object = "receiver/supervisor:*"
 why = "The command line names the supervisors of a room."
 
+[[relation]]
+subject = "service:cli"
+relation = "act_for"
+object = "receiver/user:*"
+why = "A command in a shell acts for the account the operator names, as `room registration` does with `--by`."
+
 # The chat services, which hand the receiver the messages, reads and changes of their rooms.
 [[relation]]
 subject = "service:discord"
@@ -409,8 +415,10 @@ why = "The tool host tells a room that a call it ran in the background ended."
 # no relation: the receiver's CLI commands (owner-room, private-rooms, quiet, import, deliver-waiting, tool-env, draw
 #   verify) work on the database directly, guarded by whoever holds the configuration file on the host.
 # no relation: the placed tools (rooms, send) and this binary's commands in an agent's turn call the routes under the
-#   agency's key, judged by the `service:agency` lines above, and once more under the receiver's token, which the deploy
-#   writes to env/receiver.env, where the key is refused; a command in no agent's turn holds the token alone.
+#   agency's key, judged by the `service:agency` lines above; this binary's commands in a shell standing in no turn call
+#   them under the command line's key, judged by the `service:cli` lines above. Each goes once more under the receiver's
+#   token, which the deploy writes to env/receiver.env, where the key is refused.
+# no relation: `bmo-receiver health` asks the service's own health route under the token of its own configuration file.
 # no relation: the receiver's calls to the agency, the gate, bmo-job, the brain, the cache warmer, the chat services and
 #   the tool host are relations of those units, declared by each in its own namespace.
 # no relation: the receiver's calls on the web unit (users, senders, relations, the delegation chain) are made

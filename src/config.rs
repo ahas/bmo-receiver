@@ -109,8 +109,8 @@ pub struct Config {
   pub brain: Option<Peer>,
   #[serde(default)]
   pub roads: BTreeMap<String, Peer>,
-  /// The console relay's own credential, apart from the receiver's token: the one bearer the routes that file a
-  /// person's words take (docs/api.md, 「Auth」). Without it those routes are refused to every caller.
+  /// The console relay's own credential, apart from the receiver's token: the one token the routes that file a
+  /// person's words take (docs/api.md, 「Auth」). Without it no token reaches those routes.
   #[serde(default)]
   pub console: Option<Console>,
   /// The units the receiver calls under its own key as the bearer in place of the token the file gives them, each

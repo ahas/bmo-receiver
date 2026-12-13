@@ -3,7 +3,7 @@
 //! refusal, a request that carries no token is turned away before any route reads it, a token is taken bare
 //! as before or with the install's prefix, a path no route answers is refused `no-route` naming the method
 //! and the path, a route whose needs are not met is refused naming what is missing, and the routes that
-//! file a person's words are taken under the console relay's credential alone (docs/api.md, 「Auth」).
+//! file a person's words are taken under the console relay's credential or a key holding them (docs/api.md, 「Auth」).
 
 use axum::{
   Router,

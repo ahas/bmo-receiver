@@ -29,8 +29,8 @@ consumer = "receiver"
 # 401 or 403 is called once more under the token given below.
 keyed = ["agency", "gate"]
 
-# The console relay's own credential, apart from the receiver's token: the one bearer the routes that file a
-# person's words take. Only the web unit's console holds it; without it those routes are refused to every caller.
+# The console relay's own credential, apart from the receiver's token: the one token the routes that file a
+# person's words take, beside a key holding that relation. Only the web unit's console holds it.
 [console]
 token = "console-token"
 

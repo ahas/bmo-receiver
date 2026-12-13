@@ -46,9 +46,9 @@ leaves the unit no socket folder to enter, the address is all it answers.
 
 The console relay's own credential stands under `[console]` as `token`: a token apart from the receiver's own,
 which the web unit's console holds as the receiver's token in its own settings and no other unit or shell is
-given. It reaches every route, and it alone reaches the routes that file a person's words (`docs/api.md`,
-「Auth」); a configuration without it, or naming the receiver's own token there, refuses those routes to every
-caller. It stands in the configuration file and never in `env/receiver.env`, the file the send tool and every
+given. It reaches every route, and beside a key holding `receiver/words:*` it alone reaches the routes that file a
+person's words (`docs/api.md`, 「Auth」); a configuration without it, or naming the receiver's own token there,
+refuses those routes to every caller under a token. It stands in the configuration file and never in `env/receiver.env`, the file the send tool and every
 shell read the receiver's own token from.
 
 The two tokens are the install's: `receiver.service`, the receiver's own, in `env/receiver.token` under the data
@@ -216,8 +216,9 @@ the operations machine's:
 
 ## Calls the receiver makes
 
-Each call goes to the serving unit's configured base address, carrying that unit's token as a bearer, by the
-method, path and body the serving unit's own boundary document gives it. Every unit the receiver calls takes a
+Each call goes to the serving unit's configured base address, carrying as a bearer the receiver's key where
+`keyed` lists the unit, and once more that unit's token where the key is refused, else that unit's token
+(「Configuration」), by the method, path and body the serving unit's own boundary document gives it. Every unit the receiver calls takes a
 token, the cache warmer included, and the receiver is configured with each. Each unit is a port of the crate
 `receiver-ports`: a trait the receiver's code is written against and the HTTP client that answers it. A call is
 offered again where the connection was refused, every two seconds until the unit listens, since a refusal is the
@@ -372,8 +373,8 @@ the questions of a job the owner answers in his chat, and tells the queue it mov
 
 A unit that declares itself a holder of rows naming a room (`PUT /room-holders/{holderName}`, `docs/api.md`)
 names the address it is reached at, and a room's removal asks it `GET <address>/rooms/{chat}/holdings`. The call
-carries the token of the unit the configuration names at the same origin (scheme, host and port) as that
-address, the first in the configuration's order where several do: the agency, the gate, bmo-job, the web unit,
+carries what a call on the unit the configuration names at the same origin (scheme, host and port) as that
+address carries, the first in the configuration's order where several do: the agency, the gate, bmo-job, the web unit,
 the cache warmer, the voice engine, the brain, then each chat service. A holder at an origin the configuration
 names no unit at is called with no token. The answer is `holdings`, each holding the room has at least one of
 as `code` and `count`; the codes are the holder's own, and the receiver shows them as they come.
@@ -424,8 +425,9 @@ A folder with no record, or a record with no time that reads, is no deployment.
 
 bmo-pocket's `docs/api.md`, 「The control socket」. The receiver reaches it over HTTP on its control socket — the
 path the configuration's `tool_host_socket` names, else `BMO_MCP_HOST_SOCKET`, else `bmo/mcp-host.sock` under the
-user's runtime directory — with the issuer token the host keeps in `tool-host/issuer-token` under the data root,
-read again at every connection. Where no socket can be named, nothing is heard of it.
+user's runtime directory — under the receiver's own key, and once more under the issuer token the host keeps in
+`tool-host/issuer-token` under the data root, read again at every connection, where the host refuses the key or
+none stands. Where no socket can be named, nothing is heard of it.
 
 | What | Route | Read |
 |---|---|---|
@@ -438,11 +440,11 @@ read again at every connection. Where no socket can be named, nothing is heard o
   (`policy/tool-host.toml`). What the host published while nothing listened is heard by nobody, as the host's own
   document says.
 - **A voice note is heard through the listening tool.** The receiver issues a tool session for itself under its
-  own key, or under the issuer token where the host refuses the key (`POST /tool-sessions`; the `ear` namespace, the `room.tools` capability, `BMO_DATA_DIR`) and calls
-  `ear/listen` with the saved recording's path (`POST /tool-calls`), keeping the session for the next call. The
-  session names the namespace of the tool its call names, since the host gives a session only the entries of the
-  namespaces its record names and answers a call outside them `not-found` (bmo-pocket's `docs/api.md`,
-  「Tool sessions」, 「Tool calls」). The
+  own key, or under the issuer token where the host refuses the key (`POST /tool-sessions`; the `ear` namespace,
+  the `room.tools` capability, `BMO_DATA_DIR`) and calls `ear/listen` with the saved recording's path
+  (`POST /tool-calls`), keeping the session for the next call. The session names the namespace of the tool its
+  call names, since the host gives a session only the entries of the namespaces its record names and answers a
+  call outside them `not-found` (bmo-pocket's `docs/api.md`, 「Tool sessions」, 「Tool calls」). The
   answer's `structuredContent` carries `transcript`, `language` and `duration`; a tool failure is kept as the
   message's failed hearing, never as silence.
 
@@ -484,7 +486,7 @@ each of its `users`' `user`, an account's key as decimal text, to tell each chat
 read (`docs/receiver.md`, 「A person's messenger account」).
 
 Its relation store, the one place the receiver learns who may do what (`docs/receiver.md`, 「Who may do what」),
-each call under the receiver's token: `POST /relations/check` with `subject`, `relation` and `object`, read for
+each call under the receiver's token with its key in `Caller-Key`: `POST /relations/check` with `subject`, `relation` and `object`, read for
 `allowed`; `POST /relations/checks` with `checks`, read for `allowed` in the same order; `POST /relations/subjects`
 with `relation` and `object`, read for `subjects`, the subjects holding it by a tuple of their own and by no rule;
 and `PUT` and `DELETE /relations` with one tuple, answering 204. A platform administrator is a `user:<account>`

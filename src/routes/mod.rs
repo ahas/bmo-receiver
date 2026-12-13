@@ -224,7 +224,8 @@ async fn console_only(request: Request, next: Next) -> Response {
     _ => refused(
       StatusCode::FORBIDDEN,
       "forbidden",
-      "A person's words are taken under the console relay's credential alone, never under the receiver's token.",
+      "A person's words are taken under the console relay's credential or a key that holds them, never under the \
+       receiver's token.",
     )
     .into_response(),
   }

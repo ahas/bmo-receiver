@@ -37,9 +37,22 @@ const CONNECT_WITHIN: Duration = Duration::from_secs(5);
 /// The agency's key under the data root, which the tools of its agents' turns call the receiver under.
 const AGENCY_KEY_FILE: &str = "env/identity/agency.token";
 
+/// The key of the `bmo` command line under the data root, which this binary's commands in a shell standing in no
+/// agent's turn call the receiver under.
+const CLI_KEY_FILE: &str = "env/identity/cli.token";
+
 /// The agency's key of `data_root`; none where the file does not stand, cannot be read or is empty.
 pub fn agency_key(data_root: &Path) -> Option<String> {
-  let key = std::fs::read_to_string(data_root.join(AGENCY_KEY_FILE)).ok()?;
+  key_in(data_root, AGENCY_KEY_FILE)
+}
+
+/// The command line's key of `data_root`, under the same rule.
+pub fn cli_key(data_root: &Path) -> Option<String> {
+  key_in(data_root, CLI_KEY_FILE)
+}
+
+fn key_in(data_root: &Path, file: &str) -> Option<String> {
+  let key = std::fs::read_to_string(data_root.join(file)).ok()?;
   let key = key.trim();
 
   (!key.is_empty()).then(|| key.to_owned())

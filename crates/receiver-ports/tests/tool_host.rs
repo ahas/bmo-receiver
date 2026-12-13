@@ -85,7 +85,7 @@ async fn the_catalogues_changes_and_the_sessions_are_read_on_the_socket_with_the
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-  let host = HttpToolHost::new(socket, token, Duration::from_secs(5));
+  let host = HttpToolHost::new(socket, token, None, Duration::from_secs(5));
   let read: Vec<_> = host.events(None).await.unwrap().collect().await;
 
   assert_eq!(read.len(), 1, "{read:?}");
@@ -109,6 +109,52 @@ async fn the_catalogues_changes_and_the_sessions_are_read_on_the_socket_with_the
     standing.iter().map(|session| session.holder_name.as_str()).collect::<Vec<_>>(),
     ["agent-a", "agent-b"]
   );
+}
+
+// A host that takes the bearers named alone, every bearer a call carried kept in order.
+async fn taking(socket: &std::path::Path, bearers: &'static [&'static str]) -> Arc<Mutex<Vec<String>>> {
+  let carried: Arc<Mutex<Vec<String>>> = Arc::default();
+  let heard = carried.clone();
+  let answered = move |headers: HeaderMap| {
+    let heard = heard.clone();
+
+    async move {
+      let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).unwrap_or_default();
+      let bearer = bearer.strip_prefix("Bearer ").unwrap_or_default().to_owned();
+      let status = if bearers.contains(&bearer.as_str()) { StatusCode::OK } else { StatusCode::FORBIDDEN };
+
+      heard.lock().unwrap().push(bearer);
+
+      (status, axum::Json(json!({ "items": [], "more": false })))
+    }
+  };
+  let listener = tokio::net::UnixListener::bind(socket).unwrap();
+  let app = axum::Router::new().route("/tool-sessions", get(answered));
+
+  tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+  carried
+}
+
+#[tokio::test]
+async fn the_host_is_called_under_the_receivers_key_and_once_more_under_the_issuer_token_where_refused() {
+  for (bearers, expected) in [
+    (&["receivers-key"] as &[&str], vec!["receivers-key"]),
+    (&[ISSUER], vec!["receivers-key", ISSUER]),
+  ] {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("host.sock");
+    let token = dir.path().join("issuer-token");
+
+    std::fs::write(&token, ISSUER).unwrap();
+
+    let carried = taking(&socket, bearers).await;
+    let key = Some("receivers-key".to_owned());
+
+    HttpToolHost::new(socket, token, key, Duration::from_secs(5)).sessions().await.unwrap();
+
+    assert_eq!(*carried.lock().unwrap(), expected);
+  }
 }
 
 fn session_issued(headers: &HeaderMap) -> bool {
@@ -323,7 +369,7 @@ async fn a_stream_that_says_nothing_past_its_bound_ends_as_dropped() {
 
   tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
-  let host = HttpToolHost::new(socket, token, Duration::from_millis(200));
+  let host = HttpToolHost::new(socket, token, None, Duration::from_millis(200));
   let read: Vec<_> =
     tokio::time::timeout(Duration::from_secs(5), host.events(None).await.unwrap().collect())
       .await
