@@ -30,6 +30,9 @@ wording_document = "docs/wording.md"
 korean_ledger = "korean-ledger.json"
 base_libraries = ["bmo-app-attach", "bmo-app-transport", "bmo-chat", "bmo-chat-client", "bmo-chain", "bmo-secret-shapes", "bmo-ui"]
 
+[check.plugged]
+allow = [{ text = "bmo/voice_claim", why = "The receiver's own tool, which stands in this repository." }]
+
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
 repository = "bmo-chat"

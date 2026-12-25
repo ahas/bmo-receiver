@@ -400,9 +400,9 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
   where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」).
 - **The caller refines the reading, once, before it sends.** `text` is the written words, and the engine's
-  mechanical conversion reads it first. The tool's manual, injected with it, tells the caller to ask
-  `voice/convert` once where `text` holds a Latin word, a code or an address, and to write `spoken` only where words
-  were left. A `spoken` is put to the engine's check when the call is made (`POST /spoken-conversions`, the same
+  mechanical conversion reads it first. The tool's manual, injected with it, tells the caller to write
+  `spoken` only where a word is left unread; how to see the conversion first is told by the guidance the voice service
+  plants. A `spoken` is put to the engine's check when the call is made (`POST /spoken-conversions`, the same
   check as for a briefing's own `spoken`), against the text as the briefing will carry it. Words the check refuses
   refuse the call `speak-unconverted`, whose sentence is the engine's, naming the first word that failed; nothing
   goes out and the caller writes the word again. A call with no `spoken` is not checked and is said as the

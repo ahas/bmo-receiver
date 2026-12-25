@@ -29,18 +29,16 @@ reading of every row of the voice name table (`BMO` is said as the name the owne
 letter), says a capital-letter abbreviation with no row by the names of its letters (`PR` as the letters P and R),
 and says figures, dates, times and units.
 Hangul words are never touched. A word no rule reads (an English word, a code, an address, a path) stays as written,
-and a Latin word left that way is read badly or not at all. You are the one who refines the reading: the conversion
-runs first, and you look at what it left before the note goes out.
+and a Latin word left that way is read badly or not at all. You are the one who refines the reading, before the note
+goes out.
 
 1. Write `text` for the eye, as you would write it in the room.
-2. Where `text` holds a Latin word, a code, a path or an address, call `bmo use voice/convert --json '{"text":
-   "<the same text>"}'` once and read `left`.
-3. Where `left` is nothing, send `text` alone.
-4. Where words are left, take the `converted` line, write only those words in Korean sounds, change nothing else in
-   it, and send the whole line as `spoken`. Do not rewrite a Hangul word of it. Call `voice/convert` again with your
-   `spoken` to see it pass before you send it; `speak` runs the same check when it is called.
-5. Where a name comes up again and again, set its reading once with `voice/reading_set` so no later line needs a
-   `spoken` for it.
+2. Where `text` holds no Latin word, code, path or address, send `text` alone.
+3. Where it holds one, and a memory tells you a way to see the conversion
+   first, use that before you send, and send `text` alone where it leaves no word.
+4. Only where a word is left unread, write the whole line as `spoken`: those words in Korean sounds, everything else
+   as it stands. Do not rewrite a Hangul word of it. `speak` checks `spoken` when it is called, and a refusal names
+   the word to mend.
 
 A note sent with no `spoken` is said as the conversion made it, left words and all, so a line you did not look at is
 never refused for them.
@@ -49,7 +47,8 @@ never refused for them.
 
 Where your voice messages are held to one language and `text` is in it, nothing changes. Where `text` is in another,
 `spoken` is required: the whole line said in the voice language, which the voice says in place of `text` while the
-room still reads `text`. It is not held against `text` by the engine's check, and needs no `voice/convert`.
+room still reads `text`. It is not held against `text` by the engine's check, and needs no look at the
+conversion first.
 
 ## How
 
@@ -59,7 +58,7 @@ room still reads `text`. It is not held against `text` by the engine's check, an
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
    send them again.
 
-A sound that is not you speaking (another voice, a sample) is made with `voice/generate` and sent with `bmo/file`.
+A sound that is not you speaking (another voice, a sample) is no voice note: it goes out as a file, with `bmo/file`.
 
 ## Refusals
 
@@ -70,7 +69,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |
-| `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as `converted` gave it or in the language's own letters, and call again. |
+| `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as the conversion says it or in the language's own letters, and call again. |
 | `what is said aloud here is in <language>, and `text` is not ...` | Keep `text`, and give in `spoken` the words to say in that language. |
 | `what is said aloud here is in <language>, and this is not ...` | Write `spoken` in that language. A translation that was asked for or a quoted original goes in `asIs`. |
 | `what goes out here is written in <language> ...` | Write `text` in that language; `asIs` and backticks as above. |
