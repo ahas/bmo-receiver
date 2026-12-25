@@ -9,6 +9,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 use tower::ServiceExt;
 
 use bmo_receiver::chat::around::Around;
@@ -1637,6 +1638,8 @@ async fn a_part_said_to_its_end_asks_for_a_short_answer_last_in_a_round_and_in_a
   let idle = talking(answering(), apart(), HELD, HELD).await;
 
   idle.open().await;
+  idle.reaches(OPENS).await;
+  idle.rests().await;
   idle.part(1, "a new round").await;
   idle.reaches("a new round").await;
   idle.rests().await;
@@ -1672,6 +1675,40 @@ async fn a_part_said_to_its_end_asks_for_a_short_answer_last_in_a_round_and_in_a
 
   busy.session.let_go();
   busy.rests().await;
+}
+
+#[tokio::test]
+async fn words_said_while_the_session_starts_are_handed_as_words_and_not_told_as_the_room_s_lines() {
+  let gate = Arc::new(Notify::new());
+  let talk =
+    talking(answering().holding_the_first().holding_the_start(gate.clone()), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  until("the talk's session asked for", || {
+    talk
+      .session
+      .starts
+      .lock()
+      .unwrap()
+      .iter()
+      .any(|scope| matches!(scope, Scope::LiveTalk { .. }))
+  })
+  .await;
+  talk.part(1, "so soon").await;
+  gate.notify_one();
+  talk.reaches("so soon").await;
+
+  let carried = talk.session.carried();
+  let (_, opening) = &carried[0];
+
+  assert!(opening.contains(OPENS) && !opening.contains("so soon"), "{opening}");
+
+  let pushes = talk.front.standing.agency.pushes.lock().unwrap().clone();
+
+  assert!(pushes[0].1.ends_with(CHAT_ROUND.live_lane.answer_first.as_str()), "{pushes:?}");
+
+  talk.session.let_go();
+  talk.rests().await;
 }
 
 #[tokio::test]

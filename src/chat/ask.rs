@@ -608,7 +608,12 @@ impl Carry {
       answered,
       judged,
     } = match Lane::of_key(agent).live_room() {
-      Some(room) => self.talk_opening(agent, room, started, opened, &asking.prompt).await?,
+      Some(room) => {
+        // Words that came since the round took what it carries are pushed into its send.
+        let unhanded = [asking.answers.as_slice(), &follower.waiting()].concat();
+
+        self.talk_opening(agent, room, started, opened, &asking.prompt, &unhanded).await?
+      }
       None => self.opening(asking, agent, unified, started, &standing, opened).await?,
     };
     let replacing = !replaced.is_empty();
@@ -986,6 +991,7 @@ impl Carry {
     started: Session,
     opened: Standing,
     asked: &str,
+    unhanded: &[i64],
   ) -> Result<Opening, Failure> {
     let receiver = &self.receiver;
 
@@ -1008,7 +1014,7 @@ impl Carry {
       }
     }
 
-    let note = super::talk_lane::note(receiver, room, started.resumed)
+    let note = super::talk_lane::note(receiver, room, started.resumed, unhanded)
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
 

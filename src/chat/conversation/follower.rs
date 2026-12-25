@@ -84,6 +84,11 @@ impl Follower {
     self.offered.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
+  /// The room's words no send of the lane has taken yet.
+  pub fn waiting(&self) -> Vec<i64> {
+    self.conversations.pending(self.chat_id)
+  }
+
   /// Waits until words or a quiet instruction come into the lane.
   pub async fn arrived(&self) {
     self.conversations.0.arrived.notified().await;

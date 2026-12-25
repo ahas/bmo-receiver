@@ -224,6 +224,8 @@ talk」).
   run's `time` lines; the call of `speak` is timed by its `before` hook, else by when the receiver got the call.
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
   `live_lane.answer_first`, and `rested` and `withdrawn` ask the same.
+- **The note a talk's session opens on lists no words still waiting to be handed to it:** they reach it as words, in its
+  round or pushed into its working send.
 - **An answer newer words outdate is never heard.** A send of the talk's agent waits, within
   `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
   told `sounded` when a new part comes is taken back: it leaves the room, its speech is stopped and the talk's

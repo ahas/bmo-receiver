@@ -5,7 +5,7 @@
 //! the test names it; a send ends answered, or as the test set it to end.
 
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
@@ -36,6 +36,8 @@ pub struct StandInSession {
   holding: Mutex<usize>,
   let_go: Notify,
   working: Mutex<bool>,
+  // What the next start of a talk's session waits on, where a test holds it.
+  start_held: Mutex<Option<Arc<Notify>>>,
   // What every send's end says beside its session, where a test sets it: its answer otherwise.
   ending: Mutex<Option<serde_json::Value>>,
   // The answers the sends give in their order, ahead of `answer`, where a test scripts them.
@@ -101,6 +103,7 @@ impl StandInSession {
       holding: Mutex::new(0),
       let_go: Notify::new(),
       working: Mutex::new(false),
+      start_held: Mutex::default(),
       ending: Mutex::default(),
       script: Mutex::default(),
       held_sends: Mutex::default(),
@@ -338,6 +341,12 @@ impl StandInSession {
     });
   }
 
+  /// The first start of a talk's session is answered only once `gate` is told.
+  pub fn holding_the_start(self, gate: Arc<Notify>) -> Self {
+    *self.start_held.lock().unwrap() = Some(gate);
+    self
+  }
+
   /// Every send into a session whose id holds `part` ends failed from now on.
   pub fn failing_at(self, part: &str) -> Self {
     *self.failing_at.lock().unwrap() = Some(part.to_owned());
@@ -377,7 +386,18 @@ impl StandInSession {
       resumed,
     };
 
-    Box::pin(async move { Ok(session) })
+    let held = match scope {
+      Scope::LiveTalk { .. } => self.start_held.lock().unwrap().take(),
+      _ => None,
+    };
+
+    Box::pin(async move {
+      if let Some(held) = held {
+        held.notified().await;
+      }
+
+      Ok(session)
+    })
   }
 
   pub fn state(&self) -> BoxFuture<'_, Answer<SessionState>> {

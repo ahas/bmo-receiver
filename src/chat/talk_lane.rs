@@ -941,15 +941,15 @@ async fn handed_over(
   Ok(())
 }
 
-async fn lines_after(receiver: &Receiver, room: i64, after: Option<i64>) -> Result<Vec<String>, Fault> {
-  let messages = since(receiver, room, after).await?;
-
-  Reading { receiver }.lines(&messages).await
-}
-
-/// The note the talk's session of the room is owed with the send its start answered `resumed` for.
-pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Option<String>, Fault> {
-  let talk = told_of_the_talk(receiver, room, resumed).await?;
+/// The note the talk's session of the room is owed with the send its start answered `resumed` for. The words
+/// `unhanded` are yet to be handed to it as words, so the note's lines leave them out.
+pub async fn note(
+  receiver: &Receiver,
+  room: i64,
+  resumed: bool,
+  unhanded: &[i64],
+) -> Result<Option<String>, Fault> {
+  let talk = told_of_the_talk(receiver, room, resumed, unhanded).await?;
   let Some((agent, setup)) = receiver.talk_lanes().standing_in(room) else {
     return Ok(talk);
   };
@@ -975,7 +975,12 @@ pub async fn note(receiver: &Receiver, room: i64, resumed: bool) -> Result<Optio
   })
 }
 
-async fn told_of_the_talk(receiver: &Receiver, room: i64, resumed: bool) -> Result<Option<String>, Fault> {
+async fn told_of_the_talk(
+  receiver: &Receiver,
+  room: i64,
+  resumed: bool,
+  unhanded: &[i64],
+) -> Result<Option<String>, Fault> {
   let Some((owed, setup)) = receiver.talk_lanes().owed(room, resumed) else {
     return Ok(None);
   };
@@ -997,14 +1002,14 @@ async fn told_of_the_talk(receiver: &Receiver, room: i64, resumed: bool) -> Resu
     lines.push(said.rules.clone());
   }
 
-  let room_lines = match since {
-    Some(seen) => lines_after(receiver, room, Some(seen)).await?,
-    None => {
-      let recent = rows::recent_messages(receiver.db(), room, said.recent_lines, "").await?;
-
-      Reading { receiver }.lines(&recent).await?
-    }
+  let mut said_before = match since {
+    Some(seen) => self::since(receiver, room, Some(seen)).await?,
+    None => rows::recent_messages(receiver.db(), room, said.recent_lines, "").await?,
   };
+
+  said_before.retain(|message| !unhanded.contains(&message.message_id));
+
+  let room_lines = Reading { receiver }.lines(&said_before).await?;
 
   if !room_lines.is_empty() {
     lines.push(if since.is_some() { said.since_head.clone() } else { said.lines_head.clone() });
