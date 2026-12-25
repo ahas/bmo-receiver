@@ -10,7 +10,6 @@ pub mod brain_signals;
 pub mod chat;
 pub mod command;
 pub mod config;
-pub mod dashes;
 pub mod data_root;
 pub mod designed;
 pub mod events;
@@ -18,7 +17,6 @@ pub mod federation;
 pub mod form;
 pub mod ground;
 pub mod hearing;
-pub mod json;
 pub mod kept;
 pub mod listings;
 pub mod open_files;
@@ -43,13 +41,10 @@ pub mod store;
 pub mod tool_env;
 pub mod tools_heard;
 pub mod verbs;
-pub mod web_address;
 pub mod workers;
 
 /// The text readings a JavaScript side is kept answers with, held in the shared crate so the receiver's verbs
 /// and its tools read it alike.
-pub use room_calls::js;
-
 pub use store::{Fault, all, chat_ids, holds_room, one, run, set_room};
 
 /// The version this build answers with: the set's, which the testbed hands the build as `BMO_VERSION`, else

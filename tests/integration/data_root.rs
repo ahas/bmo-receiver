@@ -1,11 +1,10 @@
 //! The stores under the data root that keep a folder per room, and the spool emptied as the service starts
 //! (`docs/store.md`, 「The data root's folders」).
 
+use bmo_app_testing::alone;
 use std::path::Path;
 
 use bmo_receiver::data_root::DataRoot;
-
-use crate::integration::common::alone::alone;
 
 #[test]
 fn a_rooms_folders_are_found_only_where_they_stand() {

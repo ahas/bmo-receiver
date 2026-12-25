@@ -2,10 +2,9 @@
 //! names them, which keeps the ones it ran in its own table beside the receiver's (`docs/store.md`, 「The
 //! database」).
 
+use bmo_app_store::adopt;
 use sea_orm_migration::prelude::*;
-use sea_orm_migration::sea_orm::{
-  ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait,
-};
+use sea_orm_migration::sea_orm::DatabaseConnection;
 
 pub mod m20261124_000060_baseline;
 pub mod m20261125_000061_room_grants;
@@ -253,58 +252,10 @@ impl MigratorTrait for Migrator {
 /// Every migration a database has not run yet, run on it, after an install from before 1.0.0 is taken as it
 /// stands; how many there were.
 pub async fn migrate(db: &DatabaseConnection) -> Result<usize, DbErr> {
-  adopt(db).await?;
+  adopt(db, RECORD_TABLE, &BEFORE, BASELINE).await?;
   let pending = Migrator::get_pending_migrations(db).await?.len();
 
   Migrator::up(db, None).await?;
 
   Ok(pending)
-}
-
-/// A record naming every migration of the last release before 1.0.0, and nothing else, rewritten to name the
-/// baseline alone, touching no table and no row; one naming only part of them refused.
-async fn adopt(db: &DatabaseConnection) -> Result<(), DbErr> {
-  let tx = db.begin().await?;
-  let statement = |sql: String, values: Vec<sea_orm::Value>| {
-    Statement::from_sql_and_values(DbBackend::Postgres, sql, values)
-  };
-  let recorded = tx
-    .query_one(statement(format!("SELECT to_regclass('{RECORD_TABLE}') IS NOT NULL AS held"), vec![]))
-    .await?
-    .map(|row| row.try_get::<bool>("", "held"))
-    .transpose()?
-    .unwrap_or(false);
-  if !recorded {
-    return Ok(());
-  }
-  tx.execute_unprepared(&format!(r#"LOCK TABLE "{RECORD_TABLE}" IN EXCLUSIVE MODE"#))
-    .await?;
-  let held = tx
-    .query_all(statement(
-      format!(r#"SELECT "version" FROM "{RECORD_TABLE}" ORDER BY "version""#),
-      vec![],
-    ))
-    .await?
-    .into_iter()
-    .map(|row| row.try_get::<String>("", "version"))
-    .collect::<Result<Vec<_>, _>>()?;
-  if held.is_empty() || !held.iter().all(|version| BEFORE.contains(&version.as_str())) {
-    return Ok(());
-  }
-  if held.len() != BEFORE.len() {
-    let reached = held.last().map_or("", String::as_str);
-    return Err(DbErr::Migration(format!(
-      "the database holds the migrations of a release before 1.0.0 only through {reached}; that release's \
-       last migration runs first"
-    )));
-  }
-  tx.execute_unprepared(&format!(r#"DELETE FROM "{RECORD_TABLE}""#)).await?;
-  tx.execute(statement(
-    format!(
-      r#"INSERT INTO "{RECORD_TABLE}" ("version", "applied_at") VALUES ($1, EXTRACT(EPOCH FROM now())::bigint)"#
-    ),
-    vec![BASELINE.into()],
-  ))
-  .await?;
-  tx.commit().await
 }

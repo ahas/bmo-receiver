@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::js::{SPACE, chars, is_space};
+use bmo_text::js::{SPACE, chars, is_space};
 use receiver_policy::answer_reading::ANSWER_READING;
 use receiver_policy::scripts::SCRIPTS;
 

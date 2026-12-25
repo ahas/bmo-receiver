@@ -543,7 +543,7 @@ pub async fn files_album(
 // One picture resolved: a web address as it stands, or a file under the data root by where it stands. An address
 // that is neither is refused with the reason the pictures policy names.
 async fn picture_source(data_root: &DataRoot, address: &str) -> Result<PictureSource, VerbError> {
-  if crate::web_address::is_web_address(address) {
+  if bmo_text::web_address::is_web_address(address) {
     return Ok(PictureSource::Web(address.to_owned()));
   }
 

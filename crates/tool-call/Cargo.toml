@@ -10,6 +10,8 @@ publish = false
 autotests = false
 
 [dependencies]
+# One call of the tool host's protocol.
+bmo-app-call.workspace = true
 # Each entry's input schema, as the manifest's schema file must hold it.
 schemars.workspace = true
 serde.workspace = true

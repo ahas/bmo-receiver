@@ -4,6 +4,7 @@
 //! supervisor's room, a command at a shell outside any round, an agent outside its round, a job, a spoken talk —
 //! is queued as an order for the room's supervisor, and nothing reaches the room on that call.
 
+use bmo_app_testing::alone;
 use std::sync::Arc;
 
 use axum::{Router, http::StatusCode};
@@ -12,7 +13,6 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::alone::alone;
 use crate::integration::common::helpers::asked;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing,

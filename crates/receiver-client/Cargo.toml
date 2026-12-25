@@ -17,6 +17,8 @@ autotests = false
 reads = ["docs/openapi.json"]
 
 [dependencies]
+# The schema generator the document is made with.
+bmo-app-openapi.workspace = true
 reqwest.workspace = true
 schemars.workspace = true
 serde.workspace = true

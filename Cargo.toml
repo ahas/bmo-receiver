@@ -21,6 +21,20 @@ chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["
 chrono = "0.4.45"
 # The base library who fills a slot is read with.
 bmo-app-attach = { path = "../../base/app-sdk/crates/attach" }
+# The base library a call of the tool host's protocol is read and answered by.
+bmo-app-call = { path = "../../base/app-sdk/crates/call" }
+# The base library the API document's schema generator comes from.
+bmo-app-openapi = { path = "../../base/app-sdk/crates/openapi" }
+# The base library a harness's record is read by.
+bmo-app-record = { path = "../../base/app-sdk/crates/record" }
+# The base library the tools' env file is written by.
+bmo-app-settings = { path = "../../base/app-sdk/crates/settings" }
+# The base library statements, pools and the earlier record's adoption come from.
+bmo-app-store = { path = "../../base/app-sdk/crates/store" }
+# The base library the tests' databases, road checks and lone runs come from.
+bmo-app-testing = { path = "../../base/app-sdk/crates/testing" }
+# The base library a text is read by as a chat room reads it.
+bmo-text = { path = "../../base/text" }
 # The base library the road between units of one machine is taken by: the socket beside a port.
 bmo-app-transport = { path = "../../base/app-sdk/crates/transport" }
 # The base library the receiver reaches every chat service through.
@@ -110,6 +124,14 @@ axum.workspace = true
 chrono.workspace = true
 # Who fills a slot, read off the list of attachments.
 bmo-app-attach.workspace = true
+# A harness's record read with its order kept.
+bmo-app-record.workspace = true
+# The env file the placed tools read.
+bmo-app-settings.workspace = true
+# The statements and pools on the database, and the earlier record of migrations adopted.
+bmo-app-store.workspace = true
+# The dashes, web addresses and JavaScript's readings of a text.
+bmo-text.workspace = true
 # The road between units of one machine: the socket beside its own port, and the socket beside each
 # unit it calls.
 bmo-app-transport = { workspace = true, features = ["serve"] }
@@ -149,8 +171,6 @@ tokio.workspace = true
 toml.workspace = true
 # Keys taken out of the configuration with the rest of the file as it stood.
 toml_edit.workspace = true
-# The web addresses a text is read for.
-url.workspace = true
 # A message's kept files and picture served to the console, each as HTTP serves a file.
 tower.workspace = true
 tower-http.workspace = true
@@ -168,6 +188,8 @@ rustix.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+# The tests' scratch databases, lone runs and the deployment's mode step.
+bmo-app-testing = { workspace = true, features = ["postgres"] }
 # The repository checks read `cargo metadata` and the testbed's declaration.
 serde_json.workspace = true
 # A route's event stream read in its tests.

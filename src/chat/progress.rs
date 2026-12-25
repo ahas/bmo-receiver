@@ -8,9 +8,10 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use serde::Serialize;
 
 use super::talk::clip;
-use crate::js::{is_space, trim};
-use crate::json::Json;
-use crate::run_lines::{Line, called_tool, record_lines, rollout_input, rollout_item, rollout_lines};
+use bmo_app_record::{Json, rollout_input, rollout_item};
+use bmo_text::js::{is_space, trim};
+
+use crate::run_lines::{Line, called_tool, record_lines, rollout_lines};
 use serde_json::{Value, json};
 
 /// How many of a round's actions the picture keeps.

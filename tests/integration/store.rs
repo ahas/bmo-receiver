@@ -12,8 +12,8 @@ use bmo_receiver::store::migration::{
   SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS,
   VOICE_LINKS, migrate,
 };
-use bmo_receiver::store::{all, one, pool, settings};
-use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
+use bmo_receiver::store::{one, settings};
+use sea_orm::ConnectionTrait;
 use sea_orm_migration::MigratorTrait;
 
 use crate::integration::common::Scratch;
@@ -456,15 +456,6 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
 }
 
 #[tokio::test]
-async fn an_install_short_of_the_last_release_before_the_baseline_is_refused() {
-  let database = installed(3).await;
-
-  let refused = migrate(database.db()).await.unwrap_err().to_string();
-  assert!(refused.contains(BEFORE[2]), "{refused}");
-  assert_eq!(database.texts(RECORDED).await.len(), 3);
-}
-
-#[tokio::test]
 async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
   let migrated = Scratch::blank().await;
   migrate(migrated.db()).await.unwrap();
@@ -640,61 +631,4 @@ async fn a_setting_is_set_read_taken_and_forgotten() {
   settings::set(db, "photos_look", "on").await.unwrap();
   settings::forget(db, "photos_look").await.unwrap();
   assert_eq!(settings::get(db, "photos_look").await.unwrap(), None);
-}
-
-// The mark a stale plan leaves stands for the whole process and closes every connection opened before
-// it, so these tests take turns rather than close each other's.
-static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-// A pool of one connection, so every statement of the test stands on the connection the first one
-// prepared on.
-async fn single(database: &Scratch) -> DatabaseConnection {
-  pool::connect(&database.address(), pool::pool(1)).await.unwrap()
-}
-
-#[tokio::test]
-async fn a_statement_reading_every_column_survives_a_column_added_under_it() {
-  let _lock = ONE_AT_A_TIME.lock().await;
-  let database = Scratch::new().await;
-  database.run("CREATE TABLE shape_probe (id BIGINT PRIMARY KEY)", vec![]).await;
-  database.run("INSERT INTO shape_probe (id) VALUES (1)", vec![]).await;
-  let db = single(&database).await;
-  let read = "SELECT * FROM shape_probe ORDER BY id";
-
-  let mut connection = db.get_postgres_connection_pool().acquire().await.unwrap();
-  assert_eq!(sqlx::query(read).fetch_all(&mut *connection).await.unwrap().len(), 1);
-
-  database
-    .run("ALTER TABLE shape_probe ADD COLUMN added TEXT NOT NULL DEFAULT 'filled'", vec![])
-    .await;
-
-  // The plan the connection keeps is refused by the server as it stands.
-  let refused = sqlx::query(read).fetch_all(&mut *connection).await.unwrap_err();
-  assert_eq!(refused.as_database_error().and_then(|fault| fault.code()).as_deref(), Some("0A000"));
-  drop(connection);
-
-  let rows = all(&db, read, vec![]).await.unwrap();
-
-  assert_eq!(rows.len(), 1);
-  assert_eq!(rows[0].try_get::<String>("", "added").unwrap(), "filled");
-}
-
-#[tokio::test]
-async fn a_transaction_that_met_the_old_plan_fails_alone() {
-  let _lock = ONE_AT_A_TIME.lock().await;
-  let database = Scratch::new().await;
-  database.run("CREATE TABLE shape_probe (id BIGINT PRIMARY KEY)", vec![]).await;
-  database.run("INSERT INTO shape_probe (id) VALUES (1)", vec![]).await;
-  let db = single(&database).await;
-  let read = "SELECT * FROM shape_probe WHERE id = $1";
-
-  assert!(one(&db, read, vec![1i64.into()]).await.unwrap().is_some());
-
-  database.run("ALTER TABLE shape_probe ADD COLUMN added TEXT", vec![]).await;
-
-  let transaction = db.begin().await.unwrap();
-  assert!(one(&transaction, read, vec![1i64.into()]).await.is_err());
-  transaction.rollback().await.unwrap();
-
-  assert!(one(&db, read, vec![1i64.into()]).await.unwrap().is_some());
 }

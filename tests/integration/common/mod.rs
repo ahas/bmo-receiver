@@ -1,7 +1,6 @@
 //! What the receiver's integration tests stand on: a test run alone in a process of its own, a receiver database
 //! of the test's own, a copy of the one this test binary migrated with the store's own migrator, and stand-ins for the units a receiver reaches.
 
-pub mod alone;
 pub mod federation;
 pub mod helpers;
 pub mod queue;
@@ -10,6 +9,7 @@ pub mod served_agency;
 pub mod session;
 pub mod units;
 
+use bmo_app_testing::postgres::address_of;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, Value};
 
 /// A room kept private to an account as a registration keeps it: the record's row, and the owner tuples the receiver
@@ -61,12 +61,7 @@ impl Scratch {
 
   /// The database's address, as a reader handed one opens it.
   pub fn address(&self) -> String {
-    scratch::address_of(&self.copy)
-  }
-
-  /// A name no other database of the run carries.
-  pub fn name(&self) -> &str {
-    &self.copy
+    address_of(&self.copy)
   }
 
   pub fn db(&self) -> &DatabaseConnection {

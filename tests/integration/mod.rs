@@ -1,6 +1,6 @@
 //! The receiver's integration tests, one module to an area, and what they stand on in `common`, which the
 //! harness's other modules use as well. The modules share the process; a test that sets what stands for the
-//! whole of it runs alone in a process of its own (`common::alone`).
+//! whole of it runs alone in a process of its own (`bmo_app_testing::alone`).
 
 pub(crate) mod common;
 
@@ -64,7 +64,6 @@ mod room_record;
 mod room_removal;
 mod room_round;
 mod routes;
-mod scratch_runs;
 mod session_generation;
 mod session_replacement;
 mod situation;

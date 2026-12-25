@@ -5,8 +5,10 @@
 
 use std::sync::LazyLock;
 
-use crate::dashes::without_dashes;
-use crate::js;
+use bmo_text::dashes::read_dashes_by;
+use bmo_text::js;
+use bmo_text::web_address::AddressReading;
+use receiver_policy::scripts::SCRIPTS;
 use regex::Regex;
 
 // Where the scaffolding begins: whatever follows the first of these is no message.
@@ -91,7 +93,19 @@ fn without_tool_calls(text: &str) -> String {
   out
 }
 
+// The addresses whose dashes are kept, a bare one ended by the policy's Hangul letters.
+static ADDRESSES: LazyLock<AddressReading> = LazyLock::new(|| {
+  let letter = |point| char::from_u32(point).expect("a letter of the scripts policy");
+  let letters: Vec<_> = SCRIPTS
+    .hangul_letters
+    .iter()
+    .map(|span| letter(span.first)..=letter(span.last))
+    .collect();
+
+  AddressReading::new(&letters)
+});
+
 /// Words on their way out of a room, their dashes replaced.
 pub fn outgoing(text: &str) -> String {
-  without_dashes(text, false)
+  read_dashes_by(&ADDRESSES, text, false).text
 }

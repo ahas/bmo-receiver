@@ -8,7 +8,6 @@ use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::commands::COMMANDS;
 use receiver_policy::files::FILES;
-use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_policy::kept::KEPT;
@@ -99,10 +98,4 @@ fn the_roads_roles_lines_and_providers_answer_what_the_receiver_asks() {
   assert_eq!(claude.lifetime_minutes(), Some(60), "the touch is due before the cache expires");
   let registered = PROVIDERS.provider("registered").expect("registered is declared");
   assert_eq!(registered.handover, Handover::Handoff);
-}
-
-#[test]
-fn a_mark_is_filled_once_and_a_mark_nothing_names_stays() {
-  assert_eq!(fill_marks("{a} and {b}", &[("a", "{b}"), ("b", "two")]), "{b} and two");
-  assert_eq!(fill_marks("{missing} {", &[]), "{missing} {");
 }

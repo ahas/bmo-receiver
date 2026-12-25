@@ -8,7 +8,7 @@ use std::path::Path;
 use schemars::JsonSchema;
 use serde_json::Value;
 
-use crate::handed::PROTOCOL;
+use bmo_app_call::PROTOCOL;
 
 /// A schema a type makes.
 pub type MadeSchema = fn() -> Value;

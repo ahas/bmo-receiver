@@ -13,10 +13,10 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::js::units;
 use crate::verbs::VerbError;
 use crate::verbs::sends::{NotSent, Sends};
 use crate::{Fault, now_ms, one, run};
+use bmo_text::js::units;
 
 /// The method's name, published with every draw; a change to how the stream is read is a new one.
 pub const DRAW_METHOD: &str = "bmo-draw-v1";

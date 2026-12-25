@@ -1,7 +1,7 @@
 //! The notification sounds a voice note is heard with (`src/chat/alerts.rs`): a test to each rule.
 
 use bmo_receiver::chat::alerts::{Sound, Words, planned};
-use bmo_receiver::js::is_space;
+use bmo_text::js::is_space;
 use room_calls::sends::Alert::{self, Done, General, Question, Trouble};
 use room_calls::sends::AlertMark;
 

@@ -14,10 +14,10 @@ use regex::Regex;
 
 use crate::chat::promises::own_sentences;
 use crate::chat::shape::Reading;
-use crate::js;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
 use crate::{Fault, now_ms, one, run};
+use bmo_text::js;
 
 /// The room's note as it stands, none where the room has none yet.
 pub async fn read(db: &DatabaseConnection, chat_id: i64) -> Result<Option<String>, Fault> {

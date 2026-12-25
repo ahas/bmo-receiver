@@ -27,6 +27,8 @@ sse-stream.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+# The road checks.
+bmo-app-testing.workspace = true
 # The stand-in each port's client is tried against.
 axum.workspace = true
 # The tool host's stand-in stands on a socket in a folder of the test's own.

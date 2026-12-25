@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::js;
+use bmo_text::js;
 use chrono::{DateTime, Datelike, Utc};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;

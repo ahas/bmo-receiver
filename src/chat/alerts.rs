@@ -10,7 +10,7 @@ use receiver_policy::alerts::ALERTS;
 use regex::{Captures, Regex};
 use room_calls::sends::{Alert, AlertMark};
 
-use crate::js::{self, SPACE};
+use bmo_text::js::{self, SPACE};
 
 /// A sound and how many characters (Unicode scalar values) of the words stand before the sentence it is heard before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,7 +132,7 @@ static SENTENCE_START: LazyLock<Regex> = LazyLock::new(|| {
   .expect("a sentence's start")
 });
 
-// A dash between words as `src/dashes.rs` replaces it, with the space around it.
+// A dash between words as `form::outgoing` replaces it, with the space around it.
 static DASH: LazyLock<Regex> =
   LazyLock::new(|| Regex::new(r"\s*[\u{2014}\u{2015}]+\s*|\s+\u{2013}\s+").expect("a dash"));
 

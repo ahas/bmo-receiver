@@ -21,11 +21,12 @@ use tokio::sync::Notify;
 use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
 use super::runner::Runner;
+use crate::brain_signals;
 use crate::receiver::wake::rest::{lifting_kind, lifting_stands};
 use crate::receiver::{Receiver, wake};
 use crate::roads::providers;
 use crate::{Fault, all, now_ms, one, run};
-use crate::{brain_signals, js};
+use bmo_text::js;
 use receiver_ports::agency::Scope;
 use receiver_ports::gate::SituationEvent;
 

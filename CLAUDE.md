@@ -12,11 +12,11 @@ repository's, under `tools/`, each with its `tool.toml`.
 
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
-- **No `bmo-*` dependency but the base libraries** `bmo-app-transport`, `bmo-chat`, `bmo-chat-client`,
-  `bmo-chain`, `bmo-secret-shapes` and `bmo-ui`. Another unit is reached through a port in this repository,
-  over HTTP on the road the transport gives it; a
-  helper an old shared crate held is copied into a crate here. The testbed's `dependencies` check fails on any other `bmo-*` dependency
-  (`docs/checks.md`).
+- **No `bmo-*` dependency but the base libraries** `bmo-app-attach`, `bmo-app-call`, `bmo-app-openapi`,
+  `bmo-app-record`, `bmo-app-settings`, `bmo-app-store`, `bmo-app-testing`, `bmo-app-transport`, `bmo-text`,
+  `bmo-chat`, `bmo-chat-client`, `bmo-chain`, `bmo-secret-shapes` and `bmo-ui`. Another unit is reached through a
+  port in this repository, over HTTP on the road the transport gives it. The testbed's `dependencies` check fails
+  on any other `bmo-*` dependency (`docs/checks.md`).
 - **A base never knows its consumers.** A port, a crate or a route supplies the mechanism and a safe
   default; no code here names the unit or agent that calls it, and nothing branches on a chat service's
   name: what differs between them is asked of what each declares.
