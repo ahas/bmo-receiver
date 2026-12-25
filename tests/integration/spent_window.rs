@@ -523,13 +523,15 @@ impl Spent {
 
   // The same over the same chat service, asked anew each time, both agents registered and their roads open.
   fn restarted_asking_anew(&self) -> Standing {
-    let standing = unrun_over(
+    let mut standing = unrun_over(
       self.scratch.db(),
       DataRoot::new(self._data.path()),
       vec![self.chat.clone()],
       with_infrastructure(),
       |chats| anew(chats, Duration::ZERO),
     );
+
+    standing.receiver = standing.receiver.telling_limits_in_rooms(true);
 
     standing.agency.registering(vec![
       registration(AGENT, "Agent A", vec![ADDRESS], None),
