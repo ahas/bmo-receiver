@@ -41,8 +41,9 @@ agent that answers the room says the line.
   the receiver matches no person's language in code.
 - **Recipients and switches are the notice's own.** A voiced notice goes to exactly the chats the line is for,
   under the per-chat switches (「Operating notices per chat」), and a room's session folding says nothing to any
-  room. The rest is the one notice that goes beyond the administrators: a usage limit's line and its lifting's are
-  also said in the rooms where it left a person's words unanswered (「Rest and a run's fall」).
+  room. The rest is the one notice that goes beyond the administrators, where the deployment's configuration sets
+  `limit_told_in_rooms`: a usage limit's line and its lifting's are then also said in the rooms where it left a
+  person's words unanswered (「Rest and a run's fall」).
 - **Pass-through content is not a notice.** A search, browse or say result, or a session's own answer is already
   written by an agent and goes out as it is. A job's report is not among them: it is the worker's English to the
   agent, and the agent tells it (「What each path says」 below).
@@ -114,8 +115,9 @@ agent that answers the room says the line.
   every platform administrator's private room as the agency's `rest.changed` comes, and `rest-begins` for a usage
   limit, carrying its end as `until`.
   1. **Who tells a limit, and where.** Each agent the limit silences tells it in its own name, in each
-     administrator's private room it answers and in each room where the limit left a person's words to it
-     unanswered. A room nobody spoke in, one no agent answers and one whose called agent answers all the same are
+     administrator's private room it answers and, where `limit_told_in_rooms` is set (`docs/boundary-api.md`,
+     「Configuration」), in each room where the limit left a person's words to it
+     unanswered; a deployment that leaves it out tells the administrators alone. A room nobody spoke in, one no agent answers and one whose called agent answers all the same are
      told nothing; where the room was not read to designate the agent as the words were held, whether it answers the
      room is settled before the line is said, by the words that were held, and in a one-to-one the agent that does
      answer it tells the limit in place of one that does not. The infrastructure room, a room not listened to, an
@@ -488,8 +490,8 @@ services with it. An agent it does not name is heard as without them, whatever i
   room by the owner's command (`notice:restart:on` and `notice:restart:off`), and `rest`, the rest's line and its
   lifting's notice; the console reads and sets an account's own, `Owner-Key` naming it (`docs/api.md`,
   「Notices」).
-- **Every other room holds the same `rest` switch,** since a usage limit's line is said in every room where it
-  left a person's words unanswered: on until it is set off in that room with `notice:rest:off` (or the rest
+- **Every other room holds the same `rest` switch,** since a usage limit's line is said, where the
+  deployment sets `limit_told_in_rooms`, in every room where it left a person's words unanswered: on until it is set off in that room with `notice:rest:off` (or the rest
   words of the policy), and set on again with `notice:rest:on`. A room switched off is told nothing; switched on
   while the limit still stands, it is told then.
 - **The restart notice is every platform administrator's private room's,** each under its own switch. The going-down line is a system notice the stopping

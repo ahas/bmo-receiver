@@ -226,8 +226,11 @@ impl Spent {
 
     let chat = chatting();
     let chats = [vec![chat.clone()], others].concat();
-    let standing =
+    let mut standing =
       unrun_over(scratch.db(), DataRoot::new(data.path()), chats, with_infrastructure(), roads);
+
+    standing.receiver = standing.receiver.telling_limits_in_rooms(true);
+
     let session = Arc::new(session);
 
     standing.agency.registering(vec![registration(AGENT, "Agent A", vec![AGENT], None)]);
@@ -752,6 +755,20 @@ async fn the_agent_kept_from_answering_says_so_and_not_the_other() {
   spent.pass(NOW).await;
 
   assert_eq!(spent.lines().await, [in_group(OTHER, "rest-begins"), in_private(AGENT, "rest-begins")]);
+}
+
+// A deployment that does not name the switch tells a limit in the administrators' private rooms alone.
+#[tokio::test]
+async fn a_deployment_that_tells_no_limit_in_rooms_tells_the_administrator_alone() {
+  let mut spent = Spent::new().await;
+
+  spent.standing.receiver = spent.standing.receiver.telling_limits_in_rooms(false);
+  spent.waking().await;
+  spent.spends().await;
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
 }
 
 // The agent a person called answers on a road the rest does not close, so the room is told nothing of the one it

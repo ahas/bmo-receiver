@@ -75,6 +75,10 @@ pub struct Config {
   /// (docs/voiced-notices.md, 「The sounds in a voice note」): none where the configuration names none.
   #[serde(default)]
   pub alert_agents: Vec<String>,
+  /// Whether a usage limit is told in every room it leaves a person unanswered in (docs/voiced-notices.md): only in
+  /// the administrators' private rooms where the configuration leaves it out.
+  #[serde(default)]
+  pub limit_told_in_rooms: bool,
   /// No room is configured as the owner's (docs/boundary-api.md, 「Configuration」): his private room is found as
   /// anyone's is, so a file that still names `owner_room` loads, and the value is read by nothing.
   #[serde(default)]
@@ -366,7 +370,8 @@ impl Config {
   pub fn receiver(&self, db: DatabaseConnection, call_names: Vec<String>) -> Receiver {
     let receiver = Receiver::new(db, self.roots(), self.deployment(call_names), self.units())
       .in_platform_mode(self.platform_mode())
-      .sounding_alerts_for(self.alert_agents.clone());
+      .sounding_alerts_for(self.alert_agents.clone())
+      .telling_limits_in_rooms(self.limit_told_in_rooms);
     let place: Arc<str> = self.database.clone().into();
 
     receiver.hold_place(place);

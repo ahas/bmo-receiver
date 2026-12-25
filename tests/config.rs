@@ -276,6 +276,21 @@ async fn the_agents_the_file_names_for_the_sounds_are_heard_with_them_and_none_w
   assert!(!heard(&named, "agent-b"));
 }
 
+#[tokio::test]
+async fn a_limit_is_told_in_the_rooms_only_where_the_file_says_so() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let plain = configured(data.path(), "");
+  let named = Config {
+    limit_told_in_rooms: true,
+    ..plain.clone()
+  };
+  let told = |config: &Config| config.receiver(scratch.db().clone(), vec![]).tells_limits_in_rooms();
+
+  assert!(!told(&plain));
+  assert!(told(&named));
+}
+
 #[test]
 fn the_federation_address_names_the_server_and_an_empty_one_turns_it_off() {
   let data = tempfile::tempdir().unwrap();

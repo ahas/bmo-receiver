@@ -255,7 +255,8 @@ impl Told {
     settings::forget(receiver.db(), &self.key()).await
   }
 
-  // Whether the rest's line is kept from the room: one that is locked or switched off, an administrator's private
+  // Whether the rest's line is kept from the room: any but an administrator's private room where the deployment tells
+  // a limit there alone, one that is locked or switched off, an administrator's private
   // room that is only read, and any other where nothing wakes an agent or which is the infrastructure room. An
   // error where that turns on a chat service that did not answer.
   async fn kept_from(&self, receiver: &Receiver) -> Result<bool, NotReceived> {
@@ -263,6 +264,7 @@ impl Told {
     let infrastructure = !self.record.voiced && Some(chat_id) == receiver.deployment().infra_room;
 
     if infrastructure
+      || !(self.record.voiced || receiver.tells_limits_in_rooms())
       || archived::archived(db, chat_id).await?.is_some()
       || !notice_enabled(db, chat_id, NOTICE).await
     {

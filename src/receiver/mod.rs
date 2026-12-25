@@ -541,6 +541,8 @@ pub struct Receiver {
   platform_mode: crate::platform_mode::PlatformMode,
   // The agents whose voice notes are heard with notification sounds.
   alert_agents: Arc<[String]>,
+  // Whether a usage limit is told in every room it leaves a person unanswered in.
+  limit_told_in_rooms: bool,
   speech: Speech,
   news: Arc<dyn News>,
   wake: Arc<dyn Wake>,
@@ -743,6 +745,7 @@ impl Receiver {
       admin_senders: Arc::default(),
       platform_mode: crate::platform_mode::PlatformMode::default(),
       alert_agents: Arc::default(),
+      limit_told_in_rooms: false,
       news,
       wake: Arc::new(Nobody),
       pass: Arc::default(),
@@ -955,6 +958,18 @@ impl Receiver {
   pub fn sounding_alerts_for(mut self, agents: Vec<String>) -> Self {
     self.alert_agents = agents.into();
     self
+  }
+
+  /// The same receiver, a usage limit told in every room it leaves a person unanswered in, or only in the
+  /// administrators' private rooms.
+  pub fn telling_limits_in_rooms(mut self, told: bool) -> Self {
+    self.limit_told_in_rooms = told;
+    self
+  }
+
+  /// Whether a usage limit is told in every room it leaves a person unanswered in.
+  pub fn tells_limits_in_rooms(&self) -> bool {
+    self.limit_told_in_rooms
   }
 
   /// Whether the agent's voice notes are heard with notification sounds.

@@ -19,6 +19,9 @@ infra_room = -1
 # The agents whose voice notes are heard with notification sounds, by their registered names; none where this is left
 # out. The sounds are the `[alerts]` table of each agent's voice in the voice engine.
 alert_agents = []
+# Whether a usage limit is told in every room it leaves a person unanswered in; only in the administrators' private
+# rooms where this is false or left out. A room's own switch keeps it from that room either way.
+limit_told_in_rooms = false
 brain_root = ".local/share/bmo/data/brain"
 document_tree = ".local/share/bmo-agency/deploy"
 deploy_roots = ".local/share"
