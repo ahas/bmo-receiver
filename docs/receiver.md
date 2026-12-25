@@ -1191,10 +1191,11 @@ number, the same way whoever's room it is.
   again every minute until nothing of it is owed. Nothing is kept of a number the receiver holds no room under, or of a room moved or put back before.
 - **A room at work waits.** The rows move only while no round and no words on their way to one stand in either
   room for any agent.
-- **A room another unit's store names and no move carries is not moved.** The stores of the units told of no move are
-  named by `policy/room-moves.toml` and each read once before the rows move, the databases on the receiver's own
-  server and the files under the data root; a store that does not stand holds nothing, and one that holds a row of
-  the room or cannot be read stops the move with a plain sentence, kept on it and said in the journal.
+- **A room another service holds and no move carries is not moved.** A service told of no move says what it holds
+  by filling `receiver/room-holder` (the SDK's `docs/slots.md`), and every one filling it is asked once before the
+  rows move (`docs/boundary-api.md`, 「A room given another number」). One that holds a row of the room, or does not
+  answer, stops the move with a plain sentence, kept on it and said in the journal, and so does a list of
+  attachments that cannot be read. Where nothing fills the slot, the room moves.
 - **The files are linked first** into the new room's folder of each store, a name the new room uses for another file
   given the old number before it, so a row never names a file that does not stand. The old folders are put away once
   the rows moved, as `.moved/<old number>/` beside the store's rooms.

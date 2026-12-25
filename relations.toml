@@ -253,7 +253,7 @@ why = "The tool host tells a room that a call it ran in the background ended."
 #   the tool host are relations of those units, declared by each in its own namespace.
 # no relation: the receiver's calls on the web unit (users, senders, relations, the delegation chain) are made
 #   under the receiver's key and the service's own token; what a key may write there is the key's own namespace.
-# no relation: the receiver issues itself a tool-host session for `ear/listen` over the host's own socket, under its own
+# no relation: the receiver issues itself a tool-host session for the slot `receiver/hearing` over the host's own socket, under its own
 #   key, or the host's issuer token file where the key is refused; what the session may call is the tool host's to say.
 # no relation: a platform administrator's standing is `admin` on `platform:root`, held by accounts of the account
 #   service and read from it, never written here.

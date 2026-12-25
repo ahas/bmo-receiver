@@ -376,9 +376,11 @@ the person's, and answers `moved`, how many rows of each of its tables; a call m
 was refused, or that nothing answered, is made again by the receiver's own clock, a minute on, until the unit takes
 it: a unit may refuse while it is at work in the room.
 
-The units told of none, the voice engine, the archive, the research, the projects and the work unit, hold a room's
-number only where it was named to them. Their stores are read, never written, before a room moves, which is the one
-read the receiver makes of another unit's store (`docs/receiver.md`, 「A room given another number」).
+A service told of no move holds a room's number only where it was named to it. One that keeps rows naming a room
+fills `receiver/room-holder`, and before a room moves the receiver asks every service filling it
+`GET /room-holdings/{room}` under its own key, offered once: the answer is `rows`, how many rows the service holds of
+the room. Any row, an answer of another shape, a refusal or no answer leaves the room where it is until a later pass
+(`docs/receiver.md`, 「A room given another number」).
 
 ### The gate
 
@@ -427,11 +429,11 @@ none stands. Where no socket can be named, nothing is heard of it.
   (`policy/tool-host.toml`). What the host published while nothing listened is heard by nobody, as the host's own
   document says.
 - **A voice note is heard through the listening tool.** The receiver issues a tool session for itself under its
-  own key, or under the issuer token where the host refuses the key (`POST /tool-sessions`; the `ear` namespace,
-  the `room.tools` capability, `BMO_DATA_DIR`) and calls `ear/listen` with the saved recording's path
-  (`POST /tool-calls`), keeping the session for the next call. The session names the namespace of the tool its
-  call names, since the host gives a session only the entries of the namespaces its record names and answers a
-  call outside them `not-found` (bmo-pocket's `docs/api.md`, 「Tool sessions」, 「Tool calls」). The
+  own key, or under the issuer token where the host refuses the key (`POST /tool-sessions`; the slot
+  `receiver/hearing`, the `room.tools` capability, `BMO_DATA_DIR`) and calls that slot with the saved recording's
+  path (`POST /tool-calls`), keeping the session for the next call. The session names the slot its call names, and
+  no namespace; where no placed tool fills the slot the call is answered `unfilled` (bmo-pocket's `docs/api.md`,
+  「Tool sessions」, 「Tool calls」). The
   answer's `structuredContent` carries `transcript`, `language` and `duration`; a tool failure is kept as the
   message's failed hearing, never as silence.
 

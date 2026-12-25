@@ -357,6 +357,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
+ "bmo-app-attach",
  "bmo-app-transport",
  "bmo-chat-client",
  "chrono",

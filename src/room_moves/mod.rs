@@ -262,8 +262,8 @@ async fn as_told(receiver: &Receiver, one: &Move) -> Result<MovedRoom, Fault> {
   })
 }
 
-// The receiver's own rows and files moved, and whether they were: a room a round stands in, or one another unit's
-// store holds rows of, waits. A bare room is let go with nothing of the new one touched, so it waits on no round there.
+// The receiver's own rows and files moved, and whether they were: a room a round stands in, or one another service
+// holds rows of, waits. A bare room is let go with nothing of the new one touched, so it waits on no round there.
 async fn own(receiver: &Receiver, one: &Move) -> Result<bool, Fault> {
   let (from, to) = (one.told.from_room_id, one.told.to_room_id);
 
@@ -335,7 +335,7 @@ pub fn at_work(receiver: &Receiver, room: i64) -> bool {
 }
 
 // Why the room is not to move: it holds words or settings and the new one is somebody's private room, which takes in no
-// other room's, or another unit's store names it or could not be read.
+// other room's, or another service holds it or did not say whether it does.
 async fn stopping(receiver: &Receiver, from: i64, to: i64, bare: bool) -> Result<Option<String>, Fault> {
   if !bare && kept_private_rooms(receiver.db()).await?.contains_key(&to) {
     return Ok(Some(
@@ -349,8 +349,8 @@ async fn stopping(receiver: &Receiver, from: i64, to: i64, bare: bool) -> Result
   };
   let named: Vec<String> = held
     .iter()
-    .filter(|store| store.rows > 0)
-    .map(|store| format!("{} holds {} row(s) of it", store.unit, store.rows))
+    .filter(|holder| holder.rows > 0)
+    .map(|holder| format!("{} holds {} row(s) of it", holder.unit, holder.rows))
     .collect();
 
   Ok((!named.is_empty()).then(|| format!("{}, which no move carries", named.join(", "))))

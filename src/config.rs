@@ -28,7 +28,7 @@ use crate::federation::Federation;
 use crate::platform_mode::PlatformMode;
 use crate::receiver::{Deployment, Receiver, Units};
 use crate::roads::Roads;
-use crate::room_moves::elsewhere::Stores;
+use crate::room_moves::elsewhere::RoomHolders;
 use crate::store::pool;
 use crate::verbs::reload::Places;
 
@@ -242,7 +242,7 @@ impl Config {
     let roads: BTreeMap<String, Peer> =
       self.roads.iter().map(|(road, peer)| (road.clone(), self.reaching(peer))).collect();
     // The list of attachments is read under the receiver's key, so with none no slot is filled.
-    let reading = self.key().ok().map(|key| (slots(&self.web.base, &self.web.token, &key), key));
+    let reading = self.key().map(|key| (slots(&self.web.base, &self.web.token, &key), key));
 
     Units {
       roads: Roads::new(ChatServices::from_peers(&roads, &self.roots().spool())),
@@ -250,10 +250,10 @@ impl Config {
       gate: Arc::new(HttpGate::new(&self.reaching(&self.gate))),
       job: Arc::new(HttpJob::new(&self.reaching(&self.job))),
       web: Arc::new(self.web_unit()),
-      touch: Arc::new(AttachedSlot::new(reading.clone(), "receiver/touch", |caller| {
+      touch: Arc::new(AttachedSlot::new(reading.clone().ok(), "receiver/touch", |caller| {
         Arc::new(HttpTouch::with_caller(caller)) as Arc<dyn Touch>
       })),
-      speech: Arc::new(AttachedSlot::new(reading, "receiver/speech", |caller| {
+      speech: Arc::new(AttachedSlot::new(reading.clone().ok(), "receiver/speech", |caller| {
         Arc::new(HttpSpeech::with_caller(caller)) as Arc<dyn SpeechEngine>
       })),
       brain: self
@@ -265,7 +265,7 @@ impl Config {
       }),
       holders: Arc::new(HttpHolders::new(self.peers())),
       followers: Arc::new(HttpFollowers::new(self.followers())),
-      elsewhere: Arc::new(Stores::new(self.database.clone(), self.data_root.clone())),
+      elsewhere: Arc::new(RoomHolders::new(reading)),
     }
   }
 

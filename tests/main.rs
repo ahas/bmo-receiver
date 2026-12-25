@@ -32,6 +32,7 @@ mod quiet_frame;
 mod relay;
 mod repository;
 mod room_files;
+mod room_holders;
 mod shape;
 mod talk;
 mod tool_env;

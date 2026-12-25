@@ -1,4 +1,4 @@
-//! The listening tool (`ear/listen`), as the receiver calls it through the tool host's control
+//! The listening tool (the slot `receiver/hearing`), as the receiver calls it through the tool host's control
 //! socket (docs/boundary-api.md, 「The tool host」; bmo-pocket's `docs/api.md`, 「The control socket」): one saved
 //! recording answered with what was heard, how long it ran and the language it was heard in.
 
@@ -36,11 +36,9 @@ struct CallAnswer {
   result: Value,
 }
 
-/// The namespace the listening tool is served under, and its name there. The session the receiver issues is
-/// issued under exactly this namespace: the host shows a session only the entries of the namespaces its record
-/// names and answers a call of a tool outside them with `not-found` (bmo-pocket's `docs/api.md`, 「Tool sessions」).
-const EAR: &str = "ear";
-const LISTEN: &str = "listen";
+/// The slot the listening tool fills. The session the receiver issues names it, and a call of it runs the tool
+/// filling it (bmo-pocket's `docs/api.md`, 「Tool sessions」).
+const SLOT: &str = "receiver/hearing";
 
 /// The listening tool on the tool host's control socket, with a tool session the receiver issues for itself
 /// and keeps.
@@ -87,7 +85,7 @@ impl HttpHearing {
 
     let record = json!({
       "holderName": "bmo-receiver",
-      "namespaces": [EAR],
+      "slots": [SLOT],
       "capabilities": ["room.tools"],
       "grants": [],
       "variables": { "BMO_DATA_DIR": self.data_root.to_string_lossy() },
@@ -113,8 +111,7 @@ impl HttpHearing {
       .post(
         &["tool-calls"],
         &json!({
-          "namespace": EAR,
-          "name": LISTEN,
+          "slot": SLOT,
           "input": { "path": path },
         }),
       )

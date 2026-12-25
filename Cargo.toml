@@ -108,6 +108,8 @@ async-trait.workspace = true
 axum.workspace = true
 # A moment written as the room's transcript shows it.
 chrono.workspace = true
+# Who fills a slot, read off the list of attachments.
+bmo-app-attach.workspace = true
 # The road between units of one machine: the socket beside its own port, and the socket beside each
 # unit it calls.
 bmo-app-transport = { workspace = true, features = ["serve"] }

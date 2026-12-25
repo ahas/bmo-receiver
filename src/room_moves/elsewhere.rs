@@ -1,119 +1,82 @@
-//! What the stores of the units told of no moved room hold of one (docs/receiver.md, 「A room given another number」):
-//! each is read, never written, before a room moves, since a row one of them held would be left naming a room that
-//! stands no longer.
+//! What other services hold of a room that no telling reaches (docs/receiver.md, 「A room given another number」):
+//! every service filling `receiver/room-holder` is asked before a room moves, since a row one of them held would be
+//! left naming a room that stands no longer.
 
-use std::path::{Path, PathBuf};
-use std::str::FromStr;
+use std::sync::Arc;
+use std::time::Duration;
 
+use bmo_app_attach::Slots;
 use futures_util::future::BoxFuture;
-use receiver_policy::room_moves::{ROOM_MOVES, Store, StoreAt};
-use serde::Serialize;
-use sqlx::postgres::{PgConnectOptions, PgConnection};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
-use sqlx::{ConnectOptions, Connection};
+use receiver_ports::http::{Caller, Patience, Peer, RealClock};
+use serde::{Deserialize, Serialize};
 
-/// PostgreSQL's code for a database that does not stand.
-const NO_DATABASE: &str = "3D000";
+/// The slot a service fills where it holds rows naming a room and takes no telling of a moved one.
+const SLOT: &str = "receiver/room-holder";
 
-/// How many rows of one store name a room.
+/// How many rows one service holds of a room.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct HeldBy {
   pub unit: String,
   pub rows: i64,
 }
 
-/// What other units hold of a room that no telling reaches.
+/// What other services hold of a room that no telling reaches.
 pub trait Elsewhere: Send + Sync {
-  /// How many rows each store holds of the room, or why one could not be read.
+  /// How many rows each service holds of the room, or why one could not be asked.
   fn held(&self, room: i64) -> BoxFuture<'_, Result<Vec<HeldBy>, String>>;
 }
 
-/// The stores the policy names, each read where it stands.
-pub struct Stores {
-  /// The receiver's own database, on whose server the others stand.
-  database: String,
-  data_root: PathBuf,
+/// What a filler answers of a room.
+#[derive(Deserialize)]
+struct RoomHoldings {
+  rows: i64,
 }
 
-impl Stores {
-  pub fn new(database: impl Into<String>, data_root: impl Into<PathBuf>) -> Self {
-    Self {
-      database: database.into(),
-      data_root: data_root.into(),
-    }
+/// The services filling the slot, each asked under the receiver's key.
+pub struct RoomHolders {
+  /// The list of attachments and the key it is read with, or why there is no key to read it with.
+  reading: Result<(Arc<Slots>, String), String>,
+}
+
+impl RoomHolders {
+  pub fn new(reading: Result<(Arc<Slots>, String), String>) -> Self {
+    Self { reading }
   }
 
-  async fn rows(&self, store: &Store, room: i64) -> Result<i64, sqlx::Error> {
-    match &store.at {
-      StoreAt::Database(name) => {
-        let options =
-          PgConnectOptions::from_str(&self.database)?.database(name).disable_statement_logging();
+  async fn asked(&self, room: i64) -> Result<Vec<HeldBy>, String> {
+    let unread = |why: String| format!("who holds rooms was not read: {why}");
+    let (slots, key) = self.reading.as_ref().map_err(|why| unread(why.clone()))?;
+    let fillers = slots.all(SLOT).await.map_err(|why| unread(why.to_string()))?;
+    let mut held = vec![];
 
-        let mut reading = match PgConnection::connect_with(&options).await {
-          Err(sqlx::Error::Database(why)) if why.code().as_deref() == Some(NO_DATABASE) => return Ok(0),
-          opened => opened?,
-        };
-        let mut rows = 0;
+    for filler in fillers {
+      let peer = Peer {
+        base: filler.address,
+        token: key.clone(),
+        old_token: None,
+      };
+      // Offered once: a filler that is down stops the move, and the move's own clock asks again.
+      let caller = Caller::new(&peer).with_patience(Patience {
+        every: Duration::ZERO,
+        waiter: Arc::new(RealClock),
+      });
+      let holdings: RoomHoldings = caller
+        .get(&["room-holdings", &room.to_string()], &[])
+        .await
+        .map_err(|why| format!("{} did not say what it holds: {why}", filler.service))?;
 
-        for (table, column) in &store.holds {
-          rows += sqlx::query_scalar::<_, i64>(&counting(table, column))
-            .bind(room.to_string())
-            .fetch_one(&mut reading)
-            .await?;
-        }
-
-        reading.close().await?;
-        Ok(rows)
-      }
-      StoreAt::File(file) => {
-        let path: &Path = &self.data_root.join(file);
-
-        if !path.exists() {
-          return Ok(0);
-        }
-
-        let options =
-          SqliteConnectOptions::new().filename(path).read_only(true).disable_statement_logging();
-        let mut reading = SqliteConnection::connect_with(&options).await?;
-        let mut rows = 0;
-
-        for (table, column) in &store.holds {
-          rows += sqlx::query_scalar::<_, i64>(&counting(table, column))
-            .bind(room.to_string())
-            .fetch_one(&mut reading)
-            .await?;
-        }
-
-        reading.close().await?;
-        Ok(rows)
-      }
+      held.push(HeldBy {
+        unit: filler.service,
+        rows: holdings.rows,
+      });
     }
+
+    Ok(held)
   }
 }
 
-// The rows of a table whose column names the room, which it holds as a number or as text.
-fn counting(table: &str, column: &str) -> String {
-  format!(r#"SELECT COUNT(*) FROM "{table}" WHERE CAST("{column}" AS TEXT) = $1"#)
-}
-
-impl Elsewhere for Stores {
+impl Elsewhere for RoomHolders {
   fn held(&self, room: i64) -> BoxFuture<'_, Result<Vec<HeldBy>, String>> {
-    Box::pin(async move {
-      let mut held = vec![];
-
-      for store in &ROOM_MOVES.stores {
-        let rows = self
-          .rows(store, room)
-          .await
-          .map_err(|why| format!("{}'s store was not read: {why}", store.unit))?;
-
-        held.push(HeldBy {
-          unit: store.unit.clone(),
-          rows,
-        });
-      }
-
-      Ok(held)
-    })
+    Box::pin(self.asked(room))
   }
 }
