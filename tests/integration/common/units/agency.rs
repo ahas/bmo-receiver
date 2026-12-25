@@ -93,6 +93,8 @@ pub struct StandInAgency {
   pub held_pushes: Mutex<Option<Arc<tokio::sync::Notify>>>,
   /// Where a test holds output reads: each one, once recorded, answers only after the test lets one go here.
   pub held_outputs: Mutex<Option<Arc<tokio::sync::Notify>>>,
+  /// Where a test holds the forgetting of loads: each ask, once recorded, answers only after the test lets one go.
+  pub held_forgets: Mutex<Option<Arc<tokio::sync::Notify>>>,
   /// Whether a scripted stream stays open past its events rather than end.
   pub streams_stay_open: std::sync::atomic::AtomicBool,
   pub agents: Mutex<Vec<Agent>>,
@@ -185,6 +187,7 @@ impl StandInAgency {
       pushed_now: Mutex::default(),
       held_pushes: Mutex::default(),
       held_outputs: Mutex::default(),
+      held_forgets: Mutex::default(),
       streams_stay_open: std::sync::atomic::AtomicBool::new(false),
       agents: Mutex::default(),
       agents_asked: AtomicUsize::new(0),
@@ -692,7 +695,15 @@ impl Agency for StandInAgency {
     self.loads_forgotten.lock().unwrap().push(session.to_owned());
     self.loads.lock().unwrap().remove(session);
 
-    Box::pin(async { Ok(()) })
+    let held = self.held_forgets.lock().unwrap().clone();
+
+    Box::pin(async move {
+      if let Some(held) = held {
+        held.notified().await;
+      }
+
+      Ok(())
+    })
   }
 
   fn output<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Output>> {

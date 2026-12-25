@@ -610,7 +610,7 @@ impl Carry {
     } = match Lane::of_key(agent).live_room() {
       Some(room) => {
         // Words that came since the round took what it carries are pushed into its send.
-        let unhanded = [asking.answers.as_slice(), &follower.waiting()].concat();
+        let unhanded = || [asking.answers.as_slice(), &follower.waiting()].concat();
 
         self.talk_opening(agent, room, started, opened, &asking.prompt, &unhanded).await?
       }
@@ -991,7 +991,7 @@ impl Carry {
     started: Session,
     opened: Standing,
     asked: &str,
-    unhanded: &[i64],
+    unhanded: &(dyn Fn() -> Vec<i64> + Sync),
   ) -> Result<Opening, Failure> {
     let receiver = &self.receiver;
 

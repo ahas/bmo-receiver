@@ -1589,6 +1589,8 @@ async fn an_answer_after_a_sound_and_lookups_counts_the_lookups_once_and_from_it
         hook("before", "Bash", 1_600), hook("before", "Read", 2_000),
         hook("call", "Bash", 2_400), hook("call", "Read", 2_600),
         refused, hook("before", "bmo/speak", 3_000),
+        // A call of an earlier answer that never told its end.
+        hook("before", "Bash", -9_000),
       ] }),
     ),
   ];
@@ -1679,19 +1681,14 @@ async fn a_part_said_to_its_end_asks_for_a_short_answer_last_in_a_round_and_in_a
 
 #[tokio::test]
 async fn words_said_while_the_session_starts_are_handed_as_words_and_not_told_as_the_room_s_lines() {
+  let talk = talking(answering().holding_the_first(), apart(), HELD, HELD).await;
   let gate = Arc::new(Notify::new());
-  let talk =
-    talking(answering().holding_the_first().holding_the_start(gate.clone()), apart(), HELD, HELD).await;
+  let agency = &talk.front.standing.agency;
 
+  *agency.held_forgets.lock().unwrap() = Some(gate.clone());
   talk.open().await;
-  until("the talk's session asked for", || {
-    talk
-      .session
-      .starts
-      .lock()
-      .unwrap()
-      .iter()
-      .any(|scope| matches!(scope, Scope::LiveTalk { .. }))
+  until("the talk's session being opened", || {
+    agency.loads_forgotten.lock().unwrap().iter().any(|session| session == LIVE)
   })
   .await;
   talk.part(1, "so soon").await;

@@ -941,13 +941,13 @@ async fn handed_over(
   Ok(())
 }
 
-/// The note the talk's session of the room is owed with the send its start answered `resumed` for. The words
-/// `unhanded` are yet to be handed to it as words, so the note's lines leave them out.
+/// The note the talk's session of the room is owed with the send its start answered `resumed` for. `unhanded` names
+/// the words yet to be handed to it as words, which the note's lines leave out.
 pub async fn note(
   receiver: &Receiver,
   room: i64,
   resumed: bool,
-  unhanded: &[i64],
+  unhanded: &(dyn Fn() -> Vec<i64> + Sync),
 ) -> Result<Option<String>, Fault> {
   let talk = told_of_the_talk(receiver, room, resumed, unhanded).await?;
   let Some((agent, setup)) = receiver.talk_lanes().standing_in(room) else {
@@ -979,7 +979,7 @@ async fn told_of_the_talk(
   receiver: &Receiver,
   room: i64,
   resumed: bool,
-  unhanded: &[i64],
+  unhanded: &(dyn Fn() -> Vec<i64> + Sync),
 ) -> Result<Option<String>, Fault> {
   let Some((owed, setup)) = receiver.talk_lanes().owed(room, resumed) else {
     return Ok(None);
@@ -1002,11 +1002,22 @@ async fn told_of_the_talk(
     lines.push(said.rules.clone());
   }
 
+  // A part is kept and handed to the room under this lock, so none is read here and missed among those waiting.
+  let talk = receiver
+    .talk_lanes()
+    .standing_in(room)
+    .and_then(|(agent, _)| receiver.live_talks().talk_in(room, &agent));
+  let ordered = match &talk {
+    Some(talk) => Some(talk.order.lock().await),
+    None => None,
+  };
   let mut said_before = match since {
     Some(seen) => self::since(receiver, room, Some(seen)).await?,
     None => rows::recent_messages(receiver.db(), room, said.recent_lines, "").await?,
   };
+  let unhanded = unhanded();
 
+  drop(ordered);
   said_before.retain(|message| !unhanded.contains(&message.message_id));
 
   let room_lines = Reading { receiver }.lines(&said_before).await?;

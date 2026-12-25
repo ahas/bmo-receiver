@@ -182,9 +182,9 @@ fn speak_called(hooks: &[&Hook], spoke: i64) -> Option<i64> {
   (!returned).then_some(before)
 }
 
-// The spans other tools than `speak` ran, from the hook before each call to the one after it; a call with no hook
-// after it yet is running at `until`.
-fn other_calls(hooks: &[&Hook], until: i64) -> Vec<(i64, i64)> {
+// The spans other tools than `speak` ran, from the hook before each call to the one after it. A call with no hook
+// after it is running at `until` where it began once the words had entered; an older one never told its end.
+fn other_calls(hooks: &[&Hook], entered: Option<i64>, until: i64) -> Vec<(i64, i64)> {
   let mut ordered: Vec<&Hook> =
     hooks.iter().copied().filter(|hook| !hook.speaks() && !hook.refused).collect();
   let (mut open, mut spans) = (Vec::<(&Option<String>, i64)>::new(), Vec::new());
@@ -195,7 +195,7 @@ fn other_calls(hooks: &[&Hook], until: i64) -> Vec<(i64, i64)> {
     match hook.hook.as_str() {
       "before" => open.push((&hook.tool, hook.at)),
       "call" => {
-        if let Some(found) = open.iter().position(|(tool, _)| *tool == &hook.tool) {
+        if let Some(found) = open.iter().rposition(|(tool, _)| *tool == &hook.tool) {
           spans.push((open.remove(found).1, hook.at));
         }
       }
@@ -203,7 +203,9 @@ fn other_calls(hooks: &[&Hook], until: i64) -> Vec<(i64, i64)> {
     }
   }
 
-  spans.extend(open.into_iter().map(|(_, from)| (from, until)));
+  let running = open.into_iter().filter(|&(_, from)| entered.is_some_and(|entered| from >= entered));
+
+  spans.extend(running.map(|(_, from)| (from, until)));
   spans
 }
 
@@ -356,7 +358,7 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
     received,
     entered: word.and_then(|word| word.entered_at),
     recall_ms: Some(recalled),
-    tools: other_calls(&hooks, by),
+    tools: other_calls(&hooks, word.and_then(|word| word.entered_at), by),
     called,
     spoke,
     sounded,
