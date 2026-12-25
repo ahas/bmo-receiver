@@ -281,6 +281,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       .0,
   );
   lines.extend(watch_lines(receiver, round.agent, round.batch).await?);
+  lines.extend(super::live::answer_first(receiver.db(), round.batch).await?);
 
   let mut told = None;
   let mut briefed = None;

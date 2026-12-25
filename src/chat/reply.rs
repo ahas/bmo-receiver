@@ -470,7 +470,7 @@ async fn carry(
     let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
     if let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent) {
-      talk.floor.said(kept);
+      talk.floor.said(kept, reply.spoken.as_ref().and_then(|spoken| spoken.called_at));
     }
   }
 

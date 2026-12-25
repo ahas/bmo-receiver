@@ -45,6 +45,8 @@ pub struct Spoken {
   pub language: Option<Language>,
   pub instead: Option<String>,
   pub alerts: Vec<AlertMark>,
+  /// When the call that asked for the speech was received, in epoch milliseconds.
+  pub called_at: Option<i64>,
 }
 
 /// An answer's speech as the engine made it: the briefing that spoke it and its sound.
@@ -173,6 +175,7 @@ pub async fn said_aloud(
     language,
     instead,
     alerts: input.alerts.clone(),
+    called_at: None,
   })
 }
 

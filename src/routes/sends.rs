@@ -205,7 +205,12 @@ fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), String
 // One act holding words, asked by the agent's own round for a room its words go straight into: its send built as
 // the tool asked it, and put into the room through the round's own gates, which carry everything that follows the
 // room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
-async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<String>, String> {
+async fn said(
+  receiver: &Receiver,
+  asked: &Asked,
+  silent: bool,
+  called_at: i64,
+) -> Result<Vec<String>, String> {
   let Asked { asker, act } = asked;
   let chat = asker.room.ok_or_else(|| NO_ROOM.to_owned())?;
   let agent = asker
@@ -238,7 +243,10 @@ async fn said(receiver: &Receiver, asked: &Asked, silent: bool) -> Result<Vec<St
       input.via.clone().or_else(|| asker.via.clone()),
       match silent {
         true => None,
-        false => Some(spoken::said_aloud(receiver, agent, input, languages.voice).await?),
+        false => Some(spoken::Spoken {
+          called_at: Some(called_at),
+          ..spoken::said_aloud(receiver, agent, input, languages.voice).await?
+        }),
       },
       vec![],
     ),
@@ -469,6 +477,7 @@ async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value,
 }
 
 pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
+  let received = crate::now_ms();
   let asked = read::<Asked>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
 
@@ -542,7 +551,7 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   if own_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
     let silent = beside.is_some_and(|setup| !setup.exchange);
 
-    return answered(match said(&receiver, &asked, silent).await {
+    return answered(match said(&receiver, &asked, silent, received).await {
       Ok(lines) => {
         if beside.is_some_and(|setup| setup.exchange) {
           tell_sent(&receiver, &asked).await;

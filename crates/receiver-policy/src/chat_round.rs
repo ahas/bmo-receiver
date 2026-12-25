@@ -40,6 +40,8 @@ pub struct LiveLane {
   pub opening: String,
   /// What a talk's session is told where nobody has spoken after a part told with more to come.
   pub rested: String,
+  /// The line under a part said to its end, asking for a short answer before anything else.
+  pub answer_first: String,
   /// How long a send waits for words still being heard in its talk.
   pub hearing_wait_ms: u64,
   /// How long a line said aloud and not heard sounding may still be taken back by newer words.

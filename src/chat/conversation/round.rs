@@ -318,7 +318,8 @@ impl Conversations {
     );
 
     let agents = rows::agent_message_ids(receiver.db(), chat_id, &batch).await.unwrap_or_default();
-    let notice = !instructions.is_empty()
+    let notice = !talking
+      && !instructions.is_empty()
       && !crate::chat::briefing::somebody_spoke(&batch, &agents)
       && self.own_account_room().await == Some(chat_id);
 

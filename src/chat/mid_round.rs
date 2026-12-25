@@ -26,13 +26,14 @@ pub struct Paragraph {
 
 /// The paragraph the push's words go into the working run as: the lines the round's own are, one to a message and one
 /// to an instruction, in the order they arrived, each message from another room on the lane keeping its room's tag, then
-/// the lines of the answer watches on who spoke.
+/// the lines of the answer watches on who spoke and the line that asks a talk's part answered first.
 pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
   let (mut lines, shown) =
     super::prompt::lines_in_order(push.receiver, push.messages, push.instruction_ids, push.instructions)
       .await?;
 
   lines.extend(watch_lines(push.receiver, push.agent, push.messages).await?);
+  lines.extend(super::live::answer_first(push.receiver.db(), push.messages).await?);
 
   Ok(Paragraph {
     text: lines.join("\n"),

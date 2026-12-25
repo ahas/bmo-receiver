@@ -363,16 +363,29 @@ pub async fn asked_at(db: &DatabaseConnection, messages: &[Inbound]) -> Option<i
   first
 }
 
-/// Whether a part or a sound of a live talk is among `messages`, whichever rooms they are of; one not read counts as
-/// none.
-pub async fn holds_live(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
+/// Whether a part of a live talk is among `messages`, whichever rooms they are of; a sound is none, and so is a line
+/// not read.
+pub async fn holds_part(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
   for message in messages {
-    if matches!(line_of(db, message.chat_id, message.message_id).await, Ok(Some(_))) {
+    if matches!(line_of(db, message.chat_id, message.message_id).await, Ok(Some(Line::Part(_)))) {
       return true;
     }
   }
 
   false
+}
+
+/// The line that asks for a short answer first, where a part among `messages` was said to its end.
+pub async fn answer_first(db: &DatabaseConnection, messages: &[Inbound]) -> Result<Option<String>, Fault> {
+  for message in messages {
+    if let Some(Line::Part(Part { more: false, .. })) =
+      line_of(db, message.chat_id, message.message_id).await?
+    {
+      return Ok(Some(CHAT_ROUND.live_lane.answer_first.clone()));
+    }
+  }
+
+  Ok(None)
 }
 
 /// The sounds that the parts among `messages` name as heard before them.

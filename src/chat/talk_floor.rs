@@ -1,12 +1,16 @@
 //! Who has the floor in a talk (docs/messages.md, 「The live talk」): whether words are still being heard, which lines
 //! said aloud have not begun to sound, and how many in a row were taken back.
 
+use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use tokio::sync::watch;
 use tokio::time::Instant;
+
+// The lines whose calls are remembered.
+const CALLS: usize = 32;
 
 fn wait() -> Duration {
   Duration::from_millis(CHAT_ROUND.live_lane.hearing_wait_ms)
@@ -16,6 +20,8 @@ fn wait() -> Duration {
 struct Said {
   // Whether the talk's listener tells when a line sounds: only then is a line known not to have.
   told: bool,
+  // The latest lines said aloud, each with when its call was received.
+  calls: VecDeque<(i64, i64)>,
   // Each line said aloud and not heard sounding, with when it was said.
   unsounded: Vec<(i64, Instant)>,
   taken_back: u32,
@@ -87,13 +93,26 @@ impl Floor {
     }
   }
 
-  /// A line said aloud.
-  pub fn said(&self, message: i64) {
+  /// A line said aloud, `called` when the call that said it was received, in epoch milliseconds.
+  pub fn said(&self, message: i64, called: Option<i64>) {
     let mut said = self.state();
+
+    if let Some(called) = called {
+      said.calls.push_back((message, called));
+
+      if said.calls.len() > CALLS {
+        said.calls.pop_front();
+      }
+    }
 
     if said.told {
       said.unsounded.push((message, Instant::now()));
     }
+  }
+
+  /// When the call that said the line was received.
+  pub fn called(&self, message: i64) -> Option<i64> {
+    self.state().calls.iter().find(|(line, _)| *line == message).map(|(_, at)| *at)
   }
 
   /// A line the listener heard begin.

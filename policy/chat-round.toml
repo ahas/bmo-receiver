@@ -308,13 +308,15 @@ opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 round_wait_ms = 600000
 tag = "live-talk"
 opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
-rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it. If it was said to you, answer it now with speak; if it was not, say nothing."
+rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it. If it was said to you, he is listening and waiting: without weighing it, first speak one short sentence that meets it, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing."
+# The last line under a part said to its end, as a round or a working send is handed it.
+answer_first = "[live-talk] He is listening and waiting. If what he just said was to you, without weighing it, first speak one short sentence that meets it, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing."
 # How long a send of the talk's agent waits for words still being heard or turned into text.
 hearing_wait_ms = 6000
 # A line said aloud that has not begun to sound is taken back by newer words for so long, and so many in a row.
 unsounded_within_ms = 15000
 withdrawn_limit = 2
-withdrawn = "[live-talk] Your line {lines} was not heard: he spoke before it sounded, so it was taken back and does not stand in the room. His new words are message {message}: {words} Answer what stands now."
+withdrawn = "[live-talk] Your line {lines} was not heard: he spoke before it sounded, so it was taken back and does not stand in the room. His new words are message {message}: {words} He is listening and waiting: answer what stands now, and without weighing it, first speak one short sentence that meets it, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said."
 # How long after a line of the talk was said it may still be told as heard.
 sounded_within_ms = 600000
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."

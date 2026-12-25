@@ -695,6 +695,7 @@ pub async fn sounded(
     spoke: line.sent_at,
     sounded: at,
     play_ms: play,
+    called: talk.floor.called(message),
   };
   let (answers, stages) = talk_times::of(&receiver, sounding).await.map_err(store)?;
   let kept = Aloud {

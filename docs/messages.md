@@ -218,9 +218,12 @@ talk」).
   part, read at once, unless a later part or an agent's line stands after it. It does so once for a part.
 - **A line the agent said is timed as it sounds:** told when the listener heard it, the line takes that moment as
   `sentAt` and the kind `live-said`. The first one that answers a part keeps the stages from the part's end to
-  that sound: `quietMs`, `hearingMs`, `keptMs`, `enteredMs`, `recallMs`, `thinkingMs`, `speakMs`, `voiceMs`,
-  `playMs` and `totalMs`, those known adding up to the total. They are read from the run's `time` lines and its
-  `speak` call.
+  that sound: `quietMs`, `hearingMs`, `keptMs`, `enteredMs`, `recallMs`, `toolsMs`, `thinkingMs`, `speakMs`,
+  `voiceMs`, `playMs`, `restMs` and `totalMs`. All but the total add up to it: `toolsMs` is the time other tools ran
+  between the words entering and the call of `speak`, and `restMs` what no other stage holds. They are read from the
+  run's `time` lines; the call of `speak` is timed by its `before` hook, else by when the receiver got the call.
+- **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
+  `live_lane.answer_first`, and `rested` and `withdrawn` ask the same.
 - **An answer newer words outdate is never heard.** A send of the talk's agent waits, within
   `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
   told `sounded` when a new part comes is taken back: it leaves the room, its speech is stopped and the talk's
@@ -234,7 +237,8 @@ talk」).
   where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
   the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words.
 - **A working send takes a part at once:** words pushed into it that hold a part ask the program to read them now
-  rather than at its next step (agency's `docs/agent-control.md`, 「Words that arrive while a send is working」).
+  rather than at its next step, which a sound waits for (agency's `docs/agent-control.md`, 「Words that arrive while a
+  send is working」).
 - **A part no send read is answered after a restart** as any unread words are. Its sound leads up to no later words.
 
 ### Who answers
