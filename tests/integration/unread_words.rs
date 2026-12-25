@@ -572,6 +572,7 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
         emotion: None,
         reply_to: None,
         as_is: vec![],
+        alerts: vec![],
       }),
       Act::Voice(VoiceInput {
         chat: None,

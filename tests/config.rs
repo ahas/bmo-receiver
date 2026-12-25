@@ -259,6 +259,23 @@ fn a_deployment_takes_the_retired_keys_out_once_and_keeps_the_file_as_it_stood()
   );
 }
 
+#[tokio::test]
+async fn the_agents_the_file_names_for_the_sounds_are_heard_with_them_and_none_where_it_names_none() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let plain = configured(data.path(), "");
+  let named = Config {
+    alert_agents: vec!["agent-a".to_owned()],
+    ..plain.clone()
+  };
+  let heard =
+    |config: &Config, agent: &str| config.receiver(scratch.db().clone(), vec![]).sounds_alerts_for(agent);
+
+  assert!(!heard(&plain, "agent-a"));
+  assert!(heard(&named, "agent-a"));
+  assert!(!heard(&named, "agent-b"));
+}
+
 #[test]
 fn the_federation_address_names_the_server_and_an_empty_one_turns_it_off() {
   let data = tempfile::tempdir().unwrap();

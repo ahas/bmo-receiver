@@ -12,6 +12,8 @@ at once, in the room `chat` names.
   could not read (see "How the voice reads `text`"); default: none, said as the conversion made them.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
   it only when the person asks for a feeling.
+- `alerts`: notification sounds heard inside the note. Leave it out unless your own instructions tell you to use it;
+  the tool's schema says how.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.

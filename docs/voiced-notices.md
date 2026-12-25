@@ -439,6 +439,49 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **The voice briefing's switches do not govern it.** Somebody asked for it, so it is said with the whole briefing
   switched off, and it plays by itself whatever the second switch says.
 
+## The sounds in a voice note
+
+An agent `alert_agents` names (`docs/boundary-api.md`, 「Configuration」) has its voice notes heard with short
+notification sounds. They are part of the note's own sound, so they are kept in the room and carried to its chat
+services with it. An agent it does not name is heard as without them, whatever its call marks.
+
+- **The agent marks what its words are,** where its own instructions tell it to. `speak` takes `alerts`, each a `sound`
+  and, in `before`, the opening words of the sentence it is heard before; one with no such words is the sound the note
+  opens with, `general` where none is named. The sounds, the most urgent first, are `trouble`, `question`, `done` and
+  `general`.
+- **A sentence is found by how it opens** (`src/chat/alerts.rs`), in the words said, a code block's left out of the
+  written ones. A dash in `before` matches the signs, spaces or line break that took its place there, the tilde of a
+  range such as `3~5` among them, never a sign a sentence ends on. A sentence ends on its closing mark or on a tilde
+  with a space after it, and with its line. The words of `before` may end inside a longer word. Where two sentences
+  open on the same words the sound is heard before the first; a longer `before` names the second only with words the
+  first does not go on with.
+- **The receiver settles which are heard,** by `policy/alerts.toml`: each sound once, at its first place, the most
+  urgent first, each kept that stands `gap_ms` away from every one kept before it, until there are `most_sounds`. The
+  time between them is judged at `chars_per_second`, an estimate, so ordinary English may bring them closer, as a fast
+  voice does. Where two more urgent sounds are heard later in the note, or one too close to its opening, it opens on
+  none. Each note is settled alone, whatever was said before it.
+- **A live talk has no sound before its first words,** whichever sound it is and however it was marked; those of
+  later sentences are heard. Whether any word comes before a sound is read off the words before it: `spoken` as it
+  stands, where the call gives it, else the written words by the engine's own rules for lines and list marks, by
+  which a code block, a link's address or a list mark alone is no first words. A numbered line of signs or emoji
+  alone (`1. 👍`), an address beside other signs in a code span and what stands with no space between a link's `](`
+  and a later closing bracket count as none either, even where the engine says them, so a sound with nothing else
+  before it is left out. Every agent's words in a room count as said in a talk while one is held open there, and,
+  where the talk's settings have a session of its own answer it, while its web may still come back, even once the
+  working session has the room by then (`docs/unified-bmo.md`, 「A live talk answered apart」). A web gone without
+  ending its talk leaves it held open.
+- **A mark let go is told to no caller,** since the note is out by then and might be said again. The journal tells of
+  one that names no sentence's opening and of `general` past the note's opening; one left out for the gap, the most a
+  note may have, a sound named twice or a live talk's first words is told nowhere.
+- **A `speak` handed on carries no `alerts`,** to another supervisor or to a talk's session: who takes it up says it in
+  its own voice, by its own instructions.
+- **The voice engine joins them.** The speech's `alerts` name each sound and how many characters stand before it, in
+  the words said. The engine takes each sound from the `[alerts]` table of the agent's voice, and says the words
+  without one it does not have (its `docs/boundary-api.md`, 「Briefings」). An engine that does not know `alerts` refuses the
+  speech, and the words go out written.
+- **The seconds a talk's line was heard for before it was cut** count the sounds heard in it.
+- **A speech a registered service says carries none,** and neither do a summary and a full reading.
+
 ## Operating notices per chat
 
 - **Each account's private room holds two notice switches,** each on until it is set off: `restart`, set in the

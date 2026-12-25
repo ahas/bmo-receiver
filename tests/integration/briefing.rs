@@ -19,14 +19,17 @@ use bmo_receiver::chat::briefing::{line_opening, speak_summary};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::Talk;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::talk_lane;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
-use receiver_ports::speech::NewBriefing;
-use room_calls::sends::{Act, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput};
+use receiver_ports::speech::{BriefingAlert, NewBriefing};
+use room_calls::sends::{
+  Act, Alert, AlertMark, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput,
+};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 use tower::ServiceExt;
@@ -360,6 +363,17 @@ impl Owner {
 
   // The owner's chat on the road `chat` stands in for.
   async fn on(chat: StandInChat, session: StandInSession, voice: Option<&str>, chain: &[&str]) -> Self {
+    Owner::sounding(chat, session, voice, chain, &[]).await
+  }
+
+  // The same, the voice notes of `alerted` heard with notification sounds.
+  async fn sounding(
+    chat: StandInChat,
+    session: StandInSession,
+    voice: Option<&str>,
+    chain: &[&str],
+    alerted: &[&str],
+  ) -> Self {
     let scratch = Scratch::new().await;
 
     crate::integration::common::session::set_chain(scratch.db(), chain).await;
@@ -367,7 +381,12 @@ impl Owner {
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(chat);
 
-    let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+    let mut standing =
+      woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+
+    standing.receiver = standing
+      .receiver
+      .sounding_alerts_for(alerted.iter().map(|agent| (*agent).to_owned()).collect());
 
     let session = Arc::new(session);
     let receiver = standing.receiver.clone();
@@ -1066,6 +1085,7 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     emotion: emotion.map(str::to_owned),
     reply_to: None,
     as_is: vec![],
+    alerts: vec![],
   })
 }
 
@@ -1078,6 +1098,7 @@ fn speak_as(text: &str, spoken: &str) -> Act {
     emotion: None,
     reply_to: None,
     as_is: vec![],
+    alerts: vec![],
   })
 }
 
@@ -1114,16 +1135,17 @@ fn speeches(owner: &Owner) -> Vec<NewBriefing> {
 
 // An owner on a voice road whose agent's message round stands working, held until `let_go`.
 async fn speaking_round() -> Owner {
-  round_read_on(None).await
+  round_read_on(None, &[]).await
 }
 
-// The same round, read on the road named where one is.
-async fn round_read_on(via: Option<&str>) -> Owner {
-  let owner = Owner::on(
+// The same round, read on the road named where one is, the voice notes of `alerted` heard with notification sounds.
+async fn round_read_on(via: Option<&str>, alerted: &[&str]) -> Owner {
+  let owner = Owner::sounding(
     StandInChat::new("road-a").owners(OWNER).voicing(),
     StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1),
     Some(VOICE),
     &[],
+    alerted,
   )
   .await;
 
@@ -1345,7 +1367,12 @@ async fn speak_is_refused_off_a_voice_road_for_an_unknown_emotion_and_handed_out
 
 // A speaking round, and a room on the record with a chat service beside it that the agent answers.
 async fn record_room() -> Owner {
-  let owner = speaking_round().await;
+  record_room_sounding(&[]).await
+}
+
+// The same, the voice notes of `alerted` heard with notification sounds.
+async fn record_room_sounding(alerted: &[&str]) -> Owner {
+  let owner = round_read_on(None, alerted).await;
   let receiver = owner.standing.receiver.clone();
 
   owner
@@ -1365,6 +1392,10 @@ async fn record_room() -> Owner {
 
 // A `speak` into that room from a round read on `via`, which answers without waiting for its sound.
 async fn said_into(owner: &Owner, via: &str, words: &str) -> Value {
+  spoken_into(owner, via, speak(words, None)).await
+}
+
+async fn spoken_into(owner: &Owner, via: &str, act: Act) -> Value {
   let asker = Asker {
     room: Some(ROOM),
     via: Some(via.to_owned()),
@@ -1373,7 +1404,7 @@ async fn said_into(owner: &Owner, via: &str, words: &str) -> Value {
     ..Asker::default()
   };
 
-  tokio::time::timeout(Duration::from_secs(5), sent_with(owner, asker, speak(words, None)))
+  tokio::time::timeout(Duration::from_secs(5), sent_with(owner, asker, act))
     .await
     .expect("speak waited for its sound, so it did not go out on the record")
 }
@@ -1407,7 +1438,7 @@ async fn a_round_read_on_a_chat_service_speaks_into_a_record_room_without_waitin
 // The road of the round's own room is not the road of the room it speaks into.
 #[tokio::test]
 async fn a_line_said_into_another_room_takes_that_rooms_own_road_not_the_rounds() {
-  let owner = round_read_on(Some("record")).await;
+  let owner = round_read_on(Some("record"), &[]).await;
   let db = owner.standing.receiver.db().clone();
 
   owner
@@ -1496,30 +1527,147 @@ async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_s
   owner.session.let_go();
 }
 
+// `speak` marked with a finished opening and a question before the sentence opening on "Shall I".
+fn speak_marked(text: &str, spoken: Option<&str>) -> Act {
+  speak_asking(text, spoken, "Shall I")
+}
+
+// The same, the question before the sentence opening on `asked`.
+fn speak_asking(text: &str, spoken: Option<&str>, asked: &str) -> Act {
+  let mark = |sound, before: Option<&str>| AlertMark {
+    sound,
+    before: before.map(str::to_owned),
+  };
+
+  Act::Speak(SpeakInput {
+    chat: None,
+    via: None,
+    text: text.to_owned(),
+    spoken: spoken.map(str::to_owned),
+    emotion: None,
+    reply_to: None,
+    as_is: vec![],
+    alerts: vec![mark(Alert::Done, None), mark(Alert::Question, Some(asked))],
+  })
+}
+
 #[tokio::test]
-async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
-  let owner = record_room().await;
-  let mut live = voiced(Some(VOICE));
+async fn a_named_agents_voice_note_is_asked_with_its_sounds_placed_in_the_words_said_and_no_other_agents() {
+  const WRITTEN: &str = "The PR is merged and every check has passed.";
+  const SPOKEN: &str = "The pee are is merged and every check has passed.";
+  const ASKED: &str = "Shall I put it live now?";
 
-  live.row.insert("liveVoice".to_owned(), json!(7));
-  owner.standing.agency.registering(vec![live]);
-  said_into(&owner, "record", "Before the talk.").await;
-  open_talk(&owner);
-  said_into(&owner, "record", "In the talk.").await;
+  let (written, spoken) = (format!("{WRITTEN} {ASKED}"), format!("{SPOKEN} {ASKED}"));
 
-  let asked: Vec<_> = speeches(&owner).iter().map(|one| (one.service, one.service_account)).collect();
+  for (alerted, heard) in [(vec!["agent-b"], false), (vec![AGENT], true)] {
+    let owner = round_read_on(None, &alerted).await;
 
-  assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+    for act in [speak_marked(&written, None), speak_marked(&written, Some(&spoken))] {
+      let said = sent(&owner, OWNER, act).await;
+
+      assert!(said.get("refusal").is_none(), "{said}");
+    }
+
+    let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+    let placed = |before: &str| {
+      let alert = |sound: &str, at| BriefingAlert {
+        sound: sound.to_owned(),
+        at,
+      };
+
+      if heard { vec![alert("done", 0), alert("question", before.len() + 1)] } else { vec![] }
+    };
+
+    assert_eq!(asked, [placed(WRITTEN), placed(SPOKEN)]);
+    owner.session.let_go();
+  }
+}
+
+#[tokio::test]
+async fn a_sound_stands_before_the_sentence_its_agent_named_with_dashes_in_the_words_said() {
+  const FIRST: &str = "The nightly backup of both disks ran to its end.";
+  const NAMED: &str = "The new disk \u{2014} the big one \u{2014} is";
+
+  let said: toml::Table =
+    include_str!("../fixtures/alerts-korean.toml").parse().expect("the fixture is TOML");
+  let [first, dashed, opening] =
+    ["first", "dashed", "dashed_opening"].map(|key| said[key].as_str().expect("words"));
+  let written = format!("{FIRST} {NAMED} here. Shall I put it in?");
+  let spoken = format!("{first} {dashed}");
+  let owner = round_read_on(None, &[AGENT]).await;
+
+  // Words not in the voice's language are said as the spoken words in it.
+  for (languages, act) in [
+    ([None, None, None], speak_asking(&written, None, NAMED)),
+    ([Some("en"), Some("ko"), None], speak_asking(&written, Some(&spoken), opening)),
+  ] {
+    holds(&owner, languages);
+
+    let answer = sent(&owner, OWNER, act).await;
+
+    assert!(answer.get("refusal").is_none(), "{answer}");
+  }
+
+  let asked: Vec<_> = speeches(&owner)
+    .into_iter()
+    .map(|one| {
+      assert!(!one.text.contains('\u{2014}'), "the dashes are replaced: {}", one.text);
+
+      one.alerts.into_iter().map(|alert| (alert.sound, alert.at)).collect::<Vec<_>>()
+    })
+    .collect();
+  let sounds =
+    |first: &str| vec![("done".to_owned(), 0), ("question".to_owned(), first.chars().count() + 1)];
+
+  assert_eq!(asked, [sounds(FIRST), sounds(first)]);
   owner.session.let_go();
 }
 
-fn open_talk(owner: &Owner) {
+#[tokio::test]
+async fn words_with_sounds_a_voice_engine_does_not_know_go_out_once_written() {
+  const WORDS: &str = "The change is merged and every check has passed. Shall I put it live now?";
+
+  // On the chat service's own road, then in a room on the record that carries on to it.
+  for recorded in [false, true] {
+    let owner = record_room_sounding(&[AGENT]).await;
+
+    owner.standing.voice.knowing_no_alerts.store(true, Ordering::SeqCst);
+
+    let act = speak_marked(WORDS, None);
+    let said = if recorded {
+      spoken_into(&owner, "record", act).await
+    } else {
+      sent(&owner, OWNER, act).await
+    };
+
+    assert!(said.get("refusal").is_none(), "{said}");
+    until("the words on the road", || !texts(&owner).is_empty()).await;
+
+    if recorded {
+      let kept = shown(&owner).await;
+
+      assert_eq!(kept.len(), 1, "{kept:#?}");
+      assert_eq!((&kept[0]["text"], &kept[0]["fileState"]), (&json!(WORDS), &Value::Null));
+      assert!(sounds(&owner).await.is_empty());
+    }
+
+    owner.session.let_go();
+    owner.over(1).await;
+
+    assert!(speeches(&owner).is_empty(), "the engine took none");
+    assert_eq!(texts(&owner), [WORDS]);
+    assert!(voice_notes(&owner).is_empty());
+  }
+}
+
+// A live talk of `supervisor`'s held in that room.
+fn talks(owner: &Owner, supervisor: &str) {
   owner.standing.receiver.live_talks().open(
     1,
     Talk {
       room: ROOM,
       account: 42,
-      supervisor: AGENT.to_owned(),
+      supervisor: supervisor.to_owned(),
       sender_id: 1,
       name: "Someone".to_owned(),
       said_by: SaidBy::Room,
@@ -1528,6 +1676,146 @@ fn open_talk(owner: &Owner) {
       floor: bmo_receiver::chat::talk_floor::Floor::new(false),
     },
   );
+}
+
+// The same, held with the agent that speaks.
+fn open_talk(owner: &Owner) {
+  talks(owner, AGENT);
+}
+
+#[tokio::test]
+async fn in_a_room_a_live_talk_is_held_in_no_agent_s_words_are_heard_after_an_opening_sound() {
+  const SAID: &str = "The change is merged and every check has passed.";
+
+  for supervisor in [AGENT, "agent-b"] {
+    let owner = record_room_sounding(&[AGENT]).await;
+    let words = format!("{SAID} Shall I put it live now?");
+
+    talks(&owner, supervisor);
+    spoken_into(&owner, "record", speak_marked(&words, None)).await;
+    owner.standing.receiver.live_talks().close(ROOM, 1, 42);
+    spoken_into(&owner, "record", speak_marked(&words, None)).await;
+
+    let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+    let alert = |sound: &str, at| BriefingAlert {
+      sound: sound.to_owned(),
+      at,
+    };
+    let question = alert("question", SAID.len() + 1);
+
+    assert_eq!(
+      heard,
+      [vec![question.clone()], vec![alert("done", 0), question]],
+      "in a talk of {supervisor}'s, then after it"
+    );
+    owner.session.let_go();
+  }
+}
+
+// How the talk stands as its web lets it go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stands {
+  Answered,
+  Resting,
+  LeftToTheWorkingLane,
+}
+
+#[tokio::test]
+async fn while_a_talk_s_reconnect_is_awaited_no_words_are_heard_after_an_opening_sound_and_after_it_they_are()
+ {
+  const OTHER: &str = "agent-b";
+  const SAID: &str = "The change is merged and every check has passed.";
+  const NEVER: Duration = Duration::from_secs(600);
+  const SOON: Duration = Duration::from_millis(50);
+
+  let alert = |sound: &str, at| BriefingAlert {
+    sound: sound.to_owned(),
+    at,
+  };
+  let question = || alert("question", SAID.len() + 1);
+
+  for stands in [Stands::Answered, Stands::Resting, Stands::LeftToTheWorkingLane] {
+    for (grace, heard) in [(NEVER, vec![question()]), (SOON, vec![alert("done", 0), question()])] {
+      let owner = record_room_sounding(&[AGENT]).await;
+      let idle = if stands == Stands::Resting { SOON } else { NEVER };
+      let receiver = owner.standing.receiver.clone().keeping_talks_for(grace, idle);
+      let lanes = receiver.talk_lanes();
+      let mut talked_to = registration(OTHER, "Agent B", vec![], None);
+
+      talked_to.row.insert("liveAnswer".to_owned(), json!("separate"));
+      owner.standing.agency.registering(vec![voiced(Some(VOICE)), talked_to]);
+      talk_lane::opened(&receiver, ROOM, OTHER, 1, 1).await;
+
+      match stands {
+        Stands::Answered => {}
+        Stands::Resting => until("the rest", || !lanes.answers(ROOM)).await,
+        Stands::LeftToTheWorkingLane => {
+          assert_eq!([lanes.failed(ROOM), lanes.failed(ROOM)], [Some(true), Some(false)]);
+        }
+      }
+
+      talk_lane::closed(&receiver, ROOM);
+
+      if grace == SOON {
+        until("the reconnect given up", || !lanes.awaited(ROOM)).await;
+      }
+
+      let words = format!("{SAID} Shall I put it live now?");
+
+      spoken_into(&owner, "record", speak_marked(&words, None)).await;
+
+      let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+
+      assert_eq!(asked, [heard], "{stands:?}, its web awaited for {grace:?}");
+      owner.session.let_go();
+    }
+  }
+}
+
+// The voice engine says none of the written words' code block, and the spoken words as they stand.
+#[tokio::test]
+async fn a_question_after_a_code_block_alone_has_no_sound_in_a_live_talk_but_after_the_words_said_for_it() {
+  const BLOCK: &str = "```sh\ngit merge --no-ff the-branch-of-the-change\n```\n";
+  const SAID: &str = "The change is merged and every check has passed.";
+  const ASKED: &str = "Shall I put it live now?";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+  let (written, spoken) = (format!("{BLOCK}{ASKED}"), format!("{SAID} {ASKED}"));
+
+  talks(&owner, AGENT);
+
+  for spoken in [None, Some(spoken.as_str())] {
+    spoken_into(&owner, "record", speak_marked(&written, spoken)).await;
+  }
+
+  let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+  let question = BriefingAlert {
+    sound: "question".to_owned(),
+    at: SAID.len() + 1,
+  };
+
+  assert_eq!(heard, [vec![], vec![question]]);
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_account() {
+  let owner = record_room_sounding(&[AGENT]).await;
+  let mut live = voiced(Some(VOICE));
+
+  live.row.insert("liveVoice".to_owned(), json!(7));
+  owner.standing.agency.registering(vec![live]);
+  said_into(&owner, "record", "Before the talk.").await;
+  talks(&owner, AGENT);
+  said_into(&owner, "record", "In the talk.").await;
+
+  let speeches = speeches(&owner);
+  let asked: Vec<_> = speeches.iter().map(|one| (one.service, one.service_account)).collect();
+  let sounds: Vec<_> = speeches.iter().map(|one| one.alerts.len()).collect();
+
+  assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
+  assert_eq!(sounds, [1, 0], "a registered service's sound has none joined into it");
+  owner.session.let_go();
 }
 
 // What the screens were told of speech not heard, without the stream's own numbering.
@@ -1602,6 +1890,53 @@ async fn a_room_with_no_live_talk_is_told_nothing_of_a_speech_that_failed() {
   owner.session.let_go();
 }
 
+#[tokio::test]
+async fn a_live_talk_is_told_once_of_a_speech_refused_for_its_sounds_and_the_words_go_out_once_written() {
+  const WORDS: &str = "The change is merged and every check has passed. Shall I put it live now?";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+
+  open_talk(&owner);
+  owner.standing.voice.knowing_no_alerts.store(true, Ordering::SeqCst);
+
+  let said = spoken_into(&owner, "record", speak_marked(WORDS, None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  until("the words carried on", || !texts(&owner).is_empty()).await;
+  owner.session.let_go();
+  owner.over(1).await;
+
+  assert_eq!(texts(&owner), [WORDS]);
+  assert!(voice_notes(&owner).is_empty());
+  assert_eq!(
+    unsaid(&owner),
+    [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": null, "code": "bad-request" })]
+  );
+}
+
+#[tokio::test]
+async fn a_sound_whose_sentence_is_not_in_the_words_is_let_go_and_a_live_talk_hears_them_told_nothing() {
+  const WORDS: &str = "The change is merged and every check has passed.";
+
+  let owner = record_room_sounding(&[AGENT]).await;
+
+  open_talk(&owner);
+  *owner.standing.voice.state.lock().unwrap() = "done".to_owned();
+
+  let said = spoken_into(&owner, "record", speak_marked(WORDS, None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  until("the sound carried on", || !voice_notes(&owner).is_empty()).await;
+
+  let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
+
+  assert_eq!(asked, [vec![]]);
+  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
+  assert!(texts(&owner).is_empty());
+  assert!(unsaid(&owner).is_empty());
+  owner.session.let_go();
+}
+
 fn words(key: &str) -> String {
   let fixture: Value = serde_json::from_str(include_str!("../fixtures/output-language.json")).unwrap();
 
@@ -1654,6 +1989,7 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     emotion: None,
     reply_to: None,
     as_is: vec![foreign.clone()],
+    alerts: vec![],
   });
 
   for act in [speak_as(&foreign, &spoken), kept] {

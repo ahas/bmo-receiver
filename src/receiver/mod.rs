@@ -539,6 +539,8 @@ pub struct Receiver {
   admin_senders: Arc<crate::relations::AdminSenders>,
   // How permissions are judged, read once as the service starts (`crate::platform_mode`).
   platform_mode: crate::platform_mode::PlatformMode,
+  // The agents whose voice notes are heard with notification sounds.
+  alert_agents: Arc<[String]>,
   speech: Speech,
   news: Arc<dyn News>,
   wake: Arc<dyn Wake>,
@@ -740,6 +742,7 @@ impl Receiver {
       listings,
       admin_senders: Arc::default(),
       platform_mode: crate::platform_mode::PlatformMode::default(),
+      alert_agents: Arc::default(),
       news,
       wake: Arc::new(Nobody),
       pass: Arc::default(),
@@ -946,6 +949,17 @@ impl Receiver {
     self.platform_mode = mode;
     self.admin_senders = Arc::new(crate::relations::AdminSenders::new(mode));
     self
+  }
+
+  /// The same receiver, the voice notes of `agents` heard with notification sounds.
+  pub fn sounding_alerts_for(mut self, agents: Vec<String>) -> Self {
+    self.alert_agents = agents.into();
+    self
+  }
+
+  /// Whether the agent's voice notes are heard with notification sounds.
+  pub fn sounds_alerts_for(&self, agent: &str) -> bool {
+    self.alert_agents.iter().any(|one| one == agent)
   }
 
   /// The same receiver, reaching and answering other servers as `federation` sets out.

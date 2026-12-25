@@ -1,4 +1,30 @@
 {
+  "$defs": {
+    "AlertMark": {
+      "additionalProperties": false,
+      "properties": {
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sound": {
+          "enum": [
+            "trouble",
+            "question",
+            "done",
+            "general"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "sound"
+      ],
+      "type": "object"
+    }
+  },
   "description": "The agent's own words said aloud as a voice note in its own voice: the words it says, the emotion it says them\nwith, the room it says them in, and the message it answers where it names one.",
   "additionalProperties": false,
   "properties": {
@@ -41,6 +67,13 @@
       "description": "Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted\noriginal, each written exactly as the words hold it.",
       "items": {
         "type": "string"
+      },
+      "type": "array"
+    },
+    "alerts": {
+      "description": "Sounds inside the note, two at most; left out unless your own instructions ask for them. Each is\n`{\"sound\": \"question\", \"before\": \"Shall I\"}`. `sound`: `trouble`, a serious problem; `question`, an answer is needed;\n`done`, finished or already fixed; `general`, the rest, only at the opening. `before`: the opening words of the\nsentence it is heard before, from `spoken` where given, else `text`, the first that opens so; left out for the\nnote's opening.",
+      "items": {
+        "$ref": "#/$defs/AlertMark"
       },
       "type": "array"
     }

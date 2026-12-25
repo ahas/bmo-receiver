@@ -267,6 +267,7 @@ pub async fn speak_summary(
     spoken: None,
     service: None,
     service_account: None,
+    alerts: vec![],
   };
 
   let Some(language) = untranslated else {
@@ -432,6 +433,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     spoken: None,
     service: None,
     service_account: None,
+    alerts: vec![],
   };
   let taken = engine.brief(&briefing).await.map_err(|why| unreachable(why.to_string()))?;
 
@@ -573,6 +575,7 @@ pub async fn briefed(
         spoken: None,
         service: None,
         service_account: None,
+        alerts: vec![],
       };
 
       let taken = match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
@@ -620,6 +623,7 @@ pub async fn briefed(
         spoken: None,
         service: None,
         service_account: None,
+        alerts: vec![],
       };
       let taken = engine
         .brief(&briefing)

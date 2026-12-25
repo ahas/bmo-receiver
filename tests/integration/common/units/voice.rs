@@ -20,6 +20,8 @@ pub struct StandInVoice {
   pub converted: Mutex<Vec<NewConversion>>,
   /// The sentence the engine's check refuses with, where the test has it refuse.
   pub refusing: Mutex<Option<String>>,
+  /// Set by a test, a briefing with notification sounds is refused, as by an engine that does not know them.
+  pub knowing_no_alerts: AtomicBool,
   /// The code every briefing is refused with, where the test has the engine refuse them.
   pub declining: Mutex<Option<String>>,
   pub state: Mutex<String>,
@@ -51,6 +53,7 @@ impl StandInVoice {
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
+      knowing_no_alerts: AtomicBool::default(),
       declining: Mutex::default(),
       state: Mutex::new("waiting".to_owned()),
       states: Mutex::default(),
@@ -163,6 +166,17 @@ impl SpeechEngine for StandInVoice {
       self.handed.fetch_add(1, Ordering::SeqCst);
 
       let _taking = self.taking.read().await;
+
+      if self.knowing_no_alerts.load(Ordering::SeqCst) && !briefing.alerts.is_empty() {
+        return Err(PortFailure::Answered {
+          url: "http://voice/briefings".to_owned(),
+          status: 400,
+          answer: Some(WireError {
+            code: "bad-request".to_owned(),
+            error: "unknown field `alerts`".to_owned(),
+          }),
+        });
+      }
 
       if let Some(code) = self.declining.lock().unwrap().clone() {
         return Err(PortFailure::Answered {
