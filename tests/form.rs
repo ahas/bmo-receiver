@@ -4,5 +4,10 @@ use bmo_receiver::form::outgoing;
 
 #[test]
 fn a_halfwidth_hangul_letter_ends_an_address() {
-  assert_eq!(outgoing("https://example.com/a\u{ffa1}x\u{2014}y"), "https://example.com/a\u{ffa1}x: y");
+  let letter = char::from_u32(0xffa1).expect("a letter");
+
+  assert_eq!(
+    outgoing(&format!("https://example.com/a{letter}x\u{2014}y")),
+    format!("https://example.com/a{letter}x: y")
+  );
 }
