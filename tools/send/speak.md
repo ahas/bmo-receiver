@@ -34,11 +34,12 @@ goes out.
 
 1. Write `text` for the eye, as you would write it in the room.
 2. Where `text` holds no Latin word, code, path or address, send `text` alone.
-3. Where it holds one, and a memory tells you a way to see the conversion
-   first, use that before you send, and send `text` alone where it leaves no word.
-4. Only where a word is left unread, write the whole line as `spoken`: those words in Korean sounds, everything else
-   as it stands. Do not rewrite a Hangul word of it. `speak` checks `spoken` when it is called, and a refusal names
-   the word to mend.
+3. Where it holds one, and a memory tells you a way to see the conversion first, use that before you send, and send
+   `text` alone where it leaves no word.
+4. Only where a word is left unread, write the whole line as `spoken`: those words in Korean sounds, and everything
+   else as the conversion says it, its figures, dates and abbreviations in words. Where you saw the converted line,
+   change only the unread words in it. Do not rewrite a Hangul word. `speak` checks `spoken` when it is called, and
+   a refusal names the word to mend.
 
 A note sent with no `spoken` is said as the conversion made it, left words and all, so a line you did not look at is
 never refused for them.
