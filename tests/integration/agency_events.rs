@@ -11,11 +11,12 @@ use bmo_receiver::chat::overtime::{self, Overtime};
 use bmo_receiver::chat::reset::{RESET, Reset, Resets, take};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::hearing::{Hearer, Hearing};
-use bmo_receiver::receiver::wake::rest::{RESTING, Rests};
+use bmo_receiver::receiver::wake::rest::{self, RESTING, Rests};
 use bmo_receiver::road_facts::{ROAD_CHANGED, RoadChanges, RoadFact};
 use bmo_receiver::verbs::reload::{DOCUMENTS_MOVED, Places, Reloads};
 use bmo_receiver::workers::{DOWNGRADED, Workers};
 use bmo_receiver::{all, now_ms, run};
+use receiver_ports::agency::{Rest, RestKind};
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 
@@ -565,14 +566,28 @@ fn a_supervisors_road_is_named_as_the_supervisor_and_keyed_by_it() {
   );
 }
 
+// The deployment resting for a usage limit, as the agency answers it.
+fn limit() -> Rest {
+  Rest {
+    resting: true,
+    until: Some(1_900_000_000),
+    kind: Some(RestKind::Limit),
+  }
+}
+
 #[tokio::test]
 async fn the_deployment_resting_is_told_in_its_fixed_lines() {
   let heard = Heard::on().await;
 
+  // A limit is told by a task of its own, which the event wakes, and only while the agency answers that it rests
+  // (docs/voiced-notices.md, 「Rest and a run's fall」).
+  rest::keep(heard.standing.receiver.clone());
+  heard.standing.agency.at_rest(limit());
   heard.session.told(
     RESTING,
     json!({ "account": "account-a", "kind": "limit", "until": 1_900_000_000, "notice": "resting" }),
   );
+  until("the limit's line in the owner's chat", || async { heard.said().len() == 1 }).await;
   heard.session.told(
     RESTING,
     json!({ "account": null, "kind": "outage", "until": 1_900_000_000, "notice": "down" }),
@@ -581,7 +596,8 @@ async fn the_deployment_resting_is_told_in_its_fixed_lines() {
 
   let said = heard.said();
 
-  assert!(said[0].contains("rest-begins in en"), "{}", said[0]);
+  // The limit's line is the receiver's own sentence and the outage's the web unit's rendering.
+  assert!(said[0].contains("(UTC+09:00)"), "{}", said[0]);
   assert!(said[1].contains("provider-down in en"), "{}", said[1]);
   assert!(heard.rows().await.is_empty(), "neither wakes a session");
 }
@@ -594,6 +610,7 @@ async fn the_rest_switch_off_keeps_the_rests_line_from_the_owner() {
   bmo_receiver::receiver::rows::set_notice(heard.db(), OWNER, "rest", false)
     .await
     .unwrap();
+  heard.standing.agency.at_rest(limit());
   heard.session.told(
     RESTING,
     json!({ "account": "account-a", "kind": "limit", "until": 1_900_000_000, "notice": "resting" }),
@@ -607,6 +624,7 @@ async fn the_rest_switch_off_keeps_the_rests_line_from_the_owner() {
     }),
   );
   heard.kept("road-changed:role:builder", 1).await;
+  rest::pass(&heard.standing.receiver, now_ms()).await.unwrap();
 
   assert!(heard.said().is_empty(), "{:?}", heard.said());
 }

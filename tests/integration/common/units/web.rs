@@ -30,6 +30,10 @@ pub struct StandInWeb {
   // The chat services the delegation chain leaves each account a link narrows them for; none for an account whose
   // chain it cannot read.
   pub chat_services: Mutex<BTreeMap<i64, Option<Vec<String>>>>,
+  // How many reads of an account's chat services are still answered; every one where a test set no bound.
+  pub chat_service_reads: Mutex<Option<usize>>,
+  // How often the chat services left to an account were asked for.
+  pub chains_asked: std::sync::atomic::AtomicUsize,
   // The messenger account each account set on each chat service, by account and service; none for one whose
   // chain it cannot read.
   pub messenger_accounts: Mutex<BTreeMap<(i64, String), Option<ChatMessengerAccount>>>,
@@ -38,6 +42,8 @@ pub struct StandInWeb {
   pub link_heard: tokio::sync::Notify,
   // Whether it answers no sender's user while every other read of it stands.
   pub links_down: std::sync::atomic::AtomicBool,
+  // How often it was asked for a sender's user, answered or not.
+  pub links_asked: std::sync::atomic::AtomicUsize,
   // Whether an owner itself holds no `admin` on what it owns, as the web unit's store answers; off, the stand-in
   // lets an owner govern what it owns.
   pub owners_ungoverning: std::sync::atomic::AtomicBool,
@@ -65,10 +71,13 @@ impl StandInWeb {
       companies: Mutex::default(),
       entries: Mutex::default(),
       chat_services: Mutex::default(),
+      chat_service_reads: Mutex::default(),
+      chains_asked: std::sync::atomic::AtomicUsize::new(0),
       messenger_accounts: Mutex::default(),
       linked: Mutex::default(),
       link_heard: tokio::sync::Notify::new(),
       links_down: std::sync::atomic::AtomicBool::new(false),
+      links_asked: Default::default(),
       owners_ungoverning: std::sync::atomic::AtomicBool::new(false),
       keys: Mutex::default(),
       declared: Mutex::default(),
@@ -121,6 +130,11 @@ impl StandInWeb {
     self.chat_services.lock().unwrap().insert(account, services);
   }
 
+  /// The next `count` reads of the chat services left to an account are answered, and none after them.
+  pub fn answering_chat_services(&self, count: usize) {
+    *self.chat_service_reads.lock().unwrap() = Some(count);
+  }
+
   /// One entry its entry check lets through from now on.
   pub fn letting(&self, entry: EntryCheck) {
     self.entries.lock().unwrap().push(entry);
@@ -150,6 +164,11 @@ impl StandInWeb {
   /// Reading no sender's user from now on, while every other read of it answers.
   pub fn linking_nothing(&self) {
     self.links_down.store(true, Ordering::SeqCst);
+  }
+
+  /// Every sender's user answered again.
+  pub fn linking_again(&self) {
+    self.links_down.store(false, Ordering::SeqCst);
   }
 
   /// The name the web unit answers for as the administrator's, and its relation store holds as a platform
@@ -281,6 +300,8 @@ fn unanswered(path: &str) -> PortFailure {
 
 impl Web for StandInWeb {
   fn user_of_sender(&self, sender: i64) -> BoxFuture<'_, Answer<Option<String>>> {
+    self.links_asked.fetch_add(1, Ordering::SeqCst);
+
     if *self.down.lock().unwrap() || self.links_down.load(Ordering::SeqCst) {
       return Box::pin(async move { Err(unanswered(&format!("senders/{sender}/user"))) });
     }
@@ -447,7 +468,18 @@ impl Web for StandInWeb {
   }
 
   fn chat_services_of(&self, account: i64) -> BoxFuture<'_, Answer<Offered>> {
+    self.chains_asked.fetch_add(1, Ordering::SeqCst);
+
+    let answered = match self.chat_service_reads.lock().unwrap().as_mut() {
+      Some(0) => false,
+      Some(left) => {
+        *left -= 1;
+        true
+      }
+      None => true,
+    };
     let answer = match self.chat_services.lock().unwrap().get(&account).cloned() {
+      _ if !answered => Err(unanswered("chain/kinds/chat.services/resolve")),
       None => Ok(Offered::Unnarrowed),
       Some(Some(keys)) => Ok(Offered::Keys(keys)),
       Some(None) => Err(unanswered("chain/kinds/chat.services/resolve")),

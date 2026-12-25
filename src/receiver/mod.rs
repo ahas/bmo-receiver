@@ -553,6 +553,8 @@ pub struct Receiver {
   // The rooms this receiver has launched for and the moment the last first launch was given, by which a room's
   // first launch is spaced from another room's (docs/bmo-window.md, 「Quiet instruction」).
   launches: Arc<tokio::sync::Mutex<Launches>>,
+  // What wakes the rest's telling, and its lines on their way to a room.
+  rest_telling: Arc<wake::rest::RestTelling>,
   // The agents whose one session is being replaced now, each with the rooms told so during this replacement
   // (docs/unified-bmo.md, 「Replacing the session」).
   replacing: Arc<std::sync::Mutex<std::collections::HashMap<String, std::collections::HashSet<i64>>>>,
@@ -586,6 +588,7 @@ pub struct Receiver {
   stall_watch: (Duration, Duration),
   // How long a round waits between two tries to put its message into its room.
   send_again_pace: Duration,
+  say_rest_within: Duration,
   // How long a line handed over waits for the number of a send on its way, and between two looks.
   echo_wait: Duration,
   echo_pause: Duration,
@@ -747,6 +750,7 @@ impl Receiver {
       place: Arc::default(),
       federation: None,
       launches: Arc::default(),
+      rest_telling: Arc::default(),
       replacing: Arc::default(),
       handovers: Arc::default(),
       output_languages: Arc::default(),
@@ -769,6 +773,7 @@ impl Receiver {
         ),
       ),
       send_again_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.send.gap_ms.max(1)),
+      say_rest_within: Duration::from_secs(receiver_policy::rest::REST.say_within_seconds),
       echo_wait: Duration::from_millis(receiver_policy::roads::ROADS.echo.wait_ms),
       echo_pause: Duration::from_millis(receiver_policy::roads::ROADS.echo.pause_ms.max(1)),
       voice_stop_pace: Duration::from_millis(
@@ -798,6 +803,11 @@ impl Receiver {
   /// The rooms this receiver has launched for and the moment the last first launch was given.
   pub fn launches(&self) -> &tokio::sync::Mutex<Launches> {
     &self.launches
+  }
+
+  /// What wakes the telling of the rest's lines in the rooms.
+  pub fn rest_telling(&self) -> &wake::rest::RestTelling {
+    &self.rest_telling
   }
 
   /// The agent's one session marked as being replaced now: a room whose words arrive meanwhile is told once.
@@ -1009,6 +1019,17 @@ impl Receiver {
   pub fn sending_again_every(mut self, pace: Duration) -> Self {
     self.send_again_pace = pace.max(Duration::from_millis(1));
     self
+  }
+
+  /// The same receiver, its telling of a rest waiting `span` for one line's send rather than the policy's.
+  pub fn saying_rest_within(mut self, span: Duration) -> Self {
+    self.say_rest_within = span;
+    self
+  }
+
+  /// How long the telling of a rest waits for one line's send; the send itself goes on past it.
+  pub fn say_rest_within(&self) -> Duration {
+    self.say_rest_within
   }
 
   /// How long a round waits between two tries to put its message into its room.
@@ -1302,6 +1323,16 @@ impl Receiver {
 
   pub fn roads(&self) -> &Roads {
     &self.units.roads
+  }
+
+  /// The same receiver, its own reading and its speech's alike over roads to which a chat service that did not
+  /// answer is an error rather than a no (`Roads::strictly`): for a caller that ends something on the answer.
+  pub fn strictly(&self) -> Self {
+    let mut strict = self.clone();
+
+    strict.units.roads = self.units.roads.strictly();
+    strict.speech = self.speech.strictly();
+    strict
   }
 
   pub fn units(&self) -> &Units {
@@ -1625,6 +1656,12 @@ impl Receiver {
 
         rows::set_notice(db, chat_id, "restart", on).await?;
         SettingFact::RestartNoticeSwitched { on }
+      }
+      CommandKind::NoticeRestOn | CommandKind::NoticeRestOff => {
+        let on = command.kind == CommandKind::NoticeRestOn;
+
+        rows::set_notice(db, chat_id, wake::rest::NOTICE, on).await?;
+        SettingFact::RestNoticeSwitched { on }
       }
       CommandKind::Mute | CommandKind::Unmute => {
         let mute = command.kind == CommandKind::Mute;

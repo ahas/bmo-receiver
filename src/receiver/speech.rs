@@ -14,11 +14,14 @@ use receiver_ports::web::Render;
 use sea_orm::DatabaseConnection;
 use serde_json::{Map, Value, json};
 
+use super::chain::Barred;
 use super::default_answerer::DefaultAnswerer;
 use super::{Deployment, News, Units, resends};
 use crate::Fault;
+use crate::chat::reply::{Voiceless, voiceless};
+use crate::chat::shape::zoned_clock;
 use crate::data_root::DataRoot;
-use crate::roads::providers::{self, Carried, Delivery, SaidBy};
+use crate::roads::providers::{self, Carried, Delivery, Outcome, SaidBy};
 use crate::roads::{Road, added, record};
 
 /// Why a line was not said.
@@ -30,6 +33,14 @@ pub enum NotSaid {
   ReadOnly { chat_id: i64 },
   #[error("the room {chat_id} is archived and locked, so nothing was kept there")]
   Archived { chat_id: i64 },
+  #[error("{}", voiceless(.agent, *.chat_id, *.why))]
+  Voiceless {
+    agent: String,
+    chat_id: i64,
+    why: Voiceless,
+  },
+  #[error("nothing was said in the room {chat_id}: {why}")]
+  Barred { chat_id: i64, why: Barred },
   #[error("the {road} road is not among the configured chat services")]
   Unlisted { road: String },
   #[error("the {road} road did not carry the line: {why}")]
@@ -61,6 +72,28 @@ impl NotSaid {
         ..
       }
     )
+  }
+
+  /// What the line came to, as saying it again reads it (docs/receiver.md, 「Sending again」).
+  pub fn outcome(&self) -> Outcome {
+    match self {
+      Self::Chat { why, .. } => Outcome::of(why),
+      Self::Refused { code, .. } => Outcome::of_code(*code),
+      Self::Store(_)
+      | Self::Barred {
+        why: Barred::Unread(_),
+        ..
+      } => Outcome::Again,
+      Self::Barred {
+        why: Barred::Narrowed(_),
+        ..
+      }
+      | Self::NoRoad { .. }
+      | Self::ReadOnly { .. }
+      | Self::Archived { .. }
+      | Self::Voiceless { .. }
+      | Self::Unlisted { .. } => Outcome::Refused,
+    }
   }
 }
 
@@ -112,6 +145,14 @@ impl Speech {
       data_root,
       sends,
     }
+  }
+
+  // The same speech over roads reading strictly (`Roads::strictly`).
+  pub(super) fn strictly(&self) -> Self {
+    let mut strict = self.clone();
+
+    strict.units.roads = self.units.roads.strictly();
+    strict
   }
 
   /// A line in a room, where a line nobody asked for goes there: the number of its first message, where its road
@@ -181,16 +222,18 @@ impl Speech {
       .map_err(NotSaid::from)
   }
 
-  // A fixed line's sentence in the rooms' language, and the line it was said from as the record keeps it.
-  async fn sentence(&self, line: &FixedLine) -> Option<(String, Value)> {
+  /// A fixed line's sentence in the rooms' language, and the line it was said from as the record keeps it; none
+  /// where no sentence can be made of it.
+  pub async fn sentence(&self, line: &FixedLine) -> Option<(String, Value)> {
     let (code, fields) = code_and_fields(line)?;
     let text = self.rendered_code(&code, fields.clone()).await?;
 
     Some((text, json!({ "code": code, "fields": fields })))
   }
 
-  // A line in a room as `say` says it, kept as the fixed line `line` names where it names one.
-  async fn said_as(&self, chat_id: i64, text: &str, line: Option<&Value>) -> Result<Option<i64>, NotSaid> {
+  /// The road a line nobody asked for goes on in a room, or why nothing is said there: a read-only room, an
+  /// archived one, or one no road holds.
+  pub async fn unasked_road(&self, chat_id: i64) -> Result<Road, NotSaid> {
     if providers::read_only(&self.db, &self.units.roads, chat_id).await? {
       return Err(NotSaid::ReadOnly { chat_id });
     }
@@ -199,8 +242,12 @@ impl Speech {
       return Err(NotSaid::ReadOnly { chat_id });
     }
 
-    let road = self.units.roads.unasked(chat_id).await?.ok_or(NotSaid::NoRoad { chat_id })?;
-    match road {
+    self.units.roads.unasked(chat_id).await?.ok_or(NotSaid::NoRoad { chat_id })
+  }
+
+  // A line in a room as `say` says it, kept as the fixed line `line` names where it names one.
+  async fn said_as(&self, chat_id: i64, text: &str, line: Option<&Value>) -> Result<Option<i64>, NotSaid> {
+    match self.unasked_road(chat_id).await? {
       Road::Record | Road::Federation => self.kept_as(chat_id, text, None, line).await.map(Some),
       Road::Service(key) => self.sent(&key, chat_id, text, line).await,
     }
@@ -211,18 +258,28 @@ impl Speech {
     self.say_line(chat_id, &FixedLine::ChatDenied).await
   }
 
-  /// A fixed line's words in the rooms' language, as the web unit's language packs render it, or the policy's plain
-  /// sentence for it where they cannot; none where neither can, and the journal says so. A person never reads a
-  /// line's code or its fields.
+  /// A fixed line's words in the rooms' language: the policy's sentence for a code the receiver says itself,
+  /// else as the web unit's language packs render it, or the policy's plain sentence for it where they cannot;
+  /// none where neither can, and the journal says so. A person never reads a line's code or its fields.
   pub async fn rendered(&self, line: &FixedLine) -> Option<String> {
     let (code, fields) = code_and_fields(line)?;
 
     self.rendered_code(&code, fields).await
   }
 
-  /// A line's words where its code and fields are the caller's, rendered in the rooms' language, or the policy's
-  /// plain sentence for the code where the web unit cannot render it; none where neither can.
-  pub async fn rendered_code(&self, code: &str, fields: Map<String, Value>) -> Option<String> {
+  /// A line's words where its code and fields are the caller's, as `rendered` words them.
+  pub async fn rendered_code(&self, code: &str, mut fields: Map<String, Value>) -> Option<String> {
+    if FIXED_LINES.is_own(code) {
+      if let Some(said) = own(&self.deployment.language, code, &fields, crate::now_ms()) {
+        return Some(said);
+      }
+
+      // The packs write a moment without its time zone, so it is left out of what they are asked for.
+      if let Some(until) = fields.get_mut("until") {
+        *until = Value::Null;
+      }
+    }
+
     let asked = Render {
       code: code.to_owned(),
       fields: fields.clone(),
@@ -406,6 +463,7 @@ impl Speech {
       }),
       prefix: Some(prefix),
       standing,
+      barred: vec![],
       carried,
     };
 
@@ -591,6 +649,25 @@ fn code_and_fields(line: &FixedLine) -> Option<(String, Map<String, Value>)> {
     .unwrap_or_default();
 
   Some((code, fields))
+}
+
+/// The receiver's own sentence for a code it says itself, the moment its `until` names written with its time zone,
+/// and its year where `now`, in epoch milliseconds, falls in another; an `until` no calendar holds is left unnamed.
+/// None for any other code, and in a language the policy holds no sentence for.
+pub fn own(language: &str, code: &str, fields: &Map<String, Value>, now: i64) -> Option<String> {
+  if !FIXED_LINES.is_own(code) {
+    return None;
+  }
+
+  let until = fields
+    .get("until")
+    .and_then(Value::as_i64)
+    .and_then(|until| zoned_clock(until.saturating_mul(1_000), now));
+
+  match until.zip(FIXED_LINES.timed(language, code)) {
+    Some((until, sentence)) => Some(fill_marks(sentence, &[("until", &until)])),
+    None => FIXED_LINES.sentence(language, code).map(str::to_owned),
+  }
 }
 
 /// A fixed line as the policy's plain sentence for its code in the rooms' language, the one chosen by a field's

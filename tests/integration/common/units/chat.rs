@@ -54,6 +54,9 @@ pub struct StandInChat {
   pub cutting_sends: AtomicUsize,
   /// The kinds of send it answers it is not ready for, until a test lets them go.
   pub unready_for: Mutex<Vec<ChatVerb>>,
+  /// The refusal every send is answered with, where a test set one: its status and its code, none for an answer
+  /// that carries no error shape.
+  sends_refused: Mutex<Option<(u16, Option<bmo_chat_client::ErrorCode>)>>,
   /// How many sends it was offered, carried or not.
   pub sends_offered: AtomicUsize,
   /// The contacts of its account, every listing of them it was asked for, and every conversation it was asked
@@ -75,6 +78,14 @@ pub struct StandInChat {
   pub listed: Mutex<BTreeMap<i64, Vec<ChatMember>>>,
   /// Whether it went quiet after it was built, as a road that stops answering does while its service runs.
   pub hushed: std::sync::atomic::AtomicBool,
+  /// The room it goes quiet at a question of, and how many questions of it it answers before that.
+  pub quiets_at: Mutex<Option<(i64, usize)>>,
+  /// The rooms of its own it no longer holds, as one its account was put out of.
+  pub left: Mutex<BTreeSet<i64>>,
+  /// Whether it takes, from a test's word on and until its next, the question of what it declares, and of whose
+  /// one-to-one a room of its own is, and never answers it.
+  pub declaration_hushed: std::sync::atomic::AtomicBool,
+  pub private_rooms_hushed: std::sync::atomic::AtomicBool,
   /// Whether it takes every listing it is asked for, a room's members, an account's rooms and contacts, and
   /// answers none of them, while it still answers what it says of a room.
   pub listings_hushed: bool,
@@ -109,10 +120,28 @@ pub struct StandInChat {
   pub file_bytes: Option<u64>,
   numbered: AtomicI64,
   // The next send, held until the test lets it go, and whether one stands held now.
-  held_send: Mutex<Option<Arc<tokio::sync::Notify>>>,
+  // The hold on the next send, and the failure it ends in where it is not taken.
+  held_send: Mutex<Option<(Arc<tokio::sync::Notify>, Option<ClientFailure>)>>,
   holding_send: Mutex<bool>,
   // The receiving side it asks about a room before it answers what it says of that room, where one is given.
   asking_back: Mutex<Option<Arc<dyn ChatReceiver>>>,
+}
+
+// A send standing held, told so until it is let go or its caller drops it.
+struct Holding<'a>(&'a Mutex<bool>);
+
+impl<'a> Holding<'a> {
+  fn of(told: &'a Mutex<bool>) -> Self {
+    *told.lock().unwrap() = true;
+
+    Holding(told)
+  }
+}
+
+impl Drop for Holding<'_> {
+  fn drop(&mut self) {
+    *self.0.lock().unwrap() = false;
+  }
 }
 
 /// How many questions about a room a service asking back asks the receiver at most, so a receiver that asked it
@@ -161,6 +190,32 @@ impl StandInChat {
   /// From now on it takes every question of a room, and every listing, and answers none of them.
   pub fn hush(&self) {
     self.hushed.store(true, Ordering::SeqCst);
+  }
+
+  /// From now on it answers `questions` more of the room, and goes quiet at the next as `hush` quiets it.
+  pub fn hush_after(&self, room: i64, questions: usize) {
+    *self.quiets_at.lock().unwrap() = Some((room, questions));
+  }
+
+  /// From now on it answers every question of a room, and every listing, again.
+  pub fn unhush(&self) {
+    *self.quiets_at.lock().unwrap() = None;
+    self.hushed.store(false, Ordering::SeqCst);
+  }
+
+  /// From now on it answers that it does not hold the room.
+  pub fn leaving(&self, room: i64) {
+    self.left.lock().unwrap().insert(room);
+  }
+
+  /// Whether, from now on, it takes the question of what it declares and answers it not.
+  pub fn hush_declaration(&self, hushed: bool) {
+    self.declaration_hushed.store(hushed, Ordering::SeqCst);
+  }
+
+  /// Whether, from now on, it takes the question of a person's one-to-one and answers it not.
+  pub fn hush_private_rooms(&self, hushed: bool) {
+    self.private_rooms_hushed.store(hushed, Ordering::SeqCst);
   }
 
   /// The members of a room as it lists them now, over what it was built listing.
@@ -286,6 +341,16 @@ impl StandInChat {
     self.cutting_sends.store(count, Ordering::SeqCst);
   }
 
+  /// From now on every send is answered with this status, and this code where one is given.
+  pub fn refusing_sends(&self, status: u16, code: Option<bmo_chat_client::ErrorCode>) {
+    *self.sends_refused.lock().unwrap() = Some((status, code));
+  }
+
+  /// From now on it takes sends again, after it refused them.
+  pub fn taking_sends_again(&self) {
+    *self.sends_refused.lock().unwrap() = None;
+  }
+
   /// Every send of these kinds is answered as not ready, so nothing of it went.
   pub fn unready_for(&self, verbs: &[ChatVerb]) {
     *self.unready_for.lock().unwrap() = verbs.to_vec();
@@ -397,11 +462,42 @@ impl StandInChat {
 
   /// Holds the next send until the handle returned is notified.
   pub fn hold_next_send(&self) -> Arc<tokio::sync::Notify> {
+    self.hold_next_send_to(None)
+  }
+
+  /// Holds the next send as `hold_next_send` does, and fails it then as a service nothing reached.
+  pub fn hold_next_send_to_fail(&self) -> Arc<tokio::sync::Notify> {
+    self.hold_next_send_to(Some(self.unreached()))
+  }
+
+  /// Holds the next send as `hold_next_send` does, and breaks it then after the service may have read it.
+  pub fn hold_next_send_to_break(&self) -> Arc<tokio::sync::Notify> {
+    self.hold_next_send_to(Some(self.broken()))
+  }
+
+  fn hold_next_send_to(&self, failure: Option<ClientFailure>) -> Arc<tokio::sync::Notify> {
     let release = Arc::new(tokio::sync::Notify::new());
 
-    *self.held_send.lock().unwrap() = Some(release.clone());
+    *self.held_send.lock().unwrap() = Some((release.clone(), failure));
 
     release
+  }
+
+  // A send that reached nothing.
+  fn unreached(&self) -> ClientFailure {
+    ClientFailure::Unreachable {
+      url: format!("http://{}.invalid/send", self.key),
+      waited: Duration::ZERO,
+      why: "connection closed before message completed".to_owned(),
+    }
+  }
+
+  // A send that broke after the service may have read it.
+  fn broken(&self) -> ClientFailure {
+    ClientFailure::Transport {
+      url: format!("http://{}.invalid/send", self.key),
+      why: "connection closed before message completed".to_owned(),
+    }
   }
 
   /// Whether a send stands held now.
@@ -508,7 +604,7 @@ impl Chat for StandInChat {
 
     self.declarations_asked.fetch_add(1, Ordering::SeqCst);
 
-    if self.self_silent {
+    if self.self_silent || self.declaration_hushed.load(Ordering::SeqCst) {
       return Box::pin(std::future::pending());
     }
 
@@ -609,31 +705,27 @@ impl Chat for StandInChat {
 
     if self
       .cutting_sends
-      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+      .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
       .is_ok()
     {
-      let url = format!("http://{}.invalid/send", self.key);
-
-      return Box::pin(async move {
-        Err(ClientFailure::Transport {
-          url,
-          why: "connection closed before message completed".to_owned(),
-        })
-      });
+      return Box::pin(async { Err(self.broken()) });
     }
 
     if self
       .failing_sends
-      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+      .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
       .is_ok()
     {
-      let url = format!("http://{}.invalid/send", self.key);
+      return Box::pin(async { Err(self.unreached()) });
+    }
 
+    if let Some((status, code)) = *self.sends_refused.lock().unwrap() {
       return Box::pin(async move {
-        Err(ClientFailure::Unreachable {
-          url,
-          waited: Duration::ZERO,
-          why: "connection closed before message completed".to_owned(),
+        Err(ClientFailure::Answered {
+          url: "the stand-in chat service".to_owned(),
+          status,
+          answer: code
+            .map(|code| bmo_chat_client::WireError::new(code, "The stand-in refuses every send.")),
         })
       });
     }
@@ -651,10 +743,15 @@ impl Chat for StandInChat {
     });
 
     Box::pin(async move {
-      if let Some(release) = held {
-        *self.holding_send.lock().unwrap() = true;
+      if let Some((release, failure)) = held {
+        let holding = Holding::of(&self.holding_send);
+
         release.notified().await;
-        *self.holding_send.lock().unwrap() = false;
+        drop(holding);
+
+        if let Some(failure) = failure {
+          return Err(failure);
+        }
       }
 
       let crossed = crossed(request, &self.streamed).await;
@@ -691,6 +788,15 @@ impl Chat for StandInChat {
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
     self.rooms_asked.fetch_add(1, Ordering::SeqCst);
 
+    if let Some((room, left)) = self.quiets_at.lock().unwrap().as_mut()
+      && *room == chat_id
+    {
+      match left.checked_sub(1) {
+        Some(fewer) => *left = fewer,
+        None => self.hush(),
+      }
+    }
+
     if self.answers_nothing() {
       return Box::pin(std::future::pending());
     }
@@ -699,7 +805,7 @@ impl Chat for StandInChat {
       return refused;
     }
 
-    let owns = self.owns.contains(&chat_id);
+    let owns = self.owns.contains(&chat_id) && !self.left.lock().unwrap().contains(&chat_id);
     let identity = self.identity_of(chat_id);
     let private_to = self.private.get(&chat_id).copied();
     let title = self.titles.get(&chat_id).cloned();
@@ -955,7 +1061,7 @@ impl Chat for StandInChat {
 
     self.private_rooms_asked.fetch_add(1, Ordering::SeqCst);
 
-    if self.self_silent {
+    if self.self_silent || self.private_rooms_hushed.load(Ordering::SeqCst) {
       return Box::pin(std::future::pending());
     }
 

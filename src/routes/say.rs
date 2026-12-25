@@ -234,6 +234,7 @@ async fn carried(
     said_by,
     prefix: None,
     standing: vec![kept.via.clone()],
+    barred: vec![],
     carried,
     quoted_passage: kept.quoted_passage.clone(),
   };
@@ -777,6 +778,7 @@ pub async fn forward(
     said_by,
     prefix: None,
     standing: vec![Road::Record.key().to_owned()],
+    barred: vec![],
     carried: match picture {
       Some(file) => Carried::Files {
         files: vec![FileItem {

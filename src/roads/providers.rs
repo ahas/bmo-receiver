@@ -223,24 +223,29 @@ pub async fn carries(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> Re
 
 /// Whether a room is read-only (docs/receiver.md, 「A read-only room」): its list of providers names at least one
 /// chat service, and every chat service on it reads the room in the owner's account alone. The record on the list
-/// changes nothing either way.
+/// changes nothing either way. To the roads reading strictly, a service that did not answer is an error where no
+/// other on the list can speak.
 pub async fn read_only(db: &DatabaseConnection, roads: &Roads, chat_id: i64) -> Result<bool, Fault> {
   let listed = listed(db, roads, chat_id).await?;
   let mut services = 0;
+  let mut unread = None;
 
   for key in &listed.providers {
     if roads.chats().road(key).is_none() {
       continue;
     }
 
-    if !roads.reads_only(key, chat_id).await? {
+    if roads.or_unread(roads.reads_only(key, chat_id).await, &mut unread)? == Some(false) {
       return Ok(false);
     }
 
     services += 1;
   }
 
-  Ok(services > 0)
+  match unread {
+    Some(why) => Err(why.into()),
+    None => Ok(services > 0),
+  }
 }
 
 /// Whether the receiver asks the chat service under `key` to read the people's words of a room
@@ -336,7 +341,7 @@ pub enum SaidBy {
 }
 
 /// One kept message on its way to the room's providers: the room, the number it is kept under, the message it
-/// answers, who said it, the providers it already stands on, and what it carries.
+/// answers, who said it, the providers it already stands on, those its speaker is kept from, and what it carries.
 #[derive(Clone, Debug)]
 pub struct Delivery {
   pub chat_id: i64,
@@ -344,6 +349,8 @@ pub struct Delivery {
   pub reply_to: Option<i64>,
   pub said_by: SaidBy,
   pub standing: Vec<String>,
+  /// The providers the delegation chain keeps its speaker from: none is handed it, and it stands on none of them.
+  pub barred: Vec<String>,
   pub carried: Carried,
   /// The speaking agent's name tag with its line break, which its words carry where they go out in the owner's
   /// own account; none for a person's words.
@@ -932,20 +939,26 @@ impl Outcome {
     }
   }
 
-  fn of(failure: &ClientFailure) -> Self {
+  /// What a failed call came to (docs/receiver.md, 「Sending again」).
+  pub fn of(failure: &ClientFailure) -> Self {
     match failure {
       ClientFailure::Unreachable { .. } => Self::Again,
       ClientFailure::Answered {
         answer: Some(answer),
         ..
-      } => match answer.code {
-        ErrorCode::NotReady => Self::Again,
-        ErrorCode::Failed | ErrorCode::UpstreamFailed => Self::Unsure,
-        _ => Self::Refused,
-      },
+      } => Self::of_code(answer.code),
       ClientFailure::Answered { answer: None, .. }
       | ClientFailure::Transport { .. }
       | ClientFailure::Undecodable { .. } => Self::Unsure,
+    }
+  }
+
+  /// What a send answered with this code came to.
+  pub fn of_code(code: ErrorCode) -> Self {
+    match code {
+      ErrorCode::NotReady => Self::Again,
+      ErrorCode::Failed | ErrorCode::UpstreamFailed => Self::Unsure,
+      _ => Self::Refused,
     }
   }
 }
@@ -1277,11 +1290,11 @@ pub async fn carry_act(
   taken
 }
 
-/// A kept message carried to each provider of its room it does not already stand on. The record holds it by being
-/// the archive; each chat service is handed it through its own sends, the way `ways` gives for who said it, each send
-/// tagged and the number its copy went out as kept. A provider that refuses or does not answer is said in the journal
-/// and leaves the message as it was kept; every one that did not take it is answered, and so is a room no road of
-/// which carries words.
+/// A kept message carried to each provider of its room it does not already stand on and is not barred from. The
+/// record holds it by being the archive; each chat service is handed it through its own sends, the way `ways`
+/// gives for who said it, each send tagged and the number its copy went out as kept. A provider that refuses or
+/// does not answer is said in the journal and leaves the message as it was kept; every one that did not take it
+/// is answered, and so is a room no road of which carries words.
 pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery) -> Vec<ActCarriage> {
   let chat_id = delivery.chat_id;
   let listed = match listed(db, roads, chat_id).await {
@@ -1316,7 +1329,7 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
   }
 
   for key in listed.providers {
-    if key == Road::Record.key() || delivery.standing.contains(&key) {
+    if key == Road::Record.key() || delivery.standing.contains(&key) || delivery.barred.contains(&key) {
       continue;
     }
 

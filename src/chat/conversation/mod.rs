@@ -261,16 +261,6 @@ impl Conv {
     self.in_flight || self.quiet.is_some()
   }
 
-  // When the earliest of the words it holds, those queued, was sent, in epoch milliseconds.
-  fn earliest_held(&self) -> Option<i64> {
-    self.buffer.iter().map(|message| message.sent_at).min()
-  }
-
-  // The numbers of the room's words it holds and no round has answered.
-  fn words_held(&self) -> Vec<i64> {
-    self.buffer.iter().map(|message| message.message_id).collect()
-  }
-
   // Words a push took that the round did not, back at the front of what waits, in the order they came.
   fn give_back(
     &mut self,
@@ -1112,7 +1102,9 @@ impl Conversations {
       return Ok(None);
     };
 
-    Ok(crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await)
+    let barred = crate::receiver::chain::bars_agent(receiver, self.agent(), &road).await;
+
+    Ok(barred.map(|why| why.to_string()))
   }
 
   /// Whether the rest closes this agent's own road, in every room alike: no round on it could be taken now.

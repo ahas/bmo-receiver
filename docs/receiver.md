@@ -43,13 +43,15 @@ flowchart TD
     its room's conversation on the tick and at once where a row was queued, cold wakes paced, the rows that ride
     a round handed to it as it starts, and, as the receiver starts, every row a stopped round left handed and
     unsettled made pending again;
+  - the rest's telling (`docs/voiced-notices.md`, 「Rest and a run's fall」): a usage limit and its lifting said in the
+    rooms they concern, in a task of its own that nothing else waits for;
   - the restart (`docs/voiced-notices.md`, 「What each path says」): a rest lifted past its end, the words it held
     in every room, the owner's private chat among them, answered after it as a backlog (`docs/messages.md`,
-    「Backlog」), and the owner told where it was a limit's rest; and, as the receiver
-    starts, the owner's back notice with the deployment's unit, commit, subject, item and what it cut, then the
-    words a restart left unread handed, by the backlog's rule (`docs/messages.md`, 「Backlog」), to the agents
-    they wake, one room at a time and in room order, the room's read mark advancing as its round goes out; a room
-    with nothing waiting is not served, and a line already served is not served again;
+    「Backlog」); and, as the receiver starts, the owner's back notice with the deployment's unit, commit,
+    subject, item and what it cut, then the words a restart left unread handed, by the backlog's rule
+    (`docs/messages.md`, 「Backlog」), to the agents they wake, one room at a time and in room order, the room's
+    read mark advancing as its round goes out; a room with nothing waiting is not served, and a line already
+    served is not served again;
   - the slots of the agency's double role a store still keeps (`double_slots`), read as the receiver starts,
     before the migration that drops their table, and each given back once by its key with the agency's owner
     release (`docs/boundary-api.md`), so nothing stays held at the agency for a round no process follows; a key
@@ -244,8 +246,10 @@ flowchart TD
 
 ## Sending again
 
-A console account's message said on this side is sent again where a chat service does not take it. Nothing else
-is: not an agent's words, a federated room's copy or a message a chat service handed over.
+A console account's message said on this side is sent again where a chat service does not take it. No other
+message is: not an agent's words, a federated room's copy or a message a chat service handed over. The two lines of
+a usage limit are sent again by a clock of their own (`docs/voiced-notices.md`, 「Rest and a run's fall」), on the
+same judgement of what a try came to.
 
 - **Kept before it goes.** Before the first try each chat service of the room has a row on the message
   (`message_undelivered`) holding what is to go, its files linked or copied under `resends/`, since a form's files
@@ -1402,6 +1406,11 @@ is kept.
   rooms it would have answered for are read off what the record keeps. Within the span every reader of the facts
   reads the kept answer: the room list and one room, the message page's `by`, the wake, the roads a line goes out
   on.
+- **A strict reading takes a chat service that did not answer for unread, not for one that holds nothing.** It reads
+  the same kept answers and asks no more often, but where the answer turns on a service that did not come, could not
+  be reached or is passed by, it is an error; what another service's answer settles stands. A room's members not
+  listed are unread the same way, unless the service refuses to list them. The usage limit's lines alone read so
+  (`docs/voiced-notices.md`, 「Rest and a run's fall」), since each lets something go on what it reads.
 - **A chat service asking the receiver for a room is answered off what the receiver holds,** and no chat service is
   asked afresh for that answer (`docs/api.md`, 「The chat services」): the room's record and list of providers, the
   owner's private room by its number, what each service declared and said of the room as it is kept, and a service

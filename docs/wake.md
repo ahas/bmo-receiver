@@ -57,7 +57,9 @@ its rounds.
   names why a supervisor was kept out beside the room's other reasons. It holds as well for what the supervisor
   says through such a service, whatever opened its round (a quiet instruction, a job's end, the agency's news): an
   answer its round writes for a room answered on that service is not sent, the round ending as a silent one does
-  and the journal saying why, and a send its tools ask there is refused with the same reason. A supervisor whose
+  and the journal saying why, and a send its tools ask there is refused with the same reason. The fixed lines an
+  agent says of a usage limit and its lifting are judged so before each send, and their copies to the room's other
+  chat services too (`docs/voiced-notices.md`, 「Rest and a run's fall」). A supervisor whose
   registration cannot be read is kept out of both as the chain would keep it. A supervisor of no account is the
   platform's own and is not judged, and words on the record alone come through no chat service.
 - **A chat service's group room is never answered alone.** Whoever it names, one supervisor or several, a person's
@@ -488,7 +490,9 @@ opens a round there like any instruction:
   checkout it ran in beside it (`docs/voiced-notices.md`, 「What each path says」).
 - **An order:** a run past its clock, withdrawn where its ask closes first (`docs/voiced-notices.md`, 「A run
   past its clock」).
-- **No session at all:** the deployment resting, told in its fixed line; it wakes nobody.
+- **No session at all:** the deployment resting, told in its fixed line, a usage limit's also in the
+  rooms where it left a person's words unanswered (`docs/voiced-notices.md`, 「Rest and a run's fall」); it wakes
+  nobody and queues no row.
 - **A road's change:** `road.changed`, told to the person it concerns as 「Quiet instructions」 above states.
 - **A session ended:** `session.deleted` wakes nobody by itself; it brings the instruction pass forward, so a room
   reply owed to the agent starts its round on a fresh session at once.

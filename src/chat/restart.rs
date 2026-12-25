@@ -1,21 +1,17 @@
 //! The restart as the process holding the conversations meets it (docs/voiced-notices.md, 「What each path
-//! says」; docs/receiver.md): a rest lifted once its moment has passed, the words it held answered as a
-//! backlog and the owner told where it was a limit's rest; and, as the process starts, the owner's back
-//! notice with the deployment's purpose, then the words a restart left unread handed to the rooms where
-//! they wake the agent.
+//! says」; docs/receiver.md): a rest lifted once its moment has passed and the words it held answered as a backlog;
+//! and, as the process starts, the owner's back notice with the deployment's purpose, then the words a restart left
+//! unread handed to the rooms where they wake the agent.
 
 use std::time::Duration;
 
 use receiver_codes::FixedLine;
-use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::rest::REST;
 use receiver_policy::restart::RESTART;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
-
-use receiver_ports::agency::RestKind;
 
 use super::conversation::{Conversations, unanswered};
 use super::notices;
@@ -57,12 +53,11 @@ async fn latest(db: &DatabaseConnection, chat_id: i64) -> Option<i64> {
   rows::mark_of(db, chat_id, None).await.ok().flatten()
 }
 
-/// A rest past its end lifted (docs/receiver.md, 「Where it stands」): the owner told where it was a limit's
-/// rest and his private chat's rest switch is on — an outage's lifts in silence, since whether the service
-/// is back is known only when a run answers — and the moment the backlog that answers the words the rest
-/// held reaches back to answered: the earlier of the moment the rest first held a word and the backlog's
-/// own while. No room is read past those words. None where no rest lifted, or where words were held and the
-/// deployment still rests.
+/// A rest past its end lifted (docs/receiver.md, 「Where it stands」): the moment the backlog that answers the words
+/// the rest held reaches back to, the earlier of the moment the rest first held a word and the backlog's own while.
+/// No room is read past those words, and none is told here: the rest's lines are its telling's
+/// (`crate::receiver::wake::rest::keep`). None where no rest lifted, or where words were held and the deployment
+/// still rests.
 pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault> {
   let passed = rest::clear_passed_rests(receiver).await;
   let kind = match passed {
@@ -83,34 +78,6 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
   let since = backlog_since(held, now_ms());
 
   println!("rest lifted");
-
-  let rooms = match kind {
-    Some(RestKind::Limit) => {
-      concerned_rooms(receiver, Concerned::Administrator, "the rest's lifting").await
-    }
-    _ => Vec::new(),
-  };
-  let mut told = false;
-
-  for room in rooms {
-    if !notice_enabled(receiver.db(), room, rest::NOTICE).await {
-      continue;
-    }
-
-    let said = &CHAT_HEALTH.rest_lifted;
-    let notice = Voiced {
-      fact: said.fact.clone(),
-      kind: Some(said.kind.clone()),
-      events: vec![],
-      rides: false,
-    };
-
-    told |= notices::queue_notice(receiver, room, &notice).await.is_ok();
-  }
-
-  if told {
-    kick(receiver);
-  }
 
   Ok(Some(since))
 }
@@ -456,6 +423,7 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
       let conversations = runner.in_room(agent, chat_id).await;
 
       if conversations.silenced(chat_id).await {
+        rest::note_held(receiver, agent, chat_id, &words).await;
         resting.push(agent);
         continue;
       }
