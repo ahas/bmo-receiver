@@ -949,3 +949,31 @@ async fn the_room_files_words_name_are_the_message_files_and_pictures_of_that_ro
   assert_eq!(bmo_receiver::receiver::files::named_in(db, ROOM, &words).await.unwrap(), expected);
   assert!(bmo_receiver::receiver::files::named_in(db, ROOM - 1, &words).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn words_name_a_messages_later_pictures_each_by_its_own_path() {
+  let (_scratch, data, standing) = stood_holding(ROOM).await;
+  let pictures: Vec<MessageFile> = ["1", "2", "3"]
+    .iter()
+    .map(|id| {
+      let bytes = encoded(RgbImage::from_pixel(8, 8, Rgb([9, 9, 9])).into(), ImageFormat::Jpeg);
+
+      file(id, "p.jpg", "image/jpeg", bytes)
+    })
+    .collect();
+
+  handed(&standing, 23, &pictures).await;
+
+  let folder = data.path().join(format!("images/{ROOM}"));
+  let paths = ["23-1.jpg", "23-2.jpg", "23.jpg"].map(|name| folder.join(name).display().to_string());
+  let db = standing.receiver.db();
+  let all = paths.iter().map(|path| format!("[picture at {path}]")).collect::<Vec<_>>().join("\n");
+  let last = format!("[picture at {}]", paths[1]);
+
+  assert_eq!(bmo_receiver::receiver::files::named_in(db, ROOM, &all).await.unwrap(), paths);
+  assert_eq!(
+    bmo_receiver::receiver::files::named_in(db, ROOM, &last).await.unwrap(),
+    [paths[1].clone()]
+  );
+  assert!(bmo_receiver::receiver::files::named_in(db, ROOM - 1, &all).await.unwrap().is_empty());
+}

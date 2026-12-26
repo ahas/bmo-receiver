@@ -88,9 +88,10 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   implies, and a sound with none as `voice` with its own (`policy/roads.toml`, `gathering`).
 - **A send names the room's files its words hand over.** A send put into a room's or a supervisor's session names
   as `files` every stored file of the room its words name by its path: a message file's stored path and a
-  picture's, read from that room's rows alone; words pushed into a working round name the stored files of every room
-  they came from, read from each of those rooms' rows. The agency lays each where the
-  session's program opens it, on a node of another account among them, and the words then name it there
+  picture's, a message's later pictures among them, read from that room's rows alone; words pushed into a working
+  round name the stored files of every room they came from, read from each of those rooms' rows. The agency lays
+  each where the session's
+  program opens it, on a node of another account among them, and the words then name it there
   (`docs/boundary-api.md`, 「Calls the receiver makes」); a person is never asked to send a file again because the
   program stands elsewhere.
 - **What is kept always has a message to hang on.** A voice note, an audio file and a document are written into

@@ -6,6 +6,7 @@
 //! nobody; a file that could not be kept leaves its row, which a later hand-over of the same file fills, and the
 //! message stands.
 
+use std::collections::BTreeSet;
 use std::fs::Permissions;
 use std::future::Future;
 use std::io;
@@ -547,21 +548,44 @@ async fn row(db: &DatabaseConnection, inbound: &Inbound, kept: Kept<'_>) -> Resu
   .map(drop)
 }
 
-/// The stored files of room `chat_id` that `words` name by their path, a message file's and a picture's, each once:
-/// what a round or words pushed into one hand over, which the agency lays where the session's program opens them
-/// (docs/room-files.md, 「Message files」). A path of another room's file is never among them.
+/// The stored files of room `chat_id` that `words` name by their path, a message file's and a picture's, a
+/// message's later pictures among them, sorted and each once: what a round or words pushed into one hand over, which
+/// the agency lays where the session's program opens them (docs/room-files.md, 「Message files」). A path of another
+/// room's file is never among them.
 pub async fn named_in(db: &DatabaseConnection, chat_id: i64, words: &str) -> Result<Vec<String>, Fault> {
-  let rows = all(
+  let collected = all(
     db,
-    r#"SELECT "stored_path" AS "path" FROM "collected_items"
-         WHERE "chat_id" = $1 AND "stored_path" <> '' AND strpos($2, "stored_path") > 0
-       UNION
-       SELECT "image_path" FROM "messages"
-         WHERE "chat_id" = $1 AND "image_path" <> '' AND strpos($2, "image_path") > 0
-       ORDER BY "path""#,
+    r#"SELECT "stored_path" FROM "collected_items"
+         WHERE "chat_id" = $1 AND "stored_path" <> '' AND strpos($2, "stored_path") > 0"#,
     vec![chat_id.into(), words.into()],
   )
   .await?;
+  // A later picture stands on no row: the message's row is found by its path or by the name its later ones open with.
+  let pictured = all(
+    db,
+    r#"SELECT "message_id", "image_path" FROM "messages"
+         WHERE "chat_id" = $1 AND "image_path" <> ''
+           AND (strpos($2, "image_path") > 0 OR strpos($2, '/' || "message_id"::text || '-') > 0)"#,
+    vec![chat_id.into(), words.into()],
+  )
+  .await?;
+  let mut named = BTreeSet::new();
 
-  rows.iter().map(|row| Ok(row.try_get("", "path")?)).collect()
+  for row in &collected {
+    named.insert(row.try_get::<String>("", "stored_path")?);
+  }
+
+  for row in &pictured {
+    let first: String = row.try_get("", "image_path")?;
+    let paths = pictures_of(&first, row.try_get("", "message_id")?);
+
+    named.extend(
+      paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .filter(|path| words.contains(path.as_str())),
+    );
+  }
+
+  Ok(named.into_iter().collect())
 }
