@@ -1236,10 +1236,7 @@ async fn the_spoken_words_a_speak_call_carries_are_checked_and_handed_to_the_spe
   let checked = owner.standing.voice.converted();
 
   assert_eq!(checked.len(), 1, "{checked:?}");
-  assert_eq!(
-    (checked[0].text.as_str(), checked[0].spoken.as_deref()),
-    (WRITTEN, Some(SPOKEN))
-  );
+  assert_eq!((checked[0].text.as_str(), checked[0].spoken.as_deref()), (WRITTEN, Some(SPOKEN)));
 
   let speeches = speeches(&owner);
 
@@ -1272,7 +1269,8 @@ async fn a_speak_call_whose_spoken_words_fail_the_engine_s_check_is_refused_in_t
 
   let owner = speaking_round().await;
 
-  *owner.standing.voice.refusing.lock().unwrap() = Some(("unconverted-run".to_owned(), SENTENCE.to_owned()));
+  *owner.standing.voice.refusing.lock().unwrap() =
+    Some(("unconverted-run".to_owned(), SENTENCE.to_owned()));
 
   let said = sent(&owner, OWNER, speak_as("The deploy finished.", "It finished.")).await;
 
@@ -1363,6 +1361,23 @@ async fn a_check_the_engine_cannot_make_stops_only_a_line_with_spoken_words() {
   owner.over(1).await;
 
   assert_eq!(speeches(&owner).len(), 1);
+}
+
+#[tokio::test]
+async fn a_request_the_engine_cannot_read_refuses_only_a_line_whose_language_the_call_named() {
+  let owner = speaking_round().await;
+
+  *owner.standing.voice.refusing.lock().unwrap() =
+    Some(("bad-request".to_owned(), "no such language".to_owned()));
+
+  let refused = sent(&owner, OWNER, said_in(speak("The deploy finished.", None), "x")).await;
+
+  assert_eq!(refused["refusal"].as_str(), Some("no such language"), "{refused}");
+
+  let said = sent(&owner, OWNER, speak("The deploy finished.", None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  owner.session.let_go();
 }
 
 #[tokio::test]
@@ -1951,8 +1966,7 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
   assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
   assert_eq!(sounds, [1, 0], "a registered service's sound has none joined into it");
 
-  let checked: Vec<_> =
-    owner.standing.voice.converted().into_iter().map(|one| one.voice_name).collect();
+  let checked: Vec<_> = owner.standing.voice.converted().into_iter().map(|one| one.voice_name).collect();
 
   assert_eq!(
     checked,
