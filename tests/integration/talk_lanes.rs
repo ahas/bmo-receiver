@@ -31,7 +31,7 @@ use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_ports::agency::{Said, Scope};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{said_in, timings, until};
+use crate::integration::common::helpers::{said_in, timings, traces, until};
 use crate::integration::common::queue::{Front, TOKEN, front_of, post, put};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
@@ -1953,8 +1953,17 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk
 
   let heard = json!({ "type": "part", "id": 1, "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
 
-  assert_eq!(talk.answered_to(heard, 0, None).await["withdrawn"], json!([{ "messageId": line }]));
+  let answer = talk.answered_to(heard, 0, None).await;
+
+  assert_eq!(answer["withdrawn"], json!([{ "messageId": line }]));
   assert!(rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
+  assert_eq!(
+    traces(&talk.scratch).await,
+    [
+      format!("voice|own|{line}|{{}}"),
+      format!("taken-back|outdated|{line}|{{\"newer\":{}}}", answer["messageId"]),
+    ]
+  );
   talk.reaches("was not heard").await;
   assert_eq!(talk.handed("was not heard"), [LIVE]);
 
@@ -1962,6 +1971,60 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk
   let (status, answer) = put(&talk.front, &path, json!({ "talk": format!("{ROOM}-0") })).await;
 
   assert_eq!((status, answer["code"].as_str()), (StatusCode::NOT_FOUND, Some("no-line")), "{answer}");
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_speak_refused_before_it_is_said_is_traced_by_its_code() {
+  let talk = talking_aloud().await;
+
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+
+  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": LIVE, "by": format!("chat:{ROOM}") });
+  let input = json!({ "text": "the bench is free", "emotion": "no such one" });
+  let (_, answer) =
+    post(&talk.front, "/sends", json!({ "asker": asker, "tool": "speak", "input": input })).await;
+
+  assert!(answer["refusal"].is_string(), "{answer}");
+  assert_eq!(traces(&talk.scratch).await, ["refused|speak-emotion||{}"]);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_line_of_a_registered_voice_that_is_not_said_leaves_its_voice_and_the_code() {
+  let settings = json!({ "liveAnswer": "separate", "voice": "tester", "liveVoice": 7 });
+  let talk = talking(answering().holding_the_first(), settings, HELD, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "failed".to_owned();
+  providers::choose(talk.scratch.db(), ROOM, &["record".to_owned(), "road-a".to_owned()])
+    .await
+    .unwrap();
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the line left written");
+
+  tokio::time::timeout(Duration::from_secs(20), async {
+    while traces(&talk.scratch).await.len() < 2 {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the unsaid line was never traced");
+
+  let kept = traces(&talk.scratch).await;
+
+  assert_eq!(kept[0], format!("voice|service|{line}|{{\"service\":7}}"));
+  assert!(
+    kept[1].starts_with("unsaid|") && kept[1].ends_with(&format!("|{line}|{{}}")),
+    "{kept:?}"
+  );
 
   talk.session.let_go();
   talk.rests().await;
@@ -2057,6 +2120,7 @@ async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent
 
   assert!(answer["refusal"].as_str().unwrap_or_default().contains("no, the other one"), "{answer}");
   assert_eq!(talk.aloud("the bench is free").await, None);
+  assert_eq!(traces(&talk.scratch).await, ["refused|new-words||{}"]);
 
   talk.session.let_go();
   talk.rests().await;
@@ -2086,6 +2150,7 @@ async fn a_send_waiting_on_words_being_heard_is_refused_with_them() {
 
   assert!(answer["refusal"].as_str().unwrap_or_default().contains("hold on"), "{answer}");
   assert_eq!(talk.aloud("right away").await, None);
+  assert_eq!(traces(&talk.scratch).await, ["refused|new-words||{}"]);
 
   talk.session.let_go();
   talk.rests().await;

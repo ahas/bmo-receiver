@@ -11,13 +11,14 @@
 //! agency, and the send's own verdict is written beside the round's.
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
-use receiver_codes::{FixedLine, SendRefusal};
+use receiver_codes::{Code, FixedLine, SendRefusal};
 use receiver_ports::speech::Briefing;
 use serde_json::Value;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
 use super::spoken::{self, Spoken, Voiced};
 use super::talk_lane;
+use super::talk_review::{self, Kind, Trace};
 use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::now_ms;
@@ -162,7 +163,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
       };
 
       // Asked once more with the voice made and nothing sent yet.
-      if matches!(voiced, Some(Speech::Made(_)))
+      if matches!(voiced, Some(Speech::Made(..)))
         && let Some((talk, (_, words))) = newer()
         && talk.floor.hold()
       {
@@ -176,12 +177,22 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
           room: chat_id,
           words,
         };
+        let refused = Trace {
+          room: chat_id,
+          talk: &talk.key,
+          line: None,
+          kind: Kind::Refused,
+          code: refusal.code(),
+          numbers: &[],
+        };
+
+        talk_review::trace(receiver.db(), refused).await;
 
         return Err(Unsent::held_back(refusal.to_string()));
       }
 
-      let taken = matches!(voiced, Some(Speech::Taken(_)));
-      let heard = matches!(voiced, Some(Speech::Made(_)));
+      let taken = matches!(voiced, Some(Speech::Taken(..)));
+      let heard = matches!(voiced, Some(Speech::Made(..)));
       let sent = carry(receiver, road, reply, &text, fold, started, voiced).await?;
       let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
@@ -208,10 +219,10 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
 }
 
 // An answer's speech: made before the answer goes out, or only taken by the engine, its sound to be added to the
-// kept message.
+// kept message; each with the registered service saying it, none for the engine's own voice.
 enum Speech {
-  Made(Voiced),
-  Taken(Briefing),
+  Made(Voiced, Option<i64>),
+  Taken(Briefing, Option<i64>),
 }
 
 // The answer's speech, where its round asked it said aloud and the road performs a voice note; none where it did
@@ -238,8 +249,10 @@ async fn voiced(
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
   let key = reply.speech_key.clone();
   let speech = match spoken::taken(receiver, &agent, chat_id, text, spoken, key).await {
-    Ok(taken) if matches!(road, Road::Record) => Ok(Speech::Taken(taken)),
-    Ok(taken) => spoken::made(receiver, chat_id, taken).await.map(Speech::Made),
+    Ok((taken, service)) if matches!(road, Road::Record) => Ok(Speech::Taken(taken, service)),
+    Ok((taken, service)) => {
+      spoken::made(receiver, chat_id, taken).await.map(|voiced| Speech::Made(voiced, service))
+    }
     Err(why) => Err(why),
   };
 
@@ -247,15 +260,15 @@ async fn voiced(
     Ok(speech) => Ok(Some(speech)),
     Err(unsaid) => {
       eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {}", unsaid.why);
-      tell_unsaid(receiver, chat_id, &agent, None, unsaid.code.as_deref());
+      tell_unsaid(receiver, chat_id, &agent, None, unsaid.code.as_deref()).await;
 
       unsaid.reason.map_or(Ok(None), Err)
     }
   }
 }
 
-// The screens of the agent's live talk in the room told why its words were not heard.
-fn tell_unsaid(
+// The screens of the agent's live talk in the room told why its words were not heard, and the talk's trace of it.
+async fn tell_unsaid(
   receiver: &Receiver,
   chat_id: i64,
   agent: &str,
@@ -263,9 +276,20 @@ fn tell_unsaid(
   code: Option<&str>,
 ) {
   if let Some(code) = code
-    && receiver.live_talks().talk_in(chat_id, agent).is_some()
+    && let Some(talk) = receiver.live_talks().talk_in(chat_id, agent)
   {
     receiver.news().publish(&crate::events::speech_unsaid(chat_id, message_id, code));
+
+    let unsaid = Trace {
+      room: chat_id,
+      talk: &talk.key,
+      line: message_id,
+      kind: Kind::Unsaid,
+      code,
+      numbers: &[],
+    };
+
+    talk_review::trace(receiver.db(), unsaid).await;
   }
 }
 
@@ -333,7 +357,7 @@ fn add_sound(
     }
 
     receiver.news().publish(&crate::events::message_changed(chat_id, message_id));
-    tell_unsaid(&receiver, chat_id, &agent, Some(message_id), code.as_deref());
+    tell_unsaid(&receiver, chat_id, &agent, Some(message_id), code.as_deref()).await;
     if let Some(reason) = reason {
       spoken::tell_agent(&receiver, &agent, chat_id, via.as_deref(), &reason).await;
     }
@@ -357,8 +381,8 @@ async fn carry(
   // A voice note says the answer and carries its words, which a road folds under it; a send its asker built goes
   // as it was built; else the answer goes out as a plain line.
   let voice_note = match &speech {
-    Some(Speech::Made(voiced)) => Some(voiced.sound.clone()),
-    Some(Speech::Taken(_)) => Some(Vec::new()),
+    Some(Speech::Made(voiced, _)) => Some(voiced.sound.clone()),
+    Some(Speech::Taken(..)) => Some(Vec::new()),
     None => None,
   };
   let send = match (voice_note, &reply.send) {
@@ -413,7 +437,7 @@ async fn carry(
   let mut uncarried = None;
   // The number the answer went out as, and the number the room keeps it under.
   let numbers = match road {
-    Road::Record | Road::Federation if matches!(speech, Some(Speech::Taken(_))) => receiver
+    Road::Record | Road::Federation if matches!(speech, Some(Speech::Taken(..))) => receiver
       .speech()
       .kept_uncarried(&line, Carried::Send(send.clone()))
       .await
@@ -498,7 +522,7 @@ async fn carry(
 
   // A line kept ahead of its sound stands unsounded until its listener tells otherwise; one a service already
   // carries cannot be taken back.
-  if matches!(speech, Some(Speech::Taken(_))) {
+  if matches!(speech, Some(Speech::Taken(..))) {
     let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
     if let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent) {
@@ -506,16 +530,20 @@ async fn carry(
     }
   }
 
+  if let Some(Speech::Made(_, service) | Speech::Taken(_, service)) = &speech {
+    trace_voice(receiver, &agent, chat_id, kept, *service).await;
+  }
+
   // A voice note's sound is kept with the message the room keeps, and its speech is told the line it went out as.
   match (speech, uncarried) {
-    (Some(Speech::Made(voiced)), _) => {
+    (Some(Speech::Made(voiced, _)), _) => {
       if let Err(why) = keep_sent_files(receiver, &road_key, &request, kept, &[]).await {
         eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
       }
 
       spoken::name_line(receiver, chat_id, voiced.briefing, message_id).await;
     }
-    (Some(Speech::Taken(taken)), Some(delivery)) => {
+    (Some(Speech::Taken(taken, _)), Some(delivery)) => {
       spoken::name_line(receiver, chat_id, taken.id, message_id).await;
       add_sound(receiver, agent.clone(), reply.via.clone(), taken, delivery, text.to_owned());
     }
@@ -533,6 +561,24 @@ async fn carry(
     message_id,
     text: text.to_owned(),
   })
+}
+
+// The voice a line of the agent's live talk was said over, so a talk whose voice changed shows it.
+async fn trace_voice(receiver: &Receiver, agent: &str, chat_id: i64, line: i64, service: Option<i64>) {
+  let Some(talk) = receiver.live_talks().talk_in(chat_id, agent) else {
+    return;
+  };
+  let numbers: Vec<(&'static str, i64)> = service.map(|id| ("service", id)).into_iter().collect();
+  let voice = Trace {
+    room: chat_id,
+    talk: &talk.key,
+    line: Some(line),
+    kind: Kind::Voice,
+    code: if service.is_some() { "service" } else { "own" },
+    numbers: &numbers,
+  };
+
+  talk_review::trace(receiver.db(), voice).await;
 }
 
 // The voice an agent's send went out in on a service's road: the one it names, an own account's where it names a

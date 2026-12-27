@@ -321,3 +321,13 @@ pub fn a_group() -> Room {
     sealed: false,
   }
 }
+
+/// Every trace of the live talks, each `kind|code|line|detail`, in the order kept.
+pub async fn traces(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(
+      r#"SELECT "kind" || '|' || "code" || '|' || COALESCE("message_id"::text, '') || '|' || "detail"
+         FROM "live_talk_traces" ORDER BY "id""#,
+    )
+    .await
+}

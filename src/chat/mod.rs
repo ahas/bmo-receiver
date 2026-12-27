@@ -52,6 +52,7 @@ pub mod talk_floor;
 pub mod talk_handdown;
 pub mod talk_lane;
 pub mod talk_report;
+pub mod talk_review;
 pub mod talk_times;
 pub mod talk_work;
 pub mod touch;

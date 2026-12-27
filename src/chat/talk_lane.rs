@@ -19,6 +19,7 @@ use super::lane::Lane;
 use super::live;
 use super::shape::Reading;
 use super::talk_report::{self, Sending};
+use super::talk_review::{self, Kind, Trace};
 use super::talk_work;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
@@ -615,6 +616,17 @@ pub async fn withdraw(
 
   for line in &taken_back {
     receiver.news().publish(&crate::events::message_changed(room, *line));
+
+    let outdated = Trace {
+      room,
+      talk: &talk.key,
+      line: Some(*line),
+      kind: Kind::TakenBack,
+      code: "outdated",
+      numbers: &[("newer", message)],
+    };
+
+    talk_review::trace(receiver.db(), outdated).await;
   }
 
   if let Some(engine) = receiver.units().speech_engine().await

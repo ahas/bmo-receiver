@@ -28,6 +28,8 @@ const TAKEN: &[&str] = &[
   "room_deliveries",
   "people_reads",
   "chat_reads",
+  "live_talk_traces",
+  "live_talk_reviews",
   "messages",
 ];
 

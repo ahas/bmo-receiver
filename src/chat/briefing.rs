@@ -579,7 +579,7 @@ pub async fn briefed(
         return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
       }
 
-      checked(engine.as_ref(), &asked, named.is_some()).await?;
+      checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
 
       let briefing = NewBriefing {
         voice_name: voice,
@@ -636,7 +636,7 @@ pub async fn briefed(
         )]);
       }
 
-      checked(engine.as_ref(), &asked, named.is_some()).await?;
+      checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
 
       let briefing = NewBriefing {
         voice_name: voice,

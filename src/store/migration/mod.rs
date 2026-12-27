@@ -48,6 +48,7 @@ mod m20261224_000098_supervisor_programs;
 mod m20261224_000099_briefed_once;
 pub mod m20261224_000100_brain_signals;
 mod m20261225_000101_room_program_links;
+mod m20261227_000102_talk_reviews;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -130,6 +131,8 @@ pub const BRIEFED_ONCE: &str = m20261224_000099_briefed_once::NAME;
 pub const BRAIN_SIGNALS: &str = m20261224_000100_brain_signals::NAME;
 /// The migration that keeps which rooms are linked to another room's program.
 pub const ROOM_PROGRAM_LINKS: &str = m20261225_000101_room_program_links::NAME;
+/// The migration that keeps each live talk to be looked back over and what went wrong in it.
+pub const TALK_REVIEWS: &str = m20261227_000102_talk_reviews::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -245,6 +248,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261224_000099_briefed_once::Migration),
       Box::new(m20261224_000100_brain_signals::Migration),
       Box::new(m20261225_000101_room_program_links::Migration),
+      Box::new(m20261227_000102_talk_reviews::Migration),
     ]
   }
 }

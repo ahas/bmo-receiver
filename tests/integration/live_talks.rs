@@ -17,7 +17,7 @@ use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
 use room_calls::sends::Asker;
 
-use crate::integration::common::helpers::until;
+use crate::integration::common::helpers::{traces, until};
 use crate::integration::common::queue::{Front, TOKEN, get, post, put, remove, stood_on};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, registration};
 use crate::integration::common::{Scratch, kept_private_to};
@@ -355,6 +355,46 @@ async fn silence_and_passing_words_leave_nothing() {
 
   assert!(lines(&scratch).await.is_empty());
   assert!(front.standing.waking.woken().is_empty());
+}
+
+// A line of the agent's in the room, sent at `sent_at`.
+async fn agent_line(scratch: &Scratch, message: i64, sent_at: i64) {
+  scratch.message(ROOM, message, -91).await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "agent_name" = $1, "sent_at" = $2 WHERE "chat_id" = $3 AND "message_id" = $4"#,
+      vec![AGENT.into(), sent_at.into(), ROOM.into(), message.into()],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_voice_fault_is_taken_of_a_line_of_the_held_talk_and_kept_once_for_each_code() {
+  let (scratch, front) = front().await;
+  let faulted = async |message: i64, code: &str| {
+    let path = format!("/rooms/{ROOM}/live-lines/{message}/voice-faults");
+
+    put(&front, &path, json!({ "talk": format!("{ROOM}-0"), "code": code })).await.0
+  };
+
+  agent_line(&scratch, 11, now_ms() - 1).await;
+  assert_eq!(faulted(11, "broken").await, StatusCode::NOT_FOUND, "no talk is held");
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+  assert_eq!(faulted(11, "broken").await, StatusCode::NOT_FOUND, "said before the talk");
+
+  agent_line(&scratch, 12, now_ms()).await;
+  scratch.message(ROOM, 13, 7).await;
+  assert_eq!(faulted(13, "broken").await, StatusCode::NOT_FOUND, "a person's line");
+  assert_eq!(faulted(12, "muffled").await, StatusCode::BAD_REQUEST);
+
+  // A reconnect keeps the talk's first opening.
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  for code in ["broken", "broken", "dry"] {
+    assert_eq!(faulted(12, code).await, StatusCode::OK);
+  }
+
+  assert_eq!(traces(&scratch).await, ["voice-fault|broken|12|{}", "voice-fault|dry|12|{}"]);
 }
 
 #[tokio::test]

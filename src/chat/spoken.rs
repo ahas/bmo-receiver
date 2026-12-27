@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use receiver_codes::SendRefusal;
+use receiver_codes::{Code, SendRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
@@ -189,7 +189,7 @@ pub async fn tell_agent(receiver: &Receiver, agent: &str, chat_id: i64, via: Opt
 }
 
 // The emotion named, where it names one: a word of the set an answer is said with, or the refusal naming the set.
-fn emotion_of(input: &SpeakInput) -> Result<Option<String>, String> {
+fn emotion_of(input: &SpeakInput) -> Result<Option<String>, SendRefusal> {
   let Some(named) = input.emotion.as_deref().map(str::trim).filter(|named| !named.is_empty()) else {
     return Ok(None);
   };
@@ -198,13 +198,10 @@ fn emotion_of(input: &SpeakInput) -> Result<Option<String>, String> {
     return Ok(Some(named.to_owned()));
   }
 
-  Err(
-    SendRefusal::SpeakEmotion {
-      emotion: named.to_owned(),
-      emotions: CHAT_ROUND.voice.emotions.join(", "),
-    }
-    .to_string(),
-  )
+  Err(SendRefusal::SpeakEmotion {
+    emotion: named.to_owned(),
+    emotions: CHAT_ROUND.voice.emotions.join(", "),
+  })
 }
 
 /// A field of a call that holds something: trimmed, none where it is blank.
@@ -212,10 +209,42 @@ pub fn given(field: Option<&str>) -> Option<&str> {
   field.map(str::trim).filter(|field| !field.is_empty())
 }
 
+/// Why words asked into a room did not go: the sentence their asker is answered with and, where they ended before
+/// they were given to the room, the code a live talk's trace keeps of it.
+pub struct Unspoken {
+  pub code: Option<&'static str>,
+  pub why: String,
+}
+
+// The code of an end that is no refusal of its own.
+const UNCHECKED: &str = "unchecked";
+
+impl From<SendRefusal> for Unspoken {
+  fn from(refusal: SendRefusal) -> Self {
+    Unspoken {
+      code: Some(refusal.code()),
+      why: refusal.to_string(),
+    }
+  }
+}
+
+impl From<String> for Unspoken {
+  fn from(why: String) -> Self {
+    Unspoken {
+      code: Some(UNCHECKED),
+      why,
+    }
+  }
+}
+
 /// A line put to the engine's check before it goes out: refused in the engine's own sentence where it cannot be said
 /// as given. `named` is whether the caller named the line's language. A check that fails otherwise stops only a line
 /// with spoken words, which nothing else has held to the written ones.
-pub async fn checked(engine: &dyn SpeechEngine, asked: &NewConversion, named: bool) -> Result<(), String> {
+pub async fn checked(
+  engine: &dyn SpeechEngine,
+  asked: &NewConversion,
+  named: bool,
+) -> Result<(), Unspoken> {
   let why = match engine.convert(asked).await {
     Ok(_) => return Ok(()),
     // Words of laughter or crying alone pass: the speech itself says what a voice makes of them.
@@ -228,14 +257,14 @@ pub async fn checked(engine: &dyn SpeechEngine, asked: &NewConversion, named: bo
         SendRefusal::SpeakUnconverted {
           found: answer.error,
         }
-        .to_string(),
+        .into(),
       );
     }
     Err(why) => why,
   };
 
   if asked.spoken.is_some() {
-    return Err(format!("the voice engine did not check the spoken words: {why}"));
+    return Err(format!("the voice engine did not check the spoken words: {why}").into());
   }
 
   eprintln!("a line goes out unchecked by the voice engine: {why}");
@@ -253,18 +282,11 @@ pub async fn said_aloud(
   chat_id: i64,
   input: &SpeakInput,
   language: Option<Language>,
-) -> Result<Spoken, String> {
+) -> Result<Spoken, Unspoken> {
   let emotion = emotion_of(input)?;
-  let engine = receiver
-    .units()
-    .speech_engine()
-    .await
-    .ok_or_else(|| SendRefusal::SpeakNoEngine.to_string())?;
-  let voice = voice_of(receiver, agent).await.ok_or_else(|| {
-    SendRefusal::SpeakVoiceless {
-      agent: agent.to_owned(),
-    }
-    .to_string()
+  let engine = receiver.units().speech_engine().await.ok_or(SendRefusal::SpeakNoEngine)?;
+  let voice = voice_of(receiver, agent).await.ok_or_else(|| SendRefusal::SpeakVoiceless {
+    agent: agent.to_owned(),
   })?;
 
   let other = language.and_then(|held| Some((held, foreign(held, &input.text, &input.as_is)?)));
@@ -303,27 +325,21 @@ pub async fn said_aloud(
 
 // The words said instead of written words that are not in the voice language: the spoken words the call carries, in
 // that language, which no check holds against the written ones.
-fn instead_of(input: &SpeakInput, language: Language, sentence: String) -> Result<String, String> {
+fn instead_of(input: &SpeakInput, language: Language, sentence: String) -> Result<String, SendRefusal> {
   let code = language.code().to_owned();
   let Some(given) = given(input.spoken.as_deref()) else {
-    return Err(
-      SendRefusal::SpeakOtherLanguage {
-        language: code,
-        sentence,
-      }
-      .to_string(),
-    );
+    return Err(SendRefusal::SpeakOtherLanguage {
+      language: code,
+      sentence,
+    });
   };
 
   match foreign(language, given, &input.as_is) {
     None => Ok(outgoing(&strip_prompt_scaffolding(given))),
-    Some(sentence) => Err(
-      SendRefusal::SpokenLanguage {
-        language: code,
-        sentence,
-      }
-      .to_string(),
-    ),
+    Some(sentence) => Err(SendRefusal::SpokenLanguage {
+      language: code,
+      sentence,
+    }),
   }
 }
 
@@ -361,7 +377,7 @@ fn sounded(chat_id: i64, words: Words, marks: &[AlertMark], live: bool) -> Vec<B
 }
 
 /// The answer's words handed to the engine as a `speech` of the room in the agent's own voice, which it takes at
-/// once; why not where there is no engine, no voice or it refused. The key names one outgoing line, so only a try
+/// once, answered with the registered service that says it, none for the engine's own voice; why not where there is no engine, no voice or it refused. The key names one outgoing line, so only a try
 /// of that line again takes the same speech.
 pub async fn taken(
   receiver: &Receiver,
@@ -370,7 +386,7 @@ pub async fn taken(
   text: &str,
   spoken: &Spoken,
   key: Option<String>,
-) -> Result<Briefing, Unsaid> {
+) -> Result<(Briefing, Option<i64>), Unsaid> {
   let engine = receiver.units().speech_engine().await.ok_or_else(Unsaid::unnamed_engine)?;
   let voice = voice_of(receiver, agent)
     .await
@@ -407,6 +423,7 @@ pub async fn taken(
       alerts,
     })
     .await
+    .map(|briefing| (briefing, service.map(|(id, _)| id)))
     .map_err(|why| Unsaid::called(&why, format!("the voice engine did not take the speech: {why}")))
 }
 

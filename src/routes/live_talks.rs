@@ -13,6 +13,7 @@ use receiver_ports::speech::Speaker;
 use room_calls::sends::{Asker, TalkReportKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use strum::IntoStaticStr;
 
 use super::accounts::speaker;
 use super::say::{FilesForm, carried_after_keeping, files_form, known, locked, sendable};
@@ -22,6 +23,7 @@ use crate::Fault;
 use crate::accounts::{self, Privacy};
 use crate::chat::lane::Lane;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
+use crate::chat::talk_review::{self, Kind, Trace};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
 use crate::listings::Asked;
 use crate::now_ms;
@@ -73,6 +75,8 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let (talk, emptied) = receiver.live_talks().open(
     asked.since,
     live::Talk {
+      key: String::new(),
+      seen: Default::default(),
       room,
       account,
       supervisor: supervisor.clone(),
@@ -88,6 +92,8 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   if let Some(emptied) = emptied {
     talk_lane::dropped(&receiver, emptied);
   }
+
+  talk_review::opened(receiver.db(), &talk, room, &supervisor, account).await;
 
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
@@ -712,9 +718,70 @@ pub async fn sounded(
 
 // The talk held in the room under the name.
 fn held(receiver: &Receiver, room: i64, name: &str) -> Result<Arc<live::Talk>, Refusal> {
-  receiver.live_talks().named(name).filter(|talk| talk.room == room).ok_or_else(|| {
+  let talk = receiver.live_talks().named(name).filter(|talk| talk.room == room).ok_or_else(|| {
     refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
-  })
+  })?;
+
+  talk.touch();
+
+  Ok(talk)
+}
+
+#[derive(Clone, Copy, Deserialize, IntoStaticStr)]
+#[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+enum VoiceFault {
+  // The sound could not be played.
+  Broken,
+  // The sound ran out while it was playing.
+  Dry,
+}
+
+#[derive(Deserialize)]
+struct Faulted {
+  talk: String,
+  code: VoiceFault,
+}
+
+/// `PUT /rooms/{roomId}/live-lines/{messageId}/voice-faults`: `talk` and `code`, a line of the talk's agent whose
+/// sound broke or ran dry as it was played, kept once for each code.
+pub async fn voice_fault(
+  State(served): State<Served>,
+  Path((_, message)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let asked = read::<Faulted>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let talk = held(&receiver, room, &asked.talk)?;
+  let writer = writable.writer;
+
+  writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
+
+  let no_line = || refused(StatusCode::NOT_FOUND, "no-line", "The talk's agent said no such line in it");
+  let _ordered = talk.order.lock().await;
+  let line = live::said_line(receiver.db(), room, message, &talk.supervisor)
+    .await
+    .map_err(store)?
+    .ok_or_else(no_line)?;
+  let opened = talk_review::opened_at(receiver.db(), &talk.key).await.map_err(store)?;
+
+  if opened.is_none_or(|opened| line.sent_at < opened) {
+    return Err(no_line());
+  }
+
+  let fault = Trace {
+    room,
+    talk: &talk.key,
+    line: Some(message),
+    kind: Kind::VoiceFault,
+    code: asked.code.into(),
+    numbers: &[],
+  };
+
+  talk_review::trace_once(receiver.db(), fault).await.map_err(store)?;
+
+  answered(json!({ "messageId": message }))
 }
 
 #[derive(Deserialize)]

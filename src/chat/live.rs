@@ -3,6 +3,7 @@
 
 use super::talk_floor;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::receiver::Inbound;
 use crate::roads::providers::SaidBy;
-use crate::{Fault, all, one, run};
+use crate::{Fault, all, now_ms, one, run};
 
 /// The kind of a part said in a live talk.
 pub const LIVE: &str = "live";
@@ -444,6 +445,10 @@ async fn lines_of(
 
 /// A live talk held open: who speaks in it, in which room and to whom.
 pub struct Talk {
+  /// The name it is held under, set as it opens.
+  pub key: String,
+  /// When its listener was last heard from, in epoch milliseconds.
+  pub seen: AtomicI64,
   pub room: i64,
   pub account: i64,
   pub supervisor: String,
@@ -466,6 +471,13 @@ type Held = VecDeque<(String, Arc<Talk>)>;
 #[derive(Clone, Default)]
 pub struct Talks(Arc<Mutex<Held>>);
 
+impl Talk {
+  /// Its listener heard from now.
+  pub fn touch(&self) {
+    self.seen.store(now_ms(), Ordering::Relaxed);
+  }
+}
+
 impl Talks {
   fn held(&self) -> std::sync::MutexGuard<'_, Held> {
     self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -482,6 +494,13 @@ impl Talks {
     let mut talks = self.held();
 
     talks.retain(|(held, _)| *held != name);
+
+    let talk = Talk {
+      key: name.clone(),
+      ..talk
+    };
+
+    talk.touch();
     talks.push_back((name.clone(), Arc::new(talk)));
 
     let dropped = (talks.len() > TALKS).then(|| talks.pop_front()).flatten();

@@ -1902,6 +1902,8 @@ fn talks(owner: &Owner, supervisor: &str) {
   owner.standing.receiver.live_talks().open(
     1,
     Talk {
+      key: String::new(),
+      seen: Default::default(),
       room: ROOM,
       account: 42,
       supervisor: supervisor.to_owned(),

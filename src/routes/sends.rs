@@ -39,8 +39,9 @@ use crate::chat::owner_order;
 use crate::chat::prompt;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
-use crate::chat::spoken;
+use crate::chat::spoken::{self, Unspoken};
 use crate::chat::talk_handdown;
+use crate::chat::talk_review::{self, Kind, Trace};
 use crate::form::outgoing;
 use crate::receiver::Receiver;
 use crate::receiver::wake::agents;
@@ -61,7 +62,7 @@ async fn asking(receiver: &Receiver, asker: &Asker, named: Option<i64>) -> Askin
 
 // Holds a send of the asker's round into `chat` while words a person said there are unread by its program: the
 // refusal, those words in the lines a push shows them as.
-async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(), String> {
+async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(), Unspoken> {
   let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty());
   let (Some(runner), Some(agent), Some(round_chat)) = (receiver.runner(), agent, handed::round_room(asker))
   else {
@@ -80,7 +81,7 @@ async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(
       room: chat,
       words: lines.join("\n"),
     }
-    .to_string(),
+    .into(),
   )
 }
 
@@ -91,7 +92,7 @@ fn held_for_unread(sends: Sends, receiver: &Receiver, asker: &Asker, chat: i64) 
   sends.held_by(Arc::new(move || {
     let (receiver, asker) = (receiver.clone(), asker.clone());
 
-    Box::pin(async move { unread_there(&receiver, &asker, chat).await })
+    Box::pin(async move { unread_there(&receiver, &asker, chat).await.map_err(|why| why.why) })
   }))
 }
 
@@ -151,7 +152,7 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 }
 
 // Holds the written words of an act, a line or a caption, to the message language of the agent saying them.
-fn in_message_language(languages: OutputLanguages, act: &Act) -> Result<(), String> {
+fn in_message_language(languages: OutputLanguages, act: &Act) -> Result<(), SendRefusal> {
   let (text, as_is) = match act {
     Act::Say(input) => (Some(input.text.as_str()), &input.as_is),
     Act::Photo(input) => (input.caption.as_deref(), &input.as_is),
@@ -165,25 +166,22 @@ fn in_message_language(languages: OutputLanguages, act: &Act) -> Result<(), Stri
 
   match room_calls::output_language::foreign(language, text, as_is) {
     None => Ok(()),
-    Some(sentence) => Err(
-      SendRefusal::OutputLanguage {
-        language: language.code().to_owned(),
-        sentence,
-      }
-      .to_string(),
-    ),
+    Some(sentence) => Err(SendRefusal::OutputLanguage {
+      language: language.code().to_owned(),
+      sentence,
+    }),
   }
 }
 
 // Holds a sound file to the voice language of the agent sending it, by what it is told the sound says, since the
 // receiver hears none of it.
-fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), String> {
+fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), SendRefusal> {
   let Act::Voice(input) = act else { return Ok(()) };
   let Some(language) = languages.voice else { return Ok(()) };
   let code = language.code().to_owned();
   let filled = |words: &Option<String>| words.clone().filter(|words| !words.trim().is_empty());
   let Some(transcript) = filled(&input.transcript) else {
-    return Err(SendRefusal::VoiceUntranscribed { language: code }.to_string());
+    return Err(SendRefusal::VoiceUntranscribed { language: code });
   };
   let foreign = [Some(transcript), filled(&input.said)]
     .into_iter()
@@ -192,13 +190,10 @@ fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), String
 
   match foreign {
     None => Ok(()),
-    Some(sentence) => Err(
-      SendRefusal::SpokenLanguage {
-        language: code,
-        sentence,
-      }
-      .to_string(),
-    ),
+    Some(sentence) => Err(SendRefusal::SpokenLanguage {
+      language: code,
+      sentence,
+    }),
   }
 }
 
@@ -210,7 +205,7 @@ async fn said(
   asked: &Asked,
   silent: bool,
   called_at: i64,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Unspoken> {
   let Asked { asker, act } = asked;
   let chat = asker.room.ok_or_else(|| NO_ROOM.to_owned())?;
   let agent = asker
@@ -335,9 +330,9 @@ async fn said(
       )
     }
     // A spoken talk is asked by its words alone and goes to the room's supervisor, never straight out.
-    Act::Talk(_) => return Err("a spoken talk is handed to the room's supervisor".to_owned()),
-    Act::Brief(_) => return Err("a briefing is made by its own act".to_owned()),
-    other => return Err(format!("{} holds no words to say", other.tool())),
+    Act::Talk(_) => return Err("a spoken talk is handed to the room's supervisor".to_owned().into()),
+    Act::Brief(_) => return Err("a briefing is made by its own act".to_owned().into()),
+    other => return Err(format!("{} holds no words to say", other.tool()).into()),
   };
 
   unread_there(receiver, asker, chat).await?;
@@ -356,7 +351,9 @@ async fn said(
         spoken,
       },
     )
-    .await?;
+    .await
+    // What ends in the room's own gates traces itself (`chat::reply`).
+    .map_err(|why| Unspoken { code: None, why })?;
 
   lines.push(fill_marks(
     &CHAT_ROUND.said.line,
@@ -364,6 +361,33 @@ async fn said(
   ));
 
   Ok(lines)
+}
+
+// A `speak` that ended before it was given to the room, traced on the agent's live talk there.
+async fn trace_refused(receiver: &Receiver, asked: &Asked, why: &Unspoken) {
+  let Asked {
+    asker,
+    act: Act::Speak(_),
+  } = asked
+  else {
+    return;
+  };
+  let Some(((room, agent), code)) = asker.room.zip(asker.agent_name.as_deref()).zip(why.code) else {
+    return;
+  };
+  let Some(talk) = receiver.live_talks().talk_in(room, agent.trim()) else {
+    return;
+  };
+  let refused = Trace {
+    room,
+    talk: &talk.key,
+    line: None,
+    kind: Kind::Refused,
+    code,
+    numbers: &[],
+  };
+
+  talk_review::trace(receiver.db(), refused).await;
 }
 
 // The words of an act the talk's session tells in the working session's place.
@@ -568,7 +592,11 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
 
         json!({ "lines": lines })
       }
-      Err(why) => json!({ "lines": [], "refusal": why }),
+      Err(why) => {
+        trace_refused(&receiver, &asked, &why).await;
+
+        json!({ "lines": [], "refusal": why.why })
+      }
     });
   }
 

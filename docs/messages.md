@@ -243,6 +243,21 @@ talk」).
   send is working」).
 - **A part no send read is answered after a restart** as any unread words are. Its sound leads up to no later words.
 
+### What a talk is looked back over by
+
+A talk has one review row under its name, made as it first opens and kept across its reconnects; its lines are
+those written after the room's latest at that moment. Beside it stand the traces of what went wrong in it, each a
+kind, a code, the line it is of where there is one and numbers, never a word that was said:
+
+- `taken-back`: a line taken back unheard, with the number of the part that outdated it.
+- `refused`: a `speak` refused before its words were given to the room, by the refusal's code (`unchecked` where
+  none has one), or held back for newer words (`new-words`).
+- `unsaid`: words not said aloud, by the code the talk's screens are told.
+- `voice`: the voice a line was said over, `own` or `service` with the registered service's number.
+- `voice-fault`: a line whose sound broke or ran dry on the listener's screen, as the screen told it.
+
+A trace that cannot be written is told to the journal and holds nothing of the talk up.
+
 ### Who answers
 
 The supervisor's `liveAnswer` picks it: `separate`, also where it says nothing, a session of the talk's own on a lane

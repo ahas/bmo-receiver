@@ -165,6 +165,8 @@ serde.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
 sqlx = { workspace = true, features = ["any", "sqlite"] }
+# The words a kind of a live talk's trace and a voice fault are kept as.
+strum.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 # The service's configuration file, read at start.
