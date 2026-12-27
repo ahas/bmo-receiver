@@ -136,6 +136,8 @@ fn a_brief_is_written_under_its_tool_with_its_kind_message_and_script() {
       as_is: vec![],
       spoken: None,
       language: None,
+      laughs: None,
+      cries: None,
     }),
   };
 
@@ -484,4 +486,44 @@ fn a_phrase_of_as_is_must_stand_in_the_acts_own_words() {
   assert_eq!(absent(&["meeting moved"]), None);
   assert_eq!(absent(&["meeting moved", "Meeting"]), Some("Meeting".to_owned()));
   assert_eq!(absent(&[" "]), Some(" ".to_owned()));
+}
+
+#[test]
+fn a_list_of_laughter_left_out_stays_apart_from_an_empty_one() {
+  let read = |input: Value| serde_json::from_value::<SpeakInput>(input).unwrap();
+  let unnamed = read(json!({ "text": "Done, hehe" }));
+  let none = read(json!({ "text": "Done.", "laughs": [], "cries": [] }));
+
+  assert_eq!((unnamed.laughs.as_ref(), unnamed.cries.as_ref()), (None, None));
+
+  let written = serde_json::to_value(&unnamed).unwrap();
+
+  assert!(written.get("laughs").is_none() && written.get("cries").is_none(), "{written}");
+
+  let written = serde_json::to_value(&none).unwrap();
+
+  assert_eq!((&written["laughs"], &written["cries"]), (&json!([]), &json!([])));
+}
+
+#[test]
+fn a_word_of_laughter_or_crying_must_stand_in_the_words_the_voice_says() {
+  let absent = |input: Value| {
+    let act = Act::Speak(serde_json::from_value(input).unwrap());
+
+    act.absent_noise().map(|(list, word)| (list, word.to_owned()))
+  };
+  let asked = |laughs: &str, cries: &str| json!({ "text": "Done, hehe", "spoken": "Done, boohoo", "laughs": [laughs], "cries": [cries] });
+
+  assert_eq!(absent(asked("hehe", "boohoo")), None);
+  assert_eq!(absent(asked("haha", "boohoo")), Some(("laughs", "haha".to_owned())));
+  assert_eq!(absent(asked("hehe", " ")), Some(("cries", " ".to_owned())));
+
+  let brief = Act::Brief(
+    serde_json::from_value(
+      json!({ "kind": "full", "message": "1", "text": "Done.", "title": "hehe", "laughs": ["hehe"] }),
+    )
+    .unwrap(),
+  );
+
+  assert_eq!(brief.absent_noise(), Some(("laughs", "hehe")), "a title is not said");
 }

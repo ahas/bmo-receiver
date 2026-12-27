@@ -28,6 +28,8 @@ to another room's supervisor.
 - `title`: for a `summary`, one line saying what the briefing is about, in your own words for this briefing.
 - `emotion`: the one emotion the briefing is said with, one of `neutral`, `happy`, `sad`, `surprised`, `angry`,
   `sleepy`, `laughing`, `worried`, `hurt`, `straining`; omit it to be said plainly.
+- `laughs` (required), `cries` (required): every word of `text` that writes laughter or crying, as a sound or in
+  letters, exactly as written there; `[]` where there is none. The voice never reads them out.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.
@@ -55,8 +57,8 @@ alone.
 
 ## Example
 
-    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "summary", "message": "412", "title": "Backup done", "emotion": "happy", "text": "The nightly backup finished."}'
-    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "full", "message": "412", "emotion": "neutral", "text": "The nightly backup finished at 3 AM, with nothing else changed."}'
+    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "summary", "message": "412", "title": "Backup done", "emotion": "happy", "text": "The nightly backup finished.", "laughs": [], "cries": []}'
+    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "full", "message": "412", "emotion": "neutral", "text": "The nightly backup finished at 3 AM, with nothing else changed.", "laughs": [], "cries": []}'
 
 ## The answer
 
@@ -78,6 +80,8 @@ is kept.
 | `no engine of the voice <name> can sound the language <tag>` | Say plainly that your voice does not speak that language; no briefing is made. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
+| `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as `text` holds it, or drop it. |
+| `the voice engine did not take the briefing: ...` naming nothing to say | `text` is only laughter or crying. Write the sentences the voice reads aloud. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `a briefing is made only in the agent's own round ...` | Call it only from your own round; a job, a shell or another room's turn cannot make one. |
 | `no line <message> of <agent> stands in chat <chat> to brief` | Use a line of your own with words, by its number in its room. |

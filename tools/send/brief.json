@@ -58,13 +58,29 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "laughs": {
+      "description": "The words of `text` that write laughter as a sound or in letters, each exactly as written there, so the voice never\nreads them out; empty where there are none.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cries": {
+      "description": "The words of `text` that write crying as a sound or in letters, each exactly as written there, so the voice never\nreads them out; empty where there are none.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [
     "chat",
     "kind",
     "message",
-    "text"
+    "text",
+    "laughs",
+    "cries"
   ],
   "type": "object"
 }

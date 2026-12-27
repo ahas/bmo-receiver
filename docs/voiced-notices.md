@@ -252,6 +252,8 @@ spoken, and the agent writes what is said with the `brief` tool.
   by the entry's description, its `brief.md` manual injected into the session, and its `brief.json` schema.
   No gate stands between the agent and the engine: the receiver hands the engine exactly `text` as the
   briefing's `text`, which the engine keeps as its transcript.
+- **The agent names the laughter and crying of its script** in `laughs` and `cries`, which the engine leaves out
+  of what is said. A line the agent wrote no script for names none, and the engine finds them by their shape.
 - **The agent names the emotion a briefing is said with.** `emotion` is one of the briefing emotions,
   `[voice]` `emotions` (`policy/chat-round.toml`), the set the voice engine speaks with and the face draws a
   face for, each one English word, so an emotion is never written in another language. The receiver checks it
@@ -352,7 +354,8 @@ spoken, and the agent writes what is said with the `brief` tool.
   Where there is none, or the last one failed or was stopped, it answers `making` with the engine's `briefingId`
   at once and calls `POST /briefings` of kind `full` with the line's own words as they stand (a spoken line's
   without the voice mark), no title, no emotion, not playing by itself, and the agent whose line it is as
-  `askedBy`. No round is opened and no script is written: the line's own words are spoken when it has no script. An engine failure answers
+  `askedBy`. No round is opened and no script is written: the line's own words are spoken when it has no script. A line the engine refuses
+  as `nothing-said`, one of laughter or crying alone, answers `silent` with no briefing. Another engine failure answers
   `unreachable`. Once launched, the answer names the briefing, whose sound the engine serves.
 - **An agent may give a full reading ahead of the chip.** In its own round, for a line of its own, it calls
   `bmo/brief` with `kind: "full"`, `message`, `text` as its spoken script and an optional `emotion`. Where a
@@ -403,6 +406,10 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   supervisor's room, or from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
   refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
   where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」).
+- **The caller names the laughter and crying of its words.** `laughs` and `cries` hold them as `text` or `spoken`
+  writes them, and a word neither holds is refused `noise-absent`. Both lists go to the engine with the check and
+  the speech, which leaves them out of what is said. Words with nothing left to say go out written, and no screen is
+  told `speech-unsaid`.
 - **The caller refines the reading, once, before it sends.** `text` is the written words. In Korean or English the
   engine's mechanical conversion reads them, and the tool's manual, injected with it, tells the caller to write
   `spoken` only where a word is left unread; how to see the conversion first is told by the guidance the voice

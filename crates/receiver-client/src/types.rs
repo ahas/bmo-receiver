@@ -1702,7 +1702,7 @@ pub struct VoiceBriefingSwitch {
 }
 
 /// A line's full reading: `making` while the voice engine speaks it, `ready` once it can be heard, and the
-/// engine's briefing, whose sound the engine serves.
+/// engine's briefing, whose sound the engine serves; `silent` with no briefing where the line holds nothing to say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LineReading {

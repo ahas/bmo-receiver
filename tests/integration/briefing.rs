@@ -305,6 +305,21 @@ async fn a_lines_full_reading_is_launched_once_then_answered_as_it_stands_and_re
 }
 
 #[tokio::test]
+async fn a_line_with_nothing_to_say_is_read_as_silent() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  *front.standing.voice.declining.lock().unwrap() = Some("nothing-said".to_owned());
+
+  let (status, body) = post(&front, &format!("/rooms/{ROOM}/messages/11/reading"), json!({})).await;
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  assert_eq!(body, json!({ "state": "silent", "briefingId": null }));
+}
+
+#[tokio::test]
 async fn a_full_reading_says_a_spoken_line_without_its_mark_and_a_written_one_whole() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
@@ -1052,6 +1067,8 @@ fn brief(kind: BriefKind, message: i64, text: &str, title: Option<&str>, emotion
     as_is: vec![],
     spoken: None,
     language: None,
+    laughs: None,
+    cries: None,
   })
 }
 
@@ -1090,6 +1107,8 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     reply_to: None,
     as_is: vec![],
     alerts: vec![],
+    laughs: None,
+    cries: None,
   })
 }
 
@@ -1104,6 +1123,8 @@ fn speak_as(text: &str, spoken: &str) -> Act {
     reply_to: None,
     as_is: vec![],
     alerts: vec![],
+    laughs: None,
+    cries: None,
   })
 }
 
@@ -1756,6 +1777,8 @@ fn speak_asking(text: &str, spoken: Option<&str>, asked: &str) -> Act {
     reply_to: None,
     as_is: vec![],
     alerts: vec![mark(Alert::Done, None), mark(Alert::Question, Some(asked))],
+    laughs: None,
+    cries: None,
   })
 }
 
@@ -2078,6 +2101,62 @@ async fn a_live_talk_is_told_the_engines_code_of_a_speech_it_refuses() {
   owner.session.let_go();
 }
 
+// `speak` of words that laugh, the laugh named.
+fn speak_laughing(text: &str, spoken: Option<&str>) -> Act {
+  let Act::Speak(input) = speak(text, None) else { unreachable!() };
+
+  Act::Speak(SpeakInput {
+    spoken: spoken.map(str::to_owned),
+    laughs: Some(vec!["hehe".to_owned()]),
+    cries: Some(vec![]),
+    ..input
+  })
+}
+
+#[tokio::test]
+async fn the_engine_is_handed_the_laughter_a_call_names_and_the_room_keeps_the_words() {
+  const WORDS: &str = "The change is merged, hehe";
+
+  let owner = speaking_round().await;
+  let said = sent(&owner, OWNER, speak_laughing(WORDS, Some(WORDS))).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  owner.session.let_go();
+  owner.over(1).await;
+
+  let named = (Some(vec!["hehe".to_owned()]), Some(vec![]));
+  let checked: Vec<_> = owner
+    .standing
+    .voice
+    .converted()
+    .into_iter()
+    .map(|one| (one.laughs, one.cries))
+    .collect();
+  let briefed: Vec<_> = speeches(&owner).into_iter().map(|one| (one.laughs, one.cries)).collect();
+
+  assert_eq!((checked, briefed), (vec![named.clone()], vec![named]));
+  assert_eq!(voice_notes(&owner)[0].1, WORDS);
+}
+
+#[tokio::test]
+async fn words_with_nothing_to_say_go_out_written_and_a_live_talk_is_told_nothing() {
+  let owner = record_room().await;
+
+  open_talk(&owner);
+  *owner.standing.voice.refusing.lock().unwrap() =
+    Some(("nothing-said".to_owned(), "nothing to say".to_owned()));
+  *owner.standing.voice.declining.lock().unwrap() = Some("nothing-said".to_owned());
+
+  let said = spoken_into(&owner, "record", speak_laughing("hehe", Some("hehe"))).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+  until("the words carried on", || !texts(&owner).is_empty()).await;
+
+  assert_eq!(texts(&owner), ["hehe"]);
+  assert!(unsaid(&owner).is_empty());
+  owner.session.let_go();
+}
+
 #[tokio::test]
 async fn a_live_talk_is_told_which_line_lost_a_speech_that_failed_after_it_was_taken() {
   let owner = record_room().await;
@@ -2215,6 +2294,8 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     reply_to: None,
     as_is: vec![foreign.clone()],
     alerts: vec![],
+    laughs: None,
+    cries: None,
   });
 
   for act in [speak_as(&foreign, &spoken), kept] {

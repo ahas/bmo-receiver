@@ -54,7 +54,7 @@ pub async fn reading(
 
   match briefing::reading(&served.receiver, chat_id, message_id).await {
     Ok(reading) => answered(json!({
-      "state": if reading.ready { "ready" } else { "making" },
+      "state": reading.state,
       "briefingId": reading.briefing,
     })),
     Err(Unread::Refused(refusal)) => Err(code(&refusal)),

@@ -29,6 +29,13 @@ pub struct NewBriefing {
   /// `text` where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
+  /// The words of the line that write laughter, which the engine leaves out of what is said; absent, the engine finds
+  /// them by their shape, and empty, it leaves none out.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub laughs: Option<Vec<String>>,
+  /// The words of the line that write crying, as `laughs` for laughter.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub cries: Option<Vec<String>>,
   /// The language the line is said in; the one the engine reads off the words where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub language: Option<String>,
@@ -92,6 +99,13 @@ pub struct NewConversion {
   /// The words the caller would have the voice say; the check is of `text` alone where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
+  /// The words of the line that write laughter, which the engine leaves out of what is said; absent, the engine finds
+  /// them by their shape, and empty, it leaves none out.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub laughs: Option<Vec<String>>,
+  /// The words of the line that write crying, as `laughs` for laughter.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub cries: Option<Vec<String>>,
   /// The language the line is said in; the one the engine reads off the words where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub language: Option<String>,

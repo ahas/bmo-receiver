@@ -117,6 +117,7 @@ family. No code carries a sentence in a room's language.
 | `brief-no-engine` | 409 | | `brief` was asked where no voice engine is named |
 | `output-language` | 422 | `language`, `sentence` | words of the agent's own are not in the language its setting holds them to (`docs/answer-checks.md`, 「The language an answer goes out in」), `sentence` the first that is not |
 | `as-is-absent` | 400 | `phrase` | a phrase of `asIs` that the words do not hold |
+| `noise-absent` | 400 | `list`, `phrase` | a word of `laughs` or `cries` that the words do not hold |
 | `speak-other-language` | 422 | `language`, `sentence` | `speak`'s `text` is not in the voice language and it named no `spoken` |
 | `spoken-language` | 422 | `language`, `sentence` | `speak`'s `spoken`, or a voice note's `transcript` or `said`, is not in the voice language |
 | `voice-untranscribed` | 422 | `language` | a voice note came with no `transcript` where a voice language is set |

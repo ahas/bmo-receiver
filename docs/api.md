@@ -1073,7 +1073,7 @@ it for every server; the owner cannot be taken out.
 |---|---|---|
 | `GET /voice-briefing` | | `on` and `autoplay`, the two switches as they stand |
 | `PUT /voice-briefing` | `on` or `autoplay`, exactly one, a boolean | `on` and `autoplay`, as they now stand |
-| `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making` or `ready`) and `briefingId`, the engine's briefing of the line's full reading, made from the line's own words |
+| `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making`, `ready` or `silent`) and `briefingId`, the engine's briefing of the line's full reading (none where `silent`), made from the line's own words |
 
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The
   voice briefing」); each is on unless it was set off. A body naming neither switch, or both, or a value that is not
@@ -1082,7 +1082,8 @@ it for every server; the owner cannot be taken out.
   of it, and a stop that failed is asked again until it is made.
 - **A line's full reading** is made in the voice engine from the line's own words where none stands, or answered
   as it stands there, whichever way `on` stands. It answers at once with the engine's `briefingId` and `making`
-  while the engine speaks it, or `ready` once it can be heard; no round writes a script. It is refused 409
+  while the engine speaks it, or `ready` once it can be heard; no round writes a script. A line that holds nothing
+  to say answers `silent` with no `briefingId`. It is refused 409
   `voiceless` where the line's agent has no voice, 404 `not-found` where the message is no agent's line with
   words, 502 `unreachable` where no voice engine is configured or the engine did not answer, and 502 `untranslated`
   where the line could not be put into the agent's briefing language. The sound is

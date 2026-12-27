@@ -2036,7 +2036,7 @@
         "type": "object"
       },
       "LineReading": {
-        "description": "A line's full reading: `making` while the voice engine speaks it, `ready` once it can be heard, and the\nengine's briefing, whose sound the engine serves.",
+        "description": "A line's full reading: `making` while the voice engine speaks it, `ready` once it can be heard, and the\nengine's briefing, whose sound the engine serves; `silent` with no briefing where the line holds nothing to say.",
         "properties": {
           "briefingId": {
             "description": "The engine's briefing of the line's full reading.",

@@ -15,7 +15,7 @@ use room_calls::sends::{Asker, BriefInput, BriefKind};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
-use super::spoken::{checked, given};
+use super::spoken::{NOTHING_SAID, checked, given};
 use crate::receiver::{Inbound, NotReceived, Receiver, hearing};
 use crate::store::settings;
 
@@ -266,6 +266,8 @@ pub async fn speak_summary(
     key: None,
     asked_by: agent.to_owned(),
     spoken: None,
+    laughs: None,
+    cries: None,
     service: None,
     service_account: None,
     alerts: vec![],
@@ -322,12 +324,22 @@ pub fn somebody_spoke(batch: &[Inbound], agents: &std::collections::HashSet<i64>
   })
 }
 
-/// Where a line's full reading stands: being made, or ready to be heard, with the engine's briefing.
+/// Where a line's full reading stands: being made or ready to be heard, with the engine's briefing, or silent, where
+/// the line holds nothing to say and no briefing was made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
-  pub ready: bool,
+  pub state: &'static str,
   /// The engine's briefing.
   pub briefing: Option<i64>,
+}
+
+impl Reading {
+  fn of(briefing: &Briefing) -> Self {
+    Self {
+      state: if briefing.state == "done" { "ready" } else { "making" },
+      briefing: Some(briefing.id),
+    }
+  }
 }
 
 /// Why a line's full reading was not launched: a voice refusal, or no agent's line at that place.
@@ -400,10 +412,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
 
   // A reading that stands for nothing is launched anew by asking for it again.
   if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
-    return Ok(Reading {
-      ready: standing.state == "done",
-      briefing: Some(standing.id),
-    });
+    return Ok(Reading::of(standing));
   }
 
   let text = hearing::unmarked(receiver.db(), chat_id, message_id, text)
@@ -432,16 +441,20 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     key: None,
     asked_by: agent,
     spoken: None,
+    laughs: None,
+    cries: None,
     service: None,
     service_account: None,
     alerts: vec![],
   };
-  let taken = engine.brief(&briefing).await.map_err(|why| unreachable(why.to_string()))?;
-
-  Ok(Reading {
-    ready: taken.state == "done",
-    briefing: Some(taken.id),
-  })
+  match engine.brief(&briefing).await {
+    Ok(taken) => Ok(Reading::of(&taken)),
+    Err(why) if why.code() == Some(NOTHING_SAID) => Ok(Reading {
+      state: "silent",
+      briefing: None,
+    }),
+    Err(why) => Err(unreachable(why.to_string())),
+  }
 }
 
 /// A voice briefing the agent asks for its own line (docs/voiced-notices.md, 「The voice briefing」): a summary of
@@ -534,6 +547,8 @@ pub async fn briefed(
   let asked = NewConversion {
     text: input.text.clone(),
     spoken: spoken.clone(),
+    laughs: input.laughs.clone(),
+    cries: input.cries.clone(),
     language: spoken_in.clone(),
     voice_name: Some(voice.clone()),
   };
@@ -584,6 +599,8 @@ pub async fn briefed(
         key: None,
         asked_by: agent.clone(),
         spoken,
+        laughs: input.laughs.clone(),
+        cries: input.cries.clone(),
         service: None,
         service_account: None,
         alerts: vec![],
@@ -634,6 +651,8 @@ pub async fn briefed(
         key: None,
         asked_by: agent.clone(),
         spoken,
+        laughs: input.laughs.clone(),
+        cries: input.cries.clone(),
         service: None,
         service_account: None,
         alerts: vec![],

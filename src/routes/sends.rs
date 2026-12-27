@@ -497,6 +497,15 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     return answered(json!({ "lines": [], "refusal": refusal.to_string() }));
   }
 
+  if let Some((list, phrase)) = asked.act.absent_noise() {
+    let refusal = SendRefusal::NoiseAbsent {
+      list: list.to_owned(),
+      phrase: phrase.to_owned(),
+    };
+
+    return answered(json!({ "lines": [], "refusal": refusal.to_string() }));
+  }
+
   if let Act::Brief(input) = &asked.act {
     let answer = if asked.asker.job || !handed::own_round(&receiver, &asked.asker) {
       json!({

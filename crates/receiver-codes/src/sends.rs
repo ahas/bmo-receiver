@@ -119,6 +119,9 @@ pub enum SendRefusal {
   /// A phrase of `asIs` the words do not hold.
   #[error("the words do not hold “{phrase}” as asIs names it: write each phrase exactly as they hold it")]
   AsIsAbsent { phrase: String },
+  /// A word of `laughs` or `cries` the words do not hold.
+  #[error("the words do not hold “{phrase}” as {list} names it: write it exactly as they hold it")]
+  NoiseAbsent { list: String, phrase: String },
 }
 
 impl SendRefusal {
@@ -144,9 +147,10 @@ impl SendRefusal {
       | Self::SpeakNoEngine
       | Self::BriefVoiceless { .. }
       | Self::BriefNoEngine => StatusCode::CONFLICT,
-      Self::SpeakEmotion { .. } | Self::BriefEmotion { .. } | Self::AsIsAbsent { .. } => {
-        StatusCode::BAD_REQUEST
-      }
+      Self::SpeakEmotion { .. }
+      | Self::BriefEmotion { .. }
+      | Self::AsIsAbsent { .. }
+      | Self::NoiseAbsent { .. } => StatusCode::BAD_REQUEST,
       Self::SpeakUnconverted { .. }
       | Self::OutputLanguage { .. }
       | Self::SpeakOtherLanguage { .. }

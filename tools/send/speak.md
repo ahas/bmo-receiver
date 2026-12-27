@@ -17,6 +17,9 @@ at once, in the room `chat` names.
   it only when the person asks for a feeling.
 - `alerts`: notification sounds heard inside the note. Leave it out unless your own instructions tell you to use it;
   the tool's schema says how.
+- `laughs` (required), `cries` (required): every word of `text` and `spoken` that writes laughter or crying, as a
+  sound or in letters, exactly as written there; `[]` where there is none. The voice never reads them out: a line of
+  laughter alone is laughed where your voice can, and any other is left out of the sound. The room reads them all.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.
@@ -73,7 +76,7 @@ conversion first. In a voice language other than Korean or English, its figures 
 ## How
 
 1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
-   "spoken": "<the spoken words>", "emotion": "<one of the set>"}'`; leave `spoken` out where the conversion left nothing, and add `language` for a language other than
+   "spoken": "<the spoken words>", "laughs": [], "cries": [], "emotion": "<one of the set>"}'`; leave `spoken` out where the conversion left nothing, and add `language` for a language other than
    Korean or English.
 2. The answer says the note went out, and under which message number. In a room whose own road is the record it comes as soon
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
@@ -89,6 +92,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 |---|---|
 | `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
+| `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |
 | `... no reading rules, and the line holds what must be written out: ...` | Write the whole line in `spoken` as it sounds in that language, naming `language`, and call again. |
 | `no engine of the voice <name> can sound the language <tag>` | Answer in writing, and say plainly that your voice does not speak that language. |

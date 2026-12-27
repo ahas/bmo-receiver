@@ -339,6 +339,16 @@ pub struct SpeakInput {
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
   pub as_is: Vec<String>,
+  /// The words of `text` and `spoken` that write laughter as a sound or in letters, each exactly as written there, so the voice never
+  /// reads them out; empty where there are none.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
+  pub laughs: Option<Vec<String>>,
+  /// The words of `text` and `spoken` that write crying as a sound or in letters, each exactly as written there, so the voice never
+  /// reads them out; empty where there are none.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
+  pub cries: Option<Vec<String>>,
   /// Sounds inside the note, two at most; left out unless your own instructions ask for them. Each is
   /// `{"sound": "question", "before": "Shall I"}`. `sound`: `trouble`, a serious problem; `question`, an answer is needed;
   /// `done`, finished or already fixed; `general`, the rest, only at the opening. `before`: the opening words of the
@@ -393,6 +403,16 @@ pub struct BriefInput {
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
   pub as_is: Vec<String>,
+  /// The words of `text` that write laughter as a sound or in letters, each exactly as written there, so the voice never
+  /// reads them out; empty where there are none.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
+  pub laughs: Option<Vec<String>>,
+  /// The words of `text` that write crying as a sound or in letters, each exactly as written there, so the voice never
+  /// reads them out; empty where there are none.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  #[schemars(required)]
+  pub cries: Option<Vec<String>>,
 }
 
 /// A voice claimed by the one who spoke a part of a live talk.
@@ -632,6 +652,24 @@ impl Act {
       Self::Brief(_) => "brief",
       Self::Talk(_) => "talk",
     }
+  }
+
+  /// The first word of `laughs` or `cries` the words the voice says do not hold, a blank one included, with the
+  /// list naming it; none where all stand in them.
+  pub fn absent_noise(&self) -> Option<(&'static str, &str)> {
+    let (words, laughs, cries) = match self {
+      Self::Speak(input) => ([Some(&input.text), input.spoken.as_ref()], &input.laughs, &input.cries),
+      Self::Brief(input) => ([Some(&input.text), None], &input.laughs, &input.cries),
+      _ => return None,
+    };
+
+    [("laughs", laughs), ("cries", cries)].into_iter().find_map(|(list, named)| {
+      let absent = named.iter().flatten().find(|noise| {
+        noise.trim().is_empty() || !words.iter().flatten().any(|held| held.contains(noise.as_str()))
+      })?;
+
+      Some((list, absent.as_str()))
+    })
   }
 
   /// The first phrase of `asIs` the act's words do not hold, a blank one included; none where all stand in them.

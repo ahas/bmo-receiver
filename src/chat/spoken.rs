@@ -32,6 +32,9 @@ const REFUSED_LINES: [&str; 3] = ["spoken-needed", "unconverted-run", "unspoken-
 /// The engine's code for a request it cannot read, which refuses the line where the caller named its language.
 const BAD_REQUEST: &str = "bad-request";
 
+/// The engine's code for a line that holds nothing to say once its laughter and crying are left out.
+pub(super) const NOTHING_SAID: &str = "nothing-said";
+
 /// The code of a speech whose engine is not named, is not reached or gives no answer that can be read.
 const UNREACHABLE: &str = "unreachable";
 
@@ -57,6 +60,8 @@ pub struct Spoken {
   pub words: Option<String>,
   pub language: Option<String>,
   pub instead: Option<String>,
+  pub laughs: Option<Vec<String>>,
+  pub cries: Option<Vec<String>>,
   pub alerts: Vec<AlertMark>,
   /// When the call that asked for the speech was received, in epoch milliseconds.
   pub called_at: Option<i64>,
@@ -95,9 +100,11 @@ impl Unsaid {
     }
   }
 
-  // The engine's own code where it refused with one; the failure's own words stay in the journal.
+  // The engine's own code where it refused with one; the failure's own words stay in the journal. A line with nothing
+  // to say is no failure to tell a screen.
   fn called(failure: &PortFailure, why: String) -> Self {
     match failure.code() {
+      Some(NOTHING_SAID) => Self::silent(why),
       Some(code) => Self::coded(code, format!("the voice engine refused it ({code})"), why),
       None => Self::coded(UNREACHABLE, "the voice engine gave no answer".to_owned(), why),
     }
@@ -211,6 +218,8 @@ pub fn given(field: Option<&str>) -> Option<&str> {
 pub async fn checked(engine: &dyn SpeechEngine, asked: &NewConversion, named: bool) -> Result<(), String> {
   let why = match engine.convert(asked).await {
     Ok(_) => return Ok(()),
+    // Words of laughter or crying alone pass: the speech itself says what a voice makes of them.
+    Err(why) if why.code() == Some(NOTHING_SAID) => return Ok(()),
     Err(PortFailure::Answered {
       answer: Some(answer),
       ..
@@ -272,6 +281,8 @@ pub async fn said_aloud(
   let asked = NewConversion {
     text,
     spoken: words.clone(),
+    laughs: input.laughs.clone(),
+    cries: input.cries.clone(),
     language: said_in.clone(),
     voice_name: live_service(receiver, agent, chat_id).await.is_none().then_some(voice),
   };
@@ -283,6 +294,8 @@ pub async fn said_aloud(
     words,
     language: said_in,
     instead,
+    laughs: input.laughs.clone(),
+    cries: input.cries.clone(),
     alerts: input.alerts.clone(),
     called_at: None,
   })
@@ -378,6 +391,8 @@ pub async fn taken(
       voice_name: voice,
       text: text.to_owned(),
       spoken: spoken.words.clone(),
+      laughs: spoken.laughs.clone(),
+      cries: spoken.cries.clone(),
       language: spoken.language.clone(),
       chat_id,
       message_id: None,

@@ -83,11 +83,27 @@
         "$ref": "#/$defs/AlertMark"
       },
       "type": "array"
+    },
+    "laughs": {
+      "description": "The words of `text` and `spoken` that write laughter as a sound or in letters, each exactly as written there, so the voice never\nreads them out; empty where there are none.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cries": {
+      "description": "The words of `text` and `spoken` that write crying as a sound or in letters, each exactly as written there, so the voice never\nreads them out; empty where there are none.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [
     "chat",
-    "text"
+    "text",
+    "laughs",
+    "cries"
   ],
   "type": "object"
 }
