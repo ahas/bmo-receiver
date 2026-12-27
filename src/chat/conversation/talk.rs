@@ -111,7 +111,6 @@ impl Conversations {
     words
   }
 
-  // The words a round that ended had read, as the talk's floor in their room counts them.
   /// The name of the round working in the room.
   pub fn round_name(&self, room: i64) -> Option<String> {
     self
@@ -122,6 +121,7 @@ impl Conversations {
       .map(|working| working.round.clone())
   }
 
+  // The words a round that ended had read, as the talk's floor in their room counts them.
   pub(super) fn read_in_talk(&self, room: i64, words: &[Inbound]) {
     if let Some(talk) = self.0.receiver.live_talks().floor_in(room, self.agent()) {
       let read: Vec<i64> = words.iter().map(|word| word.message_id).collect();
