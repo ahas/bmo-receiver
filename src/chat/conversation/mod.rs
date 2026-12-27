@@ -359,6 +359,8 @@ struct State {
   stalled: HashMap<i64, Waiting>,
   // The end of the window each call opened before its conversation stood, which that conversation takes over.
   called_windows: HashMap<i64, i64>,
+  // Each room's last end row being written apart from its round, which the next one follows.
+  ending: HashMap<i64, tokio::task::JoinHandle<()>>,
   // Why each room's session was last replaced, which its next round is told.
   woken: HashMap<i64, String>,
   // Every fold running now, by room.
@@ -1179,28 +1181,25 @@ impl Conversations {
 
     // The room's gates, as the round's own answer stood before them: silence, and the chain keeping the agent's
     // words off the service the room is answered on.
-    if target.silenced(chat_id).await {
+    // The road performs the verb, the room stands open, and the agent sends there as its own name.
+    let sends = Sends::new(receiver.clone(), Some(agent.clone()), via.clone());
+    let (silenced, withheld, road) = tokio::join!(
+      target.silenced(chat_id),
+      target.withheld(&receiver, chat_id, via.as_deref().unwrap_or_default()),
+      sends.road(chat_id, verb),
+    );
+
+    if silenced {
       return Err(format!("chat {chat_id} has fallen silent for {agent}: nothing was sent there"));
     }
 
-    let kept = target
-      .withheld(&receiver, chat_id, via.as_deref().unwrap_or_default())
-      .await
-      .map_err(|failure| failure.reason())?;
-
-    if let Some(why) = kept {
+    if let Some(why) = withheld.map_err(|failure| failure.reason())? {
       println!("chat {chat_id}: the words of {agent} are withheld: {why}");
 
       return Err(why);
     }
 
-    // The road performs the verb, the room stands open, and the agent sends there as its own name.
-    let sends = Sends::new(receiver.clone(), Some(agent.clone()), via.clone());
-
-    sends.road(chat_id, verb).await.map_err(|why| why.to_string())?;
-
-    // The room is shown typing while the words are on their way (docs/messages.md, 「Typing」).
-    target.shown_typing(chat_id, true).await;
+    road.map_err(|why| why.to_string())?;
 
     // The line answers the message the call names, and no message where it names none.
     let asked_at = target.state().active.get(&chat_id).and_then(|conv| conv.asked_at);
@@ -1230,7 +1229,8 @@ impl Conversations {
         round_chat,
       }),
     };
-    let sent = target.send_tried(&outgoing).await;
+    // The room is shown typing while the words are on their way (docs/messages.md, 「Typing」).
+    let ((), sent) = tokio::join!(target.shown_typing(chat_id, true), target.send_tried(&outgoing));
 
     // The room is no longer shown typing once the send is over, whether the words went out or the send failed.
     target.shown_typing(chat_id, false).await;

@@ -504,15 +504,18 @@ impl Conversations {
 
     held.context_tokens = reply.context_tokens.or(held.context_tokens);
 
-    let reads = crate::chat::round_log::reads(
-      &receiver,
-      self.agent(),
-      chat_id,
-      held.session.as_deref(),
-      &reply.before,
-      &reply.run.iter().cloned().collect::<Vec<_>>(),
-    )
-    .await;
+    let session = held.session.clone();
+    let reading = {
+      let (receiver, agent, session) = (receiver.clone(), self.agent().to_owned(), session.clone());
+      let (before, runs) = (reply.before.clone(), reply.run.iter().cloned().collect::<Vec<_>>());
+
+      async move {
+        crate::chat::round_log::reads(&receiver, &agent, chat_id, session.as_deref(), &before, &runs).await
+      }
+    };
+    // A talk's next words wait for this round to end, so what it read is accounted after its end.
+    let (reads, later) =
+      if talking { (None, Some(reading)) } else { (Some(reading.await), None) };
 
     log
       .round(
@@ -536,7 +539,19 @@ impl Conversations {
     // nothing at all.
     self.silent_end(chat_id, &batch, &mut held, None).await?;
 
-    log.end(self.agent(), now_ms() - began, &reads, held.session.as_deref()).await;
+    let took = now_ms() - began;
+
+    if let Some(reading) = later {
+      let agent = self.agent().to_owned();
+
+      self.end_apart(chat_id, async move {
+        let reads = reading.await;
+
+        log.end(&agent, took, &reads, session.as_deref()).await;
+      });
+    } else if let Some(reads) = reads {
+      log.end(self.agent(), took, &reads, session.as_deref()).await;
+    }
 
     // A talk's session is never folded: its next start opens another once it is full, so a full one is started
     // again before its next send.
@@ -551,6 +566,26 @@ impl Conversations {
     self.pump_pending(chat_id);
 
     Ok(())
+  }
+
+  // A round's end row written apart from the round, after the room's earlier ones; a stopping service waits for it.
+  fn end_apart(&self, chat_id: i64, end: impl Future<Output = ()> + Send + 'static) {
+    let going = self.0.receiver.sends().going();
+    let mut state = self.state();
+    let earlier = state.ending.remove(&chat_id);
+    let ending = tokio::spawn(async move {
+      let _going = going;
+
+      if let Some(earlier) = earlier
+        && let Err(why) = earlier.await
+      {
+        eprintln!("chat {chat_id}: the end of an earlier round was not written: {why}");
+      }
+
+      end.await;
+    });
+
+    state.ending.insert(chat_id, ending);
   }
 
   // The words a send took while it worked, read where they belong: the working room's own join `batch`, and each

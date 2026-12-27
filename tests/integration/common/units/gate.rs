@@ -16,6 +16,8 @@ pub struct StandInGate {
   /// The index the gate serves, by room, and the session and agent each was asked for; none served where empty.
   pub index: Mutex<BTreeMap<i64, Vec<IndexGroup>>>,
   pub indexed: Mutex<Vec<IndexAsked>>,
+  /// Where set, an index asked is answered only once this is told.
+  pub held_index: Mutex<Option<Arc<tokio::sync::Notify>>>,
   /// What a translation reads every original as; the gate answers none where none is set.
   pub reading: Mutex<Option<String>>,
   /// Every translation asked, as the language and the originals.
@@ -42,7 +44,13 @@ impl Gate for StandInGate {
     agent: Option<&'a str>,
     audience: Audience,
   ) -> BoxFuture<'a, Answer<Option<Vec<IndexGroup>>>> {
+    let held = self.held_index.lock().unwrap().clone();
+
     Box::pin(async move {
+      if let Some(held) = held {
+        held.notified().await;
+      }
+
       let index = self.index.lock().unwrap();
 
       if index.is_empty() {

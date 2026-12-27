@@ -147,7 +147,9 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   round that failed on that send keeps the reason in the log; one that failed on a step that writes no row, the
   composing of the send among them, keeps the reason in the journal alone, said with the quiet instructions the round
   gave back (`docs/bmo-window.md`, 「Quiet instruction」).
-- **The round's end is a row of its own,** of kind `end`, and in its detail the supervisor whose round it was.
+- **The round's end is a row of its own,** of kind `end`, and in its detail the supervisor whose round it was. A
+  talk's round writes it once the round is over, after those of the room's earlier rounds, so the next words do not
+  wait on reading what the round read.
 - **The end row names what the round read,** its `reads`, each a `path`, what the piece holds (`holds`), the brain
   memory it is (`memoryId`) and how it was read (`how`: `attached`, `held` or `read`), and the session its send ran on
   and how many pieces that session's earlier rounds in the room read in full, as `docs/unified-bmo.md`, 「Replacing

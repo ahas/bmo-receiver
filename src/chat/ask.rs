@@ -584,10 +584,6 @@ impl Carry {
     let db = receiver.db();
     let agent = held.lane.as_str();
     let chat_id = asking.chat_id;
-    // The picture of a round working in a private room of the administrator's account carries the run's last
-    // thinking block; no other room's does (docs/messages.md, 「A working round's thinking」).
-    let thinking_shown = crate::accounts::private_to_administrator(receiver, chat_id).await;
-
     pace_first_launch(receiver, chat_id).await;
 
     let unified = unified_session(receiver, agent).await;
@@ -595,9 +591,24 @@ impl Carry {
     let started = started(receiver, agent, &agent_of(agent), scope).await?;
     let started_id = started.id.to_owned();
 
+    // A talk's opening changes no load of a resumed session, so those are read beside the rest; any other send
+    // may go on another session or a cleared one, whose loads are read once it is open.
+    let loads_stand = Lane::of_key(agent).live_room().is_some() && started.resumed;
+    // The picture of a round working in a private room of the administrator's account carries the run's last
+    // thinking block; no other room's does (docs/messages.md, 「A working round's thinking」).
+    //
     // A session the agency has just started is not opened until its first round, so a state it answers
     // "not opened" for is the fresh session's, with no provider or model to resume yet.
-    let read = agency.state(&started_id).await;
+    let (thinking_shown, read, loaded_beside) = tokio::join!(
+      crate::accounts::private_to_administrator(receiver, chat_id),
+      agency.state(&started_id),
+      async {
+        match loads_stand {
+          true => Some(loaded_in(receiver, Some(&started_id)).await),
+          false => None,
+        }
+      },
+    );
     let standing = read.clone().unwrap_or_default();
     let opened = Standing::of(&read);
 
@@ -618,9 +629,11 @@ impl Carry {
     };
     let replacing = !replaced.is_empty();
 
-    let loaded = loaded_in(receiver, Some(session.id.as_str()))
-      .await
-      .map_err(|why| Failure::Failed(why.detail))?;
+    let loaded = match loaded_beside {
+      Some(loaded) => loaded,
+      None => loaded_in(receiver, Some(session.id.as_str())).await,
+    }
+    .map_err(|why| Failure::Failed(why.detail))?;
     let before = Before {
       session: Some(session.id.clone()),
       loads: loaded,

@@ -392,6 +392,35 @@ impl Talking {
     rows.iter().map(|row| row.try_get("", "text").unwrap()).collect()
   }
 
+  // The rounds whose rows of one kind stand in the room's round log, in the order written.
+  async fn logged(&self, kind: &str) -> Vec<String> {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT "round" FROM "instruction_rounds" WHERE "chat_id" = $1 AND "kind" = $2 ORDER BY "id""#,
+      [ROOM.into(), kind.into()],
+    );
+    let rows = self.scratch.db().query_all(asked).await.unwrap();
+
+    rows.iter().map(|row| row.try_get("", "round").unwrap()).collect()
+  }
+
+  // The room's end rows, once every round that sent has one.
+  async fn ended(&self) -> Vec<String> {
+    let waited = tokio::time::timeout(Duration::from_secs(20), async {
+      loop {
+        let ends = self.logged("end").await;
+
+        if ends.len() == self.logged("round").await.len() {
+          return ends;
+        }
+
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+    });
+
+    waited.await.expect("the rounds' end rows never came")
+  }
+
   async fn row(&self) -> String {
     let waited = tokio::time::timeout(Duration::from_secs(20), async {
       loop {
@@ -1888,6 +1917,34 @@ async fn words_said_while_the_session_starts_are_handed_as_words_and_not_told_as
 
   talk.session.let_go();
   talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_talk_s_next_words_do_not_wait_on_the_account_of_what_a_round_read_and_the_ends_stay_in_order() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.reaches("the first thing").await;
+  talk.rests().await;
+
+  let before = talk.ended().await.len();
+  let gate = Arc::new(Notify::new());
+
+  *talk.front.standing.gate.held_index.lock().unwrap() = Some(gate.clone());
+  talk.part(2, "the second thing").await;
+  talk.reaches("the second thing").await;
+  talk.rests().await;
+  talk.part(3, "the third thing").await;
+  talk.reaches("the third thing").await;
+  talk.rests().await;
+
+  assert_eq!(talk.logged("end").await.len(), before, "both ends wait on the held account");
+
+  *talk.front.standing.gate.held_index.lock().unwrap() = None;
+  gate.notify_one();
+
+  assert_eq!(talk.ended().await, talk.logged("round").await);
 }
 
 #[tokio::test]
