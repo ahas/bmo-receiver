@@ -219,7 +219,14 @@ async fn filed(path: &Path, file: &impl Handed, spool: &Path) -> io::Result<()> 
   file.filed_at(path, spool).await
 }
 
-/// Every file a message carried kept: its pictures in the picture store, the first of them named on the message's
+/// A file of a message that could not be kept, by its name, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unkept {
+  pub name: String,
+  pub why: String,
+}
+
+/// Every file a message carried kept, answering those that could not be: its pictures in the picture store, the first of them named on the message's
 /// row, and its other files in the message-file store, each with its row. A message a sticker came on, of whatever
 /// type, is marked a sticker, an inline emoticon aside (docs/room-files.md, 「Message files」).
 pub async fn keep(
@@ -227,16 +234,28 @@ pub async fn keep(
   data_root: &DataRoot,
   inbound: &Inbound,
   files: &[impl Handed],
-) -> Result<(), Fault> {
+) -> Result<Vec<Unkept>, Fault> {
   let mut pictures = 0;
+  let mut unkept = Vec::new();
 
   for file in files {
-    if kind_of(file.mime()) == "image" && !inline_emoticon(file) {
-      if picture(db, data_root, inbound.chat_id, inbound.message_id, file, pictures).await? {
+    let why = if kind_of(file.mime()) == "image" && !inline_emoticon(file) {
+      let why = picture(db, data_root, inbound.chat_id, inbound.message_id, file, pictures).await?;
+
+      if why.is_none() {
         pictures += 1;
       }
+
+      why
     } else {
-      collected(db, data_root, inbound, file).await?;
+      collected(db, data_root, inbound, file).await?
+    };
+
+    if let Some(why) = why {
+      unkept.push(Unkept {
+        name: named(file),
+        why,
+      });
     }
   }
 
@@ -247,7 +266,7 @@ pub async fn keep(
     mark_sticker(db, inbound.chat_id, inbound.message_id).await?;
   }
 
-  Ok(())
+  Ok(unkept)
 }
 
 /// The extensions a message's picture is filed under: `jpg` as the store draws a picture, the moving one's own that a
@@ -281,7 +300,7 @@ pub fn later_picture(folder: &Path, message_id: i64, place: usize) -> Option<Pat
     .find(|path| path.is_file())
 }
 
-// One picture filed under its message, the first's path on the row: whether it was kept. A sticker or an animation
+// One picture filed under its message, the first's path on the row, answering why where it was not kept. A sticker or an animation
 // that moves is filed as it came under its own extension, a still sticker with its transparency, any other picture
 // as the store draws it (docs/pictures.md, 「Pictures received」).
 async fn picture(
@@ -291,7 +310,7 @@ async fn picture(
   message_id: i64,
   file: &impl Handed,
   before: usize,
-) -> Result<bool, Fault> {
+) -> Result<Option<String>, Fault> {
   let filed = &ROADS.pictures;
   let keeping = Keeping {
     threshold_bytes: filed.kept_threshold_bytes,
@@ -304,7 +323,7 @@ async fn picture(
       eprintln!("bmo-receiver: the picture of message {message_id} was not read: {why}");
       image_state(db, chat_id, message_id, "failed").await?;
 
-      return Ok(false);
+      return Ok(Some(format!("not read: {why}")));
     }
   };
   let kind = file.kind();
@@ -319,7 +338,7 @@ async fn picture(
       eprintln!("bmo-receiver: the picture of message {message_id} was not kept: {why}");
       image_state(db, chat_id, message_id, "failed").await?;
 
-      return Ok(false);
+      return Ok(Some(format!("not written: {why}")));
     }
   };
 
@@ -329,7 +348,7 @@ async fn picture(
     eprintln!("bmo-receiver: the picture of message {message_id} was not kept: {why}");
     image_state(db, chat_id, message_id, "failed").await?;
 
-    return Ok(false);
+    return Ok(Some(format!("not written: {why}")));
   }
 
   if before == 0 {
@@ -345,7 +364,7 @@ async fn picture(
     .await?;
   }
 
-  Ok(true)
+  Ok(None)
 }
 
 // What the message's own row says of the picture it carried, where keeping it failed.
@@ -365,18 +384,18 @@ async fn image_state(
 }
 
 // One file kept with its row: none where the same file already stands kept, and its row alone, without the file,
-// where it could not be written.
+// where it could not be written, answering why.
 async fn collected(
   db: &DatabaseConnection,
   data_root: &DataRoot,
   inbound: &Inbound,
   file: &impl Handed,
-) -> Result<(), Fault> {
+) -> Result<Option<String>, Fault> {
   let source = named(file);
   let standing = standing(db, inbound, file.id(), &source).await?;
 
   if standing.as_ref().is_some_and(Standing::kept) {
-    return Ok(());
+    return Ok(None);
   }
 
   let taken = taken_paths(db, inbound, standing.as_ref().map(|row| row.id)).await?;
@@ -390,6 +409,7 @@ async fn collected(
     }
   };
 
+  let why = summary.clone();
   let kept = Kept {
     kind: kept_kind(file),
     source: &source,
@@ -399,9 +419,11 @@ async fn collected(
   };
 
   match standing {
-    Some(standing) => refilled(db, standing.id, kept).await,
-    None => row(db, inbound, kept).await,
+    Some(standing) => refilled(db, standing.id, kept).await?,
+    None => row(db, inbound, kept).await?,
   }
+
+  Ok(why)
 }
 
 // The row a file of a message already has: the one of its id, or else one of its name that names no id.

@@ -292,6 +292,10 @@ pub async fn photo(
     });
   }
 
+  if let Some(refusal) = sent.unattached {
+    return Err(VerbError::Partly { lines, refusal });
+  }
+
   lines.push(if pictures.len() == 1 {
     "sent".to_owned()
   } else {
@@ -452,7 +456,9 @@ pub async fn file(
       )
       .await;
 
-    sent.map_err(refused)?;
+    if let Some(refusal) = sent.map_err(refused)?.unattached {
+      return Err(VerbError::Partly { lines, refusal });
+    }
     lines.push(format!("sent {} to chat {chat_id}", file.name));
   } else {
     let road = sends.road(chat_id, "album").await?;
@@ -489,6 +495,17 @@ pub async fn file(
         sent.missed.iter().map(|one| format!("{} — {}", one.address, one.reason)).collect();
 
       lines.push(format!("not sent as files ({}):\n{}", sent.missed.len(), missed.join("\n")));
+    }
+
+    if sent.missed.len() == count {
+      return Err(VerbError::Partly {
+        lines,
+        refusal: "no file was sent".to_owned(),
+      });
+    }
+
+    if let Some(refusal) = sent.unattached {
+      return Err(VerbError::Partly { lines, refusal });
     }
 
     lines.push(format!(

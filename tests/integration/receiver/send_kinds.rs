@@ -16,6 +16,7 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::keeping_no_files;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, StandInGate, StandInWeb, registration, standing,
 };
@@ -165,25 +166,20 @@ async fn a_sent_file_that_could_not_be_kept_leaves_its_line_saying_so() {
   let file = data.path().join("report.txt");
 
   std::fs::write(&file, b"notes\n").unwrap();
-  // The store takes no row for a kept file, so the keeping fails after the line stands.
-  scratch
-    .run(
-      "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
-      vec![],
-    )
-    .await;
-  scratch
-    .run(
-      r#"CREATE TRIGGER refused BEFORE INSERT ON "collected_items" FOR EACH ROW EXECUTE FUNCTION refuse()"#,
-      vec![],
-    )
-    .await;
+  keeping_no_files(&scratch).await;
 
   let (status, answer) =
     asked(&port, send("file", json!({ "files": [{ "path": file.to_string_lossy() }] }))).await;
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   assert_eq!(file_states(&scratch).await, ["failed"]);
+
+  let refusal = answer["refusal"].as_str().unwrap_or_default();
+
+  assert!(
+    refusal.contains("did not arrive whole") && refusal.contains("report.txt was not kept"),
+    "{answer:?}"
+  );
 }
 
 #[tokio::test]

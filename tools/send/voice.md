@@ -45,6 +45,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
+| `nothing was sent, since the line was taken back: ...; send it again once that is mended` | Nothing stands in the room. Mend what it names and make the same call again; where you cannot, say in your answer that it was not sent. |
+| `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | The message stands without a file, or a chat service did not take it. Do not repeat the call. Say in your answer what did not arrive and why. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | any other sentence (the room's supervisor could not be found or handed the note) | Read the reason; correct the room in `chat`, or say in your answer that the note could not be handed. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |

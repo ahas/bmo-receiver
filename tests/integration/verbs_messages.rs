@@ -19,7 +19,7 @@ use bmo_receiver::verbs::sends::{Sends, verb_refusal};
 use room_calls::reach::Reach;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::png8 as png;
+use crate::integration::common::helpers::{keeping_no_files, png8 as png};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, registration, standing,
 };
@@ -507,4 +507,37 @@ async fn on_a_record_room_the_record_keeps_a_reaction_a_pin_an_edit_a_delete_and
 
   // An act on a message the record does not keep is refused.
   assert!(react(&sends, ROOM, 999_999, "👍").await.is_err());
+}
+
+#[tokio::test]
+async fn a_file_with_no_words_that_a_record_room_cannot_keep_leaves_no_line_and_is_refused() {
+  let (scratch, _road, receiver) = stood().await;
+  let sends = Sends::new(receiver.clone(), Some(AGENT.to_owned()), None);
+  let folder = tempdir().unwrap();
+  let report = folder.path().join("report.txt");
+
+  std::fs::write(&report, b"notes").unwrap();
+  bmo_receiver::roads::providers::choose(receiver.db(), ROOM, &["record".to_owned()])
+    .await
+    .unwrap();
+  keeping_no_files(&scratch).await;
+
+  let files = [SendFile {
+    path: report.to_string_lossy().into_owned(),
+    name: None,
+  }];
+  let root = receiver.data_root().clone();
+  let Err(VerbError::Refused(why)) =
+    file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, Asking::Round).await
+  else {
+    panic!("a file the record did not keep is a failure");
+  };
+
+  assert!(why.contains("the line was taken back"), "{why}");
+
+  let standing = format!(
+    r#"SELECT "message_id"::text FROM "messages" WHERE "chat_id" = {ROOM} AND "deleted_at" IS NULL"#
+  );
+
+  assert!(scratch.texts(&standing).await.is_empty());
 }

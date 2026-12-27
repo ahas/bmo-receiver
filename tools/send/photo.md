@@ -1,6 +1,7 @@
 # bmo/photo
 
-Send one picture, or several as one album, into a room. What you say of the pictures goes into your answer.
+Send one picture, or several as one album, into a room. What you say of the pictures goes into your answer, or into `caption` where the
+words belong with the pictures.
 
 ## Arguments
 
@@ -22,8 +23,8 @@ Send one picture, or several as one album, into a room. What you say of the pict
 - `via`: the road to send on; default: in this round's own room the road this round answers on, in any other room
   that room's own road. Pass it only when the room is reached on more
   than one road.
-- `caption`: words under the pictures. In your own round's room a caption is refused; leave it out and put the words
-  in your answer.
+- `caption`: words under the pictures; default: none. In any room you answer, this round's own included, it goes out
+  with the pictures as one message. For a room another supervisor answers, it is handed to that supervisor with them.
 
 ## Examples
 
@@ -37,6 +38,7 @@ Plain text lines:
 - `sent` for one picture, `sent N of M pictures as an album` for several.
 - `not sent as pictures (N):` with each address and why, when some did not go.
 - `sent without the label drawn in (N):` with each address, when a label could not be drawn.
+- With a `caption`, in a room you answer: `Said to chat <room> as message <id>.` in place of `sent`.
 - Outside your own round (a job, a worker), or with a `caption` for a room another supervisor answers, the pictures
   are handed to the room's supervisor instead, and the answer is `Handed to <agent>, the supervisor of chat <room>
   (order <id>); nothing went out on this call, so do not send it again.`
@@ -61,6 +63,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `the road <road> does not perform ...` | That road carries no pictures. Pass `via` with another road that reaches the room, or say so in your answer. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot send as you there. Say so in your answer. |
+| `nothing was sent, since the line was taken back: ...; send it again once that is mended` | Nothing stands in the room. Mend what it names and make the same call again; where you cannot, say in your answer that it was not sent. |
+| `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | The message stands without a file, or a chat service did not take it. Do not repeat the call. Say in your answer what did not arrive and why. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | The pictures may still have gone. Look at the room before calling again. |

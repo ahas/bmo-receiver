@@ -289,6 +289,7 @@ impl Runner for Taken {
       Ok(bmo_receiver::chat::conversation::Sent {
         message_id: Some(message_id),
         held: false,
+        unattached: None,
         text: words,
       })
     })

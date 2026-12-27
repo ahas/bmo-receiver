@@ -217,6 +217,8 @@ pub struct Sent {
   pub text: String,
   /// Whether the line waits unsounded for the agent's decision.
   pub held: bool,
+  /// Why the message that stands is without a file it was sent with.
+  pub unattached: Option<String>,
 }
 
 /// Why an answer did not reach its room: the reason, and whether the send failed after it may have reached the

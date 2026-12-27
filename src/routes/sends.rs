@@ -236,13 +236,14 @@ fn in_voice_language(languages: OutputLanguages, act: &Act) -> Result<(), SendRe
 
 // One act holding words, asked by the agent's own round for a room its words go straight into: its send built as
 // the tool asked it, and put into the room through the round's own gates, which carry everything that follows the
-// room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with.
+// room's answer going out (docs/messages.md, 「What an agent can send back」). The lines the room is answered with,
+// and the refusal where the message stands without its file.
 async fn said(
   receiver: &Receiver,
   asked: &Asked,
   silent: bool,
   called_at: i64,
-) -> Result<Vec<String>, Unspoken> {
+) -> Result<(Vec<String>, Option<String>), Unspoken> {
   let Asked { asker, act } = asked;
   let chat = asker.room.ok_or_else(|| NO_ROOM.to_owned())?;
   let agent = asker
@@ -421,7 +422,7 @@ async fn said(
     _ => lines.push(CHAT_ROUND.live_lane.held_dropped.clone()),
   }
 
-  Ok(lines)
+  Ok((lines, sent.unattached))
 }
 
 // A `speak` that ended before it was given to the room, traced on the agent's live talk there.
@@ -668,12 +669,15 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     let silent = beside.is_some_and(|setup| !setup.exchange);
 
     return answered(match said(&receiver, &asked, silent, received).await {
-      Ok(lines) => {
+      Ok((lines, refusal)) => {
         if beside.is_some_and(|setup| setup.exchange) {
           tell_sent(&receiver, &asked).await;
         }
 
-        json!({ "lines": lines })
+        match refusal {
+          Some(refusal) => json!({ "lines": lines, "refusal": refusal }),
+          None => json!({ "lines": lines }),
+        }
       }
       Err(why) => {
         // With the exchange off this is the working session's line, none of the talk's.

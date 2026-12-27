@@ -517,6 +517,10 @@ that room's supervisor, whose round there takes them up, or lets them go.
   words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its round
   works in, goes out through the round's own gates and carries the round's name, its road and the message it
   answers.
+- **A send of files that falls short is answered as a failure.** A send that hands over files as bytes keeps them
+  under its message before it goes on. In a room the record alone holds, a file not kept takes the line back and
+  nothing is carried; where the message stands, the answer names the message, the file not kept or not carried, or
+  the chat service that did not take it, and says not to send it again. A send of words alone answers as before.
 - **Words for a room the same agent answers go straight there.** The same acts asked in the agent's own round for
   another room it answers go out at once through that room's own gates. A `reply` asked with them does nothing: that
   room's answer reaches the agent as the room's words. Only another supervisor's room is handed, as below.

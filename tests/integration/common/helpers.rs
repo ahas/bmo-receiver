@@ -331,3 +331,19 @@ pub async fn traces(scratch: &Scratch) -> Vec<String> {
     )
     .await
 }
+
+/// From now on the store takes no row for a kept file, so keeping one fails after its line stands.
+pub async fn keeping_no_files(scratch: &Scratch) {
+  scratch
+    .run(
+      "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+      vec![],
+    )
+    .await;
+  scratch
+    .run(
+      r#"CREATE TRIGGER refused BEFORE INSERT ON "collected_items" FOR EACH ROW EXECUTE FUNCTION refuse()"#,
+      vec![],
+    )
+    .await;
+}

@@ -104,6 +104,8 @@ family. No code carries a sentence in a room's language.
 | `missing-file` | 400 | `path` | a file of the data root that is not there |
 | `picture-unfetched` | 502 | `url` | a picture at a web address that could not be fetched |
 | `file-not-kept` | 502 | `name` | a file the send went with could not be kept beside its message |
+| `line-taken-back` | 502 | `why` | a send's file was not kept in a room the record alone holds, so its line was taken back |
+| `file-unattached` | 502 | `message`, `why` | a message stands without a file it was sent with, or a chat service did not take it |
 | `other-rooms-file` | 403 | `room` | a file of another room's folder |
 | `job-sends-room-file` | 403 | | a job asked to send a room's file |
 | `quiet` | 409 | `agent`, `room` | the agent's session asked a send into the room while its quiet round works there: a round no room's words opened that holds only agent-only rows, of which nothing goes into the room |

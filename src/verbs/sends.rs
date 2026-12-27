@@ -25,10 +25,11 @@ use sea_orm::DatabaseConnection;
 
 use crate::Fault;
 use crate::receiver::agent_pictures::People;
+use crate::receiver::files::Unkept;
 use crate::receiver::speech::KeptLine;
 use crate::receiver::wake::agents::{begins_with_tag, untagged};
-use crate::receiver::{Receiver, files, rows, speech, wake};
-use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
+use crate::receiver::{Receiver, files, platform, rows, speech, wake};
+use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, FileLimit, SaidBy};
 use crate::roads::{Road, added, record};
 use crate::verbs::VerbError;
 
@@ -55,6 +56,63 @@ pub struct Sent {
   pub missed: Vec<MissedPicture>,
   /// The voice a chat service's send went out in, as the receiver named it; none where it named none.
   pub voice: Option<ChatVoice>,
+  /// Why the message that stands is without a file it was sent with, for a send of files alone.
+  pub unattached: Option<String>,
+}
+
+/// What a send's files came short by: those its road would not carry, those the room did not keep and the chat
+/// services that did not take the message.
+#[derive(Debug, Default)]
+pub struct LeftOut {
+  pub missed: Vec<MissedPicture>,
+  pub unkept: Vec<Unkept>,
+  pub turned_down: Vec<ActCarriage>,
+}
+
+impl LeftOut {
+  /// Each shortfall with its reason, none where nothing is short.
+  pub fn why(&self) -> Option<String> {
+    let missed = self.missed.iter().map(|one| format!("{} did not go: {}", one.address, one.reason));
+    let unkept = self.unkept.iter().map(|one| format!("{} was not kept: {}", one.name, one.why));
+    let turned_down = self.turned_down.iter().filter_map(|one| {
+      let why = match &one.took {
+        Carriage::Carried => return None,
+        Carriage::NoCopy => "it holds no copy of the message",
+        Carriage::NoService => "no chat service stands under that name",
+        Carriage::NoRoad => return Some("no road of the room carries it".to_owned()),
+        Carriage::NoVoice(why) | Carriage::Refused { why, .. } => why,
+      };
+
+      Some(format!("{} did not take it: {why}", one.provider))
+    });
+    let all: Vec<String> = missed.chain(unkept).chain(turned_down).collect();
+
+    (!all.is_empty()).then(|| all.join("; "))
+  }
+
+  /// The refusal a message standing short is answered with, none where nothing is short.
+  pub fn refusal(&self, message: Option<i64>) -> Option<String> {
+    self.why().map(|why| SendRefusal::FileUnattached { message, why }.to_string())
+  }
+}
+
+/// A send's files the road did not leave out, every one of them unkept for one reason.
+pub fn none_kept(send: &ChatSend, missed: &[MissedPicture], why: &str) -> Vec<Unkept> {
+  sent_files(send, missed)
+    .iter()
+    .map(|file| Unkept {
+      name: files::named(file),
+      why: why.to_owned(),
+    })
+    .collect()
+}
+
+/// A kept line taken back off the room's record, so no screen shows it standing without its file.
+pub async fn taken_back(receiver: &Receiver, chat_id: i64, message_id: i64) {
+  match platform::deleted(receiver.db(), chat_id, &[message_id]).await {
+    Ok(_) => receiver.news().publish(&crate::events::message_changed(chat_id, message_id)),
+    Err(why) => eprintln!("chat {chat_id}: message {message_id} was not taken back: {}", why.detail),
+  }
 }
 
 /// Why a send did not go: the road's own refusal in one sentence, or the road failing while it sent.
@@ -172,9 +230,16 @@ impl Sends {
     match going.road {
       Road::Record | Road::Federation => self.kept(going, request).await,
       Road::Service(ref key) => {
-        let sent = self.carried(key, going, request).await?;
+        let mut sent = self.carried(key, going, request).await?;
+        let (message, mut left) = self.filed(key, going, request, &sent).await;
 
-        self.filed(key, going, request, &sent).await;
+        if !sent_files(&request.send, &[]).is_empty() {
+          let number = sent.message_id.or(message);
+
+          left.missed = sent.missed.clone();
+          // A send of which nothing went out is told by what it missed alone.
+          sent.unattached = number.and_then(|number| left.refusal(Some(number)));
+        }
 
         Ok(sent)
       }
@@ -185,10 +250,18 @@ impl Sends {
   // agent it went out as, under the number the road gave it (docs/messages.md, 「What an agent can send back」), and
   // carried on to the room's other providers. An act on a message already standing puts none there, and a send of
   // which nothing went out keeps nothing. The message is in the room either way, so a record that could not keep it
-  // is said in the journal.
-  async fn filed(&self, key: &str, going: &Going, request: &ChatSendRequest, sent: &Sent) {
+  // is said in the journal. It answers the number the room keeps the message under and what of its files fell short.
+  async fn filed(
+    &self,
+    key: &str,
+    going: &Going,
+    request: &ChatSendRequest,
+    sent: &Sent,
+  ) -> (Option<i64>, LeftOut) {
+    let mut left = LeftOut::default();
+
     if !puts_message(&request.send) || (sent.message_id.is_none() && !sent.missed.is_empty()) {
-      return;
+      return (None, left);
     }
 
     let chat_id = request.room_id;
@@ -203,8 +276,9 @@ impl Sends {
         Ok(voice) => voice,
         Err(why) => {
           eprintln!("chat {chat_id}: a send on {key} was not kept: {why}");
+          left.unkept = none_kept(&request.send, &sent.missed, &why.to_string());
 
-          return;
+          return (None, left);
         }
       },
     };
@@ -219,13 +293,15 @@ impl Sends {
       line: None,
       files_follow: !sent_files(&request.send, &sent.missed).is_empty(),
     };
-    let kept = self.receiver.speech().kept_carrying(&line, Carried::Send(request.send.clone())).await;
+    let speech = self.receiver.speech();
+    let kept = speech.kept_uncarried(&line, Carried::Send(request.send.clone())).await;
 
     match kept {
-      Ok(message_id) => {
-        if let Err(why) = self.keep_sent_files(key, request, message_id, &sent.missed).await {
-          eprintln!("chat {chat_id}: a file sent on {key} was not kept: {}", why.detail);
-        }
+      Ok(delivery) => {
+        let message_id = delivery.message_id;
+
+        left.unkept = keep_sent_files(&self.receiver, key, request, message_id, &sent.missed).await;
+        left.turned_down = speech.deliver(&delivery).await;
 
         if matches!(request.send, ChatSend::Sticker { .. })
           && let Err(why) = record::mark_sticker(self.receiver.db(), chat_id, message_id).await
@@ -242,23 +318,16 @@ impl Sends {
           }
           Err(why) => eprintln!("chat {chat_id}: a send on {key} was not handed to the receiver: {why}"),
         }
-      }
-      Err(why) => eprintln!("chat {chat_id}: a send on {key} was not kept: {why}"),
-    }
-  }
 
-  // The files a send handed over as bytes, kept under the record row its message stands as, as the files a
-  // message carried are kept (docs/room-files.md, 「Message files」): a picture in the picture store, its path on
-  // the row, and any other file in the message-file store. A file the road said did not go is left out. Keeping
-  // never fails a send: the file is already in the room by the time it runs.
-  async fn keep_sent_files(
-    &self,
-    via: &str,
-    request: &ChatSendRequest,
-    message_id: i64,
-    missed: &[MissedPicture],
-  ) -> Result<(), Fault> {
-    keep_sent_files(&self.receiver, via, request, message_id, missed).await
+        (Some(message_id), left)
+      }
+      Err(why) => {
+        eprintln!("chat {chat_id}: a send on {key} was not kept: {why}");
+        left.unkept = none_kept(&request.send, &sent.missed, &why.to_string());
+
+        (None, left)
+      }
+    }
   }
 
   // A read-only or archived room refused before any road is chosen, so nothing is sent or kept there.
@@ -377,6 +446,7 @@ impl Sends {
         message_id: Some(message_id),
         missed: vec![],
         voice: None,
+        unattached: None,
       });
     }
 
@@ -416,8 +486,16 @@ impl Sends {
         .await
         .map_err(kept)?;
 
-    if let Err(why) = self.keep_sent_files(Road::Record.key(), request, message_id, &[]).await {
-      eprintln!("chat {}: a file kept in the record was not kept: {}", request.room_id, why.detail);
+    let unkept = keep_sent_files(&self.receiver, Road::Record.key(), request, message_id, &[]).await;
+    let short = LeftOut {
+      unkept,
+      ..LeftOut::default()
+    };
+
+    if let Some(why) = short.why() {
+      taken_back(&self.receiver, request.room_id, message_id).await;
+
+      return Err(NotSent::Refused(SendRefusal::LineTakenBack { why }.to_string()));
     }
 
     if matches!(request.send, ChatSend::Sticker { .. }) {
@@ -446,12 +524,17 @@ impl Sends {
       carried: Carried::Send(request.send.clone()),
     };
 
-    self.receiver.speech().deliver(&delivery).await;
+    let left = LeftOut {
+      turned_down: self.receiver.speech().deliver(&delivery).await,
+      ..LeftOut::default()
+    };
+    let files = !sent_files(&request.send, &[]).is_empty();
 
     Ok(Sent {
       message_id: Some(message_id),
       missed: vec![],
       voice: None,
+      unattached: left.refusal(Some(message_id)).filter(|_| files),
     })
   }
 
@@ -534,6 +617,7 @@ impl Sends {
         message_id,
         missed,
         voice,
+        unattached: None,
       }),
       Err(ClientFailure::Answered {
         answer: Some(answer),
@@ -597,32 +681,44 @@ fn puts_message(send: &ChatSend) -> bool {
 }
 
 /// The files a send handed over as bytes, kept under the record row its message stands as on the road `via`
-/// (docs/room-files.md, 「Message files」), a file the road said did not go left out. The line's file state is
-/// settled with them: none once they are kept, `failed` where they could not be.
+/// (docs/room-files.md, 「Message files」): a picture in the picture store, its path on the row, and any other file
+/// in the message-file store, a file the road said did not go left out. The line's file state is settled with them:
+/// none once they are kept, `failed` where the keeping could not be recorded. It answers the files not kept.
 pub async fn keep_sent_files(
   receiver: &Receiver,
   via: &str,
   request: &ChatSendRequest,
   message_id: i64,
   missed: &[MissedPicture],
-) -> Result<(), Fault> {
+) -> Vec<Unkept> {
   let files = sent_files(&request.send, missed);
 
   if files.is_empty() {
-    return Ok(());
+    return Vec::new();
   }
 
   let db = receiver.db();
   let outcome = match rows::message(db, request.room_id, message_id, via).await {
     Ok(Some(kept)) => files::keep(db, receiver.data_root(), &kept, &files).await,
-    Ok(None) => return Ok(()),
+    Ok(None) => return Vec::new(),
+    Err(why) => Err(why),
+  };
+  let state = outcome.is_err().then_some("failed");
+  let outcome = match rows::set_file_state(db, request.room_id, message_id, state).await {
+    Ok(_) => outcome,
     Err(why) => Err(why),
   };
 
-  rows::set_file_state(db, request.room_id, message_id, outcome.is_err().then_some("failed")).await?;
   receiver.news().publish(&crate::events::message_changed(request.room_id, message_id));
 
-  outcome
+  outcome.unwrap_or_else(|why| {
+    eprintln!(
+      "chat {}: the files of message {message_id} were not kept: {}",
+      request.room_id, why.detail
+    );
+
+    none_kept(&request.send, missed, &why.detail)
+  })
 }
 
 /// A send's words as the room's record keeps them, without the name tag its prefix carries where the words the agent

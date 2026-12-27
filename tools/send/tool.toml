@@ -30,7 +30,7 @@ unbounded = true
 [[entry]]
 namespace = "bmo"
 name = "photo"
-description = "Send a picture, or several as one album, with no caption."
+description = "Send a picture, or several as one album."
 manual = "photo.md"
 input = "photo.json"
 hints = { open_world = true }

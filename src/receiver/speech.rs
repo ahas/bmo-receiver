@@ -21,7 +21,7 @@ use crate::Fault;
 use crate::chat::reply::{Voiceless, voiceless};
 use crate::chat::shape::zoned_clock;
 use crate::data_root::DataRoot;
-use crate::roads::providers::{self, Carried, Delivery, Outcome, SaidBy};
+use crate::roads::providers::{self, ActCarriage, Carried, Delivery, Outcome, SaidBy};
 use crate::roads::{Road, added, record};
 
 /// Why a line was not said.
@@ -470,16 +470,15 @@ impl Speech {
     Ok(delivery)
   }
 
-  /// A kept message carried to its room's chat services. Where it was said on this side, each that did not take it is
+  /// A kept message carried to its room's chat services, answering those that did not take it, none for one that is
+  /// sent again. Where it was said on this side, each that did not take it is
   /// kept beside it and the room's screens are told, so whoever wrote it reads why (docs/receiver.md, 「A room's chat
   /// providers」).
   /// A console account's message is kept before it goes, to be sent again where it does not (`resends`), and is
   /// sent to the end though the request that brought it is given up.
-  pub async fn deliver(&self, delivery: &Delivery) {
+  pub async fn deliver(&self, delivery: &Delivery) -> Vec<ActCarriage> {
     if !delivery.resendable() {
-      self.handed_on(delivery, delivery.said_here()).await;
-
-      return;
+      return self.handed_on(delivery, delivery.said_here()).await;
     }
 
     let speech = self.clone();
@@ -497,13 +496,15 @@ impl Speech {
     if let Err(why) = sent.await {
       eprintln!("bmo-receiver: a message's sends broke off: {why}");
     }
+
+    Vec::new()
   }
 
-  async fn handed_on(&self, delivery: &Delivery, said_here: bool) {
+  async fn handed_on(&self, delivery: &Delivery, said_here: bool) -> Vec<ActCarriage> {
     let held_back = providers::deliver(&self.db, &self.units.roads, delivery).await;
 
     if held_back.is_empty() || !said_here {
-      return;
+      return held_back;
     }
 
     let at = (delivery.chat_id, delivery.message_id);
@@ -512,6 +513,8 @@ impl Speech {
       Ok(()) => self.news.publish(&crate::events::message_changed(at.0, at.1)),
       Err(why) => eprintln!("chat {}: why message {} did not go was not kept: {}", at.0, at.1, why.detail),
     }
+
+    held_back
   }
 
   /// The name an agent's words stand under in a room's record, whichever way they came to it: the label its own
@@ -571,8 +574,8 @@ impl Speech {
   /// An agent's send carried on a road: a send naming the agent as its speaker that the service refuses stays
   /// unsent, never going again in a person's account, so the words go out in the account the agent answers in or
   /// not at all (docs/receiver.md, 「A room's chat providers」); the refusal names the account turned down.
-  pub async fn act_as_agent(&self, key: &str, request: &ChatSendRequest) -> Result<Option<i64>, NotSaid> {
-    match self.act(key, request).await {
+  pub async fn act_as_agent(&self, key: &str, request: &ChatSendRequest) -> Result<ChatSent, NotSaid> {
+    match self.carried(key, request).await {
       Err(NotSaid::Refused {
         road,
         code,

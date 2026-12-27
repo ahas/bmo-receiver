@@ -49,6 +49,15 @@ pub enum SendRefusal {
   /// A file the send went with could not be kept beside its message.
   #[error("the file {name} could not be kept")]
   FileNotKept { name: String },
+  /// The files of a send into a room the record alone holds were not kept, so its line was taken back.
+  #[error("nothing was sent, since the line was taken back: {why}; send it again once that is mended")]
+  LineTakenBack { why: String },
+  /// A message stands without a file it was sent with, or a chat service did not take it.
+  #[error(
+    "{} did not arrive whole: {why}; it already stands in the room, so do not send the whole of it again",
+    numbered(.message)
+  )]
+  FileUnattached { message: Option<i64>, why: String },
   /// A file of another room's folder, which belongs to that room.
   #[error("the file belongs to the room {room}, so it is not sent here")]
   OtherRoomsFile { room: i64 },
@@ -124,12 +133,20 @@ pub enum SendRefusal {
   NoiseAbsent { list: String, phrase: String },
 }
 
+// A message as a refusal names it, by its number where it has one.
+fn numbered(message: &Option<i64>) -> String {
+  message.map_or_else(|| "the message".to_owned(), |number| format!("message {number}"))
+}
+
 impl SendRefusal {
   fn answers(&self) -> StatusCode {
     match self {
       Self::NotAnAddress { .. } | Self::MissingFile { .. } => StatusCode::BAD_REQUEST,
       Self::OutsideDataRoot { .. } => StatusCode::FORBIDDEN,
-      Self::PictureUnfetched { .. } | Self::FileNotKept { .. } => StatusCode::BAD_GATEWAY,
+      Self::PictureUnfetched { .. }
+      | Self::FileNotKept { .. }
+      | Self::LineTakenBack { .. }
+      | Self::FileUnattached { .. } => StatusCode::BAD_GATEWAY,
       Self::AnotherAgentsRoom { .. }
       | Self::ReadOnlyRoom { .. }
       | Self::RoleWithoutSends { .. }

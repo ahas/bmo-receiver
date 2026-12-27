@@ -34,7 +34,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "photo",
-    "Send a picture, or several as one album, with no caption.",
+    "Send a picture, or several as one album.",
     "photo.json",
     input_schema::<PhotoInput>,
     REACHES_OUT,

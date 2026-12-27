@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use bmo_chat_client::{AlbumItem, ChatCapability, ChatSend, FileBody};
+use bmo_chat_client::{
+  AlbumItem, ChatCapability, ChatSend, ChatSent, FileBody, MissedPicture, MissedPictureReason,
+};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::{Look, Timings};
 use bmo_receiver::chat::live::{Label, Noise, Talk, keep_sound};
@@ -24,7 +26,9 @@ use room_calls::sends::{
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{owner_said, owners_room, said_in, timings, until};
+use crate::integration::common::helpers::{
+  keeping_no_files, owner_said, owners_room, said_in, timings, until,
+};
 use crate::integration::common::queue::{Front, front_of, post};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
@@ -691,5 +695,54 @@ async fn a_voice_note_and_a_sound_file_sent_with_a_caption_are_each_kept_as_one_
     assert!(kept[0].ends_with("|-|audio"), "{kept:?}");
     assert!(!kept[0].contains("what the sound says"), "{kept:?}");
   }
+  room.over().await;
+}
+
+#[tokio::test]
+async fn a_file_that_does_not_stand_whole_in_a_service_room_is_refused_after_one_send() {
+  let room = Working::new().await;
+  let note = room.data.join("note.ogg");
+
+  std::fs::write(&note, b"OggS-sound").unwrap();
+  room.queued(Some(&[]));
+
+  let file = || {
+    Act::File(FileInput {
+      chat: None,
+      via: None,
+      files: vec![FileToSend {
+        path: note.to_string_lossy().into_owned(),
+        name: None,
+      }],
+      caption: Some("The file and its words".to_owned()),
+      reply_to: None,
+      owner_message: None,
+      as_is: vec![],
+    })
+  };
+  let refusal = |answer: &Value| answer["refusal"].as_str().unwrap_or_default().to_owned();
+
+  *room.chat.answer.lock().unwrap() = Some(ChatSent {
+    message_id: Some(950),
+    missed: vec![MissedPicture {
+      address: "note.ogg".to_owned(),
+      reason: MissedPictureReason::Platform {
+        detail: "the platform refused it".to_owned(),
+      },
+    }],
+  });
+
+  let answer = room.sends(file()).await;
+
+  assert!(refusal(&answer).contains("note.ogg did not go"), "{answer}");
+
+  *room.chat.answer.lock().unwrap() = None;
+  keeping_no_files(&room.scratch).await;
+
+  let answer = room.sends(file()).await;
+
+  assert!(refusal(&answer).contains("note.ogg was not kept"), "{answer}");
+  assert!(answer["lines"].to_string().contains("Said"), "{answer}");
+  assert_eq!(room.chat.sent().len(), 2, "each call sent once");
   room.over().await;
 }

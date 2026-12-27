@@ -37,6 +37,7 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::keeping_no_files;
 use crate::integration::common::helpers::{owners_room, until};
 use crate::integration::common::queue::{Front, get, post, put, stood};
 use crate::integration::common::session::StandInSession;
@@ -1760,6 +1761,68 @@ async fn a_voice_note_and_a_sound_file_sent_with_a_caption_into_a_record_room_st
     assert_eq!(last["fileState"], Value::Null);
     assert!(sounds(&owner).await.contains(&last["messageId"].to_string()));
   }
+  owner.session.let_go();
+}
+
+// A voice note with words, asked from the record room's own round, and the folder its sound stands in.
+async fn captioned_note(owner: &Owner) -> (Act, tempfile::TempDir) {
+  let folder = tempfile::tempdir().unwrap();
+  let note = folder.path().join("note.ogg");
+
+  std::fs::write(&note, b"OggS-sound").unwrap();
+
+  let act = Act::Voice(VoiceInput {
+    chat: None,
+    via: None,
+    path: note.to_string_lossy().into_owned(),
+    caption: Some("Read with the sound".to_owned()),
+    said: None,
+    transcript: None,
+    reply_to: None,
+    as_is: vec![],
+  });
+
+  (act, folder)
+}
+
+#[tokio::test]
+async fn a_record_room_that_cannot_keep_a_captioned_file_takes_the_line_back_and_refuses() {
+  let owner = record_room().await;
+  let (act, _folder) = captioned_note(&owner).await;
+
+  keeping_no_files(&owner.scratch).await;
+
+  let said = spoken_into(&owner, "record", act).await;
+  let refusal = said["refusal"].as_str().unwrap_or_default();
+
+  assert!(refusal.contains("the line was taken back"), "{said}");
+  assert!(!said.to_string().contains("Said"), "{said}");
+
+  let standing = format!(
+    r#"SELECT "message_id"::text FROM "messages" WHERE "chat_id" = {ROOM} AND "deleted_at" IS NULL"#
+  );
+
+  assert!(owner.scratch.texts(&standing).await.is_empty());
+  assert!(voice_notes(&owner).is_empty(), "nothing goes on of a line taken back");
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_service_that_turns_a_message_down_fails_a_file_send_and_not_a_say() {
+  let owner = record_room().await;
+  let (act, _folder) = captioned_note(&owner).await;
+
+  owner.chat.refusing_sends(400, None);
+
+  let said = spoken_into(&owner, "record", say("Words alone.")).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  let said = spoken_into(&owner, "record", act).await;
+  let refusal = said["refusal"].as_str().unwrap_or_default();
+
+  assert!(refusal.contains("road-a did not take it"), "{said}");
+  assert!(said["lines"].to_string().contains("Said"), "the message stands: {said}");
   owner.session.let_go();
 }
 

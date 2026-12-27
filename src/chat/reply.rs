@@ -10,7 +10,7 @@
 //! What went out names the round that wrote it, is attached to the run the round's send opened at the
 //! agency, and the send's own verdict is written beside the round's.
 
-use bmo_chat_client::{ChatSend, ChatSendRequest, ChatVoice, FileBody};
+use bmo_chat_client::{ChatSend, ChatSendRequest, ChatSent, ChatVoice, FileBody, MissedPicture};
 use receiver_codes::{Code, FixedLine, SendRefusal};
 use receiver_ports::speech::Briefing;
 use serde_json::Value;
@@ -25,11 +25,12 @@ use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::now_ms;
 use crate::receiver::chain::bars_agent;
+use crate::receiver::files::Unkept;
 use crate::receiver::speech::{KeptLine, NotSaid};
 use crate::receiver::{Receiver, rows};
 use crate::roads::providers::{self, Carried, Delivery};
 use crate::roads::{Road, added};
-use crate::verbs::sends::{keep_sent_files, kept_words, sent_files};
+use crate::verbs::sends::{LeftOut, keep_sent_files, kept_words, none_kept, sent_files, taken_back};
 
 /// An answer bound for a room: the agent whose answer it is, its words, the message it answers, the road its words
 /// came in on, when the round that wrote it began and its name, and when the room said the earliest thing it
@@ -217,6 +218,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
                 message_id: None,
                 text,
                 held: true,
+                unattached: None,
               });
             }
             Parked::GivenUp => {
@@ -226,6 +228,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
                 message_id: None,
                 text,
                 held: false,
+                unattached: None,
               });
             }
           }
@@ -406,8 +409,8 @@ fn add_sound(
         };
         let request = ChatSendRequest::new(chat_id, send.clone());
 
-        if let Err(why) = keep_sent_files(&receiver, Road::Record.key(), &request, message_id, &[]).await {
-          eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
+        for unkept in keep_sent_files(&receiver, Road::Record.key(), &request, message_id, &[]).await {
+          eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", unkept.why);
         }
 
         delivery.carried = Carried::Send(send);
@@ -540,6 +543,8 @@ async fn carry(
   };
   // A message whose sound is still to come is kept and carried on only once it has come or failed.
   let mut uncarried = None;
+  let files = !sent_files(&send, &[]).is_empty();
+  let mut left = LeftOut::default();
   // The number the answer went out as, and the number the room keeps it under.
   let numbers = match road {
     Road::Record | Road::Federation if matches!(speech, Some(Speech::Taken(..))) => receiver
@@ -554,10 +559,32 @@ async fn carry(
         (kept, kept)
       })
       .map_err(|why| Unsent::nothing_went(why.to_string())),
-    Road::Record | Road::Federation => kept_filed(receiver, &line, &request, Road::Record.key())
-      .await
-      .map(|kept| (kept, kept))
-      .map_err(|why| Unsent::nothing_went(why.to_string())),
+    Road::Record | Road::Federation => {
+      match kept_keeping(receiver, &line, &request, Road::Record.key(), &[]).await {
+        Err(why) => Err(Unsent::nothing_went(why.to_string())),
+        Ok((delivery, unkept)) => {
+          let kept = delivery.message_id;
+          let short = LeftOut {
+            unkept,
+            ..LeftOut::default()
+          };
+
+          // A line the record alone holds is taken back rather than left without its file.
+          match short.why() {
+            Some(why) => {
+              taken_back(receiver, chat_id, kept).await;
+
+              Err(Unsent::held_back(SendRefusal::LineTakenBack { why }.to_string()))
+            }
+            None => {
+              left.turned_down = receiver.speech().deliver(&delivery).await;
+
+              Ok((kept, kept))
+            }
+          }
+        }
+      }
+    }
     Road::Service(key) => match receiver.speech().act_as_agent(&key, &request).await {
       // A service's road sends through that service; the room's own store keeps a copy beside it, which
       // the console and every other reader of the room's conversation read, and which goes on to the room's
@@ -566,7 +593,21 @@ async fn carry(
       // the voice the send went out in, the one the road answers the room by where it names one. A road that
       // carried the line and gave it no number leaves it in the room all the same, kept under the number the
       // record gives it.
-      Ok(id) => match voice_gone_out(receiver, &key, &request).await {
+      Ok(ChatSent {
+        message_id: id,
+        missed,
+      }) if id.is_none() && !missed.is_empty() && sent_files(&send, &missed).is_empty() => {
+        let nothing = LeftOut {
+          missed,
+          ..LeftOut::default()
+        };
+
+        Err(Unsent::nothing_went(nothing.why().unwrap_or_default()))
+      }
+      Ok(ChatSent {
+        message_id: id,
+        missed,
+      }) => match voice_gone_out(receiver, &key, &request).await {
         Err(why) => Err(Unsent {
           reason: format!(
             "the {key} road carried the line, and the room's voice could not be read to keep it: {why}"
@@ -578,14 +619,28 @@ async fn carry(
           let line = KeptLine {
             sent: Some((&key, id)),
             voice,
+            files_follow: !sent_files(&send, &missed).is_empty(),
             ..line
           };
           let kept = match &speech {
             Some(Speech::Taken(..)) => {
               receiver.speech().kept_carrying(&line, Carried::Send(send.clone())).await
             }
-            _ => kept_filed(receiver, &line, &request, &key).await,
+            _ => match kept_keeping(receiver, &line, &request, &key, &missed).await {
+              Ok((delivery, unkept)) => {
+                left.unkept = unkept;
+                left.turned_down = receiver.speech().deliver(&delivery).await;
+
+                Ok(delivery.message_id)
+              }
+              Err(why) => Err(why),
+            },
           };
+
+          if let Err(why) = &kept {
+            left.unkept = none_kept(&send, &missed, &why.to_string());
+          }
+          left.missed = missed;
 
           match (id, kept) {
             (_, Ok(kept)) => Ok((id.unwrap_or(kept), kept)),
@@ -690,31 +745,32 @@ async fn carry(
   judge(receiver, chat_id, Some(kept), "send", "SENT", None, Some(now_ms() - started)).await;
   attach_judgements(receiver, chat_id, kept, reply.round_started_at.unwrap_or(started)).await;
 
+  let unattached = left.refusal(Some(message_id)).filter(|_| files);
+
+  if let Some(why) = &unattached {
+    eprintln!("chat {chat_id}: {why}");
+  }
+
   Ok(Sent {
     message_id: Some(message_id),
     text: text.to_owned(),
     held,
+    unattached,
   })
 }
 
-// A send kept in the room's record and carried on to its providers, the files it hands over kept with the line
-// before it goes on.
-async fn kept_filed(
+// A send kept in the room's record with the files it hands over, not yet carried on, and the files not kept.
+async fn kept_keeping(
   receiver: &Receiver,
   line: &KeptLine<'_>,
   request: &ChatSendRequest,
   via: &str,
-) -> Result<i64, NotSaid> {
-  let speech = receiver.speech();
-  let delivery = speech.kept_uncarried(line, Carried::Send(request.send.clone())).await?;
+  missed: &[MissedPicture],
+) -> Result<(Delivery, Vec<Unkept>), NotSaid> {
+  let delivery = receiver.speech().kept_uncarried(line, Carried::Send(request.send.clone())).await?;
+  let unkept = keep_sent_files(receiver, via, request, delivery.message_id, missed).await;
 
-  if let Err(why) = keep_sent_files(receiver, via, request, delivery.message_id, &[]).await {
-    eprintln!("chat {}: a file of the answer was not kept: {}", request.room_id, why.detail);
-  }
-
-  speech.deliver(&delivery).await;
-
-  Ok(delivery.message_id)
+  Ok((delivery, unkept))
 }
 
 // The voice a line of the agent's live talk was said over, so a talk whose voice changed shows it.
@@ -847,7 +903,7 @@ impl ReadyLine {
     let Some((key, request)) = &self.send else {
       return keep_and_copy(receiver, agent, &kept).await.map(Some);
     };
-    let number = receiver.speech().act_as_agent(key, request).await?;
+    let number = receiver.speech().act_as_agent(key, request).await?.message_id;
 
     match voice_gone_out(receiver, key, request).await {
       Ok(voice) => {
