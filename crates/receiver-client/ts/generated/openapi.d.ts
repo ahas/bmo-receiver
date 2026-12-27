@@ -535,6 +535,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live-talks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many rooms a live talk stands in, as rooms. */
+        get: operations["liveTalks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notice-switches": {
         parameters: {
             query?: never;
@@ -1525,7 +1542,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /** The account's live talk switched on at since said to be sending sound still, its body account and since. */
+        put: operations["renewLiveTalk"];
         /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows, the names its hearing is to be told of and betweenLinesMs, the pause its listener leaves between two of the agent's lines that would otherwise touch. */
         post: operations["openLiveTalk"];
         /** The account's live talk switched on at since let go, its body account and since. */
@@ -5812,6 +5830,35 @@ export interface operations {
             };
         };
     };
+    liveTalks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     noticeSwitches: {
         parameters: {
             query?: never;
@@ -8146,6 +8193,41 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-route, no-talk, room-archived, private-room, unkept, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    renewLiveTalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-talk, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
