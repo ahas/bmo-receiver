@@ -601,6 +601,10 @@ impl Conversations {
       picture["speaker"] = speaker;
     }
 
+    if self.answers_talk(chat_id) {
+      picture["thinking"] = json!(self.thinks(chat_id));
+    }
+
     let pictured = self.0.receiver.news().begin_round(&picture);
 
     self.state().pictured.insert(chat_id, pictured);
@@ -620,6 +624,12 @@ impl Conversations {
     let mut record = Record::default();
     // A round's future holds the whole of its asking: it stands on the heap, not on a worker's stack.
     let ended = rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await;
+
+    // A round that failed before its send was over never came to say its thinking is.
+    if self.answers_talk(chat_id) {
+      self.0.receiver.news().think_rounds(chat_id, false);
+    }
+
     let ended = self.cut_or(&round, ended).await;
     let talked = matches!(
       &ended,

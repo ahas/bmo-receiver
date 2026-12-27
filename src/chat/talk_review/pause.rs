@@ -27,6 +27,11 @@ impl Pauses {
     self.0.cut.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
+  /// Whether a talk asked this round to stop.
+  pub fn asked(&self, round: &str) -> bool {
+    self.cut().contains(round)
+  }
+
   /// Whether a talk asked this round to stop, which is then forgotten.
   pub fn take(&self, round: &str) -> bool {
     self.cut().remove(round)

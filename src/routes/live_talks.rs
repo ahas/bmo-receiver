@@ -517,9 +517,14 @@ async fn taken(
   }
 
   let kept_ms = started.elapsed().as_millis() as i64;
+  talk.floor.asked(message, !more);
+  receiver.news().think_rounds(talk.room, talk.floor.thinks());
+
   if let Err(why) = woken(&receiver, &kept, &context).await {
     eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
   }
+
+  talk.floor.handed();
 
   talk.floor.came(message, &heard.text);
 
@@ -625,6 +630,10 @@ pub async fn rest(State(served): State<Served>, writable: WritableRoom) -> Answe
   writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
 
   let _ordered = talk.order.lock().await;
+
+  talk.floor.rested(asked.message_id, false);
+  receiver.news().think_rounds(room, talk.floor.thinks());
+
   let woke = talk_lane::rested(&receiver, room, &talk.supervisor, &asked.talk, asked.message_id)
     .await
     .map_err(store)?;

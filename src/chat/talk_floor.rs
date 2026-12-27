@@ -28,6 +28,16 @@ struct Said {
   // How many parts have come, and the latest of them with its words.
   parts: u64,
   latest: Option<(i64, String)>,
+  asked: Option<Asked>,
+}
+
+// The latest words handed on to be answered: whether their speaker is done with them, whether a round has answered
+// them, and whether they are still on their way to the lane that answers.
+struct Asked {
+  message: i64,
+  finished: bool,
+  done: bool,
+  handing: bool,
 }
 
 // Words being heard: since when, epoch ms, and until when they are waited for.
@@ -122,6 +132,47 @@ impl Floor {
     said.told = true;
     said.taken_back = 0;
     said.unsounded.retain(|(line, _)| *line != message);
+  }
+
+  /// The words `message` about to be handed on, `finished` where their speaker is done; on their way until `handed`.
+  pub fn asked(&self, message: i64, finished: bool) {
+    self.state().asked = Some(Asked {
+      message,
+      finished,
+      done: false,
+      handing: true,
+    });
+  }
+
+  /// Nobody spoke after `message`: its speaker is done, and where it `woke` the talk it is to be answered again,
+  /// on its way until `handed`.
+  pub fn rested(&self, message: i64, woke: bool) {
+    let mut said = self.state();
+
+    if let Some(asked) = said.asked.as_mut().filter(|asked| asked.message == message) {
+      asked.finished = true;
+      asked.done &= !woke;
+      asked.handing |= woke;
+    }
+  }
+
+  /// What was on its way has reached the lane that answers.
+  pub fn handed(&self) {
+    if let Some(asked) = self.state().asked.as_mut() {
+      asked.handing = false;
+    }
+  }
+
+  /// A round left nothing of the latest words to answer; words still on their way were not the round's.
+  pub fn answered(&self) {
+    if let Some(asked) = self.state().asked.as_mut() {
+      asked.done |= !asked.handing;
+    }
+  }
+
+  /// Whether finished words wait for their answer.
+  pub fn thinks(&self) -> bool {
+    self.state().asked.as_ref().is_some_and(|asked| asked.finished && !asked.done)
   }
 
   /// How many parts the talk has been told so far.

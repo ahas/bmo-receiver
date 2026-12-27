@@ -226,6 +226,26 @@ impl Events {
     hub.redraw();
   }
 
+  /// Whether the room's rounds that answer a live talk are thinking over finished words. A round that says nothing
+  /// of it stays so; the picture goes out again where one changed.
+  pub fn think_rounds(&self, chat_id: i64, on: bool) {
+    let mut hub = self.hub();
+    let mut changed = false;
+
+    for round in hub.rounds.values_mut().filter(|round| round["chatId"] == chat_id) {
+      if let Some(thinking) = round.get_mut("thinking")
+        && *thinking != on
+      {
+        *thinking = json!(on);
+        changed = true;
+      }
+    }
+
+    if changed {
+      hub.redraw();
+    }
+  }
+
   /// A round of this process's own over.
   pub fn end_round(&self, id: u64) {
     self.let_go(|hub| hub.rounds.remove(&id).is_some());
@@ -610,6 +630,10 @@ impl News for Events {
 
   fn move_round(&self, id: u64, message_ids: &[i64]) {
     self.move_round(id, message_ids)
+  }
+
+  fn think_rounds(&self, chat_id: i64, on: bool) {
+    self.think_rounds(chat_id, on)
   }
 
   fn end_round(&self, id: u64) {

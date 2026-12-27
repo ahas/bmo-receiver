@@ -686,7 +686,18 @@ pub async fn rested(
 
   let told = fill_marks(&policy().rested, &[("message", &message.to_string())]);
 
+  let held = receiver.live_talks().named(talk);
+
+  if let Some(held) = &held {
+    held.floor.rested(message, true);
+    receiver.news().think_rounds(room, held.floor.thinks());
+  }
+
   conversations.instruct_now(room, told).await;
+
+  if let Some(held) = &held {
+    held.floor.handed();
+  }
 
   Ok(true)
 }

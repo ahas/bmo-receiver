@@ -362,6 +362,20 @@ impl Conversations {
 
     let asked = self.0.carrying.carry(&asking, &held, &follower).await;
     let carried = follower.finish();
+
+    if self.answers_talk(chat_id) {
+      let pushed = carried
+        .as_ref()
+        .is_some_and(|carried| carried.shown.iter().any(|word| word.chat_id == chat_id));
+      // A talk's stop gives the words back, where a person's leaves them with no answer to come.
+      let left = asked
+        .as_ref()
+        .is_err_and(|why| !matches!(why, Failure::Stopped) || self.0.receiver.talk_pauses().asked(round));
+      let given_back = left && (pushed || !record.took.is_empty());
+
+      self.thought(chat_id, given_back);
+    }
+
     let mut pushed: Vec<Inbound> = vec![];
     let mut read_elsewhere = false;
 

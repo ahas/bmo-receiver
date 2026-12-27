@@ -925,7 +925,8 @@ and `external` otherwise.
   `messageId`, the one it reads last; words it takes while it works — pushed into it, or shown under a question of
   its round — move it on for its own room's messages, so from then it names the newest of them as the one it reads
   last, among the rest it read. Another room's words pushed into its working round clear their own room's queued
-  mark and enter neither its `messageIds` nor its `messageId`. A queued message is let go once a round of its room
+  mark and enter neither its `messageIds` nor its `messageId`. A round that answers a live talk carries `thinking`,
+  true while finished words wait for its answer and false once its send is over; no other round carries it. A queued message is let go once a round of its room
   has read it — every message the round read, those it took while it worked among them, not only the last — or once
   the working round of its lane read it in a cross-room push, or when another is put in after it. With none of them
   standing, it is empty.

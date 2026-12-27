@@ -1,6 +1,7 @@
 //! The look back over a live talk (docs/messages.md, 「Looking back over a talk」): what it is found by, when the
 //! supervisor is asked, and that no talk meets it.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use bmo_receiver::chat::live::{self, Part, Talk};
 use bmo_receiver::chat::talk_floor::Floor;
 use bmo_receiver::chat::talk_review::findings::{self, Review};
 use bmo_receiver::chat::talk_review::{self, Kind, Trace, due};
+use bmo_receiver::events::Events;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Inbound, rows};
 use bmo_receiver::roads::providers::SaidBy;
@@ -19,7 +21,9 @@ use receiver_policy::talk_review::TALK_REVIEW;
 
 use crate::integration::common::helpers::{said_in, until};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
-use crate::integration::talk_lanes::{HELD, MAIN, ROOM, Talking, WORK, answering, talking};
+use crate::integration::talk_lanes::{
+  HELD, MAIN, ROOM, Talking, WORK, answering, talking, talking_with, thinking,
+};
 
 fn reviewing() -> Value {
   json!({ "liveReview": true })
@@ -346,4 +350,33 @@ async fn a_review_a_person_stopped_is_let_go_as_before() {
   talk.rests().await;
 
   assert_eq!(row(&talk, "look back over it").await, instructions::why::STOPPED);
+}
+
+#[tokio::test]
+async fn a_review_never_shows_as_thinking_and_the_words_it_was_told_do_once_a_talk_stops_it() {
+  let events = Arc::new(Events::new());
+  let session = answering().holding_sends(&[1, 2]);
+  let talk = talking_with(session, reviewing(), HELD, HELD, Some(events.clone())).await;
+  let shown = || thinking(&events.picture());
+
+  let agency = &talk.front.standing.agency;
+
+  agency.interrupt_lingers.store(true, Ordering::SeqCst);
+  queued(&talk, "talk-review", "look back over it").await;
+  delivered_at(&talk, later()).await;
+  until("the review's send", || talk.session.working()).await;
+  talk.open().await;
+  until("the stop asked", || !agency.interrupts.lock().unwrap().is_empty()).await;
+  talk.part(1, "an invented question").await;
+  talk.reaches("an invented question").await;
+  assert_eq!(shown(), [None]);
+
+  talk.session.end_as(Some(json!({ "outcome": "stopped" })));
+  talk.session.let_go();
+  until("the words again", || sent(&talk, "an invented question") == 1).await;
+  assert_eq!(shown(), [Some(true)]);
+
+  talk.session.end_as(None);
+  talk.session.let_go();
+  talk.rests().await;
 }

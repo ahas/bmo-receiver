@@ -20,6 +20,7 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::talk_floor::Floor;
 use bmo_receiver::chat::{live, room_brief, situation, talk_handdown, talk_lane};
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::events::Events;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::wake::rest::lifting_kind;
 use bmo_receiver::receiver::{Room, Runner as _, rows};
@@ -62,6 +63,23 @@ pub(super) async fn talking(
   grace: Duration,
   idle: Duration,
 ) -> Talking {
+  talking_with(session, settings, grace, idle, None).await
+}
+
+// A talk answered apart whose screens hear the receiver's news through the stream returned with it.
+async fn talking_on_screen(session: StandInSession) -> (Talking, Arc<Events>) {
+  let events = Arc::new(Events::new());
+
+  (talking_with(session, apart(), HELD, HELD, Some(events.clone())).await, events)
+}
+
+pub(super) async fn talking_with(
+  session: StandInSession,
+  settings: Value,
+  grace: Duration,
+  idle: Duration,
+  events: Option<Arc<Events>>,
+) -> Talking {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -82,6 +100,10 @@ pub(super) async fn talking(
     .speaking_within(Duration::from_secs(10))
     .with_situation_updates(true)
     .renewing_notes_after(Duration::from_millis(10));
+
+  if let Some(events) = events {
+    standing.receiver = standing.receiver.with_news(events);
+  }
 
   let receiver = standing.receiver.clone();
   let session = Arc::new(session);
@@ -2260,4 +2282,110 @@ async fn a_voiced_lifting_held_back_for_newer_words_is_said_once_by_its_round() 
   );
   assert_eq!(talk.handed("the limit has lifted"), [MAIN]);
   assert!(talk.riding().await.is_empty());
+}
+
+// What each round of the talk's room in a picture says of thinking.
+pub(super) fn thinking(picture: &Value) -> Vec<Option<bool>> {
+  let rounds = picture["rounds"].as_array().unwrap().iter();
+
+  rounds
+    .filter(|round| round["chatId"] == ROOM)
+    .map(|round| round["thinking"].as_bool())
+    .collect()
+}
+
+#[tokio::test]
+async fn a_talk_s_round_says_it_thinks_only_over_finished_words_not_yet_answered() {
+  let (talk, events) = talking_on_screen(answering().holding_sends(&[1, 2, 3, 4, 5])).await;
+  let shown = || thinking(&events.picture());
+  let over = || async {
+    talk.session.let_go();
+    talk.rests().await;
+    until("the send's end in the picture", || shown().is_empty()).await;
+  };
+
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  assert_eq!(shown(), [Some(false)]);
+  over().await;
+
+  let unfinished = talk.unfinished("the thing is").await;
+
+  until("the unfinished part's send", || talk.session.working()).await;
+  assert_eq!(shown(), [Some(false)]);
+  over().await;
+
+  assert!(talk.quiet(unfinished).await);
+  until("the send after the quiet", || talk.session.working()).await;
+  assert_eq!(shown(), [Some(true)]);
+
+  talk.unfinished("and also").await;
+  assert_eq!(shown(), [Some(false)]);
+  talk.part(2, "that was all").await;
+  assert_eq!(shown(), [Some(true)]);
+  talk.reaches("that was all").await;
+  over().await;
+
+  // The round that said nothing answered them.
+  let lane = talk.runner.lane(LIVE).unwrap();
+
+  lane.instruct(ROOM, "a job came to its end".to_owned(), None, None, Vec::new()).await;
+  until("the instruction's send", || talk.session.working()).await;
+  assert_eq!(shown(), [Some(false)]);
+  over().await;
+
+  talk.part(3, "a finished question").await;
+  until("the finished part's send", || talk.session.working()).await;
+  assert_eq!(shown(), [Some(true)]);
+  over().await;
+}
+
+#[tokio::test]
+async fn a_failed_talk_round_stops_thinking_before_it_leaves_the_picture() {
+  let (talk, events) = talking_on_screen(answering().failing("a word said aloud")).await;
+
+  talk.open().await;
+  talk.rests().await;
+  talk.part(1, "a word said aloud").await;
+  until("the working session's try", || {
+    talk.handed("a word said aloud").contains(&MAIN.to_owned())
+  })
+  .await;
+  talk.rests().await;
+  until("the sends' end in the picture", || thinking(&events.picture()).is_empty()).await;
+
+  let mut seen: Vec<Vec<Option<bool>>> = events
+    .held()
+    .iter()
+    .filter(|event| event["type"] == "live")
+    .map(|event| thinking(&event["live"]))
+    .collect();
+
+  seen.dedup();
+
+  assert!(seen.contains(&vec![Some(true)]), "{seen:?}");
+  assert!(!seen.windows(2).any(|pair| pair[0] == [Some(true)] && pair[1].is_empty()), "{seen:?}");
+}
+
+#[tokio::test]
+async fn a_working_round_beside_a_talk_answered_apart_says_nothing_of_thinking_and_leaves_it() {
+  let (talk, events) = talking_on_screen(answering().holding_sends(&[1, 2])).await;
+
+  let shown = || thinking(&events.picture());
+  let working = talk.runner.lane(MAIN).unwrap();
+
+  working.instruct(ROOM, "a job came to its end".to_owned(), None, None, Vec::new()).await;
+  until("the working session's send", || talk.session.working()).await;
+  talk.open().await;
+  until("the talk's send", || talk.session.carried().len() == 2).await;
+  talk.part(1, "a finished question").await;
+  assert_eq!(shown(), [None, Some(true)]);
+
+  // The working session's send was held first, so it ends first.
+  talk.session.let_go();
+  until("the working round's end", || shown().len() == 1).await;
+  assert_eq!(shown(), [Some(true)]);
+
+  talk.session.let_go();
+  talk.rests().await;
 }

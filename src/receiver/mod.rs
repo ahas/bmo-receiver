@@ -229,6 +229,8 @@ pub trait News: Send + Sync {
 
   fn move_round(&self, _id: u64, _message_ids: &[i64]) {}
 
+  fn think_rounds(&self, _chat_id: i64, _on: bool) {}
+
   fn end_round(&self, _id: u64) {}
 
   fn picture(&self) -> Value {

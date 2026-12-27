@@ -241,6 +241,9 @@ talk」).
 - **A working send takes a part at once:** words pushed into it that hold a part ask the program to read them now
   rather than at its next step, which a sound waits for (agency's `docs/agent-control.md`, 「Words that arrive while a
   send is working」).
+- **The live picture says when the agent is thinking:** from a part said to its end, or the quiet after one, until
+  a round leaves nothing of it to answer, the answering round carries `thinking` true (`docs/receiver.md`, 「The
+  event stream」).
 - **A part no send read is answered after a restart** as any unread words are. Its sound leads up to no later words.
 
 ### What a talk is looked back over by

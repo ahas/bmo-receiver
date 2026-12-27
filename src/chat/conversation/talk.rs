@@ -1,10 +1,57 @@
-//! What a talk's lane asks of its conversations as the talk ends: the words it did not read, and its summary.
+//! What a live talk asks of the conversations: whether the lane that answers it is thinking over its words, and
+//! as it ends the words it did not read and its summary.
 
 use std::collections::HashSet;
 
 use super::*;
 
 impl Conversations {
+  // Whether this lane answers a live talk in the room: the room's own lane, or the one a talk not answered apart
+  // is left to.
+  pub(super) fn answers_talk(&self, chat_id: i64) -> bool {
+    let receiver = &self.0.receiver;
+
+    match self.live_room() {
+      Some(room) => room == chat_id,
+      None => {
+        !receiver.talk_lanes().answers(chat_id)
+          && receiver.live_talks().talk_in(chat_id, self.agent()).is_some()
+      }
+    }
+  }
+
+  // Whether the talk this lane answers in the room waits for an answer to finished words.
+  pub(super) fn thinks(&self, chat_id: i64) -> bool {
+    let talk = self.0.receiver.live_talks().talk_in(chat_id, self.agent());
+
+    talk.is_some_and(|talk| talk.floor.thinks())
+  }
+
+  // A round's thinking over. The talk's words are answered unless some still wait, or `given_back` says the round
+  // failed and leaves words for another.
+  pub(super) fn thought(&self, chat_id: i64, given_back: bool) {
+    let waiting = {
+      let state = self.state();
+      let unread = state
+        .active
+        .get(&chat_id)
+        .is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty());
+
+      unread
+        || state.queue.contains_key(&chat_id)
+        || state.delivering.values().any(|delivery| delivery.chat_id == chat_id)
+    };
+
+    if !waiting
+      && !given_back
+      && let Some(talk) = self.0.receiver.live_talks().talk_in(chat_id, self.agent())
+    {
+      talk.floor.answered();
+    }
+
+    self.0.receiver.news().think_rounds(chat_id, false);
+  }
+
   /// Every word of a room's waiting in this lane taken out of it, oldest first, each with what its road said of
   /// the room, and the room's conversation closed.
   pub async fn drain(&self, chat_id: i64) -> Vec<(Inbound, Room)> {

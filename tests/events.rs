@@ -280,3 +280,26 @@ fn tells_the_present_with_no_id_outside_the_ring_and_hands_what_stands_after_the
   assert!(standing > live, "what stands comes after the replay and the picture: {opening}");
   assert_eq!(opening.matches("\"type\":\"typing\"").count(), 1);
 }
+
+#[test]
+fn tells_only_the_rounds_that_say_whether_they_think_and_draws_again_only_on_a_change() {
+  let events = Events::new();
+
+  events.begin_round(json!({ "chatId": -101, "thinking": false }));
+  events.begin_round(json!({ "chatId": -101 }));
+  events.begin_round(json!({ "chatId": -102, "thinking": false }));
+
+  let drawn = events.held().len();
+
+  events.think_rounds(-101, true);
+
+  assert_eq!(
+    events.picture()["rounds"],
+    json!([{ "chatId": -101, "thinking": true }, { "chatId": -101 }, { "chatId": -102, "thinking": false }])
+  );
+  assert_eq!(events.held().len(), drawn + 1);
+
+  events.think_rounds(-101, true);
+
+  assert_eq!(events.held().len(), drawn + 1);
+}
