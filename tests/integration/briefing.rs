@@ -1424,6 +1424,55 @@ async fn a_brief_the_engine_needs_spoken_is_refused_and_taken_once_asked_again_w
 }
 
 #[tokio::test]
+async fn a_summary_the_engine_needs_spoken_is_refused_and_taken_once_asked_again_with_them() {
+  const SENTENCE: &str = "write the whole line in spoken";
+
+  let (written, spoken) = unread("de");
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1),
+    Some(VOICE),
+  )
+  .await;
+
+  notice_round(&owner).await;
+  let said = sent(&owner, OWNER, say(&written)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  let message = last_message(&owner).await;
+  needing_spoken(&owner, SENTENCE);
+
+  let summary = |spoken: Option<&str>| {
+    let Act::Brief(input) = brief(BriefKind::Summary, message, &written, None, None) else {
+      unreachable!("brief makes a brief")
+    };
+
+    said_in(
+      Act::Brief(BriefInput {
+        spoken: spoken.map(str::to_owned),
+        ..input
+      }),
+      "de",
+    )
+  };
+  let refused = sent(&owner, OWNER, summary(None)).await;
+
+  assert_eq!(refused["refusal"].as_str(), Some(SENTENCE), "{refused}");
+  assert!(owner.standing.voice.briefed().is_empty());
+
+  let made = sent(&owner, OWNER, summary(Some(&spoken))).await;
+
+  assert!(made.get("refusal").is_none(), "{made}");
+
+  let briefed = owner.standing.voice.briefed();
+
+  assert_eq!(
+    (briefed[0].kind.as_str(), briefed[0].spoken.as_deref(), briefed[0].language.as_deref()),
+    ("summary", Some(spoken.as_str()), Some("de"))
+  );
+}
+
+#[tokio::test]
 async fn each_line_a_round_says_aloud_is_spoken_for_itself() {
   const FIRST: &str = "The first thing said aloud.";
   const SECOND: &str = "And then a second one.";
