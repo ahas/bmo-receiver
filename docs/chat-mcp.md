@@ -27,7 +27,8 @@ makes it a number.
   optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes into
   another room only on the owner's word, its message named as `ownerMessage`, and a job sends none of them
   (`docs/room-files.md`). It is for a file a room saves or opens;
-  a picture a room is to look at goes through `photo`, and the entry's manual says so.
+  a picture a room is to look at goes through `photo`, and the entry's manual says so. Sounds a person is to
+  choose among go one per call with a numbered `caption`, and the manual says so too.
 - **`speak`**: the `text` said aloud, with an optional `spoken` the caller wrote for the ear and its `language`,
   which the engine checks before the line goes out, an optional `emotion` and an optional `alerts`, the notification sounds heard inside the note, which the
   manual leaves to the agents told to use them and the schema describes: in the room its own round works in, or any other

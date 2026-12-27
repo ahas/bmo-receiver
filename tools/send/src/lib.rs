@@ -41,7 +41,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "file",
-    "Send a file from this machine, or several as one album, with no caption.",
+    "Send a file from this machine, or several as one album. Sounds a person is to choose among go one file per call, each with a `caption` that opens with its number.",
     "file.json",
     input_schema::<FileInput>,
     REACHES_OUT,

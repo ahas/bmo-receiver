@@ -43,7 +43,7 @@ shown = ["pictures", "caption"]
 [[entry]]
 namespace = "bmo"
 name = "file"
-description = "Send a file from this machine, or several as one album, with no caption."
+description = "Send a file from this machine, or several as one album. Sounds a person is to choose among go one file per call, each with a `caption` that opens with its number."
 manual = "file.md"
 input = "file.json"
 hints = { open_world = true }

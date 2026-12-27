@@ -1,7 +1,11 @@
 # bmo/file
 
 Send one file from this machine for the room to save or open, or several files as one album. A picture the room is
-to look at goes with `bmo/photo`. What you say of the files goes into your answer.
+to look at goes with `bmo/photo`. What you say of the files goes into your answer, or into `caption` where the
+words belong with the files.
+
+Sounds a person is to choose among are never sent as an album. Send one call per sound, with a `caption` that
+opens with its number and says what it is.
 
 ## Arguments
 
@@ -24,13 +28,14 @@ to look at goes with `bmo/photo`. What you say of the files goes into your answe
 - `via`: the road to send on; default: in this round's own room the road this round answers on, in any other room
   that room's own road. Pass it only when the room is reached on more
   than one road.
-- `caption`: words with the files. In your own round's room a caption is refused; leave it out and put the words
-  in your answer.
+- `caption`: words with the files; default: none. In any room you answer, this round's own included, it goes out
+  with the files. For a room another supervisor answers, it is handed to that supervisor with them.
 
 ## Examples
 
     bmo use bmo/file --json '{"chat": <chat id>, "files": [{"path": "/path/to/report.pdf"}]}'
     bmo use bmo/file --json '{"chat": <chat id>, "files": [{"path": "/path/to/a.csv", "name": "march.csv"}, {"path": "/path/to/b.csv"}]}'
+    bmo use bmo/file --json '{"chat": <chat id>, "files": [{"path": "/path/to/take-1.mp3"}], "caption": "1. Slow piano intro"}'
 
 ## The answer
 
@@ -39,6 +44,7 @@ Plain text lines:
 - `sent <name> to chat <chat>` for one file.
 - `sent N of M files as an album to chat <chat>` for several, after `not sent as files (N):` with each file and why
   when some did not go.
+- With a `caption`, in a room you answer: `Said to chat <room> as message <id>.` in place of the lines above.
 - Outside your own round (a job, a worker), or with a `caption` for a room another supervisor answers, the files
   are handed to the room's supervisor instead, and the answer is `Handed to <agent>, the supervisor of chat <room>
   (order <id>); nothing went out on this call, so do not send it again.`

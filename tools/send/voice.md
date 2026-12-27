@@ -3,7 +3,8 @@
 Send a voice note, an OGG/Opus file on this machine, into a room. In the room this round answers, or any
 other room you answer, it goes out at once as your message. Only a room another supervisor answers gets it
 as a handed order for that supervisor, and nothing goes out on this call. To say words aloud in the room
-this round answers, call `bmo/speak`.
+this round answers, call `bmo/speak`. Voice notes a person is to choose
+among go one per call, each with a `caption` that opens with its number.
 
 ## Arguments
 
