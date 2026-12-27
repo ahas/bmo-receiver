@@ -8,7 +8,7 @@ use ::federation::crypto::{self, FileRef, Plaintext, RoomKey};
 use ::federation::events::Kind;
 use ::federation::ids::{EventId, RoomId, UserId};
 use ::federation::resolve::{Resolution, resolve};
-use bmo_chat_client::{ChatSend, ChatSticker};
+use bmo_chat_client::{AlbumItem, ChatSend, ChatSticker};
 use futures_util::future::BoxFuture;
 use receiver_codes::{Code, FederationRefusal};
 use receiver_policy::roads::ROADS;
@@ -19,6 +19,7 @@ use super::intake::{self, NotTaken};
 use super::keys::drawn;
 use super::{Federation, store, supervisors};
 use crate::now_ms;
+use crate::receiver::files;
 use crate::roads::Federated;
 use crate::roads::providers::{self, Carriage, Carried, Delivery, Outcome, SaidBy};
 use crate::store::Fault;
@@ -218,13 +219,47 @@ impl Outgoing {
           caption.clone().unwrap_or_else(|| said.clone()),
           vec![attached("voice.ogg", "audio/ogg", audio.read().await?)],
         ),
-        ChatSend::Photo { caption, .. } | ChatSend::Album { caption, .. } => (
+        ChatSend::Photo { caption, .. } => (
           caption.clone().unwrap_or_default(),
           self.pictures(delivery.chat_id, delivery.message_id).await?,
+        ),
+        ChatSend::Album { items, caption } => (
+          caption.clone().unwrap_or_default(),
+          self.album(delivery.chat_id, delivery.message_id, items).await?,
         ),
         _ => return Err(Unwritten::Other("a federated room carries no such send".to_owned())),
       },
     })
+  }
+
+  // An album's pictures are read as the record keeps them, its other files from the bytes the send holds.
+  async fn album(
+    &self,
+    chat_id: i64,
+    message_id: i64,
+    items: &[AlbumItem],
+  ) -> Result<Vec<Attached>, Unwritten> {
+    let others: Vec<_> = items
+      .iter()
+      .filter_map(|item| match item {
+        AlbumItem::File(file) if files::kind_of(&file.mime) != "image" => Some(file),
+        _ => None,
+      })
+      .collect();
+    let mut read = match others.len() == items.len() {
+      true => Vec::new(),
+      false => self.pictures(chat_id, message_id).await?,
+    };
+
+    for file in others {
+      read.push(Attached {
+        name: file.name.clone(),
+        mime: file.mime.clone(),
+        bytes: file.bytes.read().await?,
+      });
+    }
+
+    Ok(read)
   }
 
   // A picture send names its pictures by address, so they are read as the record keeps them.

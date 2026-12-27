@@ -645,3 +645,51 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
   );
   room.over().await;
 }
+
+#[tokio::test]
+async fn a_voice_note_and_a_sound_file_sent_with_a_caption_are_each_kept_as_one_message() {
+  let room = Working::new().await;
+  let note = room.data.join("note.ogg");
+
+  std::fs::write(&note, b"OggS-sound").unwrap();
+  room.queued(Some(&[]));
+
+  let path = note.to_string_lossy().into_owned();
+  let voice = Act::Voice(VoiceInput {
+    chat: None,
+    via: None,
+    path: path.clone(),
+    caption: Some("Read with the sound".to_owned()),
+    said: Some("what the sound says".to_owned()),
+    transcript: None,
+    reply_to: None,
+    as_is: vec![],
+  });
+  let file = Act::File(FileInput {
+    chat: None,
+    via: None,
+    files: vec![FileToSend { path, name: None }],
+    caption: Some("The file and its words".to_owned()),
+    reply_to: None,
+    owner_message: None,
+    as_is: vec![],
+  });
+
+  for (act, words) in [(voice, "Read with the sound"), (file, "The file and its words")] {
+    assert_went(&room.sends(act).await);
+
+    let kept = room
+      .scratch
+      .texts(&format!(
+        r#"SELECT "message"."text" || '|' || coalesce("message"."file_state", '-') || '|' || "file"."kind"
+           FROM "messages" AS "message" JOIN "collected_items" AS "file" USING ("chat_id", "message_id")
+           WHERE "message"."chat_id" = {OWNER} AND "message"."text" LIKE '%{words}%'"#
+      ))
+      .await;
+
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(kept[0].ends_with("|-|audio"), "{kept:?}");
+    assert!(!kept[0].contains("what the sound says"), "{kept:?}");
+  }
+  room.over().await;
+}

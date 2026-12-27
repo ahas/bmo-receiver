@@ -29,7 +29,7 @@ use crate::receiver::speech::{KeptLine, NotSaid};
 use crate::receiver::{Receiver, rows};
 use crate::roads::providers::{self, Carried, Delivery};
 use crate::roads::{Road, added};
-use crate::verbs::sends::{keep_sent_files, kept_words};
+use crate::verbs::sends::{keep_sent_files, kept_words, sent_files};
 
 /// An answer bound for a room: the agent whose answer it is, its words, the message it answers, the road its words
 /// came in on, when the round that wrote it began and its name, and when the room said the earliest thing it
@@ -525,7 +525,6 @@ async fn carry(
     return Err(Unsent::nothing_went(why));
   }
   let kept_text = kept_words(&request);
-  let road_key = road.key().to_owned();
   // The answer as the room keeps it, which goes on to the room's other providers as the same send, its fold
   // with it.
   let line = KeptLine {
@@ -536,8 +535,8 @@ async fn carry(
     agent: Some(&agent),
     voice: None,
     line: None,
-    // A spoken answer's voice note is kept once the line stands.
-    files_follow: speech.is_some(),
+    // The files a send hands over are kept once the line stands.
+    files_follow: !sent_files(&send, &[]).is_empty(),
   };
   // A message whose sound is still to come is kept and carried on only once it has come or failed.
   let mut uncarried = None;
@@ -555,9 +554,7 @@ async fn carry(
         (kept, kept)
       })
       .map_err(|why| Unsent::nothing_went(why.to_string())),
-    Road::Record | Road::Federation => receiver
-      .speech()
-      .kept_carrying(&line, Carried::Send(send.clone()))
+    Road::Record | Road::Federation => kept_filed(receiver, &line, &request, Road::Record.key())
       .await
       .map(|kept| (kept, kept))
       .map_err(|why| Unsent::nothing_went(why.to_string())),
@@ -583,7 +580,12 @@ async fn carry(
             voice,
             ..line
           };
-          let kept = receiver.speech().kept_carrying(&line, Carried::Send(send.clone())).await;
+          let kept = match &speech {
+            Some(Speech::Taken(..)) => {
+              receiver.speech().kept_carrying(&line, Carried::Send(send.clone())).await
+            }
+            _ => kept_filed(receiver, &line, &request, &key).await,
+          };
 
           match (id, kept) {
             (_, Ok(kept)) => Ok((id.unwrap_or(kept), kept)),
@@ -660,13 +662,9 @@ async fn carry(
     trace_voice(receiver, &agent, chat_id, kept, *service).await;
   }
 
-  // A voice note's sound is kept with the message the room keeps, and its speech is told the line it went out as.
+  // A voice note's speech is told the line it went out as.
   match (speech, uncarried) {
     (Some(Speech::Made(voiced, _)), _) => {
-      if let Err(why) = keep_sent_files(receiver, &road_key, &request, kept, &[]).await {
-        eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
-      }
-
       // Before the line is named, since its listener may report it sounding from then on.
       if let Some(let_go) = &reply.let_go
         && let Some(talk) = receiver.live_talks().floor_in(chat_id, &agent)
@@ -697,6 +695,26 @@ async fn carry(
     text: text.to_owned(),
     held,
   })
+}
+
+// A send kept in the room's record and carried on to its providers, the files it hands over kept with the line
+// before it goes on.
+async fn kept_filed(
+  receiver: &Receiver,
+  line: &KeptLine<'_>,
+  request: &ChatSendRequest,
+  via: &str,
+) -> Result<i64, NotSaid> {
+  let speech = receiver.speech();
+  let delivery = speech.kept_uncarried(line, Carried::Send(request.send.clone())).await?;
+
+  if let Err(why) = keep_sent_files(receiver, via, request, delivery.message_id, &[]).await {
+    eprintln!("chat {}: a file of the answer was not kept: {}", request.room_id, why.detail);
+  }
+
+  speech.deliver(&delivery).await;
+
+  Ok(delivery.message_id)
 }
 
 // The voice a line of the agent's live talk was said over, so a talk whose voice changed shows it.

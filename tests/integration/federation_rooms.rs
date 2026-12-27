@@ -4,6 +4,9 @@
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::StatusCode;
+use bmo_chat_client::{AlbumItem, ChatSend, FileBody, FileItem};
+use bmo_receiver::receiver::speech::KeptLine;
+use bmo_receiver::roads::providers::Carried;
 use bmo_receiver::routes::routes;
 use room_calls::sends::{Act, Asked, Asker, StickerInput};
 use serde_json::json;
@@ -109,6 +112,43 @@ async fn words_wake_the_hosts_supervisor_and_its_answer_reaches_the_guest() {
     "{}",
     String::from_utf8_lossy(&said)
   );
+}
+
+#[tokio::test]
+async fn a_document_sent_with_a_caption_reaches_the_other_server_with_its_words() {
+  let (host, guest) = (server().await, server().await);
+  let own = owned_by(registration(AGENT, "Agent A", vec![], None), HOSTS);
+  host.standing.agency.registering(vec![own]);
+  let room = made(&host).await;
+  let there = joined(&guest, &invited(&host, room).await).await;
+  guest.delivers().await;
+
+  let album = ChatSend::Album {
+    items: vec![AlbumItem::File(FileItem {
+      name: "notes.pdf".to_owned(),
+      mime: "application/pdf".to_owned(),
+      bytes: FileBody::Inline(b"%PDF-notes".to_vec()),
+    })],
+    caption: Some("the notes".to_owned()),
+  };
+  let line = KeptLine {
+    chat_id: room,
+    text: "the notes",
+    reply_to: None,
+    sent: None,
+    agent: Some(AGENT),
+    voice: None,
+    line: None,
+    files_follow: false,
+  };
+  host.receiver.speech().kept_carrying(&line, Carried::Send(album)).await.unwrap();
+  host.delivers().await;
+
+  assert!(texts(&guest, there).await.contains(&"the notes".to_owned()));
+  let filed = format!(
+    r#"SELECT count(*) AS "n" FROM "collected_items" WHERE "chat_id" = {there} AND "stored_path" LIKE '%notes%'"#
+  );
+  assert_eq!(counted(&guest, filed).await, 1);
 }
 
 #[tokio::test]

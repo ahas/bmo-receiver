@@ -29,7 +29,8 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::speech::{BriefingAlert, NewBriefing};
 use room_calls::sends::{
-  Act, Alert, AlertMark, Asked, Asker, BriefInput, BriefKind, SayInput, SpeakInput, VoiceInput,
+  Act, Alert, AlertMark, Asked, Asker, BriefInput, BriefKind, FileInput, FileToSend, SayInput, SpeakInput,
+  VoiceInput,
 };
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -1700,6 +1701,65 @@ async fn a_line_said_into_another_room_takes_that_rooms_own_road_not_the_rounds(
       .await,
     ["road-a"]
   );
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn a_voice_note_and_a_sound_file_sent_with_a_caption_into_a_record_room_stay_one_message_each() {
+  const OGG: &[u8] = b"OggS-sound";
+
+  let owner = record_room().await;
+  let folder = tempfile::tempdir().unwrap();
+  let note = folder.path().join("note.ogg");
+
+  std::fs::write(&note, OGG).unwrap();
+  owner.standing.agency.grounding(1, &[folder.path()]);
+  owner.standing.web.admin("1".to_owned());
+
+  let mut agent = voiced(Some(VOICE));
+
+  agent.row.insert("ownerAccount".to_owned(), json!(1));
+  owner.standing.agency.registering(vec![agent]);
+
+  let voice = Act::Voice(VoiceInput {
+    chat: None,
+    via: None,
+    path: note.to_string_lossy().into_owned(),
+    caption: Some("Read with the sound".to_owned()),
+    said: Some("what the sound says".to_owned()),
+    transcript: None,
+    reply_to: None,
+    as_is: vec![],
+  });
+  let file = Act::File(FileInput {
+    chat: None,
+    via: None,
+    files: vec![FileToSend {
+      path: note.to_string_lossy().into_owned(),
+      name: None,
+    }],
+    caption: Some("The file and its words".to_owned()),
+    reply_to: None,
+    owner_message: None,
+    as_is: vec![],
+  });
+
+  for (count, act, words) in [(1, voice, "Read with the sound"), (2, file, "The file and its words")] {
+    let said = spoken_into(&owner, "record", act).await;
+
+    assert!(said.get("refusal").is_none(), "{said}");
+
+    let messages = shown(&owner).await;
+
+    assert_eq!(messages.len(), count, "{messages:#?}");
+
+    let last = &messages[count - 1];
+
+    assert!(last["text"].as_str().unwrap().contains(words), "{last}");
+    assert!(!last["text"].as_str().unwrap().contains("what the sound says"), "{last}");
+    assert_eq!(last["fileState"], Value::Null);
+    assert!(sounds(&owner).await.contains(&last["messageId"].to_string()));
+  }
   owner.session.let_go();
 }
 

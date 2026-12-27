@@ -637,8 +637,8 @@ pub fn kept_words(request: &ChatSendRequest) -> String {
 }
 
 /// What a send's words are, as the room's record keeps them: a line as it stands, a picture or an album under
-/// its caption, a file, a sound and a voice under the marks the policy keeps them with, a sticker as its emoji or
-/// a platform item under its title, else its key.
+/// its caption, a file, a sound and a voice under the marks the policy keeps them with (a voice note's caption
+/// before what it says), a sticker as its emoji or a platform item under its title, else its key.
 pub fn kept_line(send: &ChatSend) -> String {
   match send {
     ChatSend::Text { text, .. } => text.clone(),
@@ -647,7 +647,11 @@ pub fn kept_line(send: &ChatSend) -> String {
     }
     ChatSend::Document { file_name, .. } => fill_marks(&ROADS.record.document_kept, &[("name", file_name)]),
     ChatSend::Audio { file_name, .. } => fill_marks(&ROADS.record.audio_kept, &[("name", file_name)]),
-    ChatSend::Voice { said, .. } => fill_marks(&ROADS.record.voice_kept, &[("said", said)]),
+    ChatSend::Voice { said, caption, .. } => {
+      let words = caption.as_ref().filter(|caption| !caption.trim().is_empty()).unwrap_or(said);
+
+      fill_marks(&ROADS.record.voice_kept, &[("said", words)])
+    }
     ChatSend::Sticker(ChatSticker::Emoji { emoji }) => emoji.clone(),
     ChatSend::Sticker(ChatSticker::Item { item }) => item.title.clone().unwrap_or_else(|| item.id.clone()),
     ChatSend::Edit { text, .. } => text.clone(),
