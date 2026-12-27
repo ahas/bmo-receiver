@@ -551,8 +551,6 @@ struct Kept {
   since: Option<i64>,
   #[serde(default)]
   speaker: Option<i64>,
-  #[serde(default)]
-  pieces: Option<bool>,
 }
 
 fn key(room: i64) -> String {
@@ -906,7 +904,6 @@ async fn named_again(
   kept.exchange = setup.exchange;
   kept.since = Some(since);
   kept.speaker = Some(speaker);
-  kept.pieces = Some(setup.pieces);
 
   keep(receiver, room, &kept).await
 }
@@ -937,7 +934,6 @@ async fn opening_kept(
       ended_at: before.ended_at.filter(|_| same),
       since: Some(since),
       speaker: Some(speaker),
-      pieces: Some(setup.pieces),
     },
   )
   .await
@@ -1278,10 +1274,9 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
       .filter(|message| !own.contains(&message.message_id) && !sounds.contains(&message.message_id))
       .count();
 
-    if let (Some(since), Some(speaker), Some(pieces)) = (left.since, left.speaker, left.pieces) {
+    if let (Some(since), Some(speaker)) = (left.since, left.speaker) {
       let setup = Setup {
         exchange: left.exchange,
-        pieces,
       };
       let parts = u32::try_from(said).unwrap_or(u32::MAX);
 

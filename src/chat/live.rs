@@ -836,8 +836,8 @@ impl Talks {
       .open
       .iter()
       .rev()
-      .filter(|(_, talk)| talk.supervisor == supervisor && rooms.insert(talk.room))
-      .map(|(_, talk)| talk.clone())
+      .filter(|open| open.talk.supervisor == supervisor && rooms.insert(open.talk.room))
+      .map(|open| open.talk.clone())
       .collect()
   }
 
