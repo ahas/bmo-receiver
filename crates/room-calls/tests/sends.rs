@@ -281,6 +281,8 @@ fn a_line_a_spoken_talk_a_voice_note_and_a_caption_hold_words_and_nothing_else_d
     reply: false,
     reply_to: None,
     as_is: vec![],
+    about: None,
+    urgent: false,
   });
   let sticker = Act::Sticker(StickerInput {
     chat: None,
@@ -444,6 +446,8 @@ async fn a_line_of_several_lines_asked_of_a_receiver_that_does_not_answer_ends_w
       reply: false,
       reply_to: None,
       as_is: vec![],
+      about: None,
+      urgent: false,
     }),
   };
 
@@ -478,6 +482,8 @@ fn a_phrase_of_as_is_must_stand_in_the_acts_own_words() {
       reply: false,
       reply_to: None,
       as_is: as_is.iter().map(|phrase| (*phrase).to_owned()).collect(),
+      about: None,
+      urgent: false,
     });
 
     act.absent_as_is().map(str::to_owned)

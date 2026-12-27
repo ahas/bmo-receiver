@@ -32,6 +32,8 @@ fn say(text: &str, as_is: &[&str]) -> Act {
     reply: false,
     reply_to: None,
     as_is: as_is.iter().map(|phrase| (*phrase).to_owned()).collect(),
+    about: None,
+    urgent: false,
   })
 }
 

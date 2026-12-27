@@ -94,6 +94,12 @@ pub struct SayArgs {
   /// The words; read from standard input where none are given.
   #[arg(long)]
   pub text: Option<String>,
+  /// What the words are about, for a room a live talk's own session answers.
+  #[arg(long)]
+  pub about: Option<String>,
+  /// Waiting costs the person, for a room a live talk's own session answers.
+  #[arg(long)]
+  pub urgent: bool,
 }
 
 /// The words of `room registration`: one room's registration as the administrator named.
@@ -304,6 +310,8 @@ pub async fn room_say(
     reply: args.reply,
     reply_to: args.reply_to,
     as_is: vec![],
+    about: args.about,
+    urgent: args.urgent,
   };
 
   asked_sends::ask(&config.data_root, asker, Act::Say(input)).await

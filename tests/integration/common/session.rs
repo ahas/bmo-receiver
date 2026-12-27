@@ -636,6 +636,8 @@ pub async fn agent_says(
     reply: false,
     reply_to: None,
     as_is: vec![],
+    about: None,
+    urgent: false,
   });
   let request = Request::post("/sends")
     .header("authorization", format!("Bearer {TOKEN}"))

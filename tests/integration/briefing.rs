@@ -1099,6 +1099,8 @@ fn say(text: &str) -> Act {
     reply: false,
     reply_to: None,
     as_is: vec![],
+    about: None,
+    urgent: false,
   })
 }
 
@@ -1115,6 +1117,8 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     alerts: vec![],
     laughs: None,
     cries: None,
+    about: None,
+    urgent: false,
   })
 }
 
@@ -1131,6 +1135,8 @@ fn speak_as(text: &str, spoken: &str) -> Act {
     alerts: vec![],
     laughs: None,
     cries: None,
+    about: None,
+    urgent: false,
   })
 }
 
@@ -1785,6 +1791,8 @@ fn speak_asking(text: &str, spoken: Option<&str>, asked: &str) -> Act {
     alerts: vec![mark(Alert::Done, None), mark(Alert::Question, Some(asked))],
     laughs: None,
     cries: None,
+    about: None,
+    urgent: false,
   })
 }
 
@@ -2303,6 +2311,8 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     alerts: vec![],
     laughs: None,
     cries: None,
+    about: None,
+    urgent: false,
   });
 
   for act in [speak_as(&foreign, &spoken), kept] {

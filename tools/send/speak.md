@@ -20,6 +20,9 @@ at once, in the room `chat` names.
 - `laughs` (required), `cries` (required): every word of `text` and `spoken` that writes laughter or crying, as a
   sound or in letters, exactly as written there; `[]` where there is none. The voice never reads them out: a line of
   laughter alone is laughed where your voice can, and any other is left out of the sound. The room reads them all.
+- `about`: what the words are about, in a few words, saying so where they answer him. Needed where a live talk's
+  own session answers the room, which is handed the words and decides when to tell them; ignored elsewhere.
+- `urgent`: with `about`, `true` where waiting costs him; default: `false`.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.
@@ -94,6 +97,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | Refusal | What to do |
 |---|---|
 | `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. In a live talk `speak` is seldom refused this way: it is held, as above. |
+| `a live talk in this room is answered by its own session ...` | Call again with `about`. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |

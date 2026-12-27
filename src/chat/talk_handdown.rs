@@ -26,17 +26,34 @@ pub fn beside(receiver: &Receiver, asker: &Asker) -> Option<Setup> {
   receiver.talk_lanes().beside(asker.room?, agent)
 }
 
-/// The words of a `say` or `speak` handed to the talk session to tell, answering the line its asker reads.
+/// A `say` or `speak` of the working session's that the talk session is to tell.
+#[derive(Clone, Copy, Debug)]
+pub struct Told<'a> {
+  pub how: &'a str,
+  pub words: &'a str,
+  pub about: &'a str,
+  pub urgent: bool,
+}
+
+/// The words handed to the talk session to tell, answering the line their asker reads.
 pub async fn handed_down(
   receiver: &Receiver,
   room: i64,
   agent: &str,
-  how: &str,
-  words: &str,
+  told: Told<'_>,
 ) -> Result<String, Fault> {
   let chat = room.to_string();
   let policy = &CHAT_ROUND.live_lane;
-  let text = fill_marks(&policy.handed_down, &[("room", &chat), ("how", how), ("text", words)]);
+  let about = told.about.split_whitespace().collect::<Vec<_>>().join(" ");
+  let urgent = if told.urgent { &policy.handed_urgent } else { &policy.handed_can_wait };
+  let marks = [
+    ("room", &*chat),
+    ("how", told.how),
+    ("about", &*about),
+    ("urgent", urgent.as_str()),
+    ("text", told.words),
+  ];
+  let text = fill_marks(&policy.handed_down, &marks);
 
   pass(receiver, room, agent, &text, None, None).await?;
 

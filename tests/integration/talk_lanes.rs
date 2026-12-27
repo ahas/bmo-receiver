@@ -1014,7 +1014,8 @@ async fn what_the_working_session_says_into_the_talk_s_room_is_told_there_once_b
   talk.reaches(OPENS).await;
   talk.rests().await;
 
-  let answer = talk.sends(MAIN, "say", "the bench is done").await;
+  let input = json!({ "text": "the bench is done", "about": "the\nbench run", "urgent": true });
+  let answer = talk.sends_with(MAIN, "say", input).await;
 
   assert!(answer["lines"][0].as_str().unwrap().contains("not in the room yet"), "{answer}");
   assert_eq!(talk.lines_saying("the bench is done").await, 0);
@@ -1026,7 +1027,32 @@ async fn what_the_working_session_says_into_the_talk_s_room_is_told_there_once_b
 
   assert_eq!(talk.lines_saying("the bench is done").await, 1);
   assert_eq!(talk.handed("the bench is done"), [LIVE]);
+  assert_eq!(talk.handed("the bench run"), [LIVE]);
+  assert_eq!(talk.handed(&CHAT_ROUND.live_lane.handed_urgent), [LIVE]);
   talk.session.let_go();
+}
+
+#[tokio::test]
+async fn words_for_the_talk_s_session_that_name_no_matter_are_refused_and_queue_nothing() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+
+  let queued = talk.ever_queued().await;
+  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": MAIN });
+
+  for (tool, input) in
+    [("say", json!({ "text": "done" })), ("speak", json!({ "text": "done", "about": " " }))]
+  {
+    let body = json!({ "asker": asker, "tool": tool, "input": input });
+    let (_, answer) = post(&talk.front, "/sends", body).await;
+
+    assert_eq!(answer["refusal"], CHAT_ROUND.live_lane.about_missing.as_str(), "{answer}");
+  }
+
+  assert_eq!(talk.ever_queued().await, queued);
 }
 
 #[tokio::test]
@@ -1037,9 +1063,14 @@ async fn once_no_talk_takes_them_words_go_to_the_working_session_and_notices_of_
   talk.open().await;
   talk.reaches(OPENS).await;
   talk.rests().await;
-  talk_handdown::handed_down(&receiver, ROOM, AGENT, "say", "words nobody told")
-    .await
-    .unwrap();
+  let told = talk_handdown::Told {
+    how: "say",
+    words: "words nobody told",
+    about: "the bench",
+    urgent: false,
+  };
+
+  talk_handdown::handed_down(&receiver, ROOM, AGENT, told).await.unwrap();
   talk_handdown::sent(&receiver, ROOM, AGENT, "a file", "the chart").await.unwrap();
   talk.close().await;
   until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;

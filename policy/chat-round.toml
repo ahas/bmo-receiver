@@ -312,7 +312,7 @@ tag = "live-talk"
 opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
 rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it."
 # The last line under a part said to its end, as a round or a working send is handed it.
-answer_first = "[live-talk] He is listening and waiting. If what he just said was to you, without weighing it, first speak one short sentence that meets it, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing."
+answer_first = "[live-talk] He is listening and waiting. If what he just said was to you, without weighing it, first speak one short sentence that meets it and promises nothing, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing."
 # How long a send of the talk's agent waits for words still being heard or turned into text.
 hearing_wait_ms = 6000
 # The pause a talk's listener leaves between two lines of the agent's own that would otherwise touch, long enough
@@ -334,8 +334,6 @@ own_session = "[live-talk] You are the talk's own session for the live talk in c
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."
 exchange_off = "[live-talk] The exchange is off: you pass nothing to the working session and it hands you nothing. Asked for work, say you cannot pass it."
-# The rules of a talk for a supervisor whose prompt carries no page saying them.
-rules = "[live-talk] Answer first with speak, one or two short sentences as said aloud, before any other tool. Only speak is heard; say is written and silent, for a link, a list, code or an exact number. He speaks in parts: in the middle of one say nothing, done answer them all once. A held line of yours you keep by saying nothing, or with bmo/held_line keep it or drop it, or replace by speaking anew; agreement or a repeat of your words takes a word or two or nothing. Asked for work, a correction or a cancel: answer, then pass it with bmo/talk_report and never do it yourself; say it is handed over, never that it stopped."
 lines_head = "[live-talk] The room's latest lines:"
 since_head = "[live-talk] Said in the room since your last talk:"
 note_head = "[live-talk] The working session's note on the room:"
@@ -345,12 +343,15 @@ summary_row = "The live talk in this room ended. Its summary, from the talk's ow
 summary_sounds = "Heard in the talk and not in the summary, sounds: {sounds}"
 summary_sound = "{names} (message {id})"
 lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, and do not do again what was handed over during the talk.\n{lines}"
-report_row = "[live-talk] Said in the live talk in chat {room} and answered there, as the room keeps it: answer none of it aloud, and where an answer is wrong, correct it with say into that chat.\n{lines}"
-report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({kind}): {content}\nIt was answered there already, so say nothing back beyond what the work itself calls for. The talk as the room keeps it since the last report:\n{lines}"
+report_row = "[live-talk] Said in the live talk in chat {room} and answered there, as the room keeps it: answer none of it aloud, and where an answer is wrong, correct it with say into that chat, naming what it is about with about.\n{lines}"
+report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({kind}): {content}\nIt was answered there already, so do not give that answer again. Where it has you look something up, hand over each find as you get it, one to a say or speak into chat {room} with about, never all at the end; otherwise say nothing back beyond what the work itself calls for. The talk as the room keeps it since the last report:\n{lines}"
 # What the working session says into a talk's room, handed to the talk's session: `{how}` say or speak.
-handed_down = "[live-talk] Written by the working session for chat {room} with {how} and not in the room yet: say it there.\n{text}"
+handed_down = "[live-talk] Written by the working session for chat {room} with {how}, about: {about} ({urgent}). It is not in the room yet and is owed there; when and how to say it is for whoever tells it.\n{text}"
+handed_urgent = "urgent: waiting costs him"
+handed_can_wait = "not urgent"
+about_missing = "a live talk in this room is answered by its own session, which needs to know what these words are about: call again with about, adding urgent only where waiting costs him; nothing was handed"
 handed_down_line = "room {room}: a live talk there is answered by its own session, which was handed these words to tell; they are not in the room yet"
-handed_sent = "[live-talk] The working session sent {what} into chat {room}: it is there already, so send nothing again and only say that it came.\n{text}"
+handed_sent = "[live-talk] The working session sent {what} into chat {room}: it is there already, so send nothing again; it is news that is not urgent: only say that it came.\n{text}"
 # Where the working session stands, told with a send of the talk's session where it changed.
 work_now = "[work] now: {state} in chat {room}; {tools}"
 work_idle = "[work] now: idle"

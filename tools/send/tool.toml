@@ -20,7 +20,7 @@ timeout = 180
 [[entry]]
 namespace = "bmo"
 name = "say"
-description = "Say words into a room: straight out into the room this round answers or any other room you answer; a room another supervisor answers gets them as a handed order. Always name the room with `chat`, this round's own included."
+description = "Say words into a room: straight out into the room this round answers or any other room you answer; a room another supervisor answers gets them as a handed order. Always name the room with `chat`, this round's own included. Where a live talk's own session answers the room, name `about`."
 manual = "say.md"
 input = "say.json"
 hints = { open_world = true }
@@ -69,7 +69,7 @@ shown = ["path", "caption", "transcript"]
 [[entry]]
 namespace = "bmo"
 name = "speak"
-description = "Say your own words aloud as a voice note in your own voice. For a language other than Korean or English, name `language`, and where the words hold figures, item numbers, code, paths or addresses, write the whole line in `spoken` as it sounds in that language."
+description = "Say your own words aloud as a voice note in your own voice. For a language other than Korean or English, name `language`, and where the words hold figures, item numbers, code, paths or addresses, write the whole line in `spoken` as it sounds in that language. Where a live talk's own session answers the room, name `about`."
 manual = "speak.md"
 input = "speak.json"
 hints = { open_world = true }

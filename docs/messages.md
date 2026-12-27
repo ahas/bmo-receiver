@@ -319,7 +319,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
   waking nothing until the talk ends.
 - **Asked work, a correction or a cancel** the talk's session hands over with `bmo/talk_report` after it answered. It
   goes at once, into a round the working session is in wherever that round works.
-- **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell. A picture,
+- **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell, each
+  naming what it is about (`about`, refused without it) and whether waiting costs the person (`urgent`). A picture,
   a file or a voice note goes out, and the talk's session is told it did.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from

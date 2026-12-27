@@ -97,6 +97,17 @@
         "type": "string"
       },
       "type": "array"
+    },
+    "about": {
+      "description": "What the words are about, in a few words, saying so where they answer him. Needed where a live talk's own\nsession answers the room, which decides by it when to tell them; ignored elsewhere.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "urgent": {
+      "description": "With `about`: waiting costs him, so they are told at once.",
+      "type": "boolean"
     }
   },
   "required": [

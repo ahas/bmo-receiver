@@ -213,6 +213,8 @@ fn say(text: &str) -> Act {
     reply: false,
     reply_to: None,
     as_is: vec![],
+    about: None,
+    urgent: false,
   })
 }
 
@@ -579,6 +581,8 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
         alerts: vec![],
         laughs: None,
         cries: None,
+        about: None,
+        urgent: false,
       }),
       Act::Voice(VoiceInput {
         chat: None,

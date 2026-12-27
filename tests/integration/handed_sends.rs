@@ -114,6 +114,8 @@ async fn a_say_a_command_asks_outside_any_round_becomes_an_order_for_the_rooms_s
       reply: false,
       reply_to: None,
       as_is: vec![],
+      about: None,
+      urgent: false,
     }),
   })
   .unwrap();

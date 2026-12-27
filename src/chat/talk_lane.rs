@@ -39,8 +39,6 @@ const KEPT: &str = "live_talk:";
 pub struct Setup {
   /// Whether the talk's session and the working session tell each other anything.
   pub exchange: bool,
-  /// Whether the supervisor's prompt carries no page saying a talk's rules.
-  pub pieces: bool,
 }
 
 impl Setup {
@@ -60,7 +58,6 @@ impl Setup {
   fn read(row: &Map<String, Value>) -> Option<Self> {
     (row.get("liveAnswer").and_then(Value::as_str) == Some("separate")).then(|| Setup {
       exchange: row.get("liveExchange").and_then(Value::as_bool) != Some(false),
-      pieces: row.get("promptShape").and_then(Value::as_str) == Some("pieces"),
     })
   }
 }
@@ -1224,10 +1221,6 @@ async fn told_of_the_talk(
   }
 
   lines.push(if setup.exchange { said.exchange_on.clone() } else { said.exchange_off.clone() });
-
-  if since.is_none() && setup.pieces {
-    lines.push(said.rules.clone());
-  }
 
   // A part is kept and handed to the room under this lock, so none is read here and missed among those waiting.
   let talk = receiver

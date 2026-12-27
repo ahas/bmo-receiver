@@ -218,6 +218,8 @@ impl Round {
         reply: false,
         reply_to: None,
         as_is: vec![],
+        about: None,
+        urgent: false,
       }))
       .await
   }
@@ -2155,6 +2157,8 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
       reply: false,
       reply_to: Some(7),
       as_is: vec![],
+      about: None,
+      urgent: false,
     }))
     .await;
 

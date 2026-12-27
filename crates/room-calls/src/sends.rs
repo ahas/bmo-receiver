@@ -131,6 +131,13 @@ pub struct SayInput {
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
   pub as_is: Vec<String>,
+  /// What the words are about, in a few words, saying so where they answer him. Needed where a live talk's own
+  /// session answers the room, which decides by it when to tell them; ignored elsewhere.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub about: Option<String>,
+  /// With `about`: waiting costs him, so they are told at once.
+  #[serde(default, skip_serializing_if = "off")]
+  pub urgent: bool,
 }
 
 /// One picture of an album.
@@ -356,6 +363,13 @@ pub struct SpeakInput {
   /// note's opening.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub alerts: Vec<AlertMark>,
+  /// What the words are about, in a few words, saying so where they answer him. Needed where a live talk's own
+  /// session answers the room, which decides by it when to tell them; ignored elsewhere.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub about: Option<String>,
+  /// With `about`: waiting costs him, so they are told at once.
+  #[serde(default, skip_serializing_if = "off")]
+  pub urgent: bool,
 }
 
 /// What a briefing is for: `summary` of a notice turn's line, or `full` reading of a line.

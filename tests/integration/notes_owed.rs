@@ -179,6 +179,8 @@ impl Two {
       reply: false,
       reply_to: None,
       as_is: vec![],
+      about: None,
+      urgent: false,
     });
     let request = Request::post("/sends")
       .header("authorization", "Bearer the-token")

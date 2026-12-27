@@ -43,7 +43,7 @@ use crate::chat::prompt;
 use crate::chat::quiet_round;
 use crate::chat::relays::{self, Relay};
 use crate::chat::spoken::{self, Unspoken};
-use crate::chat::talk_handdown;
+use crate::chat::talk_handdown::{self, Told};
 use crate::chat::talk_review::{self, Kind, Trace};
 use crate::form::outgoing;
 use crate::now_ms;
@@ -462,12 +462,20 @@ pub fn held_call(talk: &live::Talk, words: &[i64], came: &str) -> String {
 }
 
 // The words of an act the talk's session tells in the working session's place.
-fn words_to_tell(act: &Act) -> Option<(&'static str, &str)> {
-  match act {
-    Act::Say(input) => Some(("say", &input.text)),
-    Act::Speak(input) => Some(("speak", &input.text)),
-    _ => None,
-  }
+fn words_to_tell(act: &Act) -> Option<Told<'_>> {
+  let (how, words, about, urgent) = match act {
+    Act::Say(input) => ("say", &input.text, &input.about, input.urgent),
+    Act::Speak(input) => ("speak", &input.text, &input.about, input.urgent),
+    _ => return None,
+  };
+  let about = about.as_deref().unwrap_or_default().trim();
+
+  Some(Told {
+    how,
+    words,
+    about,
+    urgent,
+  })
 }
 
 // The talk's session told of a picture or a file that went into its room; the send stands whether or not it is.
@@ -627,10 +635,14 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let beside = talk_handdown::beside(&receiver, &asked.asker);
 
   if beside.is_some_and(|setup| setup.exchange)
-    && let Some((how, words)) = words_to_tell(&asked.act)
+    && let Some(told) = words_to_tell(&asked.act)
     && let Some((room, agent)) = asked.asker.room.zip(asked.asker.agent_name.as_deref())
   {
-    return answered(match talk_handdown::handed_down(&receiver, room, agent.trim(), how, words).await {
+    if told.about.is_empty() {
+      return answered(json!({ "lines": [], "refusal": CHAT_ROUND.live_lane.about_missing }));
+    }
+
+    return answered(match talk_handdown::handed_down(&receiver, room, agent.trim(), told).await {
       Ok(line) => json!({ "lines": [line] }),
       Err(why) => json!({ "lines": [], "refusal": why.detail }),
     });

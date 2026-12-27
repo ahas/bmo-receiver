@@ -69,7 +69,6 @@ pub struct LiveLane {
   pub again: String,
   pub exchange_on: String,
   pub exchange_off: String,
-  pub rules: String,
   pub lines_head: String,
   pub since_head: String,
   pub note_head: String,
@@ -86,8 +85,13 @@ pub struct LiveLane {
   pub lines_row: String,
   pub report_row: String,
   pub report_asked: String,
-  /// `{room}` the chat, `{how}` the send and `{text}` its words.
+  /// `{room}` the chat, `{how}` the send, `{about}` its matter, `{urgent}` one of the two below and `{text}` its
+  /// words.
   pub handed_down: String,
+  pub handed_urgent: String,
+  pub handed_can_wait: String,
+  /// The refusal of words to be handed that name no matter.
+  pub about_missing: String,
   /// `{room}` the chat.
   pub handed_down_line: String,
   /// `{room}` the chat, `{what}` what was sent and `{text}` its caption.
