@@ -825,13 +825,14 @@ impl Conversations {
     // A notice round that ended without a `brief` summary has the line's opening spoken here (docs/voiced-notices.md,
     // 「The summary of a notice round」).
     if let Some((sent, _)) = line
+      && let Some(message_id) = sent.message_id
       && self.summary_owed(chat_id).await
     {
       crate::chat::briefing::speak_summary(
         &self.receiver(),
         self.agent(),
         chat_id,
-        sent.message_id,
+        message_id,
         &sent.text,
         None,
       )

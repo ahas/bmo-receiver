@@ -59,6 +59,7 @@ pub use seams::{
   Sending, Sent, Talking, Touching, Typing, Unsent,
 };
 use stalled::{Delivery, Took, Waiting};
+pub use unread::Look;
 
 /// A hook's answer, which it may take its time over.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -150,6 +151,8 @@ pub struct Saying {
   pub reply_to: Option<i64>,
   pub via: Option<String>,
   pub spoken: Option<super::spoken::Spoken>,
+  /// The words a `speak` met unread, which hold its line.
+  pub unread: Vec<i64>,
 }
 
 // The verb the road must perform for a send of the round's own words: the one its send speaks, a voice note where
@@ -1218,6 +1221,14 @@ impl Conversations {
       spoken: said.spoken,
       speech_key,
       send: said.send,
+      unread: said.unread,
+      ready: None,
+      let_go: None,
+      origin: Some(super::reply::Origin {
+        round_lane: self.lane().to_owned(),
+        lane: target.lane().to_owned(),
+        round_chat,
+      }),
     };
     let sent = target.send_tried(&outgoing).await;
 
@@ -1226,9 +1237,24 @@ impl Conversations {
 
     let sent = sent?;
 
-    // Everything that follows the room's answer going out (docs/wake.md, 「The room's queue and the round」): the
-    // room waits no longer, its window follows the agent's own words, and the round that said them is no silent
-    // one.
+    // A line held as a draft is not in the room, which nothing follows yet.
+    if sent.message_id.is_some() {
+      self.said_out(target, round_chat, &outgoing, &sent).await;
+    } else if let Some(conv) = self.state().active.get_mut(&round_chat) {
+      conv.said = true;
+    }
+
+    Ok(sent)
+  }
+
+  // Everything that follows the room's answer going out (docs/wake.md, 「The room's queue and the round」): the
+  // room waits no longer, its window follows the agent's own words, and the round that said them is no silent
+  // one.
+  async fn said_out(&self, target: &Conversations, round_chat: i64, outgoing: &OutgoingReply, sent: &Sent) {
+    let receiver = self.receiver();
+    let (chat_id, via) = (outgoing.chat_id, outgoing.via.clone());
+    let Some(message_id) = sent.message_id else { return };
+
     if let Some(conv) = target.state().active.get_mut(&chat_id) {
       conv.asked_at = None;
     }
@@ -1256,15 +1282,13 @@ impl Conversations {
     target.publish(json!({
       "type": "sent",
       "chatId": chat_id,
-      "messageId": sent.message_id,
+      "messageId": message_id,
       "detail": sent.text,
-      "round": working.round,
+      "round": outgoing.round,
     }));
 
     let room = target.state().active.get(&chat_id).map_or(Room::default(), |conv| conv.room);
-    target
-      .hand_filed(chat_id, sent.message_id, via.as_deref().unwrap_or_default(), room)
-      .await;
+    target.hand_filed(chat_id, message_id, via.as_deref().unwrap_or_default(), room).await;
     target.relay_answer(chat_id, &sent.text).await;
 
     // A line handed here with an answer wanted back is out now, so the room's next answer goes back to the room
@@ -1279,8 +1303,27 @@ impl Conversations {
     if let Err(why) = super::relays::arm(receiver.db(), chat_id, &ids).await {
       eprintln!("chat {chat_id}: the relays waiting on this round's orders were not armed: {why}");
     }
+  }
 
-    Ok(sent)
+  /// A draft let go sent as its round would have sent it.
+  pub async fn send_draft(&self, mut draft: OutgoingReply) {
+    let Some(from) = draft.origin.clone() else { return };
+    let Some(round) = self.0.receiver.runner().and_then(|runner| runner.lane(&from.round_lane)) else {
+      return;
+    };
+    let chat_id = draft.chat_id;
+
+    if self.silenced(chat_id).await {
+      eprintln!("chat {chat_id}: a held line was not sent, the room having fallen silent");
+      return;
+    }
+
+    draft.asked_at = None;
+
+    match self.send_tried(&draft).await {
+      Ok(sent) => round.said_out(self, from.round_chat, &draft, &sent).await,
+      Err(why) => eprintln!("chat {chat_id}: a held line was not sent: {why}"),
+    }
   }
 
   // The round's own words put into the room, tried the round policy's number of times, its gap apart: the message
@@ -1391,7 +1434,7 @@ impl Conversations {
     self.state().active.get(&chat_id).is_some_and(|conv| {
       conv.has_round()
         && conv.working.as_ref().is_some_and(|working| working.notice)
-        && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == message_id)
+        && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == Some(message_id))
     })
   }
 
@@ -1399,7 +1442,7 @@ impl Conversations {
   /// place.
   pub fn briefed(&self, chat_id: i64, message_id: i64) {
     if let Some(conv) = self.state().active.get_mut(&chat_id)
-      && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == message_id)
+      && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == Some(message_id))
     {
       conv.last_line = None;
     }

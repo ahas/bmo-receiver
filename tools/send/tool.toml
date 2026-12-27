@@ -98,6 +98,16 @@ unbounded = true
 
 [[entry]]
 namespace = "bmo"
+name = "held_line"
+description = "Decide on the lines of yours held unsounded in a live talk: `keep` to let them sound as they stand, `drop` to take them back."
+manual = "held_line.md"
+input = "held_line.json"
+hints = { open_world = true }
+capabilities = ["room.tools"]
+unbounded = true
+
+[[entry]]
+namespace = "bmo"
 name = "brief"
 description = "Make a voice briefing for your own line: after saying a notice line in a notice round, call with `summary`; for a line to be read aloud with your own script, call in your own round with `full`. `text` is written as sentences spoken aloud, `emotion` is one of the voice's words, and a summary carries a one-line `title`. For a language other than Korean or English, name `language`, and where the words hold figures, item numbers, code, paths or addresses, write the whole line in `spoken` as it sounds in that language."
 manual = "brief.md"

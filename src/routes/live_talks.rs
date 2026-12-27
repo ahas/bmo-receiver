@@ -10,7 +10,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use bmo_chat_client::ChatFileKind;
 use receiver_ports::speech::Speaker;
-use room_calls::sends::{Asker, TalkReportKind};
+use room_calls::sends::{Asker, HeldAct, TalkReportKind};
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,7 +22,9 @@ use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::Fault;
 use crate::accounts::{self, Privacy};
+use crate::chat::conversation::Look;
 use crate::chat::lane::Lane;
+use crate::chat::prompt;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, Kind, Trace, pause};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
@@ -74,7 +76,10 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let called = called_by(&receiver, &supervisor).await;
   let names = heard_names(&called, &voices);
   let lines = live::lately_said(receiver.db(), room, &supervisor).await.map_err(store)?;
-  let (talk, emptied) = receiver.live_talks().open(
+  let live::Opened {
+    name: talk,
+    evicted,
+  } = receiver.live_talks().open(
     asked.since,
     live::Talk {
       key: String::new(),
@@ -91,8 +96,12 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
     },
   );
 
-  if let Some(emptied) = emptied {
-    talk_lane::dropped(&receiver, emptied);
+  if let Some((evicted, emptied)) = evicted {
+    talk_lane::ended(&receiver, &evicted);
+
+    if emptied {
+      talk_lane::dropped(&receiver, evicted.room);
+    }
   }
 
   talk_review::opened(receiver.db(), &talk, room, &supervisor, account).await;
@@ -149,8 +158,12 @@ pub async fn close(State(served): State<Served>, writable: WritableRoom) -> Answ
     return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "account and since are required"));
   };
 
-  if served.receiver.live_talks().close(writable.room, asked.since, account) {
-    talk_lane::closed(&served.receiver, writable.room);
+  if let Some(closed) = served.receiver.live_talks().close(writable.room, asked.since, account) {
+    talk_lane::ends_after_grace(&served.receiver, closed.ticket);
+
+    if closed.emptied {
+      talk_lane::closed(&served.receiver, writable.room);
+    }
   }
 
   answered(json!({}))
@@ -339,7 +352,13 @@ async fn with_lately_said(mut answer: Value, db: &DatabaseConnection, room: i64,
 
 // Every line of the talk held unsounded, as a part's answer names them.
 fn held_now(talk: &live::Talk) -> Vec<Value> {
-  talk.floor.held().iter().map(|line| json!({ "messageId": line.message })).collect()
+  let held = talk.floor.held();
+
+  held
+    .iter()
+    .filter_map(|line| line.message)
+    .map(|message| json!({ "messageId": message }))
+    .collect()
 }
 
 // The form posted to a talk held in the room, with the talk it names.
@@ -710,6 +729,9 @@ struct Aloud {
   answers: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   stages: Option<talk_times::Stages>,
+  // Whether a line was held since the one heard before it.
+  #[serde(default)]
+  interrupted: bool,
 }
 
 /// `PUT /rooms/{roomId}/live-lines/{messageId}/sounded`: `talk`, `agoMs?` and `playMs?`, a line of the talk's agent
@@ -745,11 +767,14 @@ pub async fn sounded(
     );
   }
 
-  if received - line.sent_at > CHAT_ROUND.live_lane.sounded_within_ms {
+  let kept = talk.floor.kept(message);
+  let let_go = kept.as_ref().map_or(line.sent_at, |kept| kept.at.max(line.sent_at));
+
+  if received - let_go > CHAT_ROUND.live_lane.sounded_within_ms {
     return Err(no_line());
   }
 
-  talk.floor.sounded(message);
+  let interrupted = talk.floor.sounded(message);
   drop(ordered);
 
   let ago = i64::try_from(asked.ago_ms.unwrap_or_default()).unwrap_or(i64::MAX);
@@ -763,12 +788,14 @@ pub async fn sounded(
     sounded: at,
     play_ms: play,
     called: talk.floor.called(message),
+    kept,
   };
   let (answers, stages) = talk_times::of(&receiver, sounding).await.map_err(store)?;
   let kept = Aloud {
     spoke_at: line.sent_at,
     answers,
     stages,
+    interrupted,
   };
 
   live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;
@@ -929,6 +956,103 @@ struct Report {
   asker: Asker,
   kind: TalkReportKind,
   content: String,
+}
+
+#[derive(Deserialize)]
+struct Decided {
+  asker: Asker,
+  act: HeldAct,
+}
+
+/// `PUT /rooms/{roomId}/held-lines`: `asker` and `act`, the agent's word on its lines held in the room's talk.
+/// Answered with the lines it is told.
+pub async fn held_lines(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let asked = read::<Decided>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let not_answering = || {
+    refused(
+      StatusCode::FORBIDDEN,
+      "not-talk-round",
+      "Only the round that answers a live talk decides on its held lines",
+    )
+  };
+  let agent = asked.asker.agent_name.as_deref().map(str::trim).ok_or_else(not_answering)?;
+
+  if !handed::own_round(&receiver, &asked.asker) || handed::round_room(&asked.asker) != Some(room) {
+    return Err(not_answering());
+  }
+
+  // While the talk is answered apart, its own session alone answers it.
+  let apart = receiver.talk_lanes().answers(room) && receiver.talk_lanes().beside(room, agent).is_some();
+  let lane = asked.asker.session.as_deref().and_then(|session| Lane::of_session(agent, session));
+
+  if apart && lane.is_none_or(|lane| lane.live_room() != Some(room)) {
+    return Err(not_answering());
+  }
+
+  let talk = receiver.live_talks().floor_in(room, agent).ok_or_else(not_answering)?;
+  // A line not sent yet is irreversible once sent, so words still being heard are waited for, before the lock
+  // their part needs.
+  if asked.act == HeldAct::Keep && talk.floor.held().iter().any(|line| line.message.is_none()) {
+    talk.floor.heard_out().await;
+  }
+
+  // No part comes between the look at what is unread and the lines being let go.
+  let _ordered = talk.order.lock().await;
+  let held = talk.floor.held();
+
+  if held.is_empty() {
+    return answered(json!({ "lines": [CHAT_ROUND.live_lane.held_none] }));
+  }
+
+  let line = match asked.act {
+    HeldAct::Drop => {
+      talk_lane::drop_lines(&receiver, &talk, &held).await;
+
+      CHAT_ROUND.live_lane.held_dropped.clone()
+    }
+    HeldAct::Keep => match unshown(&receiver, &asked.asker, agent, &talk).await? {
+      Some((words, came)) => super::sends::held_call(&talk, &words, &came),
+      None => {
+        let round = receiver
+          .runner()
+          .and_then(|runner| runner.round_conversations(agent, asked.asker.session.as_deref(), room))
+          .and_then(|conversations| conversations.round_name(room));
+
+        talk_lane::let_go(&receiver, &talk, talk.floor.release_all(now_ms(), round));
+
+        CHAT_ROUND.live_lane.held_kept.clone()
+      }
+    },
+  };
+
+  answered(json!({ "lines": [line] }))
+}
+
+// The words the round has neither read nor been told of, in their lines; none where there are none.
+async fn unshown(
+  receiver: &Receiver,
+  asker: &Asker,
+  agent: &str,
+  talk: &live::Talk,
+) -> Result<Option<(Vec<i64>, String)>, Refusal> {
+  let Some(runner) = receiver.runner() else { return Ok(None) };
+  let mut words = runner
+    .unread_words(agent, asker.session.as_deref(), talk.room, talk.room, Look::Keep)
+    .await;
+
+  words.retain(|word| !talk.floor.bare(word.message_id) && !talk.floor.was_printed(word.message_id, None));
+
+  if words.is_empty() {
+    return Ok(None);
+  }
+
+  let (lines, _) = prompt::lines_in_order(receiver, &words, &[], &[])
+    .await
+    .map_err(|why| store(Fault::new(why.detail)))?;
+
+  Ok(Some((words.iter().map(|word| word.message_id).collect(), lines.join("\n"))))
 }
 
 /// `POST /rooms/{roomId}/talk-reports`: what a live talk's own session hands the supervisor's working session, sent

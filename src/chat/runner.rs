@@ -341,10 +341,11 @@ impl crate::receiver::Runner for Runner {
     session: Option<&'a str>,
     round_chat: i64,
     chat_id: i64,
+    look: super::conversation::Look,
   ) -> BoxFuture<'a, Vec<Inbound>> {
     Box::pin(async move {
       match self.asking(agent, session, round_chat) {
-        Some(asking) => asking.unread_words(round_chat, chat_id).await,
+        Some(asking) => asking.unread_words(round_chat, chat_id, look).await,
         None => Vec::new(),
       }
     })

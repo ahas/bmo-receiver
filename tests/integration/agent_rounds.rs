@@ -429,6 +429,7 @@ async fn answer_relayed_to(bound: bool) -> i64 {
     reply_to: None,
     via: None,
     spoken: None,
+    unread: vec![],
   };
 
   bmo_receiver::receiver::Runner::say(&rounds.runner, ADDED, None, OWNER, OWNER, said)

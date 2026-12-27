@@ -895,8 +895,8 @@ and `external` otherwise.
 - **What goes into it** is the news the receiver makes itself: a message it kept or wrote again, a window opened
   or restarted, a window closed as `window-closed` with its room, its agent and `closedAt`, the moment it closed
   (`docs/wake.md`, 「The names and the window」), a live talk's speech that was not heard as `speech-unsaid`
-  (`docs/voiced-notices.md`, 「An answer said aloud」), a line held unsounded or held no more as `speech-held`
-  (`docs/messages.md`, 「The live talk」), a verdict it wrote of a round as `judgement` with its
+  (`docs/voiced-notices.md`, 「An answer said aloud」), a line held unsounded or held no more as `speech-held`,
+  its `messageId` null while the line is not in the room (`docs/messages.md`, 「The live talk」), a verdict it wrote of a round as `judgement` with its
   `messageId` (null where it stands under no message yet), `stage`, `verdict` and `detail`, a round of a conversation as
   it begins, moves, sends and ends, each of these under the round's `speaker` (`docs/api.md`, 「Events and the live
   board」), a room whose

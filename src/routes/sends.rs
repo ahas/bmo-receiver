@@ -10,7 +10,8 @@
 //! there takes it up in its own round, and nothing goes out on that call. A send an agent asks into a room its
 //! quiet round works in is refused before any of these, which no room's words opened and which holds only
 //! agent-only rows. A send the round puts straight into a room, words or a picture or a file, is held while words
-//! a person said there are unread by the round's program, refused with their lines.
+//! a person said there are unread by the round's program, refused with their lines; a `speak` whose line a live
+//! talk can hold is held instead and answered with them.
 
 use std::sync::Arc;
 
@@ -31,9 +32,11 @@ use room_calls::reach::Reach;
 use room_calls::sends::{Act, Asked, Asker};
 
 use super::{Answered, Served, answered, query, read, refused};
+use crate::chat::conversation::Look;
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
 use crate::chat::handed;
+use crate::chat::live;
 use crate::chat::output_language::{self, OutputLanguages};
 use crate::chat::owner_order;
 use crate::chat::prompt;
@@ -43,8 +46,10 @@ use crate::chat::spoken::{self, Unspoken};
 use crate::chat::talk_handdown;
 use crate::chat::talk_review::{self, Kind, Trace};
 use crate::form::outgoing;
+use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::receiver::wake::agents;
+use crate::roads::Road;
 use crate::verbs::room_files::Asking;
 use crate::verbs::sends::Sends;
 use crate::verbs::{VerbError, draws, messages};
@@ -68,7 +73,7 @@ async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(
   else {
     return Ok(());
   };
-  let words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat).await;
+  let words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat, Look::Send).await;
 
   if words.is_empty() {
     return Ok(());
@@ -83,6 +88,38 @@ async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(
     }
     .into(),
   )
+}
+
+// The words a `speak` into a talk meets unread, which hold its line rather than refuse it: their numbers, those
+// of bare agreement left out, and their lines.
+async fn met_unread(
+  receiver: &Receiver,
+  asker: &Asker,
+  chat: i64,
+  talk: &live::Talk,
+  called_at: i64,
+) -> Result<(Vec<i64>, String), String> {
+  let agent = talk.supervisor.as_str();
+  let (Some(runner), Some(round_chat)) = (receiver.runner(), handed::round_room(asker)) else {
+    return Ok(Default::default());
+  };
+  // A line already with a chat service cannot be held, so words still heard are waited for there.
+  let wait_heard = receiver.roads().answering(chat, None).await? != Some(Road::Record);
+  let look = Look::Speak { wait_heard };
+  let mut words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat, look).await;
+
+  // Words printed to the agent before this call was made are words it was written past.
+  words.retain(|word| {
+    !talk.floor.bare(word.message_id) && !talk.floor.was_printed(word.message_id, Some(called_at))
+  });
+
+  if words.is_empty() {
+    return Ok(Default::default());
+  }
+
+  let (lines, _) = prompt::lines_in_order(receiver, &words, &[], &[]).await.map_err(|why| why.detail)?;
+
+  Ok((words.iter().map(|word| word.message_id).collect(), lines.join("\n")))
 }
 
 // The sends of a picture or a file that holds no words, held as words are.
@@ -335,8 +372,20 @@ async fn said(
     other => return Err(format!("{} holds no words to say", other.tool()).into()),
   };
 
-  unread_there(receiver, asker, chat).await?;
+  // A line the talk can hold is held for unread words; every other send is refused for them.
+  let talk = spoken
+    .as_ref()
+    .and_then(|_| receiver.live_talks().floor_in(chat, agent))
+    .filter(|talk| talk.floor.told());
+  let (unread, came) = match &talk {
+    Some(talk) => met_unread(receiver, asker, chat, talk, called_at).await?,
+    None => {
+      unread_there(receiver, asker, chat).await?;
+      Default::default()
+    }
+  };
 
+  let printed = unread.clone();
   let sent = runner
     .say(
       agent,
@@ -349,16 +398,28 @@ async fn said(
         reply_to,
         via,
         spoken,
+        unread,
       },
     )
     .await
     // Once given to the room, only a hold for newer words is traced, where it is made (`chat::reply`).
     .map_err(|why| Unspoken { code: None, why })?;
 
-  lines.push(fill_marks(
-    &CHAT_ROUND.said.line,
-    &[("room", &chat.to_string()), ("id", &sent.message_id.to_string())],
-  ));
+  match (&talk, sent.message_id) {
+    (Some(talk), _) if sent.held => {
+      let (printed, came) = match came.is_empty() {
+        true => talk.floor.latest().map(|(part, words)| (vec![part], words)).unwrap_or_default(),
+        false => (printed, came),
+      };
+
+      lines.push(held_call(talk, &printed, &came));
+    }
+    (_, Some(message)) => lines.push(fill_marks(
+      &CHAT_ROUND.said.line,
+      &[("room", &chat.to_string()), ("id", &message.to_string())],
+    )),
+    _ => lines.push(CHAT_ROUND.live_lane.held_dropped.clone()),
+  }
 
   Ok(lines)
 }
@@ -388,6 +449,16 @@ async fn trace_refused(receiver: &Receiver, asked: &Asked, why: &Unspoken) {
   };
 
   talk_review::trace(receiver.db(), refused).await;
+}
+
+/// The answer naming the lines held in a talk and what came, `words` being the messages `came` prints: the agent
+/// is then taken to know both.
+pub fn held_call(talk: &live::Talk, words: &[i64], came: &str) -> String {
+  let held = talk.floor.held();
+
+  talk.floor.show(&held);
+  talk.floor.printed(words, now_ms());
+  fill_marks(&CHAT_ROUND.live_lane.held_call, &[("lines", &live::held_items(&held)), ("words", came)])
 }
 
 // The words of an act the talk's session tells in the working session's place.

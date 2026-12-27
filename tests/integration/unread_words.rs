@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bmo_chat_client::{AlbumItem, ChatCapability, ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::conversation::Timings;
+use bmo_receiver::chat::conversation::{Look, Timings};
 use bmo_receiver::chat::live::{Label, Noise, Talk, keep_sound};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::talk_floor::Floor;
@@ -326,7 +326,7 @@ async fn words_of_another_room_an_agents_line_and_a_talks_sound_hold_nothing() {
 
   assert_went(&room.sends(say(ANSWER)).await);
   assert_eq!(room.asked_of_the_agency(), 0, "none of them is asked about");
-  let other = room.runner.of(AGENT).unread_words(OWNER, WORK).await;
+  let other = room.runner.of(AGENT).unread_words(OWNER, WORK, Look::Send).await;
 
   assert_eq!(
     other.iter().map(|word| word.message_id).collect::<Vec<_>>(),
@@ -366,7 +366,7 @@ async fn words_still_gathering_are_waited_for_and_held_on_without_asking_the_age
 
   room.hear(2, SECOND).await;
 
-  let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
 
   // Polled once, the judgement has taken its look and waits for the push to bring the words.
   assert!(pending(judged.as_mut()).await, "the send is not judged before the words are in");
@@ -403,7 +403,7 @@ async fn words_a_push_was_carrying_as_the_send_was_asked_hold_it_only_while_they
     room.pushed(SECOND).await;
     room.queued(Some(&queued));
 
-    let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+    let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
 
     assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
     release.notify_one();
@@ -424,7 +424,7 @@ async fn words_that_come_and_go_in_while_a_send_waits_hold_it() {
 
   room.queued(Some(&[]));
 
-  let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
 
   assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
   room.hear(2, SECOND).await;
@@ -450,7 +450,7 @@ async fn words_of_a_push_given_up_on_are_still_known_as_carried_when_a_later_sen
 
   room.queued(Some(&[]));
 
-  let mut judged = pin!(lane.unread_words(OWNER, OWNER));
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
 
   assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
   release.notify_one();

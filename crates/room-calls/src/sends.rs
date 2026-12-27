@@ -454,6 +454,27 @@ impl TalkReportKind {
   }
 }
 
+/// What is decided of the lines held in a live talk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum HeldAct {
+  /// They sound as they stand.
+  Keep,
+  /// They are taken back, and nothing of them sounds.
+  Drop,
+}
+
+/// A decision on the lines of yours held in a live talk, not yet sounded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HeldLineInput {
+  /// The talk's room, by chat id; the round's own where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub chat: Option<i64>,
+  /// `keep` or `drop`.
+  pub act: HeldAct,
+}
+
 /// Work, a correction or a cancel handed from a live talk to the working session.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -834,6 +855,31 @@ pub async fn report_talk(
 
   if (200..300).contains(&status) {
     return Ok(());
+  }
+
+  Err(match said.get("error").and_then(Value::as_str) {
+    Some(refusal) => Unsent::Refused {
+      lines: Vec::new(),
+      refusal: refusal.to_owned(),
+    },
+    None => Unsent::Untaken(status),
+  })
+}
+
+/// The decision on a talk's held lines asked of the receiver: the lines it answers.
+pub async fn decide_held(
+  receiver: &Service,
+  asker: &Asker,
+  room: i64,
+  input: &HeldLineInput,
+) -> Result<Vec<String>, Unsent> {
+  let path = format!("/rooms/{room}/held-lines");
+  let body = serde_json::json!({ "asker": asker, "act": input.act });
+  let (status, said) =
+    receiver.put_answered(&path, &body, HANDED_WITHIN).await.map_err(Unsent::Unreached)?;
+
+  if (200..300).contains(&status) {
+    return answered(&path, status, &said);
   }
 
   Err(match said.get("error").and_then(Value::as_str) {

@@ -413,21 +413,28 @@ pub async fn holds_part(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
   false
 }
 
+/// The held lines as the agent is told them.
+pub fn held_items(lines: &[talk_floor::Held]) -> String {
+  let lane = &CHAT_ROUND.live_lane;
+  let items: Vec<String> = lines
+    .iter()
+    .map(|line| match line.message {
+      Some(message) => {
+        fill_marks(&lane.held_item, &[("message", &message.to_string()), ("words", &line.words)])
+      }
+      None => fill_marks(&lane.held_draft, &[("words", &line.words)]),
+    })
+    .collect();
+
+  items.join("; ")
+}
+
 /// The line under a part said to its end, by what it finds of the agent's lines in its talk.
 pub fn asked_of(talk: Option<&Talk>) -> String {
   let lane = &CHAT_ROUND.live_lane;
 
   match talk.map(|talk| talk.floor.standing()) {
-    Some(talk_floor::Standing::Held(lines)) => {
-      let items: Vec<String> = lines
-        .iter()
-        .map(|line| {
-          fill_marks(&lane.held_item, &[("message", &line.message.to_string()), ("words", &line.words)])
-        })
-        .collect();
-
-      fill_marks(&lane.held, &[("lines", &items.join("; "))])
-    }
+    Some(talk_floor::Standing::Held(lines)) => fill_marks(&lane.held, &[("lines", &held_items(&lines))]),
     Some(talk_floor::Standing::Answered) => lane.answer_new.clone(),
     Some(talk_floor::Standing::Clear) | None => lane.answer_first.clone(),
   }
@@ -527,8 +534,26 @@ pub struct Talk {
   pub floor: talk_floor::Floor,
 }
 
-// Each talk under its name.
-type Held = VecDeque<(String, Arc<Talk>)>;
+// Each talk under its name, and the ones let go whose end is still to come, each under its ticket.
+#[derive(Default)]
+struct Held {
+  open: VecDeque<(String, Arc<Talk>)>,
+  parked: Vec<(u64, String, Arc<Talk>)>,
+  tickets: u64,
+}
+
+/// What opening a talk left behind.
+pub struct Opened {
+  pub name: String,
+  /// The room left with no talk where the oldest was let go to make room, and that talk.
+  pub evicted: Option<(Arc<Talk>, bool)>,
+}
+
+/// A talk let go: the ticket its end is asked by, and whether it left the room with no talk.
+pub struct Closed {
+  pub ticket: u64,
+  pub emptied: bool,
+}
 
 /// The live talks held open, the oldest let go past the cap.
 #[derive(Clone)]
@@ -564,7 +589,7 @@ impl Talks {
     let held = self.held();
     let mut last = self.let_go.load(Ordering::Relaxed);
 
-    for (_, talk) in held.iter() {
+    for (_, talk) in held.open.iter() {
       let seen = talk.seen.load(Ordering::Relaxed);
 
       if now - seen < stale_ms {
@@ -582,36 +607,48 @@ impl Talks {
     format!("{room}-{since}")
   }
 
-  /// The talk held under its name, and the room left with no talk where the oldest was let go to make room.
-  pub fn open(&self, since: i64, talk: Talk) -> (String, Option<i64>) {
+  /// The talk held under its name. One opened again under the same name goes on with the floor it had.
+  pub fn open(&self, since: i64, mut talk: Talk) -> Opened {
     let name = Self::name(talk.room, since);
     let mut talks = self.held();
+    let parked = talks
+      .parked
+      .iter()
+      .position(|(_, held, before)| *held == name && before.account == talk.account)
+      .map(|at| talks.parked.remove(at).2);
+    let before = parked.or_else(|| {
+      let found = talks.open.iter().find(|(held, before)| *held == name && before.account == talk.account);
 
-    talks.retain(|(held, _)| *held != name);
+      found.map(|(_, before)| before.clone())
+    });
 
-    let talk = Talk {
-      key: name.clone(),
-      ..talk
-    };
+    if let Some(before) = before {
+      talk.floor = before.floor.clone();
+    }
 
+    talk.key = name.clone();
     talk.touch();
-    talks.push_back((name.clone(), Arc::new(talk)));
 
-    let dropped = (talks.len() > TALKS).then(|| talks.pop_front()).flatten();
-    let emptied = dropped
-      .map(|(_, talk)| talk.room)
-      .filter(|room| !talks.iter().any(|(_, held)| held.room == *room));
+    talks.open.retain(|(held, _)| *held != name);
+    talks.open.push_back((name.clone(), Arc::new(talk)));
 
-    (name, emptied)
+    let evicted = (talks.open.len() > TALKS).then(|| talks.open.pop_front()).flatten();
+    let evicted = evicted.map(|(_, talk)| {
+      let emptied = !talks.open.iter().any(|(_, held)| held.room == talk.room);
+
+      (talk, emptied)
+    });
+
+    Opened { name, evicted }
   }
 
   pub fn named(&self, name: &str) -> Option<Arc<Talk>> {
-    self.held().iter().find(|(held, _)| held == name).map(|(_, talk)| talk.clone())
+    self.held().open.iter().find(|(held, _)| held == name).map(|(_, talk)| talk.clone())
   }
 
   /// Whether a talk is held in a room, whoever answers it.
   pub fn held_in(&self, room: i64) -> bool {
-    self.held().iter().any(|(_, talk)| talk.room == room)
+    self.held().open.iter().any(|(_, talk)| talk.room == room)
   }
 
   /// The account of the newest talk held in a room that `supervisor` answers.
@@ -624,25 +661,53 @@ impl Talks {
     let held = self.held();
 
     held
+      .open
       .iter()
       .rev()
       .find(|(_, talk)| talk.room == room && talk.supervisor == supervisor)
       .map(|(_, talk)| talk.clone())
   }
 
-  /// The talk let go, where it is the account's own; whether that left the room with no talk.
-  pub fn close(&self, room: i64, since: i64, account: i64) -> bool {
+  /// The talk whose floor the supervisor's lines in the room stand on: the newest held, else the one let go and not
+  /// yet ended.
+  pub fn floor_in(&self, room: i64, supervisor: &str) -> Option<Arc<Talk>> {
+    self.talk_in(room, supervisor).or_else(|| {
+      let held = self.held();
+      let parked = held.parked.iter().rev().map(|(_, _, talk)| talk);
+
+      parked
+        .into_iter()
+        .find(|talk| talk.room == room && talk.supervisor == supervisor)
+        .cloned()
+    })
+  }
+
+  /// The talk let go, where it is the account's own, kept until its end is asked.
+  pub fn close(&self, room: i64, since: i64, account: i64) -> Option<Closed> {
     let name = Self::name(room, since);
     let mut talks = self.held();
-    let before = talks.len();
+    let at = talks.open.iter().position(|(held, talk)| *held == name && talk.account == account)?;
+    let (name, talk) = talks.open.remove(at)?;
 
-    talks.retain(|(held, talk)| *held != name || talk.account != account);
+    talks.tickets += 1;
 
-    if talks.len() < before {
-      self.let_go.store(now_ms(), Ordering::Relaxed);
-    }
+    self.let_go.store(now_ms(), Ordering::Relaxed);
 
-    talks.len() < before && !talks.iter().any(|(_, talk)| talk.room == room)
+    let ticket = talks.tickets;
+
+    talks.parked.push((ticket, name, talk));
+
+    let emptied = !talks.open.iter().any(|(_, talk)| talk.room == room);
+
+    Some(Closed { ticket, emptied })
+  }
+
+  /// The talk let go under `ticket` given up for good, none where it was opened again.
+  pub fn ended(&self, ticket: u64) -> Option<Arc<Talk>> {
+    let mut talks = self.held();
+    let at = talks.parked.iter().position(|(held, _, _)| *held == ticket)?;
+
+    Some(talks.parked.remove(at).2)
   }
 }
 

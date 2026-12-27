@@ -7,6 +7,18 @@ use crate::chat::live;
 use receiver_policy::chat_round;
 use tokio::time::Instant;
 
+/// What a look at a round's unread words is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+  /// A send, refused for them.
+  Send,
+  /// A `speak` whose line is held for them, so no limit lets it by; words still heard are waited for where the
+  /// line, once sent, cannot be held.
+  Speak { wait_heard: bool },
+  /// Held lines being let go, which only words no send was told of stop.
+  Keep,
+}
+
 // A message by its room and its number there.
 type Key = (i64, i64);
 
@@ -41,7 +53,14 @@ impl Unread {
   // The send into `room` held or let go, on the words looked at that went into the round and those of them still
   // standing unread: the words it is held for, oldest first, none where it goes. A send that goes counts the words
   // looked at as read.
-  fn judge(&mut self, room: i64, looked: Vec<Inbound>, standing: &HashSet<Key>, now: i64) -> Vec<Inbound> {
+  fn judge(
+    &mut self,
+    room: i64,
+    looked: Vec<Inbound>,
+    standing: &HashSet<Key>,
+    now: i64,
+    look: Look,
+  ) -> Vec<Inbound> {
     let policy: &chat_round::Unread = &CHAT_ROUND.unread;
     let mut unread: Vec<Inbound> = looked
       .iter()
@@ -49,6 +68,17 @@ impl Unread {
       .cloned()
       .collect();
     let new: Vec<Key> = unread.iter().map(key).filter(|key| !self.told.contains_key(key)).collect();
+    if look != Look::Send {
+      if look == Look::Keep {
+        unread.retain(|message| new.contains(&key(message)));
+      }
+
+      self.told.extend(new.into_iter().map(|key| (key, now)));
+      unread.sort_by_key(|message| (message.sent_at, message.message_id));
+
+      return unread;
+    }
+
     let holds = if new.is_empty() {
       unread
         .iter()
@@ -147,11 +177,13 @@ impl Conversations {
   /// The words people said in `room` that the program of the round working in `round_chat` has not read, oldest
   /// first: a send of the round into the room is held for them. None where it goes, which it also does where what
   /// stands unread cannot be told. Words a push has yet to bring are waited for.
-  pub async fn unread_words(&self, round_chat: i64, room: i64) -> Vec<Inbound> {
+  pub async fn unread_words(&self, round_chat: i64, room: i64, look: Look) -> Vec<Inbound> {
     let asked = self.state().places_as_asked(round_chat, room);
 
     // Words still being heard in a talk are waited for, and judged as any others once they are handed on.
-    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+    let waits = matches!(look, Look::Send | Look::Speak { wait_heard: true });
+
+    if waits && let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
       talk.floor.heard_out().await;
     }
 
@@ -232,7 +264,7 @@ impl Conversations {
     let mut state = self.state();
 
     match state.unread_of(round_chat) {
-      Some(unread) => unread.judge(room, looked, &standing, now_ms()),
+      Some(unread) => unread.judge(room, looked, &standing, now_ms(), look),
       None => Vec::new(),
     }
   }

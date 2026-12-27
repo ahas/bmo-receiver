@@ -56,7 +56,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::Fault;
-use crate::chat::conversation::{Talking, Touching, Typing};
+use crate::chat::conversation::{Look, Talking, Touching, Typing};
 use crate::chat::output_language::OutputLanguages;
 use crate::chat::talk::Standing;
 use crate::data_root::DataRoot;
@@ -458,6 +458,7 @@ pub trait Runner: Send + Sync {
     _session: Option<&'a str>,
     _round_chat: i64,
     _chat_id: i64,
+    _look: Look,
   ) -> BoxFuture<'a, Vec<Inbound>> {
     Box::pin(async { Vec::new() })
   }

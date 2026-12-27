@@ -17,12 +17,17 @@ use super::attach::answered_within;
 use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::live;
+use super::reply::OutgoingReply;
 use super::shape::Reading;
+use super::spoken;
 use super::talk_floor;
 use super::talk_report::{self, Sending};
 use super::talk_review::{self, Kind, Trace};
 use super::talk_work;
+use crate::form::{outgoing, strip_prompt_scaffolding};
+use crate::receiver::speech::KeptLine;
 use crate::receiver::{Inbound, Receiver, rows};
+use crate::roads::providers::Carried;
 use crate::store::settings;
 use crate::{Fault, now_ms};
 
@@ -609,46 +614,171 @@ pub fn tell_held(receiver: &Receiver, room: i64, lines: &[talk_floor::Held], hel
   }
 }
 
-/// Held lines the agent gave up: they leave the room, those that sounded meanwhile left there.
-pub async fn drop_lines(receiver: &Receiver, talk: &live::Talk, lines: &[i64]) {
-  let room = talk.room;
-  let given_up = talk.floor.give_up(lines);
+/// Held lines the agent gave up: they leave the room, those that sounded meanwhile left there. A draft is recorded
+/// as taken back.
+pub async fn drop_lines(receiver: &Receiver, talk: &live::Talk, lines: &[talk_floor::Held]) {
+  let mut messages = Vec::new();
 
-  if given_up.is_empty() {
-    return;
+  for given in talk.floor.give_up(lines) {
+    messages.extend(given.message);
+
+    if let Some(draft) = given.draft {
+      withdrawn(receiver, talk, &draft.reply).await;
+    }
   }
 
-  match crate::receiver::platform::deleted(receiver.db(), room, &given_up).await {
+  if !messages.is_empty() {
+    take_back(receiver, talk, &messages).await;
+  }
+}
+
+async fn take_back(receiver: &Receiver, talk: &live::Talk, messages: &[i64]) {
+  let room = talk.room;
+
+  match crate::receiver::platform::deleted(receiver.db(), room, messages).await {
     Ok(gone) => {
       for line in gone {
         receiver.news().publish(&crate::events::message_changed(room, line));
-
-        let outdated = Trace {
-          room,
-          talk: &talk.key,
-          line: Some(line),
-          kind: Kind::TakenBack,
-          code: "outdated",
-          numbers: &[],
-        };
-
-        talk_review::trace(receiver.db(), outdated).await;
+        trace_taken_back(receiver, talk, Some(line)).await;
       }
     }
     Err(why) => eprintln!("chat {room}: a held line was not taken back: {}", why.detail),
   }
 }
 
+// The talk's trace of a held line given up, numberless where the line never reached the room.
+async fn trace_taken_back(receiver: &Receiver, talk: &live::Talk, line: Option<i64>) {
+  let outdated = Trace {
+    room: talk.room,
+    talk: &talk.key,
+    line,
+    kind: Kind::TakenBack,
+    code: "outdated",
+    numbers: &[],
+  };
+
+  talk_review::trace(receiver.db(), outdated).await;
+}
+
+/// A line voiced and never sent kept in the room's record as taken back, carried to no chat service.
+pub async fn withdrawn(receiver: &Receiver, talk: &live::Talk, reply: &OutgoingReply) {
+  let room = reply.chat_id;
+  let text = outgoing(&strip_prompt_scaffolding(&reply.text));
+  let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
+  let line = KeptLine {
+    chat_id: room,
+    text: &text,
+    reply_to: reply.reply_to,
+    sent: None,
+    agent: Some(&agent),
+    voice: None,
+    line: None,
+    files_follow: false,
+  };
+
+  match receiver.speech().kept_uncarried(&line, Carried::words(&text)).await {
+    Ok(kept) => {
+      // Told the line first, so a listener holding the voice knows which message is gone.
+      if let Some((voiced, _)) = &reply.ready {
+        spoken::name_line(receiver, room, voiced.briefing, kept.message_id).await;
+      }
+
+      take_back(receiver, talk, &[kept.message_id]).await;
+    }
+    Err(why) => {
+      eprintln!("chat {room}: a held line taken back was not recorded: {why}");
+      trace_taken_back(receiver, talk, None).await;
+    }
+  }
+}
+
+/// Lines let go: those in the room may sound, and the drafts are sent, in their order. `round` is the round whose
+/// end or word let them go.
+pub fn let_go(receiver: &Receiver, talk: &Arc<live::Talk>, released: talk_floor::Released) {
+  tell_held(receiver, talk.room, &released.lines, false);
+
+  if released.drafts.is_empty() {
+    return;
+  }
+
+  for draft in &released.drafts {
+    if let Some((voiced, _)) = &draft.reply.ready {
+      receiver
+        .news()
+        .publish(&crate::events::speech_held(talk.room, voiced.briefing, None, false));
+    }
+  }
+
+  send_drafts(receiver, released.drafts, Some(released.round));
+}
+
+// The drafts sent on their own task, which the service's stop waits for: `round` let them go, and they go out
+// written where nothing did, their talk being over.
+fn send_drafts(receiver: &Receiver, drafts: Vec<talk_floor::Draft>, let_go: Option<Option<String>>) {
+  let receiver = receiver.clone();
+  let going = receiver.sends().going();
+
+  tokio::spawn(async move {
+    let _going = going;
+
+    for talk_floor::Draft { mut reply, by } in drafts {
+      let Some((runner, origin)) = receiver.runner().zip(reply.origin.clone()) else {
+        continue;
+      };
+      let Some(conversations) = runner.lane(&origin.lane) else { continue };
+
+      match &let_go {
+        Some(round) => {
+          reply.let_go = Some(talk_floor::Kept {
+            by,
+            at: now_ms(),
+            round: round.clone(),
+          });
+        }
+        None => {
+          reply.spoken = None;
+          reply.ready = None;
+        }
+      }
+
+      conversations.send_draft(reply).await;
+    }
+  });
+}
+
+/// The talk over for good: its held lines stay written and its drafts go out written, so none sounds late.
+pub fn ended(receiver: &Receiver, talk: &Arc<live::Talk>) {
+  let drafts = talk.floor.end();
+
+  if !drafts.is_empty() {
+    send_drafts(receiver, drafts, None);
+  }
+}
+
+/// A talk let go by its web, ended once the grace passes with no reconnect.
+pub fn ends_after_grace(receiver: &Receiver, ticket: u64) {
+  let receiver = receiver.clone();
+  let (grace, _) = receiver.talk_pace();
+
+  tokio::spawn(async move {
+    tokio::time::sleep(grace).await;
+
+    if let Some(talk) = receiver.live_talks().ended(ticket) {
+      ended(&receiver, &talk);
+    }
+  });
+}
+
 /// Every held line of the talk let go to sound, where no decision on them will come.
-pub fn keep_lines(receiver: &Receiver, talk: &live::Talk) {
-  tell_held(receiver, talk.room, &talk.floor.release_all(), false);
+pub fn keep_lines(receiver: &Receiver, talk: &Arc<live::Talk>) {
+  let_go(receiver, talk, talk.floor.release_all(now_ms(), None));
 }
 
 /// Nobody has spoken since the part `message`, told with more to come: the talk's session is told to answer it,
 /// once, where its lane takes the talk and the part is still the last word.
 pub async fn rested(
   receiver: &Receiver,
-  talk: &live::Talk,
+  talk: &Arc<live::Talk>,
   name: &str,
   message: i64,
 ) -> Result<bool, Fault> {
@@ -669,7 +799,7 @@ pub async fn rested(
     return Ok(false);
   };
 
-  let held: Vec<i64> = talk.floor.held().iter().map(|line| line.message).collect();
+  let held: Vec<i64> = talk.floor.held().iter().filter_map(|line| line.message).collect();
   let wakes = live::rest(receiver.db(), room, name, message, &held).await?;
 
   // Before the session is told, so the round that reads it finds the part rested.

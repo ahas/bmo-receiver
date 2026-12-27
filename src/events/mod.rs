@@ -543,7 +543,7 @@ pub fn speech_unsaid(chat_id: i64, message_id: Option<i64>, code: &str) -> Value
 }
 
 /// A line said aloud in a live talk held unsounded, or held no more (docs/messages.md, 「The live talk」).
-pub fn speech_held(chat_id: i64, briefing_id: i64, message_id: i64, held: bool) -> Value {
+pub fn speech_held(chat_id: i64, briefing_id: i64, message_id: Option<i64>, held: bool) -> Value {
   json!({ "type": "speech-held", "chatId": chat_id, "briefingId": briefing_id, "messageId": message_id, "held": held })
 }
 

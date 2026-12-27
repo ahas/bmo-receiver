@@ -212,8 +212,11 @@ pub trait Health: Send + Sync {
 /// What a round's answer went out as, where it went out: the number of its message and its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
-  pub message_id: i64,
+  /// None for a line held as a draft, which is not in the room yet.
+  pub message_id: Option<i64>,
   pub text: String,
+  /// Whether the line waits unsounded for the agent's decision.
+  pub held: bool,
 }
 
 /// Why an answer did not reach its room: the reason, and whether the send failed after it may have reached the

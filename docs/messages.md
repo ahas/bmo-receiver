@@ -228,20 +228,27 @@ talk」).
   `rested` asks the same.
 - **The note a talk's session opens on lists no words still waiting to be handed to it:** they reach it as words, in its
   round or pushed into its working send.
-- **A line newer words reach before it sounds is held, not lost.** A send of the talk's agent waits, within
-  `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
-  told `sounded` when a new part comes, or whose voice was still being taken in then, stays in the room unsounded:
-  the part's answer lists it under `held` and the event stream carries `speech-held` with `chatId`, `briefingId`,
-  `messageId` and `held`. The agent decides: a round that ends without speaking keeps it, a new `speak` takes its
-  place and the held line leaves the room. A line cut or sounded is never held, nor one a part of bare agreement
-  (`agreements`) or a sound comes over. This holds for a talk opened with `tellsSounded`, or once it has told one
-  sounding.
+- **A line newer words reach before it sounds is held, not lost.** A line said aloud that has not been told
+  `sounded` when a new part comes, or whose voice was still being made then, is held unsounded: the part's answer
+  lists it under `held` once it is in the room, and the event stream carries `speech-held` with `chatId`,
+  `briefingId`, `messageId` (null while the line is not in the room) and `held`. A line cut or sounded is never held,
+  nor one a part of bare agreement (`agreements`) or a sound comes over. This holds for a talk opened with
+  `tellsSounded`, or once it has told one sounding.
+- **A `speak` that meets words its round has not read is held, not refused.** Its call is answered `held_call` with
+  the held lines and what came. Words still being heard (`live-hearing`) are waited for only where the line, once
+  sent, could not be held, which is in a room whose own road is not the record; every other send waits for them
+  within `live_lane.hearing_wait_ms`.
+- **The agent decides on held lines:** a round that ends without speaking keeps them, a new `speak` takes the place
+  of those it knew of, and `held_line` keeps or drops them. A `keep` that meets words no send was told of keeps
+  nothing and answers those words.
 - **Events release a held line, never a clock:** the end of a round that read the latest words with nothing more
   waiting, those words said to their end or `live-rests` told; and, where no decision can come, a `live-rests` with
   no session of the talk's own, a failed or stopped round that hands nothing on, or an agent the rest silences.
-- **A held line is carried to the room's other providers only once it has sounded, been given up or its talk has
-  ended.** A `speak` whose voice is made before the line is sent is not sent where newer words came meanwhile, the
-  call refused `new-words`.
+- **Where a line is held depends on whether it is in the room.** A room on the record keeps it unsounded, and it
+  is carried to the room's other providers only once it has sounded or been let go. A line voiced before it is sent
+  waits as a draft: kept, it is sent in the voice already made; given up, it is recorded and taken back at once.
+- **A talk opened again under the same `since` keeps what it held.** Once a talk let go has waited out its grace,
+  its held lines stay written and its drafts go out written: none sounds late.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
@@ -502,7 +509,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Nor is one past words its round has not read.** A `say`, `speak`, `voice`, `photo` or `file` the round puts
   straight into a room is judged once, right before it goes: where a person said words there that the round's
-  program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines.
+  program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines
+  (a `speak` into a talk that can hold its line is held instead, `docs/messages.md`, 「The live talk」).
   Words the receiver still holds or a push is carrying are waited for up to `settle_ms`. Unread are the words the
   receiver held as the send was asked, those that came after it was asked, and words pushed in that stand queued
   in the program, as the agency names them. A word a push was already carrying as the send was asked holds it only

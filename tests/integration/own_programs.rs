@@ -212,6 +212,7 @@ async fn an_own_room_s_send_goes_on_beside_the_main_lane_s_held_send(scope: Opti
         reply_to: None,
         via: None,
         spoken: None,
+        unread: vec![],
       },
     )
     .await
@@ -449,6 +450,7 @@ async fn a_linked_room_s_send_goes_on_its_home_s_lane(scope: Option<&str>) {
         reply_to: None,
         via: None,
         spoken: None,
+        unread: vec![],
       },
     )
     .await

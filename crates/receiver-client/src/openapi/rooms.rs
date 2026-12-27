@@ -1179,6 +1179,18 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "PUT",
+    "/rooms/{roomId}/held-lines",
+    "decideHeldLines",
+    "Sends",
+    "The agent's word on its lines held unsounded in the room's live talk, asked by the round that answers the talk, its body asker and act, keep or drop.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "not-talk-round", "failed"]
+  );
+  add!(
+    document,
+    "PUT",
     "/room-holders/{holderName}",
     "declareHolder",
     "Rooms",

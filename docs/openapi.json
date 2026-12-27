@@ -10357,6 +10357,60 @@
         ]
       }
     },
+    "/rooms/{roomId}/held-lines": {
+      "put": {
+        "operationId": "decideHeldLines",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-talk-round, failed"
+          }
+        },
+        "summary": "The agent's word on its lines held unsounded in the room's live talk, asked by the round that answers the talk, its body asker and act, keep or drop.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-talk-round",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/holder": {
       "put": {
         "operationId": "setHolder",

@@ -89,7 +89,7 @@ pub fn kind_of(method: &Method, path: &str) -> Kind {
     ["rooms", _, "read-marks"] | ["read-mark-counts"] => Kind::Mark,
     ["rooms", _, "program-room"] if *method == Method::PUT => Kind::ProgramRoom,
     ["sends"] | ["talks"] | ["handoffs", ..] | ["handovers", ..] | ["lines", ..] => Kind::Send,
-    ["rooms", _, "live-parts", _, "claim"] | ["rooms", _, "talk-reports"] => Kind::Send,
+    ["rooms", _, "live-parts", _, "claim"] | ["rooms", _, "talk-reports" | "held-lines"] => Kind::Send,
     ["rooms", _, "words" | "word-files" | "live-talks" | "live-parts" | "live-sounds"]
     | ["rooms", _, "live-hearing" | "live-rests"]
     | ["rooms", _, "live-lines", _, "sounded" | "voice-faults"]

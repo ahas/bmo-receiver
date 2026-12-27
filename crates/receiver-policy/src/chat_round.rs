@@ -48,6 +48,14 @@ pub struct LiveLane {
   pub held: String,
   /// One held line as `held` names it, `{message}` and `{words}`.
   pub held_item: String,
+  /// A held line that is not in the room yet: `{words}`.
+  pub held_draft: String,
+  /// The answer to a `speak` whose line is held: `{lines}` the held lines and `{words}` what came.
+  pub held_call: String,
+  /// The answers to `held_line`: the lines let go, given up, and none held.
+  pub held_kept: String,
+  pub held_dropped: String,
+  pub held_none: String,
   /// The line under a part said to its end that follows words of the agent's.
   pub answer_new: String,
   /// How long after a line was said it may still be told as heard.

@@ -13,9 +13,9 @@ use room_calls::{
   bot::Service,
   line::{Line, NO_ROOM, UNNAMED_ROOM},
   sends::{
-    Act, Asker, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
-    SpeakInput, StickerInput, TalkReportInput, Unsent, VoiceClaimInput, VoiceInput, ask, claim_voice,
-    report_talk,
+    Act, Asker, BriefInput, FileInput, HeldLineInput, PhotoInput, PinInput, RandomDrawInput, ReactInput,
+    SayInput, SpeakInput, StickerInput, TalkReportInput, Unsent, VoiceClaimInput, VoiceInput, ask,
+    claim_voice, decide_held, report_talk,
   },
 };
 use tool_call::{Answer, Entry, Handed, Session, answer_calls, input_schema};
@@ -72,6 +72,13 @@ pub const ENTRIES: &[Entry] = &[
     "In a live talk's own session, hand the working session asked work, a correction or a cancel, after you have answered.",
     "talk_report.json",
     input_schema::<TalkReportInput>,
+    REACHES_OUT,
+  ),
+  Entry::bound(
+    "held_line",
+    "Decide on the lines of yours held unsounded in a live talk: `keep` to let them sound as they stand, `drop` to take them back.",
+    "held_line.json",
+    input_schema::<HeldLineInput>,
     REACHES_OUT,
   ),
   Entry::bound(
@@ -184,6 +191,16 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
 
         match report_talk(&receiver, &asker, chat, &input).await {
           Ok(()) => Answer::text("Handed to the working session.".to_owned()),
+          Err(why) => said(Err(why)),
+        }
+      }
+      "held_line" => {
+        let input: HeldLineInput = tool_call::arguments(name, arguments)?;
+        let Some(chat) = input.chat.or(line.chat) else { return Ok(Answer::refusal(NO_ROOM)) };
+        let asker = Asker::of_line(&line, Some(&line.room(chat)));
+
+        match decide_held(&receiver, &asker, chat, &input).await {
+          Ok(lines) => Answer::text(lines.join("\n")),
           Err(why) => said(Err(why)),
         }
       }

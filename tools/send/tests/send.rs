@@ -17,8 +17,8 @@ use tempfile::tempdir;
 
 use room_calls::line::UNNAMED_ROOM;
 use room_calls::sends::{
-  AlertMark, BriefInput, FileInput, PhotoInput, PinInput, RandomDrawInput, ReactInput, SayInput,
-  SpeakInput, StickerInput, TalkReportInput, VoiceClaimInput, VoiceInput,
+  AlertMark, BriefInput, FileInput, HeldLineInput, PhotoInput, PinInput, RandomDrawInput, ReactInput,
+  SayInput, SpeakInput, StickerInput, TalkReportInput, VoiceClaimInput, VoiceInput,
 };
 use send_tool::{ENTRIES, call};
 use tool_call::{Session, differences, input_schema};
@@ -562,8 +562,9 @@ async fn a_send_naming_no_room_is_refused_without_asking_even_in_a_rooms_own_rou
     ("random_draw", json!({ "shape": "dice" })),
   ];
 
-  // Every entry but the claim and the talk's report, which act in the round's own room where they name none.
-  assert_eq!(sends.len(), ENTRIES.len() - 2);
+  // Every entry but the claim, the talk's report and the word on held lines, which act in the round's own room
+  // where they name none.
+  assert_eq!(sends.len(), ENTRIES.len() - 3);
 
   for (name, arguments) in sends {
     let answered = call(&session, name, arguments).await;
@@ -686,6 +687,39 @@ async fn a_talk_s_report_goes_to_the_reports_route_of_the_rounds_own_room() {
     .insert(route, json!({ "code": "not-talk-session", "error": gone }));
 
   let refused = call(&session, "talk_report", arguments).await;
+
+  assert!(refused.is_error && refused.plain().contains(gone), "{}", refused.plain());
+}
+
+#[tokio::test]
+async fn a_word_on_held_lines_goes_to_their_route_and_answers_what_the_receiver_says() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
+  let route = format!("/rooms/{ROOM}/held-lines");
+
+  book.answers.lock().unwrap().insert(route.clone(), json!({ "lines": ["Kept."] }));
+
+  let answered = call(&session, "held_line", json!({ "act": "keep" })).await;
+
+  assert_eq!(schema_of("held_line.json"), input_schema::<HeldLineInput>());
+  assert!(!answered.is_error && answered.plain().contains("Kept."), "{}", answered.plain());
+
+  let (asked, body) = asked_of(&book);
+
+  assert_eq!((asked, body["act"].as_str()), (route.clone(), Some("keep")));
+
+  let gone = "Only the round that answers a live talk decides on its held lines";
+
+  book
+    .answers
+    .lock()
+    .unwrap()
+    .insert(route, json!({ "code": "not-talk-round", "error": gone }));
+
+  let refused = call(&session, "held_line", json!({ "act": "drop" })).await;
 
   assert!(refused.is_error && refused.plain().contains(gone), "{}", refused.plain());
 }

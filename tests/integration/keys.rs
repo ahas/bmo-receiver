@@ -438,6 +438,7 @@ async fn each_callers_declared_lines_let_its_calls_in_under_its_key_alone() {
   let registration = format!("/rooms/{ROOM}/registration?by={PERSON}");
   let fills = format!("/rooms/{ROOM}/file-fills");
   let mends = format!("/rooms/{ROOM}/line-mends");
+  let held = format!("/rooms/{ROOM}/held-lines");
   let owning = vec![("owner-key", owner.as_str())];
 
   let callers = [
@@ -447,6 +448,7 @@ async fn each_callers_declared_lines_let_its_calls_in_under_its_key_alone() {
         ("GET", "/acting-account", vec![]),
         ("GET", "/supervisors/agent-a/rooms", vec![]),
         ("POST", "/sends", vec![]),
+        ("PUT", held.as_str(), vec![]),
         ("POST", "/rooms", owning),
         ("GET", by.as_str(), vec![]),
         ("GET", account.as_str(), vec![]),

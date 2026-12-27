@@ -272,6 +272,7 @@ impl Talking {
       reply_to: None,
       via: None,
       spoken: None,
+      unread: vec![],
     };
 
     self.runner.say(AGENT, Some(session), ROOM, ROOM, saying).await.unwrap();
@@ -652,6 +653,7 @@ async fn two_rounds_in_one_room_s_agent_are_told_apart_by_the_session_each_call_
       reply_to: None,
       via: None,
       spoken: None,
+      unread: vec![],
     };
 
     talk.runner.say(AGENT, Some(session), room, room, saying)
@@ -1407,6 +1409,37 @@ impl Talking {
       .collect()
   }
 
+  // What the talk was told of lines not in the room yet.
+  fn drafts_told(&self) -> Vec<(i64, bool)> {
+    let told = self.front.standing.heard.events("speech-held").into_iter();
+
+    told
+      .filter(|event| event["messageId"].is_null())
+      .map(|event| (event["briefingId"].as_i64().unwrap(), event["held"].as_bool().unwrap()))
+      .collect()
+  }
+
+  // The session's word on its held lines, as `held_line` asks it, from the round of `room`.
+  async fn decides(&self, session: &str, room: i64, act: &str) -> (StatusCode, Value) {
+    let asker =
+      json!({ "room": room, "agentName": AGENT, "session": session, "by": format!("chat:{room}") });
+
+    put(&self.front, &format!("/rooms/{ROOM}/held-lines"), json!({ "asker": asker, "act": act })).await
+  }
+
+  async fn decided(&self, act: &str) -> String {
+    let (status, answer) = self.decides(LIVE, ROOM, act).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    answer["lines"][0].as_str().unwrap_or_default().to_owned()
+  }
+
+  // A part said, answered with the lines then held.
+  async fn says_held(&self, heard: Value) -> Value {
+    self.posted(heard, 0, &[]).await["held"].clone()
+  }
+
   // A part its speaker did not sound finished with.
   async fn unfinished(&self, text: &str) -> i64 {
     let heard = json!({ "type": "part", "id": 1, "text": text, "from": 0, "to": 33_600, "more": true, "timings": {}, "speaker": null });
@@ -1774,11 +1807,12 @@ async fn an_answer_in_the_talk_s_opening_round_is_voiced_once() {
 // A line handed to the floor as its send does, and a part of the talk said to its end.
 fn line(floor: &Floor, message: i64) {
   floor.said(Spoke {
-    message,
     briefing: message,
+    message: Some(message),
     words: "a line",
     called: None,
     parts: floor.parts(),
+    unread: &[],
   });
 }
 
@@ -1794,7 +1828,7 @@ fn came(message: i64) -> Came<'static> {
 }
 
 fn numbers(floor: &Floor) -> Vec<i64> {
-  floor.held().iter().map(|line| line.message).collect()
+  floor.held().iter().filter_map(|line| line.message).collect()
 }
 
 #[test]
@@ -1843,14 +1877,14 @@ fn a_held_line_is_released_once_the_latest_words_are_read_and_all_said() {
     ..came(11)
   });
   floor.read(&[10]);
-  assert!(floor.release().is_empty(), "the latest words are unread");
+  assert!(floor.release(0, None).lines.is_empty(), "the latest words are unread");
 
   floor.read(&[11]);
-  assert!(floor.release().is_empty(), "more is to come");
+  assert!(floor.release(0, None).lines.is_empty(), "more is to come");
 
   assert!(!floor.rested(10), "another part is the last");
   assert!(floor.rested(11));
-  assert_eq!(floor.release().len(), 1);
+  assert_eq!(floor.release(0, None).lines.len(), 1);
   assert!(floor.held().is_empty());
 }
 
@@ -2290,26 +2324,23 @@ async fn a_speak_right_after_the_line_it_answers_went_in_is_not_held_by_it() {
 }
 
 #[tokio::test]
-async fn words_that_come_while_a_kept_line_s_voice_is_taken_in_hold_it_and_tell_the_talk() {
+async fn words_that_come_while_a_kept_line_s_voice_is_taken_in_hold_it_and_the_call_says_so() {
   let talk = talking_and_telling().await;
   let voice = talk.front.standing.voice.clone();
   let taking = voice.taking.write().await;
 
-  tokio::join!(
-    async {
-      talk.sends(LIVE, "speak", "the bench is free").await;
-    },
-    async {
-      until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
-      talk.part(1, "no, the other one").await;
-      drop(taking);
-    }
-  );
+  let (answer, ()) = tokio::join!(talk.sends(LIVE, "speak", "the bench is free"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+    talk.part(1, "no, the other one").await;
+    drop(taking);
+  });
 
   let line = talk.aloud("the bench is free").await.expect("the line stands");
+  let told = answer["lines"][0].as_str().unwrap_or_default();
 
   assert_eq!(talk.held_told(), [(line, true)]);
-  talk.reaches(&format!("message {line}: the bench is free")).await;
+  assert!(told.contains(&format!("message {line}: the bench is free")), "{answer}");
+  assert!(told.contains("no, the other one"), "{answer}");
 
   talk.session.let_go();
   talk.rests().await;
@@ -2576,6 +2607,380 @@ async fn a_working_round_beside_a_talk_answered_apart_says_nothing_of_thinking_a
   talk.session.let_go();
   until("the working round's end", || shown().len() == 1).await;
   assert_eq!(shown(), [Some(true)]);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+// The talk's session is in a round that has not read what was just said.
+async fn unread_in_round() -> (Talking, i64, Value) {
+  let talk = talking_and_telling().await;
+
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+
+  // The first words are read by the round, the ones after them not.
+  talk.says(no_wait(), 0).await;
+
+  let part = talk.says(no_wait_saying(2, "one more thing"), 0).await;
+
+  *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![part]);
+
+  let answer = talk.sends(LIVE, "speak", "it is taken after all").await;
+
+  (talk, line, answer)
+}
+
+#[tokio::test]
+async fn a_speak_meeting_unread_words_is_held_in_place_of_the_one_before_and_kept() {
+  let (talk, first, answer) = unread_in_round().await;
+  let second = talk.aloud("it is taken after all").await.expect("the held line stands in the room");
+  let told = answer["lines"][0].as_str().unwrap_or_default();
+
+  assert!(told.contains(&format!("message {second}: it is taken after all")), "{answer}");
+  assert!(told.contains("one more thing"), "{answer}");
+  // The line held before the call, by words the call had read, gives way to it.
+  assert!(rows::is_deleted(talk.scratch.db(), ROOM, first).await.unwrap());
+  assert_eq!(talk.held_told(), [(first, true), (second, true)]);
+  assert!(talk.chat.sent().is_empty(), "a line given up reaches no other provider");
+
+  // The words the call's answer told do not stop the keep.
+  assert_eq!(talk.decided("keep").await, CHAT_ROUND.live_lane.held_kept);
+  assert_eq!(talk.held_told().last(), Some(&(second, false)));
+
+  // How the kept line's time went: it answers the words that held it, and the talk was broken into.
+  talk.sounded(second, 0, 0).await;
+
+  let kept = talk
+    .scratch
+    .count(
+      r#"SELECT COUNT(*) FROM "messages" WHERE "message_id" = $1 AND "live" LIKE '%"interrupted":true%'"#,
+      vec![second.into()],
+    )
+    .await;
+
+  assert_eq!(kept, 1);
+  until("the kept line carried on", || !talk.chat.sent().is_empty()).await;
+  assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_none);
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_speak_leaves_the_line_held_by_words_it_has_not_read() {
+  let talk = talking_and_telling().await;
+
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+  let part = talk.says(no_wait(), 0).await;
+
+  *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![part]);
+
+  let answer = talk.sends(LIVE, "speak", "until noon").await;
+
+  assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
+  assert!(
+    answer["lines"][0].as_str().unwrap_or_default().contains("the bench is free"),
+    "{answer}"
+  );
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn words_the_session_was_not_told_stop_a_keep_and_a_drop_takes_the_line_back() {
+  let (talk, _, _) = unread_in_round().await;
+  let held = talk.aloud("it is taken after all").await.expect("the held line");
+  let later = talk.says(no_wait_saying(3, "and another thing"), 0).await;
+
+  *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![later]);
+
+  assert!(talk.decided("keep").await.contains("and another thing"));
+  assert_eq!(talk.held_told().last(), Some(&(held, true)));
+
+  // Another room's round and the working session decide nothing of a talk answered apart.
+  for (session, room) in [(MAIN, WORK), (MAIN, ROOM), (LIVE, WORK)] {
+    let (status, answer) = talk.decides(session, room, "drop").await;
+
+    assert_eq!((status, answer["code"].as_str()), (StatusCode::FORBIDDEN, Some("not-talk-round")));
+  }
+
+  assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_dropped);
+  assert!(rows::is_deleted(talk.scratch.db(), ROOM, held).await.unwrap());
+
+  talk.session.let_go();
+  talk.rests().await;
+  assert!(talk.chat.sent().is_empty(), "a line taken back reaches no other provider");
+}
+
+fn no_wait_saying(id: u64, text: &str) -> Value {
+  let mut heard = no_wait();
+
+  heard["id"] = json!(id);
+  heard["text"] = json!(text);
+  heard
+}
+
+#[tokio::test]
+async fn a_talk_opened_again_keeps_the_line_held_and_an_ended_one_leaves_it_written() {
+  let talk = talking(answering().holding_the_first(), speaking(), HELD, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  providers::choose(talk.scratch.db(), ROOM, &["record".to_owned()]).await.unwrap();
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+
+  post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body.clone()).await;
+  until("the opening send", || talk.session.working()).await;
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+
+  talk.part(1, "no wait").await;
+  talk.close().await;
+
+  let (_, answer) = post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+
+  assert!(answer["talk"].is_string(), "{answer}");
+  assert_eq!(talk.says_held(no_wait_saying(2, "still me")).await, json!([{ "messageId": line }]));
+
+  // A round that reads the words while the web is away still lets the line go.
+  talk.close().await;
+  talk.session.let_go();
+  until("the line let go", || talk.held_told().last() == Some(&(line, false))).await;
+  talk.rests().await;
+  assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
+}
+
+// A talk in the agent's own voice on a chat service's room, its listener telling what sounds.
+async fn talking_on_service(grace: Duration) -> Talking {
+  let talk = talking(answering().holding_the_first(), speaking(), grace, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+  let (status, answer) = post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  until("the opening send", || talk.session.working()).await;
+
+  talk
+}
+
+// Words said while the voice of an answer is made, which keeps it a draft.
+async fn drafted(talk: &Talking) -> Value {
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+  let (answer, ()) = tokio::join!(talk.sends(LIVE, "speak", "the bench is free"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+    talk.part(1, "no, the other one").await;
+    drop(taking);
+  });
+
+  assert_eq!(talk.aloud("the bench is free").await, None);
+  assert!(talk.chat.sent().is_empty(), "a draft is sent nowhere");
+
+  answer
+}
+
+#[tokio::test]
+async fn a_draft_kept_is_sent_in_the_voice_it_was_made_in() {
+  let talk = talking_on_service(HELD).await;
+  let answer = drafted(&talk).await;
+
+  assert!(
+    answer["lines"][0].as_str().unwrap_or_default().contains("not in the room yet"),
+    "{answer}"
+  );
+  assert_eq!(talk.decided("keep").await, CHAT_ROUND.live_lane.held_kept);
+  until("the draft sent", || !talk.chat.sent().is_empty()).await;
+
+  let briefing = talk.drafts_told()[0].0;
+
+  assert_eq!(talk.drafts_told(), [(briefing, true), (briefing, false)]);
+  assert_eq!(talk.front.standing.voice.handed.load(Ordering::SeqCst), 1, "not voiced again");
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_draft_dropped_is_recorded_as_taken_back_and_sent_nowhere() {
+  let talk = talking_on_service(HELD).await;
+
+  drafted(&talk).await;
+  assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_dropped);
+
+  let withdrawn = talk
+    .scratch
+    .count(
+      r#"SELECT COUNT(*) FROM "messages" WHERE "text" = 'the bench is free' AND "deleted_at" IS NOT NULL"#,
+      vec![],
+    )
+    .await;
+
+  assert_eq!(withdrawn, 1);
+  talk.session.let_go();
+  talk.rests().await;
+  assert!(talk.chat.sent().is_empty());
+}
+
+#[tokio::test]
+async fn a_draft_left_as_the_talk_ends_goes_out_written() {
+  let talk = talking_on_service(SOON).await;
+
+  drafted(&talk).await;
+  talk.close().await;
+
+  let kept = tokio::time::timeout(Duration::from_secs(20), async {
+    while talk.aloud("the bench is free").await.is_none() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  });
+
+  kept.await.expect("the words never went out");
+  assert!(!talk.chat.sent().is_empty());
+  assert_eq!(talk.drafts_told().len(), 1, "nothing tells a late line to sound");
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_speak_after_the_answer_that_told_the_words_goes_out_unheld() {
+  let (talk, _, _) = unread_in_round().await;
+  let held = talk.aloud("it is taken after all").await.expect("the held line");
+
+  // The words stand unread still; the call was made knowing them.
+  let answer = talk.sends(LIVE, "speak", "then tomorrow").await;
+  let next = talk.aloud("then tomorrow").await.expect("the new line");
+
+  assert!(
+    answer["lines"][0].as_str().unwrap_or_default().contains(&format!("message {next}.")),
+    "{answer}"
+  );
+  assert!(rows::is_deleted(talk.scratch.db(), ROOM, held).await.unwrap());
+  assert!(!talk.held_told().contains(&(next, true)));
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_draft_is_kept_at_once_past_the_words_its_call_was_told() {
+  let talk = talking_on_service(HELD).await;
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+  let (_, ()) = tokio::join!(talk.sends(LIVE, "speak", "the bench is free"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+
+    let part = talk.says(no_wait(), 0).await;
+
+    *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![part]);
+    drop(taking);
+  });
+
+  assert_eq!(talk.decided("keep").await, CHAT_ROUND.live_lane.held_kept);
+  until("the draft sent", || !talk.chat.sent().is_empty()).await;
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_line_kept_by_a_later_round_s_silence_is_timed_from_the_words_that_held_it() {
+  let talk = talking_and_telling().await;
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+  let (_, part) = tokio::join!(talk.sends(LIVE, "speak", "the bench is free"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+
+    let part = talk.unfinished("but the other").await;
+
+    drop(taking);
+    part
+  });
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+
+  talk.session.let_go();
+  talk.rests().await;
+  assert!(talk.quiet(part).await);
+  until("the line let go", || talk.held_told() == [(line, true), (line, false)]).await;
+  talk.rests().await;
+
+  let answered = talk.sounded(line, 0, 0).await;
+  let stages = &answered["stages"];
+
+  adds_up(stages, stages["totalMs"].as_i64().expect("the stages"));
+
+  let kept = talk
+    .scratch
+    .count(
+      r#"SELECT COUNT(*) FROM "messages" WHERE "message_id" = $1 AND "live" LIKE '%"answers":' || $2 || ',%'"#,
+      vec![line.into(), part.to_string().into()],
+    )
+    .await;
+
+  assert_eq!(kept, 1, "it answers the words that held it, written after it");
+}
+
+#[tokio::test]
+async fn the_working_session_answering_a_talk_decides_on_its_held_lines() {
+  let settings = json!({ "liveAnswer": "working", "voice": "tester" });
+  let talk = talking(answering().holding_the_first(), settings, HELD, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+
+  post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+  talk.written(ROOM, 900, "read this to me").await;
+  until("the working session's round", || talk.session.working()).await;
+
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+  let (_, ()) = tokio::join!(talk.sends(MAIN, "speak", "the bench is free"), async {
+    until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1).await;
+    talk.part(1, "no, the other one").await;
+    drop(taking);
+  });
+  let (status, answer) = talk.decides(MAIN, ROOM, "drop").await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(answer["lines"][0].as_str(), Some(CHAT_ROUND.live_lane.held_dropped.as_str()));
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_line_held_as_its_talk_ends_stays_written_and_is_told_no_release() {
+  let talk = talking(answering().holding_the_first(), speaking(), SOON, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  providers::choose(talk.scratch.db(), ROOM, &["record".to_owned(), "road-a".to_owned()])
+    .await
+    .unwrap();
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+
+  post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+  until("the opening send", || talk.session.working()).await;
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+
+  talk.part(1, "no wait").await;
+  talk.close().await;
+  // Carried on to the other provider only once the talk's end lets it.
+  until("the line carried on", || !talk.chat.sent().is_empty()).await;
+
+  assert_eq!(talk.held_told(), [(line, true)]);
+  assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
 
   talk.session.let_go();
   talk.rests().await;

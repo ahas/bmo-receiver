@@ -112,8 +112,18 @@ impl Conversations {
   }
 
   // The words a round that ended had read, as the talk's floor in their room counts them.
+  /// The name of the round working in the room.
+  pub fn round_name(&self, room: i64) -> Option<String> {
+    self
+      .state()
+      .active
+      .get(&room)
+      .and_then(|conv| conv.working.as_ref())
+      .map(|working| working.round.clone())
+  }
+
   pub(super) fn read_in_talk(&self, room: i64, words: &[Inbound]) {
-    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+    if let Some(talk) = self.0.receiver.live_talks().floor_in(room, self.agent()) {
       let read: Vec<i64> = words.iter().map(|word| word.message_id).collect();
 
       talk.floor.read(&read);
@@ -123,31 +133,30 @@ impl Conversations {
   /// The lines held in the room's talk let go, where a round has read the latest words and no word or instruction
   /// of the room's waits for one.
   pub(crate) fn release_held(&self, room: i64) {
-    let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) else {
+    let Some(talk) = self.0.receiver.live_talks().floor_in(room, self.agent()) else {
       return;
     };
-    let waits = {
+    let (waits, round) = {
       let state = self.state();
-
-      state
-        .active
-        .get(&room)
-        .is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty())
+      let conv = state.active.get(&room);
+      let waits = conv.is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty())
         || state.queue.contains_key(&room)
         || state
           .delivering
           .values()
-          .any(|delivery| delivery.words.iter().any(|word| word.chat_id == room))
+          .any(|delivery| delivery.words.iter().any(|word| word.chat_id == room));
+
+      (waits, conv.and_then(|conv| conv.working.as_ref()).map(|working| working.round.clone()))
     };
 
     if !waits {
-      talk_lane::tell_held(&self.0.receiver, room, &talk.floor.release(), false);
+      talk_lane::let_go(&self.0.receiver, &talk, talk.floor.release(crate::now_ms(), round));
     }
   }
 
   // The lines held in the room's talk let go, where no decision on them will come.
   pub(super) fn keep_held(&self, room: i64) {
-    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+    if let Some(talk) = self.0.receiver.live_talks().floor_in(room, self.agent()) {
       talk_lane::keep_lines(&self.0.receiver, &talk);
     }
   }

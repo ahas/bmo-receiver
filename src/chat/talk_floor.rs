@@ -2,11 +2,14 @@
 //! said aloud have not begun to sound, and which of those are held until the agent has weighed newer words.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use tokio::sync::watch;
 use tokio::time::Instant;
+
+use super::reply::OutgoingReply;
 
 // The lines whose calls are remembered.
 const CALLS: usize = 32;
@@ -17,11 +20,23 @@ fn wait() -> Duration {
 
 // A line said aloud and not heard sounding.
 struct Line {
-  message: i64,
   briefing: i64,
+  // None while it is voiced or waits as a draft.
+  message: Option<i64>,
   words: String,
-  // The part it is held for; none while it may sound.
-  held_by: Option<i64>,
+  hold: Option<Hold>,
+  draft: Option<Box<Draft>>,
+}
+
+#[derive(Clone, Copy)]
+struct Hold {
+  // The latest part it is held for.
+  by: i64,
+  // The part that first held it, and when.
+  first: i64,
+  first_at: i64,
+  // Whether a call's answer named it to the agent.
+  shown: bool,
 }
 
 // The latest part that holds lines.
@@ -34,22 +49,59 @@ struct Latest {
   came_at: i64,
 }
 
+/// A voiced line kept out of the room until the agent decides on it.
+#[derive(Clone, Debug)]
+pub struct Draft {
+  pub reply: OutgoingReply,
+  /// The latest part it is held for.
+  pub by: i64,
+}
+
 #[derive(Default)]
 struct Said {
   // Whether the talk's listener tells when a line sounds: only then is a line known not to have.
   told: bool,
+  // Whether the talk is over, after which no line is held.
+  ended: bool,
   // The latest lines said aloud, each with when its call was received.
   calls: VecDeque<(i64, i64)>,
   unsounded: Vec<Line>,
   // How many parts that hold lines have come, and the latest of them.
   parts: u64,
   latest: Option<Latest>,
-  // The latest part of any kind.
+  // The words a call's answer printed, each with when.
+  printed: VecDeque<(i64, i64)>,
+  // The latest part of any kind, and those of bare agreement.
   last_part: Option<i64>,
+  bare: VecDeque<i64>,
   // Whether a line sounded since the last part came, and whether one had as that part came.
   sounded_since: bool,
   answered: bool,
   asked: Option<Asked>,
+  // Whether a line was held since the last one sounded.
+  held_since: bool,
+  // The messages given up, which are carried nowhere.
+  given_up: VecDeque<i64>,
+  // The lines let go after a hold, each with the part it was held for and when.
+  kept: VecDeque<(i64, Kept)>,
+}
+
+/// How a held line came to be let go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+  /// The latest part it was held for.
+  pub by: i64,
+  pub at: i64,
+  /// The round that let it go, where one did.
+  pub round: Option<String>,
+}
+
+fn remember<T>(into: &mut VecDeque<T>, one: T) {
+  into.push_back(one);
+
+  if into.len() > CALLS {
+    into.pop_front();
+  }
 }
 
 impl Said {
@@ -61,33 +113,103 @@ impl Said {
   }
 
   fn held(&self) -> impl Iterator<Item = Held> {
-    self.unsounded.iter().filter(|line| line.held_by.is_some()).map(Line::as_held)
+    self.unsounded.iter().filter_map(Line::as_held)
   }
 
-  fn release(&mut self) -> Vec<Held> {
-    let released = self.held().collect();
+  fn release(&mut self, at: i64, round: Option<String>) -> Released {
+    let mut released = Released {
+      round: round.clone(),
+      ..Released::default()
+    };
 
-    self.unsounded.iter_mut().for_each(|line| line.held_by = None);
+    for mut line in std::mem::take(&mut self.unsounded) {
+      let Some(as_held) = line.as_held() else {
+        self.unsounded.push(line);
+        continue;
+      };
+      let by = line.hold.take().map(|hold| hold.by);
+
+      if let Some(mut draft) = line.draft.take() {
+        draft.by = by.unwrap_or(draft.by);
+        released.drafts.push(*draft);
+        continue;
+      }
+
+      if let Some((message, by)) = line.message.zip(by) {
+        remember(
+          &mut self.kept,
+          (
+            message,
+            Kept {
+              by,
+              at,
+              round: round.clone(),
+            },
+          ),
+        );
+      }
+
+      released.lines.push(as_held);
+      self.unsounded.push(line);
+    }
+
     released
   }
 }
 
 impl Line {
-  fn as_held(&self) -> Held {
-    Held {
+  fn as_held(&self) -> Option<Held> {
+    self.hold.map(|hold| Held {
       message: self.message,
       briefing: self.briefing,
       words: self.words.clone(),
-    }
+      first: hold.first,
+      first_at: hold.first_at,
+      shown: hold.shown,
+    })
   }
 }
 
-/// A line held unsounded: its message, the briefing that voices it and its words.
+/// A line held unsounded: its message where it is in the room, the briefing that voices it and its words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
-  pub message: i64,
+  pub message: Option<i64>,
   pub briefing: i64,
   pub words: String,
+  /// The part that first held it, and when.
+  pub first: i64,
+  pub first_at: i64,
+  /// Whether a call's answer named it to the agent.
+  pub shown: bool,
+}
+
+/// The lines let go: those that may now sound, and the drafts to be sent.
+#[derive(Debug, Default)]
+pub struct Released {
+  pub lines: Vec<Held>,
+  pub drafts: Vec<Draft>,
+  /// The round that let them go, where one did.
+  pub round: Option<String>,
+}
+
+/// A held line given up.
+#[derive(Debug)]
+pub struct Given {
+  pub message: Option<i64>,
+  pub draft: Option<Draft>,
+}
+
+/// What becomes of a line whose voice is made before it is sent.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Parked {
+  /// Nothing holds it.
+  Send,
+  /// Held, so it waits as a draft.
+  Draft,
+  /// Given up while it was voiced.
+  GivenUp,
+  /// The talk ended meanwhile, so it goes out written.
+  Ended,
 }
 
 /// A part of the talk as it bears on the lines said aloud.
@@ -108,13 +230,16 @@ pub struct Came<'a> {
 /// A line said aloud, as its send hands it over.
 #[derive(Clone, Copy, Debug)]
 pub struct Spoke<'a> {
-  pub message: i64,
   pub briefing: i64,
+  /// None for a line voiced before it is sent.
+  pub message: Option<i64>,
   pub words: &'a str,
   /// When the call that said it was received, in epoch milliseconds.
   pub called: Option<i64>,
   /// How many parts the talk had been told as the line was taken to be said.
   pub parts: u64,
+  /// The words the call met unread, oldest first, which hold the line.
+  pub unread: &'a [i64],
 }
 
 /// What a part said to its end finds of the agent's lines.
@@ -142,28 +267,31 @@ struct Hearing {
   until: Instant,
 }
 
+/// A talk's floor, shared by its clones so a talk opened again goes on with it.
+#[derive(Clone)]
 pub struct Floor {
-  hearing: watch::Sender<Option<Hearing>>,
+  hearing: Arc<watch::Sender<Option<Hearing>>>,
   // Watched, so a line's carrying on can wait for it.
-  said: watch::Sender<Said>,
+  said: Arc<watch::Sender<Said>>,
 }
 
 impl Floor {
   pub fn new(tells_sounded: bool) -> Self {
     Self {
-      hearing: watch::Sender::new(None),
-      said: watch::Sender::new(Said {
+      hearing: Arc::new(watch::Sender::new(None)),
+      said: Arc::new(watch::Sender::new(Said {
         told: tells_sounded,
         ..Said::default()
-      }),
+      })),
     }
   }
 
-  fn change<T: Default>(&self, with: impl FnOnce(&mut Said) -> T) -> T {
-    let mut answer = T::default();
+  fn change<T>(&self, with: impl FnOnce(&mut Said) -> T) -> T {
+    let mut with = Some(with);
+    let mut answer = None;
 
-    self.said.send_modify(|said| answer = with(said));
-    answer
+    self.said.send_modify(|said| answer = with.take().map(|with| with(said)));
+    answer.expect("send_modify runs what it is handed")
   }
 
   /// Words being heard or turned into text, begun at `since` and waited for no longer than the policy gives them.
@@ -202,33 +330,89 @@ impl Floor {
     }
   }
 
-  /// A line said aloud, held where a part that holds lines came since it was taken to be said.
+  /// Whether the listener tells when a line sounds, so that one can be held.
+  pub fn told(&self) -> bool {
+    let said = self.said.borrow();
+
+    said.told && !said.ended
+  }
+
+  /// A line said aloud, answered where it is held: a part that holds lines came since it was taken to be said, or
+  /// its call met words unread.
   pub fn said(&self, line: Spoke<'_>) -> Option<Held> {
     self.change(|said| {
-      if let Some(called) = line.called {
-        said.calls.push_back((line.message, called));
-
-        if said.calls.len() > CALLS {
-          said.calls.pop_front();
-        }
+      if let Some((message, called)) = line.message.zip(line.called) {
+        remember(&mut said.calls, (message, called));
       }
 
-      if !said.told {
+      if !said.told || said.ended {
         return None;
       }
 
-      let held_by = said.newer_than(line.parts, line.called).map(|latest| latest.message);
+      let newer = said.newer_than(line.parts, line.called).map(|latest| (latest.message, latest.came_at));
+      let by = line.unread.last().map(|&word| (word, line.called.unwrap_or_default())).or(newer);
       let kept = Line {
-        message: line.message,
         briefing: line.briefing,
+        message: line.message,
         words: line.words.to_owned(),
-        held_by,
+        hold: by.map(|(by, at)| Hold {
+          by,
+          first: by,
+          first_at: at,
+          shown: false,
+        }),
+        draft: None,
       };
-      let held = held_by.map(|_| kept.as_held());
+      let held = kept.as_held();
 
+      said.held_since |= held.is_some();
       said.unsounded.push(kept);
       held
     })
+  }
+
+  /// The line voiced under `briefing` kept as a draft where it is held, else taken off to be sent.
+  pub fn park(&self, briefing: i64, draft: &OutgoingReply) -> Parked {
+    self.change(|said| {
+      if said.ended {
+        return Parked::Ended;
+      }
+
+      let Some(at) = said.unsounded.iter().position(|line| line.briefing == briefing) else {
+        // A listener that tells no sounding had no line registered.
+        return if said.told { Parked::GivenUp } else { Parked::Send };
+      };
+
+      match said.unsounded[at].hold {
+        Some(hold) => {
+          said.unsounded[at].draft = Some(Box::new(Draft {
+            reply: draft.clone(),
+            by: hold.by,
+          }));
+          Parked::Draft
+        }
+        None => {
+          said.unsounded.remove(at);
+          Parked::Send
+        }
+      }
+    })
+  }
+
+  /// A line whose voice was not made, which will never sound.
+  pub fn unsaid(&self, briefing: i64) {
+    self.change(|said| said.unsounded.retain(|line| line.briefing != briefing));
+  }
+
+  /// When the call that said the line was received, remembered of a line sent after its call ended.
+  pub fn sent(&self, message: i64, called: Option<i64>, kept: Kept) {
+    self.change(|said| {
+      if let Some(called) = called {
+        remember(&mut said.calls, (message, called));
+      }
+
+      remember(&mut said.kept, (message, kept));
+    });
   }
 
   /// When the call that said the line was received.
@@ -236,13 +420,26 @@ impl Floor {
     self.said.borrow().calls.iter().find(|(line, _)| *line == message).map(|(_, at)| *at)
   }
 
-  /// A line the listener heard begin.
-  pub fn sounded(&self, message: i64) {
+  /// How the line was let go, where it was held.
+  pub fn kept(&self, message: i64) -> Option<Kept> {
+    self
+      .said
+      .borrow()
+      .kept
+      .iter()
+      .rev()
+      .find(|(line, _)| *line == message)
+      .map(|(_, kept)| kept.clone())
+  }
+
+  /// A line the listener heard begin; whether any line was held since the one before it sounded.
+  pub fn sounded(&self, message: i64) -> bool {
     self.change(|said| {
       said.told = true;
       said.sounded_since = true;
-      said.unsounded.retain(|line| line.message != message);
-    });
+      said.unsounded.retain(|line| line.message != Some(message));
+      std::mem::take(&mut said.held_since)
+    })
   }
 
   /// The words `message` about to be handed on, `finished` where their speaker is done; on their way until `handed`.
@@ -292,18 +489,16 @@ impl Floor {
     self.said.borrow().asked.as_ref().is_some_and(|asked| asked.finished && !asked.done)
   }
 
-  /// A line whose voice was not made, which will never sound.
-  pub fn unsaid(&self, message: i64) {
-    self.change(|said| said.unsounded.retain(|line| line.message != message));
-  }
-
-  /// Returns once the line has sounded or is given up, or the talk is gone.
-  pub fn settled(&self, message: i64) -> impl Future<Output = ()> + Send + use<> {
+  /// Once the line has sounded, is given up or the talk is over: whether it may still be carried on.
+  pub fn settled(&self, message: i64) -> impl Future<Output = bool> + Send + use<> {
     let mut said = self.said.subscribe();
 
     async move {
-      // An error is the talk gone, which settles the line as much.
-      let _ = said.wait_for(|said| said.unsounded.iter().all(|line| line.message != message)).await;
+      let settled = said
+        .wait_for(|said| said.unsounded.iter().all(|line| line.message != Some(message)))
+        .await;
+
+      settled.map_or(true, |said| !said.given_up.contains(&message))
     }
   }
 
@@ -317,9 +512,11 @@ impl Floor {
     self.change(|said| {
       said.last_part = Some(part.message);
       said.answered = std::mem::take(&mut said.sounded_since) || part.cut.is_some();
-      said.unsounded.retain(|line| Some(line.message) != part.cut);
+      said.unsounded.retain(|line| part.cut.is_none() || line.message != part.cut);
 
       if !part.holds {
+        remember(&mut said.bare, part.message);
+
         // Its speaker finished, though with no words to weigh.
         if let Some(latest) = said.latest.as_mut() {
           latest.more &= part.more;
@@ -341,13 +538,28 @@ impl Floor {
       let mut newly = Vec::new();
 
       for line in &mut said.unsounded {
-        if line.held_by.replace(part.message).is_none() {
-          newly.push(line.as_held());
+        match line.hold.as_mut() {
+          Some(hold) => hold.by = part.message,
+          None => {
+            line.hold = Some(Hold {
+              by: part.message,
+              first: part.message,
+              first_at: part.at,
+              shown: false,
+            });
+            newly.extend(line.as_held());
+          }
         }
       }
 
+      said.held_since |= !newly.is_empty();
       newly
     })
+  }
+
+  /// Whether the message is a part of bare agreement.
+  pub fn bare(&self, message: i64) -> bool {
+    self.said.borrow().bare.contains(&message)
   }
 
   /// The latest part that holds lines, where one came since `parts` were counted or after `called`.
@@ -357,9 +569,42 @@ impl Floor {
     said.newer_than(parts, called).map(|latest| (latest.message, latest.words.clone()))
   }
 
+  /// The latest part that holds lines, and its words.
+  pub fn latest(&self) -> Option<(i64, String)> {
+    self.said.borrow().latest.as_ref().map(|latest| (latest.message, latest.words.clone()))
+  }
+
+  /// Words a call's answer printed to the agent at `at`.
+  pub fn printed(&self, words: &[i64], at: i64) {
+    self.change(|said| words.iter().for_each(|&word| remember(&mut said.printed, (word, at))));
+  }
+
+  /// Whether the word was printed to the agent, by the moment `by` where one is named.
+  pub fn was_printed(&self, word: i64, by: Option<i64>) -> bool {
+    let said = self.said.borrow();
+
+    said
+      .printed
+      .iter()
+      .any(|&(printed, at)| printed == word && by.is_none_or(|by| at <= by))
+  }
+
   /// The lines held now.
   pub fn held(&self) -> Vec<Held> {
     self.said.borrow().held().collect()
+  }
+
+  /// The held lines named to the agent by a call's answer.
+  pub fn show(&self, lines: &[Held]) {
+    self.change(|said| {
+      for line in &mut said.unsounded {
+        if let Some(hold) = line.hold.as_mut()
+          && lines.iter().any(|shown| shown.briefing == line.briefing)
+        {
+          hold.shown = true;
+        }
+      }
+    });
   }
 
   pub fn standing(&self) -> Standing {
@@ -397,40 +642,54 @@ impl Floor {
     })
   }
 
-  /// The held lines let go to sound where the latest words have been read and are all that will be said,
-  /// answered with them.
-  pub fn release(&self) -> Vec<Held> {
+  /// The held lines let go where the latest words have been read and are all that will be said.
+  pub fn release(&self, at: i64, round: Option<String>) -> Released {
     self.change(|said| {
       let decided =
         said.latest.as_ref().is_none_or(|latest| latest.read && (!latest.more || latest.rested));
 
       match decided {
-        true => said.release(),
-        false => Vec::new(),
+        true => said.release(at, round),
+        false => Released::default(),
       }
     })
   }
 
-  /// Every held line let go to sound, where no decision on them will come.
-  pub fn release_all(&self) -> Vec<Held> {
-    self.change(Said::release)
+  /// Every held line let go, where no decision on them will come.
+  pub fn release_all(&self, at: i64, round: Option<String>) -> Released {
+    self.change(|said| said.release(at, round))
   }
 
-  /// Those of `messages` still held, given up and answered.
-  pub fn give_up(&self, messages: &[i64]) -> Vec<i64> {
+  /// Those of `lines` still held, given up.
+  pub fn give_up(&self, lines: &[Held]) -> Vec<Given> {
     self.change(|said| {
       let mut given = Vec::new();
 
-      said.unsounded.retain(|line| {
-        let gone = line.held_by.is_some() && messages.contains(&line.message);
-
-        if gone {
-          given.push(line.message);
+      for mut line in std::mem::take(&mut said.unsounded) {
+        if line.hold.is_none() || lines.iter().all(|one| one.briefing != line.briefing) {
+          said.unsounded.push(line);
+          continue;
         }
 
-        !gone
-      });
+        if let Some(message) = line.message {
+          remember(&mut said.given_up, message);
+        }
+
+        given.push(Given {
+          message: line.message,
+          draft: line.draft.take().map(|draft| *draft),
+        });
+      }
+
       given
+    })
+  }
+
+  /// The talk over: no line waits to sound any more, and the drafts are answered to be sent written.
+  pub fn end(&self) -> Vec<Draft> {
+    self.change(|said| {
+      said.ended = true;
+      said.unsounded.drain(..).filter_map(|line| line.draft.map(|draft| *draft)).collect()
     })
   }
 }

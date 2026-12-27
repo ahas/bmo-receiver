@@ -316,8 +316,13 @@ answer_first = "[live-talk] He is listening and waiting. If what he just said wa
 hearing_wait_ms = 6000
 # The lines under a part said to its end in place of `answer_first`: where lines of the agent's are held unsounded,
 # and where it has said something since the part before.
-held = "[live-talk] He spoke before these lines of yours sounded, so they are held and he has heard none of them: {lines}. Decide on them by what he said. Where it changes nothing, or was not to you, keep them: say nothing and end your round, and they sound as they stand; do not say their content again. Where your answer is now different, speak it anew, which takes their place."
+held = "[live-talk] He spoke before these lines of yours sounded, so they are held and he has heard none of them: {lines}. Decide on them by what he said. Where it changes nothing, or was not to you, keep them: call held_line with act keep, or say nothing and end your round, and they sound as they stand; do not say their content again. Where your answer is now different, speak it anew, which takes their place. Where nothing is to be said, call held_line with act drop."
 held_item = "message {message}: {words}"
+held_draft = "not in the room yet: {words}"
+held_call = "These words are held and he has heard none of them, as he spoke before they sounded. Held: {lines}. What came: {words}\nDecide by what came. Where it changes nothing, or was not to you, call held_line with act keep, or end your round saying nothing more: they sound as they stand, so never send them again. Where your answer is now different, speak it anew, which takes their place. Where nothing is to be said, call held_line with act drop. Words you have not read show once more as new messages."
+held_kept = "Kept: the held lines sound as they stand. Do not say their content again."
+held_dropped = "Dropped: the held lines are taken back and nothing of them sounds."
+held_none = "Nothing of yours is held: it has sounded, was let go or was taken back."
 answer_new = "[live-talk] He is listening and waiting, and you have spoken to him already. If what he just said only agrees with what you said or repeats it, take it in a word or two or say nothing; answer only what it adds, and do not say the same thing again. If it was not to you, say nothing."
 # How long after a line of the talk was said it may still be told as heard.
 sounded_within_ms = 600000
@@ -326,7 +331,7 @@ again = "[live-talk] The talk in chat {room} is on again, and you are still its 
 exchange_on = "[live-talk] The exchange with the working session is on."
 exchange_off = "[live-talk] The exchange is off: you pass nothing to the working session and it hands you nothing. Asked for work, say you cannot pass it."
 # The rules of a talk for a supervisor whose prompt carries no page saying them.
-rules = "[live-talk] Answer first with speak, one or two short sentences as said aloud, before any other tool. Only speak is heard; say is written and silent, for a link, a list, code or an exact number. He speaks in parts: in the middle of one say nothing, done answer them all once. A held line of yours you keep by saying nothing or replace by speaking anew; agreement or a repeat of your words takes a word or two or nothing. Asked for work, a correction or a cancel: answer, then pass it with bmo/talk_report and never do it yourself; say it is handed over, never that it stopped."
+rules = "[live-talk] Answer first with speak, one or two short sentences as said aloud, before any other tool. Only speak is heard; say is written and silent, for a link, a list, code or an exact number. He speaks in parts: in the middle of one say nothing, done answer them all once. A held line of yours you keep by saying nothing, or with bmo/held_line keep it or drop it, or replace by speaking anew; agreement or a repeat of your words takes a word or two or nothing. Asked for work, a correction or a cancel: answer, then pass it with bmo/talk_report and never do it yourself; say it is handed over, never that it stopped."
 lines_head = "[live-talk] The room's latest lines:"
 since_head = "[live-talk] Said in the room since your last talk:"
 note_head = "[live-talk] The working session's note on the room:"

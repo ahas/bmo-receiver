@@ -16,10 +16,9 @@ use receiver_ports::speech::Briefing;
 use serde_json::Value;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
-use super::lane::Lane;
 use super::live;
 use super::spoken::{self, Spoken, Voiced};
-use super::talk_floor;
+use super::talk_floor::{self, Parked};
 use super::talk_lane;
 use super::talk_review::{self, Kind, Trace};
 use super::turnover::judge;
@@ -59,6 +58,26 @@ pub struct OutgoingReply {
   /// The send as its asker built it, where the answer is no plain line.
   #[serde(skip)]
   pub send: Option<ChatSend>,
+  /// The words a `speak` met unread, which hold its line.
+  #[serde(skip)]
+  pub unread: Vec<i64>,
+  /// The voice of a line held as a draft, which is not made again.
+  #[serde(skip)]
+  pub ready: Option<(Voiced, Option<i64>)>,
+  /// The round that said it.
+  #[serde(skip)]
+  pub origin: Option<Origin>,
+  /// How a draft was let go, which its line is timed by.
+  #[serde(skip)]
+  pub let_go: Option<talk_floor::Kept>,
+}
+
+/// The lanes a line was said from and into, and the room its round works in.
+#[derive(Clone, Debug)]
+pub struct Origin {
+  pub round_lane: String,
+  pub lane: String,
+  pub round_chat: i64,
 }
 
 // The round's judgements that were written before the message existed, filed by the gate, whose they are, under
@@ -147,53 +166,99 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
       Err(Unsent::nothing_went("no road answers the room"))
     }
     Some(road) => {
+      if let Some((ready, service)) = &reply.ready {
+        let speech = Some(Speech::Made(ready.clone(), *service));
+
+        return carry(receiver, road, reply, &text, started, speech, None).await;
+      }
+
       // What the talk had been told when the answer was taken to be said aloud.
       let talk = reply.spoken.as_ref().and_then(|_| {
         let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
-        receiver.live_talks().talk_in(chat_id, &agent)
+        receiver.live_talks().floor_in(chat_id, &agent)
       });
       let parts = talk.as_ref().map(|talk| talk.floor.parts());
       let called = reply.spoken.as_ref().and_then(|spoken| spoken.called_at);
-      // The lines held as this call came, which a new one that goes out takes the place of.
-      let held_before: Vec<i64> =
-        talk.iter().flat_map(|talk| talk.floor.held()).map(|line| line.message).collect();
-      let (voiced, unsaid) = match voiced(receiver, &road, reply, &text).await {
-        Ok(voiced) => (voiced, None),
+      // The lines the agent knew were held as this call came, which the new one takes the place of.
+      let held_before: Vec<talk_floor::Held> = talk
+        .iter()
+        .flat_map(|talk| talk.floor.held())
+        .filter(|line| {
+          line.shown
+            || (called.is_some_and(|called| line.first_at < called) && !reply.unread.contains(&line.first))
+        })
+        .collect();
+      let aloud = talk.as_deref().zip(parts);
+      let (voiced, registered) = voiced(receiver, &road, reply, &text, aloud).await;
+      let (mut speech, unsaid) = match voiced {
+        Ok(speech) => (speech, None),
         Err(reason) => (None, Some(reason)),
       };
 
-      // Asked once more with the voice made and nothing sent yet.
-      if matches!(voiced, Some(Speech::Made(..)))
-        && let Some((talk, parts)) = talk.as_ref().zip(parts)
-        && let Some((_, words)) = talk.floor.newer_than(parts, called)
+      if matches!(speech, Some(Speech::Made(..)))
+        && let Some((talk, parts)) = aloud
       {
-        if let Some(engine) = receiver.units().speech_engine().await
-          && let Err(why) = engine.stop_in(chat_id, spoken::SPEECH).await
+        if let Some(Speech::Made(made, service)) = &speech
+          && registered
         {
-          eprintln!("chat {chat_id}: the speech of an answer held back was not stopped: {why}");
+          let draft = OutgoingReply {
+            ready: Some((made.clone(), *service)),
+            ..reply.clone()
+          };
+
+          match talk.floor.park(made.briefing, &draft) {
+            Parked::Send => {}
+            Parked::Ended => speech = None,
+            Parked::Draft => {
+              talk_lane::drop_lines(receiver, talk, &held_before).await;
+
+              return Ok(Sent {
+                message_id: None,
+                text,
+                held: true,
+              });
+            }
+            Parked::GivenUp => {
+              talk_lane::withdrawn(receiver, talk, &draft).await;
+
+              return Ok(Sent {
+                message_id: None,
+                text,
+                held: false,
+              });
+            }
+          }
+        } else if let Some((_, words)) = talk.floor.newer_than(parts, called) {
+          // A listener that tells no sounding has nothing held for it: asked once more with nothing sent yet.
+          if let Some(engine) = receiver.units().speech_engine().await
+            && let Err(why) = engine.stop_in(chat_id, spoken::SPEECH).await
+          {
+            eprintln!("chat {chat_id}: the speech of an answer held back was not stopped: {why}");
+          }
+
+          let refusal = SendRefusal::NewWords {
+            room: chat_id,
+            words,
+          };
+
+          let refused = Trace {
+            room: chat_id,
+            talk: &talk.key,
+            line: None,
+            kind: Kind::Refused,
+            code: refusal.code(),
+            numbers: &[],
+          };
+
+          talk_review::trace(receiver.db(), refused).await;
+
+          return Err(Unsent::held_back(refusal.to_string()));
         }
-
-        let refusal = SendRefusal::NewWords {
-          room: chat_id,
-          words,
-        };
-        let refused = Trace {
-          room: chat_id,
-          talk: &talk.key,
-          line: None,
-          kind: Kind::Refused,
-          code: refusal.code(),
-          numbers: &[],
-        };
-
-        talk_review::trace(receiver.db(), refused).await;
-
-        return Err(Unsent::held_back(refusal.to_string()));
       }
 
-      let heard = matches!(voiced, Some(Speech::Made(..)));
-      let (sent, held) = carry(receiver, road, reply, &text, started, voiced, parts).await?;
+      let heard = matches!(speech, Some(Speech::Made(..)));
+      let sent = carry(receiver, road, reply, &text, started, speech, parts).await?;
       let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
       // Told only now that the words stand in the room.
@@ -203,7 +268,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         None => {}
       }
 
-      if let Some(talk) = talk.as_ref().filter(|_| !held) {
+      if let Some(talk) = &talk {
         talk_lane::drop_lines(receiver, talk, &held_before).await;
       }
 
@@ -222,41 +287,63 @@ enum Speech {
 // The answer's speech, where its round asked it said aloud and the road performs a voice note; none where it did
 // not, and none where the speech did not stand, which the journal is told, so the answer goes out written: an error
 // where the agent is to be told why. The room's record takes a message before its sound, so there the speech is not
-// waited for.
+// waited for. A voice made before its line goes out is registered on the talk's floor as it is taken, since its
+// listener may hear it from then on; answered with whether it was.
 async fn voiced(
   receiver: &Receiver,
   road: &Road,
   reply: &OutgoingReply,
   text: &str,
-) -> Result<Option<Speech>, String> {
+  aloud: Option<(&live::Talk, u64)>,
+) -> (Result<Option<Speech>, String>, bool) {
   let Some(spoken) = reply.spoken.as_ref() else {
-    return Ok(None);
+    return (Ok(None), false);
   };
   let chat_id = reply.chat_id;
 
   if !receiver.roads().facts(road).await.can("voice") {
     eprintln!("chat {chat_id}: the road answering performs no voice note, so the answer goes out written");
 
-    return Ok(None);
+    return (Ok(None), false);
   }
 
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
   let key = reply.speech_key.clone();
+  let mut registered = None;
   let speech = match spoken::taken(receiver, &agent, chat_id, text, spoken, key).await {
     Ok((taken, service)) if matches!(road, Road::Record) => Ok(Speech::Taken(taken, service)),
     Ok((taken, service)) => {
+      if let Some((talk, parts)) = aloud.filter(|(talk, _)| talk.floor.told()) {
+        registered = Some(taken.id);
+
+        let held = talk.floor.said(talk_floor::Spoke {
+          briefing: taken.id,
+          message: None,
+          words: text,
+          called: spoken.called_at,
+          parts,
+          unread: &reply.unread,
+        });
+
+        talk_lane::tell_held(receiver, chat_id, held.as_slice(), true);
+      }
+
       spoken::made(receiver, chat_id, taken).await.map(|voiced| Speech::Made(voiced, service))
     }
     Err(why) => Err(why),
   };
 
   match speech {
-    Ok(speech) => Ok(Some(speech)),
+    Ok(speech) => (Ok(Some(speech)), registered.is_some()),
     Err(unsaid) => {
       eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {}", unsaid.why);
       tell_unsaid(receiver, chat_id, &agent, None, unsaid.code.as_deref()).await;
 
-      unsaid.reason.map_or(Ok(None), Err)
+      if let Some((talk, briefing)) = aloud.map(|(talk, _)| talk).zip(registered) {
+        talk.floor.unsaid(briefing);
+      }
+
+      (unsaid.reason.map_or(Ok(None), Err), false)
     }
   }
 }
@@ -306,6 +393,7 @@ fn add_sound(
     let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
 
     let mut voiced = false;
+    let briefing = taken.id;
     let (code, reason) = match spoken::made(&receiver, chat_id, taken).await {
       Ok(made) => {
         voiced = true;
@@ -348,10 +436,10 @@ fn add_sound(
       }
     };
 
-    let talk = receiver.live_talks().talk_in(chat_id, &agent);
+    let talk = receiver.live_talks().floor_in(chat_id, &agent);
     let sounding = talk.map(|talk| {
       if !voiced {
-        talk.floor.unsaid(message_id);
+        talk.floor.unsaid(briefing);
       }
 
       talk.floor.settled(message_id)
@@ -370,12 +458,12 @@ fn add_sound(
 
     // The other providers are told no line that may yet be given up.
     if let Some(sounding) = sounding {
-      tokio::select! {
-        () = sounding => {}
-        () = receiver.stopped() => {}
-      }
+      let carries_on = tokio::select! {
+        carries_on = sounding => carries_on,
+        () = receiver.stopped() => true,
+      };
 
-      if matches!(rows::is_deleted(receiver.db(), chat_id, message_id).await, Ok(true)) {
+      if !carries_on || matches!(rows::is_deleted(receiver.db(), chat_id, message_id).await, Ok(true)) {
         return;
       }
     }
@@ -394,7 +482,7 @@ async fn carry(
   started: i64,
   speech: Option<Speech>,
   parts: Option<u64>,
-) -> Result<(Sent, bool), Unsent> {
+) -> Result<Sent, Unsent> {
   let chat_id = reply.chat_id;
   // A voice note says the answer and carries its words, which a road folds under it; a send its asker built goes
   // as it was built; else the answer goes out as a plain line.
@@ -543,21 +631,20 @@ async fn carry(
   let mut held = false;
 
   if let Some(Speech::Taken(taken, _)) = &speech
-    && let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent)
+    && let Some(talk) = receiver.live_talks().floor_in(chat_id, &agent)
   {
     let newer = talk.floor.said(talk_floor::Spoke {
-      message: kept,
       briefing: taken.id,
+      message: Some(kept),
       words: text,
       called: reply.spoken.as_ref().and_then(|spoken| spoken.called_at),
       parts: parts.unwrap_or_else(|| talk.floor.parts()),
+      unread: &reply.unread,
     });
 
     if let Some(line) = newer {
       held = true;
       talk_lane::tell_held(receiver, chat_id, std::slice::from_ref(&line), true);
-      // The words that hold it may have reached the agent before the line was known.
-      tell_agent(receiver, &talk).await;
     }
   }
 
@@ -570,6 +657,15 @@ async fn carry(
     (Some(Speech::Made(voiced, _)), _) => {
       if let Err(why) = keep_sent_files(receiver, &road_key, &request, kept, &[]).await {
         eprintln!("chat {chat_id}: the answer's voice note was not kept: {}", why.detail);
+      }
+
+      // Before the line is named, since its listener may report it sounding from then on.
+      if let Some(let_go) = &reply.let_go
+        && let Some(talk) = receiver.live_talks().floor_in(chat_id, &agent)
+      {
+        let called = reply.spoken.as_ref().and_then(|spoken| spoken.called_at);
+
+        talk.floor.sent(message_id, called, let_go.clone());
       }
 
       spoken::name_line(receiver, chat_id, voiced.briefing, message_id).await;
@@ -588,37 +684,16 @@ async fn carry(
   judge(receiver, chat_id, Some(kept), "send", "SENT", None, Some(now_ms() - started)).await;
   attach_judgements(receiver, chat_id, kept, reply.round_started_at.unwrap_or(started)).await;
 
-  let sent = Sent {
-    message_id,
+  Ok(Sent {
+    message_id: Some(message_id),
     text: text.to_owned(),
-  };
-
-  Ok((sent, held))
-}
-
-// The talk's agent told of its lines held, in the session that answers the talk.
-async fn tell_agent(receiver: &Receiver, talk: &live::Talk) {
-  let (room, agent) = (talk.room, talk.supervisor.as_str());
-  let lane =
-    match receiver.talk_lanes().answers(room) && receiver.talk_lanes().beside(room, agent).is_some() {
-      true => Lane::live(agent, room).key(),
-      false => match Lane::of_room(receiver.db(), agent, room).await {
-        Ok(lane) => lane.key(),
-        Err(why) => {
-          eprintln!("chat {room}: {agent} was not told of its held line: {}", why.detail);
-          return;
-        }
-      },
-    };
-
-  if let Some(conversations) = receiver.runner().and_then(|runner| runner.lane(&lane)) {
-    conversations.instruct_now(room, live::asked_of(Some(talk))).await;
-  }
+    held,
+  })
 }
 
 // The voice a line of the agent's live talk was said over, so a talk whose voice changed shows it.
 async fn trace_voice(receiver: &Receiver, agent: &str, chat_id: i64, line: i64, service: Option<i64>) {
-  let Some(talk) = receiver.live_talks().talk_in(chat_id, agent) else {
+  let Some(talk) = receiver.live_talks().floor_in(chat_id, agent) else {
     return;
   };
   let numbers: Vec<(&'static str, i64)> = service.map(|id| ("service", id)).into_iter().collect();

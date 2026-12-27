@@ -81,6 +81,9 @@ conversion first. In a voice language other than Korean or English, its figures 
 2. The answer says the note went out, and under which message number. In a room whose own road is the record it comes as soon
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
    send them again.
+3. In a live talk the answer may say the words are held, because the person spoke before they sounded or said
+   something you had not read. They are kept, not refused: decide as the answer says, with `bmo/held_line` or a new
+   `speak`, and never send the same words again.
 
 A sound that is not you speaking (another voice, a sample) is no voice note: it goes out as a file, with `bmo/file`.
 
@@ -90,7 +93,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 
 | Refusal | What to do |
 |---|---|
-| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
+| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. In a live talk `speak` is seldom refused this way: it is held, as above. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as the words hold it, or drop it. |
 | `... was reset after this round began ...` | End the round. Make no other call. |

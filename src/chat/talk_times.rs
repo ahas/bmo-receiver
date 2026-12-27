@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::attach::answered_within;
 use super::live::{self, Line};
+use super::talk_floor;
 use crate::receiver::{Receiver, rows};
 use crate::{Fault, one};
 
@@ -226,21 +227,34 @@ fn field<'a>(line: &'a RunLine, name: &str) -> &'a str {
   line.get(name).and_then(Value::as_str).unwrap_or_default()
 }
 
-// The log of the run that wrote the message, empty where it cannot be read.
-async fn run_lines(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Vec<RunLine>, Fault> {
+async fn message_round(
+  receiver: &Receiver,
+  chat_id: i64,
+  message_id: i64,
+) -> Result<Option<String>, Fault> {
   let row = one(
     receiver.db(),
     r#"SELECT "round" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
     vec![chat_id.into(), message_id.into()],
   )
   .await?;
-  let Some(round) = row.map(|row| row.try_get::<Option<String>>("", "round")).transpose()?.flatten() else {
-    return Ok(Vec::new());
-  };
+
+  Ok(row.map(|row| row.try_get::<Option<String>>("", "round")).transpose()?.flatten())
+}
+
+// The log of the run that wrote the message, empty where it cannot be read.
+async fn run_lines(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Vec<RunLine>, Fault> {
+  Ok(match message_round(receiver, chat_id, message_id).await? {
+    Some(round) => round_lines(receiver, chat_id, message_id, &round).await,
+    None => Vec::new(),
+  })
+}
+
+async fn round_lines(receiver: &Receiver, chat_id: i64, message_id: i64, round: &str) -> Vec<RunLine> {
   let agency = receiver.units().agency.clone();
   let bound = receiver.answer_within();
   let read = async {
-    let runs = answered_within(bound, "the round's runs", agency.round_runs(&round)).await?;
+    let runs = answered_within(bound, "the round's runs", agency.round_runs(round)).await?;
     let Some(run) = runs.into_iter().max() else {
       return Ok(Vec::new());
     };
@@ -262,10 +276,10 @@ async fn run_lines(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result
     }
   };
 
-  Ok(read.await.unwrap_or_else(|why| {
+  read.await.unwrap_or_else(|why| {
     eprintln!("chat {chat_id}: the times of message {message_id}'s run were not read: {why}");
     Vec::new()
-  }))
+  })
 }
 
 // The latest written of the talk's `parts`, given latest first, that is among `among`.
@@ -298,6 +312,9 @@ pub struct Sounding<'a> {
   pub play_ms: Option<i64>,
   /// When the call that said it was received, where that is remembered.
   pub called: Option<i64>,
+  /// How it was let go, where it was held: it then answers the part that held it last, its way ending as it was let
+  /// go.
+  pub kept: Option<talk_floor::Kept>,
 }
 
 /// The part the line answers, and the stages from its end to the sounding: none where the line answers no part of
@@ -311,16 +328,27 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
     sounded,
     play_ms,
     called,
+    kept,
   } = line;
   let db = receiver.db();
-  let lines = run_lines(receiver, chat_id, message_id).await?;
+  let mut lines = run_lines(receiver, chat_id, message_id).await?;
+
+  // A line let go in a later round is timed by that round's log too.
+  if let Some(round) = kept.as_ref().and_then(|kept| kept.round.as_deref())
+    && message_round(receiver, chat_id, message_id).await?.as_deref() != Some(round)
+  {
+    lines.extend(round_lines(receiver, chat_id, message_id, round).await);
+  }
   let timed: Vec<Timed> = lines
     .iter()
     .filter(|line| field(line, "kind") == "time")
     .filter_map(|line| serde_json::from_str(field(line, "text")).ok())
     .collect();
   let hooks: Vec<&Hook> = timed.iter().flat_map(|timed| &timed.hooks).collect();
-  let called = speak_called(&hooks, spoke).or(called.filter(|&at| at <= spoke));
+  let (called, spoke) = match &kept {
+    Some(kept) => (Some(kept.at), kept.at),
+    None => (speak_called(&hooks, spoke).or(called.filter(|&at| at <= spoke)), spoke),
+  };
   let by = called.unwrap_or(spoke);
   let mut entered: Vec<&Timed> = timed
     .iter()
@@ -330,7 +358,11 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
   entered.sort_by_key(|timed| std::cmp::Reverse(timed.entered_at));
 
   // The latest words in that carry a part: a sound's words may have gone in after them.
-  let parts = live::parts_before(db, chat_id, talk, message_id).await?;
+  // A line let go answers the part that held it, which may have been written after the line.
+  let parts = match &kept {
+    Some(kept) => vec![kept.by],
+    None => live::parts_before(db, chat_id, talk, message_id).await?,
+  };
   let among = entered
     .iter()
     .find(|word| word.messages.iter().any(|message| parts.contains(message)))
