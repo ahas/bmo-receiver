@@ -689,7 +689,7 @@ pub async fn rested(
   let held = receiver.live_talks().named(talk);
 
   if let Some(held) = &held {
-    held.floor.rested(message, true);
+    held.floor.after_quiet(message, true);
     receiver.news().think_rounds(room, held.floor.thinks());
   }
 

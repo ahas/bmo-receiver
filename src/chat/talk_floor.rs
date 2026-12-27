@@ -146,7 +146,7 @@ impl Floor {
 
   /// Nobody spoke after `message`: its speaker is done, and where it `woke` the talk it is to be answered again,
   /// on its way until `handed`.
-  pub fn rested(&self, message: i64, woke: bool) {
+  pub fn after_quiet(&self, message: i64, woke: bool) {
     let mut said = self.state();
 
     if let Some(asked) = said.asked.as_mut().filter(|asked| asked.message == message) {

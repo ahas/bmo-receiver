@@ -631,7 +631,7 @@ pub async fn rest(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   let _ordered = talk.order.lock().await;
 
-  talk.floor.rested(asked.message_id, false);
+  talk.floor.after_quiet(asked.message_id, false);
   receiver.news().think_rounds(room, talk.floor.thinks());
 
   let woke = talk_lane::rested(&receiver, room, &talk.supervisor, &asked.talk, asked.message_id)
