@@ -89,6 +89,28 @@ async fn no_pause_is_told_over_words_being_heard_or_a_round_at_work() {
 }
 
 #[tokio::test]
+async fn no_pause_is_told_while_a_held_line_waits_to_be_decided() {
+  for way in WAYS {
+    let talk = quiet_talk(answering(), way).await;
+    let floor = talk.front.receiver().live_talks().talk_in(ROOM, AGENT).unwrap();
+
+    // A listener that tells a sounding, so a line can be held.
+    floor.floor.sounded(0);
+    line(&floor.floor, 1);
+    floor.floor.came(came(2));
+    queued(&talk, way, "the bench is built", Queued::default()).await;
+    talk.pass().await;
+    talk.reaches("the bench is built").await;
+    talk.rests().await;
+    tokio::time::sleep(PASSED).await;
+    assert!(pauses(&talk).is_empty(), "{way}");
+
+    floor.floor.give_up(&floor.floor.held());
+    until("the wake", || !pauses(&talk).is_empty()).await;
+  }
+}
+
+#[tokio::test]
 async fn a_pause_with_no_news_to_hold_tells_nothing() {
   for way in WAYS {
     let talk = quiet_talk(answering(), way).await;

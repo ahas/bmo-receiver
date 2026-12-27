@@ -2113,6 +2113,30 @@ fn a_held_line_is_released_once_the_latest_words_are_read_and_all_said() {
   assert!(floor.held().is_empty());
 }
 
+#[test]
+fn a_held_line_adds_no_time_to_the_talk_until_it_is_let_go() {
+  let sounding = Duration::from_nanos(1);
+
+  for dropped in [true, false] {
+    let floor = Floor::new(true);
+
+    line(&floor, 1);
+    floor.came(came(10));
+    floor.read(&[10]);
+
+    if dropped {
+      let held = floor.held();
+
+      floor.give_up(&held);
+    } else {
+      assert_eq!(floor.release(0, None).lines.len(), 1);
+    }
+
+    std::thread::sleep(Duration::from_millis(2));
+    assert_eq!(floor.quiet_for(sounding), dropped, "dropped: {dropped}");
+  }
+}
+
 fn speaking() -> Value {
   json!({ "liveAnswer": "separate", "voice": "tester" })
 }
