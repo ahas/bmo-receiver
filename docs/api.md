@@ -772,8 +772,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (`docs/messages.md`, 「The live talk」). A part of no words, or whose every word is among `passing` (case and
   punctuation aside), leaves nothing.
 - **`lines` is what the talk's hearing hears the next words after:** the words of the last three lines the agent of
-  the talk said in the room, oldest first, each without the voice mark and cut to 200 characters; a deleted line and
-  a line of no words are left out.
+  the talk said in the room, oldest first, each without the voice mark and cut to 200 characters; a deleted line, a
+  line the talk holds unsounded and a line of no words are left out.
 - **A claim is taken from the part's own supervisor in a working round of its own:** 403 `not-own-round` or
   `not-their-part` otherwise, 404 `no-part` for a part the running service no longer holds, 409 `unjudged` where the
   voice was not judged and 409 `not-saved` where it was not saved.

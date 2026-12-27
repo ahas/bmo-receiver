@@ -340,8 +340,11 @@ pub async fn held_sounds(
 const HEARD_AFTER: i64 = 3;
 const HEARD_AFTER_CHARS: usize = 200;
 
-/// The words of the last lines `agent` said in the room, oldest first, as a talk's hearing is told of them.
-pub async fn lately_said(db: &DatabaseConnection, chat_id: i64, agent: &str) -> Result<Vec<String>, Fault> {
+/// The words of the last lines the talk's agent said in its room, oldest first, as the talk's hearing is told of
+/// them: none the talk's floor holds unsounded.
+pub async fn lately_said(db: &DatabaseConnection, talk: &Talk) -> Result<Vec<String>, Fault> {
+  let chat_id = talk.room;
+  let held: Vec<i64> = talk.floor.held().iter().filter_map(|line| line.message).collect();
   let rows = all(
     db,
     r#"SELECT "message_id", "text" FROM "messages"
@@ -350,19 +353,30 @@ pub async fn lately_said(db: &DatabaseConnection, chat_id: i64, agent: &str) -> 
        ORDER BY "sent_at" DESC, "rowid" DESC LIMIT $6"#,
     vec![
       chat_id.into(),
-      agent.into(),
+      talk.supervisor.as_str().into(),
       SAID.into(),
       ROADS.marks.voice.as_str().into(),
       ROADS.marks.picture.as_str().into(),
-      HEARD_AFTER.into(),
+      (HEARD_AFTER + held.len() as i64).into(),
     ],
   )
   .await?;
-  let mut lines = Vec::with_capacity(rows.len());
+  let mut heard = Vec::with_capacity(rows.len());
 
-  for row in rows.iter().rev() {
-    let text =
-      hearing::unmarked(db, chat_id, row.try_get("", "message_id")?, row.try_get("", "text")?).await?;
+  for row in &rows {
+    let message: i64 = row.try_get("", "message_id")?;
+
+    if !held.contains(&message) {
+      heard.push((message, row.try_get::<String>("", "text")?));
+    }
+  }
+
+  heard.truncate(HEARD_AFTER as usize);
+
+  let mut lines = Vec::with_capacity(heard.len());
+
+  for (message, text) in heard.into_iter().rev() {
+    let text = hearing::unmarked(db, chat_id, message, text).await?;
 
     lines.push(text.chars().take(HEARD_AFTER_CHARS).collect());
   }
@@ -545,6 +559,7 @@ struct Held {
 /// What opening a talk left behind.
 pub struct Opened {
   pub name: String,
+  pub talk: Arc<Talk>,
   /// The room left with no talk where the oldest was let go to make room, and that talk.
   pub evicted: Option<(Arc<Talk>, bool)>,
 }
@@ -630,7 +645,9 @@ impl Talks {
     talk.touch();
 
     talks.open.retain(|(held, _)| *held != name);
-    talks.open.push_back((name.clone(), Arc::new(talk)));
+    let talk = Arc::new(talk);
+
+    talks.open.push_back((name.clone(), talk.clone()));
 
     let evicted = (talks.open.len() > TALKS).then(|| talks.open.pop_front()).flatten();
     let evicted = evicted.map(|(_, talk)| {
@@ -639,7 +656,11 @@ impl Talks {
       (talk, emptied)
     });
 
-    Opened { name, evicted }
+    Opened {
+      name,
+      talk,
+      evicted,
+    }
   }
 
   pub fn named(&self, name: &str) -> Option<Arc<Talk>> {

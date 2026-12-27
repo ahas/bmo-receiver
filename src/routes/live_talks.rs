@@ -76,9 +76,9 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let voices = known_voices(&receiver, account).await?;
   let called = called_by(&receiver, &supervisor).await;
   let names = heard_names(&called, &voices);
-  let lines = live::lately_said(receiver.db(), room, &supervisor).await.map_err(store)?;
   let live::Opened {
     name: talk,
+    talk: opened,
     evicted,
   } = receiver.live_talks().open(
     asked.since,
@@ -111,13 +111,14 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
 
-  answered(json!({
+  let answer = json!({
     "talk": talk,
     "voices": voices,
     "names": names,
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
-    "lines": lines,
-  }))
+  });
+
+  answered(with_lately_said(answer, receiver.db(), &opened).await)
 }
 
 async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, Refusal> {
@@ -311,7 +312,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
     talk.floor.heard(ended);
 
-    let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
+    let lines = live::lately_said(receiver.db(), &talk).await.map_err(store)?;
 
     return answered(
       json!({ "messageId": null, "speaker": null, "unknown": null, "held": held_now(&talk), "lines": lines }),
@@ -320,7 +321,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let (heard_in, supervisor) = (receiver.clone(), talk.supervisor.clone());
+  let heard_in = receiver.clone();
   let holds = !only_passing(&heard.text, &form.agreements);
   let posted = Posted {
     heard,
@@ -343,15 +344,20 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   });
 
   // Read after the part took its lines back.
-  answered(with_lately_said(answer, heard_in.db(), room, &supervisor).await)
+  answered(with_lately_said(answer, heard_in.db(), &talk).await)
 }
 
 // The answer to a write already made, with the agent's last lines where they can be read: a failed read never
 // refuses what was written.
-async fn with_lately_said(mut answer: Value, db: &DatabaseConnection, room: i64, agent: &str) -> Value {
-  match live::lately_said(db, room, agent).await {
+async fn with_lately_said(mut answer: Value, db: &DatabaseConnection, talk: &live::Talk) -> Value {
+  match live::lately_said(db, talk).await {
     Ok(lines) => answer["lines"] = json!(lines),
-    Err(why) => eprintln!("chat {room}: what {agent} said last could not be read: {}", why.detail),
+    Err(why) => {
+      eprintln!(
+        "chat {}: what {} said last could not be read: {}",
+        talk.room, talk.supervisor, why.detail
+      );
+    }
   }
 
   answer
@@ -767,7 +773,7 @@ pub async fn sounded(
 
   if let Some(kept) = line.kept {
     let kept: Aloud = serde_json::from_str(&kept).map_err(|why| store(Fault::new(why.to_string())))?;
-    let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
+    let lines = live::lately_said(receiver.db(), &talk).await.map_err(store)?;
 
     return answered(
       json!({ "messageId": message, "sentAt": line.sent_at, "stages": kept.stages, "lines": lines }),
@@ -811,7 +817,7 @@ pub async fn sounded(
   let answer = json!({ "messageId": message, "sentAt": at, "stages": kept.stages });
 
   // Read after the line took the time it sounded, which it is ordered by.
-  answered(with_lately_said(answer, receiver.db(), room, &talk.supervisor).await)
+  answered(with_lately_said(answer, receiver.db(), &talk).await)
 }
 
 // The talk held in the room under the name.

@@ -2115,6 +2115,24 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_held_until_the_talk_say
 }
 
 #[tokio::test]
+async fn a_held_line_is_not_among_the_last_lines_the_hearing_is_told_until_it_is_kept() {
+  let talk = talking_and_telling().await;
+
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+  let held = talk.answered_to(no_wait(), 0, None).await;
+
+  assert_eq!((&held["held"], &held["lines"]), (&json!([{ "messageId": line }]), &json!([])));
+
+  talk.session.let_go();
+  talk.rests().await;
+  until("the line let go", || talk.held_told() == [(line, true), (line, false)]).await;
+
+  assert_eq!(talk.sounded(line, 0, 0).await["lines"], json!(["the bench is free"]));
+}
+
+#[tokio::test]
 async fn bare_agreement_and_passing_words_leave_the_held_lines_as_they_are() {
   let talk = talking_and_telling().await;
 
