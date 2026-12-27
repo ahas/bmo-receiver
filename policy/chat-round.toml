@@ -314,6 +314,9 @@ rested = "[live-talk] He has stopped and stayed quiet since message {message}, s
 answer_first = "[live-talk] He is listening and waiting. If what he just said was to you, without weighing it, first speak one short sentence that meets it, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing."
 # How long a send of the talk's agent waits for words still being heard or turned into text.
 hearing_wait_ms = 6000
+# The pause a talk's listener leaves between two lines of the agent's own that would otherwise touch, long enough
+# for the other side to be heard starting to speak.
+between_lines_ms = 800
 # The lines under a part said to its end in place of `answer_first`: where lines of the agent's are held unsounded,
 # and where it has said something since the part before.
 held = "[live-talk] He spoke before these lines of yours sounded, so they are held and he has heard none of them: {lines}. Decide on them by what he said. Where it changes nothing, or was not to you, keep them: call held_line with act keep, or say nothing and end your round, and they sound as they stand; do not say their content again. Where your answer is now different, speak it anew, which takes their place. Where nothing is to be said, call held_line with act drop."

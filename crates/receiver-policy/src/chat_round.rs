@@ -44,6 +44,8 @@ pub struct LiveLane {
   pub answer_first: String,
   /// How long a send waits for words still being heard in its talk.
   pub hearing_wait_ms: u64,
+  /// The pause a talk's listener leaves between two of the agent's lines that would otherwise touch.
+  pub between_lines_ms: u64,
   /// The line under a part said to its end that finds lines held unsounded, `{lines}` them.
   pub held: String,
   /// One held line as `held` names it, `{message}` and `{words}`.

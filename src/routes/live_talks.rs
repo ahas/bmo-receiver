@@ -54,7 +54,8 @@ struct Switched {
 }
 
 /// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name, the voices the account
-/// knows, each as `key` and `name`, the `names` its hearing is to be told of and the `lines` its agent said last.
+/// knows, each as `key` and `name`, the `names` its hearing is to be told of, `betweenLinesMs`, the pause the listener
+/// leaves between two lines of the agent's own that would otherwise touch, and the `lines` its agent said last.
 pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -110,7 +111,13 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
 
-  answered(json!({ "talk": talk, "voices": voices, "names": names, "lines": lines }))
+  answered(json!({
+    "talk": talk,
+    "voices": voices,
+    "names": names,
+    "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
+    "lines": lines,
+  }))
 }
 
 async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, Refusal> {

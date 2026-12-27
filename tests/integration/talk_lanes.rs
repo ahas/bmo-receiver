@@ -153,6 +153,16 @@ impl Talking {
     assert_eq!(status, StatusCode::OK, "{answer}");
   }
 
+  // A talk whose listener tells what has sounded, its opening send under way.
+  async fn open_telling(&self) {
+    let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
+    let (status, answer) = post(&self.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(answer["betweenLinesMs"].as_u64() > Some(0), "{answer}");
+    until("the opening send", || self.session.working()).await;
+  }
+
   pub(super) async fn close(&self) {
     let request = Request::builder()
       .method(Method::DELETE)
@@ -1967,12 +1977,8 @@ fn question_alone() -> Vec<(String, usize)> {
 // A talk on the record whose listener tells what has sounded, its session held at its opening.
 async fn talking_and_telling() -> Talking {
   let talk = talking_on_record().await;
-  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
-  let (status, answer) = post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
 
-  assert_eq!(status, StatusCode::OK, "{answer}");
-  until("the opening send", || talk.session.working()).await;
-
+  talk.open_telling().await;
   talk
 }
 
@@ -2274,12 +2280,12 @@ async fn a_line_of_a_registered_voice_that_is_not_said_leaves_its_voice_and_the_
   talk.rests().await;
 }
 
+// A line a chat service carries cannot be held once sent, so words still being heard are waited for first.
 #[tokio::test]
-async fn a_send_waits_for_words_still_being_heard() {
+async fn a_speak_a_chat_service_carries_waits_for_words_still_being_heard() {
   let talk = talking_aloud().await;
 
-  talk.open().await;
-  until("the opening send", || talk.session.working()).await;
+  talk.open_telling().await;
 
   let path = format!("/rooms/{ROOM}/live-hearing");
   let name = format!("{ROOM}-0");
@@ -2299,6 +2305,26 @@ async fn a_send_waits_for_words_still_being_heard() {
   put(&talk.front, &path, json!({ "talk": name, "on": false })).await;
   sending.await;
   assert!(talk.aloud("right away").await.is_some());
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_speak_kept_in_the_room_waits_for_no_words_being_heard_and_they_hold_it() {
+  let talk = talking_and_telling().await;
+  let path = format!("/rooms/{ROOM}/live-hearing");
+
+  put(&talk.front, &path, json!({ "talk": format!("{ROOM}-0"), "on": true })).await;
+
+  let sending = talk.sends(LIVE, "speak", "right away");
+
+  tokio::time::timeout(Duration::from_secs(2), sending).await.expect("it goes in at once");
+
+  let line = talk.aloud("right away").await.expect("the line stands");
+
+  talk.part(1, "hold on").await;
+  until("the line held", || talk.held_told() == [(line, true)]).await;
 
   talk.session.let_go();
   talk.rests().await;
@@ -2370,11 +2396,10 @@ async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent
 }
 
 #[tokio::test]
-async fn a_send_waiting_on_words_being_heard_is_refused_with_them() {
+async fn a_speak_waiting_on_words_being_heard_is_held_with_them() {
   let talk = talking_aloud().await;
 
-  talk.open().await;
-  until("the opening send", || talk.session.working()).await;
+  talk.open_telling().await;
 
   let path = format!("/rooms/{ROOM}/live-hearing");
 
@@ -2391,9 +2416,9 @@ async fn a_send_waiting_on_words_being_heard_is_refused_with_them() {
 
   let answer = sending.await;
 
-  assert!(answer["refusal"].as_str().unwrap_or_default().contains("hold on"), "{answer}");
+  assert!(answer["lines"][0].as_str().unwrap_or_default().contains("hold on"), "{answer}");
   assert_eq!(talk.aloud("right away").await, None);
-  assert_eq!(traces(&talk.scratch).await, ["refused|new-words||{}"]);
+  assert_eq!(traces(&talk.scratch).await, Vec::<String>::new());
 
   talk.session.let_go();
   talk.rests().await;

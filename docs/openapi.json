@@ -11063,7 +11063,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, not-own-room, room-archived, private-room, upstream-failed, failed"
           }
         },
-        "summary": "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows and the names its hearing is to be told of.",
+        "summary": "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows, the names its hearing is to be told of and betweenLinesMs, the pause its listener leaves between two of the agent's lines that would otherwise touch.",
         "tags": [
           "Sends"
         ],
