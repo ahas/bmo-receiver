@@ -623,6 +623,7 @@ pub struct Receiver {
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_pace: (Duration, Duration),
+  pause_pace: (Duration, Duration),
   note_wait: Duration,
   live_voices: crate::chat::voices::Voices,
 }
@@ -813,6 +814,10 @@ impl Receiver {
       talk_pace: (
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.grace_ms),
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.idle_ms),
+      ),
+      pause_pace: (
+        Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.pause_ms),
+        Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.pause_look_ms),
       ),
       live_voices: Default::default(),
     }
@@ -1118,6 +1123,12 @@ impl Receiver {
     self
   }
 
+  /// The same receiver, taking a talk as paused once quiet for `pause`, looked for every `look`.
+  pub fn pausing_talks_after(mut self, pause: Duration, look: Duration) -> Self {
+    self.pause_pace = (pause, look);
+    self
+  }
+
   /// The same receiver, renewing a room's note for live talks `wait` after a round rather than the policy's.
   pub fn renewing_notes_after(mut self, wait: Duration) -> Self {
     self.note_wait = wait;
@@ -1132,6 +1143,11 @@ impl Receiver {
   /// How long a live talk answered apart is held for a reconnect, and how long it may hear nothing.
   pub fn talk_pace(&self) -> (Duration, Duration) {
     self.talk_pace
+  }
+
+  /// How long a talk is quiet before it counts as paused, and how often that is looked for.
+  pub fn pause_pace(&self) -> (Duration, Duration) {
+    self.pause_pace
   }
 
   /// The agents told that their words were not said aloud (docs/voiced-notices.md, 「An answer said aloud」).

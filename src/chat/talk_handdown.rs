@@ -5,14 +5,14 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use room_calls::sends::Asker;
 
-use super::instructions::{Addressed, Queued, TALK_ONLY, queue};
+use super::instructions::{Addressed, Queued, TALK_ONLY, TALK_URGENT, queue};
 use super::lane::Lane;
 use super::talk_lane::Setup;
 use crate::Fault;
 use crate::receiver::Receiver;
 
-// The kind a renewed note's row goes under.
-const RENEWED_NOTE: &str = "talk-note";
+/// The kind a renewed note's row goes under.
+pub const RENEWED_NOTE: &str = "talk-note";
 
 /// The settings of the talk standing in the asker's room, where the asker is its supervisor's working session.
 pub fn beside(receiver: &Receiver, asker: &Asker) -> Option<Setup> {
@@ -55,7 +55,7 @@ pub async fn handed_down(
   ];
   let text = fill_marks(&policy.handed_down, &marks);
 
-  pass(receiver, room, agent, &text, None, None).await?;
+  pass(receiver, room, agent, &text, told.urgent.then_some(TALK_URGENT), None).await?;
 
   Ok(fill_marks(&policy.handed_down_line, &[("room", &chat)]))
 }

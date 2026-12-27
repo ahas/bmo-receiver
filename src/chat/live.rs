@@ -827,6 +827,20 @@ impl Talks {
     live.map(|open| open.talk.room).chain(held.released.keys().copied()).collect()
   }
 
+  /// The newest talk of each room that `supervisor` answers.
+  pub fn answered_by(&self, supervisor: &str) -> Vec<Arc<Talk>> {
+    let held = self.held();
+    let mut rooms = HashSet::new();
+
+    held
+      .open
+      .iter()
+      .rev()
+      .filter(|(_, talk)| talk.supervisor == supervisor && rooms.insert(talk.room))
+      .map(|(_, talk)| talk.clone())
+      .collect()
+  }
+
   /// The talk whose floor the supervisor's lines in the room stand on: the newest held, else the one let go and not
   /// yet ended.
   pub fn floor_in(&self, room: i64, supervisor: &str) -> Option<Arc<Talk>> {

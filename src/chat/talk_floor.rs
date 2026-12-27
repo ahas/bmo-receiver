@@ -84,6 +84,9 @@ struct Said {
   given_up: VecDeque<i64>,
   // The lines let go after a hold, each with the part it was held for and when.
   kept: VecDeque<(i64, Kept)>,
+  // When the latest words of either side are taken to have ended, and whether the session answering may hold news.
+  still: Option<Instant>,
+  holding: bool,
 }
 
 /// How a held line came to be let go.
@@ -104,7 +107,20 @@ fn remember<T>(into: &mut VecDeque<T>, one: T) {
   }
 }
 
+// How long words said aloud are taken to sound.
+fn sounding(words: &str) -> Duration {
+  let letters = u32::try_from(words.chars().count()).unwrap_or(u32::MAX);
+
+  Duration::from_millis(CHAT_ROUND.live_lane.spoken_char_ms) * letters
+}
+
 impl Said {
+  fn ends(&mut self, after: Duration) {
+    let now = Instant::now();
+
+    self.still = Some(self.still.map_or(now, |still| still.max(now)) + after);
+  }
+
   fn newer_than(&self, parts: u64, called: Option<i64>) -> Option<&Latest> {
     self
       .latest
@@ -149,6 +165,7 @@ impl Said {
         );
       }
 
+      self.ends(sounding(&line.words));
       released.lines.push(as_held);
       self.unsounded.push(line);
     }
@@ -502,6 +519,37 @@ impl Floor {
     }
   }
 
+  /// Words going out aloud, taken to sound after what already sounds.
+  pub fn speaks(&self, words: &str) {
+    self.change(|said| said.ends(sounding(words)));
+  }
+
+  /// The session answering may hold news from now; whether it held none before.
+  pub fn hold_news(&self) -> bool {
+    self.change(|said| {
+      said.still.get_or_insert_with(Instant::now);
+      !std::mem::replace(&mut said.holding, true)
+    })
+  }
+
+  /// The session was asked for the news it holds.
+  pub fn news_asked(&self) {
+    self.change(|said| said.holding = false);
+  }
+
+  /// Whether no words are being heard, no line is held undecided and the latest words ended at least `pause` ago.
+  pub fn quiet_for(&self, pause: Duration) -> bool {
+    let heard = self.hearing.borrow().is_some_and(|hearing| hearing.until > Instant::now());
+    let said = self.said.borrow();
+
+    !heard && said.held().next().is_none() && said.still.is_none_or(|still| still.elapsed() >= pause)
+  }
+
+  /// Whether this is the floor `other` is.
+  pub fn same(&self, other: &Floor) -> bool {
+    Arc::ptr_eq(&self.said, &other.said)
+  }
+
   /// How many parts that hold lines the talk has been told so far.
   pub fn parts(&self) -> u64 {
     self.said.borrow().parts
@@ -510,6 +558,7 @@ impl Floor {
   /// A part of the talk, answered with the lines it newly holds.
   pub fn came(&self, part: Came<'_>) -> Vec<Held> {
     self.change(|said| {
+      said.ends(Duration::ZERO);
       said.last_part = Some(part.message);
       said.answered = std::mem::take(&mut said.sounded_since) || part.cut.is_some();
       said.unsounded.retain(|line| part.cut.is_none() || line.message != part.cut);

@@ -648,6 +648,14 @@ async fn carry(
     }
   }
 
+  // A held line sounds only once it is let go, which counts it then.
+  if speech.is_some()
+    && !held
+    && let Some(talk) = receiver.live_talks().floor_in(chat_id, &agent)
+  {
+    talk.floor.speaks(text);
+  }
+
   if let Some(Speech::Made(_, service) | Speech::Taken(_, service)) = &speech {
     trace_voice(receiver, &agent, chat_id, kept, *service).await;
   }

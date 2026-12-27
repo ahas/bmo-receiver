@@ -64,6 +64,13 @@ pub struct LiveLane {
   pub answer_new: String,
   /// How long after a line was said it may still be told as heard.
   pub sounded_within_ms: i64,
+  /// How long a talk is quiet before its session is asked for the news it holds, how often that is looked for,
+  /// and how long a letter said aloud is taken to sound.
+  pub pause_ms: u64,
+  pub pause_look_ms: u64,
+  pub spoken_char_ms: u64,
+  /// What the session is asked then.
+  pub pause: String,
   /// `{room}` the chat.
   pub own_session: String,
   pub again: String,

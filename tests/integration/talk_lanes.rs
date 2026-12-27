@@ -23,7 +23,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::events::Events;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::wake::rest::lifting_kind;
-use bmo_receiver::receiver::{Room, Runner as _, rows};
+use bmo_receiver::receiver::{Receiver, Room, Runner as _, rows};
 use bmo_receiver::roads::providers;
 use bmo_receiver::roads::{archived, brief, program_room};
 use receiver_codes::FixedLine;
@@ -38,6 +38,8 @@ use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
 };
+
+mod pauses;
 
 // The owner's private chat, so everything said in it is for his agent.
 pub(super) const ROOM: i64 = OWNER;
@@ -81,6 +83,21 @@ pub(super) async fn talking_with(
   idle: Duration,
   events: Option<Arc<Events>>,
 ) -> Talking {
+  talking_as(session, settings, grace, idle, |receiver| match events {
+    Some(events) => receiver.with_news(events),
+    None => receiver,
+  })
+  .await
+}
+
+// The same, the receiver set up further by `tuned` before anything holds it.
+async fn talking_as(
+  session: StandInSession,
+  settings: Value,
+  grace: Duration,
+  idle: Duration,
+  tuned: impl FnOnce(Receiver) -> Receiver,
+) -> Talking {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -103,9 +120,7 @@ pub(super) async fn talking_with(
     .with_situation_updates(true)
     .renewing_notes_after(Duration::from_millis(10));
 
-  if let Some(events) = events {
-    standing.receiver = standing.receiver.with_news(events);
-  }
+  standing.receiver = tuned(standing.receiver);
 
   let receiver = standing.receiver.clone();
   let session = Arc::new(session);

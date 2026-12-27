@@ -322,6 +322,10 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell, each
   naming what it is about (`about`, refused without it) and whether waiting costs the person (`urgent`). A picture,
   a file or a voice note goes out, and the talk's session is told it did.
+- **A talk that pauses** wakes the session answering it once, where that session was handed instructions since it was
+  last asked: with no words being heard, no round of its working and the latest words of either side over for the
+  policy's `pause_ms`, it is asked for the news it still holds. Words said aloud are taken to sound for
+  `spoken_char_ms` a letter. Housekeeping rows, a renewed note and urgent words mark nothing.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
   what it holds, telling a room only what the loop's news would.

@@ -23,6 +23,7 @@ use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
 use super::runner::Runner;
 use super::talk_review::due;
+use super::{talk_handdown, talk_pause};
 use crate::brain_signals;
 use crate::receiver::wake::rest::{lifting_kind, lifting_stands};
 use crate::receiver::{Receiver, wake};
@@ -170,6 +171,9 @@ pub enum TalkTakes {
 
 /// The sort of a row that means something to the talk's session alone: it is let go where no talk takes it.
 pub const TALK_ONLY: &str = "talk-only";
+
+/// The sort of words handed to the talk's session that are told at once, so no pause is waited for.
+pub const TALK_URGENT: &str = "talk-urgent";
 
 /// The lane and room a row is handed to.
 #[derive(Clone, Copy, Debug)]
@@ -712,7 +716,7 @@ async fn session_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Scope {
 }
 
 // The lane an agent's rounds in a room go on, its main lane where the room's own program could not be read.
-async fn lane_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Lane {
+pub(super) async fn lane_of(receiver: &Receiver, agent: &str, chat_id: i64) -> Lane {
   Lane::of_room(receiver.db(), agent, chat_id).await.unwrap_or_else(|why| {
     eprintln!(
       "chat {chat_id}: whether the room keeps a program of its own was not read: {}",
@@ -857,7 +861,18 @@ async fn hand(receiver: &Receiver, rooms: &dyn Rooms, row: &Row, chat_id: i64) -
     )
     .await;
 
+  if may_be_held(row) {
+    talk_pause::handed(receiver, &row.agent, &session_key(receiver, row).await).await;
+  }
+
   Ok(())
+}
+
+// Whether a row is news a session answering a talk may keep for its next pause.
+fn may_be_held(row: &Row) -> bool {
+  row.cause != Cause::Housekeeping
+    && row.kind.as_deref() != Some(talk_handdown::RENEWED_NOTE)
+    && row.sort.as_deref() != Some(TALK_URGENT)
 }
 
 /// One pass over the pending rows: each that opens a round handed to its room, a room fallen silent keeping its

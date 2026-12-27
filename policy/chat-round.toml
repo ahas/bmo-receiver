@@ -330,6 +330,13 @@ held_none = "Nothing of yours is held: it has sounded, was let go or was taken b
 answer_new = "[live-talk] He is listening and waiting, and you have spoken to him already. If what he just said only agrees with what you said or repeats it, take it in a word or two or say nothing; answer only what it adds, and do not say the same thing again. If it was not to you, say nothing."
 # How long after a line of the talk was said it may still be told as heard.
 sounded_within_ms = 600000
+# A session handed instructions while its talk stands is asked once, `pause_ms` after the latest words ended, for
+# the news it holds; the talk is looked at every `pause_look_ms`. A line said aloud is taken to sound for
+# `spoken_char_ms` a letter.
+pause_ms = 5000
+pause_look_ms = 500
+spoken_char_ms = 150
+pause = "[live-talk] The talk has gone quiet. Tell the unrelated news you still hold, together, then go back to what you two were on. Finds for what he asked still go one at a time. Holding nothing, say nothing."
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."
