@@ -271,9 +271,9 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
     .map_err(|why| refused(StatusCode::BAD_REQUEST, "bad-request", &format!("{field}: {why}")))
 }
 
-/// `POST /rooms/{roomId}/live-parts`: a form of `talk`, `part`, `passing?`, `cut?` and the part's sound, answered
-/// with `messageId` once the part is in the room and handed to its agents, with `speaker`, the name of the
-/// voice recognised, or `unknown`, the number of an unrecognised one, with `withdrawn`, the lines it took back, and
+/// `POST /rooms/{roomId}/live-parts`: a form of `talk`, `part`, `passing?`, `agreements?`, `cut?` and the part's sound,
+/// answered with `messageId` once the part is in the room and handed to its agents, with `speaker`, the name of the
+/// voice recognised, or `unknown`, the number of an unrecognised one, with `held`, every line held unsounded, and
 /// with `lines`, what the talk's agent said last.
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let received = now_ms();
@@ -294,14 +294,22 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
 
     return answered(
-      json!({ "messageId": null, "speaker": null, "unknown": null, "withdrawn": [], "lines": lines }),
+      json!({ "messageId": null, "speaker": null, "unknown": null, "held": held_now(&talk), "lines": lines }),
     );
   }
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
   let (heard_in, supervisor) = (receiver.clone(), talk.supervisor.clone());
-  let taken = tokio::spawn(taken(receiver, name, talk, heard, (began, ended), cut, file));
+  let holds = !only_passing(&heard.text, &form.agreements);
+  let posted = Posted {
+    heard,
+    span: (began, ended),
+    cut,
+    holds,
+    file,
+  };
+  let taken = tokio::spawn(taken(receiver, name, talk.clone(), posted));
   let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The part was not kept")
@@ -311,7 +319,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     "messageId": labelled.message,
     "speaker": labelled.speaker,
     "unknown": labelled.unknown,
-    "withdrawn": labelled.withdrawn.iter().map(|line| json!({ "messageId": line })).collect::<Vec<_>>(),
+    "held": held_now(&talk),
   });
 
   // Read after the part took its lines back.
@@ -327,6 +335,11 @@ async fn with_lately_said(mut answer: Value, db: &DatabaseConnection, room: i64,
   }
 
   answer
+}
+
+// Every line of the talk held unsounded, as a part's answer names them.
+fn held_now(talk: &live::Talk) -> Vec<Value> {
+  talk.floor.held().iter().map(|line| json!({ "messageId": line.message })).collect()
 }
 
 // The form posted to a talk held in the room, with the talk it names.
@@ -479,7 +492,15 @@ struct Labelled {
   message: i64,
   speaker: Option<String>,
   unknown: Option<i64>,
-  withdrawn: Vec<i64>,
+}
+
+// A part as it was posted.
+struct Posted {
+  heard: Heard,
+  span: (i64, i64),
+  cut: Option<live::Cut>,
+  holds: bool,
+  file: Incoming,
 }
 
 // The part kept and handed to the room's agents, the talk's parts one at a time, and the one line it leaves in the
@@ -496,11 +517,15 @@ async fn taken(
   receiver: Receiver,
   name: String,
   talk: Arc<live::Talk>,
-  heard: Heard,
-  span: (i64, i64),
-  cut: Option<live::Cut>,
-  file: Incoming,
+  posted: Posted,
 ) -> Result<Labelled, String> {
+  let Posted {
+    heard,
+    span,
+    cut,
+    holds,
+    file,
+  } = posted;
   let _ordered = talk.order.lock().await;
   // Heard out however this ends, the part handed to the room by then where it is kept at all.
   let _heard = HeardOut(&talk, span.1);
@@ -541,22 +566,24 @@ async fn taken(
   let kept_ms = started.elapsed().as_millis() as i64;
   talk.floor.asked(message, !more);
   receiver.news().think_rounds(talk.room, talk.floor.thinks());
+  // Before the room is woken, so the agent hears the words and what they hold at once.
+  let newly = talk.floor.came(talk_floor::Came {
+    message,
+    words: &heard.text,
+    more,
+    holds,
+    cut: spoken_over,
+    at: now_ms(),
+  });
+
+  talk_lane::tell_held(&receiver, talk.room, &newly, true);
 
   if let Err(why) = woken(&receiver, &kept, &context).await {
     eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
+    talk_lane::keep_lines(&receiver, &talk);
   }
 
   talk.floor.handed();
-
-  talk.floor.came(message, &heard.text);
-
-  let outdated = talk.floor.outdated(spoken_over);
-
-  let withdrawn = if outdated.is_empty() {
-    Vec::new()
-  } else {
-    talk_lane::withdraw(&receiver, &talk, &outdated, message, &heard.text).await
-  };
 
   eprintln!(
     "chat {}: live part {}",
@@ -588,7 +615,6 @@ async fn taken(
     message,
     speaker: shown,
     unknown,
-    withdrawn,
   })
 }
 
@@ -656,7 +682,7 @@ pub async fn rest(State(served): State<Served>, writable: WritableRoom) -> Answe
   talk.floor.after_quiet(asked.message_id, false);
   receiver.news().think_rounds(room, talk.floor.thinks());
 
-  let woke = talk_lane::rested(&receiver, room, &talk.supervisor, &asked.talk, asked.message_id)
+  let woke = talk_lane::rested(&receiver, &talk, &asked.talk, asked.message_id)
     .await
     .map_err(store)?;
 

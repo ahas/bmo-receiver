@@ -12,7 +12,7 @@ use receiver_policy::roads::ROADS;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
-use crate::receiver::{Inbound, hearing};
+use crate::receiver::{Inbound, Receiver, hearing};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, all, now_ms, one, run};
 
@@ -253,12 +253,13 @@ pub async fn parts_before(
 }
 
 /// The part taken as rested, once: where it is the talk's last, its speaker did not sound finished and no agent
-/// has said anything since.
+/// has said anything since but the lines `held`, which nobody heard.
 pub async fn rest(
   db: &DatabaseConnection,
   chat_id: i64,
   talk: &str,
   message_id: i64,
+  held: &[i64],
 ) -> Result<bool, Fault> {
   let Some(Line::Part(part)) = line_of(db, chat_id, message_id).await? else {
     return Ok(false);
@@ -268,20 +269,21 @@ pub async fn rest(
     return Ok(false);
   }
 
-  let since = one(
+  let since = all(
     db,
-    r#"SELECT 1 AS "one" FROM "messages" "s"
+    r#"SELECT "s"."message_id" FROM "messages" "s"
        JOIN "messages" "p" ON "p"."chat_id" = $1 AND "p"."message_id" = $2
        WHERE "s"."chat_id" = $1 AND "s"."rowid" > "p"."rowid" AND "s"."deleted_at" IS NULL
          AND "s"."kind" IS DISTINCT FROM 'thinking'
-         AND (("s"."kind" = $3 AND "s"."live"::jsonb ->> 'talk' = $4) OR "s"."agent_name" IS NOT NULL)
-       LIMIT 1"#,
+         AND (("s"."kind" = $3 AND "s"."live"::jsonb ->> 'talk' = $4) OR "s"."agent_name" IS NOT NULL)"#,
     vec![chat_id.into(), message_id.into(), LIVE.into(), talk.into()],
   )
   .await?;
 
-  if since.is_some() {
-    return Ok(false);
+  for row in &since {
+    if !held.contains(&row.try_get("", "message_id")?) {
+      return Ok(false);
+    }
   }
 
   keep_part(
@@ -411,13 +413,39 @@ pub async fn holds_part(db: &DatabaseConnection, messages: &[Inbound]) -> bool {
   false
 }
 
-/// The line that asks for a short answer first, where a part among `messages` was said to its end.
-pub async fn answer_first(db: &DatabaseConnection, messages: &[Inbound]) -> Result<Option<String>, Fault> {
-  for message in messages {
+/// The line under a part said to its end, by what it finds of the agent's lines in its talk.
+pub fn asked_of(talk: Option<&Talk>) -> String {
+  let lane = &CHAT_ROUND.live_lane;
+
+  match talk.map(|talk| talk.floor.standing()) {
+    Some(talk_floor::Standing::Held(lines)) => {
+      let items: Vec<String> = lines
+        .iter()
+        .map(|line| {
+          fill_marks(&lane.held_item, &[("message", &line.message.to_string()), ("words", &line.words)])
+        })
+        .collect();
+
+      fill_marks(&lane.held, &[("lines", &items.join("; "))])
+    }
+    Some(talk_floor::Standing::Answered) => lane.answer_new.clone(),
+    Some(talk_floor::Standing::Clear) | None => lane.answer_first.clone(),
+  }
+}
+
+/// The one line `agent` is asked by where a part among `messages` was said to its end.
+pub async fn answer_first(
+  receiver: &Receiver,
+  agent: &str,
+  messages: &[Inbound],
+) -> Result<Option<String>, Fault> {
+  for message in messages.iter().rev() {
     if let Some(Line::Part(Part { more: false, .. })) =
-      line_of(db, message.chat_id, message.message_id).await?
+      line_of(receiver.db(), message.chat_id, message.message_id).await?
     {
-      return Ok(Some(CHAT_ROUND.live_lane.answer_first.clone()));
+      let talk = receiver.live_talks().talk_in(message.chat_id, agent);
+
+      return Ok(Some(asked_of(talk.as_deref())));
     }
   }
 

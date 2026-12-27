@@ -16,7 +16,10 @@ use receiver_ports::speech::Briefing;
 use serde_json::Value;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
+use super::lane::Lane;
+use super::live;
 use super::spoken::{self, Spoken, Voiced};
+use super::talk_floor;
 use super::talk_lane;
 use super::talk_review::{self, Kind, Trace};
 use super::turnover::judge;
@@ -152,20 +155,19 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         receiver.live_talks().talk_in(chat_id, &agent)
       });
       let parts = talk.as_ref().map(|talk| talk.floor.parts());
+      let called = reply.spoken.as_ref().and_then(|spoken| spoken.called_at);
+      // The lines held as this call came, which a new one that goes out takes the place of.
+      let held_before: Vec<i64> =
+        talk.iter().flat_map(|talk| talk.floor.held()).map(|line| line.message).collect();
       let (voiced, unsaid) = match voiced(receiver, &road, reply, &text).await {
         Ok(voiced) => (voiced, None),
         Err(reason) => (None, Some(reason)),
       };
-      let newer = || {
-        let (talk, parts) = talk.as_ref().zip(parts)?;
-
-        talk.floor.newer_than(parts).map(|latest| (talk, latest))
-      };
 
       // Asked once more with the voice made and nothing sent yet.
       if matches!(voiced, Some(Speech::Made(..)))
-        && let Some((talk, (_, words))) = newer()
-        && talk.floor.hold()
+        && let Some((talk, parts)) = talk.as_ref().zip(parts)
+        && let Some((_, words)) = talk.floor.newer_than(parts, called)
       {
         if let Some(engine) = receiver.units().speech_engine().await
           && let Err(why) = engine.stop_in(chat_id, spoken::SPEECH).await
@@ -191,9 +193,8 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         return Err(Unsent::held_back(refusal.to_string()));
       }
 
-      let taken = matches!(voiced, Some(Speech::Taken(..)));
       let heard = matches!(voiced, Some(Speech::Made(..)));
-      let sent = carry(receiver, road, reply, &text, fold, started, voiced).await?;
+      let (sent, held) = carry(receiver, road, reply, &text, fold, started, voiced, parts).await?;
       let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
       // Told only now that the words stand in the room.
@@ -203,14 +204,8 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         None => {}
       }
 
-      // Asked once more of a line kept ahead of its sound.
-      if taken && let Some((talk, (message, words))) = newer() {
-        let _ordered = talk.order.lock().await;
-        let outdated = talk.floor.outdated(None);
-
-        if !outdated.is_empty() {
-          talk_lane::withdraw(receiver, talk, &outdated, message, &words).await;
-        }
+      if let Some(talk) = talk.as_ref().filter(|_| !held) {
+        talk_lane::drop_lines(receiver, talk, &held_before).await;
       }
 
       Ok(sent)
@@ -311,10 +306,13 @@ fn add_sound(
     let mut delivery = delivery;
     let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
 
+    let mut voiced = false;
     let (code, reason) = match spoken::made(&receiver, chat_id, taken).await {
-      Ok(voiced) => {
+      Ok(made) => {
+        voiced = true;
+
         let send = ChatSend::Voice {
-          audio: FileBody::Inline(voiced.sound),
+          audio: FileBody::Inline(made.sound),
           said: text,
           caption: None,
           transcript: None,
@@ -351,6 +349,15 @@ fn add_sound(
       }
     };
 
+    let talk = receiver.live_talks().talk_in(chat_id, &agent);
+    let sounding = talk.map(|talk| {
+      if !voiced {
+        talk.floor.unsaid(message_id);
+      }
+
+      talk.floor.settled(message_id)
+    });
+
     // A line taken back while its sound was made goes no further.
     if matches!(rows::is_deleted(receiver.db(), chat_id, message_id).await, Ok(true)) {
       return;
@@ -360,6 +367,18 @@ fn add_sound(
     tell_unsaid(&receiver, chat_id, &agent, Some(message_id), code.as_deref()).await;
     if let Some(reason) = reason {
       spoken::tell_agent(&receiver, &agent, chat_id, via.as_deref(), &reason).await;
+    }
+
+    // The other providers are told no line that may yet be given up.
+    if let Some(sounding) = sounding {
+      tokio::select! {
+        () = sounding => {}
+        () = receiver.stopped() => {}
+      }
+
+      if matches!(rows::is_deleted(receiver.db(), chat_id, message_id).await, Ok(true)) {
+        return;
+      }
     }
 
     receiver.speech().deliver(&delivery).await;
@@ -376,7 +395,8 @@ async fn carry(
   fold: bool,
   started: i64,
   speech: Option<Speech>,
-) -> Result<Sent, Unsent> {
+  parts: Option<u64>,
+) -> Result<(Sent, bool), Unsent> {
   let chat_id = reply.chat_id;
   // A voice note says the answer and carries its words, which a road folds under it; a send its asker built goes
   // as it was built; else the answer goes out as a plain line.
@@ -522,11 +542,24 @@ async fn carry(
 
   // A line kept ahead of its sound stands unsounded until its listener tells otherwise; one a service already
   // carries cannot be taken back.
-  if matches!(speech, Some(Speech::Taken(..))) {
-    let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
+  let mut held = false;
 
-    if let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent) {
-      talk.floor.said(kept, reply.spoken.as_ref().and_then(|spoken| spoken.called_at));
+  if let Some(Speech::Taken(taken, _)) = &speech
+    && let Some(talk) = receiver.live_talks().talk_in(chat_id, &agent)
+  {
+    let newer = talk.floor.said(talk_floor::Spoke {
+      message: kept,
+      briefing: taken.id,
+      words: text,
+      called: reply.spoken.as_ref().and_then(|spoken| spoken.called_at),
+      parts: parts.unwrap_or_else(|| talk.floor.parts()),
+    });
+
+    if let Some(line) = newer {
+      held = true;
+      talk_lane::tell_held(receiver, chat_id, std::slice::from_ref(&line), true);
+      // The words that hold it may have reached the agent before the line was known.
+      tell_agent(receiver, &talk).await;
     }
   }
 
@@ -557,10 +590,32 @@ async fn carry(
   judge(receiver, chat_id, Some(kept), "send", "SENT", None, Some(now_ms() - started)).await;
   attach_judgements(receiver, chat_id, kept, reply.round_started_at.unwrap_or(started)).await;
 
-  Ok(Sent {
+  let sent = Sent {
     message_id,
     text: text.to_owned(),
-  })
+  };
+
+  Ok((sent, held))
+}
+
+// The talk's agent told of its lines held, in the session that answers the talk.
+async fn tell_agent(receiver: &Receiver, talk: &live::Talk) {
+  let (room, agent) = (talk.room, talk.supervisor.as_str());
+  let lane =
+    match receiver.talk_lanes().answers(room) && receiver.talk_lanes().beside(room, agent).is_some() {
+      true => Lane::live(agent, room).key(),
+      false => match Lane::of_room(receiver.db(), agent, room).await {
+        Ok(lane) => lane.key(),
+        Err(why) => {
+          eprintln!("chat {room}: {agent} was not told of its held line: {}", why.detail);
+          return;
+        }
+      },
+    };
+
+  if let Some(conversations) = receiver.runner().and_then(|runner| runner.lane(&lane)) {
+    conversations.instruct_now(room, live::asked_of(Some(talk))).await;
+  }
 }
 
 // The voice a line of the agent's live talk was said over, so a talk whose voice changed shows it.

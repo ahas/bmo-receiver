@@ -451,6 +451,11 @@ impl Conversations {
         self.enqueue(word, room, false).await;
       }
     } else if let Some(runner) = receiver.runner() {
+      // With words to hand on, the end of the round that reads them decides the held lines.
+      if words.is_empty() {
+        self.keep_held(chat_id);
+      }
+
       runner.hand_to(self.agent(), chat_id, words).await;
     }
   }
@@ -523,6 +528,7 @@ impl Conversations {
         conv.in_flight = false;
       }
 
+      self.keep_held(chat_id);
       return;
     }
 
@@ -540,6 +546,7 @@ impl Conversations {
       // The words it held go with it unanswered, said once (docs/wake.md, 「Who reaches the session」), and stay
       // unread for the backlog that serves them as the rest lifts.
       rest::note_held(&self.0.receiver, self.agent(), chat_id, &held).await;
+      self.keep_held(chat_id);
 
       let held: Vec<i64> = held.iter().map(|message| message.message_id).collect();
 
@@ -647,6 +654,11 @@ impl Conversations {
     // What a round that failed says of itself: the journal says it with the rows the round gives back, and the
     // round log keeps it on the round whose run failed. A round that ended has nothing to say.
     let why = ended.as_ref().err().map(Failure::said).unwrap_or_default();
+
+    // A stopped round decides nothing, and none follows it.
+    if stopped {
+      self.keep_held(chat_id);
+    }
 
     if failed && self.live_room() == Some(chat_id) {
       self.talk_failed(chat_id, &record, &why).await;

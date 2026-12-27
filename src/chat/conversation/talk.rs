@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::chat::talk_lane;
 
 impl Conversations {
   // Whether this lane answers a live talk in the room: the room's own lane, or the one a talk not answered apart
@@ -108,6 +109,47 @@ impl Conversations {
 
     words.sort_by_key(|(word, _)| word.message_id);
     words
+  }
+
+  // The words a round that ended had read, as the talk's floor in their room counts them.
+  pub(super) fn read_in_talk(&self, room: i64, words: &[Inbound]) {
+    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+      let read: Vec<i64> = words.iter().map(|word| word.message_id).collect();
+
+      talk.floor.read(&read);
+    }
+  }
+
+  /// The lines held in the room's talk let go, where a round has read the latest words and no word or instruction
+  /// of the room's waits for one.
+  pub(crate) fn release_held(&self, room: i64) {
+    let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) else {
+      return;
+    };
+    let waits = {
+      let state = self.state();
+
+      state
+        .active
+        .get(&room)
+        .is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty())
+        || state.queue.contains_key(&room)
+        || state
+          .delivering
+          .values()
+          .any(|delivery| delivery.words.iter().any(|word| word.chat_id == room))
+    };
+
+    if !waits {
+      talk_lane::tell_held(&self.0.receiver, room, &talk.floor.release(), false);
+    }
+  }
+
+  // The lines held in the room's talk let go, where no decision on them will come.
+  pub(super) fn keep_held(&self, room: i64) {
+    if let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
+      talk_lane::keep_lines(&self.0.receiver, &talk);
+    }
   }
 
   /// The talk's session asked for its summary, as a quiet round of the room behind whatever round is running;

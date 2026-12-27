@@ -223,16 +223,25 @@ talk」).
   between the words entering and the call of `speak`, and `restMs` what no other stage holds. They are read from the
   run's `time` lines; the call of `speak` is timed by its `before` hook, else by when the receiver got the call.
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
-  `live_lane.answer_first`, and `rested` and `withdrawn` ask the same.
+  one line: `live_lane.held` where lines of the agent's are
+  held, else `live_lane.answer_new` where it has said something since the part before, else `live_lane.answer_first`.
+  `rested` asks the same.
 - **The note a talk's session opens on lists no words still waiting to be handed to it:** they reach it as words, in its
   round or pushed into its working send.
-- **An answer newer words outdate is never heard.** A send of the talk's agent waits, within
+- **A line newer words reach before it sounds is held, not lost.** A send of the talk's agent waits, within
   `live_lane.hearing_wait_ms`, for words told as being heard (`live-hearing`). A line said aloud that has not been
-  told `sounded` when a new part comes is taken back: it leaves the room, its speech is stopped and the talk's
-  session is told with the new words. A `speak` asks once more for parts that came
-  while its voice was taken in or made: a voice made before the line is sent is not sent, the call refused
-  `new-words`, and a line kept ahead of its sound is taken back. A line a chat service already carries stays. This holds for a talk opened with `tellsSounded`, or once it has told one
-  sounding, and for `live_lane.withdrawn_limit` lines in a row.
+  told `sounded` when a new part comes, or whose voice was still being taken in then, stays in the room unsounded:
+  the part's answer lists it under `held` and the event stream carries `speech-held` with `chatId`, `briefingId`,
+  `messageId` and `held`. The agent decides: a round that ends without speaking keeps it, a new `speak` takes its
+  place and the held line leaves the room. A line cut or sounded is never held, nor one a part of bare agreement
+  (`agreements`) or a sound comes over. This holds for a talk opened with `tellsSounded`, or once it has told one
+  sounding.
+- **Events release a held line, never a clock:** the end of a round that read the latest words with nothing more
+  waiting, those words said to their end or `live-rests` told; and, where no decision can come, a `live-rests` with
+  no session of the talk's own, a failed or stopped round that hands nothing on, or an agent the rest silences.
+- **A held line is carried to the room's other providers only once it has sounded, been given up or its talk has
+  ended.** A `speak` whose voice is made before the line is sent is not sent where newer words came meanwhile, the
+  call refused `new-words`.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,

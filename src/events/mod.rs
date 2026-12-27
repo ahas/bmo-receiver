@@ -542,6 +542,11 @@ pub fn speech_unsaid(chat_id: i64, message_id: Option<i64>, code: &str) -> Value
   json!({ "type": "speech-unsaid", "chatId": chat_id, "messageId": message_id, "code": code })
 }
 
+/// A line said aloud in a live talk held unsounded, or held no more (docs/messages.md, 「The live talk」).
+pub fn speech_held(chat_id: i64, briefing_id: i64, message_id: i64, held: bool) -> Value {
+  json!({ "type": "speech-held", "chatId": chat_id, "briefingId": briefing_id, "messageId": message_id, "held": held })
+}
+
 /// The profile pictures of the rooms and people moved, taken by a chat service.
 pub fn avatars() -> Value {
   json!({ "type": "avatars-updated", "chatId": 0, "messageId": null })

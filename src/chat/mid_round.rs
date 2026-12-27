@@ -33,7 +33,7 @@ pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
       .await?;
 
   lines.extend(watch_lines(push.receiver, push.agent, push.messages).await?);
-  lines.extend(super::live::answer_first(push.receiver.db(), push.messages).await?);
+  lines.extend(super::live::answer_first(push.receiver, push.agent, push.messages).await?);
 
   Ok(Paragraph {
     text: lines.join("\n"),

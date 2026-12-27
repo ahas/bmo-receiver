@@ -44,12 +44,12 @@ pub struct LiveLane {
   pub answer_first: String,
   /// How long a send waits for words still being heard in its talk.
   pub hearing_wait_ms: u64,
-  /// How long a line said aloud and not heard sounding may still be taken back by newer words.
-  pub unsounded_within_ms: u64,
-  /// How many lines in a row newer words take back before one is let stand.
-  pub withdrawn_limit: u32,
-  /// What a talk's session is told of its line taken back.
-  pub withdrawn: String,
+  /// The line under a part said to its end that finds lines held unsounded, `{lines}` them.
+  pub held: String,
+  /// One held line as `held` names it, `{message}` and `{words}`.
+  pub held_item: String,
+  /// The line under a part said to its end that follows words of the agent's.
+  pub answer_new: String,
   /// How long after a line was said it may still be told as heard.
   pub sounded_within_ms: i64,
   /// `{room}` the chat.

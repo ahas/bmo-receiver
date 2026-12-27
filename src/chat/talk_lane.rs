@@ -18,6 +18,7 @@ use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::live;
 use super::shape::Reading;
+use super::talk_floor;
 use super::talk_report::{self, Sending};
 use super::talk_review::{self, Kind, Trace};
 use super::talk_work;
@@ -599,105 +600,94 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
   idle_clock(receiver.clone(), room, talk, 0);
 }
 
-/// The lines `lines`, said aloud and not heard before the words of message `message`, taken back: they leave the
-/// room, their speech is stopped and the talk's session is told.
-pub async fn withdraw(
-  receiver: &Receiver,
-  talk: &live::Talk,
-  lines: &[i64],
-  message: i64,
-  words: &str,
-) -> Vec<i64> {
+/// Lines told as held unsounded, or as held no more.
+pub fn tell_held(receiver: &Receiver, room: i64, lines: &[talk_floor::Held], held: bool) {
+  for line in lines {
+    receiver
+      .news()
+      .publish(&crate::events::speech_held(room, line.briefing, line.message, held));
+  }
+}
+
+/// Held lines the agent gave up: they leave the room, those that sounded meanwhile left there.
+pub async fn drop_lines(receiver: &Receiver, talk: &live::Talk, lines: &[i64]) {
   let room = talk.room;
-  let taken_back = match crate::receiver::platform::deleted(receiver.db(), room, lines).await {
-    Ok(taken_back) => taken_back,
-    Err(why) => {
-      eprintln!("chat {room}: an answer newer words outdated was not taken back: {}", why.detail);
+  let given_up = talk.floor.give_up(lines);
 
-      return Vec::new();
+  if given_up.is_empty() {
+    return;
+  }
+
+  match crate::receiver::platform::deleted(receiver.db(), room, &given_up).await {
+    Ok(gone) => {
+      for line in gone {
+        receiver.news().publish(&crate::events::message_changed(room, line));
+
+        let outdated = Trace {
+          room,
+          talk: &talk.key,
+          line: Some(line),
+          kind: Kind::TakenBack,
+          code: "outdated",
+          numbers: &[],
+        };
+
+        talk_review::trace(receiver.db(), outdated).await;
+      }
     }
-  };
-
-  if taken_back.is_empty() {
-    return taken_back;
+    Err(why) => eprintln!("chat {room}: a held line was not taken back: {}", why.detail),
   }
+}
 
-  for line in &taken_back {
-    receiver.news().publish(&crate::events::message_changed(room, *line));
-
-    let outdated = Trace {
-      room,
-      talk: &talk.key,
-      line: Some(*line),
-      kind: Kind::TakenBack,
-      code: "outdated",
-      numbers: &[],
-    };
-
-    talk_review::trace(receiver.db(), outdated).await;
-  }
-
-  if let Some(engine) = receiver.units().speech_engine().await
-    && let Err(why) = engine.stop_in(room, crate::chat::spoken::SPEECH).await
-  {
-    eprintln!("chat {room}: the speech of an answer taken back was not stopped: {why}");
-  }
-
-  let lane = Lane::live(&talk.supervisor, room).key();
-  let Some(conversations) = receiver.runner().and_then(|runner| runner.lane(&lane)) else {
-    return taken_back;
-  };
-  let named: Vec<String> = taken_back.iter().map(i64::to_string).collect();
-  let told = fill_marks(
-    &policy().withdrawn,
-    &[("lines", &named.join(", ")), ("message", &message.to_string()), ("words", words)],
-  );
-
-  conversations.instruct_now(room, told).await;
-
-  taken_back
+/// Every held line of the talk let go to sound, where no decision on them will come.
+pub fn keep_lines(receiver: &Receiver, talk: &live::Talk) {
+  tell_held(receiver, talk.room, &talk.floor.release_all(), false);
 }
 
 /// Nobody has spoken since the part `message`, told with more to come: the talk's session is told to answer it,
 /// once, where its lane takes the talk and the part is still the last word.
 pub async fn rested(
   receiver: &Receiver,
-  room: i64,
-  agent: &str,
-  talk: &str,
+  talk: &live::Talk,
+  name: &str,
   message: i64,
 ) -> Result<bool, Fault> {
+  let (room, agent) = (talk.room, talk.supervisor.as_str());
   let lanes = receiver.talk_lanes();
   let _routing = lanes.routing().await;
+  let conversations = receiver
+    .runner()
+    .and_then(|runner| runner.lane(&Lane::live(agent, room).key()))
+    .filter(|_| lanes.answers(room) && lanes.beside(room, agent).is_some());
 
-  if !lanes.answers(room) || lanes.beside(room, agent).is_none() {
-    return Ok(false);
-  }
+  // With no session of the talk's own to tell, the held lines wait no longer.
+  let Some(conversations) = conversations else {
+    if talk.floor.rested(message) {
+      keep_lines(receiver, talk);
+    }
 
-  let Some(conversations) =
-    receiver.runner().and_then(|runner| runner.lane(&Lane::live(agent, room).key()))
-  else {
     return Ok(false);
   };
 
-  if !live::rest(receiver.db(), room, talk, message).await? {
+  let held: Vec<i64> = talk.floor.held().iter().map(|line| line.message).collect();
+  let wakes = live::rest(receiver.db(), room, name, message, &held).await?;
+
+  // Before the session is told, so the round that reads it finds the part rested.
+  talk.floor.rested(message);
+
+  if !wakes {
+    conversations.release_held(room);
+
     return Ok(false);
   }
 
-  let told = fill_marks(&policy().rested, &[("message", &message.to_string())]);
+  let head = fill_marks(&policy().rested, &[("message", &message.to_string())]);
+  let told = format!("{head}\n{}", live::asked_of(Some(talk)));
 
-  let held = receiver.live_talks().named(talk);
-
-  if let Some(held) = &held {
-    held.floor.after_quiet(message, true);
-    receiver.news().think_rounds(room, held.floor.thinks());
-  }
-
+  talk.floor.after_quiet(message, true);
+  receiver.news().think_rounds(room, talk.floor.thinks());
   conversations.instruct_now(room, told).await;
-
-  if let Some(held) = &held {
-    held.floor.handed();
-  }
+  talk.floor.handed();
 
   Ok(true)
 }

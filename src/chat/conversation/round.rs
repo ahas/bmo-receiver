@@ -20,6 +20,12 @@ impl Conversations {
       let held: Vec<i64> = record.took.iter().map(|message| message.message_id).collect();
 
       unanswered(chat_id, &held, &format!("its round failed {times} times, so they go with it as read"));
+      drop(state);
+      // Its lock is taken again below: the floor is read with none held.
+      self.keep_held(chat_id);
+
+      let mut state = self.state();
+      let Some(conv) = state.active.get_mut(&chat_id) else { return };
 
       // Words that came in while the doomed round worked never stood in a round of their own: they wait for the
       // room's next one, at a count below the limit so the next failure does not let them go unread with it.
@@ -469,6 +475,10 @@ impl Conversations {
       read_elsewhere = self.settle_pushed(chat_id, pushed, &mut batch, &mut held).await;
     }
 
+    // A round that ended has decided the lines held for the words it read, its silence keeping them.
+    self.read_in_talk(chat_id, &batch);
+    self.release_held(chat_id);
+
     // An agent-only notice alone in a round is a quiet round: the agent reads it, and nothing goes into the room.
     if batch.is_empty()
       && !read_elsewhere
@@ -576,6 +586,8 @@ impl Conversations {
       read_elsewhere = true;
       self.consume(room, &words).await;
       self.answered_elsewhere(room).await;
+      self.read_in_talk(room, &words);
+      self.release_held(room);
     }
 
     read_elsewhere
@@ -696,7 +708,11 @@ impl Conversations {
         let held = self.state().active.get(&chat_id).map(|conv| conv.held.clone());
 
         if let Some(mut held) = held {
-          self.settle_pushed(chat_id, pushed, &mut vec![], &mut held).await;
+          let mut read = vec![];
+
+          self.settle_pushed(chat_id, pushed, &mut read, &mut held).await;
+          self.read_in_talk(chat_id, &read);
+          self.release_held(chat_id);
 
           if own {
             self.answered_elsewhere(chat_id).await;

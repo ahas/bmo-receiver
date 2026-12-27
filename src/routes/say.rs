@@ -266,6 +266,8 @@ pub(super) struct FilesForm {
   pub cut: Option<String>,
   /// Words that alone make a live talk's part pass unkept, such as a listener's murmurs of assent.
   pub passing: Vec<String>,
+  /// Words that alone are bare agreement: the part is kept and holds no line.
+  pub agreements: Vec<String>,
   given: Vec<Incoming>,
 }
 
@@ -308,6 +310,11 @@ pub(super) async fn files_form(mut form: Multipart, data_root: &DataRoot) -> Res
         let words = field.text().await.map_err(unreadable)?;
 
         read.passing = words.split(',').map(str::to_owned).collect();
+      }
+      "agreements" => {
+        let words = field.text().await.map_err(unreadable)?;
+
+        read.agreements = words.split(',').map(str::to_owned).collect();
       }
       "text" | "caption" => read.caption = field.text().await.map_err(unreadable)?,
       "replyTo" => read.reply = Some(field.text().await.map_err(unreadable)?),
