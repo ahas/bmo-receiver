@@ -1544,9 +1544,7 @@ impl Talking {
 
   // A part its speaker did not sound finished with.
   async fn unfinished(&self, text: &str) -> i64 {
-    // The hearing numbers no two parts alike; these stand apart from the numbers the tests give.
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1_000);
-    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let id = numbered();
     let heard = json!({ "type": "part", "id": id, "text": text, "from": 0, "to": 33_600, "more": true, "timings": {}, "speaker": null });
 
     self.says(heard, 0).await
@@ -2077,8 +2075,15 @@ async fn talking_and_telling() -> Talking {
   talk
 }
 
+// The hearing numbers no two parts alike; these stand apart from the numbers the tests give.
+fn numbered() -> u64 {
+  static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1_000);
+
+  NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 fn no_wait() -> Value {
-  json!({ "type": "part", "id": 1, "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null })
+  json!({ "type": "part", "id": numbered(), "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null })
 }
 
 #[tokio::test]
@@ -2227,7 +2232,7 @@ async fn bare_agreement_and_passing_words_leave_the_held_lines_as_they_are() {
   talk.sends(LIVE, "speak", "the bench is free").await;
 
   let line = talk.aloud("the bench is free").await.expect("the spoken line");
-  let heard = |text: &str| json!({ "type": "part", "id": 1, "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
+  let heard = |text: &str| json!({ "type": "part", "id": numbered(), "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
   let agreed = talk.posted(heard("yes right"), 0, &[("agreements", "yes,right".to_owned())]).await;
 
   assert!(agreed["messageId"].is_i64());
