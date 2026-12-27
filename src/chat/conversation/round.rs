@@ -514,8 +514,7 @@ impl Conversations {
       }
     };
     // A talk's next words wait for this round to end, so what it read is accounted after its end.
-    let (reads, later) =
-      if talking { (None, Some(reading)) } else { (Some(reading.await), None) };
+    let (reads, later) = if talking { (None, Some(reading)) } else { (Some(reading.await), None) };
 
     log
       .round(
