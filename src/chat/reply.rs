@@ -334,11 +334,11 @@ fn add_sound(
 
     receiver.news().publish(&crate::events::message_changed(chat_id, message_id));
     tell_unsaid(&receiver, chat_id, &agent, Some(message_id), code.as_deref());
-    receiver.speech().deliver(&delivery).await;
-
     if let Some(reason) = reason {
       spoken::tell_agent(&receiver, &agent, chat_id, via.as_deref(), &reason).await;
     }
+
+    receiver.speech().deliver(&delivery).await;
   });
 }
 
