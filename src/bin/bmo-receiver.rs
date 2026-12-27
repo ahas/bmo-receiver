@@ -88,6 +88,9 @@ enum Command {
     #[arg(long)]
     with_jobs: bool,
   },
+  /// Whether a live talk stands in any room: exit code 0 where none does, 1 where some do, their number printed, and
+  /// 2 where the service did not answer.
+  LiveTalks,
   /// The owner's private room stood up once on the record alone and its number printed; run again, the one stood
   /// up before.
   OwnerRoom {
@@ -205,6 +208,11 @@ async fn rotate_key(config: &Config) -> Result<u8, String> {
 #[derive(Deserialize)]
 struct Up {
   ready: bool,
+}
+
+#[derive(Deserialize)]
+struct StandingTalks {
+  rooms: usize,
 }
 
 /// The service standing: the migrations run, the receiver stood on its database, the start settled, the clocks
@@ -463,10 +471,10 @@ async fn private_rooms(config: &Config, ask_agency: bool, ask_web: bool) -> Resu
   Ok(0)
 }
 
-/// Whether the service the configuration names answers ready, waited on until it answers or its connection is
-/// refused.
-async fn ask_health(config: &Config) -> Result<(), String> {
-  let url = format!("{}/health", base_address(&config.listen));
+/// What the service the configuration names answers to a `GET` of `path`, waited on until it answers or its
+/// connection is refused.
+async fn asked<T: serde::de::DeserializeOwned>(config: &Config, path: &str) -> Result<T, String> {
+  let url = format!("{}{path}", base_address(&config.listen));
   let client = Client::builder()
     .no_proxy()
     .build()
@@ -484,10 +492,36 @@ async fn ask_health(config: &Config) -> Result<(), String> {
   }
 
   let bytes = answer.bytes().await.map_err(|why| format!("{url} answered unreadably: {why}"))?;
-  let health: Up =
-    serde_json::from_slice(&bytes).map_err(|why| format!("{url} answered no health: {why}"))?;
 
-  health.ready.then_some(()).ok_or_else(|| format!("{} answers not ready", url))
+  serde_json::from_slice(&bytes).map_err(|why| format!("{url} answered what was not asked: {why}"))
+}
+
+/// Whether the service the configuration names answers ready.
+async fn ask_health(config: &Config) -> Result<(), String> {
+  let health: Up = asked(config, "/health").await?;
+
+  health
+    .ready
+    .then_some(())
+    .ok_or_else(|| format!("{}/health answers not ready", base_address(&config.listen)))
+}
+
+/// How many rooms a live talk stands in, said where any does: the output goes into a deployment's record, so it
+/// names none.
+async fn live_talks(config: &Config) -> u8 {
+  match asked::<StandingTalks>(config, "/live-talks").await {
+    Ok(StandingTalks { rooms: 0 }) => 0,
+    Ok(StandingTalks { rooms }) => {
+      println!("a live talk stands in {rooms} room(s)");
+
+      1
+    }
+    Err(why) => {
+      println!("whether a live talk stands was not read: {why}");
+
+      2
+    }
+  }
 }
 
 /// What a noun's words came to: the lines it said, printed, and how it ended.
@@ -582,6 +616,7 @@ async fn main() -> ExitCode {
     Command::OwnerRoom { ref title } => owner_room(&config, title).await,
     Command::Quiet { with_jobs } => Ok(quiet(&config, with_jobs).await),
     Command::Health => ask_health(&config).await.map(|()| 0),
+    Command::LiveTalks => Ok(live_talks(&config).await),
     Command::PrivateRooms {
       ask_agency,
       ask_web,

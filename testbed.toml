@@ -63,6 +63,12 @@ stay_up_seconds = 0
 # the release just before the flip and waited on (docs/boundary-api.md, 「The service and its commands」, `quiet`).
 quiet = "bin/bmo-receiver --config settings.toml quiet"
 
+# While a live talk stands, a deployment of a unit the talk leans on waits (docs/boundary-api.md, `live-talks`).
+[[deploy.hold]]
+id = "live-talk"
+command = "bin/bmo-receiver --config settings.toml live-talks"
+repositories = ["bmo-receiver", "bmo-web", "bmo-voice", "bmo-agency", "bmo-gate", "bmo-pocket", "bmo-ear"]
+
 # The platform mode every unit reads once as it starts (bmo-web's docs/accounts.md, 「The platform mode」), written
 # before the flip as the value the install input `platform.mode` declares by default, `console`, where the data root
 # holds no word for it, so no unit starts on a value nobody wrote. A word standing there, kept by the install's

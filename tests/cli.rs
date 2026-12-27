@@ -13,7 +13,7 @@ use serde_json::json;
 use crate::tool_env::configuration;
 
 // The commands the binary declares, as its subcommands' names come to.
-const COMMANDS: [&str; 23] = [
+const COMMANDS: [&str; 24] = [
   "serve",
   "routes",
   "deliver-waiting",
@@ -23,6 +23,7 @@ const COMMANDS: [&str; 23] = [
   "nouns",
   "private-rooms",
   "quiet",
+  "live-talks",
   "owner-room",
   "room",
   "talk",
@@ -40,7 +41,7 @@ const COMMANDS: [&str; 23] = [
 ];
 
 // What the help lists: the commands, and the built-in `help` beside them.
-const LISTED: [&str; 24] = [
+const LISTED: [&str; 25] = [
   "serve",
   "routes",
   "deliver-waiting",
@@ -50,6 +51,7 @@ const LISTED: [&str; 24] = [
   "nouns",
   "private-rooms",
   "quiet",
+  "live-talks",
   "owner-room",
   "room",
   "talk",
@@ -225,6 +227,35 @@ fn the_routes_command_prints_the_table_once_each() {
   let unique = names.iter().map(|name| name.to_owned()).collect::<std::collections::BTreeSet<String>>();
 
   assert_eq!(unique.len(), names.len(), "a route is printed twice: {names:?}");
+}
+
+#[tokio::test]
+async fn live_talks_ends_0_with_none_standing_1_with_some_and_2_with_no_answer() {
+  let folder = tempfile::tempdir().unwrap();
+  let data = tempfile::tempdir().unwrap();
+  let asked = async |listen: &str| {
+    let config = configuration(folder.path(), data.path(), listen, "shared-token");
+    let mut verb = tokio::process::Command::new(env!("CARGO_BIN_EXE_bmo-receiver"));
+
+    verb.arg("--config").arg(&config).arg("live-talks").output().await.unwrap()
+  };
+
+  for (rooms, code) in [(0, 0), (2, 1)] {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listen = listener.local_addr().unwrap().to_string();
+    let answer = move || async move { Json(json!({ "rooms": rooms })) };
+    let router = Router::new().route("/live-talks", axum::routing::get(answer));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let output = asked(&listen).await;
+
+    assert_eq!(output.status.code(), Some(code), "{}", said(&output));
+    server.abort();
+  }
+
+  // A port nothing listens on.
+  let output = asked("127.0.0.1:1").await;
+
+  assert_eq!(output.status.code(), Some(2), "{}", said(&output));
 }
 
 #[test]

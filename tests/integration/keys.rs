@@ -266,6 +266,7 @@ async fn the_routes_that_file_a_persons_words_take_a_key_only_where_the_unit_hol
     ("POST", "/rooms/7/messages/21/forwards"),
     ("POST", "/rooms/7/live-talks"),
     ("DELETE", "/rooms/7/live-talks"),
+    ("PUT", "/rooms/7/live-talks"),
     ("POST", "/rooms/7/live-parts"),
     ("POST", "/rooms/7/live-sounds"),
     ("PUT", "/rooms/7/live-hearing"),

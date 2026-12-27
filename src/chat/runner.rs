@@ -116,6 +116,56 @@ impl Runner {
     Some(self.of(&Lane::live(agent, room).key()))
   }
 
+  /// The words a restart left unread, woken on the talk's lane where its talk is back and takes them, on the room's
+  /// otherwise; answered with the lanes woken.
+  pub(super) async fn resumed(&self, agent: &str, words: Vec<Inbound>, room: Room) -> Vec<Conversations> {
+    let receiver = &self.0.receiver;
+    let lanes = receiver.talk_lanes();
+    let chat_id = words.first().map_or(0, |word| word.chat_id);
+    let _routing = lanes.routing().await;
+    let setup = lanes.beside(chat_id, agent).filter(|_| lanes.answers(chat_id));
+    let mut talk = Vec::new();
+    let mut others = Vec::new();
+
+    for word in words {
+      let of_the_talk = match setup {
+        Some(setup) => {
+          setup.exchange
+            || matches!(super::live::line_of(receiver.db(), chat_id, word.message_id).await, Ok(Some(_)))
+        }
+        None => false,
+      };
+
+      match of_the_talk {
+        true => talk.push(word),
+        false => others.push(word),
+      }
+    }
+
+    let mut woken = Vec::new();
+
+    if !talk.is_empty()
+      && let Some(taken) = lanes.takes(chat_id, agent, Word::Left)
+    {
+      let conversations = self.of(&Lane::live(agent, chat_id).key());
+
+      super::talk_lane::idle_clock(receiver.clone(), chat_id, taken.talk, taken.count);
+      conversations.wake(talk, room).await;
+      woken.push(conversations);
+    } else {
+      others.splice(0..0, talk);
+    }
+
+    if !others.is_empty() {
+      let conversations = self.in_room(agent, chat_id).await;
+
+      conversations.wake(others, room).await;
+      woken.push(conversations);
+    }
+
+    woken
+  }
+
   /// How the room's talk takes a row addressed to its lane.
   pub(super) fn talk_takes_rows(&self, agent: &str, chat_id: i64) -> super::instructions::TalkTakes {
     self.0.receiver.talk_lanes().takes_rows(chat_id, agent)

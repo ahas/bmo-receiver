@@ -147,6 +147,8 @@ pub enum Word {
   Heard,
   /// A line written in the room.
   Written,
+  /// A part or a sound a restart left unread, which the talk's count of parts already holds.
+  Left,
 }
 
 /// A word the talk's lane took: the talk and the count an idle clock is judged by, and whether it took the room
@@ -247,9 +249,11 @@ impl Lanes {
     self.held().rooms.contains_key(&room)
   }
 
-  /// Whether any room's talk was let go by its web and is not yet given up.
-  pub fn any_awaited(&self) -> bool {
-    self.held().rooms.values().any(|apart| apart.awaited)
+  /// The rooms whose talk was let go and may still come back.
+  pub fn awaited_rooms(&self) -> Vec<i64> {
+    let held = self.held();
+
+    held.rooms.iter().filter(|(_, apart)| apart.awaited).map(|(room, _)| *room).collect()
   }
 
   /// Whether the room's talk was let go by its web and is not yet given up.
@@ -341,6 +345,17 @@ impl Lanes {
     let replaced = before.filter(|apart| apart.agent != agent);
 
     (Stood::New(talk), replaced.map(|apart| (apart.agent.clone(), Ending::of(&apart))))
+  }
+
+  // A talk a stopped process left open, its session taken as told of it.
+  fn restore(&self, room: i64, left: &Kept, since: i64, speaker: i64, setup: Setup, parts: u32) {
+    self.stand(room, &left.agent, since, setup, speaker);
+
+    if let Some(apart) = self.held().rooms.get_mut(&room) {
+      apart.first = left.first;
+      apart.parts = parts;
+      apart.told = true;
+    }
   }
 
   /// Whether the talk's lane takes a word of the room's for `agent`; the word counted where it does.
@@ -534,6 +549,13 @@ struct Kept {
   /// The room's last line as the talk before this one ended, and when.
   seen: Option<i64>,
   ended_at: Option<i64>,
+  /// What a reconnect after a restart is taken back by, absent from a record an earlier release wrote.
+  #[serde(default)]
+  since: Option<i64>,
+  #[serde(default)]
+  speaker: Option<i64>,
+  #[serde(default)]
+  pieces: Option<bool>,
 }
 
 fn key(room: i64) -> String {
@@ -568,6 +590,27 @@ fn policy() -> &'static LiveLane {
   &CHAT_ROUND.live_lane
 }
 
+/// The spans a talk counts as standing by.
+pub fn spans(receiver: &Receiver) -> live::Spans {
+  let (grace, idle) = receiver.talk_pace();
+  let millis = |span: Duration| i64::try_from(span.as_millis()).unwrap_or(i64::MAX);
+
+  live::Spans {
+    lease: i64::try_from(policy().lease_ms).unwrap_or(i64::MAX),
+    idle: millis(idle),
+    grace: millis(grace),
+  }
+}
+
+/// How many rooms a talk stands in at `now`, as a deployment that would cut one asks.
+pub fn standing(receiver: &Receiver, now: i64) -> usize {
+  let mut rooms = receiver.live_talks().standing_rooms(now, spans(receiver));
+
+  rooms.extend(receiver.talk_lanes().awaited_rooms());
+
+  rooms.len()
+}
+
 /// A talk opened in the room with `agent`, named by its web as begun at `since`: answered apart where its settings say so, its session made ready at once
 /// by a round that says nothing.
 pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, speaker: i64) {
@@ -586,12 +629,17 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
     Stood::New(talk) => talk,
     Stood::Again(talk, taken) => {
       reopened(receiver, room).await;
+
+      if let Err(why) = named_again(receiver, room, since, setup, speaker).await {
+        eprintln!("chat {room}: the talk was not written down: {}", why.detail);
+      }
+
       idle_clock(receiver.clone(), room, talk, taken);
       return;
     }
   };
 
-  if let Err(why) = opening_kept(receiver, room, agent, setup).await {
+  if let Err(why) = opening_kept(receiver, room, agent, setup, since, speaker).await {
     eprintln!("chat {room}: the talk was not written down: {}", why.detail);
   }
 
@@ -848,7 +896,32 @@ pub async fn reopened(receiver: &Receiver, room: i64) {
   }
 }
 
-async fn opening_kept(receiver: &Receiver, room: i64, agent: &str, setup: Setup) -> Result<(), Fault> {
+// A reconnect may name the talk anew, which the record of it follows.
+async fn named_again(
+  receiver: &Receiver,
+  room: i64,
+  since: i64,
+  setup: Setup,
+  speaker: i64,
+) -> Result<(), Fault> {
+  let Some(mut kept) = kept(receiver, room).await? else { return Ok(()) };
+
+  kept.exchange = setup.exchange;
+  kept.since = Some(since);
+  kept.speaker = Some(speaker);
+  kept.pieces = Some(setup.pieces);
+
+  keep(receiver, room, &kept).await
+}
+
+async fn opening_kept(
+  receiver: &Receiver,
+  room: i64,
+  agent: &str,
+  setup: Setup,
+  since: i64,
+  speaker: i64,
+) -> Result<(), Fault> {
   let before = kept(receiver, room).await?.unwrap_or_default();
   let same = before.agent == agent;
   let first = last_line(receiver, room).await?;
@@ -865,6 +938,9 @@ async fn opening_kept(receiver: &Receiver, room: i64, agent: &str, setup: Setup)
       first,
       seen: before.seen.filter(|_| same),
       ended_at: before.ended_at.filter(|_| same),
+      since: Some(since),
+      speaker: Some(speaker),
+      pieces: Some(setup.pieces),
     },
   )
   .await
@@ -1190,7 +1266,8 @@ async fn told_of_the_talk(
   Ok(Some(lines.join("\n")))
 }
 
-/// The talks a stopped process left open, each told to its working session by its lines and closed.
+/// The talks a stopped process left open, each awaiting its reconnect for the grace a let-go talk has. One whose
+/// record cannot be taken back is told to its working session by its lines and closed.
 pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
   for (name, value) in settings::named(receiver.db(), KEPT).await? {
     let Ok(room) = name.parse::<i64>() else { continue };
@@ -1207,6 +1284,18 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
       .iter()
       .filter(|message| !own.contains(&message.message_id) && !sounds.contains(&message.message_id))
       .count();
+
+    if let (Some(since), Some(speaker), Some(pieces)) = (left.since, left.speaker, left.pieces) {
+      let setup = Setup {
+        exchange: left.exchange,
+        pieces,
+      };
+      let parts = u32::try_from(said).unwrap_or(u32::MAX);
+
+      receiver.talk_lanes().restore(room, &left, since, speaker, setup, parts);
+      closed(receiver, room);
+      continue;
+    }
 
     instructions::to_the_room(receiver.db(), &left.agent, room).await?;
 

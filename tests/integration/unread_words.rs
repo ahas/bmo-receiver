@@ -149,7 +149,6 @@ impl Working {
       1,
       Talk {
         key: String::new(),
-        seen: Default::default(),
         room: OWNER,
         account: ACCOUNT,
         supervisor: AGENT.to_owned(),

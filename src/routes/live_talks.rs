@@ -84,7 +84,6 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
     asked.since,
     live::Talk {
       key: String::new(),
-      seen: Default::default(),
       room,
       account,
       supervisor: supervisor.clone(),
@@ -154,19 +153,43 @@ fn heard_names(called: &[String], voices: &[Value]) -> Vec<String> {
   called.iter().cloned().chain(spoken).collect()
 }
 
-/// `DELETE /rooms/{roomId}/live-talks`: `account` and `since`, the account's talk switched on then let go.
-pub async fn close(State(served): State<Served>, writable: WritableRoom) -> Answered {
-  #[derive(Deserialize)]
-  struct Over {
-    since: i64,
+// A talk the account switched on, named by that moment.
+#[derive(Deserialize)]
+struct Own {
+  since: i64,
+}
+
+fn own_talk(writable: &WritableRoom) -> Result<(i64, i64), Refusal> {
+  let asked = read::<Own>(writable.writer.body())?;
+  let account = writable
+    .writer
+    .account()
+    .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "account and since are required"))?;
+
+  Ok((account, asked.since))
+}
+
+/// `PUT /rooms/{roomId}/live-talks`: `account` and `since`, the talk's sound still coming.
+pub async fn renew(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let (account, since) = own_talk(&writable)?;
+
+  if !served.receiver.live_talks().renew(writable.room, since, account, now_ms()) {
+    return Err(no_talk());
   }
 
-  let asked = read::<Over>(writable.writer.body())?;
-  let Some(account) = writable.writer.account() else {
-    return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "account and since are required"));
-  };
+  answered(json!({}))
+}
 
-  if let Some(closed) = served.receiver.live_talks().close(writable.room, asked.since, account) {
+/// `GET /live-talks`: `rooms`, how many rooms a live talk stands in.
+pub async fn standing(State(served): State<Served>) -> Answered {
+  answered(json!({ "rooms": talk_lane::standing(&served.receiver, now_ms()) }))
+}
+
+/// `DELETE /rooms/{roomId}/live-talks`: `account` and `since`, the account's talk switched on then let go.
+pub async fn close(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let (account, since) = own_talk(&writable)?;
+
+  if let Some(closed) = served.receiver.live_talks().close(writable.room, since, account) {
     talk_lane::ends_after_grace(&served.receiver, closed.ticket);
 
     if closed.emptied {
@@ -330,6 +353,8 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     holds,
     file,
   };
+
+  receiver.live_talks().said(&name, received);
   let taken = tokio::spawn(taken(receiver, name, talk.clone(), posted));
   let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
@@ -788,6 +813,7 @@ pub async fn sounded(
   }
 
   let interrupted = talk.floor.sounded(message);
+  receiver.live_talks().said(&asked.talk, received);
   drop(ordered);
 
   let ago = i64::try_from(asked.ago_ms.unwrap_or_default()).unwrap_or(i64::MAX);
@@ -822,14 +848,15 @@ pub async fn sounded(
 
 // The talk held in the room under the name.
 fn held(receiver: &Receiver, room: i64, name: &str) -> Result<Arc<live::Talk>, Refusal> {
-  let talk = receiver.live_talks().named(name).filter(|talk| talk.room == room).ok_or_else(|| {
-    refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
-  })?;
+  let talk = receiver.live_talks().named(name).filter(|talk| talk.room == room).ok_or_else(no_talk)?;
 
-  talk.touch();
   pause::pause(receiver);
 
   Ok(talk)
+}
+
+fn no_talk() -> Refusal {
+  refused(StatusCode::NOT_FOUND, "no-talk", "No live talk of that name is held in this room")
 }
 
 #[derive(Clone, Copy, Deserialize, IntoStaticStr)]

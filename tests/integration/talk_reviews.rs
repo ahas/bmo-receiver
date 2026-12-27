@@ -168,7 +168,6 @@ async fn a_talk_the_working_session_answered_is_asked_about_once_after_every_tal
 
   let other = Talk {
     key: String::new(),
-    seen: Default::default(),
     room: WORK,
     account: OWNERS_ACCOUNT,
     supervisor: AGENT.into(),
@@ -180,16 +179,23 @@ async fn a_talk_the_working_session_answered_is_asked_about_once_after_every_tal
     floor: Floor::new(false),
   };
 
-  talk.front.receiver().live_talks().open(1, other);
-  look(&talk, later()).await;
+  let receiver = talk.front.receiver();
+  let name = receiver.live_talks().open(1, other).name;
+  let standing = later();
+
+  receiver.live_talks().renew(WORK, 1, OWNERS_ACCOUNT, standing);
+  receiver.live_talks().said(&name, standing);
+  look(&talk, standing).await;
   assert!(asked(&talk).await.is_empty(), "asked while another room's talk stands");
 
-  look(&talk, now_ms() + TALK_REVIEW.stale_ms + TALK_REVIEW.after_ms + 1_000).await;
+  let unheard = standing + CHAT_ROUND.live_lane.lease_ms as i64 + TALK_REVIEW.after_ms + 1_000;
+
+  look(&talk, unheard).await;
   assert_eq!(asked(&talk).await.len(), 1);
 
   // As a process that stopped between the asking and its mark finds the row again.
   talk.scratch.run(r#"UPDATE "live_talk_reviews" SET "done_at" = NULL"#, vec![]).await;
-  look(&talk, now_ms() + TALK_REVIEW.stale_ms + TALK_REVIEW.after_ms + 1_000).await;
+  look(&talk, unheard).await;
 
   let rows = asked(&talk).await;
 
@@ -204,7 +210,7 @@ async fn a_talk_answered_apart_is_asked_about_once_its_lane_is_given_up() {
   let talk = talking(answering(), settings, Duration::from_millis(100), HELD).await;
 
   spoken(&talk).await;
-  until("the lane given up", || !talk.front.receiver().talk_lanes().any_awaited()).await;
+  until("the lane given up", || talk.front.receiver().talk_lanes().awaited_rooms().is_empty()).await;
   talk.rests().await;
   look(&talk, later()).await;
   look(&talk, later()).await;

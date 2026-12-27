@@ -326,8 +326,6 @@ pub async fn resume_backlog(receiver: &Receiver, runner: &Runner) -> Result<(), 
 /// within the policy's while, a lifted rest's from the moment it first held a word.
 pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i64) -> Result<(), Fault> {
   let db = receiver.db();
-  let owner = receiver.deployment().owner_id;
-  let rooms = receiver.roads();
   let mut open: Vec<i64> = all(db, r#"SELECT DISTINCT "chat_id" FROM "messages""#, vec![])
     .await?
     .iter()
@@ -344,115 +342,160 @@ pub async fn resume_backlog_since(receiver: &Receiver, runner: &Runner, since: i
       continue;
     }
 
-    let road = match rooms.room_road(chat_id).await {
-      Ok(road) => road.unwrap_or_default(),
-      Err(why) => {
-        eprintln!("restart: {why}, so chat {chat_id}'s backlog waits");
-        continue;
-      }
-    };
-    let Some(last_read) = rows::last_read(db, chat_id).await.ok().flatten() else {
-      if let Some(latest) = latest(db, chat_id).await {
-        let _ = rows::set_last_read(db, chat_id, latest).await;
-      }
+    let Some(left) = left_unread(receiver, chat_id).await else { continue };
 
-      continue;
-    };
-    let room = match rooms.room_facts(chat_id).await {
-      Ok(room) => room,
-      Err(why) => {
-        eprintln!("restart: {why}, so chat {chat_id}'s backlog waits");
-        continue;
-      }
-    };
-    let mut unread: Vec<Inbound> = vec![];
-    let after = rows::messages_after(db, chat_id, last_read, &road).await.unwrap_or_default();
-    // Lines the record keeps as an agent's stand out of the unread: the row names whose it is, and a sender
-    // number says nothing where a person's account carries the agent's lines too (docs/messages.md,
-    // 「The archive」).
-    let agents = rows::agent_message_ids(db, chat_id, &after).await.unwrap_or_default();
-    for message in after {
-      let sender = message.sender_id;
+    // Words of a room whose talk may still come back wait for it, holding up no other room.
+    if receiver.talk_lanes().awaited(chat_id) {
+      let (receiver, runner) = (receiver.clone(), runner.clone());
 
-      if agents.contains(&message.message_id) {
-        continue;
-      }
+      tokio::spawn(async move {
+        while receiver.talk_lanes().awaited(left.chat_id) {
+          tokio::time::sleep(Duration::from_millis(50)).await;
+        }
 
-      if let Some(sender) = sender.filter(|sender| *sender != owner)
-        && standing::is_muted(receiver, chat_id, sender).await.unwrap_or(false)
-      {
-        continue;
-      }
-
-      unread.push(Inbound {
-        via_reader: Some(false),
-        agents_own: None,
-        ..message
+        serve_left(&receiver, &runner, left, since).await;
       });
-    }
-
-    if unread.is_empty() {
       continue;
     }
 
-    let agents = match wake::agents::room_designated(
-      receiver,
-      chat_id,
-      room,
-      crate::listings::Asked::By("a restart's backlog"),
-    )
-    .await
-    {
-      Ok((agents, _)) => agents.into_iter().map(|agent| agent.name).collect::<Vec<_>>(),
-      Err(why) => {
-        eprintln!("restart: chat {chat_id}'s answerers were not read, so its backlog waits: {why}");
-        continue;
-      }
-    };
-    let last = unread.last().map(|message| message.message_id).unwrap_or_default();
-    let mut served: Vec<Conversations> = vec![];
-    let mut resting: Vec<&str> = vec![];
-
-    for agent in &agents {
-      let words = from_first_waking(receiver, agent, &unread, room, since).await;
-
-      if words.is_empty() {
-        continue;
-      }
-
-      let conversations = runner.in_room(agent, chat_id).await;
-
-      if conversations.silenced(chat_id).await {
-        rest::note_held(receiver, agent, chat_id, &words).await;
-        resting.push(agent);
-        continue;
-      }
-
-      println!("resuming backlog in chat {chat_id} for {agent}: {} message(s)", words.len());
-      conversations.wake(words, room).await;
-      served.push(conversations);
-    }
-
-    // Words no answerer took because the rest closes its road are said once, as the wake says them.
-    if served.is_empty() && !resting.is_empty() {
-      let held: Vec<i64> = unread.iter().map(|message| message.message_id).collect();
-
-      unanswered(chat_id, &held, &format!("the road of {} is closed by the rest", resting.join(", ")));
-    }
-
-    // One room at a time: the next room waits until this room's rounds have gone out and its read mark stands at
-    // the last line handed, which is what keeps a served line from being served again, or until the room holds
-    // nothing more to answer for any agent served, as a round that failed or was stopped leaves it. However long
-    // the rounds take, the next room waits for them.
-    while !served.is_empty()
-      && !rows::is_read(db, chat_id, last).await.unwrap_or(false)
-      && !served.iter().all(|conversations| conversations.settled(chat_id))
-    {
-      tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    serve_left(receiver, runner, left, since).await;
   }
 
   Ok(())
+}
+
+// What a room holds unread as a restart finds it, and who answers there.
+struct Left {
+  chat_id: i64,
+  room: Room,
+  unread: Vec<Inbound>,
+  agents: Vec<String>,
+}
+
+async fn left_unread(receiver: &Receiver, chat_id: i64) -> Option<Left> {
+  let db = receiver.db();
+  let owner = receiver.deployment().owner_id;
+  let rooms = receiver.roads();
+  let road = match rooms.room_road(chat_id).await {
+    Ok(road) => road.unwrap_or_default(),
+    Err(why) => {
+      eprintln!("restart: {why}, so chat {chat_id}'s backlog waits");
+      return None;
+    }
+  };
+  let Some(last_read) = rows::last_read(db, chat_id).await.ok().flatten() else {
+    if let Some(latest) = latest(db, chat_id).await {
+      let _ = rows::set_last_read(db, chat_id, latest).await;
+    }
+
+    return None;
+  };
+  let room = match rooms.room_facts(chat_id).await {
+    Ok(room) => room,
+    Err(why) => {
+      eprintln!("restart: {why}, so chat {chat_id}'s backlog waits");
+      return None;
+    }
+  };
+  let mut unread: Vec<Inbound> = vec![];
+  let after = rows::messages_after(db, chat_id, last_read, &road).await.unwrap_or_default();
+  // Lines the record keeps as an agent's stand out of the unread: the row names whose it is, and a sender
+  // number says nothing where a person's account carries the agent's lines too (docs/messages.md,
+  // 「The archive」).
+  let agents = rows::agent_message_ids(db, chat_id, &after).await.unwrap_or_default();
+  for message in after {
+    let sender = message.sender_id;
+
+    if agents.contains(&message.message_id) {
+      continue;
+    }
+
+    if let Some(sender) = sender.filter(|sender| *sender != owner)
+      && standing::is_muted(receiver, chat_id, sender).await.unwrap_or(false)
+    {
+      continue;
+    }
+
+    unread.push(Inbound {
+      via_reader: Some(false),
+      agents_own: None,
+      ..message
+    });
+  }
+
+  if unread.is_empty() {
+    return None;
+  }
+
+  let agents = match wake::agents::room_designated(
+    receiver,
+    chat_id,
+    room,
+    crate::listings::Asked::By("a restart's backlog"),
+  )
+  .await
+  {
+    Ok((agents, _)) => agents.into_iter().map(|agent| agent.name).collect::<Vec<_>>(),
+    Err(why) => {
+      eprintln!("restart: chat {chat_id}'s answerers were not read, so its backlog waits: {why}");
+      return None;
+    }
+  };
+
+  Some(Left {
+    chat_id,
+    room,
+    unread,
+    agents,
+  })
+}
+
+async fn serve_left(receiver: &Receiver, runner: &Runner, left: Left, since: i64) {
+  let Left {
+    chat_id,
+    room,
+    unread,
+    agents,
+  } = left;
+  let db = receiver.db();
+  let last = unread.last().map(|message| message.message_id).unwrap_or_default();
+  let mut served: Vec<Conversations> = vec![];
+  let mut resting: Vec<&str> = vec![];
+
+  for agent in &agents {
+    let words = from_first_waking(receiver, agent, &unread, room, since).await;
+
+    if words.is_empty() {
+      continue;
+    }
+
+    if runner.in_room(agent, chat_id).await.silenced(chat_id).await {
+      rest::note_held(receiver, agent, chat_id, &words).await;
+      resting.push(agent);
+      continue;
+    }
+
+    println!("resuming backlog in chat {chat_id} for {agent}: {} message(s)", words.len());
+    served.extend(runner.resumed(agent, words, room).await);
+  }
+
+  // Words no answerer took because the rest closes its road are said once, as the wake says them.
+  if served.is_empty() && !resting.is_empty() {
+    let held: Vec<i64> = unread.iter().map(|message| message.message_id).collect();
+
+    unanswered(chat_id, &held, &format!("the road of {} is closed by the rest", resting.join(", ")));
+  }
+
+  // One room at a time: the next room waits until this room's rounds have gone out and its read mark stands at
+  // the last line handed, which is what keeps a served line from being served again, or until the room holds
+  // nothing more to answer for any agent served, as a round that failed or was stopped leaves it. However long
+  // the rounds take, the next room waits for them.
+  while !served.is_empty()
+    && !rows::is_read(db, chat_id, last).await.unwrap_or(false)
+    && !served.iter().all(|conversations| conversations.settled(chat_id))
+  {
+    tokio::time::sleep(Duration::from_millis(50)).await;
+  }
 }
 
 /// The restart for as long as the process stands: the back notice now, the backlog once the start has settled —

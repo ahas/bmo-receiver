@@ -531,8 +531,6 @@ async fn lines_of(
 pub struct Talk {
   /// The name it is held under, set as it opens.
   pub key: String,
-  /// When its listener was last heard from, in epoch milliseconds.
-  pub seen: AtomicI64,
   pub room: i64,
   pub account: i64,
   pub supervisor: String,
@@ -548,12 +546,30 @@ pub struct Talk {
   pub floor: talk_floor::Floor,
 }
 
-// Each talk under its name, and the ones let go whose end is still to come, each under its ticket.
+struct Open {
+  name: String,
+  talk: Arc<Talk>,
+  // When its web last said its sound is coming, and when a word was last said in it.
+  renewed: i64,
+  said: i64,
+}
+
+// The talks held open, and the ones let go whose end is still to come, each under its ticket.
 #[derive(Default)]
 struct Held {
-  open: VecDeque<(String, Arc<Talk>)>,
+  open: VecDeque<Open>,
   parked: Vec<(u64, String, Arc<Talk>)>,
   tickets: u64,
+  // When each room's talk was last let go.
+  released: HashMap<i64, i64>,
+}
+
+/// The spans a talk counts as standing by, in milliseconds.
+#[derive(Clone, Copy, Debug)]
+pub struct Spans {
+  pub lease: i64,
+  pub idle: i64,
+  pub grace: i64,
 }
 
 /// What opening a talk left behind.
@@ -587,10 +603,10 @@ impl Default for Talks {
   }
 }
 
-impl Talk {
-  /// Its listener heard from now.
-  pub fn touch(&self) {
-    self.seen.store(now_ms(), Ordering::Relaxed);
+impl Open {
+  // When it stops standing unless its sound or a word is heard of again.
+  fn stands_until(&self, spans: Spans) -> i64 {
+    (self.renewed + spans.lease).min(self.said + spans.idle)
   }
 }
 
@@ -599,22 +615,15 @@ impl Talks {
     self.held.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  /// The last sign of any talk as of `now`, none while one was heard from within `stale_ms`.
-  pub fn last_sign(&self, now: i64, stale_ms: i64) -> Option<i64> {
+  /// When a talk last stood, none while an open one stands at `now`.
+  pub fn quiet_since(&self, now: i64, spans: Spans) -> Option<i64> {
     let held = self.held();
-    let mut last = self.let_go.load(Ordering::Relaxed);
 
-    for (_, talk) in held.open.iter() {
-      let seen = talk.seen.load(Ordering::Relaxed);
+    held.open.iter().try_fold(self.let_go.load(Ordering::Relaxed), |last, open| {
+      let until = open.stands_until(spans);
 
-      if now - seen < stale_ms {
-        return None;
-      }
-
-      last = last.max(seen);
-    }
-
-    Some(last)
+      (now >= until).then(|| last.max(until))
+    })
   }
 
   /// The name of the talk switched on in `room` at `since`.
@@ -625,6 +634,7 @@ impl Talks {
   /// The talk held under its name. One opened again under the same name goes on with the floor it had.
   pub fn open(&self, since: i64, mut talk: Talk) -> Opened {
     let name = Self::name(talk.room, since);
+    let now = now_ms();
     let mut talks = self.held();
     let parked = talks
       .parked
@@ -632,9 +642,9 @@ impl Talks {
       .position(|(_, held, before)| *held == name && before.account == talk.account)
       .map(|at| talks.parked.remove(at).2);
     let before = parked.or_else(|| {
-      let found = talks.open.iter().find(|(held, before)| *held == name && before.account == talk.account);
+      let found = talks.open.iter().find(|open| open.name == name && open.talk.account == talk.account);
 
-      found.map(|(_, before)| before.clone())
+      found.map(|open| open.talk.clone())
     });
 
     if let Some(before) = before {
@@ -642,18 +652,22 @@ impl Talks {
     }
 
     talk.key = name.clone();
-    talk.touch();
 
-    talks.open.retain(|(held, _)| *held != name);
+    talks.open.retain(|open| open.name != name);
     let talk = Arc::new(talk);
 
-    talks.open.push_back((name.clone(), talk.clone()));
+    talks.open.push_back(Open {
+      name: name.clone(),
+      talk: talk.clone(),
+      renewed: now,
+      said: now,
+    });
 
     let evicted = (talks.open.len() > TALKS).then(|| talks.open.pop_front()).flatten();
-    let evicted = evicted.map(|(_, talk)| {
-      let emptied = !talks.open.iter().any(|(_, held)| held.room == talk.room);
+    let evicted = evicted.map(|open| {
+      let emptied = !talks.open.iter().any(|held| held.talk.room == open.talk.room);
 
-      (talk, emptied)
+      (open.talk, emptied)
     });
 
     Opened {
@@ -664,12 +678,12 @@ impl Talks {
   }
 
   pub fn named(&self, name: &str) -> Option<Arc<Talk>> {
-    self.held().open.iter().find(|(held, _)| held == name).map(|(_, talk)| talk.clone())
+    self.held().open.iter().find(|open| open.name == name).map(|open| open.talk.clone())
   }
 
   /// Whether a talk is held in a room, whoever answers it.
   pub fn held_in(&self, room: i64) -> bool {
-    self.held().open.iter().any(|(_, talk)| talk.room == room)
+    self.held().open.iter().any(|open| open.talk.room == room)
   }
 
   /// The account of the newest talk held in a room that `supervisor` answers.
@@ -685,8 +699,36 @@ impl Talks {
       .open
       .iter()
       .rev()
-      .find(|(_, talk)| talk.room == room && talk.supervisor == supervisor)
-      .map(|(_, talk)| talk.clone())
+      .find(|open| open.talk.room == room && open.talk.supervisor == supervisor)
+      .map(|open| open.talk.clone())
+  }
+
+  /// The account's talk heard to be sending sound at `now`; false where it holds no such talk.
+  pub fn renew(&self, room: i64, since: i64, account: i64, now: i64) -> bool {
+    let name = Self::name(room, since);
+    let mut held = self.held();
+    let theirs = held.open.iter_mut().find(|open| open.name == name && open.talk.account == account);
+
+    theirs.map(|open| open.renewed = now).is_some()
+  }
+
+  /// A word said in the talk at `now`.
+  pub fn said(&self, name: &str, now: i64) {
+    if let Some(open) = self.held().open.iter_mut().find(|open| open.name == name) {
+      open.said = now;
+    }
+  }
+
+  /// The rooms where a talk stands at `now`: its sound still coming and a word said lately, or let go so lately
+  /// that its web may come back. This ends no talk.
+  pub fn standing_rooms(&self, now: i64, spans: Spans) -> HashSet<i64> {
+    let mut held = self.held();
+
+    held.released.retain(|_, at| now - *at < spans.grace);
+
+    let live = held.open.iter().filter(|open| now < open.stands_until(spans));
+
+    live.map(|open| open.talk.room).chain(held.released.keys().copied()).collect()
   }
 
   /// The talk whose floor the supervisor's lines in the room stand on: the newest held, else the one let go and not
@@ -707,18 +749,19 @@ impl Talks {
   pub fn close(&self, room: i64, since: i64, account: i64) -> Option<Closed> {
     let name = Self::name(room, since);
     let mut talks = self.held();
-    let at = talks.open.iter().position(|(held, talk)| *held == name && talk.account == account)?;
-    let (name, talk) = talks.open.remove(at)?;
+    let at = talks.open.iter().position(|open| open.name == name && open.talk.account == account)?;
+    let talk = talks.open.remove(at)?.talk;
+    let now = now_ms();
 
     talks.tickets += 1;
-
-    self.let_go.store(now_ms(), Ordering::Relaxed);
+    talks.released.insert(room, now);
+    self.let_go.store(now, Ordering::Relaxed);
 
     let ticket = talks.tickets;
 
     talks.parked.push((ticket, name, talk));
 
-    let emptied = !talks.open.iter().any(|(_, talk)| talk.room == room);
+    let emptied = !talks.open.iter().any(|open| open.talk.room == room);
 
     Some(Closed { ticket, emptied })
   }

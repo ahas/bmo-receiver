@@ -6999,6 +6999,39 @@
         ]
       }
     },
+    "/live-talks": {
+      "get": {
+        "operationId": "liveTalks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, failed"
+          }
+        },
+        "summary": "How many rooms a live talk stands in, as rooms.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "failed"
+        ]
+      }
+    },
     "/notice-switches": {
       "get": {
         "operationId": "noticeSwitches",
@@ -11074,6 +11107,61 @@
           "no-route",
           "not-own-room",
           "room-archived",
+          "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "renewLiveTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-talk, private-room, upstream-failed, failed"
+          }
+        },
+        "summary": "The account's live talk switched on at since said to be sending sound still, its body account and since.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "no-talk",
           "private-room",
           "upstream-failed",
           "failed"

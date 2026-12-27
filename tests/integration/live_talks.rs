@@ -10,8 +10,8 @@ use axum::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use bmo_receiver::chat::live;
 use bmo_receiver::chat::talk_report::{self, Sending};
+use bmo_receiver::chat::{live, talk_lane};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
@@ -339,6 +339,46 @@ async fn a_sound_long_after_his_words_wakes_nobody_and_goes_once_under_the_next_
   assert!(line.ends_with(&format!(": two\nsound heard before it: Dog (message {late})")), "{line}");
   assert!(!line.contains(&format!("(message {early})")), "{line}");
   assert!(!session_line(&front, after).await.contains("sound heard"));
+}
+
+#[tokio::test]
+async fn a_talk_stands_only_while_its_sound_comes_and_words_are_said_or_it_was_just_let_go() {
+  let (_scratch, front) = front().await;
+  let receiver = front.receiver();
+  let path = format!("/rooms/{ROOM}/live-talks");
+  let talk = format!("{ROOM}-0");
+  let standing = |at: i64| talk_lane::standing(&receiver, at);
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let at = now_ms();
+
+  assert_eq!(get(&front, "/live-talks").await.1, json!({ "rooms": 1 }));
+  assert_eq!(standing(at + 31_000), 0, "no sound was said to be coming");
+  assert!(receiver.live_talks().renew(ROOM, 0, OWNERS_ACCOUNT, at + 31_000));
+  assert_eq!(standing(at + 31_000), 1);
+  assert!(receiver.live_talks().renew(ROOM, 0, OWNERS_ACCOUNT, at + 601_000));
+  assert_eq!(standing(at + 601_000), 0, "sound and no word for the idle span");
+
+  // A part said in it is a word, however long it was quiet before.
+  receiver.live_talks().said(&talk, at - 700_000);
+  assert_eq!(standing(now_ms()), 0);
+  assert_eq!(sent(&front, ROOM, &talk, &said("back again", None), &[]).await.0, StatusCode::OK);
+  assert!(receiver.live_talks().renew(ROOM, 0, OWNERS_ACCOUNT, now_ms()));
+  assert_eq!(standing(now_ms()), 1);
+
+  let own = json!({ "account": OWNERS_ACCOUNT, "since": 0 });
+
+  assert_eq!(put(&front, &path, own).await.0, StatusCode::OK);
+
+  let unknown = json!({ "account": OWNERS_ACCOUNT, "since": 5 });
+  let (status, answer) = put(&front, &path, unknown).await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::NOT_FOUND, Some("no-talk")), "{answer}");
+
+  assert_eq!(deleted(&front, ROOM, OWNERS_ACCOUNT, 0).await, StatusCode::OK);
+  assert_eq!(standing(now_ms()), 1, "its web may still come back");
+  assert_eq!(standing(now_ms() + 61_000), 0);
 }
 
 #[tokio::test]

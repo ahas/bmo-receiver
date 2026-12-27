@@ -260,7 +260,10 @@ talk」).
 - **The live picture says when the agent is thinking:** from a part said to its end, or the quiet after one, until
   a round leaves nothing of it to answer, the answering round carries `thinking` true (`docs/receiver.md`, 「The
   event stream」).
-- **A part no send read is answered after a restart** as any unread words are. Its sound leads up to no later words.
+- **A talk answered apart outlives a restart:** it waits for its web's reconnect as a talk let go does, goes on where
+  one comes, with no second opening, and is otherwise ended and handed over once the grace passes.
+- **A part no send read is answered after a restart** as any unread words are, on the talk's lane where its talk came
+  back; a room whose talk is still awaited holds up no other room. Its sound leads up to no later words.
 
 ### What a talk is looked back over by
 
@@ -281,7 +284,7 @@ A trace that cannot be written is told to the journal and holds nothing of the t
 ### Looking back over a talk
 
 Once no talk has stood in any room for `after_ms`, each talk not yet looked at is taken up once
-(`policy/talk-review.toml`). A talk heard nothing from for `stale_ms` counts as over. With the supervisor's
+(`policy/talk-review.toml`). Whether a talk stands is judged as for a deployment hold (`docs/api.md`, 「The live talk」). With the supervisor's
 `liveReview` off, or where nobody spoke, the review row is only closed; while the setting cannot be read, it waits.
 
 Otherwise the talk's supervisor is handed one quiet instruction in the talk's room, published `talk-review`:

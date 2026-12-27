@@ -7,7 +7,6 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 pub struct TalkReview {
   pub after_ms: i64,
-  pub stale_ms: i64,
   pub every_ms: u64,
   pub late_ms: i64,
   pub tail_ms: i64,

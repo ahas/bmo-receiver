@@ -1903,7 +1903,6 @@ fn talks(owner: &Owner, supervisor: &str) {
     1,
     Talk {
       key: String::new(),
-      seen: Default::default(),
       room: ROOM,
       account: 42,
       supervisor: supervisor.to_owned(),

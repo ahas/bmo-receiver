@@ -589,8 +589,62 @@ async fn a_summary_the_talk_s_session_cannot_write_is_the_talk_s_lines() {
   assert!(row.contains("the first thing") && row.contains("the second thing"), "{row}");
 }
 
+// What a stopped process held of the room's talk, gone, and the next one's start.
+async fn restarted(talk: &Talking) {
+  let receiver = talk.front.receiver();
+
+  receiver.talk_lanes().forget(ROOM);
+  talk_lane::recover(&receiver).await.unwrap();
+}
+
 #[tokio::test]
-async fn a_talk_left_open_by_a_stopped_process_is_handed_over_by_its_lines() {
+async fn a_talk_left_open_by_a_stopped_process_goes_on_where_its_web_comes_back() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.reaches("the first thing").await;
+  talk.rests().await;
+  restarted(&talk).await;
+
+  let receiver = talk.front.receiver();
+
+  assert!(receiver.talk_lanes().awaited(ROOM));
+  assert_eq!(talk_lane::standing(&receiver, now_ms() + 3_600_000), 1, "a deployment waits on it");
+
+  talk.open().await;
+  talk.part(2, "said after the restart").await;
+  talk.reaches("said after the restart").await;
+
+  assert_eq!(talk.handed("said after the restart"), [LIVE]);
+  assert_eq!(talk.handed(OPENS).len(), 1, "no second opening");
+  assert!(talk.rows().await.is_empty(), "nothing was handed over");
+}
+
+#[tokio::test]
+async fn a_talk_left_open_whose_web_stays_away_is_handed_over_once() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.part(2, "the second thing").await;
+  talk.reaches("the second thing").await;
+  talk.rests().await;
+  restarted(&talk).await;
+
+  let receiver = talk.front.receiver();
+
+  talk_lane::recover(&receiver).await.unwrap();
+
+  talk.row().await;
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+  talk_lane::recover(&receiver).await.unwrap();
+
+  assert_eq!(talk.rows().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_talk_an_earlier_release_left_open_is_handed_over_at_the_start() {
   let talk = talking(answering(), apart(), HELD, HELD).await;
 
   talk.open().await;
@@ -599,15 +653,46 @@ async fn a_talk_left_open_by_a_stopped_process_is_handed_over_by_its_lines() {
   talk.reaches("the second thing").await;
   talk.rests().await;
 
-  let receiver = talk.front.receiver();
+  let older = r#"UPDATE "settings" SET "value" = ("value"::jsonb - 'since')::text WHERE "key" = $1"#;
 
-  talk_lane::recover(&receiver).await.unwrap();
-  talk_lane::recover(&receiver).await.unwrap();
+  talk.scratch.run(older, vec![format!("live_talk:{ROOM}").into()]).await;
+  restarted(&talk).await;
 
   let rows = talk.rows().await;
 
   assert_eq!(rows.len(), 1, "{rows:?}");
   assert!(rows[0].contains("the second thing"));
+}
+
+#[tokio::test]
+async fn words_left_unread_by_a_restart_are_answered_once_by_the_talk_that_comes_back() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+  let words = "said just before the restart";
+
+  talk.open().await;
+  talk.part(1, words).await;
+  talk.reaches(words).await;
+  talk.rests().await;
+
+  let receiver = talk.front.receiver();
+  let unread = r#"UPDATE "chat_reads" SET "last_read_message_id" =
+       (SELECT MIN("message_id") - 1 FROM "messages" WHERE "chat_id" = $1 AND "kind" = 'live')
+       WHERE "chat_id" = $1"#;
+
+  talk.scratch.run(unread, vec![ROOM.into()]).await;
+  restarted(&talk).await;
+
+  // The next process's conversations, which remember no line.
+  let after = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+
+  bmo_receiver::chat::restart::resume_backlog(&receiver, &after).await.unwrap();
+  assert_eq!(talk.handed(words).len(), 1, "they wait for the talk");
+
+  talk.open().await;
+  until("the words again", || talk.handed(words).len() == 2).await;
+  until("the round's end", || after.idle() && !talk.session.working()).await;
+
+  assert_eq!(talk.handed(words), [LIVE, LIVE]);
 }
 
 #[tokio::test]

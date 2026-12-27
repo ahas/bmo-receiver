@@ -152,6 +152,38 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "PUT",
+    "/rooms/{roomId}/live-talks",
+    "renewLiveTalk",
+    "Sends",
+    "The account's live talk switched on at since said to be sending sound still, its body account and since.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-talk",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "GET",
+    "/live-talks",
+    "liveTalks",
+    "Sends",
+    "How many rooms a live talk stands in, as rooms.",
+    vec![],
+    None,
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    document,
     "DELETE",
     "/rooms/{roomId}/live-talks",
     "closeLiveTalk",

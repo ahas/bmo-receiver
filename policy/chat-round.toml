@@ -296,6 +296,7 @@ link_fact = "{name} said in a live talk that the voice heard was theirs; it is k
 # long it may hear nothing before the room goes back to the working lane.
 [live_lane]
 grace_ms = 60000
+lease_ms = 30000
 idle_ms = 600000
 # The room's latest lines a new talk session is told.
 recent_lines = 20

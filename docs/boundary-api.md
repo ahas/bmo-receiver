@@ -116,6 +116,9 @@ no room carries a tone layer.
   repository, with the checkout it runs in beside it. It ends 0 where none counts, 1 where some does, each one
   named on its own line, and 2 where the agency or the store did not answer, so a caller tells work under way
   from a quiet that could not be read.
+- **`live-talks`** says whether a live talk stands (`docs/api.md`, 「The live talk」), for the testbed's `live-talk`
+  hold (`testbed.toml`). It asks the running service and ends 0 where none stands, 1 where some do, the number of
+  rooms printed and no room named, and 2 where the service did not answer.
 - **`owner-room --title <words>`** stands up a room for the deployment's own sender once, on the record alone, under that
   title, and prints its number: numbered as a console room is, below every room the receiver has numbered, with
   the record as its one provider, the owner and the default answerer its members and the default answerer's number there one

@@ -10,16 +10,19 @@ use serde_json::Value;
 use super::findings::{self, Findings, Review};
 use super::pause;
 use crate::chat::instructions::{self, Cause, Queued};
+use crate::chat::talk_lane;
 use crate::receiver::Receiver;
 use crate::{Fault, all, now_ms, run};
 
 /// Whether no talk stands at `now` and none has for the policy's `after_ms`.
 pub fn quiet(receiver: &Receiver, now: i64) -> bool {
-  !receiver.talk_lanes().any_awaited()
-    && receiver
-      .live_talks()
-      .last_sign(now, TALK_REVIEW.stale_ms)
-      .is_some_and(|last| now - last >= TALK_REVIEW.after_ms)
+  receiver.talk_lanes().awaited_rooms().is_empty()
+    && quiet_since(receiver, now).is_some_and(|last| now - last >= TALK_REVIEW.after_ms)
+}
+
+// Whether a talk stands is answered as a deployment hold is answered it.
+fn quiet_since(receiver: &Receiver, now: i64) -> Option<i64> {
+  receiver.live_talks().quiet_since(now, talk_lane::spans(receiver))
 }
 
 async fn waiting(receiver: &Receiver) -> Result<Vec<Review>, Fault> {
@@ -91,7 +94,7 @@ async fn ask(receiver: &Receiver, review: &Review, found: &Findings) -> Result<i
 
 // One talk's review asked or closed; an error leaves it for the next pass.
 async fn look(receiver: &Receiver, review: &Review) -> Result<(), String> {
-  let row = crate::chat::talk_lane::supervisor_read(receiver, &review.agent)
+  let row = talk_lane::supervisor_read(receiver, &review.agent)
     .await
     .map_err(|why| why.to_string())?;
   let asked = row.is_some_and(|agent| agent.row.get("liveReview").and_then(Value::as_bool) == Some(true));
@@ -119,7 +122,7 @@ async fn look(receiver: &Receiver, review: &Review) -> Result<(), String> {
 /// each talk that waits is asked about or closed.
 pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), Fault> {
   if !quiet(receiver, now) {
-    if receiver.live_talks().last_sign(now, TALK_REVIEW.stale_ms).is_none() {
+    if quiet_since(receiver, now).is_none() {
       pause::cut_reviews(receiver).await?;
     }
 
