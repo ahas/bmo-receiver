@@ -268,7 +268,8 @@ A talk has one review row under its name, made as it first opens and kept across
 those written after the room's latest at that moment. Beside it stand the traces of what went wrong in it, each a
 kind, a code, the line it is of where there is one and numbers, never a word that was said:
 
-- `taken-back`: a line taken back unheard, newer words having outdated it.
+- `taken-back`: a held line dropped or replaced by a new `speak`, never one kept; numberless where the room kept no
+  line of it.
 - `refused`: a `speak` refused before its words were given to the room, by the refusal's code (`unchecked` where
   none has one), or held back for newer words (`new-words`).
 - `unsaid`: words not said aloud, by the code the talk's screens are told.

@@ -1437,6 +1437,13 @@ impl Talking {
     put(&self.front, &format!("/rooms/{ROOM}/held-lines"), json!({ "asker": asker, "act": act })).await
   }
 
+  // The traces of lines the talk's review is told were taken back.
+  async fn taken_back(&self) -> Vec<String> {
+    let kept = traces(&self.scratch).await.into_iter();
+
+    kept.filter(|trace| trace.starts_with("taken-back|")).collect()
+  }
+
   async fn decided(&self, act: &str) -> String {
     let (status, answer) = self.decides(LIVE, ROOM, act).await;
 
@@ -2104,6 +2111,7 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_held_until_the_talk_say
   until("the line let go", || talk.held_told() == [(line, true), (line, false)]).await;
   talk.sounded(line, 0, 0).await;
   until("the line carried on", || !talk.chat.sent().is_empty()).await;
+  assert_eq!(talk.taken_back().await, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -2146,6 +2154,10 @@ async fn a_new_speak_takes_the_place_of_the_held_lines_and_of_no_other() {
   for held in [first, second] {
     assert!(rows::is_deleted(talk.scratch.db(), ROOM, held).await.unwrap());
   }
+
+  let replaced = [first, second].map(|held| format!("taken-back|outdated|{held}|{{}}"));
+
+  assert_eq!(talk.taken_back().await, replaced);
 
   assert!(talk.aloud("tomorrow it is taken").await.is_some());
 
@@ -2718,7 +2730,7 @@ async fn a_speak_leaves_the_line_held_by_words_it_has_not_read() {
 
 #[tokio::test]
 async fn words_the_session_was_not_told_stop_a_keep_and_a_drop_takes_the_line_back() {
-  let (talk, _, _) = unread_in_round().await;
+  let (talk, first, _) = unread_in_round().await;
   let held = talk.aloud("it is taken after all").await.expect("the held line");
   let later = talk.says(no_wait_saying(3, "and another thing"), 0).await;
 
@@ -2736,6 +2748,11 @@ async fn words_the_session_was_not_told_stop_a_keep_and_a_drop_takes_the_line_ba
 
   assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_dropped);
   assert!(rows::is_deleted(talk.scratch.db(), ROOM, held).await.unwrap());
+
+  // The line the second `speak` replaced, then the one dropped.
+  let gone = [first, held].map(|line| format!("taken-back|outdated|{line}|{{}}"));
+
+  assert_eq!(talk.taken_back().await, gone);
 
   talk.session.let_go();
   talk.rests().await;
@@ -2849,6 +2866,13 @@ async fn a_draft_dropped_is_recorded_as_taken_back_and_sent_nowhere() {
     .await;
 
   assert_eq!(withdrawn, 1);
+
+  let number: i64 = talk
+    .scratch
+    .count(r#"SELECT "message_id" FROM "messages" WHERE "text" = 'the bench is free'"#, vec![])
+    .await;
+
+  assert_eq!(talk.taken_back().await, [format!("taken-back|outdated|{number}|{{}}")]);
   talk.session.let_go();
   talk.rests().await;
   assert!(talk.chat.sent().is_empty());
