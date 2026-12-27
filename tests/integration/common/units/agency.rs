@@ -63,6 +63,8 @@ pub struct StandInAgency {
   pub double_releases: Mutex<Vec<String>>,
   /// Every session asked to stop its run, in order; the send the stand-in session holds ends stopped.
   pub interrupts: Mutex<Vec<String>>,
+  /// Set, a stop leaves the send standing and every ask after the first is refused as for an ended run.
+  pub interrupt_lingers: std::sync::atomic::AtomicBool,
   pub removals: Mutex<Vec<(String, Removal)>>,
   pub refusing: Mutex<Option<FieldRefusal>>,
   /// The code a removal is refused with, as the agency's 409, where a test sets one.
@@ -171,6 +173,7 @@ impl StandInAgency {
       session: Mutex::default(),
       double_releases: Mutex::default(),
       interrupts: Mutex::default(),
+      interrupt_lingers: Default::default(),
       removals: Mutex::default(),
       refusing: Mutex::default(),
       removal_refused: Mutex::default(),
@@ -593,7 +596,22 @@ impl Agency for StandInAgency {
   }
 
   fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
-    self.interrupts.lock().unwrap().push(session.to_owned());
+    let asked = {
+      let mut interrupts = self.interrupts.lock().unwrap();
+
+      interrupts.push(session.to_owned());
+      interrupts.len()
+    };
+
+    if self.interrupt_lingers.load(std::sync::atomic::Ordering::SeqCst) {
+      let refused = PortFailure::Answered {
+        url: "sessions/interrupt".into(),
+        status: 410,
+        answer: None,
+      };
+
+      return Box::pin(async move { if asked == 1 { Ok(()) } else { Err(refused) } });
+    }
 
     if let Some(standing) = self.session.lock().unwrap().clone() {
       standing.end_as(Some(serde_json::json!({ "outcome": "stopped" })));

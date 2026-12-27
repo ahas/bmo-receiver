@@ -75,10 +75,11 @@ pub(super) async fn cut_reviews(receiver: &Receiver) -> Result<(), Fault> {
     .filter(|carried| carried.rows.iter().any(|row| reviews.contains(row)))
   {
     // Marked before the call: the send may end before the answer to it arrives.
-    receiver.talk_pauses().cut().insert(carried.round.clone());
+    let first = receiver.talk_pauses().cut().insert(carried.round.clone());
 
     if let Err(why) = receiver.units().agency.interrupt(&carried.session).await {
-      if matches!(why, PortFailure::Answered { .. }) {
+      // A later ask is refused where the first one ended the send, whose mark the round has still to read.
+      if first && matches!(why, PortFailure::Answered { .. }) {
         receiver.talk_pauses().take(&carried.round);
       }
 

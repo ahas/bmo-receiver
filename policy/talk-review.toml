@@ -2,6 +2,7 @@
 # `after_ms` is how long no talk may have stood before one is looked back over, longer than
 # `live_lane.grace_ms`; a talk heard nothing from for `stale_ms` counts as ended. A review takes the room's lines
 # up to `tail_ms` past the talk's last part, at most `lines_most` of them, and an answer is late past `late_ms`.
+# The journal and a round's openings show the first line of `line`, so it carries no word of a talk.
 after_ms = 90000
 stale_ms = 3600000
 every_ms = 5000

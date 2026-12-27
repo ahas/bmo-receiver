@@ -1,6 +1,9 @@
 //! The look back over a live talk (docs/messages.md, 「Looking back over a talk」): what it is found by, when the
 //! supervisor is asked, and that no talk meets it.
 
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use bmo_receiver::chat::instructions::{self, Queued};
@@ -66,6 +69,19 @@ async fn late_and_missing_answers_and_a_changed_voice_are_counted() {
   part(&talk, 4, 10_000).await;
   said(&talk, 5, 11_000 + late).await;
   part(&talk, 6, 20_000 + late).await;
+  heard(&talk, 7, 20_500 + late, "an answer outdated unheard").await;
+  bmo_receiver::receiver::platform::deleted(talk.scratch.db(), ROOM, &[7]).await.unwrap();
+
+  let taken_back = Trace {
+    room: ROOM,
+    talk: "a-talk",
+    line: Some(7),
+    kind: Kind::TakenBack,
+    code: "outdated",
+    numbers: &[],
+  };
+
+  talk_review::trace(talk.scratch.db(), taken_back).await;
 
   for (code, numbers) in [("own", &[][..]), ("service", &[("service", 3)][..])] {
     let voice = Trace {
@@ -96,7 +112,9 @@ async fn late_and_missing_answers_and_a_changed_voice_are_counted() {
   assert!(facts.contains("the voice changed during the talk: own, service 3"), "{facts}");
   // Two parts said on and answered once are one thing answered.
   assert!(!facts.contains("message 1") && !facts.contains("message 2"), "{facts}");
-  assert_eq!(found.lines.len(), 6, "{:?}", found.lines);
+  assert!(facts.contains("taken back before it was heard: message 7"), "{facts}");
+  assert_eq!(found.lines.len(), 7, "{:?}", found.lines);
+  assert!(found.lines[6].contains("an answer outdated unheard"), "{:?}", found.lines);
   assert!(TALK_REVIEW.after_ms > CHAT_ROUND.live_lane.grace_ms as i64);
 }
 
@@ -173,6 +191,21 @@ async fn a_talk_the_working_session_answered_is_asked_about_once_after_every_tal
 
   assert_eq!(rows.len(), 1, "{rows:?}");
   assert!(rows[0].contains("a word said aloud"), "{rows:?}");
+  assert!(!rows[0].lines().next().unwrap().contains("a word said aloud"), "{rows:?}");
+}
+
+#[tokio::test]
+async fn a_talk_answered_apart_is_asked_about_once_its_lane_is_given_up() {
+  let settings = json!({ "liveAnswer": "separate", "liveReview": true });
+  let talk = talking(answering(), settings, Duration::from_millis(100), HELD).await;
+
+  spoken(&talk).await;
+  until("the lane given up", || !talk.front.receiver().talk_lanes().any_awaited()).await;
+  talk.rests().await;
+  look(&talk, later()).await;
+  look(&talk, later()).await;
+
+  assert_eq!(asked(&talk).await.len(), 1);
 }
 
 async fn queued(talk: &Talking, publisher: &str, text: &str) {
@@ -277,6 +310,27 @@ async fn words_a_stopped_review_had_been_told_are_answered_while_the_talk_stands
   // No pass runs here: the room opens its own round on them, the held review being no row it waits for.
   until("the typed words again", || sent(&talk, "words typed meanwhile") == 1).await;
   talk.rests().await;
+  assert_eq!(row(&talk, "look back over it").await, "pending");
+}
+
+#[tokio::test]
+async fn a_second_stop_refused_leaves_the_first_one_a_talk_s() {
+  let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
+  let agency = &talk.front.standing.agency;
+
+  agency.interrupt_lingers.store(true, Ordering::SeqCst);
+  queued(&talk, "talk-review", "look back over it").await;
+  delivered_at(&talk, later()).await;
+  until("the review's send", || talk.session.working()).await;
+  talk.open().await;
+  until("the first stop", || !agency.interrupts.lock().unwrap().is_empty()).await;
+  look(&talk, now_ms()).await;
+  assert_eq!(agency.interrupts.lock().unwrap().len(), 2);
+
+  talk.session.end_as(Some(json!({ "outcome": "stopped" })));
+  talk.session.let_go();
+  talk.rests().await;
+
   assert_eq!(row(&talk, "look back over it").await, "pending");
 }
 
