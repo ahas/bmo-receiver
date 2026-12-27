@@ -15,6 +15,7 @@ use bmo_receiver::chat::talk_report::{self, Sending};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
+use receiver_policy::roads::ROADS;
 use room_calls::sends::Asker;
 
 use crate::integration::common::helpers::{traces, until};
@@ -379,10 +380,11 @@ async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room
       )
       .await;
   };
-  let long = "가".repeat(201);
+  let long = "…".repeat(201);
+  let marked = format!("{} third", ROADS.marks.voice);
 
   for (message, text) in
-    [(11, "first"), (12, "second"), (13, "[음성] third"), (14, long.as_str()), (15, "gone")]
+    [(11, "first"), (12, "second"), (13, marked.as_str()), (14, long.as_str()), (15, "gone")]
   {
     agent_line(&scratch, message, now_ms() - 100 + message).await;
     words(ROOM, message, text).await;
@@ -398,7 +400,7 @@ async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room
   scratch.message(OTHER, 17, -91).await;
   words(OTHER, 17, "elsewhere").await;
 
-  let lately = json!(["second", "third", "가".repeat(200)]);
+  let lately = json!(["second", "third", "…".repeat(200)]);
   let (status, answer) = opened(&front, ROOM).await;
 
   assert_eq!((status, &answer["lines"]), (StatusCode::OK, &lately), "{answer}");
