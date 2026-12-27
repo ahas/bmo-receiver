@@ -399,6 +399,13 @@ async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room
   scratch.message(ROOM, 16, 7).await;
   scratch.message(OTHER, 17, -91).await;
   words(OTHER, 17, "elsewhere").await;
+  // Later than every line that counts, so only whose they are leaves them out.
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "sent_at" = $1 WHERE "message_id" IN (16, 17)"#,
+      vec![now_ms().into()],
+    )
+    .await;
 
   let lately = json!(["second", "third", "…".repeat(200)]);
   let (status, answer) = opened(&front, ROOM).await;
@@ -413,12 +420,14 @@ async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room
     assert_eq!((status, &answer["lines"]), (StatusCode::OK, &lately), "{answer}");
   }
 
-  // A line's first sounding and a second telling of it.
+  // An earlier line heard sounding is the last said, told again alike.
+  let resounded = json!(["third", "…".repeat(200), "second"]);
+
   for _ in 0..2 {
-    let path = format!("/rooms/{ROOM}/live-lines/14/sounded");
+    let path = format!("/rooms/{ROOM}/live-lines/12/sounded");
     let (status, answer) = put(&front, &path, json!({ "talk": talk })).await;
 
-    assert_eq!((status, &answer["lines"]), (StatusCode::OK, &lately), "{answer}");
+    assert_eq!((status, &answer["lines"]), (StatusCode::OK, &resounded), "{answer}");
   }
 }
 

@@ -11,6 +11,7 @@ use axum::http::StatusCode;
 use bmo_chat_client::ChatFileKind;
 use receiver_ports::speech::Speaker;
 use room_calls::sends::{Asker, TalkReportKind};
+use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use strum::IntoStaticStr;
@@ -306,20 +307,26 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The part was not kept")
   })?;
 
-  let mut answer = json!({
+  let answer = json!({
     "messageId": labelled.message,
     "speaker": labelled.speaker,
     "unknown": labelled.unknown,
     "withdrawn": labelled.withdrawn.iter().map(|line| json!({ "messageId": line })).collect::<Vec<_>>(),
   });
 
-  // Read after the part took its lines back. The part is kept by now, so a failed read never refuses it.
-  match live::lately_said(heard_in.db(), room, &supervisor).await {
+  // Read after the part took its lines back.
+  answered(with_lately_said(answer, heard_in.db(), room, &supervisor).await)
+}
+
+// The answer to a write already made, with the agent's last lines where they can be read: a failed read never
+// refuses what was written.
+async fn with_lately_said(mut answer: Value, db: &DatabaseConnection, room: i64, agent: &str) -> Value {
+  match live::lately_said(db, room, agent).await {
     Ok(lines) => answer["lines"] = json!(lines),
-    Err(why) => eprintln!("chat {room}: what {supervisor} said last could not be read: {}", why.detail),
+    Err(why) => eprintln!("chat {room}: what {agent} said last could not be read: {}", why.detail),
   }
 
-  answered(answer)
+  answer
 }
 
 // The form posted to a talk held in the room, with the talk it names.
@@ -703,10 +710,9 @@ pub async fn sounded(
     .map_err(store)?
     .ok_or_else(no_line)?;
 
-  let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
-
   if let Some(kept) = line.kept {
     let kept: Aloud = serde_json::from_str(&kept).map_err(|why| store(Fault::new(why.to_string())))?;
+    let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
 
     return answered(
       json!({ "messageId": message, "sentAt": line.sent_at, "stages": kept.stages, "lines": lines }),
@@ -742,7 +748,10 @@ pub async fn sounded(
   live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;
   receiver.news().publish(&crate::events::message_changed(room, message));
 
-  answered(json!({ "messageId": message, "sentAt": at, "stages": kept.stages, "lines": lines }))
+  let answer = json!({ "messageId": message, "sentAt": at, "stages": kept.stages });
+
+  // Read after the line took the time it sounded, which it is ordered by.
+  answered(with_lately_said(answer, receiver.db(), room, &talk.supervisor).await)
 }
 
 // The talk held in the room under the name.
