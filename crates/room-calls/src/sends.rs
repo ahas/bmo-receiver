@@ -313,11 +313,16 @@ pub struct SpeakInput {
   pub via: Option<String>,
   /// The written words: what the room reads of the note.
   pub text: String,
-  /// The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;
-  /// said as the conversion made them where absent. Required, in the voice language, where `text` is not in the
-  /// language the voice messages are held to.
+  /// The words the voice says in place of `text`; said as the engine converts `text` where absent. In Korean or
+  /// English, only where that conversion left a word unread. In any other language, where `text` holds figures, an
+  /// item number, code, a path or an address: the whole line as it sounds in that language, in its own letters.
+  /// Required, in the voice language, where `text` is not in the language the voice messages are held to.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
+  /// The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is
+  /// neither Korean nor English.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<String>,
   /// The one emotion the words are said with, of those the voice lists; said plainly where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub emotion: Option<String>,
@@ -367,8 +372,17 @@ pub struct BriefInput {
   #[serde(deserialize_with = "message_number")]
   #[schemars(schema_with = "number_schema")]
   pub message: i64,
-  /// The words the voice says.
+  /// The words of the briefing, which the voice says where `spoken` is absent.
   pub text: String,
+  /// The words the voice says in place of `text`. In a language other than Korean or English, where `text` holds
+  /// figures, an item number, code, a path or an address: the whole briefing as it sounds in that language, in its
+  /// own letters.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub spoken: Option<String>,
+  /// The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is
+  /// neither Korean nor English.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language: Option<String>,
   /// The one-line title saying what a summary is about.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub title: Option<String>,

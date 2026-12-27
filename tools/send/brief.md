@@ -20,7 +20,11 @@ to another room's supervisor.
 
 - `kind` (required): `summary` or `full`.
 - `message` (required): the line's number in the room, as a string of digits.
-- `text` (required): the words the voice reads aloud.
+- `text` (required): the words of the briefing, which the voice reads aloud where `spoken` is absent.
+- `spoken`: the words the voice says in place of `text`; default: none. In a language other than Korean or English,
+  see "A language other than Korean or English".
+- `language`: the language the words are said in, as a tag such as `ja`, `zh-CN` or `de`; default: the language of
+  the words. Name it wherever that language is neither Korean nor English.
 - `title`: for a `summary`, one line saying what the briefing is about, in your own words for this briefing.
 - `emotion`: the one emotion the briefing is said with, one of `neutral`, `happy`, `sad`, `surprised`, `angry`,
   `sleepy`, `laughing`, `worried`, `hurt`, `straining`; omit it to be said plainly.
@@ -38,6 +42,16 @@ to another room's supervisor.
 - **A full reading keeps the whole line:** every figure, name and conclusion, then the emotion that fits it.
 
 Where your voice briefings are held to one language, write `text` and `title` in it.
+
+## A language other than Korean or English
+
+The voice engine has reading rules for Korean and English alone. In any other language, name `language`, and where
+`text` holds figures, an item number, code, a path or an address, write the whole briefing in `spoken` as a speaker of
+that language says it, in that language's own letters, every such part written out in words. Otherwise send `text`
+alone.
+
+    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "full", "message": "412", "language": "de",
+      "text": "Job#12 ist fertig.", "spoken": "Job Nummer zwölf ist fertig."}'
 
 ## Example
 
@@ -59,6 +73,10 @@ is kept.
 | Refusal | What to do |
 |---|---|
 | `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`. |
+| `... no reading rules, and the line holds what must be written out: ...` | Write the whole briefing in `spoken` as it sounds in that language, naming `language`, and call again. |
+| `the spoken words hold ...` and other sentences about the spoken words | Mend the word the sentence names, or write it in the language's own letters, and call again. |
+| `no engine of the voice <name> can sound the language <tag>` | Say plainly that your voice does not speak that language; no briefing is made. |
+| `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `a briefing is made only in the agent's own round ...` | Call it only from your own round; a job, a shell or another room's turn cannot make one. |

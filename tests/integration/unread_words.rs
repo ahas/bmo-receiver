@@ -569,6 +569,7 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
         via: None,
         text: ANSWER.to_owned(),
         spoken: None,
+        language: None,
         emotion: None,
         reply_to: None,
         as_is: vec![],

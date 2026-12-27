@@ -28,8 +28,22 @@
       "type": "string"
     },
     "text": {
-      "description": "The words the voice says.",
+      "description": "The words of the briefing, which the voice says where `spoken` is absent.",
       "type": "string"
+    },
+    "spoken": {
+      "description": "The words the voice says in place of `text`. In a language other than Korean or English, where `text` holds\nfigures, an item number, code, a path or an address: the whole briefing as it sounds in that language, in its\nown letters.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "language": {
+      "description": "The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is\nneither Korean nor English.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "title": {
       "description": "The one-line title saying what a summary is about.",

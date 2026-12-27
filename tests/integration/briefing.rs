@@ -1049,6 +1049,8 @@ fn brief(kind: BriefKind, message: i64, text: &str, title: Option<&str>, emotion
     title: title.map(str::to_owned),
     emotion: emotion.map(str::to_owned),
     as_is: vec![],
+    spoken: None,
+    language: None,
   })
 }
 
@@ -1082,6 +1084,7 @@ fn speak(text: &str, emotion: Option<&str>) -> Act {
     via: None,
     text: text.to_owned(),
     spoken: None,
+    language: None,
     emotion: emotion.map(str::to_owned),
     reply_to: None,
     as_is: vec![],
@@ -1095,6 +1098,7 @@ fn speak_as(text: &str, spoken: &str) -> Act {
     via: None,
     text: text.to_owned(),
     spoken: Some(spoken.to_owned()),
+    language: None,
     emotion: None,
     reply_to: None,
     as_is: vec![],
@@ -1232,7 +1236,10 @@ async fn the_spoken_words_a_speak_call_carries_are_checked_and_handed_to_the_spe
   let checked = owner.standing.voice.converted();
 
   assert_eq!(checked.len(), 1, "{checked:?}");
-  assert_eq!((checked[0].text.as_str(), checked[0].spoken.as_str()), (WRITTEN, SPOKEN));
+  assert_eq!(
+    (checked[0].text.as_str(), checked[0].spoken.as_deref()),
+    (WRITTEN, Some(SPOKEN))
+  );
 
   let speeches = speeches(&owner);
 
@@ -1242,7 +1249,7 @@ async fn the_spoken_words_a_speak_call_carries_are_checked_and_handed_to_the_spe
 }
 
 #[tokio::test]
-async fn a_speak_call_without_spoken_words_asks_the_engine_no_check() {
+async fn a_speak_call_without_spoken_words_is_checked_and_goes_out_as_the_conversion_reads_it() {
   let owner = speaking_round().await;
   let said = sent(&owner, OWNER, speak("Said as the conversion reads it.", None)).await;
 
@@ -1251,7 +1258,11 @@ async fn a_speak_call_without_spoken_words_asks_the_engine_no_check() {
   owner.session.let_go();
   owner.over(1).await;
 
-  assert!(owner.standing.voice.converted().is_empty());
+  let checked = owner.standing.voice.converted();
+
+  assert_eq!(checked.len(), 1, "{checked:?}");
+  assert_eq!(checked[0].spoken, None);
+  assert_eq!(checked[0].voice_name.as_deref(), Some(VOICE));
   assert_eq!(speeches(&owner)[0].spoken, None);
 }
 
@@ -1261,7 +1272,7 @@ async fn a_speak_call_whose_spoken_words_fail_the_engine_s_check_is_refused_in_t
 
   let owner = speaking_round().await;
 
-  *owner.standing.voice.refusing.lock().unwrap() = Some(SENTENCE.to_owned());
+  *owner.standing.voice.refusing.lock().unwrap() = Some(("unconverted-run".to_owned(), SENTENCE.to_owned()));
 
   let said = sent(&owner, OWNER, speak_as("The deploy finished.", "It finished.")).await;
 
@@ -1272,6 +1283,129 @@ async fn a_speak_call_whose_spoken_words_fail_the_engine_s_check_is_refused_in_t
 
   assert!(speeches(&owner).is_empty(), "nothing was spoken");
   assert!(voice_notes(&owner).is_empty());
+}
+
+// A line of the fixture in a language with no reading rules: as written, and as it is said.
+fn unread(language: &str) -> (String, String) {
+  let said: toml::Table =
+    include_str!("../fixtures/unread-languages.toml").parse().expect("the fixture is TOML");
+  let words = |key: &str| said[language][key].as_str().expect("words").to_owned();
+
+  (words("written"), words("spoken"))
+}
+
+// The same call naming its language.
+fn said_in(act: Act, language: &str) -> Act {
+  let language = Some(language.to_owned());
+
+  match act {
+    Act::Speak(input) => Act::Speak(SpeakInput { language, ..input }),
+    Act::Brief(input) => Act::Brief(BriefInput { language, ..input }),
+    other => other,
+  }
+}
+
+// The engine's check refusing a line with no spoken words, as it does in a language with no reading rules.
+fn needing_spoken(owner: &Owner, sentence: &str) {
+  *owner.standing.voice.refusing.lock().unwrap() = Some(("spoken-needed".to_owned(), sentence.to_owned()));
+  owner.standing.voice.refusing_unspoken.store(true, Ordering::SeqCst);
+}
+
+#[tokio::test]
+async fn a_line_the_engine_needs_spoken_is_refused_at_the_call_and_goes_out_once_said_again_with_them() {
+  const SENTENCE: &str = "write the whole line in spoken";
+
+  for language in ["ja", "zh-CN", "de"] {
+    let (written, spoken) = unread(language);
+    let owner = speaking_round().await;
+
+    needing_spoken(&owner, SENTENCE);
+
+    let refused = sent(&owner, OWNER, said_in(speak(&written, None), language)).await;
+
+    assert_eq!(refused["refusal"].as_str(), Some(SENTENCE), "{refused}");
+    assert!(speeches(&owner).is_empty(), "{language}: nothing was spoken");
+    assert!(voice_notes(&owner).is_empty() && texts(&owner).is_empty());
+
+    let said = sent(&owner, OWNER, said_in(speak_as(&written, &spoken), language)).await;
+
+    assert!(said.get("refusal").is_none(), "{said}");
+
+    owner.session.let_go();
+    owner.over(1).await;
+
+    let speech = &speeches(&owner)[0];
+
+    assert_eq!(
+      (speech.spoken.as_deref(), speech.language.as_deref()),
+      (Some(spoken.as_str()), Some(language))
+    );
+    assert_eq!(owner.standing.voice.converted()[1].language.as_deref(), Some(language));
+  }
+}
+
+#[tokio::test]
+async fn a_check_the_engine_cannot_make_stops_only_a_line_with_spoken_words() {
+  let owner = speaking_round().await;
+
+  *owner.standing.voice.refusing.lock().unwrap() =
+    Some(("unavailable".to_owned(), "the engine is busy".to_owned()));
+
+  let refused = sent(&owner, OWNER, speak_as("The deploy finished.", "It finished.")).await;
+
+  assert!(refused.get("refusal").is_some(), "{refused}");
+
+  let said = sent(&owner, OWNER, speak("The deploy finished.", None)).await;
+
+  assert!(said.get("refusal").is_none(), "{said}");
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  assert_eq!(speeches(&owner).len(), 1);
+}
+
+#[tokio::test]
+async fn a_brief_the_engine_needs_spoken_is_refused_and_taken_once_asked_again_with_them() {
+  const SENTENCE: &str = "write the whole line in spoken";
+
+  let (written, spoken) = unread("de");
+  let owner = speaking_round().await;
+  let asked = sent(&owner, OWNER, say(&written)).await;
+
+  assert!(asked.get("refusal").is_none(), "{asked}");
+
+  let message = last_message(&owner).await;
+  needing_spoken(&owner, SENTENCE);
+
+  let full = |spoken: Option<&str>| {
+    let Act::Brief(input) = brief(BriefKind::Full, message, &written, None, None) else {
+      unreachable!("brief makes a brief")
+    };
+
+    said_in(
+      Act::Brief(BriefInput {
+        spoken: spoken.map(str::to_owned),
+        ..input
+      }),
+      "de",
+    )
+  };
+  let refused = sent(&owner, OWNER, full(None)).await;
+
+  assert_eq!(refused["refusal"].as_str(), Some(SENTENCE), "{refused}");
+  assert!(owner.standing.voice.briefed().is_empty());
+
+  let made = sent(&owner, OWNER, full(Some(&spoken))).await;
+
+  assert!(made.get("refusal").is_none(), "{made}");
+
+  let briefed = owner.standing.voice.briefed();
+
+  assert_eq!(
+    (briefed[0].spoken.as_deref(), briefed[0].language.as_deref()),
+    (Some(spoken.as_str()), Some("de"))
+  );
 }
 
 #[tokio::test]
@@ -1544,6 +1678,7 @@ fn speak_asking(text: &str, spoken: Option<&str>, asked: &str) -> Act {
     via: None,
     text: text.to_owned(),
     spoken: spoken.map(str::to_owned),
+    language: None,
     emotion: None,
     reply_to: None,
     as_is: vec![],
@@ -1815,6 +1950,23 @@ async fn words_said_in_a_live_talk_go_to_the_live_voice_service_for_the_talks_ac
 
   assert_eq!(asked, [(None, None), (Some(7), Some(42))]);
   assert_eq!(sounds, [1, 0], "a registered service's sound has none joined into it");
+
+  let checked: Vec<_> =
+    owner.standing.voice.converted().into_iter().map(|one| one.voice_name).collect();
+
+  assert_eq!(
+    checked,
+    [Some(VOICE.to_owned()), None],
+    "a service's words are not held to the engine's own voice"
+  );
+
+  needing_spoken(&owner, "write the whole line in spoken");
+
+  let (written, _) = unread("ja");
+  let refused = said_into(&owner, "record", &written).await;
+
+  assert_eq!(refused["refusal"].as_str(), Some("write the whole line in spoken"), "{refused}");
+  assert_eq!(self::speeches(&owner).len(), 2);
   owner.session.let_go();
 }
 
@@ -1986,6 +2138,7 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     via: None,
     text: foreign.clone(),
     spoken: None,
+    language: None,
     emotion: None,
     reply_to: None,
     as_is: vec![foreign.clone()],
@@ -2006,10 +2159,18 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
 
   assert_eq!(
     speeches,
-    [(spoken, None, Some("ko".to_owned())), (foreign.clone(), None, None)],
+    [(spoken.clone(), None, Some("ko".to_owned())), (foreign.clone(), None, None)],
     "words kept as they are name the engine no language"
   );
-  assert!(owner.standing.voice.converted().is_empty());
+
+  let checked: Vec<_> =
+    owner.standing.voice.converted().into_iter().map(|one| (one.text, one.spoken)).collect();
+
+  assert_eq!(
+    checked,
+    [(spoken.clone(), None), (foreign.clone(), None)],
+    "what is checked is what goes out"
+  );
   assert_eq!(voice_notes(&owner)[0].1, foreign);
 }
 

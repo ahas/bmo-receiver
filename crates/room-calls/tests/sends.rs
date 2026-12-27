@@ -134,6 +134,8 @@ fn a_brief_is_written_under_its_tool_with_its_kind_message_and_script() {
       title: Some("Backup done".to_owned()),
       emotion: Some("happy".to_owned()),
       as_is: vec![],
+      spoken: None,
+      language: None,
     }),
   };
 

@@ -261,9 +261,12 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **A briefing with no emotion is said plainly.** Omitting `emotion` leaves the briefing without one; so does a
   line's opening spoken in place of a summary and a line spoken as it stands. The engine keeps such a briefing
   with no emotion, and a face shows its default for it.
-- **The engine converts the spoken words by code.** A briefing carries no spoken words of its own: the engine's
-  mechanical conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and
-  units) and speaks the result as it stands, left words and all; no model is asked and none is waited for.
+- **The engine converts the words by code.** Where a briefing carries no `spoken` words, the engine's mechanical
+  conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and units) and
+  speaks the result as it stands, left words and all; no model is asked and none is waited for. In a language other
+  than Korean or English the agent names `language` and writes `spoken` as `speak` does, and `brief` puts the line to
+  the same check before the engine takes it (「An answer said aloud」). A line's opening and a chip's reading have no
+  agent to write them out, so the engine says nothing of one it cannot read.
 - **The agent whose line it speaks is named in `askedBy`,** which the engine keeps with the line and asks nothing
   with.
 
@@ -376,7 +379,8 @@ spoken, and the agent writes what is said with the `brief` tool.
 
 Where the agent's `briefingLanguage` is set (`docs/answer-checks.md`, 「The language an answer goes out in」):
 
-- **`brief` refuses** a `text` or `title` in another language, and the engine is told the language.
+- **`brief` refuses** a `text` or `title` in another language, and the engine is told the language, unless the call
+  names its own.
 - **Words no agent writes are translated:** a notice round's opening and a line's full reading go through the gate's
   `POST /translations`, waited for at most `translate_within_ms` (`policy/voice-briefing.toml`). The opening is
   translated behind the round's end. A translation that fails, is not whole or is still in another language reads
@@ -392,22 +396,24 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 
 - **The round asks it with `speak`,** an entry of the send tool (`docs/chat-mcp.md`), carrying the words to say and
   naming the emotion they are said with, one of `[voice]` `emotions` (`policy/chat-round.toml`), or none, and
-  optionally the `spoken` words. It goes out
+  optionally the `spoken` words and their `language`. It goes out
   at once, as every `say` of the round does (`docs/messages.md`, 「What an agent can send back」), and is answered
   with the line saying the note went out and under which message number.
 - **Only the agent's own round says it, into its room or another the agent answers.** `speak` asked for another
   supervisor's room, or from a shell, a job or outside a round, is handed as any words are; one naming an emotion outside the set is
   refused `speak-emotion`; one of an agent whose registration names no voice is refused `speak-voiceless`; and one
   where no voice engine is named is refused `speak-no-engine` (`docs/codes.md`, 「SendRefusal」).
-- **The caller refines the reading, once, before it sends.** `text` is the written words, and the engine's
-  mechanical conversion reads it first. The tool's manual, injected with it, tells the caller to write
-  `spoken` only where a word is left unread; how to see the conversion first is told by the guidance the voice service
-  plants. A `spoken` is put to the engine's check when the call is made (`POST /spoken-conversions`, the same
-  check as for a briefing's own `spoken`), against the text as the briefing will carry it. Words the check refuses
-  refuse the call `speak-unconverted`, whose sentence is the engine's, naming the first word that failed; nothing
-  goes out and the caller writes the word again. A call with no `spoken` is not checked and is said as the
-  conversion made it. Where the check could not be made the call is refused in a sentence of its own. The checked
-  `spoken` goes to the engine as the speech's `spoken`.
+- **The caller refines the reading, once, before it sends.** `text` is the written words. In Korean or English the
+  engine's mechanical conversion reads them, and the tool's manual, injected with it, tells the caller to write
+  `spoken` only where a word is left unread; how to see the conversion first is told by the guidance the voice
+  service plants. In any other language the caller names `language` and, where the words hold figures, an item
+  number, code, a path or an address, writes the whole line in `spoken` as it sounds in that language.
+- **Every line is put to the engine's check when the call is made** (`POST /spoken-conversions`), as the speech will
+  carry it, with or without `spoken`. A line the engine refuses as `spoken-needed`, `unconverted-run` or
+  `unspoken-language`, or as `bad-request` where the call named `language`, refuses the call `speak-unconverted`
+  with the engine's sentence; nothing goes out and the caller says it again. Where the check could not be made
+  otherwise, a call with `spoken` is refused in a sentence of its own and one with none goes on unchecked. The
+  language the check was given and the checked `spoken` go to the engine as the speech's `language` and `spoken`.
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs
   `voice`, and is refused with the road's own sentence where it does not, so the agent says it in writing. A room's
   block leaves the entry out where its road does not perform `voice` (`docs/chat-mcp.md`, 「One list in every room」).

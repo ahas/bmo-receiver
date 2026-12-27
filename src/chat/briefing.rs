@@ -7,7 +7,7 @@ use receiver_codes::{SendRefusal, VoiceFact, VoiceRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::http::Answer;
-use receiver_ports::speech::{Briefing, NewBriefing, SpeechEngine};
+use receiver_ports::speech::{Briefing, NewBriefing, NewConversion, SpeechEngine};
 
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{Asker, BriefInput, BriefKind};
@@ -15,6 +15,7 @@ use room_calls::sends::{Asker, BriefInput, BriefKind};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
+use super::spoken::{checked, given};
 use crate::receiver::{Inbound, NotReceived, Receiver, hearing};
 use crate::store::settings;
 
@@ -527,7 +528,15 @@ pub async fn briefed(
     return Err(refusal.to_string());
   }
 
-  let spoken_in = spoken_code(language, &input.text);
+  let named = given(input.language.as_deref());
+  let spoken_in = named.map(str::to_owned).or_else(|| spoken_code(language, &input.text));
+  let spoken = given(input.spoken.as_deref()).map(str::to_owned);
+  let asked = NewConversion {
+    text: input.text.clone(),
+    spoken: spoken.clone(),
+    language: spoken_in.clone(),
+    voice_name: Some(voice.clone()),
+  };
   let kind = match input.kind {
     BriefKind::Summary => SUMMARY,
     BriefKind::Full => FULL,
@@ -555,6 +564,8 @@ pub async fn briefed(
         return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
       }
 
+      checked(engine.as_ref(), &asked, named.is_some()).await?;
+
       let briefing = NewBriefing {
         voice_name: voice,
         language: spoken_in,
@@ -572,7 +583,7 @@ pub async fn briefed(
         plays: on(receiver, AUTOPLAY).await,
         key: None,
         asked_by: agent.clone(),
-        spoken: None,
+        spoken,
         service: None,
         service_account: None,
         alerts: vec![],
@@ -608,6 +619,8 @@ pub async fn briefed(
         )]);
       }
 
+      checked(engine.as_ref(), &asked, named.is_some()).await?;
+
       let briefing = NewBriefing {
         voice_name: voice,
         language: spoken_in,
@@ -620,7 +633,7 @@ pub async fn briefed(
         plays: false,
         key: None,
         asked_by: agent.clone(),
-        spoken: None,
+        spoken,
         service: None,
         service_account: None,
         alerts: vec![],

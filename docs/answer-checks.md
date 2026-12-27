@@ -39,7 +39,7 @@ on the send path asks the session again over what these two readings find.
 - **A sentence in another language refuses the send** `output-language` and nothing goes out; the session writes it
   again. Nothing is translated on the way.
 - **`voiceLanguage` holds what is said aloud** (`ko` or `en`). A `speak` whose `text` is in it is said as ever, the
-  engine told the language. One whose `text` is not names `spoken` in that language, which the voice says in its
+  engine told the language the call names, else that one. One whose `text` is not names `spoken` in that language, which the voice says in its
   place with no check against `text` (`speak-other-language`, `spoken-language`). A sound file goes out only with a
   `transcript`, it and `said` in that language (`voice-untranscribed`): the receiver hears none of the sound.
 - **`briefingLanguage` holds voice briefings** (`docs/voiced-notices.md`, 「The language a briefing is read in」).

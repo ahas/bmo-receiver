@@ -119,6 +119,10 @@ pub fn asked(asker: &Asker, act: &Act) -> String {
         lines.push(fill_marks(&handed.spoken_words, &[("spoken", spoken)]));
       }
 
+      if let Some(language) = input.language.as_deref() {
+        lines.push(fill_marks(&handed.spoken_language, &[("language", language)]));
+      }
+
       (lines, input.reply_to)
     }
     Act::Talk(input) => (spoken(input), input.reply_to),

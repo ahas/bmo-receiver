@@ -1,0 +1,12 @@
+# Lines in languages the voice has no reading rules for: as written, and as each is said.
+[ja]
+written = "Job#12の配備が終わりました。"
+spoken = "ジョブ十二番の配備が終わりました。"
+
+[zh-CN]
+written = "Job#12的部署完成了。"
+spoken = "任务十二号的部署完成了。"
+
+[de]
+written = "Job#12 ist fertig."
+spoken = "Job Nummer zwölf ist fertig."

@@ -104,8 +104,9 @@ async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_come
   let voice = HttpSpeech::new(&unit.peer("t"));
   let asked = NewConversion {
     text: "The PR is merged.".to_owned(),
-    spoken: "The pee are is merged.".to_owned(),
+    spoken: Some("The pee are is merged.".to_owned()),
     language: None,
+    voice_name: None,
   };
 
   unit.answer(

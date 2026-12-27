@@ -41,7 +41,14 @@
       ]
     },
     "spoken": {
-      "description": "The spoken words the voice says in their place, where the caller refined the mechanical conversion's reading;\nsaid as the conversion made them where absent. Required, in the voice language, where `text` is not in the\nlanguage the voice messages are held to.",
+      "description": "The words the voice says in place of `text`; said as the engine converts `text` where absent. In Korean or\nEnglish, only where that conversion left a word unread. In any other language, where `text` holds figures, an\nitem number, code, a path or an address: the whole line as it sounds in that language, in its own letters.\nRequired, in the voice language, where `text` is not in the language the voice messages are held to.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "language": {
+      "description": "The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is\nneither Korean nor English.",
       "type": [
         "string",
         "null"

@@ -84,18 +84,23 @@ pub struct Speaker {
   pub sure: bool,
 }
 
-/// A line and the spoken words a caller would have for it, put to the engine's check.
+/// A line, with the spoken words a caller would have for it where it gave any, put to the engine's check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewConversion {
   pub text: String,
-  pub spoken: String,
+  /// The words the caller would have the voice say; the check is of `text` alone where absent.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub spoken: Option<String>,
   /// The language the line is said in; the one the engine reads off the words where absent.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub language: Option<String>,
+  /// The voice that would say the line, where the engine's own voice says it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub voice_name: Option<String>,
 }
 
-/// What the engine's conversion answers for a line whose spoken words stand to its check.
+/// What the engine's conversion answers for a line that stands to its check.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversion {
@@ -175,8 +180,8 @@ pub trait SpeechEngine: Send + Sync {
   /// The print under `key` deleted; a key with none is left as it is.
   fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>>;
 
-  /// A line's spoken words put to the engine's check, answered 422 `unconverted-run` where they fail it. The engine
-  /// asks no model and keeps nothing.
+  /// A line put to the engine's check, answered 422 `spoken-needed`, `unconverted-run` or `unspoken-language` where
+  /// it cannot be said as given. The engine asks no model and keeps nothing.
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>>;
 
   /// A briefing taken in, answered at once.

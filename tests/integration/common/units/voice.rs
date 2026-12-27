@@ -18,8 +18,10 @@ pub struct StandInVoice {
   pub briefed: Mutex<Vec<NewBriefing>>,
   /// Every line put to the engine's check, in order.
   pub converted: Mutex<Vec<NewConversion>>,
-  /// The sentence the engine's check refuses with, where the test has it refuse.
-  pub refusing: Mutex<Option<String>>,
+  /// The code and sentence the engine's check refuses with, where the test has it refuse.
+  pub refusing: Mutex<Option<(String, String)>>,
+  /// Set by a test, the check refuses only a line that carries no spoken words.
+  pub refusing_unspoken: AtomicBool,
   /// Set by a test, a briefing with notification sounds is refused, as by an engine that does not know them.
   pub knowing_no_alerts: AtomicBool,
   /// The code every briefing is refused with, where the test has the engine refuse them.
@@ -53,6 +55,7 @@ impl StandInVoice {
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
+      refusing_unspoken: AtomicBool::default(),
       knowing_no_alerts: AtomicBool::default(),
       declining: Mutex::default(),
       state: Mutex::new("waiting".to_owned()),
@@ -145,17 +148,16 @@ impl SpeechEngine for StandInVoice {
     Box::pin(async move {
       self.converted.lock().unwrap().push(conversion.clone());
 
-      match self.refusing.lock().unwrap().clone() {
-        Some(sentence) => Err(PortFailure::Answered {
+      let spared = conversion.spoken.is_some() && self.refusing_unspoken.load(Ordering::SeqCst);
+
+      match self.refusing.lock().unwrap().clone().filter(|_| !spared) {
+        Some((code, error)) => Err(PortFailure::Answered {
           url: "http://voice/spoken-conversions".to_owned(),
           status: 422,
-          answer: Some(WireError {
-            code: "unconverted-run".to_owned(),
-            error: sentence,
-          }),
+          answer: Some(WireError { code, error }),
         }),
         None => Ok(Conversion {
-          spoken: conversion.spoken.clone(),
+          spoken: conversion.spoken.clone().unwrap_or_else(|| conversion.text.clone()),
         }),
       }
     })

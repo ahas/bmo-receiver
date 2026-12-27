@@ -233,6 +233,8 @@ pub struct Handed {
   pub said_aloud: String,
   pub spoken: String,
   pub spoken_words: String,
+  /// The language a handed `speak` named: `{language}` its tag.
+  pub spoken_language: String,
   pub relay_dropped: String,
   pub act: String,
   pub reply_to: String,

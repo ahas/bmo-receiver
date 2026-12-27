@@ -245,7 +245,7 @@ async fn said(
         true => None,
         false => Some(spoken::Spoken {
           called_at: Some(called_at),
-          ..spoken::said_aloud(receiver, agent, input, languages.voice).await?
+          ..spoken::said_aloud(receiver, agent, chat, input, languages.voice).await?
         }),
       },
       vec![],

@@ -496,12 +496,13 @@ nothing is spoken and nothing is called. It is called in camelCase: `POST /voice
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?`, `askedBy` and, for words said in a live talk by an agent whose row names `liveVoice`, `service` with the talk's account as `Owner-Key`, a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
-only an answer said aloud's, the words its caller wrote and had checked, so the engine converts the words of any
-other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` where the agent's
-setting holds the words to one, and `alerts` where an agent `alert_agents` names says an answer aloud, each a `sound`
+the words the agent wrote and had checked, where it wrote any, so the engine converts the words of any
+other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` where the agent
+named one or its setting holds the words to one, and `alerts` where an agent `alert_agents` names says an answer aloud, each a `sound`
 and how many characters of the words said stand before it (`at`); `POST
-/spoken-conversions` with `text`, `spoken` and the same `language`, which the receiver asks when a `speak` call carries `spoken`, and which
-answers 422 `unconverted-run` where the engine's check refuses the words; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
+/spoken-conversions` with `text`, `spoken?`, the same `language` and `voiceName?` (left out where a `service` says the
+words), which the receiver asks for every `speak` and `brief` call before the line goes out, and which answers 422
+`spoken-needed`, `unconverted-run` or `unspoken-language` where the engine cannot say the line as given; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
 in, each briefing's `text` told against the briefing language; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
 speech went out as; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once

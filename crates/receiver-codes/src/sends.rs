@@ -80,7 +80,7 @@ pub enum SendRefusal {
   /// `speak` asked where no voice engine is named, so nothing is spoken.
   #[error("no voice engine is named, so the answer goes out written; nothing was marked")]
   SpeakNoEngine,
-  /// `speak` named spoken words the voice engine's check refused; the engine's sentence says which word failed.
+  /// The voice engine's check refused a line of `speak` or `brief`; the engine's sentence says what to mend.
   #[error("{found}")]
   SpeakUnconverted { found: String },
   /// `brief` named an emotion outside the set a briefing is said with.
