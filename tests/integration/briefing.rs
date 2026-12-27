@@ -638,7 +638,7 @@ async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_th
   let first = bmo_receiver::chat::briefing::reading(&owner.standing.receiver, OWNER, 21).await;
 
   assert!(
-    matches!(first, Ok(ref reading) if reading.briefing == Some(1) && !reading.ready),
+    matches!(first, Ok(ref reading) if reading.briefing == Some(1) && reading.state == "making"),
     "{first:?}"
   );
 
