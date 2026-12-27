@@ -22,10 +22,10 @@ pub struct Stages {
   /// Turning the part into words.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub hearing_ms: Option<i64>,
-  /// Keeping it and handing it to the agency.
+  /// Storing it.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub kept_ms: Option<i64>,
-  /// Getting it into the program.
+  /// From there, its wait for the parts before it among them, to its entering the program.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub entered_ms: Option<i64>,
   /// The program held by a memory read.
@@ -57,7 +57,7 @@ pub struct Moments {
   pub ended: i64,
   pub quiet_ms: Option<i64>,
   pub hear_ms: Option<i64>,
-  pub received: Option<i64>,
+  pub kept_ms: Option<i64>,
   pub entered: Option<i64>,
   pub recall_ms: Option<i64>,
   /// The spans other tools ran.
@@ -82,7 +82,7 @@ impl Moments {
     let ended = Some(self.ended);
     let cut = passed(self.quiet_ms.zip(self.hear_ms).map(|(quiet, hear)| self.ended + quiet - hear));
     let told = passed(self.quiet_ms.map(|quiet| self.ended + quiet));
-    let received = passed(self.received);
+    let stored = passed(self.quiet_ms.zip(self.kept_ms).map(|(quiet, kept)| self.ended + quiet + kept));
     let entered = passed(self.entered);
     let called = passed(self.called);
     let spoke = passed(Some(self.spoke));
@@ -98,8 +98,8 @@ impl Moments {
     let mut stages = Stages {
       quiet_ms: between(ended, cut),
       hearing_ms: between(cut, told),
-      kept_ms: between(told, received),
-      entered_ms: between(received, entered),
+      kept_ms: between(told, stored),
+      entered_ms: between(stored.or(told), entered),
       recall_ms: recall,
       tools_ms: tools,
       thinking_ms: working
@@ -387,7 +387,7 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
     ended,
     quiet_ms: part.quiet_ms,
     hear_ms: part.hear_ms,
-    received,
+    kept_ms: part.kept_ms,
     entered: word.and_then(|word| word.entered_at),
     recall_ms: Some(recalled),
     tools: other_calls(&hooks, word.and_then(|word| word.entered_at), by),

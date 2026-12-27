@@ -33,7 +33,7 @@ use crate::now_ms;
 use crate::receiver::files::Handed;
 use crate::receiver::incoming::Incoming;
 use crate::receiver::wake::agents;
-use crate::receiver::{Context, Inbound, Receiver};
+use crate::receiver::{Context, Inbound, Receiver, Room};
 use crate::roads::providers::Carried;
 use crate::roads::{Road, record};
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -363,7 +363,6 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let heard_in = receiver.clone();
   let holds = !only_passing(&heard.text, &form.agreements);
   let posted = Posted {
     heard,
@@ -387,14 +386,17 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     "held": held_now(&talk),
   });
 
-  // Read after the part took its lines back.
-  answered(with_lately_said(answer, heard_in.db(), &talk).await)
+  answered(with_lines(answer, labelled.lines, &talk))
 }
 
 // The answer to a write already made, with the agent's last lines where they can be read: a failed read never
 // refuses what was written.
-async fn with_lately_said(mut answer: Value, db: &DatabaseConnection, talk: &live::Talk) -> Value {
-  match live::lately_said(db, talk).await {
+async fn with_lately_said(answer: Value, db: &DatabaseConnection, talk: &live::Talk) -> Value {
+  with_lines(answer, live::lately_said(db, talk).await, talk)
+}
+
+fn with_lines(mut answer: Value, lines: Result<Vec<String>, Fault>, talk: &live::Talk) -> Value {
+  match lines {
     Ok(lines) => answer["lines"] = json!(lines),
     Err(why) => {
       eprintln!(
@@ -505,14 +507,14 @@ async fn heard(
     text,
     ..spoken_in(&receiver, &talk, began).await?
   };
-  let (kept, context) = recorded(&receiver, message, &file).await?;
+  let (kept, context, facts) = recorded(&receiver, message, &file).await?;
   let message = kept.message_id;
 
   live::keep_sound(receiver.db(), room, message, &noise).await.map_err(|why| why.detail)?;
   receiver.news().publish(&crate::events::message_changed(room, message));
 
   if noise.woke
-    && let Err(why) = woken(&receiver, &kept, &context).await
+    && let Err(why) = woken(&receiver, &kept, &context, facts).await
   {
     eprintln!("chat {room}: live sound {message} did not wake the room: {why}");
   }
@@ -520,9 +522,7 @@ async fn heard(
   Ok(message)
 }
 
-async fn woken(receiver: &Receiver, kept: &Inbound, context: &Context) -> Result<(), String> {
-  let room = receiver.roads().room_facts(kept.chat_id).await?;
-
+async fn woken(receiver: &Receiver, kept: &Inbound, context: &Context, room: Room) -> Result<(), String> {
   receiver.attachment_woken(kept, context, room).await.map_err(|why| why.to_string())
 }
 
@@ -556,7 +556,7 @@ async fn recorded(
   receiver: &Receiver,
   message: Inbound,
   file: &Incoming,
-) -> Result<(Inbound, Context), String> {
+) -> Result<(Inbound, Context, Room), String> {
   let context = Context {
     carries_file: true,
     ..Context::default()
@@ -568,7 +568,7 @@ async fn recorded(
     .map_err(|why| why.to_string())?
     .ok_or("the room keeps no such message")?;
 
-  Ok((kept, context))
+  Ok((kept, context, facts))
 }
 
 // A kept part and who it was labelled as said by.
@@ -576,6 +576,8 @@ struct Labelled {
   message: i64,
   speaker: Option<String>,
   unknown: Option<i64>,
+  // What the talk's agent said last, read once the part took its lines back.
+  lines: Result<Vec<String>, Fault>,
 }
 
 // A part as it was posted.
@@ -610,7 +612,9 @@ async fn taken(
     holds,
     file,
   } = posted;
+  let queued = Instant::now();
   let _ordered = talk.order.lock().await;
+  let queued_ms = queued.elapsed().as_millis() as i64;
   // Heard out however this ends, the part handed to the room by then where it is kept at all.
   let _heard = HeardOut(&talk, span.1);
 
@@ -623,18 +627,23 @@ async fn taken(
       message: part.message_id,
       speaker: part.speaker,
       unknown: part.unknown,
+      lines: live::lately_said(receiver.db(), &talk).await,
     });
   }
+
   let spoken_over = cut.as_ref().map(|cut| cut.message_id);
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
-  let (kept, context, more) = kept(&receiver, &name, &talk, &heard, span, cut, &file).await?;
+  let speaker = heard.speaker.clone().unwrap_or_default();
+  // The name is read beside the keeping and under the lock: read ahead of it, a later part could pass this one.
+  let (stored, shown) = tokio::join!(kept(&receiver, &name, &talk, &heard, span, cut, &file), async {
+    match speaker.key.as_deref() {
+      Some(key) => voices::named(&receiver, key).await,
+      None => None,
+    }
+  });
+  let (kept, context, facts, more) = stored?;
   let message = kept.message_id;
-  let speaker = heard.speaker.unwrap_or_default();
-  let shown = match speaker.key.as_deref() {
-    Some(key) => voices::named(&receiver, key).await,
-    None => None,
-  };
   let unknown = speaker.unknown.filter(|_| shown.is_none());
 
   if let Err(why) = live::mark_speaker(receiver.db(), talk.room, message, shown.as_deref(), unknown).await {
@@ -654,11 +663,6 @@ async fn taken(
     },
   );
 
-  // Before the room is woken, so its round reads the earlier lines under the name.
-  if let Some(key) = speaker.key.as_deref() {
-    voices::name_lines(&receiver, talk.room, message, key).await;
-  }
-
   let kept_ms = started.elapsed().as_millis() as i64;
   talk.floor.asked(message, !more);
   receiver.news().think_rounds(talk.room, talk.floor.thinks());
@@ -674,7 +678,11 @@ async fn taken(
 
   talk_lane::tell_held(&receiver, talk.room, &newly, true);
 
-  if let Err(why) = woken(&receiver, &kept, &context).await {
+  // The last lines are read beside the waking: the listener posts the next part only once this one is answered.
+  let (woke, lines) =
+    tokio::join!(woken(&receiver, &kept, &context, facts), live::lately_said(receiver.db(), &talk));
+
+  if let Err(why) = woke {
     eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
     talk_lane::keep_lines(&receiver, &talk);
   }
@@ -686,6 +694,7 @@ async fn taken(
     talk.room,
     json!({
       "messageId": message,
+      "queuedMs": queued_ms,
       "hearMs": heard.timings["settledMs"],
       "cardWaitMs": heard.timings["cardWaitMs"],
       "keptMs": kept_ms,
@@ -705,12 +714,25 @@ async fn taken(
 
     carried_after_keeping(&carrying, &kept, said_by, carried).await;
   });
-  tokio::spawn(async move { voices::learn_recognised(&receiver, &name, &speaker).await });
+  let going = receiver.sends().going();
+  let room = talk.room;
+
+  // Naming the earlier lines waits for the room to be woken: the answer does not turn on it.
+  tokio::spawn(async move {
+    let _going = going;
+
+    if let Some(key) = speaker.key.as_deref() {
+      voices::name_lines(&receiver, room, message, key).await;
+    }
+
+    voices::learn_recognised(&receiver, &name, &speaker).await;
+  });
 
   Ok(Labelled {
     message,
     speaker: shown,
     unknown,
+    lines,
   })
 }
 
@@ -723,7 +745,8 @@ async fn kept(
   (began, ended): (i64, i64),
   cut: Option<live::Cut>,
   file: &Incoming,
-) -> Result<(Inbound, Context, bool), String> {
+) -> Result<(Inbound, Context, Room, bool), String> {
+  let since = Instant::now();
   let room = talk.room;
   let message = Inbound {
     text: ROADS.marks.voice.clone(),
@@ -732,9 +755,10 @@ async fn kept(
     voice_state: Some("heard".to_owned()),
     ..spoken_in(receiver, talk, began).await?
   };
-  let (kept, context) = recorded(receiver, message, file).await?;
+  let (kept, context, facts) = recorded(receiver, message, file).await?;
   // A call by name and then quiet is the whole of what is to be answered, whatever it sounded like.
   let called = heard.speaks_on == Some(false) && only_called(&heard.text, &talk.called);
+  let sounds = live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?;
   let part = live::Part {
     after_ms: heard.after_ms,
     more: heard.more && !called,
@@ -745,16 +769,17 @@ async fn kept(
     quiet_ms: heard.quiet_ms.and_then(|quiet| i64::try_from(quiet).ok()),
     hear_ms: heard.timings["settledMs"].as_i64(),
     rested: false,
-    sounds: live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
+    sounds,
     id: heard.id,
     end: heard.end,
+    kept_ms: Some(since.elapsed().as_millis() as i64),
   };
 
   live::keep_part(receiver.db(), room, kept.message_id, &part)
     .await
     .map_err(|why| why.detail)?;
 
-  Ok((kept, context, part.more))
+  Ok((kept, context, facts, part.more))
 }
 
 #[derive(Deserialize)]
@@ -838,6 +863,9 @@ pub async fn sounded(
     .ok_or_else(no_line)?;
 
   if let Some(kept) = line.kept {
+    // The lines are read with the talk's parts let through.
+    drop(ordered);
+
     let kept: Aloud = serde_json::from_str(&kept).map_err(|why| store(Fault::new(why.to_string())))?;
     let lines = live::lately_said(receiver.db(), &talk).await.map_err(store)?;
 

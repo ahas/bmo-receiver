@@ -729,7 +729,14 @@ async fn a_name_learned_later_is_put_on_the_earlier_lines_of_that_voice_alone() 
   let other = part(&front, ROOM, said("other", Some(speaker(None, Some(2), 2, 2)))).await;
 
   part(&front, ROOM, said("two", Some(speaker(Some("7"), None, 1, 3)))).await;
-  assert_eq!(labels(&scratch).await, ["Mina|-", "-|2", "Mina|-"]);
+  // The earlier line is named after the part is answered.
+  tokio::time::timeout(Duration::from_secs(20), async {
+    while labels(&scratch).await != ["Mina|-", "-|2", "Mina|-"] {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the earlier line named");
 
   assert_eq!(claim(&front, other, Some("Jun")).await.0, StatusCode::OK);
   assert_eq!(labels(&scratch).await, ["Mina|-", "Jun|-", "Mina|-"]);

@@ -1687,6 +1687,7 @@ async fn a_line_heard_sounding_is_timed_then_and_keeps_where_its_time_went() {
       { "hook": "before", "tool": "bmo/speak", "at": ended + 3_000, "ms": 5 },
     ] })),
   ];
+  talk.stored_in(part, 200).await;
   talk.said_at(900, ended + 3_500).await;
 
   // Written after the line, and said before it sounded.
@@ -1757,6 +1758,23 @@ fn adds_up(stages: &Value, total: i64) {
 }
 
 impl Talking {
+  // The part's storing time set, so its stages do not turn on how long this machine took to store it.
+  async fn stored_in(&self, part: i64, kept_ms: i64) {
+    let db = self.scratch.db();
+    let Some(live::Line::Part(kept)) = live::line_of(db, ROOM, part).await.unwrap() else {
+      panic!("message {part} is no part");
+    };
+
+    assert!(kept.kept_ms.is_some(), "a part keeps how long storing it took");
+
+    let kept = live::Part {
+      kept_ms: Some(kept_ms),
+      ..kept
+    };
+
+    live::keep_part(db, ROOM, part, &kept).await.unwrap();
+  }
+
   // A part its speaker stopped saying a while ago, with when that was.
   async fn stopped_a_while_ago(&self) -> (i64, i64) {
     let heard = json!({
@@ -1805,6 +1823,7 @@ async fn an_answer_after_a_sound_and_lookups_counts_the_lookups_once_and_from_it
       ] }),
     ),
   ];
+  talk.stored_in(part, 200).await;
   talk.said_at(900, ended + 3_500).await;
 
   let answer = talk.sounded(900, 0, 0).await;

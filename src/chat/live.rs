@@ -62,6 +62,9 @@ pub struct Part {
   pub quiet_ms: Option<i64>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub hear_ms: Option<i64>,
+  /// How long storing it took, from its turn among the talk's parts.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub kept_ms: Option<i64>,
   /// Whether the quiet after it has woken the talk's session.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub rested: bool,

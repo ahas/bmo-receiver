@@ -225,6 +225,8 @@ talk」).
   `voiceMs`, `playMs`, `restMs` and `totalMs`. All but the total add up to it: `toolsMs` is the time other tools ran
   between the words entering and the call of `speak`, and `restMs` what no other stage holds. They are read from the
   run's `time` lines; the call of `speak` is timed by its `before` hook, else by when the receiver got the call.
+  `keptMs` is the storing of the part alone and `enteredMs` what follows it until the words enter, the part's wait
+  for the parts before it included; a part that kept no storing time counts both as `enteredMs`.
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
   one line: `live_lane.held` where lines of the agent's are
   held, else `live_lane.answer_new` where it has said something since the part before, else `live_lane.answer_first`.
