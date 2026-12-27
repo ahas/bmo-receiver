@@ -768,12 +768,17 @@ async fn a_full_brief_is_found_by_the_reading_route_and_not_made_again() {
     .await;
   notice_round(&owner).await;
   let worried = CHAT_ROUND.voice.emotions[7].clone();
-  let answer = sent(
-    &owner,
-    OWNER,
-    brief(BriefKind::Full, 31, "The backup finished with no errors.", None, Some(&worried)),
-  )
-  .await;
+  let Act::Brief(input) =
+    brief(BriefKind::Full, 31, "The backup finished with no errors, hehe", None, Some(&worried))
+  else {
+    unreachable!()
+  };
+  let laughing = Act::Brief(BriefInput {
+    laughs: Some(vec!["hehe".to_owned()]),
+    cries: Some(vec![]),
+    ..input
+  });
+  let answer = sent(&owner, OWNER, laughing).await;
 
   assert!(answer.get("refusal").is_none(), "{answer}");
   assert_eq!(
@@ -789,7 +794,8 @@ async fn a_full_brief_is_found_by_the_reading_route_and_not_made_again() {
   assert_eq!(briefed[0].message_id, Some(31));
   assert_eq!(briefed[0].title, None);
   assert_eq!(briefed[0].emotion.as_ref(), Some(&worried));
-  assert_eq!(briefed[0].text, "The backup finished with no errors.");
+  assert_eq!(briefed[0].text, "The backup finished with no errors, hehe");
+  assert_eq!((&briefed[0].laughs, &briefed[0].cries), (&Some(vec!["hehe".to_owned()]), &Some(vec![])));
   assert!(!briefed[0].plays);
   assert_eq!(briefed[0].asked_by, AGENT);
 

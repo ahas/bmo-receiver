@@ -39,9 +39,9 @@ and a Latin word left that way is read badly or not at all. You are the one who 
 goes out. These steps are for a Korean line; an English one is refined the same way, in English words.
 
 1. Write `text` for the eye, as you would write it in the room.
-2. Where `text` holds no Latin word, code, path or address, send `text` alone.
+2. Where `text` holds no Latin word, code, path or address, send no `spoken`.
 3. Where it holds one, and a memory tells you a way to see the conversion first, use that before you send, and send
-   `text` alone where it leaves no word.
+   no `spoken` where it leaves no word.
 4. Only where a word is left unread, write the whole line as `spoken`: those words in Korean sounds, and everything
    else as the conversion says it, its figures, dates and abbreviations in words. Where you saw the converted line,
    change only the unread words in it. Do not rewrite a Hangul word. `speak` checks `spoken` when it is called, and
@@ -100,7 +100,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `what is said aloud here is in <language>, and `text` is not ...` | Keep `text`, and give in `spoken` the words to say in that language. |
 | `what is said aloud here is in <language>, and this is not ...` | Write `spoken` in that language. A translation that was asked for or a quoted original goes in `asIs`. |
 | `what goes out here is written in <language> ...` | Write `text` in that language; `asIs` and backticks as above. |
-| `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone or answer in writing. |
+| `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send no `spoken` or answer in writing. |
 | `<emotion> is not an emotion an answer is said with; name one of ...` | Call again with one of the emotions it names, or with none. |
 | `<agent> has no voice of its own ...`, `no voice engine is named ...` | Answer in writing, and say plainly that your voice is not available. |
 | `the road <road> does not perform ...` | This road carries no voice note. Answer in writing, and say plainly that this road does not carry your voice. |
