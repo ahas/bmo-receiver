@@ -369,6 +369,58 @@ async fn agent_line(scratch: &Scratch, message: i64, sent_at: i64) {
 }
 
 #[tokio::test]
+async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room() {
+  let (scratch, front) = front().await;
+  let words = async |room: i64, message: i64, text: &str| {
+    scratch
+      .run(
+        r#"UPDATE "messages" SET "text" = $1, "agent_name" = $2 WHERE "chat_id" = $3 AND "message_id" = $4"#,
+        vec![text.into(), AGENT.into(), room.into(), message.into()],
+      )
+      .await;
+  };
+  let long = "가".repeat(201);
+
+  for (message, text) in
+    [(11, "first"), (12, "second"), (13, "[음성] third"), (14, long.as_str()), (15, "gone")]
+  {
+    agent_line(&scratch, message, now_ms() - 100 + message).await;
+    words(ROOM, message, text).await;
+  }
+
+  scratch
+    .run(r#"UPDATE "messages" SET "voice_state" = 'made' WHERE "message_id" = 13"#, vec![])
+    .await;
+  scratch
+    .run(r#"UPDATE "messages" SET "deleted_at" = 1 WHERE "message_id" = 15"#, vec![])
+    .await;
+  scratch.message(ROOM, 16, 7).await;
+  scratch.message(OTHER, 17, -91).await;
+  words(OTHER, 17, "elsewhere").await;
+
+  let lately = json!(["second", "third", "가".repeat(200)]);
+  let (status, answer) = opened(&front, ROOM).await;
+
+  assert_eq!((status, &answer["lines"]), (StatusCode::OK, &lately), "{answer}");
+
+  let talk = format!("{ROOM}-0");
+
+  for text in ["a new part", " "] {
+    let (status, answer) = sent(&front, ROOM, &talk, &said(text, None), &[]).await;
+
+    assert_eq!((status, &answer["lines"]), (StatusCode::OK, &lately), "{answer}");
+  }
+
+  // A line's first sounding and a second telling of it.
+  for _ in 0..2 {
+    let path = format!("/rooms/{ROOM}/live-lines/14/sounded");
+    let (status, answer) = put(&front, &path, json!({ "talk": talk })).await;
+
+    assert_eq!((status, &answer["lines"]), (StatusCode::OK, &lately), "{answer}");
+  }
+}
+
+#[tokio::test]
 async fn a_voice_fault_is_taken_of_a_line_of_the_held_talk_and_kept_once_for_each_code() {
   let (scratch, front) = front().await;
   let faulted = async |message: i64, code: &str| {

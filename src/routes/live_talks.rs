@@ -51,7 +51,7 @@ struct Switched {
 }
 
 /// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name, the voices the account
-/// knows, each as `key` and `name`, and the `names` its hearing is to be told of.
+/// knows, each as `key` and `name`, the `names` its hearing is to be told of and the `lines` its agent said last.
 pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -72,6 +72,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let voices = known_voices(&receiver, account).await?;
   let called = called_by(&receiver, &supervisor).await;
   let names = heard_names(&called, &voices);
+  let lines = live::lately_said(receiver.db(), room, &supervisor).await.map_err(store)?;
   let (talk, emptied) = receiver.live_talks().open(
     asked.since,
     live::Talk {
@@ -99,7 +100,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
 
-  answered(json!({ "talk": talk, "voices": voices, "names": names }))
+  answered(json!({ "talk": talk, "voices": voices, "names": names, "lines": lines }))
 }
 
 async fn known_voices(receiver: &Receiver, account: i64) -> Result<Vec<Value>, Refusal> {
@@ -271,7 +272,8 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
 
 /// `POST /rooms/{roomId}/live-parts`: a form of `talk`, `part`, `passing?`, `cut?` and the part's sound, answered
 /// with `messageId` once the part is in the room and handed to its agents, with `speaker`, the name of the
-/// voice recognised, or `unknown`, the number of an unrecognised one, and with `withdrawn`, the lines it took back.
+/// voice recognised, or `unknown`, the number of an unrecognised one, with `withdrawn`, the lines it took back, and
+/// with `lines`, what the talk's agent said last.
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let received = now_ms();
   let room = writable.room;
@@ -288,23 +290,36 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
     talk.floor.heard(ended);
 
-    return answered(json!({ "messageId": null, "speaker": null, "unknown": null, "withdrawn": [] }));
+    let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
+
+    return answered(
+      json!({ "messageId": null, "speaker": null, "unknown": null, "withdrawn": [], "lines": lines }),
+    );
   }
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
+  let (heard_in, supervisor) = (receiver.clone(), talk.supervisor.clone());
   let taken = tokio::spawn(taken(receiver, name, talk, heard, (began, ended), cut, file));
   let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The part was not kept")
   })?;
 
-  answered(json!({
+  let mut answer = json!({
     "messageId": labelled.message,
     "speaker": labelled.speaker,
     "unknown": labelled.unknown,
     "withdrawn": labelled.withdrawn.iter().map(|line| json!({ "messageId": line })).collect::<Vec<_>>(),
-  }))
+  });
+
+  // Read after the part took its lines back. The part is kept by now, so a failed read never refuses it.
+  match live::lately_said(heard_in.db(), room, &supervisor).await {
+    Ok(lines) => answer["lines"] = json!(lines),
+    Err(why) => eprintln!("chat {room}: what {supervisor} said last could not be read: {}", why.detail),
+  }
+
+  answered(answer)
 }
 
 // The form posted to a talk held in the room, with the talk it names.
@@ -665,8 +680,8 @@ struct Aloud {
 }
 
 /// `PUT /rooms/{roomId}/live-lines/{messageId}/sounded`: `talk`, `agoMs?` and `playMs?`, a line of the talk's agent
-/// as it was heard. The line is timed by that moment from here on; answered with `sentAt` and, for the first line
-/// that answers a part, `stages`.
+/// as it was heard. The line is timed by that moment from here on; answered with `sentAt`, the `lines` the agent said
+/// last and, for the first line that answers a part, `stages`.
 pub async fn sounded(
   State(served): State<Served>,
   Path((_, message)): Path<(i64, i64)>,
@@ -688,10 +703,14 @@ pub async fn sounded(
     .map_err(store)?
     .ok_or_else(no_line)?;
 
+  let lines = live::lately_said(receiver.db(), room, &talk.supervisor).await.map_err(store)?;
+
   if let Some(kept) = line.kept {
     let kept: Aloud = serde_json::from_str(&kept).map_err(|why| store(Fault::new(why.to_string())))?;
 
-    return answered(json!({ "messageId": message, "sentAt": line.sent_at, "stages": kept.stages }));
+    return answered(
+      json!({ "messageId": message, "sentAt": line.sent_at, "stages": kept.stages, "lines": lines }),
+    );
   }
 
   if received - line.sent_at > CHAT_ROUND.live_lane.sounded_within_ms {
@@ -723,7 +742,7 @@ pub async fn sounded(
   live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;
   receiver.news().publish(&crate::events::message_changed(room, message));
 
-  answered(json!({ "messageId": message, "sentAt": at, "stages": kept.stages }))
+  answered(json!({ "messageId": message, "sentAt": at, "stages": kept.stages, "lines": lines }))
 }
 
 // The talk held in the room under the name.

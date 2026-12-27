@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
+use receiver_policy::roads::ROADS;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
-use crate::receiver::Inbound;
+use crate::receiver::{Inbound, hearing};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, all, now_ms, one, run};
 
@@ -331,6 +332,40 @@ pub async fn held_sounds(
   }
 
   Ok(held)
+}
+
+// What the hearing takes of the lines said before: how many, and the characters of each.
+const HEARD_AFTER: i64 = 3;
+const HEARD_AFTER_CHARS: usize = 200;
+
+/// The words of the last lines `agent` said in the room, oldest first, as a talk's hearing is told of them.
+pub async fn lately_said(db: &DatabaseConnection, chat_id: i64, agent: &str) -> Result<Vec<String>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "message_id", "text" FROM "messages"
+       WHERE "chat_id" = $1 AND "agent_name" = $2 AND "deleted_at" IS NULL
+         AND ("kind" IS NULL OR "kind" = $3) AND "text" NOT IN ('', $4, $5)
+       ORDER BY "sent_at" DESC, "rowid" DESC LIMIT $6"#,
+    vec![
+      chat_id.into(),
+      agent.into(),
+      SAID.into(),
+      ROADS.marks.voice.as_str().into(),
+      ROADS.marks.picture.as_str().into(),
+      HEARD_AFTER.into(),
+    ],
+  )
+  .await?;
+  let mut lines = Vec::with_capacity(rows.len());
+
+  for row in rows.iter().rev() {
+    let text =
+      hearing::unmarked(db, chat_id, row.try_get("", "message_id")?, row.try_get("", "text")?).await?;
+
+    lines.push(text.chars().take(HEARD_AFTER_CHARS).collect());
+  }
+
+  Ok(lines)
 }
 
 /// When the talk's speaker last stopped, none before its first part.
