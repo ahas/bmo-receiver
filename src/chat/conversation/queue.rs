@@ -620,7 +620,14 @@ impl Conversations {
     let mut record = Record::default();
     // A round's future holds the whole of its asking: it stands on the heap, not on a worker's stack.
     let ended = rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await;
-    let ended = self.cut_or(ended).await;
+    let ended = self.cut_or(&round, ended).await;
+    let talked = matches!(
+      &ended,
+      Err(Failure::Cut {
+        by: CutBy::Talk,
+        ..
+      })
+    );
     // A round that failed for anything but a stop asked of it gives back every row and word it took, the failure
     // counted only where the agency answered it; one where the agency was unreachable holds the agent's rows until
     // it answers again (docs/bmo-window.md, 「Quiet instruction」).
@@ -640,6 +647,7 @@ impl Conversations {
 
       if failed
         && !counted
+        && !talked
         && let Some(pass) = self.0.receiver.pass()
       {
         pass.hold(self.agent());
@@ -742,5 +750,10 @@ impl Conversations {
 
     drop(under_way);
     drop(round_lock);
+
+    // What a review's round had been told while it worked is the talk's own, answered now rather than after it.
+    if talked && self.state().given_back.contains_key(&chat_id) {
+      Box::pin(self.reopen(chat_id)).await;
+    }
   }
 }

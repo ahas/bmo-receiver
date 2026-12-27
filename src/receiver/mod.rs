@@ -350,6 +350,11 @@ pub trait Runner: Send + Sync {
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 
+  /// Every round of every agent's that a session carries now.
+  fn carrying(&self) -> Vec<crate::chat::conversation::CarriedRows> {
+    Vec::new()
+  }
+
   /// A lane's conversations by its key, none where no conversations stand.
   fn lane(&self, _key: &str) -> Option<crate::chat::conversation::Conversations> {
     None
@@ -611,6 +616,7 @@ pub struct Receiver {
   moves: Arc<crate::room_moves::Moves>,
   live_talks: crate::chat::live::Talks,
   unsaid_told: crate::chat::spoken::UnsaidTold,
+  talk_pauses: crate::chat::talk_review::pause::Pauses,
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_pace: (Duration, Duration),
@@ -798,6 +804,7 @@ impl Receiver {
       moves: Arc::default(),
       live_talks: Default::default(),
       unsaid_told: Default::default(),
+      talk_pauses: Default::default(),
       talk_lanes: Default::default(),
       note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
       talk_pace: (
@@ -1423,6 +1430,11 @@ impl Receiver {
   /// What the voices of the latest live talks said to their agents.
   pub fn live_voices(&self) -> &crate::chat::voices::Voices {
     &self.live_voices
+  }
+
+  /// The rounds stopped for a talk.
+  pub fn talk_pauses(&self) -> &crate::chat::talk_review::pause::Pauses {
+    &self.talk_pauses
   }
 
   /// The live talks held open.

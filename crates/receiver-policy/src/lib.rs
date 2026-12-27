@@ -29,6 +29,7 @@ pub mod roles;
 pub mod room_moves;
 pub mod scripts;
 pub mod talk;
+pub mod talk_review;
 pub mod tool_host;
 pub mod voice_briefing;
 pub mod wake;

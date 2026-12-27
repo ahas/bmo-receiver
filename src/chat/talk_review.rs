@@ -2,6 +2,10 @@
 //! traces of what went wrong in it. A trace holds a kind, a code and numbers, never a word that was said, and one
 //! that cannot be written holds nothing up: the journal is told.
 
+pub mod due;
+pub mod findings;
+pub mod pause;
+
 use sea_orm::DatabaseConnection;
 use serde_json::{Map, Value};
 use strum::IntoStaticStr;

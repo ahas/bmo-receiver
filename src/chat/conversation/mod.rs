@@ -124,6 +124,13 @@ struct Conv {
   working: Option<Working>,
 }
 
+/// A round a session carries now, with the instruction rows its send holds.
+pub struct CarriedRows {
+  pub round: String,
+  pub session: String,
+  pub rows: Vec<i64>,
+}
+
 /// The round working in a room, as the round's own `say` sends need it: its name, the moment it began, the road
 /// it answers on, and whether it is a notice round whose line the voice briefing speaks.
 #[derive(Clone, Debug, PartialEq)]
@@ -1020,6 +1027,24 @@ impl Conversations {
 
   pub fn holds_a_conversation(&self) -> bool {
     !self.state().active.is_empty()
+  }
+
+  /// The rounds of the lane whose session is named, each with the rows handed to it.
+  pub fn carrying(&self) -> Vec<CarriedRows> {
+    self
+      .state()
+      .active
+      .values()
+      .filter_map(|conv| {
+        let (working, carried) = (conv.working.as_ref()?, conv.carried.as_ref()?);
+
+        Some(CarriedRows {
+          round: working.round.clone(),
+          session: carried.session.clone()?,
+          rows: carried.own.iter().chain(&carried.settling).copied().collect(),
+        })
+      })
+      .collect()
   }
 
   /// A room a round of the lane works in now, any one of them.

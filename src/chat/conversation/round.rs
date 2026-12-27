@@ -71,8 +71,15 @@ impl Conversations {
   // 「Quiet instruction」): the agency answering nothing, holding no record or no end of the round, or cutting it
   // with no end it kept is a cut by the agency, and a failure the agency answered while the rest closes the agent's
   // road is a cut by the rest. Neither counts, and the round is continued rather than ordered.
-  pub(super) async fn cut_or(&self, ended: Result<(), Failure>) -> Result<(), Failure> {
+  pub(super) async fn cut_or(&self, round: &str, ended: Result<(), Failure>) -> Result<(), Failure> {
+    // Forgotten however the round ended, so a later stop of a person's is never read as a talk's.
+    let talked = self.0.receiver.talk_pauses().take(round);
+
     match ended {
+      Err(Failure::Stopped) if talked => Err(Failure::Cut {
+        by: CutBy::Talk,
+        why: "a live talk began".to_owned(),
+      }),
       Err(Failure::Transport(why)) => Err(Failure::Cut {
         by: CutBy::Agency,
         why,

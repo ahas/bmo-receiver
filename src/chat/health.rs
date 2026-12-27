@@ -125,7 +125,7 @@ pub async fn continue_cut(
   let cut = &CHAT_ROUND.cut;
   let at = super::shape::clock(at_ms);
   let cause = match by {
-    CutBy::Agency => why.split_whitespace().collect::<Vec<_>>().join(" "),
+    CutBy::Agency | CutBy::Talk => why.split_whitespace().collect::<Vec<_>>().join(" "),
     CutBy::Rest => cut.rest.clone(),
   };
   let text = fill_marks(&cut.line, &[("at", &at), ("cause", &cause)]);
@@ -178,7 +178,15 @@ impl crate::chat::conversation::Health for RoomHealth {
     failure: &'a Failure,
   ) -> BoxFuture<'a, ()> {
     Box::pin(async move {
-      if matches!(failure, Failure::Stopped) {
+      // A round cut for a talk has no continuation: its rows come back and go again after the talk.
+      if matches!(
+        failure,
+        Failure::Stopped
+          | Failure::Cut {
+            by: CutBy::Talk,
+            ..
+          }
+      ) {
         return;
       }
 

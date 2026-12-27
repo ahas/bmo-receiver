@@ -61,6 +61,8 @@ pub struct StandInAgency {
   pub session: Mutex<Option<Arc<StandInSession>>>,
   /// Every owner whose slots it was asked to give back, in order.
   pub double_releases: Mutex<Vec<String>>,
+  /// Every session asked to stop its run, in order; the send the stand-in session holds ends stopped.
+  pub interrupts: Mutex<Vec<String>>,
   pub removals: Mutex<Vec<(String, Removal)>>,
   pub refusing: Mutex<Option<FieldRefusal>>,
   /// The code a removal is refused with, as the agency's 409, where a test sets one.
@@ -168,6 +170,7 @@ impl StandInAgency {
     StandInAgency {
       session: Mutex::default(),
       double_releases: Mutex::default(),
+      interrupts: Mutex::default(),
       removals: Mutex::default(),
       refusing: Mutex::default(),
       removal_refused: Mutex::default(),
@@ -586,6 +589,17 @@ impl Agency for StandInAgency {
 
   fn fold<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
     self.folds.lock().unwrap().push(session.to_owned());
+    Box::pin(async { Ok(()) })
+  }
+
+  fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
+    self.interrupts.lock().unwrap().push(session.to_owned());
+
+    if let Some(standing) = self.session.lock().unwrap().clone() {
+      standing.end_as(Some(serde_json::json!({ "outcome": "stopped" })));
+      standing.let_go();
+    }
+
     Box::pin(async { Ok(()) })
   }
 

@@ -23,7 +23,7 @@ use crate::Fault;
 use crate::accounts::{self, Privacy};
 use crate::chat::lane::Lane;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
-use crate::chat::talk_review::{self, Kind, Trace};
+use crate::chat::talk_review::{self, Kind, Trace, pause};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
 use crate::listings::Asked;
 use crate::now_ms;
@@ -94,6 +94,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   }
 
   talk_review::opened(receiver.db(), &talk, room, &supervisor, account).await;
+  pause::pause(&receiver);
 
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
@@ -723,6 +724,7 @@ fn held(receiver: &Receiver, room: i64, name: &str) -> Result<Arc<live::Talk>, R
   })?;
 
   talk.touch();
+  pause::pause(receiver);
 
   Ok(talk)
 }

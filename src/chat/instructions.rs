@@ -15,12 +15,14 @@ use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
+use receiver_policy::talk_review::TALK_REVIEW;
 use sea_orm::{DatabaseConnection, TransactionTrait, Value};
 use tokio::sync::Notify;
 
 use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
 use super::runner::Runner;
+use super::talk_review::due;
 use crate::brain_signals;
 use crate::receiver::wake::rest::{lifting_kind, lifting_stands};
 use crate::receiver::{Receiver, wake};
@@ -56,6 +58,9 @@ pub trait Rooms: Send + Sync {
   fn talk_takes(&self, _agent: &str, _chat_id: i64) -> TalkTakes {
     TalkTakes::Now
   }
+
+  /// Whether a round of the agent's works now, in any room on any lane.
+  fn busy(&self, agent: &str) -> bool;
 
   /// The room a round of the agent's one session works in now, where that is not `chat_id`.
   fn working_elsewhere(&self, _agent: &str, _chat_id: i64) -> Option<i64> {
@@ -101,6 +106,10 @@ impl Rooms for Runner {
 
   fn talk_takes(&self, agent: &str, chat_id: i64) -> TalkTakes {
     self.talk_takes_rows(agent, chat_id)
+  }
+
+  fn busy(&self, agent: &str) -> bool {
+    self.lanes(agent).iter().any(|conversations| conversations.working_room().is_some())
   }
 
   fn working_elsewhere(&self, agent: &str, chat_id: i64) -> Option<i64> {
@@ -259,6 +268,8 @@ struct Row {
   // Whether it is one the talk and the working session pass each other.
   exchanged: bool,
   failures: i64,
+  // A talk's review, which no talk may meet.
+  review: bool,
 }
 
 impl Row {
@@ -308,6 +319,8 @@ async fn pending(db: &DatabaseConnection) -> Result<Vec<Row>, Fault> {
       exchanged: row.try_get::<Option<String>>("", "publisher")?.as_deref()
         == Some(CHAT_ROUND.live_lane.tag.as_str()),
       failures: row.try_get("", "failures")?,
+      review: row.try_get::<Option<String>>("", "publisher")?.as_deref()
+        == Some(TALK_REVIEW.publisher.as_str()),
     });
   }
 
@@ -861,6 +874,12 @@ pub async fn deliver_pending(
   let mut held = false;
 
   for row in pending(db).await? {
+    // Ahead of every check that reads `restarts`: a review a talk cut comes back counted as restarted, and must
+    // still wait the talk out.
+    if row.review && (!due::quiet(receiver, now_ms) || rooms.busy(&row.agent)) {
+      continue;
+    }
+
     if !deliverable(receiver, &row, now_ms).await? || !row.opens_round(now_ms) {
       continue;
     }
@@ -973,15 +992,16 @@ pub async fn deliver_riders(
   Ok(handed)
 }
 
-/// Whether a row of the agent waits in the room: pending or handed, none yet delivered or let go. A room whose
-/// waiting words have such a row needs no round opened for them by the lane itself (docs/messages.md,
-/// 「Read marker」).
+/// Whether a row of the agent waits in the room: pending or handed, none yet delivered or let go, a talk's review
+/// aside since it waits for the talk to end. A room whose waiting words have such a row needs no round opened for
+/// them by the lane itself (docs/messages.md, 「Read marker」).
 pub async fn waiting(db: &DatabaseConnection, agent: &str, chat_id: i64) -> Result<bool, Fault> {
   one(
     db,
     r#"SELECT 1 AS "one" FROM "instructions"
-       WHERE "agent" = $1 AND "chat_id" = $2 AND "lane" IS NULL AND "delivered_at" IS NULL LIMIT 1"#,
-    vec![agent.into(), chat_id.into()],
+       WHERE "agent" = $1 AND "chat_id" = $2 AND "lane" IS NULL AND "delivered_at" IS NULL
+         AND "publisher" IS DISTINCT FROM $3 LIMIT 1"#,
+    vec![agent.into(), chat_id.into(), TALK_REVIEW.publisher.as_str().into()],
   )
   .await
   .map(|row| row.is_some())
@@ -1416,6 +1436,10 @@ impl Rooms for Holding<'_> {
 
   fn talk_takes(&self, agent: &str, chat_id: i64) -> TalkTakes {
     self.rooms.talk_takes(agent, chat_id)
+  }
+
+  fn busy(&self, agent: &str) -> bool {
+    self.rooms.busy(agent)
   }
 
   fn working_elsewhere(&self, agent: &str, chat_id: i64) -> Option<i64> {

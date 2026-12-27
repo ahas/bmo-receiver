@@ -699,6 +699,10 @@ pub trait Agency: Send + Sync {
 
   fn fold<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
+  /// The run a session carries asked to stop. A send that had not ended when the answer came is stopped all the
+  /// same, so both answers read as done.
+  fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
+
   fn end<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
   /// Every session the agency keeps.
@@ -1050,6 +1054,12 @@ impl Agency for HttpAgency {
     Box::pin(
       async move { self.caller.done(Method::POST, &["sessions", session, "folds"], &Nothing {}).await },
     )
+  }
+
+  fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      self.caller.done(Method::POST, &["sessions", session, "interrupt"], &Nothing {}).await
+    })
   }
 
   fn end<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {

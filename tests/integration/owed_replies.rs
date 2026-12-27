@@ -54,6 +54,10 @@ impl Rooms for Recorded {
     self.active.lock().unwrap().contains(&chat_id)
   }
 
+  fn busy(&self, _agent: &str) -> bool {
+    false
+  }
+
   fn road_rests(&self, _agent: &str) -> BoxFuture<'_, bool> {
     Box::pin(async { false })
   }

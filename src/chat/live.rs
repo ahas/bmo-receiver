@@ -468,8 +468,21 @@ pub struct Talk {
 type Held = VecDeque<(String, Arc<Talk>)>;
 
 /// The live talks held open, the oldest let go past the cap.
-#[derive(Clone, Default)]
-pub struct Talks(Arc<Mutex<Held>>);
+#[derive(Clone)]
+pub struct Talks {
+  held: Arc<Mutex<Held>>,
+  // When a talk was last let go; the process's start until one is, since what stood before it is unknown.
+  let_go: Arc<AtomicI64>,
+}
+
+impl Default for Talks {
+  fn default() -> Self {
+    Talks {
+      held: Arc::default(),
+      let_go: Arc::new(AtomicI64::new(now_ms())),
+    }
+  }
+}
 
 impl Talk {
   /// Its listener heard from now.
@@ -480,7 +493,25 @@ impl Talk {
 
 impl Talks {
   fn held(&self) -> std::sync::MutexGuard<'_, Held> {
-    self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    self.held.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  /// The last sign of any talk as of `now`, none while one was heard from within `stale_ms`.
+  pub fn last_sign(&self, now: i64, stale_ms: i64) -> Option<i64> {
+    let held = self.held();
+    let mut last = self.let_go.load(Ordering::Relaxed);
+
+    for (_, talk) in held.iter() {
+      let seen = talk.seen.load(Ordering::Relaxed);
+
+      if now - seen < stale_ms {
+        return None;
+      }
+
+      last = last.max(seen);
+    }
+
+    Some(last)
   }
 
   /// The name of the talk switched on in `room` at `since`.
@@ -543,6 +574,10 @@ impl Talks {
     let before = talks.len();
 
     talks.retain(|(held, talk)| *held != name || talk.account != account);
+
+    if talks.len() < before {
+      self.let_go.store(now_ms(), Ordering::Relaxed);
+    }
 
     talks.len() < before && !talks.iter().any(|(_, talk)| talk.room == room)
   }

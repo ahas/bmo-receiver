@@ -197,6 +197,10 @@ impl Runner {
 
 // The runner, as the receiver hands a woken round to it and forgets a room through it.
 impl crate::receiver::Runner for Runner {
+  fn carrying(&self) -> Vec<crate::chat::conversation::CarriedRows> {
+    self.every().iter().flat_map(Conversations::carrying).collect()
+  }
+
   fn hand<'a>(
     &'a self,
     agent: &'a str,

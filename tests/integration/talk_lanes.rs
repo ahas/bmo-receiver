@@ -39,24 +39,29 @@ use crate::integration::common::units::{
 };
 
 // The owner's private chat, so everything said in it is for his agent.
-const ROOM: i64 = OWNER;
-const WORK: i64 = -601;
+pub(super) const ROOM: i64 = OWNER;
+pub(super) const WORK: i64 = -601;
 const LIVE: &str = "agent-a@live-42";
-const MAIN: &str = AGENT;
+pub(super) const MAIN: &str = AGENT;
 const OPENS: &str = "You are the talk's own session";
 const SUMMARY_ASK: &str = "The talk is over";
 const AGAIN: &str = "is on again";
 
-struct Talking {
-  scratch: Scratch,
-  front: Front,
-  session: Arc<StandInSession>,
-  runner: Runner,
+pub(super) struct Talking {
+  pub(super) scratch: Scratch,
+  pub(super) front: Front,
+  pub(super) session: Arc<StandInSession>,
+  pub(super) runner: Runner,
 }
 
 // A front whose `ROOM` is the default answerer's own room, its talks answered as `settings` say and held for
 // `grace` and `idle`.
-async fn talking(session: StandInSession, settings: Value, grace: Duration, idle: Duration) -> Talking {
+pub(super) async fn talking(
+  session: StandInSession,
+  settings: Value,
+  grace: Duration,
+  idle: Duration,
+) -> Talking {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -108,22 +113,22 @@ fn apart() -> Value {
 }
 
 // Spans no test waits out.
-const HELD: Duration = Duration::from_secs(600);
+pub(super) const HELD: Duration = Duration::from_secs(600);
 const SOON: Duration = Duration::from_millis(100);
 
-fn answering() -> StandInSession {
+pub(super) fn answering() -> StandInSession {
   StandInSession::new(MAIN, "Answered.")
 }
 
 impl Talking {
-  async fn open(&self) {
+  pub(super) async fn open(&self) {
     let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0 });
     let (status, answer) = post(&self.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
 
     assert_eq!(status, StatusCode::OK, "{answer}");
   }
 
-  async fn close(&self) {
+  pub(super) async fn close(&self) {
     let request = Request::builder()
       .method(Method::DELETE)
       .uri(format!("/rooms/{ROOM}/live-talks"))
@@ -137,7 +142,7 @@ impl Talking {
   }
 
   // One part said in the talk.
-  async fn part(&self, id: u64, text: &str) {
+  pub(super) async fn part(&self, id: u64, text: &str) {
     self.part_held(id, text, 0).await;
   }
 
@@ -195,7 +200,7 @@ impl Talking {
   }
 
   // A line written in the room.
-  async fn written(&self, room: i64, message_id: i64, text: &str) {
+  pub(super) async fn written(&self, room: i64, message_id: i64, text: &str) {
     let message = said_in(room, message_id, text);
     let road = Room {
       identity: None,
@@ -217,11 +222,11 @@ impl Talking {
       .collect()
   }
 
-  async fn reaches(&self, words: &str) {
+  pub(super) async fn reaches(&self, words: &str) {
     until(words, || !self.handed(words).is_empty()).await;
   }
 
-  async fn rests(&self) {
+  pub(super) async fn rests(&self) {
     until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
   }
 

@@ -258,6 +258,24 @@ kind, a code, the line it is of where there is one and numbers, never a word tha
 
 A trace that cannot be written is told to the journal and holds nothing of the talk up.
 
+### Looking back over a talk
+
+Once no talk has stood in any room for `after_ms`, each talk not yet looked at is taken up once
+(`policy/talk-review.toml`). A talk heard nothing from for `stale_ms` counts as over. With the supervisor's
+`liveReview` off, or where nobody spoke, the review row is only closed; while the setting cannot be read, it waits.
+
+Otherwise the talk's supervisor is handed one quiet instruction in the talk's room, published `talk-review`:
+
+- **What is counted:** lines taken back, refusals and words unsaid by code, a changed or failed voice, words spoken
+  over the agent's, late and missing answers, and each answer's stages. An answer is waited for from the end of what
+  was said on without one between.
+- **What the agent judges:** the talk's lines, the latest `lines_most` of them, a line taken back among them.
+- **What it does:** mends how it speaks and the two waiting times, files a defect of the product on the items, and
+  tells the account's private room in a line or two; where nothing was wrong it says nothing.
+
+The row is held while any talk stands or its agent works on something else. A talk that begins asks the agency to
+interrupt the round carrying it, again at each pass until it ends; the row comes back and is handed after the talk.
+
 ### Who answers
 
 The supervisor's `liveAnswer` picks it: `separate`, also where it says nothing, a session of the talk's own on a lane

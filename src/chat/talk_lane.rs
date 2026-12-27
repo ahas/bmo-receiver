@@ -75,7 +75,10 @@ pub async fn told_of_work(receiver: &Receiver, agent: &str) -> bool {
 }
 
 // Bounded, since a round waits on what it says.
-async fn supervisor_read(receiver: &Receiver, agent: &str) -> Result<Option<Agent>, PortFailure> {
+pub(super) async fn supervisor_read(
+  receiver: &Receiver,
+  agent: &str,
+) -> Result<Option<Agent>, PortFailure> {
   let agency = receiver.units().agency.clone();
 
   answered_within(receiver.answer_within(), "the supervisor's settings", agency.supervisor(agent)).await
@@ -236,6 +239,11 @@ impl Lanes {
   /// Whether a talk answered apart stands in the room.
   pub fn stands(&self, room: i64) -> bool {
     self.held().rooms.contains_key(&room)
+  }
+
+  /// Whether any room's talk was let go by its web and is not yet given up.
+  pub fn any_awaited(&self) -> bool {
+    self.held().rooms.values().any(|apart| apart.awaited)
   }
 
   /// Whether the room's talk was let go by its web and is not yet given up.

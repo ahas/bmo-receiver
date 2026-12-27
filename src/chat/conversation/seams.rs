@@ -36,6 +36,8 @@ pub enum CutBy {
   Agency,
   /// The rest closed the agent's road while the round worked.
   Rest,
+  /// A live talk began while the round carried a talk's review.
+  Talk,
 }
 
 impl CutBy {
@@ -44,6 +46,7 @@ impl CutBy {
     match self {
       CutBy::Agency => "agency",
       CutBy::Rest => "rest",
+      CutBy::Talk => "talk",
     }
   }
 }
