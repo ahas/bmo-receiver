@@ -25,6 +25,7 @@ use receiver_policy::roads::ROADS;
 use receiver_policy::roles::ROLES;
 use receiver_policy::scripts::SCRIPTS;
 use receiver_policy::talk::TALK;
+use receiver_policy::talk_review::TALK_REVIEW;
 use receiver_policy::tool_host::TOOL_HOST;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_policy::wake::WAKE;
@@ -38,7 +39,7 @@ fn parts() -> Vec<&'static str> {
   let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*SCRIPTS);
   let _ = (&*ALERTS, &*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
-  let _ = (&*PERSON_JOINS, &*RESENDS, &*OUTPUT_LANGUAGE, &*BRAIN_SIGNALS);
+  let _ = (&*PERSON_JOINS, &*RESENDS, &*OUTPUT_LANGUAGE, &*BRAIN_SIGNALS, &*TALK_REVIEW);
 
   vec![
     "alerts.toml",
@@ -66,6 +67,7 @@ fn parts() -> Vec<&'static str> {
     "roles.toml",
     "room-moves.toml",
     "scripts.toml",
+    "talk-review.toml",
     "talk.toml",
     "tool-host.toml",
     "voice-briefing.toml",
