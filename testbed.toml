@@ -31,7 +31,11 @@ korean_ledger = "korean-ledger.json"
 base_libraries = ["bmo-app-attach", "bmo-app-call", "bmo-app-openapi", "bmo-app-record", "bmo-app-settings", "bmo-app-store", "bmo-app-testing", "bmo-app-transport", "bmo-text", "bmo-chat", "bmo-chat-client", "bmo-chain", "bmo-secret-shapes", "bmo-ui"]
 
 [check.plugged]
-allow = [{ text = "bmo/voice_claim", why = "The receiver's own tool, which stands in this repository." }]
+allow = [
+  { text = "bmo/voice_claim", why = "The receiver's own tool, which stands in this repository." },
+  { text = "bmo-voice", why = "A deployment of it waits on a live talk; a machine without it has none to hold." },
+  { text = "bmo-ear", why = "A deployment of it waits on a live talk; a machine without it has none to hold." },
+]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
