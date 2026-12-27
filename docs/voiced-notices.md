@@ -444,6 +444,11 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   stands yet) and `code`: the engine's own code, `unreachable` where no engine is named, reached or read,
   `speaking-failed` where a taken speech failed, `speech-slow` where it did not end within the bound. A stopped
   speech and an agent with no voice tell nothing.
+- **The agent is told its words were left written.** Once the words stand as text after a speech the engine
+  refused or failed, was not reached for or did not end in time, the receiver queues the agent an instruction of kind
+  `speech-unsaid:<agent>`, published by `voice`, with the reason (`unsaid_notice`, `policy/voice-briefing.toml`):
+  on the live talk's lane where the agent holds a talk in the room. It is told once for an agent and a room until
+  words of its are heard there again. A stopped speech and an agent with no voice queue nothing.
 - **The voice briefing's switches do not govern it.** Somebody asked for it, so it is said with the whole briefing
   switched off, and it plays by itself whatever the second switch says.
 

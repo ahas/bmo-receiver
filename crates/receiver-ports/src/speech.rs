@@ -121,6 +121,9 @@ pub struct Briefing {
   /// What it speaks; none on a briefing the engine did not speak.
   #[serde(default)]
   pub text: Option<String>,
+  /// Why the engine says it failed, in one sentence; none on a briefing that did not fail.
+  #[serde(default)]
+  pub failure: Option<String>,
 }
 
 /// What the engine says of a voice print it keeps.

@@ -151,7 +151,10 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         receiver.live_talks().talk_in(chat_id, &agent)
       });
       let parts = talk.as_ref().map(|talk| talk.floor.parts());
-      let voiced = voiced(receiver, &road, reply, &text).await;
+      let (voiced, unsaid) = match voiced(receiver, &road, reply, &text).await {
+        Ok(voiced) => (voiced, None),
+        Err(reason) => (None, Some(reason)),
+      };
       let newer = || {
         let (talk, parts) = talk.as_ref().zip(parts)?;
 
@@ -178,7 +181,16 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
       }
 
       let taken = matches!(voiced, Some(Speech::Taken(_)));
+      let heard = matches!(voiced, Some(Speech::Made(_)));
       let sent = carry(receiver, road, reply, &text, fold, started, voiced).await?;
+      let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
+
+      // Told only now that the words stand in the room.
+      match unsaid {
+        Some(reason) => spoken::tell_agent(receiver, &agent, chat_id, reply.via.as_deref(), &reason).await,
+        None if heard => receiver.unsaid_told().clear(&agent, chat_id),
+        None => {}
+      }
 
       // Asked once more of a line kept ahead of its sound.
       if taken && let Some((talk, (message, words))) = newer() {
@@ -203,16 +215,24 @@ enum Speech {
 }
 
 // The answer's speech, where its round asked it said aloud and the road performs a voice note; none where it did
-// not, and none where the speech did not stand, which the journal is told, so the answer goes out written. The
-// room's record takes a message before its sound, so there the speech is not waited for.
-async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &str) -> Option<Speech> {
-  let spoken = reply.spoken.as_ref()?;
+// not, and none where the speech did not stand, which the journal is told, so the answer goes out written: an error
+// where the agent is to be told why. The room's record takes a message before its sound, so there the speech is not
+// waited for.
+async fn voiced(
+  receiver: &Receiver,
+  road: &Road,
+  reply: &OutgoingReply,
+  text: &str,
+) -> Result<Option<Speech>, String> {
+  let Some(spoken) = reply.spoken.as_ref() else {
+    return Ok(None);
+  };
   let chat_id = reply.chat_id;
 
   if !receiver.roads().facts(road).await.can("voice") {
     eprintln!("chat {chat_id}: the road answering performs no voice note, so the answer goes out written");
 
-    return None;
+    return Ok(None);
   }
 
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
@@ -224,12 +244,12 @@ async fn voiced(receiver: &Receiver, road: &Road, reply: &OutgoingReply, text: &
   };
 
   match speech {
-    Ok(speech) => Some(speech),
+    Ok(speech) => Ok(Some(speech)),
     Err(unsaid) => {
       eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {}", unsaid.why);
       tell_unsaid(receiver, chat_id, &agent, None, unsaid.code.as_deref());
 
-      None
+      unsaid.reason.map_or(Ok(None), Err)
     }
   }
 }
@@ -251,7 +271,14 @@ fn tell_unsaid(
 
 // The sound of a message kept ahead of it, added once made and carried on to the room's providers as the voice
 // note; where there is none the message is left written and carried on so. The service's stop waits for it.
-fn add_sound(receiver: &Receiver, agent: String, taken: Briefing, delivery: Delivery, text: String) {
+fn add_sound(
+  receiver: &Receiver,
+  agent: String,
+  via: Option<String>,
+  taken: Briefing,
+  delivery: Delivery,
+  text: String,
+) {
   let receiver = receiver.clone();
   let going = receiver.sends().going();
 
@@ -260,7 +287,7 @@ fn add_sound(receiver: &Receiver, agent: String, taken: Briefing, delivery: Deli
     let mut delivery = delivery;
     let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
 
-    let unsaid = match spoken::made(&receiver, chat_id, taken).await {
+    let (code, reason) = match spoken::made(&receiver, chat_id, taken).await {
       Ok(voiced) => {
         let send = ChatSend::Voice {
           audio: FileBody::Inline(voiced.sound),
@@ -275,8 +302,9 @@ fn add_sound(receiver: &Receiver, agent: String, taken: Briefing, delivery: Deli
         }
 
         delivery.carried = Carried::Send(send);
+        receiver.unsaid_told().clear(&agent, chat_id);
 
-        None
+        (None, None)
       }
       Err(unsaid) => {
         eprintln!("chat {chat_id}: the answer was not said aloud, so it stays written: {}", unsaid.why);
@@ -295,7 +323,7 @@ fn add_sound(receiver: &Receiver, agent: String, taken: Briefing, delivery: Deli
 
         delivery.carried = Carried::words(&text);
 
-        unsaid.code
+        (unsaid.code, unsaid.reason)
       }
     };
 
@@ -305,8 +333,12 @@ fn add_sound(receiver: &Receiver, agent: String, taken: Briefing, delivery: Deli
     }
 
     receiver.news().publish(&crate::events::message_changed(chat_id, message_id));
-    tell_unsaid(&receiver, chat_id, &agent, Some(message_id), unsaid.as_deref());
+    tell_unsaid(&receiver, chat_id, &agent, Some(message_id), code.as_deref());
     receiver.speech().deliver(&delivery).await;
+
+    if let Some(reason) = reason {
+      spoken::tell_agent(&receiver, &agent, chat_id, via.as_deref(), &reason).await;
+    }
   });
 }
 
@@ -485,7 +517,7 @@ async fn carry(
     }
     (Some(Speech::Taken(taken)), Some(delivery)) => {
       spoken::name_line(receiver, chat_id, taken.id, message_id).await;
-      add_sound(receiver, agent.clone(), taken, delivery, text.to_owned());
+      add_sound(receiver, agent.clone(), reply.via.clone(), taken, delivery, text.to_owned());
     }
     _ => {}
   }

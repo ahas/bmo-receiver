@@ -610,6 +610,7 @@ pub struct Receiver {
   loop_pace: LoopPace,
   moves: Arc<crate::room_moves::Moves>,
   live_talks: crate::chat::live::Talks,
+  unsaid_told: crate::chat::spoken::UnsaidTold,
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_pace: (Duration, Duration),
@@ -796,6 +797,7 @@ impl Receiver {
       loop_pace: LoopPace::default(),
       moves: Arc::default(),
       live_talks: Default::default(),
+      unsaid_told: Default::default(),
       talk_lanes: Default::default(),
       note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
       talk_pace: (
@@ -1120,6 +1122,11 @@ impl Receiver {
   /// How long a live talk answered apart is held for a reconnect, and how long it may hear nothing.
   pub fn talk_pace(&self) -> (Duration, Duration) {
     self.talk_pace
+  }
+
+  /// The agents told that their words were not said aloud (docs/voiced-notices.md, 「An answer said aloud」).
+  pub fn unsaid_told(&self) -> &crate::chat::spoken::UnsaidTold {
+    &self.unsaid_told
   }
 
   /// The live talks answered apart.

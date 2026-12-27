@@ -27,6 +27,8 @@ pub struct StandInVoice {
   /// The code every briefing is refused with, where the test has the engine refuse them.
   pub declining: Mutex<Option<String>>,
   pub state: Mutex<String>,
+  /// The sentence a briefing is read with as why it failed.
+  pub failure: Mutex<Option<String>>,
   /// The state of each briefing the test or a stop gave one of its own, by its id.
   pub states: Mutex<BTreeMap<i64, String>>,
   /// Held by a test, every briefing handed over waits for it to be let go before it is taken.
@@ -57,6 +59,7 @@ impl StandInVoice {
       refusing: Mutex::default(),
       refusing_unspoken: AtomicBool::default(),
       knowing_no_alerts: AtomicBool::default(),
+      failure: Mutex::default(),
       declining: Mutex::default(),
       state: Mutex::new("waiting".to_owned()),
       states: Mutex::default(),
@@ -210,6 +213,7 @@ impl SpeechEngine for StandInVoice {
         state: "waiting".to_owned(),
         synthesis_id: Some(id),
         text: Some(briefed[at].text.clone()),
+        failure: None,
       })
     })
   }
@@ -236,6 +240,7 @@ impl SpeechEngine for StandInVoice {
             state: self.state_of(at as i64 + 1),
             synthesis_id: Some(at as i64 + 1),
             text: Some(one.text),
+            failure: None,
           })
           .collect(),
       )
@@ -269,6 +274,7 @@ impl SpeechEngine for StandInVoice {
           state: self.state_of(at as i64 + 1),
           synthesis_id: Some(at as i64 + 1),
           text: Some(one.text),
+          failure: None,
         })
         .filter(|one| one.kind == kind && ["waiting", "speaking"].contains(&one.state.as_str()))
         .map(|one| Briefing {
@@ -305,6 +311,7 @@ impl SpeechEngine for StandInVoice {
           state: "stopped".to_owned(),
           synthesis_id: Some(at as i64 + 1),
           text: Some(one.text),
+          failure: None,
         })
         .collect();
       let mut states = self.states.lock().unwrap();
@@ -331,6 +338,7 @@ impl SpeechEngine for StandInVoice {
         state: self.state_of(briefing_id),
         synthesis_id: Some(briefing_id),
         text: self.briefed().get(briefing_id as usize - 1).map(|one| one.text.clone()),
+        failure: self.failure.lock().unwrap().clone(),
       })
     })
   }

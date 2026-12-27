@@ -3,10 +3,13 @@
 //! kind `speech`, the agent speaking as itself, which a listener showing the speaker plays, and the note goes out
 //! on the room's road with the words beside it, the same send every other `say` of the round makes.
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_policy::fill_marks;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
 use receiver_ports::speech::{Briefing, BriefingAlert, NewBriefing, NewConversion, SpeechEngine};
@@ -15,6 +18,7 @@ use room_calls::sends::{AlertMark, SpeakInput};
 
 use super::alerts::{Words, planned};
 use super::briefing::voice_of;
+use super::instructions::{self, Addressed, Queued};
 use super::output_language::spoken_code;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::receiver::Receiver;
@@ -36,6 +40,12 @@ const SPEAKING_FAILED: &str = "speaking-failed";
 
 /// The code of a speech that did not end within the policy's bound.
 const SPEECH_SLOW: &str = "speech-slow";
+
+/// The kind of the instruction telling an agent its words were not said aloud, each agent's its own.
+const UNSAID_KIND: &str = "speech-unsaid";
+
+/// The unit that instruction is published by.
+const UNSAID_PUBLISHER: &str = "voice";
 
 /// How a round's answer goes out said aloud: the emotion it is said with, where the round named one, the spoken
 /// words the caller wrote, the language the engine is named, the words said `instead` of written words that are not
@@ -59,29 +69,115 @@ pub struct Voiced {
   pub sound: Vec<u8>,
 }
 
-/// Why a speech was not said: the sentence for the journal and the code a talk's screens are told, none where the
-/// speech was stopped or the agent has no voice.
+/// Why a speech was not said: the sentence for the journal, and the code a talk's screens are told with the reason
+/// the agent is told, both none where the speech was stopped or the agent has no voice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unsaid {
   pub code: Option<String>,
+  pub reason: Option<String>,
   pub why: String,
 }
 
 impl Unsaid {
-  fn coded(code: &str, why: String) -> Self {
+  fn coded(code: &str, reason: String, why: String) -> Self {
     Self {
       code: Some(code.to_owned()),
+      reason: Some(reason),
       why,
     }
   }
 
-  // The engine's own code where it refused with one.
+  fn silent(why: String) -> Self {
+    Self {
+      code: None,
+      reason: None,
+      why,
+    }
+  }
+
+  // The engine's own code where it refused with one; the failure's own words stay in the journal.
   fn called(failure: &PortFailure, why: String) -> Self {
-    Self::coded(failure.code().unwrap_or(UNREACHABLE), why)
+    match failure.code() {
+      Some(code) => Self::coded(code, format!("the voice engine refused it ({code})"), why),
+      None => Self::coded(UNREACHABLE, "the voice engine gave no answer".to_owned(), why),
+    }
   }
 
   fn unnamed_engine() -> Self {
-    Self::coded(UNREACHABLE, "no voice engine is named".to_owned())
+    let why = "no voice engine is named".to_owned();
+
+    Self::coded(UNREACHABLE, why.clone(), why)
+  }
+
+  // A speech the engine took and ended without a sound: a stopped one is nobody's failure.
+  fn ended(speech: &Briefing) -> Self {
+    let why = format!("speech {} {} in the voice engine", speech.id, speech.state);
+
+    if speech.state != "failed" {
+      return Self::silent(why);
+    }
+
+    let reason = speech.failure.clone().unwrap_or_else(|| "the voice engine did not say why".to_owned());
+
+    Self::coded(SPEAKING_FAILED, reason.clone(), format!("{why}: {reason}"))
+  }
+}
+
+/// The agents told in a room that their words were not said aloud there, each until words of its are heard there.
+#[derive(Clone, Default)]
+pub struct UnsaidTold(Arc<Mutex<HashSet<(String, i64)>>>);
+
+impl UnsaidTold {
+  // Whether this is the first failure since the agent was last heard in the room, which it is now marked told of.
+  fn mark(&self, agent: &str, chat_id: i64) -> bool {
+    self
+      .0
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .insert((agent.to_owned(), chat_id))
+  }
+
+  /// The agent's words heard in the room, or a telling that was not queued: the next failure is told.
+  pub fn clear(&self, agent: &str, chat_id: i64) {
+    self
+      .0
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .remove(&(agent.to_owned(), chat_id));
+  }
+}
+
+/// The agent told, once until it is heard there again, that its words stand written in the room and why: on its live
+/// talk's lane where it holds one there, and on the road `via` its round was read on.
+pub async fn tell_agent(receiver: &Receiver, agent: &str, chat_id: i64, via: Option<&str>, reason: &str) {
+  if !receiver.unsaid_told().mark(agent, chat_id) {
+    return;
+  }
+
+  let text = fill_marks(&VOICE_BRIEFING.unsaid_notice, &[("reason", reason.trim_end_matches('.'))]);
+  let kind = format!("{UNSAID_KIND}:{agent}");
+  let lane = match receiver.live_talks().talk_in(chat_id, agent) {
+    Some(_) => Addressed::Live,
+    None => Addressed::Room,
+  };
+  let queued = Queued {
+    kind: Some(&kind),
+    publisher: Some(UNSAID_PUBLISHER),
+    via,
+    lane,
+    ..Queued::default()
+  };
+
+  match instructions::queue(receiver.db(), agent, chat_id, &text, &queued).await {
+    Ok(_) => {
+      if let Some(pass) = receiver.pass() {
+        pass.kick();
+      }
+    }
+    Err(why) => {
+      receiver.unsaid_told().clear(agent, chat_id);
+      eprintln!("chat {chat_id}: {agent} was not told its words were not said aloud: {}", why.detail);
+    }
   }
 }
 
@@ -263,10 +359,9 @@ pub async fn taken(
   key: Option<String>,
 ) -> Result<Briefing, Unsaid> {
   let engine = receiver.units().speech_engine().await.ok_or_else(Unsaid::unnamed_engine)?;
-  let voice = voice_of(receiver, agent).await.ok_or_else(|| Unsaid {
-    code: None,
-    why: format!("{agent} has no voice"),
-  })?;
+  let voice = voice_of(receiver, agent)
+    .await
+    .ok_or_else(|| Unsaid::silent(format!("{agent} has no voice")))?;
   let service = live_service(receiver, agent, chat_id).await;
   let text = spoken.instead.as_deref().unwrap_or(text);
   // A registered service's sound is its own, and the engine joins none into it.
@@ -312,12 +407,7 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
   loop {
     match standing.state.as_str() {
       "done" => break,
-      "failed" | "stopped" => {
-        return Err(Unsaid {
-          code: (standing.state == "failed").then(|| SPEAKING_FAILED.to_owned()),
-          why: format!("speech {} {} in the voice engine", standing.id, standing.state),
-        });
-      }
+      "failed" | "stopped" => return Err(Unsaid::ended(&standing)),
       _ if started.elapsed() >= within => {
         if let Err(why) = engine.stop_in(chat_id, SPEECH).await {
           eprintln!("chat {chat_id}: speech {} was not stopped: {why}", standing.id);
@@ -325,6 +415,7 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
 
         return Err(Unsaid::coded(
           SPEECH_SLOW,
+          format!("the speech did not end within {} seconds", within.as_secs()),
           format!("speech {} did not end within {} seconds", standing.id, within.as_secs()),
         ));
       }

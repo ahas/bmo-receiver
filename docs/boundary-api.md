@@ -508,7 +508,7 @@ sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/
 speech went out as; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
 the whole voice briefing is switched off, while a full reading a person asked for goes on, and with `chatId` and
 `kind` `speech`, a room's speech the receiver waited on past its bound. The voice an agent speaks in is the `voice`
-its agency registration names. The receiver reads `id`, `state`, `kind` and `synthesisId` of a briefing, and the
+its agency registration names. The receiver reads `id`, `state`, `kind`, `synthesisId` and the `failure` of a failed briefing, and the
 sound of a speech alone: listeners read a summary's sound, and every briefing's events, from the engine.
 
 ### The touch slot

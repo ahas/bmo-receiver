@@ -14,6 +14,8 @@ pub struct VoiceBriefing {
   pub speech_within_ms: u64,
   /// How long a line's translation into its briefing language is waited for, in milliseconds.
   pub translate_within_ms: u64,
+  /// What an agent is told once its spoken words were left written, `{reason}` saying why.
+  pub unsaid_notice: String,
 }
 
 crate::part!(pub VOICE_BRIEFING: VoiceBriefing = "voice-briefing.toml");

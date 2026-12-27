@@ -54,6 +54,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     state: state.to_owned(),
     synthesis_id: None,
     text: None,
+    failure: None,
   };
 
   assert_eq!(

@@ -19,6 +19,7 @@ use bmo_receiver::chat::briefing::{line_opening, speak_summary};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::Talk;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::spoken::tell_agent;
 use bmo_receiver::chat::talk_lane;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
@@ -1722,6 +1723,14 @@ async fn in_a_record_room_words_whose_sound_fails_are_left_written_and_carried_s
   assert!(sounds(&owner).await.is_empty());
   assert_eq!(texts(&owner), [WORDS.to_owned()]);
   assert!(voice_notes(&owner).is_empty());
+
+  let told = tokio::time::timeout(Duration::from_secs(5), async {
+    while tellings(&owner).await.len() != 1 {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  });
+
+  told.await.expect("the agent was not told its words stayed written");
   owner.session.let_go();
 }
 
@@ -2361,5 +2370,74 @@ async fn a_full_brief_replaces_a_standing_reading_in_another_language() {
   }
 
   assert_eq!(owner.standing.voice.briefed().len(), 2);
+  owner.session.let_go();
+}
+
+// Every telling that words were not said aloud, as its agent, lane and words.
+async fn tellings(owner: &Owner) -> Vec<String> {
+  owner
+    .scratch
+    .texts(
+      r#"SELECT "agent" || '|' || "publisher" || '|' || COALESCE("lane", 'room') || '|' || "text"
+         FROM "instructions" WHERE "kind" LIKE 'speech-unsaid:%' ORDER BY "id""#,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn an_agent_is_told_once_that_its_words_stayed_written_until_it_is_heard_again() {
+  let owner = speaking_round().await;
+  let engine = &owner.standing.voice;
+  let fails = |state: &str, why: &str| {
+    *engine.state.lock().unwrap() = state.to_owned();
+    *engine.failure.lock().unwrap() = Some(why.to_owned());
+  };
+
+  fails("stopped", "");
+  sent(&owner, OWNER, speak("Stopped before it was heard.", None)).await;
+  assert!(tellings(&owner).await.is_empty(), "a stopped speech is nobody's failure");
+
+  fails("failed", "The reader was not up.");
+  sent(&owner, OWNER, speak("The first one left written.", None)).await;
+  assert_eq!(texts(&owner).len(), 2, "the words are in the room");
+
+  sent(&owner, OWNER, speak("The second one left written.", None)).await;
+
+  let told = tellings(&owner).await;
+
+  assert_eq!(told.len(), 1, "{told:#?}");
+  assert!(told[0].starts_with(&format!("{AGENT}|voice|room|")), "{}", told[0]);
+  assert!(told[0].contains("The reader was not up"), "{}", told[0]);
+
+  *engine.state.lock().unwrap() = "done".to_owned();
+  sent(&owner, OWNER, speak("Heard again.", None)).await;
+  fails("failed", "The card stayed busy.");
+  sent(&owner, OWNER, speak("Left written after being heard.", None)).await;
+
+  let told = tellings(&owner).await;
+
+  assert_eq!(told.len(), 2, "{told:#?}");
+  assert!(told[1].contains("The card stayed busy"), "{}", told[1]);
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn an_agent_in_a_live_talk_is_told_on_the_talks_lane_and_another_agents_telling_stays() {
+  let owner = record_room().await;
+  let receiver = owner.standing.receiver.clone();
+
+  open_talk(&owner);
+  tell_agent(&receiver, AGENT, ROOM, None, "the engine refused it").await;
+  tell_agent(&receiver, "agent-b", ROOM, None, "the engine refused it").await;
+
+  let told = owner
+    .scratch
+    .texts(
+      r#"SELECT "agent" || ' ' || COALESCE("lane", 'room') FROM "instructions"
+         WHERE "kind" LIKE 'speech-unsaid:%' AND "let_go" IS NULL ORDER BY "id""#,
+    )
+    .await;
+
+  assert_eq!(told, [format!("{AGENT} live"), "agent-b room".to_owned()]);
   owner.session.let_go();
 }

@@ -15,3 +15,7 @@ speech_within_ms = 600000
 # How long the translation of words read aloud into a briefing's language is waited for before nothing is read, in
 # milliseconds (docs/voiced-notices.md, 「The language a briefing is read in」).
 translate_within_ms = 60000
+
+# What an agent is told when words it asked to have said aloud stand as text instead (docs/voiced-notices.md,
+# 「An answer said aloud」). `{reason}` is why.
+unsaid_notice = "Your words in this room were not said aloud; they stand there as text. Why: {reason}. Whoever was waiting to hear you heard nothing, so tell them. You are not told again until your words are heard there."
