@@ -38,14 +38,19 @@ fn pauses(talk: &Talking) -> Vec<String> {
 #[tokio::test]
 async fn a_pause_after_news_asks_the_answering_session_for_it_once() {
   for way in WAYS {
-    // The round the pause opens, after the news' round and the talk's opening one where it has a session apart.
-    let held = if way == LIVE { 3 } else { 2 };
-    let talk = quiet_talk(answering().holding_sends(&[held]), way).await;
+    let talk = quiet_talk(answering(), way).await;
+    let floor = talk.front.receiver().live_talks().talk_in(ROOM, AGENT).unwrap();
 
+    // Words being heard put the pause off until the news' rounds, however many, are over.
+    floor.floor.hearing(now_ms());
     for news in ["the bench is built", "the chart is drawn"] {
       queued(&talk, way, news, Queued::default()).await;
     }
     talk.pass().await;
+    talk.reaches("the chart is drawn").await;
+    talk.rests().await;
+    talk.session.hold_next();
+    floor.floor.unheard();
     until("the wake", || !pauses(&talk).is_empty()).await;
     until("the round telling it", || talk.session.working()).await;
     // The round may speak: it is no quiet one.

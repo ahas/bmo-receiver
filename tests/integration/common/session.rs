@@ -293,6 +293,11 @@ impl StandInSession {
     *self.says.lock().unwrap() = Some((receiver, agent.to_owned(), via.to_owned()));
   }
 
+  /// The next send stands working once it started, until `let_go`.
+  pub fn hold_next(&self) {
+    *self.holding.lock().unwrap() = 1;
+  }
+
   /// The send standing working ends.
   pub fn let_go(&self) {
     self.let_go.notify_one();
