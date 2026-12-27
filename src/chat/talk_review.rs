@@ -1,4 +1,4 @@
-//! What a live talk is looked back over by (docs/messages.md, 「Looking back over a talk」): its review row and the
+//! What a live talk is looked back over by (docs/messages.md, 「What a talk is looked back over by」): its review row and the
 //! traces of what went wrong in it. A trace holds a kind, a code and numbers, never a word that was said, and one
 //! that cannot be written holds nothing up: the journal is told.
 

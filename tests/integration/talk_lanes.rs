@@ -1953,16 +1953,11 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_taken_back_and_the_talk
 
   let heard = json!({ "type": "part", "id": 1, "text": "no wait", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
 
-  let answer = talk.answered_to(heard, 0, None).await;
-
-  assert_eq!(answer["withdrawn"], json!([{ "messageId": line }]));
+  assert_eq!(talk.answered_to(heard, 0, None).await["withdrawn"], json!([{ "messageId": line }]));
   assert!(rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
   assert_eq!(
     traces(&talk.scratch).await,
-    [
-      format!("voice|own|{line}|{{}}"),
-      format!("taken-back|outdated|{line}|{{\"newer\":{}}}", answer["messageId"]),
-    ]
+    [format!("voice|own|{line}|{{}}"), format!("taken-back|outdated|{line}|{{}}"),]
   );
   talk.reaches("was not heard").await;
   assert_eq!(talk.handed("was not heard"), [LIVE]);

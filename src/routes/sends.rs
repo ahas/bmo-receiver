@@ -352,7 +352,7 @@ async fn said(
       },
     )
     .await
-    // What ends in the room's own gates traces itself (`chat::reply`).
+    // Once given to the room, only a hold for newer words is traced, where it is made (`chat::reply`).
     .map_err(|why| Unspoken { code: None, why })?;
 
   lines.push(fill_marks(
@@ -593,7 +593,10 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
         json!({ "lines": lines })
       }
       Err(why) => {
-        trace_refused(&receiver, &asked, &why).await;
+        // With the exchange off this is the working session's line, none of the talk's.
+        if !silent {
+          trace_refused(&receiver, &asked, &why).await;
+        }
 
         json!({ "lines": [], "refusal": why.why })
       }

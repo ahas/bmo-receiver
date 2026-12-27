@@ -623,7 +623,7 @@ pub async fn withdraw(
       line: Some(*line),
       kind: Kind::TakenBack,
       code: "outdated",
-      numbers: &[("newer", message)],
+      numbers: &[],
     };
 
     talk_review::trace(receiver.db(), outdated).await;
