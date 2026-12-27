@@ -2,7 +2,7 @@
 //! the room's agents with no answer waited on, who spoke it, and a voice claimed by its speaker.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -88,8 +88,15 @@ fn speaker(key: Option<&str>, unknown: Option<i64>, number: i64, utterance: u64)
   })
 }
 
+// The hearing numbers no two parts or sounds alike.
+fn numbered() -> i64 {
+  static NEXT: AtomicI64 = AtomicI64::new(1);
+
+  NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 fn said(text: &str, speaker: Option<Value>) -> Value {
-  json!({ "type": "part", "id": 1, "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": speaker })
+  json!({ "type": "part", "id": numbered(), "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": speaker })
 }
 
 // A part posted to a talk of the room with these further form fields.
@@ -274,7 +281,8 @@ async fn a_part_is_kept_as_said_and_wakes_the_room_and_its_line_says_how_it_was_
 async fn heard_sound(front: &Front, names: &[&str]) -> i64 {
   let labels: Vec<Value> =
     names.iter().map(|name| json!({ "name": name, "code": "dog", "score": 0.5 })).collect();
-  let sound = json!({ "type": "sound", "id": 1, "from": 0, "to": 16_000, "sounds": labels }).to_string();
+  let sound =
+    json!({ "type": "sound", "id": numbered(), "from": 0, "to": 16_000, "sounds": labels }).to_string();
   let talk = format!("{ROOM}-0");
   let (status, answer) = posted(front, ROOM, "live-sounds", &talk, &[("sound", &sound)]).await;
 
@@ -379,6 +387,56 @@ async fn a_talk_stands_only_while_its_sound_comes_and_words_are_said_or_it_was_j
   assert_eq!(deleted(&front, ROOM, OWNERS_ACCOUNT, 0).await, StatusCode::OK);
   assert_eq!(standing(now_ms()), 1, "its web may still come back");
   assert_eq!(standing(now_ms() + 61_000), 0);
+}
+
+#[tokio::test]
+async fn a_part_posted_again_after_its_answer_was_lost_stands_once_and_is_answered_alike() {
+  let (scratch, front) = front().await;
+  let talk = format!("{ROOM}-0");
+
+  assert_eq!(opened(&front, ROOM).await.1["kept"], json!(0));
+
+  let mut heard = said("the kettle is on", Some(speaker(None, Some(3), 1, 1)));
+
+  heard["end"] = json!(40_000);
+
+  let (_, first) = sent(&front, ROOM, &talk, &heard, &[]).await;
+  let (status, again) = sent(&front, ROOM, &talk, &heard, &[]).await;
+
+  assert_eq!((status, &again), (StatusCode::OK, &first));
+
+  // The talk opened again, as after a restart, still knows it and says how far it was kept.
+  assert_eq!(opened(&front, ROOM).await.1["kept"], json!(40_000));
+  assert_eq!(sent(&front, ROOM, &talk, &heard, &[]).await.1, first);
+  assert_eq!(first["unknown"], json!(3), "{first}");
+  assert_eq!(lines(&scratch).await, ["the kettle is on|live"]);
+  assert_eq!(front.standing.waking.woken().len(), 1);
+}
+
+#[tokio::test]
+async fn a_sound_posted_or_heard_again_stands_once() {
+  let (scratch, front) = front().await;
+  let talk = format!("{ROOM}-0");
+  let sound = |id: i64, start: u64, name: &str| {
+    json!({ "type": "sound", "id": id, "start": start, "end": start + 16_000,
+      "sounds": [{ "name": name, "code": "dog", "score": 0.5 }] })
+    .to_string()
+  };
+  let post = async |sound: String| posted(&front, ROOM, "live-sounds", &talk, &[("sound", &sound)]).await.1;
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let first = post(sound(numbered(), 0, "Dog")).await;
+
+  // Heard again from the same sound by a new hearing, under a number of its own.
+  assert_eq!(post(sound(numbered(), 800, "Dog")).await, first);
+  // Another sound over the same span is one of its own, and so is the same sound later on.
+  assert_ne!(post(sound(numbered(), 0, "Knock")).await, first);
+  assert_ne!(post(sound(numbered(), 64_000, "Dog")).await, first);
+  assert_eq!(
+    lines(&scratch).await,
+    ["sound: Dog|live-sound", "sound: Knock|live-sound", "sound: Dog|live-sound"]
+  );
 }
 
 #[tokio::test]

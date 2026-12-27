@@ -312,6 +312,8 @@ async fn words_of_another_room_an_agents_line_and_a_talks_sound_hold_nothing() {
       score: 0.9,
     }],
     woke: true,
+    id: None,
+    span: None,
   };
 
   keep_sound(room.scratch.db(), OWNER, 6, &noise).await.unwrap();

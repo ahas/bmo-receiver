@@ -68,6 +68,12 @@ pub struct Part {
   /// The sounds heard before it that woke nobody.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub sounds: Vec<Unheard>,
+  /// The hearing's number for it, by which the same part posted again is known.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub id: Option<i64>,
+  /// The sample of all the talk's sound it ends before.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub end: Option<u64>,
 }
 
 /// One label of a sound, as the engine tells it.
@@ -85,6 +91,12 @@ pub struct Noise {
   pub sounds: Vec<Label>,
   /// Whether it woke the room as it came; one that did not waits for the talk's next part.
   pub woke: bool,
+  /// The hearing's number for it, as a part's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub id: Option<i64>,
+  /// The samples of all the talk's sound it begins at and ends before.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub span: Option<(u64, u64)>,
 }
 
 impl Noise {
@@ -384,6 +396,85 @@ pub async fn lately_said(db: &DatabaseConnection, talk: &Talk) -> Result<Vec<Str
   Ok(lines)
 }
 
+/// A kept part's message and who it was labelled as said by.
+pub struct KeptPart {
+  pub message_id: i64,
+  pub speaker: Option<String>,
+  pub unknown: Option<i64>,
+}
+
+/// The talk's part the hearing numbered `id`, one since taken out of the room included.
+pub async fn kept_part(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: &str,
+  id: i64,
+) -> Result<Option<KeptPart>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "message_id", "heard_speaker", "heard_unknown" FROM "messages"
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3
+         AND ("live"::jsonb ->> 'id')::bigint = $4 LIMIT 1"#,
+    vec![chat_id.into(), LIVE.into(), talk.into(), id.into()],
+  )
+  .await?;
+
+  row
+    .map(|row| {
+      Ok(KeptPart {
+        message_id: row.try_get("", "message_id")?,
+        speaker: row.try_get("", "heard_speaker")?,
+        unknown: row.try_get("", "heard_unknown")?,
+      })
+    })
+    .transpose()
+}
+
+/// The message the talk already keeps this sound as: one of the same number, or one of a same name that lies over
+/// its span, which is the same sound heard again.
+pub async fn kept_sound(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  noise: &Noise,
+) -> Result<Option<i64>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "message_id", "live" FROM "messages"
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3
+       ORDER BY "rowid" DESC LIMIT 20"#,
+    vec![chat_id.into(), SOUND.into(), noise.talk.clone().into()],
+  )
+  .await?;
+  let names = noise.names();
+
+  for row in &rows {
+    let kept: Noise = read(&row.try_get::<String>("", "live")?)?;
+    let numbered = noise.id.is_some() && kept.id == noise.id;
+    let over = matches!((noise.span, kept.span), (Some((from, to)), Some((began, ended))) if from < ended && began < to)
+      && kept.names().iter().any(|name| names.contains(name));
+
+    if numbered || over {
+      return Ok(Some(row.try_get("", "message_id")?));
+    }
+  }
+
+  Ok(None)
+}
+
+/// The sample of all the talk's sound its kept parts reach, 0 before the first.
+pub async fn kept_to(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<u64, Fault> {
+  let row = one(
+    db,
+    r#"SELECT MAX(("live"::jsonb ->> 'end')::bigint) AS "to" FROM "messages"
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3"#,
+    vec![chat_id.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+  let to: Option<i64> = row.map(|row| row.try_get("", "to")).transpose()?.flatten();
+
+  Ok(to.and_then(|to| u64::try_from(to).ok()).unwrap_or_default())
+}
+
 /// When the talk's speaker last stopped, none before its first part.
 pub async fn last_said(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<Option<i64>, Fault> {
   let row = one(
@@ -542,7 +633,7 @@ pub struct Talk {
   /// What the agent talked to is called by.
   pub called: Vec<String>,
   /// Held while a part is kept and handed to the room, so a talk's parts go in one at a time.
-  pub order: tokio::sync::Mutex<()>,
+  pub order: Arc<tokio::sync::Mutex<()>>,
   pub floor: talk_floor::Floor,
 }
 
@@ -649,6 +740,8 @@ impl Talks {
 
     if let Some(before) = before {
       talk.floor = before.floor.clone();
+      // A talk opened again under its name waits for the part still being kept under it.
+      talk.order = before.order.clone();
     }
 
     talk.key = name.clone();

@@ -1544,7 +1544,10 @@ impl Talking {
 
   // A part its speaker did not sound finished with.
   async fn unfinished(&self, text: &str) -> i64 {
-    let heard = json!({ "type": "part", "id": 1, "text": text, "from": 0, "to": 33_600, "more": true, "timings": {}, "speaker": null });
+    // The hearing numbers no two parts alike; these stand apart from the numbers the tests give.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1_000);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let heard = json!({ "type": "part", "id": id, "text": text, "from": 0, "to": 33_600, "more": true, "timings": {}, "speaker": null });
 
     self.says(heard, 0).await
   }

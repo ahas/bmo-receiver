@@ -55,7 +55,8 @@ struct Switched {
 
 /// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name, the voices the account
 /// knows, each as `key` and `name`, the `names` its hearing is to be told of, `betweenLinesMs`, the pause the listener
-/// leaves between two lines of the agent's own that would otherwise touch, and the `lines` its agent said last.
+/// leaves between two lines of the agent's own that would otherwise touch, and the `lines` its agent said last. `kept` is the sample
+/// of all the talk's sound its kept parts reach.
 pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
@@ -110,10 +111,16 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   // Before the talk's name is answered, so its first part already finds the lane that takes it.
   talk_lane::opened(&receiver, room, &supervisor, asked.since, speaking.sender_id).await;
 
+  let kept = {
+    let _ordered = opened.order.lock().await;
+
+    live::kept_to(receiver.db(), room, &talk).await.map_err(store)?
+  };
   let answer = json!({
     "talk": talk,
     "voices": voices,
     "names": names,
+    "kept": kept,
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
   });
 
@@ -278,6 +285,13 @@ fn heard_at(received: i64, lag: Option<i64>, ago: Option<u64>) -> i64 {
 #[serde(rename_all = "camelCase")]
 struct Sounded {
   sounds: Vec<live::Label>,
+  #[serde(default)]
+  id: Option<i64>,
+  // Where its sound begins and ends, as samples of all the talk's sound.
+  #[serde(default)]
+  start: Option<u64>,
+  #[serde(default)]
+  end: Option<u64>,
   // How long before the event it began and was last heard.
   #[serde(default)]
   began_ms: Option<u64>,
@@ -289,6 +303,11 @@ struct Sounded {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Heard {
+  #[serde(default)]
+  id: Option<i64>,
+  // Where it ends, as a sample of all the talk's sound.
+  #[serde(default)]
+  end: Option<u64>,
   text: String,
   // Where its sound begins and ends, as sample numbers of the sound of the stream.
   from: u64,
@@ -445,7 +464,7 @@ pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answ
   // A sound is no speech, so what was heard up to its end brings no words.
   talk.floor.heard(ended);
 
-  let taken = tokio::spawn(heard(receiver, name, talk, sounded.sounds, (began, ended), file));
+  let taken = tokio::spawn(heard(receiver, name, talk, sounded, (began, ended), file));
   let message = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live sound was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The sound was not kept")
@@ -460,19 +479,27 @@ async fn heard(
   receiver: Receiver,
   name: String,
   talk: Arc<live::Talk>,
-  sounds: Vec<live::Label>,
+  sounded: Sounded,
   (began, ended): (i64, i64),
   file: Incoming,
 ) -> Result<i64, String> {
   let _ordered = talk.order.lock().await;
   let room = talk.room;
-  let said = live::last_said(receiver.db(), room, &name).await.map_err(|why| why.detail)?;
-  let noise = live::Noise {
-    talk: name,
-    sounds,
-    // One over before the speaker stopped, only told of since, is no answer to what was said.
-    woke: said.is_some_and(|at| ended >= at && began - at <= CHAT_ROUND.live_lane.sound_wake_ms),
+  let mut noise = live::Noise {
+    talk: name.clone(),
+    sounds: sounded.sounds,
+    woke: false,
+    id: sounded.id,
+    span: sounded.start.zip(sounded.end),
   };
+
+  if let Some(message) = live::kept_sound(receiver.db(), room, &noise).await.map_err(|why| why.detail)? {
+    return Ok(message);
+  }
+
+  let said = live::last_said(receiver.db(), room, &name).await.map_err(|why| why.detail)?;
+  // One over before the speaker stopped, only told of since, is no answer to what was said.
+  noise.woke = said.is_some_and(|at| ended >= at && began - at <= CHAT_ROUND.live_lane.sound_wake_ms);
   let text = fill_marks(&CHAT_ROUND.shape.sound, &[("names", &noise.names().join(", "))]);
   let message = Inbound {
     text,
@@ -586,6 +613,18 @@ async fn taken(
   let _ordered = talk.order.lock().await;
   // Heard out however this ends, the part handed to the room by then where it is kept at all.
   let _heard = HeardOut(&talk, span.1);
+
+  // Posted again, its answer lost: the line it left stands, and whoever it was to wake has been or is by a restart.
+  if let Some(id) = heard.id
+    && let Some(part) =
+      live::kept_part(receiver.db(), talk.room, &name, id).await.map_err(|why| why.detail)?
+  {
+    return Ok(Labelled {
+      message: part.message_id,
+      speaker: part.speaker,
+      unknown: part.unknown,
+    });
+  }
   let spoken_over = cut.as_ref().map(|cut| cut.message_id);
   let file = file.as_kind(ChatFileKind::VoiceNote);
   let started = Instant::now();
@@ -707,6 +746,8 @@ async fn kept(
     hear_ms: heard.timings["settledMs"].as_i64(),
     rested: false,
     sounds: live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
+    id: heard.id,
+    end: heard.end,
   };
 
   live::keep_part(receiver.db(), room, kept.message_id, &part)

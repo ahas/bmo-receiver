@@ -211,6 +211,9 @@ talk」).
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.
+- **Sound given twice is said once:** a part or a sound posted again, or a sound heard again after a break, is
+  known by what the talk already keeps (`docs/api.md`, 「The live talk」). The `kept` a talk is opened with is how
+  far its caller need not have the hearing listen again.
 - **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
   event's `beganMs` and the caller's `lag`. A part also keeps when its speaker stopped, which the wait for its answer
   and a sound's wake are counted from.
