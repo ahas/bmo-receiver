@@ -10,7 +10,8 @@ at once, in the room `chat` names.
   them for the ear.
 - `spoken`: the words the voice says in place of `text`; default: none, said as the conversion makes them. In
   Korean or English, only where the conversion left a word it could not read (see "How the voice reads `text`"); in
-  any other language, see "A language other than Korean or English".
+  any other language, see "A language other than Korean or English". A line you truly hesitate over takes one too
+  (see "A hesitation").
 - `language`: the language the words are said in, as a tag such as `ja`, `zh-CN` or `de`; default: the language of
   the words. Name it wherever that language is neither Korean nor English.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
@@ -42,7 +43,7 @@ and a Latin word left that way is read badly or not at all. You are the one who 
 goes out. These steps are for a Korean line; an English one is refined the same way, in English words.
 
 1. Write `text` for the eye, as you would write it in the room.
-2. Where `text` holds no Latin word, code, path or address, send no `spoken`.
+2. Where `text` holds no Latin word, code, path or address, send no `spoken` unless it takes a hesitation.
 3. Where it holds one, and a memory tells you a way to see the conversion first, use that before you send, and send
    no `spoken` where it leaves no word.
 4. Only where a word is left unread, write the whole line as `spoken`: those words in Korean sounds, and everything
@@ -58,7 +59,8 @@ did not look at is never refused for them.
 The voice engine has reading rules for Korean and English alone. In any other language, name `language`; a Latin-script
 line with none, German or French, is read as English.
 
-- Where `text` holds no figures, item number, code, path or address, send `text` alone.
+- Where `text` holds no figures, item number, code, path or address, send `text` alone unless it takes a
+  hesitation.
 - Where it holds any, write the whole line in `spoken` as a speaker of that language says it, in that language's own
   letters, every such part written out in words. No conversion needs a look first.
 
@@ -76,11 +78,18 @@ room still reads `text`. It is not held against `text` by the engine's check, an
 conversion first. In a voice language other than Korean or English, its figures and codes are written out as above;
 `language` is left out, the voice language being named for you.
 
+## A hesitation
+
+Where you are truly thinking or thrown as you say a line, `spoken` may be the same words in the same order with only
+a hesitation and its pause added, as said in the line's language. `text` never holds it. Do not repeat or break off
+the first sound of a word, and write no sigh. Add none to a line holding figures, code, an address, a path or a word
+the conversion may not read: a refused check delays the answer.
+
 ## How
 
 1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
-   "spoken": "<the spoken words>", "laughs": [], "cries": [], "emotion": "<one of the set>"}'`; leave `spoken` out where the conversion left nothing, and add `language` for a language other than
-   Korean or English.
+   "spoken": "<the spoken words>", "laughs": [], "cries": [], "emotion": "<one of the set>"}'`; leave `spoken` out where the
+   conversion left nothing and you do not hesitate, and add `language` for a language other than Korean or English.
 2. The answer says the note went out, and under which message number. In a room whose own road is the record it comes as soon
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
    send them again.

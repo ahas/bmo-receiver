@@ -323,7 +323,10 @@ pub struct SpeakInput {
   /// The words the voice says in place of `text`; said as the engine converts `text` where absent. In Korean or
   /// English, only where that conversion left a word unread. In any other language, where `text` holds figures, an
   /// item number, code, a path or an address: the whole line as it sounds in that language, in its own letters.
-  /// Required, in the voice language, where `text` is not in the language the voice messages are held to.
+  /// Required, in the voice language, where `text` is not in the language the voice messages are held to. Where you
+  /// truly hesitate, it may also be the same words with only a hesitation and its pause added, which `text` never
+  /// holds: no repeated or broken-off first sound, no sigh, and none on a line holding figures, code, an address, a
+  /// path or a word the conversion may not read.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
   /// The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is

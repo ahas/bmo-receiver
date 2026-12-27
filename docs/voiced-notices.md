@@ -412,9 +412,11 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   told `speech-unsaid`.
 - **The caller refines the reading, once, before it sends.** `text` is the written words. In Korean or English the
   engine's mechanical conversion reads them, and the tool's manual, injected with it, tells the caller to write
-  `spoken` only where a word is left unread; how to see the conversion first is told by the guidance the voice
-  service plants. In any other language the caller names `language` and, where the words hold figures, an item
-  number, code, a path or an address, writes the whole line in `spoken` as it sounds in that language.
+  `spoken` only where a word is left unread or the line takes a hesitation; how to see the conversion first is told
+  by the guidance the voice service plants. A hesitation is the same words with only it and its pause added, never
+  in `text`, on a line holding nothing the conversion may not read. In any other language the caller names
+  `language` and, where the words hold figures, an item number, code, a path or an address, writes the whole line
+  in `spoken` as it sounds in that language.
 - **Every line is put to the engine's check when the call is made** (`POST /spoken-conversions`), as the speech will
   carry it, with or without `spoken`. A line the engine refuses as `spoken-needed`, `unconverted-run` or
   `unspoken-language`, or as `bad-request` where the call named `language`, refuses the call `speak-unconverted`
