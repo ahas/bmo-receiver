@@ -29,6 +29,14 @@ fn refused(why: NotSent) -> VerbError {
   VerbError::Refused(why.to_string())
 }
 
+// A send's lines, with the refusal where what it sent does not stand whole.
+fn answered(lines: Vec<String>, unattached: Option<String>) -> Result<Vec<String>, VerbError> {
+  match unattached {
+    Some(refusal) => Err(VerbError::Partly { lines, refusal }),
+    None => Ok(lines),
+  }
+}
+
 /// A message pinned in a room, quietly, or unpinned.
 pub async fn pin(
   sends: &Sends,
@@ -292,17 +300,13 @@ pub async fn photo(
     });
   }
 
-  if let Some(refusal) = sent.unattached {
-    return Err(VerbError::Partly { lines, refusal });
-  }
-
   lines.push(if pictures.len() == 1 {
     "sent".to_owned()
   } else {
     format!("sent {} of {} pictures as an album", pictures.len() - sent.missed.len(), pictures.len())
   });
 
-  Ok(lines)
+  answered(lines, sent.unattached)
 }
 
 /// The album a captioned picture send carries, its pictures taken as `photo` takes them and its caption the words
@@ -436,6 +440,8 @@ pub async fn file(
 
   let mut lines: Vec<String> = vec![];
 
+  let unattached;
+
   if held.len() == 1 {
     let file = held.remove(0);
     let road = sends.road(chat_id, "document").await?;
@@ -456,9 +462,7 @@ pub async fn file(
       )
       .await;
 
-    if let Some(refusal) = sent.map_err(refused)?.unattached {
-      return Err(VerbError::Partly { lines, refusal });
-    }
+    unattached = sent.map_err(refused)?.unattached;
     lines.push(format!("sent {} to chat {chat_id}", file.name));
   } else {
     let road = sends.road(chat_id, "album").await?;
@@ -504,17 +508,14 @@ pub async fn file(
       });
     }
 
-    if let Some(refusal) = sent.unattached {
-      return Err(VerbError::Partly { lines, refusal });
-    }
-
     lines.push(format!(
       "sent {} of {count} files as an album to chat {chat_id}",
       count - sent.missed.len()
     ));
+    unattached = sent.unattached;
   }
 
-  Ok(lines)
+  answered(lines, unattached)
 }
 
 /// The album a captioned file send carries: one file goes as an album of one, several as one album, each from

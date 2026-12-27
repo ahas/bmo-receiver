@@ -37,8 +37,7 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::keeping_no_files;
-use crate::integration::common::helpers::{owners_room, until};
+use crate::integration::common::helpers::{keeping_no_files, owners_room, until};
 use crate::integration::common::queue::{Front, get, post, put, stood};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
@@ -1765,7 +1764,7 @@ async fn a_voice_note_and_a_sound_file_sent_with_a_caption_into_a_record_room_st
 }
 
 // A voice note with words, asked from the record room's own round, and the folder its sound stands in.
-async fn captioned_note(owner: &Owner) -> (Act, tempfile::TempDir) {
+fn captioned_note() -> (Act, tempfile::TempDir) {
   let folder = tempfile::tempdir().unwrap();
   let note = folder.path().join("note.ogg");
 
@@ -1788,7 +1787,7 @@ async fn captioned_note(owner: &Owner) -> (Act, tempfile::TempDir) {
 #[tokio::test]
 async fn a_record_room_that_cannot_keep_a_captioned_file_takes_the_line_back_and_refuses() {
   let owner = record_room().await;
-  let (act, _folder) = captioned_note(&owner).await;
+  let (act, _folder) = captioned_note();
 
   keeping_no_files(&owner.scratch).await;
 
@@ -1810,7 +1809,7 @@ async fn a_record_room_that_cannot_keep_a_captioned_file_takes_the_line_back_and
 #[tokio::test]
 async fn a_service_that_turns_a_message_down_fails_a_file_send_and_not_a_say() {
   let owner = record_room().await;
-  let (act, _folder) = captioned_note(&owner).await;
+  let (act, _folder) = captioned_note();
 
   owner.chat.refusing_sends(400, None);
 

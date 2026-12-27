@@ -173,6 +173,7 @@ async fn a_sent_file_that_could_not_be_kept_leaves_its_line_saying_so() {
 
   assert_eq!(status, StatusCode::OK, "{answer:?}");
   assert_eq!(file_states(&scratch).await, ["failed"]);
+  assert!(answer["lines"].to_string().contains("sent report.txt"), "{answer:?}");
 
   let refusal = answer["refusal"].as_str().unwrap_or_default();
 

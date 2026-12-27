@@ -234,11 +234,8 @@ impl Sends {
         let (message, mut left) = self.filed(key, going, request, &sent).await;
 
         if !sent_files(&request.send, &[]).is_empty() {
-          let number = sent.message_id.or(message);
-
           left.missed = sent.missed.clone();
-          // A send of which nothing went out is told by what it missed alone.
-          sent.unattached = number.and_then(|number| left.refusal(Some(number)));
+          sent.unattached = left.refusal(sent.message_id.or(message));
         }
 
         Ok(sent)
