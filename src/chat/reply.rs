@@ -121,7 +121,6 @@ async fn answer_wait(receiver: &Receiver, chat_id: i64, message_id: i64, asked_a
 pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Sent, Unsent> {
   let chat_id = reply.chat_id;
   let written = strip_prompt_scaffolding(&reply.text);
-  let fold = false;
   let stripped = written;
 
   if stripped.is_empty() {
@@ -194,7 +193,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
       }
 
       let heard = matches!(voiced, Some(Speech::Made(..)));
-      let (sent, held) = carry(receiver, road, reply, &text, fold, started, voiced, parts).await?;
+      let (sent, held) = carry(receiver, road, reply, &text, started, voiced, parts).await?;
       let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
       // Told only now that the words stand in the room.
@@ -392,7 +391,6 @@ async fn carry(
   road: Road,
   reply: &OutgoingReply,
   text: &str,
-  fold: bool,
   started: i64,
   speech: Option<Speech>,
   parts: Option<u64>,
@@ -416,7 +414,7 @@ async fn carry(
     (None, None) => ChatSend::Text {
       text: text.to_owned(),
       silent: false,
-      fold,
+      fold: false,
       mentions: Vec::new(),
     },
   };
