@@ -63,6 +63,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     state: state.to_owned(),
     synthesis_id: None,
     text: None,
+    spoken: None,
     failure: None,
     sound_bytes: None,
   };
@@ -144,7 +145,10 @@ async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_come
   assert_eq!(
     voice.convert(&asked).await,
     Ok(Conversion {
-      spoken: "The pee are is merged.".to_owned()
+      spoken: "The pee are is merged.".to_owned(),
+      language: "en".to_owned(),
+      left: vec![],
+      found: None,
     })
   );
 

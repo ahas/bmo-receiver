@@ -250,7 +250,7 @@ spoken, and the agent writes what is said with the `brief` tool.
   `message` number, `text`, an optional `title`, an optional `emotion` and an optional `chat`. `text` is the
   spoken script: sentences a person would say aloud, with no markup, symbol, list or quotation, and names,
   acronyms, numbers, dates, times and units written as the line writes them. How to write the script is told
-  by the entry's description, its `brief.md` manual injected into the session, and its `brief.json` schema.
+  by the entry's description, its `aloud.md` manual, which `speak` shares, injected into the session, and its `brief.json` schema.
   No gate stands between the agent and the engine: the receiver hands the engine exactly `text` as the
   briefing's `text`, which the engine keeps as its transcript.
 - **The agent names the laughter and crying of its script** in `laughs` and `cries`, which the engine leaves out
@@ -266,10 +266,10 @@ spoken, and the agent writes what is said with the `brief` tool.
   with no emotion, and a face shows its default for it.
 - **The engine converts the words by code.** Where a briefing carries no `spoken` words, the engine's mechanical
   conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and units) and
-  speaks the result as it stands, left words and all; no model is asked and none is waited for. In a language other
+  speaks the result as it stands, left words and all. In a language other
   than Korean or English the agent names `language` and writes `spoken` as `speak` does, and `brief` puts the line to
-  the same check before the engine takes it (「An answer said aloud」). A line's opening and a chip's reading have no
-  agent to write them out, so the engine says nothing of one it cannot read.
+  the same check before the engine takes it (「An answer said aloud」). A line nobody scripted is worded for the ear
+  before it is handed over (「The words a text is said in」).
 - **The agent whose line it speaks is named in `askedBy`,** which the engine keeps with the line and asks nothing
   with.
 
@@ -284,11 +284,29 @@ spoken, and the agent writes what is said with the `brief` tool.
   engine as kind `summary` with its title and emotion, plays as the second switch says, and is not read again at the
   round's end; no standing full reading is looked for. `summary` is refused `brief-whole`.
 - **A line the agent wrote no script for is read from its own words** when the round ends, each in the order it was
-  said, a spoken line without its mark. Words not in the briefing language are translated first, the lines one after
-  another in one task, and a line whose translation fails is not read. The engine leaves a fenced code block unsaid
-  and takes web addresses out, which only the agent's script puts into words.
+  said, a spoken line without its mark. Words not in the briefing language are translated first, and each line is
+  then worded for the ear (「The words a text is said in」), the lines one after another in one task behind the
+  round's end; a line whose translation fails is not read.
 - **A text longer than the engine takes** (10,000 characters) goes as consecutive briefings, cut at a blank line
   outside a code block, else at a line's end, else at a sentence's end, else at the limit.
+
+### The words a text is said in
+
+A line nobody scripted (a summary's opening, a line read whole, a chip's full reading) is not read as the screen
+shows it. It goes through one function (`src/chat/aloud.rs`) before the engine takes it:
+
+1. A text written for the eye is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in
+   parts of at most 1,200 characters at once, for the account owning the agent. The note is the section 「How words
+   are said aloud」 of the `speak` and `brief` manual (`tools/send/aloud.md`), the one place the writing rules
+   stand. A line that went out as a voice note is already said aloud and skips this.
+2. The engine converts each part (`POST /spoken-conversions`).
+3. Where words are left that the voice cannot read (those holding a letter, and in Korean those holding a figure),
+   or the engine answers `spoken-needed`, the narrator is asked once more with them in the note.
+
+The words go to the engine as the briefing's `text`; the line on screen is unchanged. The whole of it is bounded by
+`aloud_within_ms` (`policy/voice-briefing.toml`). A part whose narration fails, is empty, is in another language or
+comes too late is said as it was written, and the engine's own conversion reads it, leaving a fenced code block
+unsaid and taking web addresses out.
 
 ### The switches
 
@@ -353,7 +371,8 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **A briefing summary is never handed to another room.** `brief` is not a send into a room and holds no words:
   it acts only in the agent's own round, for a line of its own, and nothing of it goes into the room.
 - **A round whose last line no `brief` summarised has its line's opening spoken:** the first sentence, or the
-  first two where the first is short, with no title and no emotion.
+  first two where the first is short, with no title and no emotion, worded for the ear behind the round's end
+  (「The words a text is said in」).
 - **The receiver carries the facts to the engine:** `POST /briefings` of kind `summary`, in the agent's voice,
   naming the room and the message the line went out as, with the `title` the agent gave, its `emotion`, and
   whether it plays by itself as the second switch stands. The line already stands when the summary is asked for,
@@ -371,10 +390,10 @@ spoken, and the agent writes what is said with the `brief` tool.
   send, with words of its own; any other message is `not-found`.
 - **Nothing is made before it is asked for.** The receiver asks the engine for the line's full reading
   (`GET /briefings` by room, line and kind): one waiting or speaking answers `making`, one done answers `ready`.
-  Where there is none, or the last one failed or was stopped, it answers `making` with the engine's `briefingId`
-  at once and calls `POST /briefings` of kind `full` with the line's own words as they stand (a spoken line's
-  without the voice mark), no title, no emotion, not playing by itself, and the agent whose line it is as
-  `askedBy`. No round is opened and no script is written: the line's own words are spoken when it has no script. A line the engine refuses
+  Where there is none, or the last one failed or was stopped, it words the line's own words for the ear
+  (「The words a text is said in」; a spoken line's without the voice mark), calls `POST /briefings` of kind `full`
+  with them, no title, no emotion, not playing by itself, and the agent whose line it is as `askedBy`, and answers
+  `making` with the engine's `briefingId`. No round is opened and no script is written. A line the engine refuses
   as `nothing-said`, one of laughter or crying alone, answers `silent` with no briefing. Another engine failure answers
   `unreachable`. Once launched, the answer names the briefing, whose sound the engine serves.
 - **An agent may give a full reading ahead of the chip.** In its own round, for a line of its own, it calls
@@ -406,7 +425,8 @@ Where the agent's `briefingLanguage` is set (`docs/answer-checks.md`, 「The lan
   names its own.
 - **Words no agent writes are translated:** a notice round's opening and a line's full reading go through the gate's
   `POST /translations`, waited for at most `translate_within_ms` (`policy/voice-briefing.toml`). The opening is
-  translated behind the round's end. A translation that fails, is not whole or is still in another language reads
+  translated behind the round's end. Each is worded for the ear after it
+  (「The words a text is said in」). A translation that fails, is not whole or is still in another language reads
   nothing: no summary is spoken, and the reading answers `untranslated`.
 - **A standing full reading in another language stands for nothing,** so asking again makes a new one.
 

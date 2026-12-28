@@ -3,6 +3,7 @@
 //! answer sent on the road the round answers on, and the instruction pass over every agent's rows.
 
 pub mod alerts;
+pub mod aloud;
 pub mod answer_watch;
 pub mod around;
 pub mod ask;

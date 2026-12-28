@@ -197,8 +197,11 @@ async fn switching_the_whole_briefing_off_stops_every_summary_even_one_just_take
   }
 
   // Briefings 1 and 2 are summaries, one waiting and one speaking; 3 and 4 are readings a person asked for, likewise.
-  summarise(11).await;
-  summarise(12).await;
+  for (message, handed) in [(11, 1), (12, 2)] {
+    summarise(message).await;
+    until("the summary handed over", || voice.briefed().len() == handed).await;
+  }
+
   launch(&front, 11, 3).await;
   launch(&front, 12, 4).await;
 
@@ -395,7 +398,23 @@ async fn a_full_reading_says_a_spoken_line_without_its_mark_and_a_written_one_wh
 
   let read: Vec<String> = front.standing.voice.briefed().iter().map(|one| one.text.clone()).collect();
 
-  assert_eq!(read, ["Spoken or written.".to_owned(), marked]);
+  assert_eq!(
+    read,
+    ["Spoken or written.".to_owned(), marked.clone()],
+    "an agency not there, both as written"
+  );
+
+  let narrated: Vec<String> = front
+    .standing
+    .agency
+    .narrated
+    .lock()
+    .unwrap()
+    .iter()
+    .map(|one| one.text.clone())
+    .collect();
+
+  assert_eq!(narrated, [marked], "a line that was said aloud is not worded again");
 }
 
 #[test]
@@ -405,6 +424,12 @@ fn a_line_opens_on_its_first_sentence_or_its_first_two_where_the_first_is_short(
     line_opening("The nightly backup of every disk on the machine finished. Nothing else changed."),
     "The nightly backup of every disk on the machine finished."
   );
+}
+
+fn narrating(standing: &Standing, answers: &[&str]) {
+  let mut narrations = standing.agency.narrations.lock().unwrap();
+
+  narrations.extend(answers.iter().map(|one| (*one).to_owned()));
 }
 
 struct Owner {
@@ -499,6 +524,7 @@ async fn a_notice_round_of_the_owners_chat_has_its_lines_opening_spoken_once_its
   )
   .await;
 
+  narrating(&owner.standing, &["The backup is done for tonight."]);
   owner
     .runner
     .of(AGENT)
@@ -530,7 +556,10 @@ async fn a_notice_round_of_the_owners_chat_has_its_lines_opening_spoken_once_its
   assert_eq!(briefed[0].asked_by, AGENT, "the agent whose line it sums up asks it");
   assert_eq!(briefed[0].title, None);
   assert_eq!(briefed[0].emotion, None);
-  assert_eq!(briefed[0].text, line_opening("The nightly backup finished."));
+  assert_eq!(
+    briefed[0].text, "The backup is done for tonight.",
+    "the opening as the narrator words it"
+  );
   assert!(briefed[0].message_id.is_some() && briefed[0].plays);
 
   let kept = owner.scratch.texts(r#"SELECT "text" FROM "messages" ORDER BY "message_id""#).await;
@@ -685,6 +714,8 @@ async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_th
     )
     .await;
 
+  narrating(&owner.standing, &["The backup is done, on both disks and with no errors."]);
+
   let first = bmo_receiver::chat::briefing::reading(&owner.standing.receiver, OWNER, 21).await;
 
   assert!(
@@ -696,7 +727,8 @@ async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_th
 
   assert_eq!(briefed.len(), 1);
   assert_eq!(briefed[0].kind, "full");
-  assert_eq!(briefed[0].text, LINE, "the line goes to the engine as it stands");
+  assert_eq!(briefed[0].text, "The backup is done, on both disks and with no errors.");
+  assert_eq!(owner.standing.agency.narrated.lock().unwrap()[0].text, LINE);
   assert_eq!(briefed[0].title, None);
   assert_eq!(briefed[0].emotion, None);
   assert_eq!(briefed[0].asked_by, AGENT);
@@ -870,6 +902,7 @@ async fn a_lines_chip_reading_is_made_from_its_words_even_with_the_switch_off() 
   front.standing.agency.registering(vec![voiced(Some(VOICE))]);
   line(&scratch, 11, Some(AGENT), "Agent A").await;
   put(&front, "/voice-briefing", json!({ "on": false })).await;
+  narrating(&front.standing, &["The backup is done."]);
 
   let (status, body) = post(&front, &format!("/rooms/{ROOM}/messages/11/reading"), json!({})).await;
 
@@ -883,7 +916,7 @@ async fn a_lines_chip_reading_is_made_from_its_words_even_with_the_switch_off() 
 
   assert_eq!(briefed.len(), 1);
   assert_eq!(briefed[0].kind, "full");
-  assert_eq!(briefed[0].text, "The backup finished. Nothing else changed.");
+  assert_eq!(briefed[0].text, "The backup is done.");
 }
 
 #[tokio::test]
@@ -1148,10 +1181,11 @@ async fn lines_left_unscripted_in_whole_mode_are_each_read_whole_in_order() {
 
   said(&owner, first).await;
   said(&owner, second).await;
+  narrating(&owner.standing, &["Every disk is backed up.", "Half of the disk is used."]);
 
   let read: Vec<String> = ended(&owner).await.into_iter().map(|one| one.text).collect();
 
-  assert_eq!(read, [first, second]);
+  assert_eq!(read, ["Every disk is backed up.", "Half of the disk is used."]);
 }
 
 #[tokio::test]

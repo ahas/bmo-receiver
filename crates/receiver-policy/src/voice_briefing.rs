@@ -14,6 +14,12 @@ pub struct VoiceBriefing {
   pub speech_within_ms: u64,
   /// How long a line's translation into its briefing language is waited for, in milliseconds.
   pub translate_within_ms: u64,
+  /// How long the words a text is said in are waited for before it is read as it stands, in milliseconds.
+  pub aloud_within_ms: u64,
+  /// The second pass's note on words the conversion left, `{words}` naming them.
+  pub unread_note: String,
+  /// The second pass's note on a line the engine refused, `{why}` in the engine's sentence.
+  pub refused_note: String,
   /// What an agent is told once its spoken words were left written, `{reason}` saying why.
   pub unsaid_notice: String,
 }

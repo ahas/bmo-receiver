@@ -22,6 +22,8 @@ pub struct StandInVoice {
   pub converted: Mutex<Vec<NewConversion>>,
   /// The code and sentence the engine's check refuses with, where the test has it refuse.
   pub refusing: Mutex<Option<(String, String)>>,
+  /// Words the check reports left wherever a line it converts holds them.
+  pub unread: Mutex<Vec<String>>,
   /// Set by a test, the check refuses only a line that carries no spoken words.
   pub refusing_unspoken: AtomicBool,
   /// Set by a test, a briefing with notification sounds is refused, as by an engine that does not know them.
@@ -95,6 +97,7 @@ impl StandInVoice {
       briefed: Mutex::default(),
       converted: Mutex::default(),
       refusing: Mutex::default(),
+      unread: Mutex::default(),
       refusing_unspoken: AtomicBool::default(),
       knowing_no_alerts: AtomicBool::default(),
       failure: Mutex::default(),
@@ -247,6 +250,14 @@ impl SpeechEngine for StandInVoice {
         }),
         None => Ok(Conversion {
           spoken: conversion.spoken.clone().unwrap_or_else(|| conversion.text.clone()),
+          language: conversion.language.clone().unwrap_or_else(|| "en".to_owned()),
+          left: (self.unread.lock().unwrap().iter())
+            .filter(|word| conversion.spoken.is_none() && conversion.text.contains(word.as_str()))
+            .map(|word| LeftWord {
+              written: word.clone(),
+            })
+            .collect(),
+          found: None,
         }),
       }
     })
@@ -299,6 +310,7 @@ impl SpeechEngine for StandInVoice {
         state: "waiting".to_owned(),
         synthesis_id: Some(id),
         text: Some(briefed[at].text.clone()),
+        spoken: briefed[at].spoken.clone(),
         failure: None,
         sound_bytes: None,
       })
@@ -330,6 +342,7 @@ impl SpeechEngine for StandInVoice {
             state: self.state_of(at as i64 + 1),
             synthesis_id: Some(at as i64 + 1),
             text: Some(one.text),
+            spoken: one.spoken,
             failure: None,
             sound_bytes: None,
           })
@@ -365,6 +378,7 @@ impl SpeechEngine for StandInVoice {
           state: self.state_of(at as i64 + 1),
           synthesis_id: Some(at as i64 + 1),
           text: Some(one.text),
+          spoken: None,
           failure: None,
           sound_bytes: None,
         })
@@ -403,6 +417,7 @@ impl SpeechEngine for StandInVoice {
           state: "stopped".to_owned(),
           synthesis_id: Some(at as i64 + 1),
           text: Some(one.text),
+          spoken: None,
           failure: None,
           sound_bytes: None,
         })
@@ -437,6 +452,7 @@ impl SpeechEngine for StandInVoice {
         state: self.state_of(briefing_id),
         synthesis_id: Some(briefing_id),
         text: self.briefed().get(briefing_id as usize - 1).map(|one| one.text.clone()),
+        spoken: None,
         failure: self.failure.lock().unwrap().clone(),
         sound_bytes: self.more_sound(),
       })

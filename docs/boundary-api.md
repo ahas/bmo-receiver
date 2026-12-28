@@ -268,6 +268,7 @@ room's matter.
 | list sessions | `GET /sessions` | | `items`, each a session's `id`, `agentName`, `scope` — `agent`, `room`, `own-room`, `live-talk`, `role` or `conversation` — and `roomId` |
 | forget a room | `DELETE /room-holdings/{roomId}?dryRun=` | | `gone`, `stayed` for a dry run, nothing otherwise |
 | register a hook | `PUT /hooks/{point}` | `url`, the receiver's own `POST /hooks/{point}` at the address it listens on; `token`, the receiver's | the registration |
+| the words a text is said in | `POST /translation-runs` | `purpose` `aloud`, `language`, `text`, `note`; the agent's owner in `Owner-Key` where it has one | `text` |
 | a supervisor registered | `POST /supervisors` | `name`, `label`, `repository` where the console names one, and its road as the console hands it: `provider` and `model`, with `effort`, `thinking` and `answerTokens` where the console names them, and `ownerAccount` where it names the account the supervisor belongs to | 201, `supervisor` and `brain`. A field the agency refuses names itself under `field`, a road it refuses as `provider`; a name it holds already is 409 `name-taken` |
 | a supervisor's registration ended | `DELETE /supervisors/{supervisorName}?rooms=&forgetBrain=&force=` | `rooms`, the room numbers that name it, joined by commas | 204; 409 `seeded` and `running`. A seeded supervisor, and the one the default answerer setting names, is never asked to be taken out: the receiver reads `seeded` off the supervisor first and refuses the console itself |
 | a supervisor started afresh | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by`, and `alone` and `shared`, the rooms that name it alone and beside another | the reset's counts as the agency answers them, handed to the console as they came |
@@ -510,9 +511,10 @@ other by code, and its `askedBy` the agent whose line it speaks, which the engin
 named one or its setting holds the words to one, and `alerts` where an agent `alert_agents` names says an answer aloud, each a `sound`
 and how many characters of the words said stand before it (`at`); `POST
 /spoken-conversions` with `text`, `spoken?`, the same `language` and `voiceName?` (left out where a `service` says the
-words), which the receiver asks for every `speak` and `brief` call before the line goes out, and which answers 422
+words), which the receiver asks for every `speak` and `brief` call before the line goes out and for every part of a
+text it words for the ear, reading `language`, `left` (each `written`) and `found` beside `spoken`, and which answers 422
 `spoken-needed`, `unconverted-run` or `unspoken-language` where the engine cannot say the line as given; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
-in, each briefing's `text` told against the briefing language; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
+in, each briefing's `text` told against the briefing language and its `spoken` read where it has one; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
 speech went out as; `POST /briefings/{briefingId}/stop`, a speech spoken over, given up or waited on past its bound; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
 the whole voice briefing is switched off, while a full reading a person asked for goes on, and with `chatId` and

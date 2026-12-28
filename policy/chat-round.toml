@@ -24,7 +24,7 @@ made = "Made the {kind} briefing {id} for message #{message}."
 standing = "Message #{message} already has the full reading {id}."
 off = "The voice briefing is switched off, so no summary was made for message #{message}."
 tag = "voice-briefing"
-whole = "This account hears every notice whole. After each line you say in this round, call brief with kind full for that line, its script leaving nothing of it out: a table told row by row with what each value is, code told by what it does, a link by what it opens."
+whole = "This account hears every notice whole. After each line you say in this round, call brief with kind full for that line, its script leaving nothing of it out."
 
 # The line that tells a session the languages its agent's setting holds its outgoing words to, under the tag `tag`,
 # when the session has not been told them (docs/messages.md, 「The line grammar」): `named` for a kind held to the

@@ -136,6 +136,21 @@ pub struct NewConversion {
 pub struct Conversion {
   /// The words the voice would be handed.
   pub spoken: String,
+  /// The language the line was converted in; empty where the engine names none.
+  #[serde(default)]
+  pub language: String,
+  /// The words the conversion left as written.
+  #[serde(default)]
+  pub left: Vec<LeftWord>,
+  /// The first thing the check finds in the converted words.
+  #[serde(default)]
+  pub found: Option<String>,
+}
+
+/// One word the conversion left, whole as the line wrote it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftWord {
+  pub written: String,
 }
 
 /// A briefing as the receiver reads it: its id, its kind and where it stands, and the synthesis that speaks it.
@@ -151,6 +166,9 @@ pub struct Briefing {
   /// What it speaks; none on a briefing the engine did not speak.
   #[serde(default)]
   pub text: Option<String>,
+  /// The words the voice says of it; none until they stand.
+  #[serde(default)]
+  pub spoken: Option<String>,
   /// Why the engine says it failed, in one sentence; none on a briefing that did not fail.
   #[serde(default)]
   pub failure: Option<String>,

@@ -346,7 +346,7 @@ fn speak_s_alerts_field_tells_by_itself_how_a_sound_is_marked() {
 // The manual is read by every agent, and most of them use no notification sounds.
 #[test]
 fn speak_s_manual_leaves_alerts_to_the_agents_told_to_use_them_in_two_lines() {
-  let manual = include_str!("../speak.md");
+  let manual = include_str!("../aloud.md");
   let (_, from) = manual.split_once("\n- `alerts`:").expect("the entry");
   let (entry, _) = from.split_once("\n- ").expect("an entry after it");
 

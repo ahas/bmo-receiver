@@ -15,6 +15,7 @@ use sea_orm::ConnectionTrait;
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{Asker, BriefInput, BriefKind};
 
+use super::aloud::{Unsaid, worded};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
@@ -322,8 +323,8 @@ pub async fn speak_unbriefed(
 }
 
 /// A notice turn's summary handed to the voice engine: the summary the `brief` tool gave, or the line's opening
-/// where the round ended without one. Whether it plays by itself is the second switch as it stands now. Words not in
-/// the agent's briefing language are translated first, behind the round's end, and where that fails nothing is read.
+/// where the round ended without one, in the words it is said in. Whether it plays by itself is the second switch
+/// as it stands then. All of it goes on behind the round's end, and where a translation fails nothing is read.
 pub async fn speak_summary(
   receiver: &Receiver,
   agent: &str,
@@ -338,6 +339,15 @@ pub async fn speak_summary(
   let Some(voice) = voice_of(receiver, agent).await else {
     return;
   };
+  let said = match hearing::unmarked(receiver.db(), chat_id, message_id, line.to_owned()).await {
+    Ok(said) => said,
+    Err(why) => {
+      eprintln!("notice round in {chat_id}: no summary is spoken: {}", why.detail);
+      return;
+    }
+  };
+  // A script of the agent's and a line that went out as a voice note are sentences said aloud already.
+  let spoken = summary.is_some() || said != line;
   let Summary {
     emotion,
     title,
@@ -345,7 +355,7 @@ pub async fn speak_summary(
   } = summary.unwrap_or_else(|| Summary {
     emotion: None,
     title: None,
-    text: line_opening(line),
+    text: line_opening(&said),
   });
 
   if text.trim().is_empty() {
@@ -353,29 +363,64 @@ pub async fn speak_summary(
   }
 
   let language = output_language::of(receiver, agent).await.briefing;
-  let foreign_in = |words: &str| language.is_some_and(|held| foreign(held, words, &[]).is_some());
-  let untranslated = language.filter(|_| foreign_in(&text));
-  let briefing = NewBriefing {
-    title: title.filter(|title| !foreign_in(title)),
-    emotion,
-    ..unasked(receiver, agent, voice, language, chat_id, message_id, text).await
-  };
-
-  let Some(language) = untranslated else {
-    return summarised(receiver, engine.as_ref(), &briefing).await;
-  };
-  let receiver = receiver.clone();
+  let title = title.filter(|title| language.is_none_or(|held| foreign(held, title, &[]).is_none()));
+  let (receiver, agent) = (receiver.clone(), agent.to_owned());
 
   tokio::spawn(async move {
-    match translated(&receiver, language, &briefing.text).await {
-      Ok(text) => summarised(&receiver, engine.as_ref(), &NewBriefing { text, ..briefing }).await,
+    if !on(&receiver, SWITCH).await {
+      return;
+    }
+
+    let unsaid = Unsaid {
+      agent: &agent,
+      text: &text,
+      language,
+      spoken,
+      voice: &voice,
+    };
+
+    match ear_words(&receiver, engine.as_ref(), unsaid).await {
+      Ok(text) => {
+        let briefing = NewBriefing {
+          title,
+          emotion,
+          ..unasked(&receiver, &agent, voice, language, chat_id, message_id, text).await
+        };
+
+        summarised(&receiver, engine.as_ref(), &briefing).await;
+      }
       Err(why) => eprintln!("notice round in {chat_id}: no summary is spoken: {why}"),
     }
   });
 }
 
-// Each line read whole from its own words, one after another so their order holds, behind the round's end where any
-// is to be translated first; a line that cannot be is not read.
+// The words a line nobody scripted is read in: put into the briefing language where it is not in it, then worded
+// for the ear.
+async fn ear_words(
+  receiver: &Receiver,
+  engine: &dyn SpeechEngine,
+  unsaid: Unsaid<'_>,
+) -> Result<String, String> {
+  let text = match unsaid.language {
+    Some(language) => translated(receiver, language, unsaid.text).await?,
+    None => unsaid.text.to_owned(),
+  };
+
+  Ok(
+    worded(
+      receiver,
+      engine,
+      Unsaid {
+        text: &text,
+        ..unsaid
+      },
+    )
+    .await,
+  )
+}
+
+// Each line read whole from its own words, one after another so their order holds, behind the round's end; a line
+// that cannot be translated is not read.
 async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<(i64, String)>) {
   let Some(engine) = receiver.units().speech_engine().await else {
     return;
@@ -387,26 +432,37 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
   let mut said = vec![];
 
   for (message_id, line) in lines {
-    match hearing::unmarked(receiver.db(), chat_id, message_id, line).await {
-      Ok(line) => said.push((message_id, line)),
+    match hearing::unmarked(receiver.db(), chat_id, message_id, line.clone()).await {
+      Ok(unmarked) => {
+        let spoken = unmarked != line;
+
+        said.push((message_id, unmarked, spoken));
+      }
       Err(why) => eprintln!("notice round in {chat_id}: message {message_id} is not read: {}", why.detail),
     }
   }
 
-  let needs = move |line: &str| language.filter(|held| foreign(*held, line, &[]).is_some());
-  let behind = said.iter().any(|(_, line)| needs(line).is_some());
   let (receiver, agent) = (receiver.clone(), agent.to_owned());
-  let reading = async move {
-    for (message_id, line) in said {
-      let text = match needs(&line) {
-        Some(language) => match translated(&receiver, language, &line).await {
-          Ok(text) => text,
-          Err(why) => {
-            eprintln!("notice round in {chat_id}: message {message_id} is not read: {why}");
-            continue;
-          }
-        },
-        None => line,
+
+  tokio::spawn(async move {
+    for (message_id, line, spoken) in said {
+      if !on(&receiver, SWITCH).await {
+        return;
+      }
+
+      let unsaid = Unsaid {
+        agent: &agent,
+        text: &line,
+        language,
+        spoken,
+        voice: &voice,
+      };
+      let text = match ear_words(&receiver, engine.as_ref(), unsaid).await {
+        Ok(text) => text,
+        Err(why) => {
+          eprintln!("notice round in {chat_id}: message {message_id} is not read: {why}");
+          continue;
+        }
       };
 
       for part in cut(&text, MOST_CHARACTERS).into_iter().filter(|part| !part.trim().is_empty()) {
@@ -416,13 +472,7 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
         summarised(&receiver, engine.as_ref(), &briefing).await;
       }
     }
-  };
-
-  if behind {
-    tokio::spawn(reading);
-  } else {
-    reading.await;
-  }
+  });
 }
 
 // The byte offset of the character after the first `characters` of the text, its end where it holds no more.
@@ -630,19 +680,24 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     return Ok(Reading::of(standing));
   }
 
-  let text = hearing::unmarked(receiver.db(), chat_id, message_id, text)
+  let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
     .await
     .map_err(NotReceived::from)?;
-  let text = match language {
-    Some(language) => translated(receiver, language, &text).await.map_err(|why| {
-      eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
-
-      Unread::Refused(VoiceRefusal::Untranslated {
-        language: language.code().to_owned(),
-      })
-    })?,
-    None => text,
+  let unsaid = Unsaid {
+    agent: &agent,
+    text: &said,
+    language,
+    spoken: said != text,
+    voice: &voice,
   };
+  // Only a translation fails: a line not worded for the ear is read as it stands.
+  let text = ear_words(receiver, engine.as_ref(), unsaid).await.map_err(|why| {
+    eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
+
+    Unread::Refused(VoiceRefusal::Untranslated {
+      language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
+    })
+  })?;
   let briefing = NewBriefing {
     voice_name: voice,
     language: language.map(|held| held.code().to_owned()),

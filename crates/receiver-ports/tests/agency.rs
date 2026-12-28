@@ -806,3 +806,26 @@ async fn a_double_s_slot_a_store_left_is_given_back_by_the_owner_release_under_i
   assert_eq!(took[0].0, "DELETE /slot-requests");
   assert!(took[0].1.contains("owner=delegate%3Aagent-a%3A42%3A7"), "{took:?}");
 }
+
+#[tokio::test]
+async fn a_text_to_be_said_aloud_goes_out_as_an_aloud_translation_for_the_account_it_names() {
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+
+  unit.answer(
+    "POST /translation-runs",
+    200,
+    json!({ "text": "It is done.", "provider": "claude-code", "model": "m" }),
+  );
+
+  assert_eq!(agency.aloud("English", "done", "a note", Some(7)).await, Ok("It is done.".to_owned()));
+  assert_eq!(agency.aloud("English", "done", "a note", None).await, Ok("It is done.".to_owned()));
+
+  let calls = unit.calls();
+
+  assert_eq!(
+    calls[0].body,
+    Some(json!({ "purpose": "aloud", "language": "English", "text": "done", "note": "a note" }))
+  );
+  assert_eq!((calls[0].owner_key.as_deref(), calls[1].owner_key.as_deref()), (Some("7"), None));
+}

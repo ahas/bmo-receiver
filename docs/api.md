@@ -1110,8 +1110,10 @@ it for every server; the owner cannot be taken out.
 - **`devicesOffAt`** is when the whole briefing was last switched off, which stops it on every device, in epoch
   milliseconds; null where it never was. Switching it on again leaves it.
 - **A line's full reading** is made in the voice engine from the line's own words where none stands, or answered
-  as it stands there, whichever way `on` stands. It answers at once with the engine's `briefingId` and `making`
-  while the engine speaks it, or `ready` once it can be heard; no round writes a script. A line that holds nothing
+  as it stands there, whichever way `on` stands. A reading standing is answered at once, with the engine's
+  `briefingId` and `making` while the engine speaks it, or `ready` once it can be heard. One made anew answers
+  once its words are worded for the ear (`docs/voiced-notices.md`, 「The words a text is said in」), which takes
+  at most `aloud_within_ms` beside any translation; no round writes a script. A line that holds nothing
   to say answers `silent` with no `briefingId`. It is refused 409
   `voiceless` where the line's agent has no voice, 404 `not-found` where the message is no agent's line with
   words, 502 `unreachable` where no voice engine is configured or the engine did not answer, and 502 `untranslated`

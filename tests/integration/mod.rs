@@ -9,6 +9,7 @@ mod acting_accounts;
 mod agency_events;
 mod agent_rounds;
 mod agent_verbs;
+mod aloud;
 mod answer_watches;
 mod answering_rounds;
 mod avatars;

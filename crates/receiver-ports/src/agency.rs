@@ -639,6 +639,16 @@ pub trait Agency: Send + Sync {
   /// Every supervisor with its row.
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>>;
 
+  /// The sentences a person would speak to pass `text` on in `language`, written as `note` says, for the account
+  /// `owner`; none names the platform's own.
+  fn aloud<'a>(
+    &'a self,
+    language: &'a str,
+    text: &'a str,
+    note: &'a str,
+    owner: Option<i64>,
+  ) -> BoxFuture<'a, Answer<String>>;
+
   /// One supervisor with its row, read afresh; none where no supervisor has the name.
   fn supervisor<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<Agent>>>;
 
@@ -821,6 +831,19 @@ struct Start<'a> {
   settings_room_id: Option<i64>,
 }
 
+#[derive(Serialize)]
+struct Narration<'a> {
+  purpose: &'a str,
+  language: &'a str,
+  text: &'a str,
+  note: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Narrated {
+  text: String,
+}
+
 #[derive(Deserialize)]
 struct Delivered {
   delivery: Delivery,
@@ -929,6 +952,27 @@ struct SupervisorRoad {
 }
 
 impl Agency for HttpAgency {
+  fn aloud<'a>(
+    &'a self,
+    language: &'a str,
+    text: &'a str,
+    note: &'a str,
+    owner: Option<i64>,
+  ) -> BoxFuture<'a, Answer<String>> {
+    Box::pin(async move {
+      let headers: Vec<_> = owner.map(|account| ("owner-key", account.to_string())).into_iter().collect();
+      let narration = Narration {
+        purpose: "aloud",
+        language,
+        text,
+        note,
+      };
+      let narrated: Narrated = self.caller.post_headed(&["translation-runs"], &narration, &headers).await?;
+
+      Ok(narrated.text)
+    })
+  }
+
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
     Box::pin(async move { self.caller.get(&["supervisors"], &[("bound", "all".to_owned())]).await })
   }

@@ -16,6 +16,15 @@ speech_within_ms = 600000
 # milliseconds (docs/voiced-notices.md, 「The language a briefing is read in」).
 translate_within_ms = 60000
 
+# How long the words a text is said in are waited for, the narrator's runs and the engine's conversions together, in
+# milliseconds, before the text is read as it stands (docs/voiced-notices.md, 「The words a text is said in」).
+aloud_within_ms = 30000
+
+# What the narrator is asked on the second pass, after the writing rules: `unread_note` where the conversion left
+# words it could not read (`{words}`), `refused_note` where the engine refused the line (`{why}`).
+unread_note = "The voice could not read these words: {words}. Write each of them as it sounds, in the letters of the language spoken, and change nothing else."
+refused_note = "The voice refused the line: {why} Write every part it names out in words, and change nothing else."
+
 # What an agent is told when words it asked to have said aloud stand as text instead (docs/voiced-notices.md,
 # 「An answer said aloud」). `{reason}` is why.
 unsaid_notice = "Your words in this room were not said aloud; they stand there as text. Why: {reason}. Whoever was waiting to hear you heard nothing, so tell them. You are not told again until your words are heard there."

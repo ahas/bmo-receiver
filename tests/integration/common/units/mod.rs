@@ -45,7 +45,7 @@ use receiver_ports::job::{Chosen, Job, Moved, OpenQuestion, Talked};
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
 use receiver_ports::slots::{Filled, Filler};
 use receiver_ports::speech::{
-  Briefing, Conversion, NewBriefing, NewConversion, Print, SpeechEngine, WordMark,
+  Briefing, Conversion, LeftWord, NewBriefing, NewConversion, Print, SpeechEngine, WordMark,
 };
 use receiver_ports::touch::{Target, Touch};
 use receiver_ports::web::{

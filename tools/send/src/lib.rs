@@ -55,7 +55,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "speak",
-    "Say your own words aloud as a voice note in your own voice. For a language other than Korean or English, name `language`, and where the words hold figures, item numbers, code, paths or addresses, write the whole line in `spoken` as it sounds in that language. Where a live talk's own session answers the room, name `about`.",
+    "Say your own words aloud as a voice note in your own voice. The manual says how words are written for the ear and when `spoken` and `language` are sent. Where a live talk's own session answers the room, name `about`.",
     "speak.json",
     input_schema::<SpeakInput>,
     REACHES_OUT,
@@ -83,7 +83,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "brief",
-    "Make a voice briefing for your own line: after saying a notice line in a notice round, call with `summary`; for a line to be read aloud with your own script, call in your own round with `full`. Where a round's head says the account hears every notice whole, call `full` after each line with nothing of it left out; `summary` is refused there. `text` is written as sentences spoken aloud, `emotion` is one of the voice's words, and a summary carries a one-line `title`. For a language other than Korean or English, name `language`, and where the words hold figures, item numbers, code, paths or addresses, write the whole line in `spoken` as it sounds in that language.",
+    "Make a voice briefing for your own line: after saying a notice line in a notice round, call with `summary`; for a line to be read aloud with your own script, call in your own round with `full`. Where a round's head says the account hears every notice whole, call `full` after each line with nothing of it left out; `summary` is refused there. `emotion` is one of the voice's words, and a summary carries a one-line `title`. The manual says how words are written for the ear and when `spoken` and `language` are sent.",
     "brief.json",
     input_schema::<BriefInput>,
     REACHES_OUT,

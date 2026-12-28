@@ -57,6 +57,15 @@ pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i6
 /// the deployment's rest, every other agent removal it was asked, the field it refuses another agent's call on
 /// where a test sets one, every push it was asked with what it says of it (a push failing where it says
 /// nothing), and the session its rounds go on where a test stands one.
+/// One ask of the narrator.
+#[derive(Debug, Clone)]
+pub struct Narration {
+  pub language: String,
+  pub text: String,
+  pub note: String,
+  pub owner: Option<i64>,
+}
+
 pub struct StandInAgency {
   pub session: Mutex<Option<Arc<StandInSession>>>,
   /// Every owner whose slots it was asked to give back, in order.
@@ -148,6 +157,12 @@ pub struct StandInAgency {
   pub loads: Mutex<BTreeMap<String, Vec<Load>>>,
   // Every session whose loads it was asked to forget, in order.
   pub loads_forgotten: Mutex<Vec<String>>,
+  /// Every text it was asked to word for the ear, in order.
+  pub narrated: Mutex<Vec<Narration>>,
+  /// What the narrator answers, in the order asked; with none left it answers as an agency that is down.
+  pub narrations: Mutex<std::collections::VecDeque<String>>,
+  /// Whether an ask of the narrator is never answered.
+  pub narrator_hangs: std::sync::atomic::AtomicBool,
   // Every session it was asked to end, in order.
   pub ends: Mutex<Vec<String>>,
   /// The events it keeps, as its page of kept events answers them.
@@ -225,6 +240,9 @@ impl StandInAgency {
       unlisted: Mutex::default(),
       loads: Mutex::default(),
       loads_forgotten: Mutex::default(),
+      narrated: Mutex::default(),
+      narrations: Mutex::default(),
+      narrator_hangs: Default::default(),
       ends: Mutex::default(),
       kept: Mutex::default(),
       streams: Mutex::default(),
@@ -380,6 +398,30 @@ fn agency_down<T: Send + 'static>(path: &str) -> BoxFuture<'static, Answer<T>> {
 }
 
 impl Agency for StandInAgency {
+  fn aloud<'a>(
+    &'a self,
+    language: &'a str,
+    text: &'a str,
+    note: &'a str,
+    owner: Option<i64>,
+  ) -> BoxFuture<'a, Answer<String>> {
+    self.narrated.lock().unwrap().push(Narration {
+      language: language.to_owned(),
+      text: text.to_owned(),
+      note: note.to_owned(),
+      owner,
+    });
+
+    if self.narrator_hangs.load(Ordering::SeqCst) {
+      return Box::pin(std::future::pending());
+    }
+
+    match self.narrations.lock().unwrap().pop_front() {
+      Some(answer) => Box::pin(std::future::ready(Ok(answer))),
+      None => agency_down("translation-runs"),
+    }
+  }
+
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {
     self.agents_asked.fetch_add(1, Ordering::SeqCst);
 

@@ -44,7 +44,7 @@ makes it a number.
   (`docs/voiced-notices.md`, 「The voice briefing」). Where the account owning the agent hears every notice whole, a
   notice turn's lines are each given with `full`, which then plays by itself, and `summary` is refused
   `brief-whole`. How to write it is injected through the entry's description,
-  its `brief.md` manual and its schema; the tool holds no words and puts no message into a room.
+  its `aloud.md` manual, which `speak` shares, and its schema; the tool holds no words and puts no message into a room.
 - **`voice`**: an OGG/Opus voice note at `path`, with its `caption`, what it `said`, the `transcript` read out and
   an optional `replyTo` naming the message it replies to. A voice note is words, sent as `say` sends them.
 - **`voice_claim`**: the voice of a live talk's speaker who says it is theirs, saved by the `message` they said it in,
