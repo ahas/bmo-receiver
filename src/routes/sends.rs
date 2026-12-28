@@ -666,27 +666,38 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   }
 
   if own_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
+    let exchange = beside.is_some_and(|setup| setup.exchange);
     let silent = beside.is_some_and(|setup| !setup.exchange);
+    let going = receiver.sends().going();
+    // A caller that stops waiting drops this request, and a line said aloud may wait its turn for longer.
+    let delivery = tokio::spawn(async move {
+      let _going = going;
 
-    return answered(match said(&receiver, &asked, silent, received).await {
-      Ok((lines, refusal)) => {
-        if beside.is_some_and(|setup| setup.exchange) {
-          tell_sent(&receiver, &asked).await;
+      match said(&receiver, &asked, silent, received).await {
+        Ok((lines, refusal)) => {
+          if exchange {
+            tell_sent(&receiver, &asked).await;
+          }
+
+          match refusal {
+            Some(refusal) => json!({ "lines": lines, "refusal": refusal }),
+            None => json!({ "lines": lines }),
+          }
         }
+        Err(why) => {
+          // With the exchange off this is the working session's line, none of the talk's.
+          if !silent {
+            trace_refused(&receiver, &asked, &why).await;
+          }
 
-        match refusal {
-          Some(refusal) => json!({ "lines": lines, "refusal": refusal }),
-          None => json!({ "lines": lines }),
+          json!({ "lines": [], "refusal": why.why })
         }
       }
-      Err(why) => {
-        // With the exchange off this is the working session's line, none of the talk's.
-        if !silent {
-          trace_refused(&receiver, &asked, &why).await;
-        }
+    });
 
-        json!({ "lines": [], "refusal": why.why })
-      }
+    return answered(match delivery.await {
+      Ok(said) => said,
+      Err(why) => json!({ "lines": [], "refusal": why.to_string() }),
     });
   }
 

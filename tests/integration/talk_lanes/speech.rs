@@ -167,6 +167,36 @@ async fn a_line_whose_sound_still_grows_past_the_bound_is_not_stopped() {
   talk.rests().await;
 }
 
+#[tokio::test]
+async fn a_line_whose_caller_stops_waiting_still_goes_out_aloud() {
+  let talk = talking_and_telling().await;
+  let voice = talk.front.standing.voice.clone();
+  let taking = voice.taking.write().await;
+
+  // The call is dropped while its line is with the engine.
+  tokio::select! {
+    _ = talk.sends(LIVE, "speak", FIRST) => panic!("the line's voice is not taken yet"),
+    () = until("the speech handed over", || voice.handed.load(Ordering::SeqCst) == 1) => {}
+  }
+  drop(taking);
+
+  let mut line = None;
+
+  for _ in 0..400 {
+    line = talk.aloud(FIRST).await;
+
+    if line.is_some() {
+      break;
+    }
+
+    tokio::time::sleep(Duration::from_millis(25)).await;
+  }
+
+  assert!(line.is_some(), "the line stands in the room, said aloud");
+  talk.session.let_go();
+  talk.rests().await;
+}
+
 #[test]
 fn a_line_whose_voice_is_not_made_reads_as_given_up_only_while_the_talk_goes_on() {
   let floor = Floor::new(true);
