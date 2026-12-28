@@ -1507,10 +1507,11 @@ async fn the_spoken_words_a_speak_call_carries_are_checked_and_handed_to_the_spe
 
   assert!(said.get("refusal").is_none(), "{said}");
 
+  // Read before the round ends, whose summary of the line the engine converts too.
+  let checked = owner.standing.voice.converted();
+
   owner.session.let_go();
   owner.over(1).await;
-
-  let checked = owner.standing.voice.converted();
 
   assert_eq!(checked.len(), 1, "{checked:?}");
   assert_eq!((checked[0].text.as_str(), checked[0].spoken.as_deref()), (WRITTEN, Some(SPOKEN)));
@@ -1529,10 +1530,11 @@ async fn a_speak_call_without_spoken_words_is_checked_and_goes_out_as_the_conver
 
   assert!(said.get("refusal").is_none(), "{said}");
 
+  // Read before the round ends, whose summary of the line the engine converts too.
+  let checked = owner.standing.voice.converted();
+
   owner.session.let_go();
   owner.over(1).await;
-
-  let checked = owner.standing.voice.converted();
 
   assert_eq!(checked.len(), 1, "{checked:?}");
   assert_eq!(checked[0].spoken, None);
@@ -2506,10 +2508,7 @@ async fn the_engine_is_handed_the_laughter_a_call_names_and_the_room_keeps_the_w
   let said = sent(&owner, OWNER, speak_laughing(WORDS, Some(WORDS))).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
-  owner.session.let_go();
-  owner.over(1).await;
 
-  let named = (Some(vec!["hehe".to_owned()]), Some(vec![]));
   let checked: Vec<_> = owner
     .standing
     .voice
@@ -2517,6 +2516,11 @@ async fn the_engine_is_handed_the_laughter_a_call_names_and_the_room_keeps_the_w
     .into_iter()
     .map(|one| (one.laughs, one.cries))
     .collect();
+
+  owner.session.let_go();
+  owner.over(1).await;
+
+  let named = (Some(vec!["hehe".to_owned()]), Some(vec![]));
   let briefed: Vec<_> = speeches(&owner).into_iter().map(|one| (one.laughs, one.cries)).collect();
 
   assert_eq!((checked, briefed), (vec![named.clone()], vec![named]));
@@ -2691,6 +2695,9 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     assert!(said.get("refusal").is_none(), "{said}");
   }
 
+  let checked: Vec<_> =
+    owner.standing.voice.converted().into_iter().map(|one| (one.text, one.spoken)).collect();
+
   owner.session.let_go();
   owner.over(1).await;
 
@@ -2702,9 +2709,6 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
     [(spoken.clone(), None, Some("ko".to_owned())), (foreign.clone(), None, None)],
     "words kept as they are name the engine no language"
   );
-
-  let checked: Vec<_> =
-    owner.standing.voice.converted().into_iter().map(|one| (one.text, one.spoken)).collect();
 
   assert_eq!(
     checked,
@@ -2955,9 +2959,15 @@ async fn said_with_speak(written: &str, narrator: &[&str], live: bool) -> (Said,
   until("the speech taken", || !speeches(&owner).is_empty()).await;
 
   let said = handed(&speeches(&owner)[0]);
-  let asked = owner.standing.agency.narrated.lock().unwrap().len();
 
   owner.session.let_go();
+
+  // A voice message's round ends in a summary of the same line, which asks the narrator nothing either.
+  if !live {
+    until("the round's summary handed over", || owner.standing.voice.briefed().len() == 2).await;
+  }
+
+  let asked = owner.standing.agency.narrated.lock().unwrap().len();
 
   (said, asked)
 }
@@ -3050,15 +3060,13 @@ async fn a_line_s_spoken_words_are_those_its_speech_kept_and_only_an_agent_s_lin
   owner.session.let_go();
   owner.over(1).await;
 
-  // The round's own summary of the line is handed over before the route's calls are counted.
   until("the round's summary handed over", || owner.standing.voice.briefed().len() == 2).await;
 
   let message = owner.standing.voice.lines()[0].1;
-  let asked = owner.standing.agency.narrated.lock().unwrap().len();
   let kept = spoken_words(&owner.standing.receiver, OWNER, message).await.expect("the kept words");
 
   assert_eq!(kept.text, spoken);
-  assert_eq!(owner.standing.agency.narrated.lock().unwrap().len(), asked);
+  assert!(owner.standing.agency.narrated.lock().unwrap().is_empty());
 
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
@@ -3115,4 +3123,21 @@ async fn an_english_line_s_figures_left_as_written_refuse_nothing() {
   let answer = sent(&owner, OWNER, speak("There are 24 left.", None)).await;
 
   assert!(answer.get("refusal").is_none(), "{answer}");
+}
+
+#[tokio::test]
+async fn a_line_said_with_no_words_of_its_own_is_not_worded_again() {
+  let written = four_roads().written;
+  let owner = speaking_round().await;
+  let answer = sent(&owner, OWNER, speak(&written, None)).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  owner.session.let_go();
+  until("the round's summary handed over", || owner.standing.voice.briefed().len() == 2).await;
+
+  let message = owner.standing.voice.lines()[0].1;
+  let words = spoken_words(&owner.standing.receiver, OWNER, message).await.expect("the line's words");
+
+  assert_eq!(words.text, written);
+  assert!(owner.standing.agency.narrated.lock().unwrap().is_empty());
 }

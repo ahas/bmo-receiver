@@ -347,7 +347,8 @@ pub async fn speak_summary(
     }
   };
   // A script of the agent's and a line that went out as a voice note are sentences said aloud already.
-  let spoken = summary.is_some() || said != line;
+  let spoken =
+    summary.is_some() || said != line || said_as_speech(engine.as_ref(), chat_id, message_id).await;
   let Summary {
     emotion,
     title,
@@ -395,6 +396,17 @@ pub async fn speak_summary(
   });
 }
 
+// Whether the line went out as the agent's own speech; a line a round keeps carries no voice mark to tell it by.
+async fn said_as_speech(engine: &dyn SpeechEngine, chat_id: i64, message_id: i64) -> bool {
+  match engine.of_line(chat_id, message_id, SPEECH).await {
+    Ok(speeches) => !speeches.is_empty(),
+    Err(why) => {
+      eprintln!("chat {chat_id}: the speech of line {message_id} is not looked up: {why}");
+      false
+    }
+  }
+}
+
 // The words a line nobody scripted is read in: put into the briefing language where it is not in it, then worded
 // for the ear.
 async fn ear_words(
@@ -435,7 +447,7 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
   for (message_id, line) in lines {
     match hearing::unmarked(receiver.db(), chat_id, message_id, line.clone()).await {
       Ok(unmarked) => {
-        let spoken = unmarked != line;
+        let spoken = unmarked != line || said_as_speech(engine.as_ref(), chat_id, message_id).await;
 
         said.push((message_id, unmarked, spoken));
       }
@@ -694,7 +706,11 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
     language: spoken_code(voice_language, &text),
     text,
   };
-  let kept = speeches.into_iter().find_map(|one| one.spoken.filter(|words| !words.trim().is_empty()));
+  let kept = speeches
+    .iter()
+    .filter_map(|one| one.spoken.as_ref())
+    .find(|words| !words.trim().is_empty())
+    .cloned();
 
   if let Some(kept) = kept {
     return Ok(named(kept));
@@ -706,7 +722,8 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
       let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
         .await
         .map_err(NotReceived::from)?;
-      let spoken = said != text;
+      // A speech kept with no words of its own said the written ones.
+      let spoken = said != text || !speeches.is_empty();
 
       (said, spoken)
     }
@@ -759,7 +776,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     agent: &agent,
     text: &said,
     language,
-    spoken: said != text,
+    spoken: said != text || said_as_speech(engine.as_ref(), chat_id, message_id).await,
     voice: &voice,
   };
   // Only a translation fails: a line not worded for the ear is read as it stands.
