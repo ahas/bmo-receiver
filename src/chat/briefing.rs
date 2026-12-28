@@ -296,6 +296,8 @@ async fn unasked(
     service: None,
     service_account: None,
     talk_account: None,
+    talk: None,
+    ahead_of: vec![],
     alerts: vec![],
   }
 }
@@ -659,6 +661,8 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     service: None,
     service_account: None,
     talk_account: None,
+    talk: None,
+    ahead_of: vec![],
     alerts: vec![],
   };
   match engine.brief(&briefing).await {
@@ -835,6 +839,8 @@ pub async fn briefed(
       service: None,
       service_account: None,
       talk_account: None,
+      talk: None,
+      ahead_of: vec![],
       alerts: vec![],
     };
 
@@ -890,6 +896,8 @@ pub async fn briefed(
       service: None,
       service_account: None,
       talk_account: None,
+      talk: None,
+      ahead_of: vec![],
       alerts: vec![],
     };
     let taken = engine

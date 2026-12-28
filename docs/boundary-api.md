@@ -499,7 +499,7 @@ nothing is spoken and nothing is called. It is called in camelCase: `POST /voice
 `consent`, which takes what the talk heard into the key's print; `POST /alignments` with `audio`, a recording in base64, and its
 `text`, answered with `marks`, offered once, a 422 `unreadable-sound` being a sound that gives no times; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
-`emotion?`, `plays`, `key?`, `askedBy`, for words said aloud while the agent holds a live talk in the room `talkAccount`, that talk's account, and, where the agent's row also names `liveVoice`, `service` with that account as `Owner-Key`: a notice round's summary, a line's full reading or an answer said aloud
+`emotion?`, `plays`, `key?`, `askedBy`, for words said aloud while the agent holds a live talk in the room `talkAccount`, that talk's account, for an answer said aloud in such a talk in the engine's own voice `talk`, the talk's name, and `aheadOf`, the briefings of the lines held unsounded that it goes ahead of, and, where the agent's row also names `liveVoice`, `service` with that account as `Owner-Key`: a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 the words the agent wrote and had checked, where it wrote any, so the engine converts the words of any
 other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` where the agent
@@ -510,9 +510,9 @@ words), which the receiver asks for every `speak` and `brief` call before the li
 `spoken-needed`, `unconverted-run` or `unspoken-language` where the engine cannot say the line as given; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
 in, each briefing's `text` told against the briefing language; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
-speech went out as; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
+speech went out as; `POST /briefings/{briefingId}/stop`, a speech spoken over, given up or waited on past its bound; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
 the whole voice briefing is switched off, while a full reading a person asked for goes on, and with `chatId` and
-`kind` `speech`, a room's speech the receiver waited on past its bound. The voice an agent speaks in is the `voice`
+`kind` `speech`, a room's speech where an answer is held back from a listener that tells no sounding. The voice an agent speaks in is the `voice`
 its agency registration names. The receiver reads `id`, `state`, `kind`, `synthesisId` and the `failure` of a failed briefing, and the
 sound of a speech alone: listeners read a summary's sound, and every briefing's events, from the engine.
 

@@ -192,11 +192,24 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         })
         .collect();
       let aloud = talk.as_deref().zip(parts);
-      let (voiced, registered) = voiced(receiver, &road, reply, &text, aloud).await;
+      let (voiced, registered) = voiced(receiver, &road, reply, &text, aloud, &held_before).await;
       let (mut speech, unsaid) = match voiced {
         Ok(speech) => (speech, None),
         Err(reason) => (None, Some(reason)),
       };
+
+      if let Some(Speech::GivenUp(briefing)) = speech
+        && let Some((talk, _)) = aloud
+      {
+        talk_lane::withdrawn(receiver, talk, reply, briefing).await;
+
+        return Ok(Sent {
+          message_id: None,
+          text,
+          held: false,
+          unattached: None,
+        });
+      }
 
       if matches!(speech, Some(Speech::Made(..)))
         && let Some((talk, parts)) = aloud
@@ -223,7 +236,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
               });
             }
             Parked::GivenUp => {
-              talk_lane::withdrawn(receiver, talk, &draft).await;
+              talk_lane::withdrawn(receiver, talk, &draft, made.briefing).await;
 
               return Ok(Sent {
                 message_id: None,
@@ -286,6 +299,8 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
 enum Speech {
   Made(Voiced, Option<i64>),
   Taken(Briefing, Option<i64>),
+  // Given up while it was voiced, by the number of its briefing.
+  GivenUp(i64),
 }
 
 // The answer's speech, where its round asked it said aloud and the road performs a voice note; none where it did
@@ -299,6 +314,7 @@ async fn voiced(
   reply: &OutgoingReply,
   text: &str,
   aloud: Option<(&live::Talk, u64)>,
+  replaced: &[talk_floor::Held],
 ) -> (Result<Option<Speech>, String>, bool) {
   let Some(spoken) = reply.spoken.as_ref() else {
     return (Ok(None), false);
@@ -314,7 +330,7 @@ async fn voiced(
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
   let key = reply.speech_key.clone();
   let mut registered = None;
-  let speech = match spoken::taken(receiver, &agent, chat_id, text, spoken, key).await {
+  let speech = match spoken::taken(receiver, &agent, chat_id, text, spoken, key, replaced).await {
     Ok((taken, service)) if matches!(road, Road::Record) => Ok(Speech::Taken(taken, service)),
     Ok((taken, service)) => {
       if let Some((talk, parts)) = aloud.filter(|(talk, _)| talk.floor.told()) {
@@ -340,12 +356,14 @@ async fn voiced(
   match speech {
     Ok(speech) => (Ok(Some(speech)), registered.is_some()),
     Err(unsaid) => {
+      if let Some((talk, briefing)) = aloud.map(|(talk, _)| talk).zip(registered)
+        && talk.floor.unsaid(briefing)
+      {
+        return (Ok(Some(Speech::GivenUp(briefing))), false);
+      }
+
       eprintln!("chat {chat_id}: the answer was not said aloud, so it goes out written: {}", unsaid.why);
       tell_unsaid(receiver, chat_id, &agent, None, unsaid.code.as_deref()).await;
-
-      if let Some((talk, briefing)) = aloud.map(|(talk, _)| talk).zip(registered) {
-        talk.floor.unsaid(briefing);
-      }
 
       (unsaid.reason.map_or(Ok(None), Err), false)
     }
@@ -493,7 +511,7 @@ async fn carry(
   let voice_note = match &speech {
     Some(Speech::Made(voiced, _)) => Some(voiced.sound.clone()),
     Some(Speech::Taken(..)) => Some(Vec::new()),
-    None => None,
+    Some(Speech::GivenUp(_)) | None => None,
   };
   let send = match (voice_note, &reply.send) {
     (Some(sound), _) => ChatSend::Voice {

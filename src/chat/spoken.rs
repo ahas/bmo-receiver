@@ -20,6 +20,7 @@ use super::alerts::{Words, planned};
 use super::briefing::voice_of;
 use super::instructions::{self, Addressed, Queued};
 use super::output_language::spoken_code;
+use super::talk_floor;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::receiver::Receiver;
 
@@ -378,7 +379,8 @@ fn sounded(chat_id: i64, words: Words, marks: &[AlertMark], live: bool) -> Vec<B
 
 /// The answer's words handed to the engine as a `speech` of the room in the agent's own voice, which it takes at
 /// once, answered with the registered service that says it, none for the engine's own voice; why not where there is no engine, no voice or it refused. The key names one outgoing line, so only a try
-/// of that line again takes the same speech.
+/// of that line again takes the same speech. `replaced` are the held lines this one takes the place of, which it is
+/// made ahead of.
 pub async fn taken(
   receiver: &Receiver,
   agent: &str,
@@ -386,6 +388,7 @@ pub async fn taken(
   text: &str,
   spoken: &Spoken,
   key: Option<String>,
+  replaced: &[talk_floor::Held],
 ) -> Result<(Briefing, Option<i64>), Unsaid> {
   let engine = receiver.units().speech_engine().await.ok_or_else(Unsaid::unnamed_engine)?;
   let voice = voice_of(receiver, agent)
@@ -401,6 +404,9 @@ pub async fn taken(
   } else {
     vec![]
   };
+
+  // A registered service makes its own sound, so the engine orders none of it.
+  let floor = service.is_none().then(|| receiver.live_talks().floor_in(chat_id, agent)).flatten();
 
   engine
     .brief(&NewBriefing {
@@ -421,6 +427,8 @@ pub async fn taken(
       service: service.map(|(id, _)| id),
       service_account: service.map(|(_, account)| account),
       talk_account: receiver.live_talks().account_in(chat_id, agent),
+      talk: floor.map(|talk| talk.key.clone()),
+      ahead_of: replaced.iter().map(|line| line.briefing).collect(),
       alerts,
     })
     .await
@@ -442,7 +450,7 @@ pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<
       "done" => break,
       "failed" | "stopped" => return Err(Unsaid::ended(&standing)),
       _ if started.elapsed() >= within => {
-        if let Err(why) = engine.stop_in(chat_id, SPEECH).await {
+        if let Err(why) = engine.stop(standing.id).await {
           eprintln!("chat {chat_id}: speech {} was not stopped: {why}", standing.id);
         }
 

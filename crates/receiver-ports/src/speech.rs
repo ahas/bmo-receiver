@@ -1,5 +1,5 @@
 //! The voice engine's port: a briefing taken in and read, its sound fetched and its line named, the briefings a line
-//! holds looked up, and the briefings of one kind stopped, in every room or in one, a voice print learned, read and
+//! holds looked up, and one briefing stopped, or those of one kind, in every room or in one, a voice print learned, read and
 //! deleted (`docs/boundary-api.md`, 「The speech slot」; the voice's
 //! `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer token the configuration holds for
 //! it.
@@ -68,6 +68,12 @@ pub struct NewBriefing {
   /// The account whose live talk the line is said in; none where it is said in no talk.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub talk_account: Option<i64>,
+  /// The live talk the line is made in, by which the engine orders its making; none for a line of none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub talk: Option<String>,
+  /// The briefings of that talk this one is played before.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub ahead_of: Vec<i64>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub alerts: Vec<BriefingAlert>,
 }
@@ -253,6 +259,9 @@ pub trait SpeechEngine: Send + Sync {
   /// One room's briefings of one kind that have not ended stopped at once, answered with the briefings it stopped.
   fn stop_in<'a>(&'a self, chat_id: i64, kind: &'a str) -> BoxFuture<'a, Answer<Vec<Briefing>>>;
 
+  /// One briefing stopped where it has not ended, answered as it then stands.
+  fn stop(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Briefing>>;
+
   /// One briefing as it stands.
   fn briefing(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Briefing>>;
 
@@ -395,6 +404,10 @@ impl SpeechEngine for HttpSpeech {
 
       Ok(page.items)
     })
+  }
+
+  fn stop(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Briefing>> {
+    Box::pin(async move { self.caller.post(&["briefings", &briefing_id.to_string(), "stop"], &()).await })
   }
 
   fn briefing(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Briefing>> {

@@ -27,6 +27,8 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     json!({ "items": [briefing(2, "summary", "stopped")], "more": false }),
   );
 
+  unit.answer("POST /briefings/1/stop", 200, briefing(1, "full", "stopped"));
+
   let taken = voice
     .brief(&NewBriefing {
       voice_name: "voice-a".to_owned(),
@@ -46,12 +48,15 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
       service: None,
       service_account: None,
       talk_account: None,
+      talk: Some("-5-1".to_owned()),
+      ahead_of: vec![3],
       alerts: vec![],
     })
     .await
     .unwrap();
   let standing = voice.of_line(-5, 11, "full").await.unwrap();
   let stopped = voice.stop_kind("summary").await.unwrap();
+  let one = voice.stop(1).await.unwrap();
   let read = |id: i64, kind: &str, state: &str| Briefing {
     id,
     kind: kind.to_owned(),
@@ -62,11 +67,12 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
   };
 
   assert_eq!(
-    (taken, standing, stopped),
+    (taken, standing, stopped, one),
     (
       read(1, "full", "waiting"),
       vec![read(1, "full", "done")],
-      vec![read(2, "summary", "stopped")]
+      vec![read(2, "summary", "stopped")],
+      read(1, "full", "stopped")
     )
   );
   assert_eq!(
@@ -85,10 +91,13 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
           "askedBy": "agent-a",
           "laughs": ["hehe"],
           "cries": [],
+          "talk": "-5-1",
+          "aheadOf": [3],
         }))
       ),
       call("GET /briefings", "chatId=-5&messageId=11&kind=full&limit=10", None),
       call("POST /briefings/stop", "", Some(json!({ "kind": "summary" }))),
+      call("POST /briefings/1/stop", "", Some(json!(null))),
     ],
     "the stop names its kind and no room, so it stops that kind in every room"
   );

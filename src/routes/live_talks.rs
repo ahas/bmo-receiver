@@ -761,6 +761,10 @@ async fn taken(
 
   talk_lane::tell_held(&receiver, talk.room, &newly, true);
 
+  if let Some(said_over) = spoken_over {
+    talk_lane::stop_spoken_over(&receiver, talk.room, said_over);
+  }
+
   // The last lines are read beside the waking: the listener posts the next part only once this one is answered.
   let (woke, lines) =
     tokio::join!(woken(&receiver, &kept, &context, facts), live::lately_said(receiver.db(), &talk));

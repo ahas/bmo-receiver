@@ -41,6 +41,8 @@ pub struct StandInVoice {
   pub stops: Mutex<Vec<bool>>,
   /// Every line named, as the briefing and the message it went out as.
   pub lines: Mutex<Vec<(i64, i64)>>,
+  /// Every briefing stopped by its number, in order.
+  pub stopped: Mutex<Vec<i64>>,
   /// The words of every sound put to the engine to be timed, in order.
   pub aligned: Mutex<Vec<String>>,
   /// How the next alignments go.
@@ -99,6 +101,7 @@ impl StandInVoice {
       failing_stops: Mutex::default(),
       stops: Mutex::default(),
       lines: Mutex::default(),
+      stopped: Mutex::default(),
       aligned: Mutex::default(),
       alignment: Mutex::default(),
       aligning: tokio::sync::RwLock::default(),
@@ -108,6 +111,11 @@ impl StandInVoice {
   /// The words put to the engine to be timed, in order.
   pub fn aligned(&self) -> Vec<String> {
     self.aligned.lock().unwrap().clone()
+  }
+
+  /// Every briefing stopped by its number, in order.
+  pub fn stopped(&self) -> Vec<i64> {
+    self.stopped.lock().unwrap().clone()
   }
 
   /// Every line named, as the briefing and the message it went out as.
@@ -287,8 +295,11 @@ impl SpeechEngine for StandInVoice {
         briefed
           .enumerate()
           .rev()
-          .filter(|(_, one)| {
-            one.chat_id == chat_id && one.message_id == Some(message_id) && one.kind == kind
+          .filter(|(at, one)| {
+            // A speech is told its line after it is taken.
+            let named = self.lines().contains(&(*at as i64 + 1, message_id));
+
+            one.chat_id == chat_id && (one.message_id == Some(message_id) || named) && one.kind == kind
           })
           .map(|(at, one)| Briefing {
             id: at as i64 + 1,
@@ -378,6 +389,12 @@ impl SpeechEngine for StandInVoice {
 
       Ok(stopped)
     })
+  }
+
+  fn stop(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Briefing>> {
+    self.states.lock().unwrap().insert(briefing_id, "stopped".to_owned());
+    self.stopped.lock().unwrap().push(briefing_id);
+    self.briefing(briefing_id)
   }
 
   fn briefing(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Briefing>> {

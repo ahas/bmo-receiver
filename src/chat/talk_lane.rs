@@ -675,18 +675,63 @@ pub fn tell_held(receiver: &Receiver, room: i64, lines: &[talk_floor::Held], hel
 /// as taken back.
 pub async fn drop_lines(receiver: &Receiver, talk: &live::Talk, lines: &[talk_floor::Held]) {
   let mut messages = Vec::new();
+  let mut unmade = Vec::new();
 
   for given in talk.floor.give_up(lines) {
     messages.extend(given.message);
 
-    if let Some(draft) = given.draft {
-      withdrawn(receiver, talk, &draft.reply).await;
+    match given.draft {
+      Some(draft) => withdrawn(receiver, talk, &draft.reply, given.briefing).await,
+      None => unmade.push(given.briefing),
     }
   }
 
   if !messages.is_empty() {
     take_back(receiver, talk, &messages).await;
   }
+
+  stop_speeches(receiver, talk.room, unmade);
+}
+
+/// The speech of a line a person spoke over stopped where it is still being made, apart from the caller.
+pub fn stop_spoken_over(receiver: &Receiver, room: i64, message: i64) {
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move {
+    let Some(engine) = receiver.units().speech_engine().await else {
+      return;
+    };
+
+    match engine.of_line(room, message, spoken::SPEECH).await {
+      Ok(speeches) => {
+        let making = speeches.iter().filter(|one| ["waiting", "speaking"].contains(&one.state.as_str()));
+
+        stop_speeches(&receiver, room, making.map(|one| one.id).collect());
+      }
+      Err(why) => eprintln!("chat {room}: the speech of message {message} was not looked up: {why}"),
+    }
+  });
+}
+
+// Each speech stopped apart from the caller, which may hold the talk's order; a failure is the journal's alone.
+fn stop_speeches(receiver: &Receiver, room: i64, briefings: Vec<i64>) {
+  if briefings.is_empty() {
+    return;
+  }
+
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move {
+    let Some(engine) = receiver.units().speech_engine().await else {
+      return;
+    };
+
+    for briefing in briefings {
+      if let Err(why) = engine.stop(briefing).await {
+        eprintln!("chat {room}: speech {briefing} was not stopped: {why}");
+      }
+    }
+  });
 }
 
 async fn take_back(receiver: &Receiver, talk: &live::Talk, messages: &[i64]) {
@@ -717,8 +762,8 @@ async fn trace_taken_back(receiver: &Receiver, talk: &live::Talk, line: Option<i
   talk_review::trace(receiver.db(), outdated).await;
 }
 
-/// A line voiced and never sent kept in the room's record as taken back, carried to no chat service.
-pub async fn withdrawn(receiver: &Receiver, talk: &live::Talk, reply: &OutgoingReply) {
+/// A line never sent, spoken by `briefing`, kept in the room's record as taken back and carried to no chat service.
+pub async fn withdrawn(receiver: &Receiver, talk: &live::Talk, reply: &OutgoingReply, briefing: i64) {
   let room = reply.chat_id;
   let text = outgoing(&strip_prompt_scaffolding(&reply.text));
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
@@ -736,9 +781,7 @@ pub async fn withdrawn(receiver: &Receiver, talk: &live::Talk, reply: &OutgoingR
   match receiver.speech().kept_uncarried(&line, Carried::words(&text)).await {
     Ok(kept) => {
       // Told the line first, so a listener holding the voice knows which message is gone.
-      if let Some((voiced, _)) = &reply.ready {
-        spoken::name_line(receiver, room, voiced.briefing, kept.message_id).await;
-      }
+      spoken::name_line(receiver, room, briefing, kept.message_id).await;
 
       take_back(receiver, talk, &[kept.message_id]).await;
     }

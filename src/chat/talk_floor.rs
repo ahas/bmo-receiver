@@ -232,6 +232,7 @@ pub struct Released {
 /// A held line given up.
 #[derive(Debug)]
 pub struct Given {
+  pub briefing: i64,
   pub message: Option<i64>,
   pub draft: Option<Draft>,
 }
@@ -436,9 +437,15 @@ impl Floor {
     })
   }
 
-  /// A line whose voice was not made, which will never sound.
-  pub fn unsaid(&self, briefing: i64) {
-    self.change(|said| said.unsounded.retain(|line| line.briefing != briefing));
+  /// A line whose voice was not made, which will never sound; answered whether it had been given up already, which
+  /// is meant of a line voiced before it is sent.
+  pub fn unsaid(&self, briefing: i64) -> bool {
+    self.change(|said| {
+      let before = said.unsounded.len();
+
+      said.unsounded.retain(|line| line.briefing != briefing);
+      said.told && !said.ended && said.unsounded.len() == before
+    })
   }
 
   /// When the call that said the line was received, remembered of a line sent after its call ended.
@@ -818,6 +825,7 @@ impl Floor {
         }
 
         given.push(Given {
+          briefing: line.briefing,
           message: line.message,
           draft: line.draft.take().map(|draft| *draft),
         });

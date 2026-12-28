@@ -41,6 +41,7 @@ use crate::integration::common::units::{
 };
 
 mod pauses;
+mod speech;
 
 // The owner's private chat, so everything said in it is for his agent.
 pub(super) const ROOM: i64 = OWNER;
@@ -2639,7 +2640,9 @@ async fn a_line_of_a_registered_voice_that_is_not_said_leaves_its_voice_and_the_
   .expect("the unsaid line was never traced");
 
   let kept = traces(&talk.scratch).await;
+  let ordered: Vec<_> = talk.front.standing.voice.briefed().into_iter().map(|one| one.talk).collect();
 
+  assert_eq!(ordered, [None], "a registered service's line is ordered by no talk of the engine's");
   assert_eq!(kept[0], format!("voice|service|{line}|{{\"service\":7}}"));
   assert!(
     kept[1].starts_with("unsaid|") && kept[1].ends_with(&format!("|{line}|{{}}")),
@@ -2657,7 +2660,7 @@ async fn a_speech_in_a_held_talk_names_the_talk_s_account_and_one_outside_names_
   let voice = talk.front.standing.voice.clone();
   let speeches = || voice.briefed().into_iter().filter(|one| one.kind == "speech");
 
-  taken(&talk.front.receiver(), AGENT, ROOM, "the bench is free", &Spoken::default(), None)
+  taken(&talk.front.receiver(), AGENT, ROOM, "the bench is free", &Spoken::default(), None, &[])
     .await
     .unwrap();
   talk.open().await;
@@ -2670,6 +2673,7 @@ async fn a_speech_in_a_held_talk_names_the_talk_s_account_and_one_outside_names_
     .collect();
 
   assert_eq!(named, [None, Some(json!(OWNERS_ACCOUNT))]);
+  assert_eq!(speeches().map(|one| one.talk).collect::<Vec<_>>(), [None, Some(format!("{ROOM}-0"))]);
 
   talk.session.let_go();
   talk.rests().await;
