@@ -372,11 +372,11 @@ pub(super) fn add(document: &mut Document) {
     "/voice-briefing",
     "voiceBriefing",
     "Voice briefing",
-    "The voice briefing's two switches as they stand.",
+    "The voice briefing's two switches as they stand, and when the whole one was last switched off.",
     vec![],
     None,
     vec![(200, json_answer::<VoiceBriefing>(&mut document.generator))],
-    vec!["unauthorized"]
+    vec!["unauthorized", "upstream-failed"]
   );
   add!(
     document,

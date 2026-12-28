@@ -25,6 +25,9 @@ pub const SWITCH: &str = "voice_briefing";
 /// The setting whether a summary plays by itself is switched by, on unless it holds `off`.
 pub const AUTOPLAY: &str = "voice_briefing_autoplay";
 
+// The setting holding when the whole briefing was last switched off, in epoch milliseconds.
+const OFF_AT: &str = "voice_briefing_off_at";
+
 /// The kind of briefing spoken unasked, the only one the whole switch governs.
 pub const SUMMARY: &str = "summary";
 
@@ -47,14 +50,24 @@ pub async fn switches(receiver: &Receiver) -> (bool, bool) {
   (on(receiver, SWITCH).await, on(receiver, AUTOPLAY).await)
 }
 
-/// One switch set; setting the whole briefing off stops every summary the engine holds, and moving it queues its
-/// line for the owner's private chat, where a write that changes nothing says nothing.
+/// When the whole briefing was last switched off, in epoch milliseconds; none where it never was.
+pub async fn off_at(receiver: &Receiver) -> Result<Option<i64>, NotReceived> {
+  let held = settings::get(receiver.db(), OFF_AT).await?;
+  let at =
+    held.map(|at| at.parse().map_err(|_| crate::Fault::new("the time of the switch off cannot be read")));
+
+  Ok(at.transpose()?)
+}
+
+/// One switch set; setting the whole briefing off keeps the time of it and stops every summary the engine holds,
+/// and moving it queues its line for the owner's private chat, where a write that changes nothing says nothing.
 pub async fn set(receiver: &Receiver, key: &str, value: bool) -> Result<(), NotReceived> {
   let was = on(receiver, key).await;
 
   settings::set(receiver.db(), key, if value { "on" } else { "off" }).await?;
 
   if key == SWITCH && !value {
+    settings::set(receiver.db(), OFF_AT, &crate::now_ms().to_string()).await?;
     silence(receiver);
   }
 
@@ -270,6 +283,7 @@ pub async fn speak_summary(
     cries: None,
     service: None,
     service_account: None,
+    talk_account: None,
     alerts: vec![],
   };
 
@@ -445,6 +459,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     cries: None,
     service: None,
     service_account: None,
+    talk_account: None,
     alerts: vec![],
   };
   match engine.brief(&briefing).await {
@@ -603,6 +618,7 @@ pub async fn briefed(
         cries: input.cries.clone(),
         service: None,
         service_account: None,
+        talk_account: None,
         alerts: vec![],
       };
 
@@ -655,6 +671,7 @@ pub async fn briefed(
         cries: input.cries.clone(),
         service: None,
         service_account: None,
+        talk_account: None,
         alerts: vec![],
       };
       let taken = engine

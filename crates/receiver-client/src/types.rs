@@ -1667,12 +1667,15 @@ pub struct KeptLine {
   pub message_id: Option<i64>,
 }
 
-/// The voice briefing's two switches: the whole briefing, and whether a summary plays by itself.
+/// The voice briefing's two switches, the whole briefing and whether a summary plays by itself, and when the whole
+/// one was last switched off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceBriefing {
   pub on: bool,
   pub autoplay: bool,
+  /// In epoch milliseconds; null where it never was. Switching it on again leaves it.
+  pub devices_off_at: Option<i64>,
 }
 
 /// The owner's private chat's two notice switches: the restart's notices, and the rest's line and its lifting's

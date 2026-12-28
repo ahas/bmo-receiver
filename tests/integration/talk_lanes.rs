@@ -17,6 +17,7 @@ use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::reply::ready_line_as;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::spoken::{Spoken, taken};
 use bmo_receiver::chat::talk_floor::{Came, Floor, Spoke};
 use bmo_receiver::chat::{live, room_brief, situation, talk_handdown, talk_lane};
 use bmo_receiver::data_root::DataRoot;
@@ -2544,6 +2545,31 @@ async fn a_line_of_a_registered_voice_that_is_not_said_leaves_its_voice_and_the_
     kept[1].starts_with("unsaid|") && kept[1].ends_with(&format!("|{line}|{{}}")),
     "{kept:?}"
   );
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_speech_in_a_held_talk_names_the_talk_s_account_and_one_outside_names_none() {
+  let talk = talking_aloud().await;
+
+  let voice = talk.front.standing.voice.clone();
+  let speeches = || voice.briefed().into_iter().filter(|one| one.kind == "speech");
+
+  taken(&talk.front.receiver(), AGENT, ROOM, "the bench is free", &Spoken::default(), None)
+    .await
+    .unwrap();
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  talk.sends(LIVE, "speak", "until noon").await;
+  until("the speech in the talk", || speeches().count() == 2).await;
+
+  let named: Vec<Option<Value>> = speeches()
+    .map(|one| serde_json::to_value(one).unwrap().get("talkAccount").cloned())
+    .collect();
+
+  assert_eq!(named, [None, Some(json!(OWNERS_ACCOUNT))]);
 
   talk.session.let_go();
   talk.rests().await;

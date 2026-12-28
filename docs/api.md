@@ -1090,8 +1090,8 @@ it for every server; the owner cannot be taken out.
 
 | Route | Body | Answers |
 |---|---|---|
-| `GET /voice-briefing` | | `on` and `autoplay`, the two switches as they stand |
-| `PUT /voice-briefing` | `on` or `autoplay`, exactly one, a boolean | `on` and `autoplay`, as they now stand |
+| `GET /voice-briefing` | | `on` and `autoplay`, the two switches as they stand, and `devicesOffAt` |
+| `PUT /voice-briefing` | `on` or `autoplay`, exactly one, a boolean | `on`, `autoplay` and `devicesOffAt`, as they now stand |
 | `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making`, `ready` or `silent`) and `briefingId`, the engine's briefing of the line's full reading (none where `silent`), made from the line's own words |
 
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The
@@ -1099,6 +1099,8 @@ it for every server; the owner cannot be taken out.
   a boolean, is refused 400 `one-switch`. `on` governs only the summaries the receiver speaks unasked: setting
   it to false asks the voice engine to stop every summary it holds, and no full reading; the answer waits on none
   of it, and a stop that failed is asked again until it is made.
+- **`devicesOffAt`** is when the whole briefing was last switched off, which stops it on every device, in epoch
+  milliseconds; null where it never was. Switching it on again leaves it.
 - **A line's full reading** is made in the voice engine from the line's own words where none stands, or answered
   as it stands there, whichever way `on` stands. It answers at once with the engine's `briefingId` and `making`
   while the engine speaks it, or `ready` once it can be heard; no round writes a script. A line that holds nothing

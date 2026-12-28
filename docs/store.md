@@ -154,6 +154,7 @@ such a family is kept for; each key is named by the code that writes it, and the
 | `default_answerer` | no longer read: the platform's own BMO is the configuration's `agent` (`docs/api.md`, 「Supervisors」) | nothing |
 | `photos_look` | `on` while the agent opens the pictures rooms store; absent otherwise | nothing the receiver serves |
 | `voice_briefing` | `off` while voice briefings are switched off | the voice switch |
+| `voice_briefing_off_at` | when the voice briefing was last switched off, in epoch milliseconds; absent where it never was | the voice switch |
 | `voice_briefing_autoplay` | `off` while a briefing does not play by itself | the voice switch |
 | `record_room_mark` | the lowest room number the record ever gave, so a number once given is never given again (`docs/rooms.md`, 「A room's number」) | the record's room numbering |
 | `record_sender_mark` | the lowest sender number the record gave a person whose row has since been taken, so the number is never handed to anybody again (`docs/receiver.md`, 「An account's removal」) | an account's removal, read by the record's sender numbering |

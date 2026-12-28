@@ -420,6 +420,7 @@ pub async fn taken(
       asked_by: agent.to_owned(),
       service: service.map(|(id, _)| id),
       service_account: service.map(|(_, account)| account),
+      talk_account: receiver.live_talks().account_in(chat_id, agent),
       alerts,
     })
     .await

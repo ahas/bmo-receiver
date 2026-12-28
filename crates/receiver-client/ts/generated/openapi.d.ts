@@ -2560,7 +2560,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The voice briefing's two switches as they stand. */
+        /** The voice briefing's two switches as they stand, and when the whole one was last switched off. */
         get: operations["voiceBriefing"];
         /** One of the voice briefing's switches moved; moving the whole briefing is told to the owner, and setting it off stops every briefing the voice engine holds. */
         put: operations["switchVoiceBriefing"];
@@ -4660,9 +4660,17 @@ export interface components {
             bytes?: number | null;
             name: string;
         };
-        /** @description The voice briefing's two switches: the whole briefing, and whether a summary plays by itself. */
+        /**
+         * @description The voice briefing's two switches, the whole briefing and whether a summary plays by itself, and when the whole
+         *     one was last switched off.
+         */
         VoiceBriefing: {
             autoplay: boolean;
+            /**
+             * Format: int64
+             * @description In epoch milliseconds; null where it never was. Switching it on again leaves it.
+             */
+            devicesOffAt: number | null;
             on: boolean;
         };
         /** @description One of the voice briefing's switches moved: exactly one of the two, as a boolean. */
@@ -10798,7 +10806,7 @@ export interface operations {
                     "application/json": components["schemas"]["VoiceBriefing"];
                 };
             };
-            /** @description A refusal or failure: unauthorized */
+            /** @description A refusal or failure: unauthorized, upstream-failed */
             default: {
                 headers: {
                     [name: string]: unknown;

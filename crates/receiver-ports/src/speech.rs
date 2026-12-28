@@ -58,6 +58,9 @@ pub struct NewBriefing {
   pub service: Option<i64>,
   #[serde(skip)]
   pub service_account: Option<i64>,
+  /// The account whose live talk the line is said in; none where it is said in no talk.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub talk_account: Option<i64>,
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub alerts: Vec<BriefingAlert>,
 }

@@ -22,6 +22,7 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::spoken::tell_agent;
 use bmo_receiver::chat::talk_lane;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
@@ -64,7 +65,11 @@ async fn the_switches_move_one_at_a_time_and_only_the_whole_ones_move_is_told_to
   let (status, both) = get(&front, "/voice-briefing").await;
 
   assert_eq!(status, StatusCode::OK);
-  assert_eq!(both, json!({ "on": true, "autoplay": true }), "a missing row reads as on");
+  assert_eq!(
+    both,
+    json!({ "on": true, "autoplay": true, "devicesOffAt": null }),
+    "a missing row reads as on, and the briefing was never switched off"
+  );
 
   for refused in [json!({}), json!({ "on": false, "autoplay": false }), json!({ "on": "off" })] {
     let (status, body) = put(&front, "/voice-briefing", refused.clone()).await;
@@ -76,16 +81,29 @@ async fn the_switches_move_one_at_a_time_and_only_the_whole_ones_move_is_told_to
     );
   }
 
+  let before = now_ms();
   let (_, both) = put(&front, "/voice-briefing", json!({ "on": false })).await;
+  let off_at = both["devicesOffAt"].as_i64().expect("the time of the switch off");
 
-  assert_eq!(both, json!({ "on": false, "autoplay": true }));
+  assert!((before..=now_ms()).contains(&off_at), "{off_at}");
+  assert_eq!(both, json!({ "on": false, "autoplay": true, "devicesOffAt": off_at }));
+
+  // An earlier time kept, so a second off is seen to move it without waiting on the clock.
+  scratch
+    .run(r#"UPDATE "settings" SET "value" = '1' WHERE "key" = 'voice_briefing_off_at'"#, vec![])
+    .await;
+
+  let (_, both) = put(&front, "/voice-briefing", json!({ "on": false })).await;
+  let off_at = both["devicesOffAt"].as_i64().expect("the time of the switch off");
+
+  assert!(off_at >= before, "every switch off keeps its own time: {off_at}");
 
   put(&front, "/voice-briefing", json!({ "on": true })).await;
   put(&front, "/voice-briefing", json!({ "on": true })).await;
 
   let (_, both) = put(&front, "/voice-briefing", json!({ "autoplay": false })).await;
 
-  assert_eq!(both, json!({ "on": true, "autoplay": false }));
+  assert_eq!(both, json!({ "on": true, "autoplay": false, "devicesOffAt": off_at }));
 
   let told = scratch
     .texts(

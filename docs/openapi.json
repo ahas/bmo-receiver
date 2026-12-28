@@ -5182,10 +5182,18 @@
         "type": "object"
       },
       "VoiceBriefing": {
-        "description": "The voice briefing's two switches: the whole briefing, and whether a summary plays by itself.",
+        "description": "The voice briefing's two switches, the whole briefing and whether a summary plays by itself, and when the whole\none was last switched off.",
         "properties": {
           "autoplay": {
             "type": "boolean"
+          },
+          "devicesOffAt": {
+            "description": "In epoch milliseconds; null where it never was. Switching it on again leaves it.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "on": {
             "type": "boolean"
@@ -5193,7 +5201,8 @@
         },
         "required": [
           "on",
-          "autoplay"
+          "autoplay",
+          "devicesOffAt"
         ],
         "type": "object"
       },
@@ -15663,15 +15672,16 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized"
+            "description": "A refusal or failure: unauthorized, upstream-failed"
           }
         },
-        "summary": "The voice briefing's two switches as they stand.",
+        "summary": "The voice briefing's two switches as they stand, and when the whole one was last switched off.",
         "tags": [
           "Voice briefing"
         ],
         "x-codes": [
-          "unauthorized"
+          "unauthorized",
+          "upstream-failed"
         ]
       },
       "put": {

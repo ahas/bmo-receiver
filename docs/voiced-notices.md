@@ -290,6 +290,8 @@ spoken, and the agent writes what is said with the `brief` tool.
   once more at its own start while the switch stands off, so a stop a restart cut short is still made. Writing
   `off` where it already stood asks for the stop as well. Switching it back on starts nothing that was stopped: a
   stopped briefing never plays again.
+- **Each switch off keeps its time,** the setting `voice_briefing_off_at` in epoch milliseconds, written before
+  the stop is asked and left where it stands by switching on.
 - **A second switch, whether a briefing plays by itself,** the setting `voice_briefing_autoplay`, on unless it
   holds `off`. It decides only whether a listener plays a summary on its own: the receiver hands it to the engine
   with each summary, as it stands at that moment, and the engine keeps it on the briefing and its events. It stays

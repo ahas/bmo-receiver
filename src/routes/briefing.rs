@@ -1,6 +1,7 @@
 //! The voice briefing's routes (docs/api.md, 「The voice briefing」; docs/voiced-notices.md, 「The voice
-//! briefing」): its two switches read and moved one at a time from the console, and a line's full reading asked for
-//! from its chip, which writes into the line's room and so is never asked for another account's private room.
+//! briefing」): its two switches read and moved one at a time from the console, read with when the whole one was
+//! last switched off, and a line's full reading asked for from its chip, which writes into the line's room and so
+//! is never asked for another account's private room.
 
 use axum::{
   body::Bytes,
@@ -17,15 +18,17 @@ use crate::routes::{Answered, Refusal, Served, answered, code, refused};
 async fn standing(served: &Served) -> Answered {
   let (on, autoplay) = briefing::switches(&served.receiver).await;
 
-  answered(json!({ "on": on, "autoplay": autoplay }))
+  let devices_off_at = briefing::off_at(&served.receiver).await.map_err(failed)?;
+
+  answered(json!({ "on": on, "autoplay": autoplay, "devicesOffAt": devices_off_at }))
 }
 
-/// `GET /voice-briefing`: both switches as they stand.
+/// `GET /voice-briefing`: both switches as they stand, and when the whole one was last switched off.
 pub async fn switches(State(served): State<Served>) -> Answered {
   standing(&served).await
 }
 
-/// `PUT /voice-briefing`: exactly one switch moved, answered with both as they now stand.
+/// `PUT /voice-briefing`: exactly one switch moved, answered as `GET` answers.
 pub async fn switch(State(served): State<Served>, body: Bytes) -> Answered {
   let asked: Value = serde_json::from_slice(&body).map_err(|_| code(&VoiceRefusal::OneSwitch))?;
   let on = asked.get("on");
@@ -36,9 +39,7 @@ pub async fn switch(State(served): State<Served>, body: Bytes) -> Answered {
     _ => return Err(code(&VoiceRefusal::OneSwitch)),
   };
 
-  briefing::set(&served.receiver, key, value)
-    .await
-    .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
+  briefing::set(&served.receiver, key, value).await.map_err(failed)?;
 
   standing(&served).await
 }

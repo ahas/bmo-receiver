@@ -498,7 +498,7 @@ Whoever fills `receiver/speech`, read off the list of attachments and called und
 nothing is spoken and nothing is called. It is called in camelCase: `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
-`emotion?`, `plays`, `key?`, `askedBy` and, for words said in a live talk by an agent whose row names `liveVoice`, `service` with the talk's account as `Owner-Key`, a notice round's summary, a line's full reading or an answer said aloud
+`emotion?`, `plays`, `key?`, `askedBy`, for words said aloud while the agent holds a live talk in the room `talkAccount`, that talk's account, and, where the agent's row also names `liveVoice`, `service` with that account as `Owner-Key`: a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 the words the agent wrote and had checked, where it wrote any, so the engine converts the words of any
 other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` where the agent
