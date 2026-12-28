@@ -364,3 +364,75 @@ async fn an_output_read_left_unanswered_is_given_up_and_the_kept_end_read_at_the
 
   assert_eq!(end["answer"].as_str(), Some("kept"));
 }
+
+fn resumed(agency: &Arc<StandInAgency>) -> Followed {
+  Followed::resume(
+    agency.clone(),
+    SESSION,
+    KINDS,
+    "run-1".to_owned(),
+    Some(10),
+    Duration::from_millis(1),
+    UNHURRIED,
+  )
+}
+
+#[tokio::test]
+async fn a_resumed_run_that_runs_on_gives_its_later_end() {
+  let agency = Arc::new(StandInAgency::new());
+
+  agency.reading(
+    SESSION,
+    Output {
+      run: "run-1".to_owned(),
+      running: true,
+      ..Output::default()
+    },
+  );
+  // Another run's start is not this one's name, and its end not this one's end.
+  agency.streaming(vec![vec![
+    start(12, "run-2"),
+    ended(13, "run-2", "another's"),
+    ended(14, "run-1", "later"),
+  ]]);
+
+  let mut followed = resumed(&agency);
+
+  let Ok(Step::Event(runs_on)) = followed.next().await else {
+    panic!("a run still going is told as going")
+  };
+
+  assert_eq!(runs_on.data["run"].as_str(), Some("run-1"));
+  assert!(matches!(followed.next().await, Ok(Step::Event(_))), "the other run's start");
+  assert_eq!(followed.run().as_deref(), Some("run-1"));
+
+  let Ok(Step::Ended(end)) = followed.next().await else { panic!("the run's own end") };
+
+  assert_eq!(end["answer"].as_str(), Some("later"));
+}
+
+#[tokio::test]
+async fn a_resumed_run_that_ended_meanwhile_gives_the_end_kept() {
+  let agency = Arc::new(StandInAgency::new());
+
+  agency.streaming(vec![vec![]]);
+  agency.keeping(vec![start(10, "run-1"), ended(11, "run-1", "kept")]);
+
+  let Ok(Step::Ended(end)) = resumed(&agency).next().await else {
+    panic!("the kept end is the run's")
+  };
+
+  assert_eq!(end["answer"].as_str(), Some("kept"));
+}
+
+#[tokio::test]
+async fn a_resumed_run_the_agency_holds_no_record_of_fails_uncounted() {
+  let agency = Arc::new(StandInAgency::new());
+
+  agency.streaming(vec![vec![]]);
+
+  let failure = resumed(&agency).next().await.unwrap_err();
+
+  assert!(matches!(failure, Failure::Transport(_)), "{failure:?}");
+  assert!(!failure.counted());
+}

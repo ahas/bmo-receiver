@@ -110,6 +110,8 @@ impl Drop for QuietMark {
         conversations.settle_quiet(chat_id, &round, carried, Some(&abandoned)).await;
       }
 
+      conversations.forget_round(&round).await;
+
       if let Some(released) = released {
         let window = conversations.window_ms().await;
 

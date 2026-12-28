@@ -150,6 +150,16 @@ pub struct Asking {
   pub once: bool,
   /// The round belongs to a handover of the session it goes into, which its send says.
   pub handoff: bool,
+  /// The run already carrying the round, which is followed to its end with nothing sent.
+  pub going: Option<GoingRun>,
+}
+
+/// A run a round's send already opened: its session, its name and the number of the agency's event that named it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GoingRun {
+  pub session: String,
+  pub run: String,
+  pub mark: Option<i64>,
 }
 
 /// What carries a composed round into the agent's session and answers with what the session said. The agency

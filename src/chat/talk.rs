@@ -319,6 +319,7 @@ pub async fn answer(
     standing: false,
     once: false,
     handoff: false,
+    going: None,
   };
   let follower = Follower::new(conversations, owners);
   let carried = Carry::new(receiver).carries(&asking, &held, &follower).await;

@@ -137,7 +137,7 @@ pub struct Context {
 }
 
 /// What the road a message came in on says of its room.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Room {
   /// Who the agent is in the room, where the road knows.
   pub identity: Option<i64>,

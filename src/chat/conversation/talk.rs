@@ -176,6 +176,7 @@ impl Conversations {
       standing: true,
       once: true,
       handoff: false,
+      going: None,
     };
     let held = self.held_session(chat_id).await;
     let asked = self.carry_quietly(&asking, &held).await;

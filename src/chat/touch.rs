@@ -241,6 +241,7 @@ pub async fn touch(
     standing: false,
     once: false,
     handoff: false,
+    going: None,
   };
   let held = Held {
     lane: agent.to_owned(),

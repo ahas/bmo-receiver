@@ -738,6 +738,7 @@ impl Conversations {
       Err(why) => eprintln!("chat {chat_id}: the rows of round {round} were not settled: {}", why.detail),
     }
 
+    self.forget_round(&round).await;
     self.state().pictured.remove(&chat_id);
     self.0.receiver.news().end_round(pictured);
     self.shown_typing(chat_id, false).await;

@@ -272,7 +272,7 @@ impl Conversations {
   pub async fn take_up_stalled(&self, now: i64) {
     let working = self.0.receiver.at_agency_count(self.lane()) > 0;
     let holder = self.0.round.holder();
-    let (taken, tasks, pictures, taken_at) = {
+    let (taken, tasks, pictures, taken_at, stopped) = {
       let mut state = self.state();
 
       if working || !state.folding.is_empty() {
@@ -314,6 +314,18 @@ impl Conversations {
           format!("chat {chat_id} in_flight={} quiet={:?}", conv.in_flight, conv.quiet)
         })
         .collect();
+      let stopped: Vec<String> = concerned
+        .iter()
+        .filter_map(|chat_id| state.active.get(chat_id))
+        .flat_map(|conv| {
+          conv
+            .working
+            .as_ref()
+            .map(|working| working.round.clone())
+            .into_iter()
+            .chain(conv.quiet.clone())
+        })
+        .collect();
       let (taken, tasks, pictures) = state.take_up(&concerned, now);
       let taken_at = now_ms();
       let words: Vec<String> = taken
@@ -337,7 +349,7 @@ impl Conversations {
         })
       );
 
-      (taken, tasks, pictures, taken_at)
+      (taken, tasks, pictures, taken_at, stopped)
     };
 
     for task in &tasks {
@@ -356,6 +368,15 @@ impl Conversations {
     for picture in pictures {
       self.0.receiver.news().end_round(picture);
     }
+
+    // Apart from the watch, so a database that answers nothing stops none of what follows.
+    let this = self.clone();
+
+    tokio::spawn(async move {
+      for round in stopped {
+        this.forget_round(&round).await;
+      }
+    });
 
     self.0.round.renew();
     self.hand_on(taken, taken_at);

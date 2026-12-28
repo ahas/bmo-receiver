@@ -73,6 +73,7 @@ mod stalled;
 mod stop_notice;
 mod store;
 mod supervisor_routes;
+mod taken_up_rounds;
 mod talk_lanes;
 mod talk_reviews;
 mod talks;

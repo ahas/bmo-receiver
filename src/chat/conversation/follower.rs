@@ -66,6 +66,8 @@ pub struct Follower {
   offered: Mutex<Option<Offered>>,
   // The session and run carrying the round, once the agency named the run.
   run: Mutex<Option<(String, String)>>,
+  // Whether the send goes beside the round standing in the room, whose record names a run of its own.
+  beside: bool,
 }
 
 impl Follower {
@@ -77,7 +79,39 @@ impl Follower {
       told: Mutex::new(Told::default()),
       offered: Mutex::new(None),
       run: Mutex::new(None),
+      beside: false,
     }
+  }
+
+  /// The follower of a send made while another round stands in the room and takes what is pushed here.
+  pub(super) fn beside(mut self) -> Self {
+    self.beside = true;
+    self
+  }
+
+  // The send's part of the round's record changed and written.
+  async fn recorded(&self, change: impl FnOnce(&mut kept::Kept)) {
+    if self.beside {
+      return;
+    }
+
+    if let Some(kept) = self
+      .conversations
+      .state()
+      .active
+      .get_mut(&self.chat_id)
+      .and_then(|conv| conv.carried.as_mut())
+      .and_then(|carried| carried.kept.as_mut())
+    {
+      change(kept);
+    }
+
+    self.conversations.keep_round(self.chat_id).await;
+  }
+
+  /// The session the round's send goes on, recorded before any run of it is named.
+  pub async fn opened(&self, session: &str) {
+    self.recorded(|kept| kept.session = Some(session.to_owned())).await;
   }
 
   pub(super) fn offered(&self) -> MutexGuard<'_, Option<Offered>> {
@@ -218,13 +252,14 @@ impl Follower {
   }
 
   /// The named run let go: the round's send goes again, and its run is yet to be named.
-  pub fn unnamed(&self) {
+  pub async fn unnamed(&self) {
     *self.run.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    self.recorded(|kept| kept.run = None).await;
   }
 
   /// The session carrying the round now, as the agency named its run: the rows its prompt holds written as
   /// carried by it where no send carried them before, and every row pushed into it from now on.
-  pub async fn carried_by(&self, session: &str, run: &str) {
+  pub async fn carried_by(&self, session: &str, run: &str, mark: Option<i64>) {
     *self.run.lock().unwrap_or_else(PoisonError::into_inner) = Some((session.to_owned(), run.to_owned()));
 
     let own = {
@@ -243,6 +278,14 @@ impl Follower {
 
       own
     };
+
+    self
+      .recorded(|kept| {
+        kept.session = Some(session.to_owned());
+        kept.run = Some(run.to_owned());
+        kept.mark = mark;
+      })
+      .await;
 
     if let Err(why) =
       crate::chat::instructions::carried_by(self.conversations.0.receiver.db(), &own, session).await
@@ -340,6 +383,8 @@ impl Follower {
     conversations.0.pushed.notify_waiters();
 
     let Some((messages, pushed, took, ids, session)) = took else { return };
+
+    conversations.keep_round(chat_id).await;
 
     if let Some(session) = session
       && let Err(why) =

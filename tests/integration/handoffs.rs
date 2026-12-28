@@ -466,6 +466,7 @@ fn quiet_asking() -> (RoundAsking, Held) {
     standing: true,
     once: false,
     handoff: false,
+    going: None,
   };
   let held = Held {
     lane: AGENT.to_owned(),

@@ -362,7 +362,10 @@ impl Conversations {
       standing: false,
       once: false,
       handoff: false,
+      going: None,
     };
+
+    self.record_round(chat_id, &asking, false, record.read_before).await;
 
     let mut log = crate::chat::round_log::Log::new(&receiver, round, chat_id, self.agent());
 
@@ -699,7 +702,7 @@ impl Conversations {
       })
     };
     let Some(stood) = stood else {
-      let follower = Follower::new(self, chat_id);
+      let follower = Follower::new(self, chat_id).beside();
       let carried = self.0.carrying.carry(asking, held, &follower).await;
 
       // What is pushed here stays the pushing round's to close: only this send's own picture goes.
@@ -711,6 +714,8 @@ impl Conversations {
     let mark = QuietMark::new(self.clone(), chat_id, round.clone(), stood);
     // The record of whose words the send answers is opened by the words pushed into it, and goes with the send.
     let _answering = self.state().answering.is_none().then(|| AnsweringRound(self.clone()));
+    self.record_round(chat_id, asking, true, None).await;
+
     let follower = Follower::new(self, chat_id);
     let asked = rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower)).await;
     let carried = follower.finish();
@@ -719,6 +724,7 @@ impl Conversations {
       self.settle_quiet(chat_id, &round, carried, asked.as_ref().err()).await;
     }
 
+    self.forget_round(&round).await;
     self.stand_again(chat_id, mark).await;
 
     asked
@@ -813,6 +819,7 @@ impl Conversations {
       standing: true,
       once: true,
       handoff: false,
+      going: None,
     };
     let held = Held {
       lane: self.lane().to_owned(),

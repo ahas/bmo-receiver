@@ -109,6 +109,8 @@ pub enum Probed {
 #[derive(Clone, Debug, Default)]
 struct Named {
   run: Option<String>,
+  // The number of the event that named the run: a following resumed from it hears the run's end again.
+  run_mark: Option<i64>,
   mark: Option<i64>,
   severed: bool,
 }
@@ -145,7 +147,43 @@ impl Followed {
         None
       }
     };
-    let named = Arc::new(Mutex::new(Named::default()));
+
+    Self::following(agency, session, kinds, stream, Named::default(), mark, pace, answer)
+  }
+
+  /// The run `run` of `session`, already named by the event numbered `mark`, followed on: its first step
+  /// re-attaches, giving the end the agency kept, word that it runs on, or an uncounted failure.
+  pub fn resume(
+    agency: Arc<dyn Agency>,
+    session: &str,
+    kinds: &'static [&'static str],
+    run: String,
+    mark: Option<i64>,
+    pace: Duration,
+    answer: Duration,
+  ) -> Self {
+    let named = Named {
+      run: Some(run),
+      run_mark: mark,
+      ..Named::default()
+    };
+
+    Self::following(agency, session, kinds, None, named, mark, pace, answer)
+  }
+
+  #[allow(clippy::too_many_arguments)]
+  fn following(
+    agency: Arc<dyn Agency>,
+    session: &str,
+    kinds: &'static [&'static str],
+    stream: Option<Events>,
+    named: Named,
+    mark: Option<i64>,
+    pace: Duration,
+    answer: Duration,
+  ) -> Self {
+    let resumed = named.run.is_some();
+    let named = Arc::new(Mutex::new(named));
     let cuts = Arc::new(Notify::new());
     let (told, steps) = mpsc::unbounded_channel();
     let attached = Attached {
@@ -154,6 +192,7 @@ impl Followed {
       kinds,
       stream,
       mark,
+      resumed,
       cut_since: None,
       pace,
       bound: Duration::from_millis(CHAT_ROUND.attach.reattach_ms),
@@ -223,6 +262,11 @@ impl Followed {
     self.named.lock().unwrap_or_else(PoisonError::into_inner).mark
   }
 
+  /// The number of the event that named the run, where one carried a number.
+  pub fn run_mark(&self) -> Option<i64> {
+    self.named.lock().unwrap_or_else(PoisonError::into_inner).run_mark
+  }
+
   /// Whether the agency let go of the following while the send went: its stream ended or failed, or its send's
   /// connection was cut, as the agency's restart cuts both. A look that found the run gone is no such thing.
   pub fn was_severed(&self) -> bool {
@@ -244,6 +288,8 @@ struct Attached {
   kinds: &'static [&'static str],
   stream: Option<Events>,
   mark: Option<i64>,
+  // Whether the run was named before the following began, which no later event renames.
+  resumed: bool,
   cut_since: Option<Instant>,
   pace: Duration,
   bound: Duration,
@@ -300,8 +346,11 @@ impl Attached {
         return Some(Step::Ended(end.clone()));
       }
 
-      if let Some(run) = run {
-        self.named.lock().unwrap_or_else(PoisonError::into_inner).run = Some(run);
+      if let Some(run) = run.filter(|_| !self.resumed) {
+        let mut named = self.named.lock().unwrap_or_else(PoisonError::into_inner);
+
+        named.run = Some(run);
+        named.run_mark = self.mark;
       }
     }
 

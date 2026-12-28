@@ -137,6 +137,7 @@ impl Conversations {
       standing: true,
       once: false,
       handoff,
+      going: None,
     };
     let reply = self.carry_quietly(&asking, &held).await?;
 

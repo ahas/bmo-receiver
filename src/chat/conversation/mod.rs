@@ -7,6 +7,7 @@
 
 mod answering;
 mod follower;
+pub mod kept;
 mod notes;
 mod queue;
 mod quiet;
@@ -55,8 +56,8 @@ pub use follower::{Follower, told_as, unanswered};
 use quiet::{QuietMark, Stood};
 use round_lock::{RoundGuard, RoundLock};
 pub use seams::{
-  Aside, AsideOutcome, Asking, Carrying, CutBy, Failure, Health, Held, Hooks, Noting, Offer, Orders, Reply,
-  Sending, Sent, Talking, Touching, Typing, Unsent,
+  Aside, AsideOutcome, Asking, Carrying, CutBy, Failure, GoingRun, Health, Held, Hooks, Noting, Offer,
+  Orders, Reply, Sending, Sent, Talking, Touching, Typing, Unsent,
 };
 use stalled::{Delivery, Took, Waiting};
 pub use unread::Look;
@@ -205,6 +206,8 @@ pub struct Carried {
   // conversation — which the record marks read once the program is confirmed to have taken them
   // (docs/messages.md, 「Read counts」).
   marks: Vec<i64>,
+  // The round's record, but for what stands above; none for a round that keeps none.
+  kept: Option<kept::Kept>,
 }
 
 impl Carried {
@@ -226,6 +229,7 @@ impl Carried {
       session: None,
       quiet: false,
       marks: vec![],
+      kept: None,
     }
   }
 
@@ -549,6 +553,8 @@ struct Inner {
   timings: Timings,
   state: Mutex<State>,
   round: RoundLock,
+  // Held over each write and removal of a round's record, so they land in the order asked.
+  keeping: tokio::sync::Mutex<()>,
   // Read by every room's queue as its delay is up, before it hands over what it gathered: whoever holds it
   // written keeps every queue gathering until it lets go.
   queue_hold: Arc<tokio::sync::RwLock<()>>,
@@ -598,6 +604,7 @@ impl Conversations {
       pushed: tokio::sync::Notify::new(),
       renewals: Mutex::default(),
       round: RoundLock::default(),
+      keeping: tokio::sync::Mutex::default(),
       queue_hold: Arc::default(),
     }))
   }
