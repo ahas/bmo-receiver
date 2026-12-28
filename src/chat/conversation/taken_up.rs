@@ -43,9 +43,10 @@ impl Conversations {
       going.session
     );
 
+    let consumed = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
     let held = Held {
       session: Some(going.session.clone()),
-      last_consumed_id: self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id),
+      last_consumed_id: consumed,
       ..self.held_session(chat_id).await
     };
     let asking = Asking {
