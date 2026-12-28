@@ -1166,3 +1166,65 @@ async fn folding_a_read_copy_leaves_a_live_line_read() {
 
   assert_eq!(scratch.texts(&read).await, ["2"]);
 }
+
+// A sound of that name whose place is `at`, a sample of all the talk's sound, its message's number.
+async fn sound_at(front: &Front, name: &str, at: u64) -> i64 {
+  let sound = json!({
+    "type": "sound", "id": numbered(), "sounds": [{ "name": name, "code": "knock", "score": 0.5 }],
+    "from": 20_000, "to": 68_000, "at": at - 400_000, "start": 420_000, "end": 468_000,
+    "beganMs": 5_000, "atMs": 1_000,
+  })
+  .to_string();
+  let (status, answer) =
+    posted(front, ROOM, "live-sounds", &format!("{ROOM}-0"), &[("sound", &sound)]).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  answer["messageId"].as_i64().expect("a kept sound")
+}
+
+async fn shape(front: &Front, message: i64) -> Value {
+  get(front, &format!("/rooms/{ROOM}/messages/{message}")).await.1
+}
+
+#[tokio::test]
+async fn a_sound_stands_at_the_pause_of_its_part_whichever_of_the_two_came_first() {
+  let (scratch, front) = front().await;
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let asked = now_ms();
+  let early = sound_at(&front, "Knock", 467_000).await;
+  let outside = sound_at(&front, "Dog", 440_000).await;
+
+  assert!(shape(&front, early).await["sentAt"].as_i64().unwrap() >= asked - 1_000);
+  assert_eq!(shape(&front, early).await["within"], Value::Null);
+
+  // Its sound begins at sample 436,000 of the talk's, its pause at 468,000.
+  let mut heard = said(" One here. Two there.", None);
+
+  heard["from"] = json!(16_000);
+  heard["to"] = json!(80_000);
+  heard["end"] = json!(500_000);
+  heard["pauses"] = json!([{ "from": 48_000, "at": 11 }]);
+
+  let (status, answer) = sent(&front, ROOM, &format!("{ROOM}-0"), &heard, &[]).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let kept = answer["messageId"].as_i64().unwrap();
+  let within = json!({ "messageId": kept, "at": 10 });
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while shape(&front, early).await["within"] != within {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await;
+
+  assert!(waited.is_ok(), "the sound told before its part was never placed");
+
+  let late = sound_at(&front, "Cough", 490_000).await;
+
+  assert_eq!(shape(&front, late).await["within"], within);
+  assert_eq!(shape(&front, outside).await["within"], Value::Null);
+  assert_eq!(lines(&scratch).await.len(), 4);
+}

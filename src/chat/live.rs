@@ -28,6 +28,12 @@ pub const SOUND: &str = "live-sound";
 // The kind older rows of a live talk were handed on under.
 const LIVE_HANDED: &str = "live-handed";
 
+/// The samples a second of a talk's sound holds.
+pub const SAMPLE_RATE: u64 = 16_000;
+
+// How far past a sound's place a pause may begin and still be the one it was heard in: 200 ms.
+const PAUSE_SLACK: u64 = SAMPLE_RATE / 5;
+
 // The talks held open at once.
 const TALKS: usize = 64;
 
@@ -77,6 +83,42 @@ pub struct Part {
   /// The sample of all the talk's sound it ends before.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub end: Option<u64>,
+  /// The sample of all the talk's sound it begins at.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub begin: Option<u64>,
+  /// The pauses its speaker went on after, in the order made.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub pauses: Vec<Pause>,
+}
+
+/// A pause within a part.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pause {
+  /// The sample of all the talk's sound it begins at.
+  pub from: u64,
+  /// Where in the part's words it stands, in UTF-16 code units.
+  pub at: u64,
+}
+
+/// Where a sound stands inside a part's words.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Within {
+  /// The hearing's number for the part.
+  pub part: i64,
+  /// The place in its words, in UTF-16 code units.
+  pub at: u64,
+}
+
+impl Part {
+  // Where in this part's words a sound at that sample stands: at the last pause begun by then.
+  fn place_of(&self, sample: u64) -> Option<Within> {
+    let pause = self.pauses.iter().rev().find(|pause| pause.from <= sample + PAUSE_SLACK)?;
+
+    Some(Within {
+      part: self.id?,
+      at: pause.at,
+    })
+  }
 }
 
 /// One label of a sound, as the engine tells it.
@@ -100,6 +142,12 @@ pub struct Noise {
   /// The samples of all the talk's sound it begins at and ends before.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub span: Option<(u64, u64)>,
+  /// The sample of all the talk's sound it is placed by: where nobody spoke longest as it was first heard.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub at: Option<u64>,
+  /// Its place inside the part it was heard in, none for one between parts.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub within: Option<Within>,
 }
 
 impl Noise {
@@ -497,6 +545,42 @@ pub async fn kept_sound(
   }
 
   Ok(None)
+}
+
+/// Gives each of the talk's sounds that has no place yet one inside the kept part it was heard in, where a pause of
+/// that part fits it; answered with the sounds placed.
+pub async fn place_sounds(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<Vec<i64>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "s"."message_id", "s"."live" AS "sound", "p"."live" AS "part" FROM "messages" "s"
+       JOIN "messages" "p" ON "p"."chat_id" = "s"."chat_id" AND "p"."kind" = $3 AND "p"."deleted_at" IS NULL
+         AND "p"."live"::jsonb ->> 'talk' = $4
+         AND ("p"."live"::jsonb ->> 'begin')::bigint <= ("s"."live"::jsonb ->> 'at')::bigint
+         AND ("p"."live"::jsonb ->> 'end')::bigint > ("s"."live"::jsonb ->> 'at')::bigint
+       WHERE "s"."chat_id" = $1 AND "s"."kind" = $2 AND "s"."deleted_at" IS NULL
+         AND "s"."live"::jsonb ->> 'talk' = $4 AND "s"."live"::jsonb -> 'within' IS NULL"#,
+    vec![chat_id.into(), SOUND.into(), LIVE.into(), talk.into()],
+  )
+  .await?;
+  let mut placed = Vec::new();
+
+  for row in &rows {
+    let noise: Noise = read(&row.try_get::<String>("", "sound")?)?;
+    let part: Part = read(&row.try_get::<String>("", "part")?)?;
+
+    if let Some(within) = noise.at.and_then(|at| part.place_of(at)) {
+      let message = row.try_get("", "message_id")?;
+      let noise = Noise {
+        within: Some(within),
+        ..noise
+      };
+
+      keep_sound(db, chat_id, message, &noise).await?;
+      placed.push(message);
+    }
+  }
+
+  Ok(placed)
 }
 
 /// The sample of all the talk's sound its kept parts reach, 0 before the first.

@@ -367,6 +367,10 @@ session says into the room goes out written, `speak` among it.
   (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
 - **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one
   no part took up is named under the talk's summary, and stands among the lines where there is none.
+- **A sound heard between a part's sentences has a place inside that part.** The part of the same talk whose sound
+  holds the sound's `at`, and the last of its pauses begun no later than 200 ms after it, give the place in the
+  part's words; a sound no pause fits stands between parts. The sound and the part may be kept in either order. A
+  sound that tells an `at` is sent at that moment.
 
 ## Claiming a voice
 

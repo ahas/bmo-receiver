@@ -40,9 +40,6 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
 
-// The samples a second of a talk's sound holds.
-const SAMPLE_RATE: f64 = 16_000.0;
-
 #[derive(Deserialize)]
 struct Switched {
   #[serde(default)]
@@ -307,6 +304,14 @@ struct Sounded {
   start: Option<u64>,
   #[serde(default)]
   end: Option<u64>,
+  // Where its sound begins and where it is placed, as sample numbers of the sound of the stream.
+  #[serde(default)]
+  from: Option<u64>,
+  #[serde(default)]
+  at: Option<u64>,
+  // How long before the event the place it is heard at was.
+  #[serde(default)]
+  at_ms: Option<u64>,
   // How long before the event it began and was last heard.
   #[serde(default)]
   began_ms: Option<u64>,
@@ -342,6 +347,41 @@ struct Heard {
   timings: Value,
   #[serde(default)]
   speaker: Option<Speaker>,
+  // Its pauses, each by a sample number of the sound of the stream and a place in `text`.
+  #[serde(default)]
+  pauses: Vec<live::Pause>,
+}
+
+impl Sounded {
+  // The place it is heard at, as a sample of all the talk's sound.
+  fn placed_at(&self) -> Option<u64> {
+    Some(self.start? + self.at?.saturating_sub(self.from?))
+  }
+}
+
+impl Heard {
+  // Where it begins, as a sample of all the talk's sound.
+  fn begin(&self) -> Option<u64> {
+    Some(self.end?.saturating_sub(self.to.saturating_sub(self.from)))
+  }
+
+  // Its pauses by samples of all the talk's sound and places in the words as kept, trimmed.
+  fn kept_pauses(&self) -> Vec<live::Pause> {
+    let Some(begin) = self.begin() else {
+      return Vec::new();
+    };
+    let lead = &self.text[..self.text.len() - self.text.trim_start().len()];
+    let lead = lead.encode_utf16().count() as u64;
+
+    self
+      .pauses
+      .iter()
+      .map(|pause| live::Pause {
+        from: begin + pause.from.saturating_sub(self.from),
+        at: pause.at.saturating_sub(lead),
+      })
+      .collect()
+  }
 }
 
 fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T, Refusal> {
@@ -480,14 +520,22 @@ pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answ
   let ended = heard_at(received, form.lag, sounded.quiet_ms);
   // A sound is no speech, so what was heard up to its end brings no words.
   talk.floor.heard(ended);
+  let sent = sounded.at_ms.map_or(began, |ago| heard_at(received, form.lag, Some(ago)));
 
-  let taken = tokio::spawn(heard(receiver, name, talk, sounded, (began, ended), file));
+  let taken = tokio::spawn(heard(receiver, name, talk, sounded, Timed { began, ended, sent }, file));
   let message = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live sound was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The sound was not kept")
   })?;
 
   answered(json!({ "messageId": message }))
+}
+
+// When a sound began and was last heard, and when its line is sent.
+struct Timed {
+  began: i64,
+  ended: i64,
+  sent: i64,
 }
 
 // The sound kept in the room, in order with the talk's parts, and handed to the room's agents where it wakes them.
@@ -497,13 +545,15 @@ async fn heard(
   name: String,
   talk: Arc<live::Talk>,
   sounded: Sounded,
-  (began, ended): (i64, i64),
+  Timed { began, ended, sent }: Timed,
   file: Incoming,
 ) -> Result<i64, String> {
   let _ordered = talk.order.lock().await;
   let room = talk.room;
   let mut noise = live::Noise {
     talk: name.clone(),
+    at: sounded.placed_at(),
+    within: None,
     sounds: sounded.sounds,
     woke: false,
     id: sounded.id,
@@ -520,12 +570,14 @@ async fn heard(
   let text = fill_marks(&CHAT_ROUND.shape.sound, &[("names", &noise.names().join(", "))]);
   let message = Inbound {
     text,
-    ..spoken_in(&receiver, &talk, began).await?
+    ..spoken_in(&receiver, &talk, sent).await?
   };
   let (kept, context, facts) = recorded(&receiver, message, &file).await?;
   let message = kept.message_id;
 
   live::keep_sound(receiver.db(), room, message, &noise).await.map_err(|why| why.detail)?;
+  // Its part may be kept already, the sound only told of since.
+  place(&receiver, room, &name).await;
   receiver.news().publish(&crate::events::message_changed(room, message));
 
   if noise.woke
@@ -535,6 +587,18 @@ async fn heard(
   }
 
   Ok(message)
+}
+
+// The talk's sounds still without a place put inside their parts, and each one placed told as changed.
+async fn place(receiver: &Receiver, room: i64, talk: &str) {
+  match live::place_sounds(receiver.db(), room, talk).await {
+    Ok(placed) => {
+      for message in placed {
+        receiver.news().publish(&crate::events::message_changed(room, message));
+      }
+    }
+    Err(why) => eprintln!("chat {room}: the sounds of a live talk were not placed: {}", why.detail),
+  }
 }
 
 async fn woken(receiver: &Receiver, kept: &Inbound, context: &Context, room: Room) -> Result<(), String> {
@@ -733,10 +797,17 @@ async fn taken(
   });
   let going = receiver.sends().going();
   let room = talk.room;
+  let talk = talk.clone();
 
   // Naming the earlier lines waits for the room to be woken: the answer does not turn on it.
   tokio::spawn(async move {
     let _going = going;
+
+    {
+      let _ordered = talk.order.lock().await;
+
+      place(&receiver, room, &name).await;
+    }
 
     if let Some(key) = speaker.key.as_deref() {
       voices::name_lines(&receiver, room, message, key).await;
@@ -768,7 +839,7 @@ async fn kept(
   let message = Inbound {
     text: ROADS.marks.voice.clone(),
     transcript: Some(heard.text.trim().to_owned()),
-    voice_seconds: Some(heard.to.saturating_sub(heard.from) as f64 / SAMPLE_RATE),
+    voice_seconds: Some(heard.to.saturating_sub(heard.from) as f64 / live::SAMPLE_RATE as f64),
     voice_state: Some("heard".to_owned()),
     ..spoken_in(receiver, talk, began).await?
   };
@@ -789,6 +860,8 @@ async fn kept(
     sounds,
     id: heard.id,
     end: heard.end,
+    begin: heard.begin(),
+    pauses: heard.kept_pauses(),
     kept_ms: Some(since.elapsed().as_millis() as i64),
   };
 

@@ -621,13 +621,24 @@ async fn message_shape_told(
     None => (pictures.len() > 1).then_some(pictures.len()),
   };
 
-  let sounds = match page.kind.as_deref() == Some(live::SOUND) {
+  let noise = match page.kind.as_deref() == Some(live::SOUND) {
     true => match live::line_of(receiver.db(), room, page.message_id).await? {
-      Some(live::Line::Sound(noise)) => Some(noise.sounds),
+      Some(live::Line::Sound(noise)) => Some(noise),
       _ => None,
     },
     false => None,
   };
+  let within = match &noise {
+    Some(live::Noise {
+      talk,
+      within: Some(within),
+      ..
+    }) => live::kept_part(receiver.db(), room, talk, within.part)
+      .await?
+      .map(|part| json!({ "messageId": part.message_id, "at": within.at })),
+    _ => None,
+  };
+  let sounds = noise.map(|noise| noise.sounds);
 
   Ok(json!({
     "id": page.message_id,
@@ -645,6 +656,7 @@ async fn message_shape_told(
     "heardSpeaker": page.heard_speaker,
     "heardUnknown": page.heard_unknown,
     "sounds": sounds,
+    "within": within,
     "fileState": page.file_state,
     "replyToMessageId": page.reply_to_message_id,
     "quotedPassage": page.quoted_passage,
