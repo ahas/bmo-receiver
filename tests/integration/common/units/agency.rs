@@ -53,10 +53,6 @@ pub fn registration(name: &str, label: &str, words: Vec<&str>, window: Option<i6
   }
 }
 
-/// The agency: the agents it registers, the supervisors whose road answers through the rest,
-/// the deployment's rest, every other agent removal it was asked, the field it refuses another agent's call on
-/// where a test sets one, every push it was asked with what it says of it (a push failing where it says
-/// nothing), and the session its rounds go on where a test stands one.
 /// One ask of the narrator.
 #[derive(Debug, Clone)]
 pub struct Narration {
@@ -66,6 +62,10 @@ pub struct Narration {
   pub owner: Option<i64>,
 }
 
+/// The agency: the agents it registers, the supervisors whose road answers through the rest,
+/// the deployment's rest, every other agent removal it was asked, the field it refuses another agent's call on
+/// where a test sets one, every push it was asked with what it says of it (a push failing where it says
+/// nothing), and the session its rounds go on where a test stands one.
 pub struct StandInAgency {
   pub session: Mutex<Option<Arc<StandInSession>>>,
   /// Every owner whose slots it was asked to give back, in order.
