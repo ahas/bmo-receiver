@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -845,7 +846,7 @@ struct Held {
   open: VecDeque<Open>,
   parked: Vec<(u64, String, Arc<Talk>)>,
   tickets: u64,
-  // When each room's talk was last let go.
+  // Until when each room's talk last let go is waited for.
   released: HashMap<i64, i64>,
 }
 
@@ -855,6 +856,7 @@ pub struct Spans {
   pub lease: i64,
   pub idle: i64,
   pub grace: i64,
+  pub away: i64,
 }
 
 /// What opening a talk left behind.
@@ -869,6 +871,8 @@ pub struct Opened {
 pub struct Closed {
   pub ticket: u64,
   pub emptied: bool,
+  /// How long its web is waited for before it is ended.
+  pub wait: Duration,
 }
 
 /// The live talks held open, the oldest let go past the cap.
@@ -1006,12 +1010,12 @@ impl Talks {
     }
   }
 
-  /// The rooms where a talk stands at `now`: its sound still coming and a word said lately, or let go so lately
-  /// that its web may come back. This ends no talk.
+  /// The rooms where a talk stands at `now`: its sound still coming and a word said lately, or let go and its web
+  /// still waited for. This ends no talk.
   pub fn standing_rooms(&self, now: i64, spans: Spans) -> HashSet<i64> {
     let mut held = self.held();
 
-    held.released.retain(|_, at| now - *at < spans.grace);
+    held.released.retain(|_, until| now < *until);
 
     let live = held.open.iter().filter(|open| now < open.stands_until(spans));
 
@@ -1046,17 +1050,20 @@ impl Talks {
     })
   }
 
-  /// The talk let go, where it is the account's own, kept until its end is asked.
-  pub fn close(&self, room: i64, since: i64, account: i64) -> Option<Closed> {
+  /// The talk let go, where it is the account's own, kept until its end is asked. One whose connection was `lost`
+  /// is waited for longer than one its person ended.
+  pub fn close(&self, room: i64, since: i64, account: i64, lost: bool, spans: Spans) -> Option<Closed> {
     let name = Self::name(room, since);
     let mut talks = self.held();
     let at = talks.open.iter().position(|open| open.name == name && open.talk.account == account)?;
     let talk = talks.open.remove(at)?.talk;
-    let now = now_ms();
+    let wait = if lost { spans.away } else { spans.grace };
+    let until = now_ms().saturating_add(wait);
 
     talks.tickets += 1;
-    talks.released.insert(room, now);
-    self.let_go.store(now, Ordering::Relaxed);
+    talks.released.insert(room, until);
+    // Ahead of now by what a lost talk is waited beyond the grace, so it is not taken as over meanwhile.
+    self.let_go.fetch_max(until.saturating_sub(spans.grace), Ordering::Relaxed);
 
     let ticket = talks.tickets;
 
@@ -1064,7 +1071,13 @@ impl Talks {
 
     let emptied = !talks.open.iter().any(|open| open.talk.room == room);
 
-    Some(Closed { ticket, emptied })
+    let wait = Duration::from_millis(wait.unsigned_abs());
+
+    Some(Closed {
+      ticket,
+      emptied,
+      wait,
+    })
   }
 
   /// The talk let go under `ticket` given up for good, none where it was opened again.

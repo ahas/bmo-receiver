@@ -752,7 +752,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 |---|---|---|
 | `POST /rooms/{roomId}/live-talks` | `account`, `name` (the account's shown name), `since` (the moment the talk was switched on, epoch milliseconds), `tellsSounded?` (whether its listener tells `sounded`) | `talk`, the talk's name, `<roomId>-<since>`; `voices`, `[{key, name}]`, the print under the account's number and the voices claimed in its talks; `names`, the words the talk's hearing is to be told of, the most wanted first: the call names of the agent talked with, then those voices' names, a voice with no shown name left out, and no call names where the agency does not list its agents; `betweenLinesMs`, the pause its listener leaves between two lines of the agent's own that would otherwise touch (`[live_lane] between_lines_ms` of `policy/chat-round.toml`); `kept`, the sample of all the talk's sound its kept parts reach, 0 before the first; `lines` |
 | `PUT /rooms/{roomId}/live-talks` | `account`, `since` | nothing; the talk's sound is still coming. `no-talk` where the account holds no such talk |
-| `DELETE /rooms/{roomId}/live-talks` | `account`, `since` | nothing; the account's talk switched on then is let go, and no other |
+| `DELETE /rooms/{roomId}/live-talks` | `account`, `since`, `lost?` (true where its connection was lost rather than ended by its person) | nothing; the account's talk switched on then is let go, and no other |
 | `GET /live-talks` | | `rooms`, how many rooms a live talk stands in |
 | `POST /rooms/{roomId}/live-parts` | a form: `talk`, `part` (the `part` event of the voice engine's hearing stream, as JSON, with `end?`, the sample of all the talk's sound it ends before, and `pauses?`, `[{from, at}]`), `passing?` (words separated by commas), `agreements?` (words separated by commas; a part of nothing else is kept and told to the agent but holds no line), `lag?` (the milliseconds the caller held the event before this request), `cut?` (`{messageId, seconds}` as JSON, the agent's voice the part was said over) and one `file`, the part's sound | `messageId`, the message the part is kept as, or null where it left nothing; `speaker`, the name of the voice recognised, and `unknown`, the number of an unrecognised one, each or null; `held`, `[{messageId}]`, every line in the room of the talk's agent held unsounded now, also where `messageId` is null; `lines` |
 | `PUT /rooms/{roomId}/live-parts/{messageId}/claim` | `asker`, as `POST /sends` takes it, `name?` | nothing; the voice that spoke the part is saved (`docs/messages.md`, 「Claiming a voice」) |
@@ -765,8 +765,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `POST /rooms/{roomId}/talk-reports` | `asker`, as `POST /sends` takes it, `kind` (`ask`, `correction` or `cancel`), `content` | nothing; what the talk's own session hands its supervisor's working session, sent at once with the talk's lines. Refused to any other session (`not-talk-session`) and where the exchange is off (`exchange-off`) |
 
 - **A talk stands** while its sound was said to be coming within `live_lane.lease_ms` and a word was said in it
-  (opened, a part, a line heard sounding) within `live_lane.idle_ms`, for `live_lane.grace_ms` after it is let go,
-  and while it awaits a reconnect after a restart. Standing holds a deployment back and ends no talk.
+  (opened, a part, a line heard sounding) within `live_lane.idle_ms`, for `live_lane.grace_ms` after it is let go
+  (`live_lane.away_ms` where `lost`), and while it awaits a reconnect after a restart. Standing holds a deployment
+  back and ends no talk.
 - **Who answers a talk is the supervisor's setting** (`liveAnswer`, `liveExchange`; `docs/messages.md`, 「The live
   talk」), read as the talk opens.
 - **A talk is opened in a supervisor's own room, answered by that supervisor, or in the speaker's own private room or

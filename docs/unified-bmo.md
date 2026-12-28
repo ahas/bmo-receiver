@@ -458,8 +458,9 @@ at those moments and tells the brain of a fold it asks of the session itself.
   rooms' words and, with the exchange off, typed words stay on the working lane.
 - **Two lanes stand in one room, so a call names its session,** and a round's permissions are read by it.
 - **The talk's lane takes no replacement, handoff, forced reset or cache warming.** A talk left by its web is held
-  for the grace time, a silent one gives the room back after the idle time (`policy/chat-round.toml`, `live_lane`),
-  and a talk's session that fails twice leaves the talk to the working lane.
+  for the grace time, or longer where its connection was lost, a silent one gives the room back after the idle time
+  (`policy/chat-round.toml`, `live_lane`), and a talk's session that fails twice leaves the talk to the working
+  lane.
 
 ## A room with a program of its own
 

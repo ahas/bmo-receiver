@@ -23,6 +23,8 @@ impl Voice {
 pub struct LiveLane {
   /// How long a talk its web let go is held for a reconnect.
   pub grace_ms: u64,
+  /// How long a talk let go because its connection was lost is held for a reconnect.
+  pub away_ms: u64,
   /// How long after its web last said its sound was coming a talk still counts as standing.
   pub lease_ms: u64,
   /// How long a talk may hear nothing before the room goes back to the working lane.

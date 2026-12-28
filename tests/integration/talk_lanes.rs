@@ -180,12 +180,21 @@ impl Talking {
   }
 
   pub(super) async fn close(&self) {
+    self.let_go(false).await;
+  }
+
+  // The talk let go because its connection was lost.
+  async fn lose(&self) {
+    self.let_go(true).await;
+  }
+
+  async fn let_go(&self, lost: bool) {
     let request = Request::builder()
       .method(Method::DELETE)
       .uri(format!("/rooms/{ROOM}/live-talks"))
       .header("authorization", format!("Bearer {TOKEN}"))
       .header("content-type", "application/json")
-      .body(Body::from(json!({ "account": OWNERS_ACCOUNT, "since": 0 }).to_string()))
+      .body(Body::from(json!({ "account": OWNERS_ACCOUNT, "since": 0, "lost": lost }).to_string()))
       .unwrap();
     let status = self.front.routes.clone().oneshot(request).await.unwrap().status();
 
@@ -632,6 +641,50 @@ async fn a_summary_the_talk_s_session_cannot_write_is_the_talk_s_lines() {
   let row = talk.row().await;
 
   assert!(row.contains("the first thing") && row.contains("the second thing"), "{row}");
+}
+
+#[tokio::test]
+async fn a_lost_talk_is_not_summed_up_once_the_grace_passes_and_goes_on_where_its_web_comes_back() {
+  let talk =
+    talking_as(answering(), apart(), SOON, HELD, |receiver| receiver.keeping_lost_talks_for(HELD)).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.part(2, "the second thing").await;
+  talk.reaches("the second thing").await;
+  talk.rests().await;
+  talk.lose().await;
+  tokio::time::sleep(SOON * 3).await;
+
+  assert!(talk.front.receiver().talk_lanes().awaited(ROOM));
+  assert!(talk.rows().await.is_empty(), "nothing was handed over");
+
+  talk.open().await;
+  talk.part(3, "said after the gap").await;
+  talk.reaches("said after the gap").await;
+
+  assert_eq!(talk.handed("said after the gap"), [LIVE]);
+  assert_eq!(talk.handed(OPENS).len(), 1, "no second opening");
+}
+
+#[tokio::test]
+async fn a_lost_talk_whose_web_stays_away_is_summed_up_once() {
+  let talk =
+    talking_as(answering(), apart(), HELD, HELD, |receiver| receiver.keeping_lost_talks_for(SOON)).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.part(2, "the second thing").await;
+  talk.reaches("the second thing").await;
+  talk.rests().await;
+  talk.lose().await;
+  talk.row().await;
+
+  let receiver = talk.front.receiver();
+
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+
+  assert_eq!(talk.rows().await.len(), 1);
 }
 
 // What a stopped process held of the room's talk, gone, and the next one's start.

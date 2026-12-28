@@ -294,11 +294,13 @@ spoken_claim_consent = "spoken-claim-1"
 kept_utterances = 50
 link_fact = "{name} said in a live talk that the voice heard was theirs; it is kept as voice print {key}."
 
-# A live talk answered apart (docs/messages.md, 「The live talk's lane」): its two clocks, and what its session and
-# the working session are told. `grace_ms` is how long a talk its web let go is held for a reconnect, `idle_ms` how
-# long it may hear nothing before the room goes back to the working lane.
+# A live talk answered apart (docs/messages.md, 「The live talk's lane」): its clocks, and what its session and the
+# working session are told. `grace_ms` is how long a talk its web let go is held for a reconnect, `away_ms` how long
+# one let go because its connection was lost, `idle_ms` how long it may hear nothing before the room goes back to
+# the working lane.
 [live_lane]
 grace_ms = 60000
+away_ms = 300000
 lease_ms = 30000
 idle_ms = 600000
 # The room's latest lines a new talk session is told.

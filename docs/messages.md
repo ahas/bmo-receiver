@@ -254,8 +254,8 @@ talk」).
 - **Where a line is held depends on whether it is in the room.** A room on the record keeps it unsounded, and it
   is carried to the room's other providers only once it has sounded or been let go. A line voiced before it is sent
   waits as a draft: kept, it is sent in the voice already made; given up, it is recorded and taken back at once.
-- **A talk opened again under the same `since` keeps what it held.** Once a talk let go has waited out its grace,
-  its held lines stay written and its drafts go out written: none sounds late.
+- **A talk opened again under the same `since` keeps what it held.** Once a talk let go has waited out its
+  reconnect, its held lines stay written and its drafts go out written: none sounds late.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
@@ -267,8 +267,8 @@ talk」).
 - **The live picture says when the agent is thinking:** from a part said to its end, or the quiet after one, until
   a round leaves nothing of it to answer, the answering round carries `thinking` true (`docs/receiver.md`, 「The
   event stream」).
-- **A talk answered apart outlives a restart:** it waits for its web's reconnect as a talk let go does, goes on where
-  one comes, with no second opening, and is otherwise ended and handed over once the grace passes.
+- **A talk answered apart outlives a restart:** it waits for its web's reconnect as a talk whose connection was lost
+  does, goes on where one comes, with no second opening, and is otherwise ended and handed over once that wait passes.
 - **A part no send read is answered after a restart** as any unread words are, on the talk's lane where its talk came
   back; a room whose talk is still awaited holds up no other room. Its sound leads up to no later words.
 

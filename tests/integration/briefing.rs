@@ -2270,7 +2270,8 @@ async fn in_a_room_a_live_talk_is_held_in_no_agent_s_words_are_heard_after_an_op
 
     talks(&owner, supervisor);
     spoken_into(&owner, "record", speak_marked(&words, None)).await;
-    owner.standing.receiver.live_talks().close(ROOM, 1, 42);
+    let spans = talk_lane::spans(&owner.standing.receiver);
+    owner.standing.receiver.live_talks().close(ROOM, 1, 42, false, spans);
     spoken_into(&owner, "record", speak_marked(&words, None)).await;
 
     let heard: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
@@ -2331,7 +2332,7 @@ async fn while_a_talk_s_reconnect_is_awaited_no_words_are_heard_after_an_opening
         }
       }
 
-      talk_lane::closed(&receiver, ROOM);
+      talk_lane::closed(&receiver, ROOM, grace);
 
       if grace == SOON {
         until("the reconnect given up", || !lanes.awaited(ROOM)).await;

@@ -624,6 +624,7 @@ pub struct Receiver {
   talk_pauses: crate::chat::talk_review::pause::Pauses,
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
+  talk_away: Duration,
   talk_pace: (Duration, Duration),
   pause_pace: (Duration, Duration),
   note_wait: Duration,
@@ -814,6 +815,7 @@ impl Receiver {
       talk_pauses: Default::default(),
       talk_lanes: Default::default(),
       note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
+      talk_away: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.away_ms),
       talk_pace: (
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.grace_ms),
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.idle_ms),
@@ -1119,9 +1121,10 @@ impl Receiver {
     self.speech_within
   }
 
-  /// The same receiver, holding a talk its web let go for `grace` and one that hears nothing for `idle` rather than
-  /// the policy's.
+  /// The same receiver, holding a talk its web let go for `grace`, lost connection or not, and one that hears
+  /// nothing for `idle` rather than the policy's.
   pub fn keeping_talks_for(mut self, grace: Duration, idle: Duration) -> Self {
+    self.talk_away = grace;
     self.talk_pace = (grace, idle);
     self
   }
@@ -1141,6 +1144,17 @@ impl Receiver {
   /// How long after a round a room's note for live talks is renewed, so rounds close together share one note.
   pub fn note_wait(&self) -> Duration {
     self.note_wait
+  }
+
+  /// The same receiver, holding a talk whose connection was lost for `away`; set after `keeping_talks_for`.
+  pub fn keeping_lost_talks_for(mut self, away: Duration) -> Self {
+    self.talk_away = away;
+    self
+  }
+
+  /// How long a talk whose connection was lost is held for a reconnect.
+  pub fn talk_away(&self) -> Duration {
+    self.talk_away
   }
 
   /// How long a live talk answered apart is held for a reconnect, and how long it may hear nothing.

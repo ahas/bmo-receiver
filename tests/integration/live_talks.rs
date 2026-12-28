@@ -63,12 +63,21 @@ async fn front() -> (Scratch, Front) {
 }
 
 async fn deleted(front: &Front, room: i64, account: i64, since: i64) -> StatusCode {
+  let_go(front, room, json!({ "account": account, "since": since })).await
+}
+
+// The talk in `ROOM` let go because its connection was lost.
+async fn lost(front: &Front) -> StatusCode {
+  let_go(front, ROOM, json!({ "account": OWNERS_ACCOUNT, "since": 0, "lost": true })).await
+}
+
+async fn let_go(front: &Front, room: i64, body: Value) -> StatusCode {
   let request = Request::builder()
     .method(Method::DELETE)
     .uri(format!("/rooms/{room}/live-talks"))
     .header("authorization", format!("Bearer {TOKEN}"))
     .header("content-type", "application/json")
-    .body(Body::from(json!({ "account": account, "since": since }).to_string()))
+    .body(Body::from(body.to_string()))
     .unwrap();
 
   front.routes.clone().oneshot(request).await.unwrap().status()
@@ -407,6 +416,24 @@ async fn a_talk_stands_only_while_its_sound_comes_and_words_are_said_or_it_was_j
   assert_eq!(deleted(&front, ROOM, OWNERS_ACCOUNT, 0).await, StatusCode::OK);
   assert_eq!(standing(now_ms()), 1, "its web may still come back");
   assert_eq!(standing(now_ms() + 61_000), 0);
+}
+
+#[tokio::test]
+async fn a_talk_whose_connection_was_lost_is_waited_for_longer_than_one_its_person_ended() {
+  let (_scratch, front) = front().await;
+  let receiver = front.receiver();
+  let standing = |after: i64| talk_lane::standing(&receiver, now_ms() + after);
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+  assert_eq!(lost(&front).await, StatusCode::OK);
+  assert_eq!(standing(61_000), 1);
+  assert_eq!(standing(301_000), 0);
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+  assert_eq!(lost(&front).await, StatusCode::OK);
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+  assert_eq!(deleted(&front, ROOM, OWNERS_ACCOUNT, 0).await, StatusCode::OK);
+  assert_eq!(standing(61_000), 0, "ended by its person after it came back");
 }
 
 #[tokio::test]

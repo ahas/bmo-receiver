@@ -176,21 +176,24 @@ fn heard_names(called: &[String], voices: &[Value]) -> Vec<String> {
 #[derive(Deserialize)]
 struct Own {
   since: i64,
+  // Whether it is let go because its connection was lost rather than ended by its person.
+  #[serde(default)]
+  lost: bool,
 }
 
-fn own_talk(writable: &WritableRoom) -> Result<(i64, i64), Refusal> {
+fn own_talk(writable: &WritableRoom) -> Result<(i64, Own), Refusal> {
   let asked = read::<Own>(writable.writer.body())?;
   let account = writable
     .writer
     .account()
     .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "account and since are required"))?;
 
-  Ok((account, asked.since))
+  Ok((account, asked))
 }
 
 /// `PUT /rooms/{roomId}/live-talks`: `account` and `since`, the talk's sound still coming.
 pub async fn renew(State(served): State<Served>, writable: WritableRoom) -> Answered {
-  let (account, since) = own_talk(&writable)?;
+  let (account, Own { since, .. }) = own_talk(&writable)?;
 
   if !served.receiver.live_talks().renew(writable.room, since, account, now_ms()) {
     return Err(no_talk());
@@ -204,15 +207,16 @@ pub async fn standing(State(served): State<Served>) -> Answered {
   answered(json!({ "rooms": talk_lane::standing(&served.receiver, now_ms()) }))
 }
 
-/// `DELETE /rooms/{roomId}/live-talks`: `account` and `since`, the account's talk switched on then let go.
+/// `DELETE /rooms/{roomId}/live-talks`: `account`, `since` and `lost?`, the account's talk switched on then let go.
 pub async fn close(State(served): State<Served>, writable: WritableRoom) -> Answered {
-  let (account, since) = own_talk(&writable)?;
+  let (account, Own { since, lost }) = own_talk(&writable)?;
+  let spans = talk_lane::spans(&served.receiver);
 
-  if let Some(closed) = served.receiver.live_talks().close(writable.room, since, account) {
-    talk_lane::ends_after_grace(&served.receiver, closed.ticket);
+  if let Some(closed) = served.receiver.live_talks().close(writable.room, since, account, lost, spans) {
+    talk_lane::ends_after_wait(&served.receiver, closed.ticket, closed.wait);
 
     if closed.emptied {
-      talk_lane::closed(&served.receiver, writable.room);
+      talk_lane::closed(&served.receiver, writable.room, closed.wait);
     }
   }
 

@@ -107,7 +107,7 @@ struct Apart {
   told: bool,
   // How often a round of its lane failed.
   failures: u32,
-  // Whether its web let it go, which a reconnect within the grace takes back.
+  // Whether its web let it go, which a reconnect while it is waited for takes back.
   closing: bool,
   // Whether that reconnect may still come, whichever lane answers the talk.
   awaited: bool,
@@ -461,7 +461,7 @@ impl Lanes {
     Some(!apart.fallen)
   }
 
-  // The talk let go by its web, waiting out the grace: its number, and which letting go of it this is.
+  // The talk let go by its web, waiting for it: its number, and which letting go of it this is.
   fn closing(&self, room: i64) -> Option<(u64, u64)> {
     let mut held = self.held();
     let apart = held.rooms.get_mut(&room)?;
@@ -594,6 +594,7 @@ pub fn spans(receiver: &Receiver) -> live::Spans {
     lease: i64::try_from(policy().lease_ms).unwrap_or(i64::MAX),
     idle: millis(idle),
     grace: millis(grace),
+    away: millis(receiver.talk_away()),
   }
 }
 
@@ -798,13 +799,12 @@ pub fn ended(receiver: &Receiver, talk: &Arc<live::Talk>) {
   }
 }
 
-/// A talk let go by its web, ended once the grace passes with no reconnect.
-pub fn ends_after_grace(receiver: &Receiver, ticket: u64) {
+/// A talk let go by its web, ended once `wait` passes with no reconnect.
+pub fn ends_after_wait(receiver: &Receiver, ticket: u64, wait: Duration) {
   let receiver = receiver.clone();
-  let (grace, _) = receiver.talk_pace();
 
   tokio::spawn(async move {
-    tokio::time::sleep(grace).await;
+    tokio::time::sleep(wait).await;
 
     if let Some(talk) = receiver.live_talks().ended(ticket) {
       ended(&receiver, &talk);
@@ -939,14 +939,13 @@ async fn opening_kept(
   .await
 }
 
-/// The room's talk let go by its web: it ends once the grace passes with no reconnect.
-pub fn closed(receiver: &Receiver, room: i64) {
+/// The room's talk let go by its web: it ends once `wait` passes with no reconnect.
+pub fn closed(receiver: &Receiver, room: i64, wait: Duration) {
   let Some((talk, close)) = receiver.talk_lanes().closing(room) else { return };
   let receiver = receiver.clone();
-  let (grace, _) = receiver.talk_pace();
 
   tokio::spawn(async move {
-    tokio::time::sleep(grace).await;
+    tokio::time::sleep(wait).await;
 
     let lanes = receiver.talk_lanes().clone();
     let still = |apart: &Apart| apart.talk == talk && apart.closes == close && apart.closing;
@@ -1255,8 +1254,8 @@ async fn told_of_the_talk(
   Ok(Some(lines.join("\n")))
 }
 
-/// The talks a stopped process left open, each awaiting its reconnect for the grace a let-go talk has. One whose
-/// record cannot be taken back is told to its working session by its lines and closed.
+/// The talks a stopped process left open, each awaiting its reconnect as long as one whose connection was lost.
+/// One whose record cannot be taken back is told to its working session by its lines and closed.
 pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
   for (name, value) in settings::named(receiver.db(), KEPT).await? {
     let Ok(room) = name.parse::<i64>() else { continue };
@@ -1281,7 +1280,7 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
       let parts = u32::try_from(said).unwrap_or(u32::MAX);
 
       receiver.talk_lanes().restore(room, &left, since, speaker, setup, parts);
-      closed(receiver, room);
+      closed(receiver, room, receiver.talk_away());
       continue;
     }
 
