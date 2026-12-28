@@ -843,6 +843,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **A quiet round sends nothing.** While a round of an agent works in a room that no room's words opened and that
   holds only agent-only rows, a send that agent asks into that room, of any act and from no job, is refused
   `quiet` (`docs/bmo-window.md`, 「Quiet instruction」). Words a push puts into its send make it a room's round.
+- **A closing send says nothing into its room.** A send the session's closing send asks into the room it is
+  attached to (the asker's `session` and `began` are that send's), of any act and from no job, is refused
+  `closing`; what it sends to another room goes as ever.
 - **A `say` that does not go straight out** is handed. With `reply`, asked from a round of another room,
   the room it is handed to is armed to relay its answer back once the round carrying it has sent its message
   (`docs/messages.md`, 「Words handed to the room's supervisor」).

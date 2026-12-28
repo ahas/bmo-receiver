@@ -72,6 +72,13 @@ pub enum SendRefusal {
      put no words in the room"
   )]
   Quiet { agent: String, room: i64 },
+  /// The agent's session asked a send into the room it is being closed in, from the send that closes it, of which
+  /// nothing goes into the room.
+  #[error(
+    "this send closes the session of {agent}, so nothing is sent into the room {room} from it; finish the work \
+     with your other tools and put no words in the room"
+  )]
+  Closing { agent: String, room: i64 },
   /// The agent's round asked a send into a room where a person said words its program has not read; `words` are
   /// their lines.
   #[error(
@@ -159,6 +166,7 @@ impl SendRefusal {
       | Self::Unnumbered { .. }
       | Self::ArchivedRoom { .. }
       | Self::Quiet { .. }
+      | Self::Closing { .. }
       | Self::NewWords { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine

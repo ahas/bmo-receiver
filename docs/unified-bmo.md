@@ -180,6 +180,8 @@
 - **A handoff the agency skipped on purpose** (`handoffSkipped`) leaves the fresh session opening as one whose
   handoff was lost does, on the transcript, but nobody is told of lost memory.
 - **The sends of a handover say so** (`handoff`): the situation notes written ahead of it and the closing send.
+- **The closing send says nothing into its room:** a send it asks there is refused `closing` (`docs/api.md`,
+  「Sends」).
 - **A room whose words arrive while the session is replaced is told so, once.** The replacement holds the agent's
   send, so the words wait for the fresh session; the room hears the fixed line `memory-tidying` (`docs/codes.md`,
   「Fixed lines」) as the agent, once for the one replacement, however many messages arrive, and the fresh session

@@ -15,14 +15,15 @@ use bmo_receiver::chat::cache::{
   CacheState, Route, force_key, force_reset, owe_replacement, owed_replacement, set_active_route, state_key,
 };
 use bmo_receiver::chat::conversation::{Asking as RoundAsking, Held, Timings, Touching};
-use bmo_receiver::chat::handoff::{Asking, pending_key};
+use bmo_receiver::chat::handoff::{self, Asking, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
-use receiver_codes::SessionReason;
+use receiver_codes::{SendRefusal, SessionReason};
 use receiver_ports::agency::SendAsk;
+use room_calls::sends::{Act, Asked, Asker, SayInput};
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde_json::json;
 
@@ -808,4 +809,136 @@ async fn the_fresh_session_the_agency_opens_is_not_judged_against_the_head_the_o
   assert_eq!(session.prompts().len(), 2, "one handoff, one round: {:#?}", session.prompts());
   assert_eq!(handover_lines(&scratch).await, 1, "one line in the room");
   assert_eq!(owed_replacement(scratch.db(), AGENT).await.unwrap(), None);
+}
+
+// A say the agent's session asks into a room, as the send of it that began at `began` asks.
+async fn say_from(
+  receiver: &bmo_receiver::receiver::Receiver,
+  room: i64,
+  send: &SendAsk,
+  began: Option<i64>,
+) -> serde_json::Value {
+  let asker = Asker {
+    room: Some(room),
+    via: Some("road-a".to_owned()),
+    agent_name: Some(AGENT.to_owned()),
+    by: Some(format!("chat:{OWNER}")),
+    session: Some(send.session.clone()),
+    began,
+    ..Asker::default()
+  };
+  let act = Act::Say(SayInput {
+    chat: None,
+    via: None,
+    text: "words of the closing send".to_owned(),
+    reply: false,
+    reply_to: None,
+    as_is: vec![],
+    about: None,
+    urgent: false,
+  });
+  let asked = serde_json::to_value(Asked { asker, act }).unwrap();
+  let (status, body) = posted_to(routes(receiver.clone(), TOKEN), "/sends", asked).await;
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+
+  body
+}
+
+// The closing send the session stands working in.
+async fn held_closing(session: &StandInSession) -> SendAsk {
+  until_that("the closing send", || session.working()).await;
+
+  let send = session.sends.lock().unwrap().last().unwrap().clone();
+
+  assert!(send.handoff, "{}", send.prompt);
+
+  send
+}
+
+fn closing_refusal(room: i64) -> serde_json::Value {
+  json!(
+    SendRefusal::Closing {
+      agent: AGENT.to_owned(),
+      room,
+    }
+    .to_string()
+  )
+}
+
+async fn orders(scratch: &Scratch) -> i64 {
+  scratch.count(r#"SELECT COUNT(*) FROM "instructions""#, vec![]).await
+}
+
+async fn said_lines(scratch: &Scratch) -> i64 {
+  let sql = r#"SELECT COUNT(*) FROM "messages" WHERE "text" = 'words of the closing send'"#;
+
+  scratch.count(sql, vec![]).await
+}
+
+#[tokio::test]
+async fn a_closing_send_says_nothing_into_its_idle_room_and_nothing_else_is_refused_for_it() {
+  const ELSEWHERE: i64 = -77;
+
+  let session = Arc::new(StandInSession::new("agent-a@agent", "unused").holding_the_first());
+  let (scratch, _data, standing, _runner) = stood_handing(session.clone()).await;
+  let receiver = standing.receiver.clone();
+  let closing = tokio::spawn({
+    let receiver = receiver.clone();
+
+    async move { handoff::close_clean(&receiver, AGENT, "agent-a@agent", OWNER).await }
+  });
+  let send = held_closing(&session).await;
+  let before = orders(&scratch).await;
+  let said = say_from(&receiver, OWNER, &send, send.began).await;
+
+  assert_eq!(said["refusal"], closing_refusal(OWNER), "{said}");
+  assert_eq!(orders(&scratch).await, before, "no order is queued from it");
+  assert_eq!(said_lines(&scratch).await, 0);
+
+  let elsewhere = say_from(&receiver, ELSEWHERE, &send, send.began).await;
+
+  assert_ne!(elsewhere["refusal"], closing_refusal(ELSEWHERE), "{elsewhere}");
+
+  let another = say_from(&receiver, OWNER, &send, send.began.map(|began| began + 1)).await;
+
+  assert_ne!(another["refusal"], closing_refusal(OWNER), "{another}");
+
+  session.let_go();
+  closing.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_closing_send_says_nothing_into_a_room_a_persons_round_holds() {
+  // Named after a room of the agent's, so it is a session of its main lane and the say is its own round's.
+  const HELD: &str = "agent-a@42";
+
+  let session =
+    Arc::new(StandInSession::new(HELD, "Here.").holding_the_first().acting(writing_handoff(NOTE)));
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+  let receiver = standing.receiver.clone();
+  let route = Route {
+    session: Some(HELD.to_owned()),
+    ..Route::default()
+  };
+
+  set_active_route(scratch.db(), AGENT, &route).await.unwrap();
+  // A reason the round cannot send under, so it replaces the session before its own send.
+  force_reset(scratch.db(), AGENT, SessionReason::DowngradeForced).await.unwrap();
+  receiver
+    .message(&worded(1, "a person's words"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+
+  let send = held_closing(&session).await;
+
+  assert!(runner.of(AGENT).is_active(OWNER), "the person's round holds the room");
+
+  let said = say_from(&receiver, OWNER, &send, send.began).await;
+
+  assert_eq!(said["refusal"], closing_refusal(OWNER), "{said}");
+  assert_eq!(said_lines(&scratch).await, 0);
+
+  session.let_go();
+  until_sends(&runner, &session, 2).await;
 }

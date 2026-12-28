@@ -627,7 +627,7 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     return answered(answer);
   }
 
-  if let Some(refusal) = quiet_round::refused(&receiver, &asked.asker) {
+  if let Some(refusal) = quiet_round::refused(&receiver, &asked.asker).await {
     return answered(json!({ "lines": [], "refusal": refusal }));
   }
 

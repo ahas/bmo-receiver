@@ -526,6 +526,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   room's answer reaches the agent as the room's words. Only another supervisor's room is handed, as below.
 - **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows refuses a send its agent
   asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
+- **Nor is the send that closes a session.** What it asks into the room it is attached to is refused `closing`
+  (`docs/api.md`, 「Sends」).
 - **Nor is one past words its round has not read.** A `say`, `speak`, `voice`, `photo` or `file` the round puts
   straight into a room is judged once, right before it goes: where a person said words there that the round's
   program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines

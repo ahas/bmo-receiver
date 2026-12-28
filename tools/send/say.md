@@ -46,6 +46,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
+| `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
 | any other sentence (no supervisor answers that room, a road that does not reach it) | Correct `chat` or `via` and call again, or tell the room plainly what could not be sent. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have gone out or been handed. Do not call again in this round; say what you tried. |

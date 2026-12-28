@@ -14,6 +14,8 @@ use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
 use receiver_ports::agency::{Events, SendAsk, SendRoom};
 use receiver_ports::http::PortFailure;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
 use super::attach::answered_within;
@@ -154,13 +156,14 @@ pub async fn close_clean(receiver: &Receiver, agent: &str, session: &str, chat_i
 // One more send of a closing session, answering `chat_id`, waited on until it ends however
 // long it takes: a send the session is already in is waited out on the agency's stream and the asking made again.
 async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: i64, prompt: String) {
+  let began = now_ms();
   let send = SendAsk {
     session: session.to_owned(),
     prompt,
     room: Some(SendRoom { chat_id }),
     via: None,
     answers: vec![],
-    began: Some(now_ms()),
+    began: Some(began),
     round: Some(rounds::of_round(chat_id)),
     files: vec![],
     key: None,
@@ -173,6 +176,12 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
   let _handing = receiver.handoff_waits_on_agency(agent);
   // It folds every room's work into its note, so no room is told it as its own.
   let looping = super::loops::begin(receiver, &super::lane::Lane::of_key(agent), chat_id, true);
+  let mark = ClosingSend {
+    room: chat_id,
+    began,
+  };
+
+  mark.keep(receiver, session).await;
 
   // The stream is opened before the send is tried: a send that refuses this one ends after the refusal, and its
   // end is what the asking waits on.
@@ -411,6 +420,37 @@ pub fn clean_key(agent: &str, room: Option<i64>) -> String {
   match room {
     Some(chat_id) => format!("{agent}_handoff_clean:{chat_id}"),
     None => format!("{agent}_handoff_clean"),
+  }
+}
+
+/// The send that closes a session, told apart from the session's others by when it began: what it says into the
+/// room it is attached to is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClosingSend {
+  pub room: i64,
+  pub began: i64,
+}
+
+impl ClosingSend {
+  fn key(session: &str) -> String {
+    format!("closing_send:{session}")
+  }
+
+  async fn keep(self, receiver: &Receiver, session: &str) {
+    let kept = json!(self).to_string();
+
+    if let Err(why) = crate::store::settings::set(receiver.db(), &Self::key(session), &kept).await {
+      eprintln!("session {session}: its closing send was not marked: {}", why.detail);
+    }
+  }
+
+  /// The mark of the send that last closed `session`, none where no send of it did.
+  pub async fn of(receiver: &Receiver, session: &str) -> Result<Option<Self>, String> {
+    let kept = crate::store::settings::get(receiver.db(), &Self::key(session))
+      .await
+      .map_err(|why| why.detail)?;
+
+    kept.map(|kept| serde_json::from_str(&kept).map_err(|why| why.to_string())).transpose()
   }
 }
 
