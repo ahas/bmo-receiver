@@ -354,6 +354,8 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/accounts/{account}/presence", put(presence::account_presence)),
     ("GET", "/accounts/{account}/voices", get(voices::list)),
     ("DELETE", "/accounts/{account}/voices/{key}", delete(voices::delete)),
+    ("GET", "/accounts/{account}/voice-briefing", get(briefing::account_reading)),
+    ("PUT", "/accounts/{account}/voice-briefing", put(briefing::choose_account_reading)),
     ("POST", "/rooms/{roomId}/typing", post(presence::account_typing)),
     ("GET", "/rooms/{roomId}/roads", get(brain::roads)),
     ("GET", "/rooms/{roomId}/own-number", get(brain::own_number)),

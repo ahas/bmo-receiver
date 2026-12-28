@@ -1283,6 +1283,8 @@ decides that before it calls, and the receiver removes what is keyed to the numb
   anybody again: the lowest number the record handed to a person whose row is gone is kept (`record_sender_mark`,
   `docs/store.md`), and the next number is below it. The messages, reactions and files said under the number stay
   with the rooms they were said in, as their record.
+- **The account's voice briefing choice goes with those rows,** in the same write, and is no kind the removal
+  counts.
 - **Nothing else is the account's:** a row naming no account, a sealed private room, and the rows of another account
   (a membership it let in, an archive it set) stand as they are. The receiver keys nothing by an organisation
   unit, so an organisation unit's removal takes nothing here.

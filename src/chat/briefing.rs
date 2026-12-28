@@ -1,13 +1,15 @@
-//! The voice briefing (docs/voiced-notices.md, 「The voice briefing」): its two switches, the engine's summaries
-//! stopped when the whole one is switched off, the voice an agent speaks in, a notice round's summary handed to the
-//! voice engine, and a line's full reading made or answered as it stands there whichever way the switch stands. The
-//! engine speaks and keeps every briefing; this decides when one is spoken.
+//! The voice briefing (docs/voiced-notices.md, 「The voice briefing」): its two switches, each account's choice of
+//! how a briefing reads, the engine's summaries stopped when the whole one is switched off, the voice an agent
+//! speaks in, a notice round's summary handed to the voice engine, and a line's full reading made or answered as it
+//! stands there whichever way the switch stands. The engine speaks and keeps every briefing; this decides when one
+//! is spoken.
 
 use receiver_codes::{SendRefusal, VoiceFact, VoiceRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::http::Answer;
 use receiver_ports::speech::{Briefing, NewBriefing, NewConversion, SpeechEngine};
+use sea_orm::ConnectionTrait;
 
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{Asker, BriefInput, BriefKind};
@@ -16,6 +18,8 @@ use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
 use super::spoken::{NOTHING_SAID, checked, given};
+use crate::Fault;
+use crate::accounts::{Concerned, concerned_with};
 use crate::receiver::{Inbound, NotReceived, Receiver, hearing};
 use crate::store::settings;
 
@@ -27,6 +31,13 @@ pub const AUTOPLAY: &str = "voice_briefing_autoplay";
 
 // The setting holding when the whole briefing was last switched off, in epoch milliseconds.
 const OFF_AT: &str = "voice_briefing_off_at";
+
+// The setting an account's choice stands under, holding `whole`; no row reads as a summary.
+fn reading_key(account: i64) -> String {
+  format!("voice_briefing_reading:{account}")
+}
+
+const WHOLE: &str = "whole";
 
 /// The kind of briefing spoken unasked, the only one the whole switch governs.
 pub const SUMMARY: &str = "summary";
@@ -48,6 +59,30 @@ pub async fn on(receiver: &Receiver, key: &str) -> bool {
 /// The two switches as they stand.
 pub async fn switches(receiver: &Receiver) -> (bool, bool) {
   (on(receiver, SWITCH).await, on(receiver, AUTOPLAY).await)
+}
+
+/// Whether the account chose to hear each message whole.
+pub async fn chosen_whole(db: &impl ConnectionTrait, account: i64) -> Result<bool, Fault> {
+  Ok(settings::get(db, &reading_key(account)).await?.as_deref() == Some(WHOLE))
+}
+
+/// The account's choice kept: whole, or the summary no row stands for.
+pub async fn choose_whole(db: &impl ConnectionTrait, account: i64, whole: bool) -> Result<(), Fault> {
+  let key = reading_key(account);
+
+  if whole {
+    settings::set(db, &key, WHOLE).await
+  } else {
+    settings::forget(db, &key).await
+  }
+}
+
+/// Whether the account that owns the agent chose whole readings; an agent no account owns reads as a summary.
+pub async fn reads_whole(receiver: &Receiver, agent: &str) -> Result<bool, Fault> {
+  match concerned_with(receiver, agent).await {
+    Concerned::Account(account) => chosen_whole(receiver.db(), account).await,
+    Concerned::Administrator => Ok(false),
+  }
 }
 
 /// When the whole briefing was last switched off, in epoch milliseconds; none where it never was.

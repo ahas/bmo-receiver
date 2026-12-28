@@ -91,6 +91,8 @@ export type KeptLineAsked = Schemas["KeptLineAsked"];
 export type KeptLine = Schemas["KeptLine"];
 export type VoiceBriefing = Schemas["VoiceBriefing"];
 export type VoiceBriefingSwitch = Schemas["VoiceBriefingSwitch"];
+export type AccountVoiceBriefing = Schemas["AccountVoiceBriefing"];
+export type BriefingReading = Schemas["BriefingReading"];
 export type LineReading = Schemas["LineReading"];
 export type SupervisorRequest = Schemas["SupervisorRequest"];
 export type SupervisorAdded = Schemas["SupervisorAdded"];
@@ -573,6 +575,21 @@ export function receiverClient(options: ReceiverOptions) {
     /** `DELETE /accounts/{account}/voices/{key}`. */
     async deleteAccountVoice(account: number, key: string): Promise<void> {
       answered(await client.DELETE("/accounts/{account}/voices/{key}", { params: { path: { account, key } } }));
+    },
+
+    /** `GET /accounts/{account}/voice-briefing`. */
+    async accountVoiceBriefing(account: number): Promise<AccountVoiceBriefing> {
+      return answered(await client.GET("/accounts/{account}/voice-briefing", { params: { path: { account } } }));
+    },
+
+    /** `PUT /accounts/{account}/voice-briefing`. */
+    async chooseAccountVoiceBriefing(account: number, reading: BriefingReading): Promise<AccountVoiceBriefing> {
+      return answered(
+        await client.PUT("/accounts/{account}/voice-briefing", {
+          params: { path: { account } },
+          body: { reading },
+        }),
+      );
     },
 
     /** `GET /accounts/{account}/removal`, asked as the administrator. */

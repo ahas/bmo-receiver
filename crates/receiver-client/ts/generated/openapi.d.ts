@@ -123,6 +123,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account}/voice-briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the account's voice briefings read a message, summary where it has chosen nothing. */
+        get: operations["accountVoiceBriefing"];
+        /** The account's choice of how its voice briefings read a message, kept and answered. */
+        put: operations["chooseAccountVoiceBriefing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account}/voices": {
         parameters: {
             query?: never;
@@ -2690,6 +2708,10 @@ export interface components {
              */
             seconds: number;
         };
+        /** @description An account's choice of how its voice briefings read. */
+        AccountVoiceBriefing: {
+            reading: components["schemas"]["BriefingReading"];
+        };
         /** @description `GET /accounts/{account}/voices`: the voices claimed in the account's talks and the account's own. */
         AccountVoices: {
             voices: components["schemas"]["AccountVoice"][];
@@ -2951,6 +2973,11 @@ export interface components {
             items: components["schemas"]["Avatar"][];
             more: boolean;
         };
+        /**
+         * @description How an account's voice briefings read a message: its gist, or the whole of it.
+         * @enum {string}
+         */
+        BriefingReading: "summary" | "whole";
         /** @description `PUT /rooms/{roomId}/archive`: whether a room is to stand archived. */
         ChangeRoomArchive: {
             archived: boolean;
@@ -4915,6 +4942,72 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    accountVoiceBriefing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountVoiceBriefing"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    chooseAccountVoiceBriefing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountVoiceBriefing"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountVoiceBriefing"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

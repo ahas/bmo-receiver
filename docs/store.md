@@ -157,6 +157,7 @@ such a family is kept for; each key is named by the code that writes it, and the
 | `voice_briefing` | `off` while voice briefings are switched off | the voice switch |
 | `voice_briefing_off_at` | when the voice briefing was last switched off, in epoch milliseconds; absent where it never was | the voice switch |
 | `voice_briefing_autoplay` | `off` while a briefing does not play by itself | the voice switch |
+| `voice_briefing_reading:<account>` | `whole` while the account hears each message whole in its briefings; absent for a summary | the account's voice briefing choice (`docs/api.md`, 「The voice briefing」), taken by the account's removal |
 | `record_room_mark` | the lowest room number the record ever gave, so a number once given is never given again (`docs/rooms.md`, 「A room's number」) | the record's room numbering |
 | `record_sender_mark` | the lowest sender number the record gave a person whose row has since been taken, so the number is never handed to anybody again (`docs/receiver.md`, 「An account's removal」) | an account's removal, read by the record's sender numbering |
 | `private_rooms_adopted` | `done` once the one start that assigns each BMO's own room to the owner its registration names has read the agency (`docs/receiver.md`, 「Console rooms and accounts」) | the settling of private rooms at start |

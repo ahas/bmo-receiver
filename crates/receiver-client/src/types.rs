@@ -1678,6 +1678,21 @@ pub struct VoiceBriefing {
   pub devices_off_at: Option<i64>,
 }
 
+/// How an account's voice briefings read a message: its gist, or the whole of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum BriefingReading {
+  Summary,
+  Whole,
+}
+
+/// An account's choice of how its voice briefings read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountVoiceBriefing {
+  pub reading: BriefingReading,
+}
+
 /// The owner's private chat's two notice switches: the restart's notices, and the rest's line and its lifting's
 /// notice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

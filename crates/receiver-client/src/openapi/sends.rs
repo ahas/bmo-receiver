@@ -393,6 +393,30 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "GET",
+    "/accounts/{account}/voice-briefing",
+    "accountVoiceBriefing",
+    "Voice briefing",
+    "How the account's voice briefings read a message, summary where it has chosen nothing.",
+    vec![path_parameter("account")],
+    None,
+    vec![(200, json_answer::<AccountVoiceBriefing>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "failed"]
+  );
+  add!(
+    document,
+    "PUT",
+    "/accounts/{account}/voice-briefing",
+    "chooseAccountVoiceBriefing",
+    "Voice briefing",
+    "The account's choice of how its voice briefings read a message, kept and answered.",
+    vec![path_parameter("account")],
+    Some(document.generator.subschema_for::<AccountVoiceBriefing>()),
+    vec![(200, json_answer::<AccountVoiceBriefing>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "failed"]
+  );
+  add!(
+    document,
+    "GET",
     "/notice-switches",
     "noticeSwitches",
     "Notices",

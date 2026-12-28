@@ -667,6 +667,25 @@ impl ReceiverClient {
     self.nothing(self.request(Method::DELETE, &path)).await
   }
 
+  /// `GET /accounts/{account}/voice-briefing`.
+  pub async fn account_voice_briefing(&self, account: i64) -> Answer<AccountVoiceBriefing> {
+    let asked = self.request(Method::GET, &["accounts", &account.to_string(), "voice-briefing"]);
+
+    self.answered(asked).await
+  }
+
+  /// `PUT /accounts/{account}/voice-briefing`.
+  pub async fn choose_account_voice_briefing(
+    &self,
+    account: i64,
+    reading: BriefingReading,
+  ) -> Answer<AccountVoiceBriefing> {
+    let path = ["accounts", &account.to_string(), "voice-briefing"];
+    let asked = self.request(Method::PUT, &path).json(&AccountVoiceBriefing { reading });
+
+    self.answered(asked).await
+  }
+
   /// `GET /accounts/{account}/removal`, asked as the administrator `key` names.
   pub async fn account_removal(&self, account: i64, key: &str) -> Answer<RemovalCounts> {
     let asked = self.request(Method::GET, &["accounts", &account.to_string(), "removal"]);

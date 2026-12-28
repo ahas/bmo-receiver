@@ -1,7 +1,7 @@
 //! The voice briefing's routes (docs/api.md, 「The voice briefing」; docs/voiced-notices.md, 「The voice
 //! briefing」): its two switches read and moved one at a time from the console, read with when the whole one was
-//! last switched off, and a line's full reading asked for from its chip, which writes into the line's room and so
-//! is never asked for another account's private room.
+//! last switched off, an account's choice of how a briefing reads, and a line's full reading asked for from its
+//! chip, which writes into the line's room and so is never asked for another account's private room.
 
 use axum::{
   body::Bytes,
@@ -12,8 +12,9 @@ use receiver_codes::VoiceRefusal;
 use serde_json::{Value, json};
 
 use crate::chat::briefing::{self, AUTOPLAY, SWITCH, Unread};
+use crate::routes::accounts::account_key;
 use crate::routes::writable::WritableRoom;
-use crate::routes::{Answered, Refusal, Served, answered, code, refused};
+use crate::routes::{Answered, Refusal, Served, answered, code, refused, store};
 
 async fn standing(served: &Served) -> Answered {
   let (on, autoplay) = briefing::switches(&served.receiver).await;
@@ -42,6 +43,38 @@ pub async fn switch(State(served): State<Served>, body: Bytes) -> Answered {
   briefing::set(&served.receiver, key, value).await.map_err(failed)?;
 
   standing(&served).await
+}
+
+fn choice(whole: bool) -> Answered {
+  answered(json!({ "reading": if whole { "whole" } else { "summary" } }))
+}
+
+/// `GET /accounts/{account}/voice-briefing`: how the account's briefings read.
+pub async fn account_reading(State(served): State<Served>, Path(account): Path<String>) -> Answered {
+  let account = account_key(&account)?;
+
+  choice(briefing::chosen_whole(served.receiver.db(), account).await.map_err(store)?)
+}
+
+/// `PUT /accounts/{account}/voice-briefing`: the account's choice kept and answered.
+pub async fn choose_account_reading(
+  State(served): State<Served>,
+  Path(account): Path<String>,
+  body: Bytes,
+) -> Answered {
+  let account = account_key(&account)?;
+  let asked: Option<Value> = serde_json::from_slice(&body).ok();
+  let whole = match asked.as_ref().and_then(|body| body.get("reading")).and_then(Value::as_str) {
+    Some("summary") => false,
+    Some("whole") => true,
+    _ => {
+      return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "reading is summary or whole"));
+    }
+  };
+
+  briefing::choose_whole(served.receiver.db(), account, whole).await.map_err(store)?;
+
+  choice(whole)
 }
 
 /// `POST /rooms/{roomId}/messages/{messageId}/reading`: a line's full reading, made from the line's own words

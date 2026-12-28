@@ -1,5 +1,5 @@
 //! The voice briefing (docs/voiced-notices.md, 「The voice briefing」; docs/api.md, 「The voice briefing」): its two
-//! switches moved one at a time and the whole one told to the owner, every summary the engine holds stopped once the
+//! switches moved one at a time and the whole one told to the owner, each account's choice of how it reads, every summary the engine holds stopped once the
 //! whole one is off and none of them played after while a person's reading goes on, a line's full reading made from
 //! the line's own words once and then answered as it stands, with the switch off as on, its refusals, and a notice
 //! turn of the owner's chat whose line's opening is handed to the voice engine, a line the service itself put in
@@ -56,6 +56,35 @@ fn voiced(voice: Option<&str>) -> receiver_ports::agency::Agent {
   }
 
   agent
+}
+
+#[tokio::test]
+async fn an_account_reads_summaries_until_it_chooses_otherwise_and_its_choice_is_its_own() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let mine = "/accounts/7/voice-briefing";
+  let theirs = "/accounts/8/voice-briefing";
+  let summary = json!({ "reading": "summary" });
+  let whole = json!({ "reading": "whole" });
+
+  assert_eq!(get(&front, mine).await, (StatusCode::OK, summary.clone()));
+  assert_eq!(put(&front, mine, whole.clone()).await, (StatusCode::OK, whole.clone()));
+  assert_eq!(get(&front, mine).await.1, whole);
+  assert_eq!(get(&front, theirs).await.1, summary);
+
+  for refused in [json!({}), json!({ "reading": "full" }), json!({ "reading": true })] {
+    let (status, body) = put(&front, mine, refused.clone()).await;
+
+    assert_eq!(
+      (status, body["code"].as_str()),
+      (StatusCode::BAD_REQUEST, Some("bad-request")),
+      "{refused}"
+    );
+  }
+
+  assert_eq!(get(&front, mine).await.1, whole, "a refused value moves nothing");
+  assert_eq!(put(&front, mine, summary.clone()).await.1, summary);
+  assert_eq!(get(&front, mine).await.1, summary);
 }
 
 #[tokio::test]

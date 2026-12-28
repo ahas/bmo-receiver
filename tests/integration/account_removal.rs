@@ -19,6 +19,7 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 use bmo_receiver::accounts::identity;
+use bmo_receiver::chat::briefing::{choose_whole, chosen_whole};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::relations;
 use bmo_receiver::routes::routes;
@@ -227,6 +228,10 @@ async fn an_accounts_removal_is_counted_then_taken_as_counted_and_nothing_of_any
     scratch.run(sql, values).await;
   }
 
+  for account in [LEAVING, OTHER] {
+    choose_whole(db, account, true).await.unwrap();
+  }
+
   std::fs::create_dir_all(picture.parent().unwrap()).unwrap();
   std::fs::write(&picture, "jpeg").unwrap();
 
@@ -257,6 +262,8 @@ async fn an_accounts_removal_is_counted_then_taken_as_counted_and_nothing_of_any
   }
 
   assert!(!picture.exists());
+  assert!(!chosen_whole(db, LEAVING).await.unwrap());
+  assert!(chosen_whole(db, OTHER).await.unwrap());
 
   for (sql, values, standing) in [
     (r#"SELECT count(*) FROM "private_rooms" WHERE "account" = $1"#, vec![LEAVING.into()], 0),

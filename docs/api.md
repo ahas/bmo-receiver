@@ -1093,7 +1093,11 @@ it for every server; the owner cannot be taken out.
 | `GET /voice-briefing` | | `on` and `autoplay`, the two switches as they stand, and `devicesOffAt` |
 | `PUT /voice-briefing` | `on` or `autoplay`, exactly one, a boolean | `on`, `autoplay` and `devicesOffAt`, as they now stand |
 | `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making`, `ready` or `silent`) and `briefingId`, the engine's briefing of the line's full reading (none where `silent`), made from the line's own words |
+| `GET /accounts/{account}/voice-briefing` | | `reading`, `summary` or `whole`: how the account's briefings read a message |
+| `PUT /accounts/{account}/voice-briefing` | `reading`, `summary` or `whole` | `reading`, as it now stands |
 
+- **An account's choice** is its own, `summary` until it chooses; any other value of `reading`, or an account that
+  is no number, is refused 400 `bad-request`.
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The
   voice briefing」); each is on unless it was set off. A body naming neither switch, or both, or a value that is not
   a boolean, is refused 400 `one-switch`. `on` governs only the summaries the receiver speaks unasked: setting

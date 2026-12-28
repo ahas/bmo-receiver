@@ -974,9 +974,10 @@ pub async fn account_rows(db: &DatabaseConnection, account: i64) -> Result<Accou
   })
 }
 
-/// The account's rows beside its private rooms taken in one write: its memberships, and its record identity with
-/// its name, its mutes and the pictures set on it, its number kept so it is never handed out again. Answers what was
-/// taken and the paths of the pictures' files, which the caller takes down once the write stands.
+/// The account's rows beside its private rooms taken in one write: its memberships, its voice briefing choice, and
+/// its record identity with its name, its mutes and the pictures set on it, its number kept so it is never handed
+/// out again. Answers what was taken and the paths of the pictures' files, which the caller takes down once the
+/// write stands.
 pub async fn take_account_rows(
   db: &DatabaseConnection,
   account: i64,
@@ -992,6 +993,8 @@ pub async fn take_account_rows(
     ..AccountRows::default()
   };
   let mut files = vec![];
+
+  crate::chat::briefing::choose_whole(&written, account, false).await?;
 
   if let Some(sender) = identity_of(&written, account).await? {
     taken.names = wrote(

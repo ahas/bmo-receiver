@@ -238,6 +238,18 @@
         ],
         "type": "object"
       },
+      "AccountVoiceBriefing": {
+        "description": "An account's choice of how its voice briefings read.",
+        "properties": {
+          "reading": {
+            "$ref": "#/components/schemas/BriefingReading"
+          }
+        },
+        "required": [
+          "reading"
+        ],
+        "type": "object"
+      },
       "AccountVoices": {
         "description": "`GET /accounts/{account}/voices`: the voices claimed in the account's talks and the account's own.",
         "properties": {
@@ -904,6 +916,14 @@
           "more"
         ],
         "type": "object"
+      },
+      "BriefingReading": {
+        "description": "How an account's voice briefings read a message: its gist, or the whole of it.",
+        "enum": [
+          "summary",
+          "whole"
+        ],
+        "type": "string"
       },
       "ChangeRoomArchive": {
         "description": "`PUT /rooms/{roomId}/archive`: whether a room is to stand archived.",
@@ -5618,6 +5638,108 @@
           "unauthorized",
           "bad-request",
           "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/accounts/{account}/voice-briefing": {
+      "get": {
+        "operationId": "accountVoiceBriefing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountVoiceBriefing"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "How the account's voice briefings read a message, summary where it has chosen nothing.",
+        "tags": [
+          "Voice briefing"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "failed"
+        ]
+      },
+      "put": {
+        "operationId": "chooseAccountVoiceBriefing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountVoiceBriefing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountVoiceBriefing"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "The account's choice of how its voice briefings read a message, kept and answered.",
+        "tags": [
+          "Voice briefing"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
           "failed"
         ]
       }
