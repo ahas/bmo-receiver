@@ -341,7 +341,7 @@ sounded_within_ms = 600000
 pause_ms = 5000
 pause_look_ms = 500
 spoken_char_ms = 150
-pause = "[live-talk] The talk is quiet. Unless he is busy, tell one piece of the news you hold and stop. Some left: end with the one word more. None: say nothing."
+pause = "[live-talk] The talk is quiet. Tell one piece of your news and stop, unless he is busy or said you talk too much. Any untold: end with the one word more. None held: say nothing."
 # Sent `piece_ms` after the latest words ended, where a round ended with `next_word`: the next piece of what he asked to hear on.
 piece_ms = 800
 piece = "[live-talk] That piece is said. Say the next."
