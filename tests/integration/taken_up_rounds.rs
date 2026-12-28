@@ -309,6 +309,20 @@ impl Left {
     write(self.scratch.db(), &kept).await.unwrap();
   }
 
+  // The room's message reworded to call the agent, and sent now.
+  async fn speaks(&self, message_id: i64, words: &str) {
+    let reworded =
+      r#"UPDATE "messages" SET "text" = $1, "sent_at" = $2 WHERE "chat_id" = $3 AND "message_id" = $4"#;
+    let values = vec![
+      format!("{ADDRESS} {words}").into(),
+      bmo_receiver::now_ms().into(),
+      HOME.into(),
+      message_id.into(),
+    ];
+
+    self.scratch.run(reworded, values).await;
+  }
+
   async fn say(&self, chat_id: i64) -> Result<(), String> {
     let saying = Saying {
       words: "a line".to_owned(),
@@ -353,14 +367,7 @@ async fn a_round_taken_up_speaks_for_the_same_people_and_is_handed_nothing_it_ho
 
   left.going();
   left.kept_round(own).await;
-  left.scratch.message(HOME, 2, OWNER).await;
-  left
-    .scratch
-    .run(
-      r#"UPDATE "messages" SET "text" = $1, "sent_at" = $2 WHERE "message_id" = 2"#,
-      vec![format!("{ADDRESS} newer words").into(), bmo_receiver::now_ms().into()],
-    )
-    .await;
+  left.speaks(1, "the first words").await;
   // Already allowed as the owner's room; the backlog reads it from its mark.
   let unmarked = r#"INSERT INTO "chat_reads" VALUES ($1, 0) ON CONFLICT DO NOTHING"#;
 
@@ -387,6 +394,16 @@ async fn a_round_taken_up_speaks_for_the_same_people_and_is_handed_nothing_it_ho
 
   assert_eq!(said, [HOME, OTHER]);
 
+  // With nothing but words the round holds unread, the backlog has no room to wait on.
+  let held = resume_backlog(&left.standing.receiver, &left.runner);
+
+  tokio::time::timeout(Duration::from_secs(10), held)
+    .await
+    .expect("the backlog waits")
+    .unwrap();
+  left.scratch.message(HOME, 2, OWNER).await;
+  left.speaks(2, "newer words").await;
+
   // The pass and the backlog of the start, as the service runs them.
   queue(db, AGENT, HOME, "a row never carried", &Queued::default()).await.unwrap();
   let rooms: Arc<dyn Rooms> = Arc::new(left.runner.clone());
@@ -406,6 +423,11 @@ async fn a_round_taken_up_speaks_for_the_same_people_and_is_handed_nothing_it_ho
 
   assert_eq!(left.rows().await, (2, 0));
   assert_eq!((left.pushed("the row already read"), left.pushed("newer words")), (0, 1));
+  assert_eq!(left.pushed("the first words"), 0);
+
+  let read = r#"SELECT COUNT(*) FROM "chat_reads" WHERE "chat_id" = $1 AND "last_read_message_id" = 3"#;
+
+  assert_eq!(left.scratch.count(read, vec![OTHER.into()]).await, 1, "the other room's mark moved");
   assert!(left.session.prompts().is_empty(), "{:?}", left.session.prompts());
 }
 
@@ -444,12 +466,64 @@ async fn a_quiet_round_taken_up_still_refuses_a_send_and_settles_as_one() {
 
   let conversations = left.runner.of(&left.lane);
 
-  assert!(conversations.in_quiet_round(HOME));
+  let runner: &dyn bmo_receiver::receiver::Runner = &left.runner;
+
+  assert!(
+    runner.in_quiet_round(AGENT, Some(&left.lane), HOME),
+    "a send asked into the room is refused"
+  );
   left.ends();
   recorded(&left.scratch, "the ended round's record gone", <[Kept]>::is_empty).await;
   until("the room's conversation closed", || !conversations.is_active(HOME)).await;
 
   assert_eq!(left.rows().await, (1, 0));
+  assert!(left.session.prompts().is_empty(), "{:?}", left.session.prompts());
+}
+
+#[tokio::test]
+async fn a_round_that_had_spoken_is_not_asked_to_answer_again() {
+  let left = Left::new().await;
+  let spoken = r#"UPDATE "messages" SET "round" = $1 WHERE "message_id" = 5"#;
+
+  left.scratch.message(HOME, 1, OWNER).await;
+  left.scratch.message(HOME, 5, OWNER).await;
+  left.scratch.run(spoken, vec![ROUND.into()]).await;
+
+  let kept = Kept {
+    own_messages: vec![1],
+    ..left.record(vec![])
+  };
+
+  left.ends();
+  write(left.scratch.db(), &kept).await.unwrap();
+  left.runner.take_up_kept().await;
+  recorded(&left.scratch, "the ended round's record gone", <[Kept]>::is_empty).await;
+
+  let conversations = left.runner.of(&left.lane);
+
+  until("the round over", || conversations.idle()).await;
+
+  assert_eq!(left.rows().await, (0, 0));
+  assert!(left.chat.sent().is_empty() && left.session.prompts().is_empty());
+}
+
+#[tokio::test]
+async fn a_round_whose_kept_message_no_longer_reads_is_nobodys_own() {
+  let left = Left::new().await;
+  let kept = Kept {
+    own_messages: vec![99],
+    ..left.record(vec![])
+  };
+
+  left.going();
+  write(left.scratch.db(), &kept).await.unwrap();
+  left.runner.take_up_kept().await;
+
+  let answering = bmo_receiver::receiver::Runner::answering(&left.runner, AGENT);
+
+  assert_eq!(answering, [Answering::of(HOME).unattributed()]);
+  left.ends();
+  recorded(&left.scratch, "the ended round's record gone", <[Kept]>::is_empty).await;
 }
 
 #[tokio::test]
@@ -470,6 +544,13 @@ async fn a_round_whose_run_is_lost_gives_its_rows_and_words_back_once() {
   let waiting = r#"SELECT COUNT(*) FROM "instructions" WHERE "id" = $1 AND "delivered_at" IS NULL"#;
 
   assert_eq!(left.scratch.count(waiting, vec![own.into()]).await, 1, "the row waits again");
+  eprintln!(
+    "KINDS {:?}",
+    left
+      .scratch
+      .texts(r#"SELECT COALESCE("kind", '-') || '|' || "text" FROM "instructions""#)
+      .await
+  );
 
   let rooms: Arc<dyn Rooms> = Arc::new(left.runner.clone());
 

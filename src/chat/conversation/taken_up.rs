@@ -12,6 +12,13 @@ struct KeptWords {
   lost: bool,
 }
 
+// What the roads answer, where they do in time: asked before the routes open, which no silent service may hold.
+async fn in_time<T>(within: Duration, asked: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+  tokio::time::timeout(within, asked)
+    .await
+    .unwrap_or_else(|_| Err("no answer in time".to_owned()))
+}
+
 impl Conversations {
   /// The round `kept` records stood up in its room again, its send's run `going` on; whether it was taken up.
   /// Everything its sends are judged by stands on return, and the rest of the round runs on a task of its own.
@@ -20,8 +27,9 @@ impl Conversations {
     let chat_id = kept.chat_id;
     let round = kept.round.clone();
     let own: Vec<(i64, i64)> = kept.own_messages.iter().map(|message_id| (chat_id, *message_id)).collect();
-    let own = self.kept_words(&own).await;
-    let pushed = self.kept_words(&kept.pushed_messages).await;
+    let road = Some(kept.via.as_str()).filter(|road| !road.is_empty());
+    let own = self.kept_words(&own, road).await;
+    let pushed = self.kept_words(&kept.pushed_messages, None).await;
     let answering = self.answering_again(&kept, &own, &pushed).await;
 
     self.stand_kept(&kept, &going, &own.words, &pushed.words).await;
@@ -113,12 +121,27 @@ impl Conversations {
     true
   }
 
-  async fn kept_words(&self, named: &[(i64, i64)]) -> KeptWords {
+  // `answered_on` is the road the round answers the named words on; without one each room's holding road stands.
+  async fn kept_words(&self, named: &[(i64, i64)], answered_on: Option<&str>) -> KeptWords {
     let receiver = &self.0.receiver;
     let mut kept = KeptWords::default();
 
     for &(room, message_id) in named {
-      let road = receiver.roads().room_road(room).await.ok().flatten().unwrap_or_default();
+      let road = match answered_on {
+        Some(road) => road.to_owned(),
+        None => {
+          let holding = receiver.roads().room_road(room);
+
+          in_time(receiver.answer_within(), holding)
+            .await
+            .unwrap_or_else(|why| {
+              eprintln!("chat {room}: the road of a kept word was not read: {why}");
+              kept.lost = true;
+              None
+            })
+            .unwrap_or_default()
+        }
+      };
 
       match rows::message(receiver.db(), room, message_id, &road).await {
         Ok(Some(message)) => kept.words.push(Inbound {
@@ -204,9 +227,11 @@ impl Conversations {
       ..kept.clone()
     });
 
+    let standing = self.held_session(chat_id).await;
+    // A quiet round's record carries no mark of its own, so the room's stands.
     let held = Held {
-      last_consumed_id: kept.read_before,
-      ..self.held_session(chat_id).await
+      last_consumed_id: kept.read_before.or(standing.last_consumed_id),
+      ..standing
     };
     let window = self.window_ms().await;
     let mut state = self.state();
@@ -249,10 +274,16 @@ impl Conversations {
       pushed.iter().map(|word| word.chat_id).filter(|room| *room != working).collect();
 
     for room in rooms {
-      let facts = self.0.receiver.roads().room_facts(room).await.unwrap_or_else(|why| {
-        eprintln!("chat {room}: {why}; its words are held with nothing said of the room");
+      let receiver = &self.0.receiver;
+      let asked = receiver.roads().room_facts(room);
+      // What a word of a room that cannot be read is held with: the room taken as sealed.
+      let facts = in_time(receiver.answer_within(), asked).await.unwrap_or_else(|why| {
+        eprintln!("chat {room}: the room's facts were not read: {why}");
 
-        Room::default()
+        Room {
+          sealed: true,
+          ..Room::default()
+        }
       });
       let held = self.held_session(room).await;
       let window = self.window_ms().await;
