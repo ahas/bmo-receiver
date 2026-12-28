@@ -735,13 +735,13 @@ impl Carry {
 
     follower.opened(&session.id).await;
 
-    // The send is sent apart, so the room's picture of it can be drawn from the run's log while it works; a send
-    // whose connection is cut is no end of it, which the round follows on and re-attaches to.
     // From its send to its end the round waits on the agency: a handoff the agency asks meanwhile, ahead of the
     // fresh session this send goes on, is not held behind the round (docs/unified-bmo.md, 「Replacing the session」).
     let mixed = follower.opens_on_relay().await;
     let at_agency = receiver.waits_on_agency(agent);
     let looping = loops::begin(receiver, &Lane::of_key(agent), chat_id, mixed);
+    // The send is sent apart, so the room's picture of it can be drawn from the run's log while it works; a send
+    // whose connection is cut is no end of it, which the round follows on and re-attaches to.
     let mut sending = send.clone().map(|send| send_apart(agency.clone(), send));
     let mut sent_done = sending.is_none();
     let mut delivered: Option<Delivery> = None;

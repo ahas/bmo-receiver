@@ -155,9 +155,21 @@ impl Conversations {
     }
   }
 
-  // The record of a round that is over let go, after whatever write of it was asked before.
+  // The record of a round that is over let go, after whatever write of it was asked before. A round still standing
+  // under the name keeps it: a send made inside a round carries that round's name.
   pub(super) async fn forget_round(&self, round: &str) {
     let _order = self.0.keeping.lock().await;
+    let stands = self.state().active.values().any(|conv| {
+      conv
+        .carried
+        .as_ref()
+        .and_then(|carried| carried.kept.as_ref())
+        .is_some_and(|kept| kept.round == round)
+    });
+
+    if stands {
+      return;
+    }
 
     if let Err(why) = forget(self.0.receiver.db(), round).await {
       eprintln!("the record of round {round} was not forgotten: {}", why.detail);
