@@ -154,6 +154,9 @@ pub struct Briefing {
   /// Why the engine says it failed, in one sentence; none on a briefing that did not fail.
   #[serde(default)]
   pub failure: Option<String>,
+  /// How many bytes of its sound stand so far, while the engine makes it.
+  #[serde(default)]
+  pub sound_bytes: Option<u64>,
 }
 
 /// What the engine says of a voice print it keeps.

@@ -1,5 +1,7 @@
 //! The stand-in for the voice engine.
 
+use std::sync::atomic::AtomicU64;
+
 use super::*;
 
 /// One learning the stand-in voice engine was asked: the key, the talk, the utterances and the consent.
@@ -29,6 +31,9 @@ pub struct StandInVoice {
   pub state: Mutex<String>,
   /// The sentence a briefing is read with as why it failed.
   pub failure: Mutex<Option<String>>,
+  /// How many reads of a briefing find more of its sound than the one before.
+  pub grows: AtomicU64,
+  grown: AtomicU64,
   /// The state of each briefing the test or a stop gave one of its own, by its id.
   pub states: Mutex<BTreeMap<i64, String>>,
   /// Held by a test, every briefing handed over waits for it to be let go before it is taken.
@@ -93,6 +98,8 @@ impl StandInVoice {
       refusing_unspoken: AtomicBool::default(),
       knowing_no_alerts: AtomicBool::default(),
       failure: Mutex::default(),
+      grows: AtomicU64::default(),
+      grown: AtomicU64::default(),
       declining: Mutex::default(),
       state: Mutex::new("waiting".to_owned()),
       states: Mutex::default(),
@@ -111,6 +118,21 @@ impl StandInVoice {
   /// The words put to the engine to be timed, in order.
   pub fn aligned(&self) -> Vec<String> {
     self.aligned.lock().unwrap().clone()
+  }
+
+  /// How often a briefing was read with more of its sound than before.
+  pub fn grown(&self) -> u64 {
+    self.grown.load(Ordering::SeqCst)
+  }
+
+  // The bytes a read finds of a sound that grows, none where the test has none grow.
+  fn more_sound(&self) -> Option<u64> {
+    let most = self.grows.load(Ordering::SeqCst);
+    let before = self
+      .grown
+      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |grown| (grown < most).then(|| grown + 1));
+
+    (most > 0).then(|| before.map_or(most, |grown| grown + 1))
   }
 
   /// Every briefing stopped by its number, in order.
@@ -278,6 +300,7 @@ impl SpeechEngine for StandInVoice {
         synthesis_id: Some(id),
         text: Some(briefed[at].text.clone()),
         failure: None,
+        sound_bytes: None,
       })
     })
   }
@@ -308,6 +331,7 @@ impl SpeechEngine for StandInVoice {
             synthesis_id: Some(at as i64 + 1),
             text: Some(one.text),
             failure: None,
+            sound_bytes: None,
           })
           .collect(),
       )
@@ -342,6 +366,7 @@ impl SpeechEngine for StandInVoice {
           synthesis_id: Some(at as i64 + 1),
           text: Some(one.text),
           failure: None,
+          sound_bytes: None,
         })
         .filter(|one| one.kind == kind && ["waiting", "speaking"].contains(&one.state.as_str()))
         .map(|one| Briefing {
@@ -379,6 +404,7 @@ impl SpeechEngine for StandInVoice {
           synthesis_id: Some(at as i64 + 1),
           text: Some(one.text),
           failure: None,
+          sound_bytes: None,
         })
         .collect();
       let mut states = self.states.lock().unwrap();
@@ -412,6 +438,7 @@ impl SpeechEngine for StandInVoice {
         synthesis_id: Some(briefing_id),
         text: self.briefed().get(briefing_id as usize - 1).map(|one| one.text.clone()),
         failure: self.failure.lock().unwrap().clone(),
+        sound_bytes: self.more_sound(),
       })
     })
   }

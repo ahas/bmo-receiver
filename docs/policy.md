@@ -48,7 +48,7 @@ it acts on itself, each named here.
 | `resident-run.toml` | `fold_ratio` | the fold share that stands in where a session's state names no `foldRatio` |
 | `roles.toml` | `send`, the bundle that opens sending, and `supervisor`, the bundles every supervisor holds; a role's own bundles are the agency's (`GET /roles`) | whether the asker gives sending |
 | `keepalive.toml` | `tag`, `prompt` | the touch's line |
-| `voice-briefing.toml` | `stop_again_ms`, `speech_read_every_ms`, `speech_within_ms` | how long the receiver waits before asking the voice engine again to stop its briefings, once a stop it asked for when the whole briefing was switched off failed; how often an answer said aloud is read while the engine speaks it, and how long it is waited for before the answer goes out written (`docs/voiced-notices.md`, 「An answer said aloud」) |
+| `voice-briefing.toml` | `stop_again_ms`, `speech_read_every_ms`, `speech_within_ms` | how long the receiver waits before asking the voice engine again to stop its briefings, once a stop it asked for when the whole briefing was switched off failed; how often an answer said aloud is read while the engine speaks it, and how long it may go with no new sound before the answer goes out written (`docs/voiced-notices.md`, 「An answer said aloud」) |
 | `providers.toml` | each provider's `handover`, and Claude Code's `keepalive_idle_minutes` and `cache_minutes` | how a full session is handed over, when the touch is due, when a session's cache has expired |
 
 ## What is configuration rather than policy

@@ -10,7 +10,7 @@ pub struct VoiceBriefing {
   pub stop_again_ms: u64,
   /// How often an answer's speech is read while the engine speaks it, in milliseconds.
   pub speech_read_every_ms: u64,
-  /// How long an answer's speech is waited for before the answer goes out written, in milliseconds.
+  /// How long an answer's speech may go with no new sound before the answer goes out written, in milliseconds.
   pub speech_within_ms: u64,
   /// How long a line's translation into its briefing language is waited for, in milliseconds.
   pub translate_within_ms: u64,

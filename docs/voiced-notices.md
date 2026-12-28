@@ -449,7 +449,7 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **In a room whose own road is the record the words stand first.** There, whichever road the round was read on, the receiver
   hands the engine the words, keeps them as the message, names the speech that line and answers `speak`, without
   waiting for the sound. The sound is added to the same message once made, the screens are told, and the room's other
-  providers are then carried the voice note. Where the speech fails or does not end in time, the message loses its
+  providers are then carried the voice note. Where the speech fails or is silent too long, the message loses its
   voice mark, stays written and is carried on as text. A stop of the service waits for a sound under way.
 - **On every other road the words are spoken as the note goes out,** since such a road takes a voice note only with
   its sound.
@@ -465,16 +465,17 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   the voice mark and the note's sound under it (`docs/room-files.md`, 「Message files」), and the speech is told the
   line it went out as (`POST /briefings/{briefingId}/line`).
 - **Words that could not be said go out written.** On a road other than the record, where the road answering does not perform `voice`, the
-  engine refuses or fails the speech, or the speech has not ended within `speech_within_ms`, the words go out as
-  text, as any line does, the journal saying why; a speech the bound let go is stopped (`POST /briefings/stop`, the
-  room and the kind `speech`).
+  engine refuses or fails the speech, or the speech has made no new sound for `speech_within_ms`, the words go out as
+  text, as any line does, the journal saying why; a speech the bound let go is stopped
+  (`POST /briefings/{briefingId}/stop`). A line that waits its turn is waited for while its sound still grows
+  (`soundBytes` on `GET /briefings/{briefingId}`).
 - **A live talk is told why it heard nothing.** Where the room holds a live talk of the agent's and a speech is
   refused or fails, the event stream carries `speech-unsaid` with `chatId`, `messageId` (null where no message
   stands yet) and `code`: the engine's own code, `unreachable` where no engine is named, reached or read,
-  `speaking-failed` where a taken speech failed, `speech-slow` where it did not end within the bound. A stopped
+  `speaking-failed` where a taken speech failed, `speech-slow` where it made no new sound within the bound. A stopped
   speech and an agent with no voice tell nothing.
 - **The agent is told its words were left written.** Once the words stand as text after a speech the engine
-  refused or failed, was not reached for or did not end in time, the receiver queues the agent an instruction of kind
+  refused or failed, was not reached for or was silent too long, the receiver queues the agent an instruction of kind
   `speech-unsaid:<agent>`, published by `voice`, with the reason (`unsaid_notice`, `policy/voice-briefing.toml`):
   on the live talk's lane where the agent holds a talk in the room. It is told once for an agent and a room until
   words of its are heard there again. A stopped speech and an agent with no voice queue nothing.

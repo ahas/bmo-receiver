@@ -436,38 +436,46 @@ pub async fn taken(
     .map_err(|why| Unsaid::called(&why, format!("the voice engine did not take the speech: {why}")))
 }
 
-/// A taken speech's sound once it is done, or why there is none: a failure of the engine, or a speech that did not
-/// end within the policy's bound, which is stopped.
+/// A taken speech's sound once it is done, or why there is none: a failure of the engine, or a speech that went the
+/// policy's bound with no new sound and no new state, which is stopped. A line may wait its turn for long.
+/// A line that goes on has no bound here: the engine ends it, its text bounded and a reading that runs away cut at a
+/// ceiling of frames.
 pub async fn made(receiver: &Receiver, chat_id: i64, taken: Briefing) -> Result<Voiced, Unsaid> {
   let engine = receiver.units().speech_engine().await.ok_or_else(Unsaid::unnamed_engine)?;
   let every = Duration::from_millis(VOICE_BRIEFING.speech_read_every_ms);
   let within = receiver.speech_within();
-  let started = tokio::time::Instant::now();
+  let mut heard = tokio::time::Instant::now();
   let mut standing = taken;
 
   loop {
     match standing.state.as_str() {
       "done" => break,
       "failed" | "stopped" => return Err(Unsaid::ended(&standing)),
-      _ if started.elapsed() >= within => {
+      _ if heard.elapsed() >= within => {
         if let Err(why) = engine.stop(standing.id).await {
           eprintln!("chat {chat_id}: speech {} was not stopped: {why}", standing.id);
         }
 
         return Err(Unsaid::coded(
           SPEECH_SLOW,
-          format!("the speech did not end within {} seconds", within.as_secs()),
-          format!("speech {} did not end within {} seconds", standing.id, within.as_secs()),
+          format!("the speech made no new sound for {} seconds", within.as_secs()),
+          format!("speech {} made no new sound for {} seconds", standing.id, within.as_secs()),
         ));
       }
       _ => {}
     }
 
     tokio::time::sleep(every).await;
-    standing = engine
+    let read = engine
       .briefing(standing.id)
       .await
       .map_err(|why| Unsaid::called(&why, format!("speech {} could not be read: {why}", standing.id)))?;
+
+    if (&read.state, read.sound_bytes) != (&standing.state, standing.sound_bytes) {
+      heard = tokio::time::Instant::now();
+    }
+
+    standing = read;
   }
 
   let sound = engine.sound(standing.id).await.map_err(|why| {

@@ -1,6 +1,8 @@
 //! What the voice engine is told of a live talk's lines: the talk each is made in and the held lines it goes ahead
 //! of, and which lines are made no more.
 
+use std::sync::atomic::Ordering;
+
 use super::*;
 
 const FIRST: &str = "the bench is free";
@@ -137,6 +139,29 @@ async fn a_line_waited_on_past_the_bound_is_stopped_alone() {
 
   talk.stops_reach(&[2]).await;
   assert!(talk.front.standing.voice.stops().is_empty(), "no room's speech is stopped with it");
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_line_whose_sound_still_grows_past_the_bound_is_not_stopped() {
+  let talk = talking_as(answering().holding_the_first(), speaking(), HELD, HELD, |receiver| {
+    receiver.speaking_within(Duration::from_millis(50))
+  })
+  .await;
+  let voice = &talk.front.standing.voice;
+
+  voice.grows.store(6, Ordering::SeqCst);
+  taken(&talk.front.receiver(), AGENT, ROOM, FIRST, &Spoken::default(), None, &[])
+    .await
+    .unwrap();
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  talk.sends(LIVE, "speak", SECOND).await;
+
+  talk.stops_reach(&[2]).await;
+  assert_eq!(voice.grown(), 6, "the line was waited for while its sound grew");
 
   talk.session.let_go();
   talk.rests().await;
