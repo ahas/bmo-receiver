@@ -151,7 +151,8 @@ flowchart TD
     read from the room's leaders. Words said in the console go as 「An account's words on a messenger」 below says.
     Words a chat service handed over go the same way where the web unit links their sender to an account: the
     owner's always, and another person's on a provider they set a messenger account on (「A person's messenger
-    account」). Any other message goes in the voice the provider answers the room by.
+    account」). An agent's line goes by the rule below, and any other message goes in the voice the provider answers
+    the room by.
   - **An agent speaks only in an account of its own or in the messenger account of the person who owns it;** no
     agent's words go out in another agent's account or in another person's. One rule decides it for every send an
     agent speaks, an answer of its round, a line its tools put in the room and its typing mark alike, and it reads
@@ -174,8 +175,11 @@ flowchart TD
     An agent whose words could go out in no account a room's services take cannot be called into the room: its
     words wake it nowhere there (`docs/wake.md`, 「Who reaches the session」), and the room's answerers say why
     (`docs/api.md`, 「Rooms」, `voice` and `ownerVoice`).
+  - **An agent's kept line carried to another service follows that same one rule,** judged on each service by the
+    members that service lists and the account the agent holds there. Where the rule gives it no voice on a
+    service, nothing is sent there, and a line said on this side keeps the reason beside it (`no-voice`).
   - The voice a provider answers a room by is the one a send speaking as no agent goes in, a line the receiver
-    says itself, a typing indicator or a message carried, and the one an act refused in the voice named is tried
+    says itself, a typing indicator or a carried message no agent said, and the one an act refused in the voice named is tried
     again in: the service's own account's, held by the agent registered with it, where the service's answer for
     the room states modes; where it states none, `human-avatar` where the service's declaration holds exactly one mode active and that
     mode is `human-avatar`, the one voice the service stands on; and none otherwise, the send naming no voice

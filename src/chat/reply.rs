@@ -14,6 +14,7 @@ use bmo_chat_client::{ChatSend, ChatSendRequest, ChatSent, ChatVoice, FileBody, 
 use receiver_codes::{Code, FixedLine, SendRefusal};
 use receiver_ports::speech::Briefing;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 use super::conversation::{BoxFuture, Sent, Unsent};
 use super::live;
@@ -28,7 +29,7 @@ use crate::receiver::chain::bars_agent;
 use crate::receiver::files::Unkept;
 use crate::receiver::speech::{KeptLine, NotSaid};
 use crate::receiver::{Receiver, rows};
-use crate::roads::providers::{self, Carried, Delivery};
+use crate::roads::providers::{self, ActCarriage, AgentWay, Carriage, Carried, Delivery, SaidBy};
 use crate::roads::{Road, added};
 use crate::verbs::sends::{LeftOut, keep_sent_files, kept_words, none_kept, sent_files, taken_back};
 
@@ -471,7 +472,7 @@ fn add_sound(
       }
     }
 
-    receiver.speech().deliver(&delivery).await;
+    deliver(&receiver, &delivery).await;
   });
 }
 
@@ -577,7 +578,7 @@ async fn carry(
               Err(Unsent::held_back(SendRefusal::LineTakenBack { why }.to_string()))
             }
             None => {
-              left.turned_down = receiver.speech().deliver(&delivery).await;
+              left.turned_down = deliver(receiver, &delivery).await;
 
               Ok((kept, kept))
             }
@@ -624,12 +625,19 @@ async fn carry(
           };
           let kept = match &speech {
             Some(Speech::Taken(..)) => {
-              receiver.speech().kept_carrying(&line, Carried::Send(send.clone())).await
+              match receiver.speech().kept_uncarried(&line, Carried::Send(send.clone())).await {
+                Ok(delivery) => {
+                  deliver(receiver, &delivery).await;
+
+                  Ok(delivery.message_id)
+                }
+                Err(why) => Err(why),
+              }
             }
             _ => match kept_keeping(receiver, &line, &request, &key, &missed).await {
               Ok((delivery, unkept)) => {
                 left.unkept = unkept;
-                left.turned_down = receiver.speech().deliver(&delivery).await;
+                left.turned_down = deliver(receiver, &delivery).await;
 
                 Ok(delivery.message_id)
               }
@@ -756,6 +764,72 @@ async fn carry(
     text: text.to_owned(),
     held,
     unattached,
+  })
+}
+
+/// A kept message carried to its room's chat services as `Speech::deliver` carries it, an agent's line going on
+/// each in the way `speaking` decides there, by the rule of a send of its own (docs/receiver.md, 「A room's chat
+/// providers」).
+pub async fn deliver(receiver: &Receiver, delivery: &Delivery) -> Vec<ActCarriage> {
+  let SaidBy::Agent { agent, .. } = &delivery.said_by else {
+    return receiver.speech().deliver(delivery).await;
+  };
+  let chat_id = delivery.chat_id;
+  let listed = match providers::listed(receiver.db(), receiver.roads(), chat_id).await {
+    Ok(listed) => listed.providers,
+    Err(why) => {
+      eprintln!("chat {chat_id}: the room's providers were not read for {agent}'s line: {}", why.detail);
+
+      Vec::new()
+    }
+  };
+  let mut ways = BTreeMap::new();
+
+  for key in listed {
+    let settles = key != Road::Record.key()
+      && key != Road::Federation.key()
+      && !delivery.standing.contains(&key)
+      && !delivery.barred.contains(&key);
+
+    if settles {
+      let way = agent_way(receiver, &key, agent, chat_id).await;
+
+      ways.insert(key, way);
+    }
+  }
+
+  let settled = Delivery {
+    said_by: SaidBy::Agent {
+      agent: agent.clone(),
+      ways,
+    },
+    ..delivery.clone()
+  };
+
+  receiver.speech().deliver(&settled).await
+}
+
+// The way an agent's kept line goes on the service under `key`, or why it has none there.
+async fn agent_way(
+  receiver: &Receiver,
+  key: &str,
+  agent: &str,
+  chat_id: i64,
+) -> Result<AgentWay, Carriage> {
+  let speaking = speaking(receiver, key, agent, chat_id, crate::listings::Asked::Send)
+    .await
+    .map_err(Carriage::unread)?;
+  let mut request = ChatSendRequest::new(chat_id, ChatSend::Typing { on: false });
+
+  speak_as(receiver, agent, speaking, &mut request).await.map_err(|why| match why {
+    Voiceless::Unread => Carriage::unread(voiceless(agent, chat_id, why)),
+    _ => Carriage::NoVoice(voiceless(agent, chat_id, why)),
+  })?;
+
+  Ok(AgentWay {
+    voice: request.mode,
+    speaker: request.speaker,
+    account: request.account_id,
   })
 }
 
@@ -955,7 +1029,7 @@ async fn keep_and_copy(receiver: &Receiver, agent: &str, line: &KeptLine<'_>) ->
     }
   }
 
-  speech.deliver(&delivery).await;
+  deliver(receiver, &delivery).await;
 
   Ok(message_id)
 }
@@ -1085,7 +1159,7 @@ pub async fn speaking(
   // where the members are not known: it goes in a person's account only where its own is known not to be there.
   let holds_one = designated.accounts.iter().any(|(service, _)| service == key);
 
-  match crate::receiver::wake::agents::account_in_room(receiver, agent, chat_id, asked).await? {
+  match crate::receiver::wake::agents::account_in_room(receiver, key, agent, chat_id, asked).await? {
     Some(true) => return Ok(Speaking::Own),
     None if holds_one => return Ok(Speaking::Own),
     _ => {}

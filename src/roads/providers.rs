@@ -4,6 +4,7 @@
 //! each chat service on the list is handed the message through its own `POST /sends`, tagged, and the number it
 //! gave its copy is kept, so its echo is known for the message already kept. Nothing here names a provider.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use bmo_chat_client::{
@@ -334,10 +335,32 @@ pub enum SaidBy {
   Account { account: i64, name: String },
   /// Another person a chat service handed over, linked to the account.
   Person { account: i64 },
-  /// An agent, with the account that owns it; none where its registration names none.
-  Agent { account: Option<i64> },
+  /// An agent by name, with the way settled for each provider's key, or why it has none there
+  /// (`chat::reply::deliver`); a provider not settled is handed nothing.
+  Agent {
+    agent: String,
+    ways: BTreeMap<String, Result<AgentWay, Carriage>>,
+  },
   /// Anyone else: a person linked to no account, a line of the receiver's own.
   Room,
+}
+
+impl SaidBy {
+  /// An agent's words, no way of theirs settled yet.
+  pub fn agent(name: &str) -> Self {
+    Self::Agent {
+      agent: name.to_owned(),
+      ways: BTreeMap::new(),
+    }
+  }
+}
+
+/// The voice, the speaker and the account an agent's words go out in on one provider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentWay {
+  pub voice: Option<ChatVoice>,
+  pub speaker: Option<String>,
+  pub account: Option<i64>,
 }
 
 /// One kept message on its way to the room's providers: the room, the number it is kept under, the message it
@@ -986,7 +1009,7 @@ impl Carriage {
   }
 
   /// What the receiver could not read before sending, so nothing of the message went.
-  fn unread(why: String) -> Self {
+  pub(crate) fn unread(why: String) -> Self {
     Self::Refused {
       code: UNREACHED.to_owned(),
       why,
@@ -1472,11 +1495,11 @@ async fn persons_way(roads: &Roads, key: &str, said_by: &SaidBy) -> Result<Optio
 }
 
 // The ways one chat service is handed what someone said, each taken where the one before it yields, or why there is
-// none: a person's own account first, as `persons_way` gives it; and for everyone else the voice the service answers
-// the room by, in the account of the person or of the agent's owner where that voice is a person's. A console
-// account's words go in their own messenger account alone: with no way of the person's there, the message is held
-// back and the console is told why, never carried in the provider's own voice naming the account. A service that
-// reads the room in the owner's account alone is handed people's own accounts alone.
+// none: a person's own account first, as `persons_way` gives it; an agent the way settled for it alone; and for
+// everyone else the voice the service answers the room by, in the person's account where that voice is a person's.
+// A console account's words go in their own messenger account alone: with no way of the person's there, the message
+// is held back and the console is told why, never carried in the provider's own voice naming the account. A service
+// that reads the room in the owner's account alone is handed people's own accounts alone.
 async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Result<Vec<Way>, Carriage> {
   let mut ways: Vec<Way> = persons_way(roads, key, said_by).await?.into_iter().collect();
 
@@ -1489,16 +1512,23 @@ async fn ways(roads: &Roads, key: &str, chat_id: i64, said_by: &SaidBy) -> Resul
     // of the provider's own voice is added here, so with no way of the person's the message is held back and the
     // console is told why, never sent in the provider's voice naming the account.
     SaidBy::Account { .. } => {}
-    SaidBy::Person { .. } | SaidBy::Agent { .. } => {
-      let account = match said_by {
-        SaidBy::Person { account } => Some(*account),
-        SaidBy::Agent { account } => *account,
-        _ => None,
-      };
+    SaidBy::Agent { ways: settled, .. } => {
+      let way = settled
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| Err(Carriage::NoVoice("no account of its own was settled for it".to_owned())))?;
+
+      ways.push(Way {
+        speaker: way.speaker,
+        account: way.account,
+        ..Way::voiced(way.voice)
+      });
+    }
+    SaidBy::Person { account } => {
       let voice = added::voice_in(roads, key, chat_id).await.map_err(Carriage::unread)?;
 
       ways.push(Way {
-        account: account.filter(|_| voice == Some(ChatVoice::HumanAvatar)),
+        account: (voice == Some(ChatVoice::HumanAvatar)).then_some(*account),
         ..Way::voiced(voice)
       });
     }

@@ -458,9 +458,7 @@ impl Speech {
       message_id,
       reply_to,
       // A line no agent said is the room's own.
-      said_by: agent.map_or(SaidBy::Room, |agent| SaidBy::Agent {
-        account: super::wake::agents::owner_among(listed.as_ref(), agent),
-      }),
+      said_by: agent.map_or(SaidBy::Room, SaidBy::agent),
       prefix: Some(prefix),
       standing,
       barred: vec![],

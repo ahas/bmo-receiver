@@ -24,6 +24,7 @@ use receiver_policy::roles::ROLES;
 use sea_orm::DatabaseConnection;
 
 use crate::Fault;
+use crate::chat::reply;
 use crate::receiver::agent_pictures::People;
 use crate::receiver::files::Unkept;
 use crate::receiver::speech::KeptLine;
@@ -298,7 +299,7 @@ impl Sends {
         let message_id = delivery.message_id;
 
         left.unkept = keep_sent_files(&self.receiver, key, request, message_id, &sent.missed).await;
-        left.turned_down = speech.deliver(&delivery).await;
+        left.turned_down = reply::deliver(&self.receiver, &delivery).await;
 
         if matches!(request.send, ChatSend::Sticker { .. })
           && let Err(why) = record::mark_sticker(self.receiver.db(), chat_id, message_id).await
@@ -512,9 +513,7 @@ impl Sends {
       chat_id: request.room_id,
       message_id,
       reply_to: request.reply_to_message_id,
-      said_by: SaidBy::Agent {
-        account: wake::agents::owner_among(self.receiver.agents().await.ok().as_ref(), &agent),
-      },
+      said_by: SaidBy::agent(&agent),
       prefix: request.prefix.clone(),
       standing: vec![Road::Record.key().to_owned()],
       barred: vec![],
@@ -522,7 +521,7 @@ impl Sends {
     };
 
     let left = LeftOut {
-      turned_down: self.receiver.speech().deliver(&delivery).await,
+      turned_down: reply::deliver(&self.receiver, &delivery).await,
       ..LeftOut::default()
     };
     let files = !sent_files(&request.send, &[]).is_empty();

@@ -728,25 +728,31 @@ pub async fn room_members(
   chat_id: i64,
   asked: Asked,
 ) -> Result<Option<(String, Vec<i64>)>, String> {
-  let Some((key, listed)) = members_of(receiver, chat_id, asked, receiver.listings().spans().first).await?
-  else {
+  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await? else {
     return Ok(None);
   };
+  let members = members_listed_on(receiver, &key, chat_id, asked).await;
 
+  Ok(members.map(|members| (key, members)))
+}
+
+// What `room_members` reads of a room on the service under `key`.
+async fn members_listed_on(receiver: &Receiver, key: &str, chat_id: i64, asked: Asked) -> Option<Vec<i64>> {
+  let listed = members_on(receiver, key, chat_id, asked, receiver.listings().spans().first).await?;
   let carries_words_in = asked.holds() == Holds::Record;
 
-  Ok(match listed {
-    Read::Listed(members, _) => Some((key, numbers_of(&members))),
+  match listed {
+    Read::Listed(members, _) => Some(numbers_of(&members)),
     // Only a reading that carries words into the room, and only where the road never refused the listing, reads it
     // off its own record.
-    Read::Pending if carries_words_in => Some((key.clone(), record_names(receiver, chat_id, &key).await)),
+    Read::Pending if carries_words_in => Some(record_names(receiver, chat_id, key).await),
     Read::Failed(denial) if carries_words_in && !denial.lasting() => {
-      Some((key.clone(), record_names(receiver, chat_id, &key).await))
+      Some(record_names(receiver, chat_id, key).await)
     }
     // A road that refuses to list, and a listing whose road has gone quiet past its bound, call nobody in, and no
     // other reading reads a room off its own record.
     Read::Failed(_) | Read::Pending | Read::Aged => None,
-  })
+  }
 }
 
 /// The people the room's own record keeps words of on `road`: who the receiver knows handed words over there, which
@@ -772,12 +778,13 @@ pub fn numbers_of(members: &bmo_chat_client::ChatMembers) -> Vec<i64> {
   people
 }
 
-/// Whether an agent's own account stands in a room: none where the agent holds no account at all, so its words go
-/// as they always have; else whether one of its accounts is among the room's members (docs/wake.md, 「Who reaches
-/// the session」). To a receiver reading strictly, members the road did not list are an error where the agent holds an
-/// account on it.
+/// Whether an agent's own account stands in a room on the service under `service`: none where the agent holds no
+/// account at all, so its words go as they always have; else whether one of its accounts is among the members that
+/// service lists (docs/wake.md, 「Who reaches the session」). To a receiver reading strictly, members the service
+/// did not list are an error where the agent holds an account on it.
 pub async fn account_in_room(
   receiver: &Receiver,
+  service: &str,
   agent: &str,
   chat_id: i64,
   asked: Asked,
@@ -790,21 +797,18 @@ pub async fn account_in_room(
     return Ok(None);
   }
 
-  let listed = if receiver.roads().is_strict() {
-    match members_if_read(receiver, chat_id, asked).await? {
-      Some((service, None)) if designated.accounts.iter().any(|(held, _)| *held == service) => {
+  let members = if receiver.roads().is_strict() {
+    match members_read_on(receiver, service, chat_id, asked).await {
+      Some(None) if designated.accounts.iter().any(|(held, _)| held == service) => {
         return Err(format!("room {chat_id}: whether {agent}'s own account stands there was not read"));
       }
-      listed => listed.map(|(service, members)| (service, members.unwrap_or_default())),
+      read => read.map(Option::unwrap_or_default),
     }
   } else {
-    room_members(receiver, chat_id, asked).await?
-  };
-  let Some((service, members)) = listed else {
-    return Ok(None);
+    members_listed_on(receiver, service, chat_id, asked).await
   };
 
-  Ok(Some(designated.stands_among(&service, &members)))
+  Ok(members.map(|members| designated.stands_among(service, &members)))
 }
 
 /// Of the awake agents given, those with an account standing among a room's members on its chat service: inviting
@@ -885,16 +889,26 @@ async fn members_if_read(
   chat_id: i64,
   asked: Asked,
 ) -> Result<Option<(String, Option<Vec<i64>>)>, String> {
-  let Some((key, listed)) = members_of(receiver, chat_id, asked, receiver.listings().spans().first).await?
-  else {
+  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await? else {
     return Ok(None);
   };
+  let members = members_read_on(receiver, &key, chat_id, asked).await;
 
-  Ok(match listed {
-    Read::Listed(members, _) => Some((key, Some(numbers_of(&members)))),
+  Ok(members.map(|members| (key, members)))
+}
+
+// What `members_if_read` reads of a room on the service under `key`.
+async fn members_read_on(
+  receiver: &Receiver,
+  key: &str,
+  chat_id: i64,
+  asked: Asked,
+) -> Option<Option<Vec<i64>>> {
+  match members_on(receiver, key, chat_id, asked, receiver.listings().spans().first).await? {
+    Read::Listed(members, _) => Some(Some(numbers_of(&members))),
     Read::Failed(denial) if denial.lasting() => None,
-    Read::Failed(_) | Read::Pending | Read::Aged => Some((key, None)),
-  })
+    Read::Failed(_) | Read::Pending | Read::Aged => Some(None),
+  }
 }
 
 /// Who answers in a room, and whether one of them answers it alone: the awake agents the room records as its

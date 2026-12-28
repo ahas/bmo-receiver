@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use axum::{Router, http::StatusCode};
 use bmo_chat_client::{
-  ChatAccountWay, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSent, ChatVoice,
+  ChatAccountWay, ChatCapability, ChatMember, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSent,
+  ChatVoice,
 };
-use bmo_receiver::chat::reply::{OutgoingReply, send_reply};
+use bmo_receiver::chat::reply::{OutgoingReply, Voiceless, send_reply, voiceless};
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::roads::Road;
 use bmo_receiver::roads::providers::{self, Carried, Delivery, SaidBy};
@@ -1065,4 +1066,82 @@ async fn words_a_service_hands_over_go_on_in_the_account_of_the_person_who_said_
     ],
     "the owner's and the member's in their own accounts, a person linked to none in the room's voice"
   );
+}
+
+#[tokio::test]
+async fn a_kept_agent_line_goes_on_each_service_in_that_agents_own_account_or_nowhere() {
+  const ITS_OWN: i64 = 4_242;
+  const OWNER_OF_IT: i64 = 88;
+
+  let scratch = Scratch::new().await;
+  let member = |person| ChatMember {
+    person: Some(person),
+    name: "tester".to_owned(),
+    status_message: None,
+  };
+  // The agent holds an account on each service, a member on the second alone.
+  let roads = [("road-a", vec![]), ("road-b", vec![member(ITS_OWN)])].map(|(key, members)| {
+    Arc::new(
+      StandInChat::new(key)
+        .holding(&[ROOM])
+        .canning(&[ChatCapability::MemberList])
+        .membering(ROOM, members),
+    )
+  });
+  let front = stood_on(&scratch, OWNER, roads.to_vec()).await;
+  let receiver = front.receiver();
+
+  scratch
+    .run(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES (-100, 'Alpha Room')"#, vec![])
+    .await;
+  put(&front, "/rooms/-100/providers", json!({ "providers": ["record", "road-a", "road-b"] })).await;
+  bmo_receiver::roads::avatar::set(receiver.db(), ROOM, true, 0).await.unwrap();
+
+  let mut accounted = owned_by(registration("agent-b", "Agent B", vec!["agent-b"], None), OWNER_OF_IT);
+
+  accounted.row.insert(
+    "accounts".to_owned(),
+    json!([
+      { "service": "road-a", "number": "4243", "secret": "a-bot" },
+      { "service": "road-b", "number": ITS_OWN.to_string(), "secret": "a-bot" },
+    ]),
+  );
+  front
+    .standing
+    .agency
+    .registering(vec![accounted, registration("agent-x", "Agent X", vec!["agent-x"], None)]);
+
+  for agent in ["agent-b".to_owned(), receiver.default_answerer(), "agent-x".to_owned()] {
+    let answer = OutgoingReply {
+      agent: Some(agent),
+      chat_id: ROOM,
+      text: "hello".to_owned(),
+      ..OutgoingReply::default()
+    };
+
+    send_reply(&receiver, &answer).await.unwrap();
+  }
+
+  let sent = |road: &StandInChat| -> Vec<(Option<String>, Option<ChatVoice>, Option<i64>)> {
+    road
+      .sent()
+      .iter()
+      .map(|held| (held.speaker.clone(), held.mode, held.account_id))
+      .collect()
+  };
+
+  assert_eq!(
+    sent(&roads[0]),
+    [(None, Some(ChatVoice::HumanAvatar), Some(OWNER_OF_IT)), (None, None, None)]
+  );
+  assert_eq!(sent(&roads[1]), [(Some("agent-b".to_owned()), None, None), (None, None, None)]);
+
+  let undelivered = scratch
+    .texts(
+      r#"SELECT "provider" || ' ' || "reason" || ' ' || "detail" FROM "message_undelivered" ORDER BY "provider""#,
+    )
+    .await;
+  let why = voiceless("agent-x", ROOM, Voiceless::NoOwner);
+
+  assert_eq!(undelivered, [format!("road-a no-voice {why}"), format!("road-b no-voice {why}")]);
 }
