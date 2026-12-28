@@ -55,7 +55,7 @@ const LATER: &str = "words said while the send works";
 /// A round of the owner's chat, standing on the receiver's own conversations and the stand-in units, whose
 /// session holds its first send working until words said meanwhile are waiting in the room.
 pub(crate) struct Round {
-  _scratch: Scratch,
+  pub(crate) scratch: Scratch,
   _data: tempfile::TempDir,
   pub(crate) standing: Standing,
   pub(crate) chat: Arc<StandInChat>,
@@ -147,7 +147,7 @@ impl Round {
     receiver.hold_runner(Arc::new(runner.clone()));
 
     Round {
-      _scratch: scratch,
+      scratch,
       _data: data,
       standing,
       chat,
@@ -211,7 +211,7 @@ impl Round {
   }
 
   // The round's own `say` of `text` into the room, and what the receiver answered.
-  async fn say(&self, text: &str) -> Value {
+  pub(crate) async fn say(&self, text: &str) -> Value {
     self
       .sends(Act::Say(SayInput {
         chat: None,
@@ -517,7 +517,7 @@ async fn delivered_words_of_another_room_advance_its_read_mark_and_open_no_round
 // The room's messages the record's own read mark stands on (docs/messages.md, 「Read counts」).
 async fn marked_read(round: &Round, chat_id: i64) -> Vec<String> {
   round
-    ._scratch
+    .scratch
     .texts(&format!(
       r#"SELECT "message_id"::text FROM "message_read_counts" WHERE "chat_id" = {chat_id} AND "provider" = '{}' ORDER BY "message_id""#,
       Road::Record.key()
@@ -627,14 +627,14 @@ async fn a_room_of_one_person_and_one_supervisor_keeps_and_counts_the_mark_and_a
 
   for (room, accounts) in [(ALONE, vec![1_i64]), (CROWDED, vec![1, 2])] {
     round
-      ._scratch
+      .scratch
       .run(
         r#"INSERT INTO "provider_rooms" ("provider", "room_id", "chat_id", "title") VALUES ($1, $2, $3, 'own')"#,
         vec![Road::Record.key().into(), room.to_string().into(), room.into()],
       )
       .await;
     round
-      ._scratch
+      .scratch
       .run(
         r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
         vec![room.into(), AGENT.into()],
@@ -643,7 +643,7 @@ async fn a_room_of_one_person_and_one_supervisor_keeps_and_counts_the_mark_and_a
 
     for account in accounts {
       round
-        ._scratch
+        .scratch
         .run(
           r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at") VALUES ($1, $2, $2, 1)"#,
           vec![room.into(), account.into()],
@@ -651,7 +651,7 @@ async fn a_room_of_one_person_and_one_supervisor_keeps_and_counts_the_mark_and_a
         .await;
     }
 
-    round._scratch.message(room, 3, OWNER).await;
+    round.scratch.message(room, 3, OWNER).await;
   }
 
   *round.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
@@ -782,7 +782,7 @@ async fn a_message_carried_into_the_prompt_as_past_conversation_stands_read_too(
 
   // A word the room holds that no round ever handed the session: the opening round carries it into its prompt as
   // past conversation, and the record marks that read too once the program is seen at work.
-  round._scratch.message(OWNER, 0, 55).await;
+  round.scratch.message(OWNER, 0, 55).await;
   round.hear(1, FIRST).await;
   until("the first send", || round.session.working()).await;
   until("the run named and its log read", || !told(&events, "run-progress").is_empty()).await;
@@ -918,7 +918,7 @@ async fn the_owners_words_go_into_a_working_round_a_quiet_instruction_opened() {
 
 async fn read_mark_in(round: &Round, chat_id: i64) -> Vec<String> {
   round
-    ._scratch
+    .scratch
     .texts(&format!(
       r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {chat_id}"#
     ))
@@ -1132,7 +1132,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
 
   // The order is let go and the lane's wait stands; a row written now opens the words' round, and the lane
   // finds the words gone when its wait is up.
-  queue(round._scratch.db(), AGENT, OWNER, "a line of the system's", &Queued::default())
+  queue(round.scratch.db(), AGENT, OWNER, "a line of the system's", &Queued::default())
     .await
     .unwrap();
   round.session.end_as(None);
@@ -1267,7 +1267,7 @@ async fn a_said_line_the_road_carried_with_no_number_counts_as_sent_and_is_kept(
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round that said it read its words");
   assert_eq!(
     round
-      ._scratch
+      .scratch
       .texts(&format!(
         r#"SELECT "text" FROM "messages" WHERE "chat_id" = {OWNER} AND "message_id" < 0 AND "agent_name" IS NOT NULL"#
       ))
@@ -1291,7 +1291,7 @@ async fn a_send_names_its_round_and_the_line_it_said_is_attached_to_the_rounds_n
   let sends = round.session.sends.lock().unwrap().clone();
   let named = sends[0].round.clone().expect("the send names its round");
   let kept = round
-    ._scratch
+    .scratch
     .texts(&format!(
       r#"SELECT "message_id"::text FROM "messages" WHERE "chat_id" = {OWNER} AND "round" = '{named}'"#
     ))
@@ -1357,7 +1357,7 @@ async fn a_rounds_judgements_are_attached_from_its_start_under_the_line_it_said(
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
   let attached = round.standing.gate.attached.lock().unwrap().clone();
   let kept: Vec<i64> = round
-    ._scratch
+    .scratch
     .texts(r#"SELECT "message_id"::text FROM "messages" WHERE "chat_id" = 42 AND "agent_name" IS NOT NULL"#)
     .await
     .iter()
@@ -1458,7 +1458,7 @@ async fn an_answer_opens_the_window_for_the_policy_span_where_the_agents_row_nam
   );
 
   let until: i64 = round
-    ._scratch
+    .scratch
     .texts(&format!(r#"SELECT "open_until"::text FROM "room_windows" WHERE "chat_id" = {OWNER}"#))
     .await
     .first()
@@ -2061,7 +2061,7 @@ async fn a_cross_room_pushed_file_reaches_the_agencys_push_files() {
   let stored = path.display().to_string();
 
   round
-    ._scratch
+    .scratch
     .run(
       r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "stored_path", "collected_at")
          VALUES ($1, $2, 'tester', 'document', 'plan.xlsx', $3, 1)"#,
@@ -2152,14 +2152,14 @@ async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_a
   assert!(round.sent().is_empty(), "the send's text sent nothing: {:?}", round.sent());
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the round read the words it opened on");
   let kept = round
-    ._scratch
+    .scratch
     .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'round' AND "answer" IS NOT NULL"#)
     .await;
 
   assert_eq!(kept, [ANSWER.to_owned()], "the round log keeps the text the room never heard");
   assert_eq!(
     round
-      ._scratch
+      .scratch
       .count(
         &format!(r#"SELECT COUNT(*) FROM "room_windows" WHERE "chat_id" = {OWNER} AND "agent" = '{AGENT}' AND "open_until" > 0"#),
         vec![]
@@ -2207,7 +2207,7 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
   assert_eq!(sent[0].reply_to_message_id, Some(7), "the message the call named is answered");
   assert_eq!(
     round
-      ._scratch
+      .scratch
       .texts(&format!(
         r#"SELECT "agent_name" FROM "messages" WHERE "chat_id" = {OWNER} AND "message_id" = 900"#
       ))
@@ -2229,7 +2229,7 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
 
   assert_eq!(
     round
-      ._scratch
+      .scratch
       .count(
         &format!(r#"SELECT COUNT(*) FROM "room_windows" WHERE "chat_id" = {OWNER} AND "agent" = '{AGENT}' AND "open_until" > 0"#),
         vec![]
@@ -2239,7 +2239,7 @@ async fn a_say_of_the_working_round_goes_into_the_room_keeping_its_reply_to() {
     "the room's window follows the agent's own words"
   );
   let kept = round
-    ._scratch
+    .scratch
     .texts(r#"SELECT "answer" FROM "instruction_rounds" WHERE "kind" = 'round' AND "answer" IS NOT NULL"#)
     .await;
 

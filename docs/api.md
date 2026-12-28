@@ -764,6 +764,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `PUT /rooms/{roomId}/live-lines/{messageId}/voice-faults` | `talk`, `code` (`broken` where the line's sound could not be played, `dry` where it ran out while playing) | `messageId`; kept once for each code of the line (`docs/messages.md`, 「What a talk is looked back over by」); `no-line` for no line the talk's agent said in it |
 | `PUT /rooms/{roomId}/held-lines` | `asker`, as `POST /sends` takes it, `act` (`keep` or `drop`) | `lines`, what the agent is told. Refused to any round but the one that answers the talk (`not-talk-round`) |
 | `POST /rooms/{roomId}/talk-reports` | `asker`, as `POST /sends` takes it, `kind` (`ask`, `correction` or `cancel`), `content` | nothing; what the talk's own session hands its supervisor's working session, sent at once with the talk's lines. Refused to any other session (`not-talk-session`) and where the exchange is off (`exchange-off`) |
+| `POST /room-searches` | `asker`, as `POST /sends` takes it, `query`, `count` | `items`, each `chatId`, `title`, `messageId`, `sentAt`, `who` and `text`, oldest first (`docs/messages.md`, 「What was said elsewhere」). Refused outside the agent's own round (`not-own-round`) |
 
 - **A talk stands** while its listener was said to be connected within `live_lane.lease_ms` and a word was said in it
   (opened, a part, a line heard sounding) within `live_lane.idle_ms`, for `live_lane.grace_ms` after it is let go

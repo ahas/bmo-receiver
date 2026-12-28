@@ -350,6 +350,23 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 With `liveExchange` off nothing passes either way: `talk_report` is refused, no row is written, and what the working
 session says into the room goes out written, `speak` among it.
 
+## What was said elsewhere
+
+A supervisor's sessions learn what was said in the rooms they do not answer through `[elsewhere]` lines, and find
+older words with `POST /room-searches`. Both hold to one rule of what the person the agent serves may hear.
+
+- **The rooms** are those the agent answers that hold the person and the agent alone, and those where the person's
+  account is a member now, from the moment it joined; a room shared with other servers is none of the latter.
+- **The words** are the person's own and the agent's. In a room with others in it, the agent's line counts only
+  where its round held that person's words alone (`messages.answered_sender`) or it replies to their message.
+- **The lines** are carried only into rooms that hold the person and the agent alone: in the prompt a person's words
+  open, in the paragraph pushed into a working send and in a live talk session's send. A room whose working session
+  the receiving session is, is left out, and so is the pair of a room's live talk and its working session.
+- **The mark** of how far a session was told is kept by session and generation, moved once the send is answered and
+  not compacted, and dropped with what a folded or ended session held.
+- **The search** asks for no room: a round in a room of the person's and the agent's alone searches every such
+  room, and any other round that room alone.
+
 ## When each word is said
 
 A spoken message's word times come from its words and its saved recording, put to the voice engine's alignment: a

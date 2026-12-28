@@ -1178,6 +1178,18 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "POST",
+    "/room-searches",
+    "searchRooms",
+    "Messages",
+    "The newest messages carrying the query that an agent's own round may find, the room of that round deciding which rooms are searched, its body asker, query and count.",
+    vec![],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "not-own-round", "failed"]
+  );
+  add!(
+    document,
     "PUT",
     "/rooms/{roomId}/held-lines",
     "decideHeldLines",

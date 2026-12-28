@@ -53,6 +53,7 @@ mod m20261228_000103_live_rows;
 mod m20261228_000104_word_times;
 mod m20261228_000105_taken_back_lines;
 mod m20261229_000106_line_words;
+mod m20261229_000107_answered_sender;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -145,6 +146,8 @@ pub const WORD_TIMES: &str = m20261228_000104_word_times::NAME;
 pub const TAKEN_BACK_LINES: &str = m20261228_000105_taken_back_lines::NAME;
 /// The migration that keeps the words made for each line said.
 pub const LINE_WORDS: &str = m20261229_000106_line_words::NAME;
+/// The migration that keeps whose words alone an agent's line answered.
+pub const ANSWERED_SENDER: &str = m20261229_000107_answered_sender::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -265,6 +268,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261228_000104_word_times::Migration),
       Box::new(m20261228_000105_taken_back_lines::Migration),
       Box::new(m20261229_000106_line_words::Migration),
+      Box::new(m20261229_000107_answered_sender::Migration),
     ]
   }
 }

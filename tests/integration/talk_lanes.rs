@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tower::ServiceExt;
 
+use bmo_receiver::accounts::let_in;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
@@ -24,21 +25,21 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::events::Events;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::wake::rest::lifting_kind;
-use bmo_receiver::receiver::{Receiver, Room, Runner as _, rows};
-use bmo_receiver::roads::providers;
+use bmo_receiver::receiver::{Inbound, Receiver, Room, Runner as _, rows};
+use bmo_receiver::roads::{Road, providers};
 use bmo_receiver::roads::{archived, brief, program_room};
 use receiver_codes::FixedLine;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_ports::agency::{Said, Scope};
 
-use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{said_in, timings, traces, until};
 use crate::integration::common::queue::{Front, TOKEN, front_of, post, put};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
 };
+use crate::integration::common::{Scratch, kept_private_to};
 
 mod pauses;
 mod speech;
@@ -1249,6 +1250,32 @@ async fn with_no_exchange_nothing_is_queued_and_the_working_session_s_speech_goe
 
   assert_eq!(talk.ever_queued().await, 0);
   assert!(talk.handed("[work]").is_empty());
+}
+
+// The exchange with the working session is what is off; what was said in another room is still the agent's to know.
+#[tokio::test]
+async fn with_no_exchange_the_talk_s_session_is_still_told_what_was_said_elsewhere() {
+  let settings = json!({ "liveAnswer": "separate", "liveExchange": false });
+  let talk = talking(answering(), settings, HELD, HELD).await;
+  let receiver = talk.front.receiver();
+  let project = -20;
+
+  kept_private_to(&receiver, ROOM, OWNERS_ACCOUNT).await;
+  providers::choose(receiver.db(), project, &[Road::Record.key().to_owned()])
+    .await
+    .unwrap();
+  let_in(receiver.db(), project, OWNERS_ACCOUNT, OWNERS_ACCOUNT).await.unwrap();
+  let said = Inbound {
+    sent_at: now_ms(),
+    ..said_in(project, 1, "the green gate")
+  };
+
+  rows::save_message(receiver.db(), &said, None, None).await.unwrap();
+
+  talk.open().await;
+  talk.reaches("the green gate").await;
+
+  assert_eq!(talk.handed("the green gate"), [LIVE]);
 }
 
 #[tokio::test]

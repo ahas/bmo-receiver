@@ -11,6 +11,7 @@ use receiver_policy::fill_marks;
 use super::answer_watch::watch_lines;
 use super::cache::{self, Route};
 use super::conversation::unified_session;
+use super::elsewhere;
 use super::lane::Lane;
 use super::output_language;
 use super::room_brief;
@@ -48,6 +49,8 @@ pub struct Composed {
   pub archived: Vec<i64>,
   /// The languages line the prompt carries, recorded once the round's send is taken.
   pub told: Option<output_language::Told>,
+  /// How far the `[elsewhere]` lines it carries reach.
+  pub elsewhere: Option<elsewhere::Told>,
   /// The room brief's line the prompt carries, recorded once the round's send is taken.
   pub briefed: Option<room_brief::Told>,
 }
@@ -287,10 +290,27 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
 
   let mut told = None;
   let mut briefed = None;
+  let mut carried = None;
 
   if let Some(session) = standing.as_deref().filter(|_| !lines.is_empty()) {
     let unified = unified_session(receiver, round.agent).await;
     let scope = super::ask::scope_of(round.lane, unified, chat_id);
+
+    // A talk's session is told what was said elsewhere with its note.
+    if !round.batch.is_empty() && Lane::of_key(round.lane).live_room().is_none() {
+      let into = elsewhere::Into {
+        lane: round.lane,
+        unified,
+        session,
+        rooms: &[chat_id],
+        carried: None,
+      };
+
+      if let Some((said, owed)) = elsewhere::lines(receiver, &into).await {
+        lines.insert(0, said);
+        carried = Some(owed);
+      }
+    }
 
     // Each goes to the head, so the languages line stands over the brief's.
     if let Some((line, owed)) = room_brief::line(receiver, round.lane, unified, chat_id, session).await? {
@@ -313,6 +333,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   Ok(Composed {
     told,
     briefed,
+    elsewhere: carried,
     prompt: lines.join("\n"),
     context,
     archived: archived.iter().map(|message| message.message_id).collect(),

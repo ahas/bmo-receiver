@@ -51,6 +51,7 @@ static FOLLOWERS: AtomicU64 = AtomicU64::new(1);
 // names are looked up in.
 pub(super) struct Offered {
   paragraph: Paragraph,
+  elsewhere: Option<elsewhere::Told>,
   rooms: Vec<i64>,
 }
 
@@ -64,6 +65,8 @@ pub struct Follower {
   pub(super) slot: u64,
   told: Mutex<Told>,
   offered: Mutex<Option<Offered>>,
+  // How far what was said elsewhere has been put into the send.
+  elsewhere: Mutex<Option<elsewhere::Told>>,
   // The session and run carrying the round, once the agency named the run.
   run: Mutex<Option<(String, String)>>,
   // Whether the send goes beside the round standing in the room, whose record names a run of its own.
@@ -78,6 +81,7 @@ impl Follower {
       slot: FOLLOWERS.fetch_add(1, Ordering::Relaxed),
       told: Mutex::new(Told::default()),
       offered: Mutex::new(None),
+      elsewhere: Mutex::new(None),
       run: Mutex::new(None),
       beside: false,
     }
@@ -116,6 +120,17 @@ impl Follower {
 
   pub(super) fn offered(&self) -> MutexGuard<'_, Option<Offered>> {
     self.offered.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  /// What was said elsewhere put into the send, recorded once the send is answered.
+  pub fn heard(&self, told: Option<elsewhere::Told>) {
+    if told.is_some() {
+      *self.elsewhere.lock().unwrap_or_else(PoisonError::into_inner) = told;
+    }
+  }
+
+  pub fn heard_elsewhere(&self) -> Option<elsewhere::Told> {
+    self.elsewhere.lock().unwrap_or_else(PoisonError::into_inner).clone()
   }
 
   /// The room's words no send of the lane has taken yet.
@@ -182,6 +197,10 @@ impl Follower {
     })
     .await;
     let now = urgent || crate::chat::live::holds_part(conversations.0.receiver.db(), &messages).await;
+    let said = match messages.is_empty() {
+      true => None,
+      false => self.said_elsewhere(&rooms).await,
+    };
     let mut state = conversations.state();
     // A cut-off heard while the paragraph was built let go what it carries, so it does not go out.
     let goes = state
@@ -191,7 +210,11 @@ impl Follower {
       .is_some_and(|carried| carried.open && carried.taken.is_some());
 
     match built {
-      Ok(paragraph) if goes => {
+      Ok(mut paragraph) if goes => {
+        let elsewhere = said.map(|(said, told)| {
+          paragraph.text = format!("{said}\n{}", paragraph.text);
+          told
+        });
         let words = paragraph.text.clone();
         let answers = messages.iter().map(|message| message.message_id).collect();
 
@@ -202,7 +225,11 @@ impl Follower {
           receiver.loops().mixed(receiver.news(), conversations.lane(), chat_id);
         }
 
-        *self.offered() = Some(Offered { paragraph, rooms });
+        *self.offered() = Some(Offered {
+          paragraph,
+          elsewhere,
+          rooms,
+        });
 
         Some(Offer {
           words,
@@ -333,7 +360,11 @@ impl Follower {
   pub async fn settle(&self, outcome: AsideOutcome) {
     let chat_id = self.chat_id;
     let Some(offered) = self.offered().take() else { return };
-    let Offered { paragraph, .. } = offered;
+    let Offered {
+      paragraph,
+      elsewhere,
+      ..
+    } = offered;
     let conversations = &self.conversations;
     let took = {
       let mut state = conversations.state();
@@ -367,6 +398,7 @@ impl Follower {
           carried.roads.extend(roads);
           carried.settling.extend(ids);
           carried.pushed.push(paragraph.text);
+          self.heard(elsewhere);
 
           if !paragraph.instructions.is_empty() {
             carried.pushed_instructions.push(paragraph.instructions);
@@ -413,6 +445,23 @@ impl Follower {
     println!(
       "chat {chat_id}: {messages} message(s) and {pushed} instruction(s) went into the working send"
     );
+  }
+
+  // What was said elsewhere that the push may carry into the working send.
+  async fn said_elsewhere(&self, rooms: &[i64]) -> Option<(String, elsewhere::Told)> {
+    let conversations = &self.conversations;
+    let (session, _) = self.run()?;
+    let carried = self.heard_elsewhere();
+    let receiver = conversations.receiver();
+    let into = elsewhere::Into {
+      lane: conversations.lane(),
+      unified: unified_session(&receiver, conversations.agent()).await,
+      session: &session,
+      rooms,
+      carried: carried.as_ref(),
+    };
+
+    elsewhere::lines(&receiver, &into).await
   }
 
   // The working round is over: it takes no more, words offered and never answered for go back, and what the

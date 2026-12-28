@@ -345,6 +345,9 @@ impl Conversations {
     held.last_consumed_id = self.state().active.get(&chat_id).and_then(|conv| conv.held.last_consumed_id);
 
     let follower = Follower::new(self, chat_id);
+
+    follower.heard(composed.elsewhere.clone());
+
     let quiet = batch.is_empty() && Self::agent_only_round(&receiver, &record.settling).await;
 
     // The round's own send hands the session its batch and the messages carried in as past conversation: each is

@@ -670,12 +670,7 @@ impl Carry {
         replaced: vec![],
         judged: false,
       },
-      Some(room) => {
-        // Words that came since the round took what it carries are pushed into its send.
-        let unhanded = || [asking.answers.as_slice(), &follower.waiting()].concat();
-
-        self.talk_opening(agent, room, started, opened, &asking.prompt, &unhanded).await?
-      }
+      Some(room) => self.talk_opening(asking, agent, room, started, opened, follower).await?,
       None => self.opening(asking, agent, unified, started, &standing, opened).await?,
     };
     let replacing = !replaced.is_empty();
@@ -1076,14 +1071,17 @@ impl Carry {
   // nothing, so what is kept as told to it is forgotten.
   async fn talk_opening(
     &self,
+    asking: &Asking,
     agent: &str,
     room: i64,
     started: Session,
     opened: Standing,
-    asked: &str,
-    unhanded: &(dyn Fn() -> Vec<i64> + Sync),
+    follower: &Follower,
   ) -> Result<Opening, Failure> {
     let receiver = &self.receiver;
+    let asked = asking.prompt.as_str();
+    // Words that came since the round took what it carries are pushed into its send.
+    let unhanded = || [asking.answers.as_slice(), &follower.waiting()].concat();
 
     // A session opened anew holds nothing of the talk it would be asked to sum up.
     if !started.resumed && asked == CHAT_ROUND.live_lane.summary_ask {
@@ -1099,14 +1097,36 @@ impl Carry {
         .await
         .map_err(|why| Failure::Failed(why.detail))?;
 
+      super::elsewhere::forget(receiver.db(), &started.id)
+        .await
+        .map_err(|why| Failure::Failed(why.detail))?;
+
       if let Err(why) = receiver.units().agency.forget_loads(&started.id).await {
         eprintln!("chat {room}: the loads of session {} were not forgotten: {why}", started.id);
       }
     }
 
-    let note = super::talk_lane::note(receiver, room, started.resumed, unhanded)
+    let mut note = super::talk_lane::note(receiver, room, started.resumed, &unhanded)
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
+
+    if asked != CHAT_ROUND.live_lane.summary_ask {
+      let into = super::elsewhere::Into {
+        lane: agent,
+        unified: false,
+        session: &started.id,
+        rooms: &[room],
+        carried: None,
+      };
+
+      if let Some((said, told)) = super::elsewhere::lines(receiver, &into).await {
+        note = Some(match note {
+          Some(note) => format!("{said}\n{note}"),
+          None => said,
+        });
+        follower.heard(Some(told));
+      }
+    }
 
     Ok(Opening {
       session: started,
@@ -1464,11 +1484,21 @@ impl Carrying for Carry {
     follower: &'a Follower,
   ) -> BoxFuture<'a, Result<Reply, Failure>> {
     Box::pin(async move {
-      tokio::select! {
+      let ended = tokio::select! {
         biased;
         ended = Box::pin(self.carries(asking, held, follower)) => ended,
         why = self.outlived(&held.lane, follower) => Err(why),
+      };
+
+      // A session compacted inside the send holds what was said elsewhere as a summary alone.
+      if let Ok(reply) = &ended
+        && !reply.compacted
+        && let Some(told) = follower.heard_elsewhere()
+      {
+        super::elsewhere::told(&self.receiver, told, reply.session.as_deref()).await;
       }
+
+      ended
     })
   }
 }

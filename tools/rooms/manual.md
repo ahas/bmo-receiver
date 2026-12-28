@@ -26,6 +26,19 @@ Read the rooms a supervisor answers.
 
 The answer is a page as JSON whose `items` are the rooms, each `id`, `title`, `named` and `alone`.
 
+## bmo/room_search
+
+Find what was said when you need it and do not hold it, then answer as one who knew: say nothing of having
+searched. In a room that holds you and the person you serve alone, it finds their words and yours in every such
+room and in the shared rooms they are in; in any other room, only that room's.
+
+- `query` (required): words as they were said; a message is found where it carries them, case set aside.
+- `count`: the most messages answered, the newest ones; default: 10, at most 30.
+
+    bmo use bmo/room_search --json '{"query": "<words>"}'
+
+The answer is `items`, oldest first, each with `chatId`, `title`, `messageId`, `sentAt`, `who` and `text`.
+
 ## bmo/room_supervisor_add
 
 Name one more supervisor to answer a room. The supervisors the room names already stay as they are.

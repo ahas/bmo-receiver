@@ -40,6 +40,25 @@ free = "in the language you judge"
 [room_brief]
 tag = "room-brief"
 
+# What a session is told was said in the rooms other sessions answer, under the tag `tag` (docs/messages.md,
+# 「What was said elsewhere」): only words of the person the agent serves and of the agent to that person, into a
+# room that holds the two alone.
+[elsewhere]
+tag = "elsewhere"
+head = "Said in your other rooms since you were last told. You know it as your own; it was answered there, so take it in and start nothing over it."
+line = "  {at} chat {chat} ({title}) #{message} {who}: {text}"
+you = "you"
+more = "  Not shown: {rooms}."
+more_room = "{count} more in chat {chat} ({title})"
+cut = "…"
+within_ms = 86400000
+lines = 12
+chars = 2000
+line_chars = 200
+search_count = 10
+search_most = 30
+hit_chars = 1000
+
 # The lines a round's log is told of what it went back to read.
 [reads]
 range = "chat {chat} · {span} · {count} messages"

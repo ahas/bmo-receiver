@@ -36,6 +36,7 @@ mod program_room;
 mod room_clear;
 mod room_moves;
 mod room_removal;
+mod room_searches;
 mod rooms;
 mod say;
 mod sends;
@@ -460,6 +461,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("POST", "/rooms/{roomId}/talk-reports", post(live_talks::talk_report)),
     ("PUT", "/rooms/{roomId}/held-lines", put(live_talks::held_lines)),
     ("POST", "/talks", post(talk)),
+    ("POST", "/room-searches", post(room_searches::search)),
     ("POST", "/handoffs/{sessionId}", post(handoffs::hand_off)),
     ("POST", "/handovers/{agentName}", post(handovers::hand_over)),
     ("GET", "/notice-switches", get(notice_switches::switches)),

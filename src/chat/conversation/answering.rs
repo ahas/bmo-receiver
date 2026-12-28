@@ -29,6 +29,13 @@ impl Answering {
     }
   }
 
+  /// The one person whose words alone the round holds, where its line goes into the round's own room.
+  pub fn sole_sender(&self, chat_id: i64) -> Option<i64> {
+    let alone = self.room == chat_id && !self.brought_in && !self.unattributed && self.peoples.len() == 1;
+
+    self.peoples.iter().next().copied().filter(|_| alone)
+  }
+
   /// The same round holding the words of `peoples`.
   pub fn holding(mut self, peoples: impl IntoIterator<Item = i64>) -> Self {
     self.peoples.extend(peoples);

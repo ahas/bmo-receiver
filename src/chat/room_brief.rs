@@ -5,7 +5,6 @@
 use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 
-use super::cache::{Route, reset_reason, waits_for_quiet};
 use super::generation;
 use super::instructions::{self, Notice};
 use super::lane::agent_of;
@@ -59,27 +58,8 @@ pub async fn line(
   }
 
   let brief = briefs.join("\n");
-  let state = receiver.units().agency.state(session).await.unwrap_or_default();
-  // A round is composed before its ask releases a generation the agency opened, or replaces the session, so
-  // what either will do is read here: the round's own send is then the fresh session's first.
-  let renewing = generation::pending(db, lane, session).await?
-    || unified && {
-      let asked = Route {
-        provider: state.provider.clone().unwrap_or_default(),
-        model: state.model.clone().unwrap_or_default(),
-        session: Some(session.to_owned()),
-        transcript: None,
-      };
-
-      reset_reason(db, lane, &asked, &state)
-        .await?
-        .is_some_and(|reason| !waits_for_quiet(reason))
-    };
-  let record = Record {
-    // A session about to be opened anew names its generation only once the send is taken.
-    generation: state.generation.as_i64().filter(|generation| *generation > 0 && !renewing),
-    brief,
-  };
+  let (generation, renewing) = generation::standing(receiver, lane, unified, session).await?;
+  let record = Record { generation, brief };
   let kept: Option<Record> = settings::get(db, &TOLD.key(chat_id, &[session]))
     .await?
     .and_then(|kept| serde_json::from_str(&kept).ok());

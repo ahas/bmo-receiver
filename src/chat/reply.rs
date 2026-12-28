@@ -51,6 +51,9 @@ pub struct OutgoingReply {
   pub round_started_at: Option<i64>,
   pub round: Option<String>,
   pub asked_at: Option<i64>,
+  /// The one person whose words alone the line's round held, where it goes into that round's room.
+  #[serde(default)]
+  pub answers_sender: Option<i64>,
   /// How the answer goes out said aloud, where its round asked it with speak.
   #[serde(skip)]
   pub spoken: Option<Spoken>,
@@ -87,6 +90,16 @@ pub struct Origin {
 async fn attach_judgements(receiver: &Receiver, chat_id: i64, message_id: i64, since: i64) {
   if let Err(why) = receiver.units().gate.attach(chat_id, message_id, since).await {
     eprintln!("chat {chat_id}: the round's judgements could not be attached: {why}");
+  }
+}
+
+async fn mark_answered(receiver: &Receiver, chat_id: i64, message_id: i64, sender: Option<i64>) {
+  let Some(sender) = sender else {
+    return;
+  };
+
+  if let Err(why) = rows::mark_answered_sender(receiver.db(), chat_id, message_id, sender).await {
+    eprintln!("chat {chat_id}: whom line {message_id} answered was not written down: {}", why.detail);
   }
 }
 
@@ -765,6 +778,7 @@ async fn carry(
   }
 
   mark_round(receiver, chat_id, kept, reply.round.as_deref()).await;
+  mark_answered(receiver, chat_id, kept, reply.answers_sender).await;
   attach_run(receiver, chat_id, kept, reply.round.as_deref()).await;
   answer_wait(receiver, chat_id, kept, reply.asked_at).await;
 

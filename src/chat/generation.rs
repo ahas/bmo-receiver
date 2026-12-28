@@ -7,7 +7,7 @@ use sea_orm::ConnectionTrait;
 use receiver_ports::agency::SessionState;
 use receiver_ports::http::PortFailure;
 
-use super::cache::forget_state;
+use super::cache::{Route, forget_state, reset_reason, waits_for_quiet};
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 
@@ -29,6 +29,13 @@ pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
 
   if let Err(why) = super::room_brief::forget(db, session).await {
     eprintln!("{agent}: session {session}'s room briefs were not forgotten: {}", why.detail);
+  }
+
+  if let Err(why) = super::elsewhere::forget(db, session).await {
+    eprintln!(
+      "{agent}: session {session}'s mark of what was said elsewhere was not forgotten: {}",
+      why.detail
+    );
   }
 
   if let Err(why) = forget_state(db, agent, session).await {
@@ -175,4 +182,32 @@ pub fn after(answered: Option<u64>, standing: Standing, ended: Option<u64>, repl
     },
     _ => ended.or(answered),
   }
+}
+
+/// The generation a send into `session` will stand on, and whether a fresh session takes its place before it: a
+/// round is composed before its ask releases a generation the agency opened, or replaces the session, so what either
+/// will do is read here. A session about to be opened anew names its generation only once the send is taken.
+pub async fn standing(
+  receiver: &Receiver,
+  lane: &str,
+  unified: bool,
+  session: &str,
+) -> Result<(Option<i64>, bool), Fault> {
+  let db = receiver.db();
+  let state = receiver.units().agency.state(session).await.unwrap_or_default();
+  let renewing = pending(db, lane, session).await?
+    || unified && {
+      let asked = Route {
+        provider: state.provider.clone().unwrap_or_default(),
+        model: state.model.clone().unwrap_or_default(),
+        session: Some(session.to_owned()),
+        transcript: None,
+      };
+
+      reset_reason(db, lane, &asked, &state)
+        .await?
+        .is_some_and(|reason| !waits_for_quiet(reason))
+    };
+
+  Ok((state.generation.as_i64().filter(|generation| *generation > 0 && !renewing), renewing))
 }

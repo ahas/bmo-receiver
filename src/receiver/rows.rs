@@ -714,6 +714,22 @@ pub async fn mark_message_round(
   .map(drop)
 }
 
+/// Whose words alone an agent's line answered, named on its row.
+pub async fn mark_answered_sender(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  sender: i64,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "messages" SET "answered_sender" = $1 WHERE "chat_id" = $2 AND "message_id" = $3"#,
+    vec![sender.into(), chat_id.into(), message_id.into()],
+  )
+  .await
+  .map(drop)
+}
+
 /// A line a round said, as its room keeps it.
 pub struct RoundLine {
   pub chat_id: i64,

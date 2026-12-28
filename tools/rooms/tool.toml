@@ -51,6 +51,15 @@ capabilities = ["room.tools"]
 
 [[entry]]
 namespace = "bmo"
+name = "room_search"
+description = "Find words said in your rooms, or only in this room where others are in it."
+manual = "manual.md"
+input = "search.json"
+hints = { read_only = true }
+capabilities = ["room.tools"]
+
+[[entry]]
+namespace = "bmo"
 name = "answer_watch_open"
 description = "Wait for a person's answer in a room: their words there wake you until you close the watch."
 manual = "answer_watch.md"

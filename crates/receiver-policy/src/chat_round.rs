@@ -450,6 +450,36 @@ pub struct ChatRound {
   pub voice_print: VoicePrint,
   pub language: LanguageTold,
   pub room_brief: RoomBriefTold,
+  pub elsewhere: Elsewhere,
+}
+
+/// What a session is told was said in the rooms other sessions answer, and what a search of those rooms answers.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Elsewhere {
+  pub tag: String,
+  /// The words the lines stand under.
+  pub head: String,
+  /// One line: `{at}` its time, `{chat}` and `{title}` its room, `{message}` its number, `{who}` and `{text}`.
+  pub line: String,
+  /// How the agent's own words name their speaker.
+  pub you: String,
+  /// The line for what did not fit, `{rooms}` each as `more_room` words it: `{chat}`, `{title}` and `{count}`.
+  pub more: String,
+  pub more_room: String,
+  /// What stands where words were cut.
+  pub cut: String,
+  /// How far back a line reaches.
+  pub within_ms: i64,
+  /// The most lines, the most characters of them all and of one line's words.
+  pub lines: usize,
+  pub chars: usize,
+  pub line_chars: usize,
+  /// How many messages a search answers where it names no count, the most it may name, and the most characters of
+  /// one.
+  pub search_count: usize,
+  pub search_most: usize,
+  pub hit_chars: usize,
 }
 
 /// The line that tells a session its room's brief.

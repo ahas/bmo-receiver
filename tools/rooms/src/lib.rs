@@ -8,6 +8,7 @@ use receiver_client::{AnswerWatchRequest, ReceiverClient, sent_under};
 use room_calls::additions;
 use room_calls::bot::Service;
 use room_calls::line::{Line, NO_ROOM};
+use room_calls::sends::Asker;
 use room_calls::verbs::{self, Noun, Request};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -48,6 +49,13 @@ pub const ENTRIES: &[Entry] = &[
     "supervisor.json",
     input_schema::<SupervisorInput>,
     REACHES_OUT,
+  ),
+  Entry::bound(
+    "room_search",
+    "Find words said in your rooms, or only in this room where others are in it.",
+    "search.json",
+    input_schema::<SearchInput>,
+    READS,
   ),
   Entry::bound(
     "answer_watch_open",
@@ -151,6 +159,15 @@ struct SupervisorInput {
   room_id: i64,
   /// The supervisor, by its name.
   supervisor: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SearchInput {
+  /// The words to find, as they were said.
+  query: String,
+  /// The most messages answered, the newest ones.
+  count: Option<usize>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -323,6 +340,22 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
       };
 
       receiver.answered(request, &path).await
+    }
+    "room_search" => {
+      let input: SearchInput = match read(name, arguments) {
+        Ok(input) => input,
+        Err(answer) => return answer,
+      };
+      let Some(chat) = line.chat else {
+        return Answer::failure(NO_ROOM);
+      };
+      // The receiver reads which rooms may be searched off the asking round, never off an argument.
+      let asker = Asker::of_line(&line, Some(&line.room(chat)));
+      let body = json!({ "asker": asker, "query": input.query, "count": input.count });
+
+      receiver
+        .answered(client.post(format!("{}/room-searches", receiver.base)).json(&body), "/room-searches")
+        .await
     }
     "answer_watch_open" | "answer_watch_list" | "answer_watch_close" => {
       watched(&receiver, &line, name, arguments).await

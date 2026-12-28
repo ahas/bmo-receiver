@@ -20,6 +20,7 @@ mod talk;
 mod unread;
 
 use super::ask::Carry;
+use super::elsewhere;
 use super::health::{FailureOrders, RoomHealth};
 use super::lane::Lane;
 use super::mid_round::{Paragraph, Push};
@@ -1239,6 +1240,7 @@ impl Conversations {
       round_started_at: Some(working.began),
       round: Some(working.round.clone()),
       asked_at,
+      answers_sender: self.answering().and_then(|answering| answering.sole_sender(chat_id)),
       spoken: said.spoken,
       speech_key,
       send: said.send,

@@ -764,6 +764,20 @@ pub async fn holds_the_served_alone(receiver: &Receiver, agent: &str, chat_id: i
   })
 }
 
+/// Every number an account's words stand under: the senders the web unit links to it and the one it speaks by.
+pub async fn sender_numbers(receiver: &Receiver, account: i64) -> Result<Vec<i64>, String> {
+  let mut numbers = receiver
+    .units()
+    .web
+    .senders_of_user(&account.to_string())
+    .await
+    .map_err(|why| why.to_string())?;
+
+  numbers.push(speaker(receiver, account).await.map_err(|why| why.to_string())?);
+
+  Ok(numbers)
+}
+
 async fn served_alone(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<bool, String> {
   let Concerned::Account(account) = concerned_with(receiver, agent).await else {
     return Ok(false);
@@ -791,14 +805,7 @@ async fn served_alone(receiver: &Receiver, agent: &str, chat_id: i64) -> Result<
   }
 
   // The console shows a room to whoever has spoken in it, so another person's words put them in it.
-  let mut numbers = receiver
-    .units()
-    .web
-    .senders_of_user(&account.to_string())
-    .await
-    .map_err(|why| why.to_string())?;
-
-  numbers.push(speaker(receiver, account).await.map_err(|why| why.to_string())?);
+  let numbers = sender_numbers(receiver, account).await?;
 
   let spoke = all(
     receiver.db(),
