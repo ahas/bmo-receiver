@@ -589,6 +589,10 @@ async fn a_talk_is_told_first_what_its_speaker_was_last_heard_saying() {
   }
 
   let own = part(&front, ROOM, said("said here", None)).await;
+  let mut unsure = said("unsure", None);
+
+  unsure["languageSure"] = json!(false);
+  part(&front, ROOM, unsure).await;
 
   scratch.message(OTHER, 17, 0).await;
   scratch

@@ -348,6 +348,8 @@ struct Heard {
   #[serde(default)]
   after_ms: Option<u64>,
   #[serde(default)]
+  language_sure: Option<bool>,
+  #[serde(default)]
   timings: Value,
   #[serde(default)]
   speaker: Option<Speaker>,
@@ -864,6 +866,7 @@ async fn kept(
     ended_at: Some(ended),
     quiet_ms: heard.quiet_ms.and_then(|quiet| i64::try_from(quiet).ok()),
     hear_ms: heard.timings["settledMs"].as_i64(),
+    language_sure: heard.language_sure,
     rested: false,
     sounds,
     id: heard.id,
