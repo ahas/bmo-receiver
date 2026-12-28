@@ -4,6 +4,13 @@ use super::*;
 use crate::chat::talk_report::{self, Sending};
 use crate::receiver::wake::rest;
 
+// What a round's picture names as it goes up: the messages it reads and how much it took.
+pub(super) struct Shown {
+  pub read: Vec<i64>,
+  pub messages: usize,
+  pub instructions: usize,
+}
+
 impl Conversations {
   // The deadline the window stands until.
   pub(super) fn set_deadline(&self, conv: &mut Conv, chat_id: i64, ms: i64) {
@@ -592,6 +599,33 @@ impl Conversations {
       return;
     }
 
+    let shown = Shown {
+      read,
+      messages,
+      instructions,
+    };
+
+    self
+      .see_through(chat_id, rounds::new_name(chat_id), shown, Record::default(), None, round_lock)
+      .await;
+  }
+
+  // The lane's round under way in the room, from its picture to the settling of what it took: one that begins here,
+  // or the carried half of one that was already going.
+  pub(super) async fn see_through(
+    &self,
+    chat_id: i64,
+    round: String,
+    shown: Shown,
+    mut record: Record,
+    going: Option<Carriage>,
+    round_lock: RoundGuard,
+  ) {
+    let Shown {
+      read,
+      messages,
+      instructions,
+    } = shown;
     let handovers = self.0.receiver.handovers(self.lane());
     let under_way = self.round_under_way();
     let reading = read.last().copied();
@@ -627,10 +661,15 @@ impl Conversations {
       },
     }));
 
-    let round = rounds::new_name(chat_id);
-    let mut record = Record::default();
     // A round's future holds the whole of its asking: it stands on the heap, not on a worker's stack.
-    let ended = rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await;
+    let ended = match going {
+      None => rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await,
+      Some(carriage) => {
+        let carried = Box::pin(self.see_answered(chat_id, &round, &mut record, carriage));
+
+        rounds::within(round.clone(), carried).await
+      }
+    };
 
     // A round that failed before its send was over never came to say its thinking is.
     if self.answers_talk(chat_id) {

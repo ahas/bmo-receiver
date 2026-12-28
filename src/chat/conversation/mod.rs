@@ -54,6 +54,7 @@ pub use answering::{Answering, AnsweringRound, HeardMessage, Lines};
 use follower::left_waiting;
 pub use follower::{Follower, told_as, unanswered};
 use quiet::{QuietMark, Stood};
+use round::Carriage;
 use round_lock::{RoundGuard, RoundLock};
 pub use seams::{
   Aside, AsideOutcome, Asking, Carrying, CutBy, Failure, GoingRun, Health, Held, Hooks, Noting, Offer,

@@ -1,6 +1,19 @@
 //! One round of a room: carried, settled, and failed where it fails.
 
 use super::*;
+use crate::chat::{output_language, room_brief};
+
+// What a round carries from its send on: what it took, the session it goes on and what its send was asked with.
+pub(super) struct Carriage {
+  pub batch: Vec<Inbound>,
+  pub roads: Vec<String>,
+  pub held: Held,
+  pub began: i64,
+  pub asking: Asking,
+  pub follower: Follower,
+  pub told: Option<output_language::Told>,
+  pub briefed: Option<room_brief::Told>,
+}
 
 impl Conversations {
   // The words of a round that failed for anything but a stop left unread (docs/messages.md, 「Read marker」): the
@@ -250,7 +263,7 @@ impl Conversations {
 
       (batch, roads, instructions, ids, conv.first_call, conv.held.clone(), asks)
     };
-    let (mut batch, roads, mut instructions, ids, first_call, mut held, asks) = taken;
+    let (batch, roads, instructions, ids, first_call, mut held, asks) = taken;
 
     // How long the answer took is counted from the end of what was asked, which only the record says.
     if asks {
@@ -281,7 +294,7 @@ impl Conversations {
     }
 
     let _answering = self.begin_answering(answering, lines.messages);
-    let mut via = self.road_of(chat_id, &batch, &roads).await?;
+    let via = self.road_of(chat_id, &batch, &roads).await?;
 
     // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
     // round writes a note or waits on one: notes are written by sends of their own (docs/instruction.md, 「The
@@ -367,6 +380,42 @@ impl Conversations {
 
     self.record_round(chat_id, &asking, false, record.read_before).await;
 
+    let carriage = Carriage {
+      batch,
+      roads,
+      held,
+      began,
+      asking,
+      follower,
+      told: composed.told,
+      briefed: composed.briefed,
+    };
+
+    self.see_answered(chat_id, round, record, carriage).await
+  }
+
+  // The round from its carry to whatever it ends in.
+  pub(super) async fn see_answered(
+    &self,
+    chat_id: i64,
+    round: &str,
+    record: &mut Record,
+    carriage: Carriage,
+  ) -> Result<(), Failure> {
+    let Carriage {
+      mut batch,
+      roads,
+      mut held,
+      began,
+      asking,
+      follower,
+      told,
+      briefed,
+    } = carriage;
+    let receiver = self.receiver();
+    let talking = self.live_room().is_some();
+    let started = asking.began;
+
     let mut log = crate::chat::round_log::Log::new(&receiver, round, chat_id, self.agent());
 
     let asked = self.0.carrying.carry(&asking, &held, &follower).await;
@@ -395,16 +444,15 @@ impl Conversations {
       record.settling.extend(carried.settling.iter().copied());
 
       if carried.roads.len() > roads.len() {
-        via = self.road_of(chat_id, &batch, &carried.roads).await?;
+        let via = self.road_of(chat_id, &batch, &carried.roads).await?;
 
         if let Some(conv) = self.state().active.get_mut(&chat_id)
           && let Some(working) = conv.working.as_mut()
         {
-          working.via = via.clone();
+          working.via = via;
         }
       }
 
-      instructions.extend(carried.pushed_instructions.iter().cloned());
       pushed = carried.into_shown();
     }
 
@@ -458,12 +506,12 @@ impl Conversations {
     held.session = reply.session.clone().or(held.session);
     held.replaced = reply.replaced.clone();
 
-    if let Some(told) = composed.told {
+    if let Some(told) = told {
       crate::chat::output_language::told(&receiver, told, held.session.as_deref()).await;
     }
 
     // A session compacted inside the send holds the brief as a summary alone, so the next round tells it again.
-    if let Some(briefed) = composed.briefed.filter(|_| !reply.compacted) {
+    if let Some(briefed) = briefed.filter(|_| !reply.compacted) {
       crate::chat::room_brief::told(&receiver, briefed, held.session.as_deref()).await;
     }
 
@@ -483,11 +531,7 @@ impl Conversations {
     self.release_held(chat_id);
 
     // An agent-only notice alone in a round is a quiet round: the agent reads it, and nothing goes into the room.
-    if batch.is_empty()
-      && !read_elsewhere
-      && !instructions.is_empty()
-      && Self::agent_only_round(&receiver, &record.settling).await
-    {
+    if batch.is_empty() && !read_elsewhere && Self::agent_only_round(&receiver, &record.settling).await {
       return self.silent_end(chat_id, &batch, &mut held, None).await;
     }
 
@@ -716,6 +760,18 @@ impl Conversations {
     let _answering = self.state().answering.is_none().then(|| AnsweringRound(self.clone()));
     self.record_round(chat_id, asking, true, None).await;
 
+    self.see_quiet_through(asking, held, round, mark).await
+  }
+
+  // A quiet round from its carry to whatever it ends in.
+  pub(super) async fn see_quiet_through(
+    &self,
+    asking: &Asking,
+    held: &Held,
+    round: String,
+    mark: QuietMark,
+  ) -> Result<Reply, Failure> {
+    let chat_id = asking.chat_id;
     let follower = Follower::new(self, chat_id);
     let asked = rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower)).await;
     let carried = follower.finish();
