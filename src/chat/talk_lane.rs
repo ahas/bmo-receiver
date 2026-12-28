@@ -103,6 +103,8 @@ struct Apart {
   first: Option<i64>,
   // The parts he has said in it.
   parts: u32,
+  // Whether the session answering may hold news he has not heard.
+  unheard: bool,
   // Whether the session in use has been told of this talk.
   told: bool,
   // How often a round of its lane failed.
@@ -325,6 +327,7 @@ impl Lanes {
         closes: 0,
         first: None,
         parts: 0,
+        unheard: false,
         told: false,
         failures: 0,
         closing: false,
@@ -490,10 +493,18 @@ impl Lanes {
     })
   }
 
-  // The parts of the talk taken up by its end, so a second end of it hands nothing over again.
+  /// Whether the session answering `agent`'s talk in the room may hold news he has not heard.
+  pub fn unheard(&self, room: i64, agent: &str, unheard: bool) {
+    if let Some(apart) = self.held().rooms.get_mut(&room).filter(|apart| apart.agent == agent) {
+      apart.unheard = unheard;
+    }
+  }
+
+  // The talk taken up by its end, so a second end of it hands nothing over again.
   fn summed(&self, room: i64, talk: u64) {
     if let Some(apart) = self.held().rooms.get_mut(&room).filter(|apart| apart.talk == talk) {
       apart.parts = 0;
+      apart.unheard = false;
     }
   }
 
@@ -518,6 +529,7 @@ struct Ending {
   talk: u64,
   taken: u64,
   parts: u32,
+  unheard: bool,
   first: Option<i64>,
   fallen: bool,
 }
@@ -529,6 +541,7 @@ impl Ending {
       talk: apart.talk,
       taken: apart.taken,
       parts: apart.parts,
+      unheard: apart.unheard,
       first: apart.first,
       fallen: apart.fallen,
     }
@@ -1045,19 +1058,31 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
   // The working session answered what a fallen talk had left, and what the talk answered before has gathered.
   let tells = ending.setup.exchange && !ending.fallen;
 
+  // News he has not heard is handed on by the summary, however short the talk.
+  let sums = ending.parts >= policy().summary_parts || ending.unheard;
+
   // A talk too short to sum up leaves only what was said of it to report.
   if tells
-    && ending.parts < policy().summary_parts
+    && !sums
     && let Err(why) = talk_report::report(receiver, room, agent, Sending::End(&handed_on)).await
   {
     eprintln!("chat {room}: the talk was not reported to {agent}'s working session: {}", why.detail);
   }
 
-  if tells && ending.parts >= policy().summary_parts {
+  if tells && sums {
     let summary = talking.talk_summary(room, &policy().summary_ask).await;
+    let summed = summary.is_some();
 
-    if let Err(why) = handed_over(receiver, room, agent, ending.first, summary, &handed_on).await {
-      eprintln!("chat {room}: the talk was not handed to {agent}'s working session: {}", why.detail);
+    match handed_over(receiver, room, agent, ending.first, summary, &handed_on).await {
+      // The talk's floor lives on past an idle rest, so news handed on is not handed on twice.
+      Ok(()) => {
+        if summed && let Some(talk) = receiver.live_talks().floor_in(room, agent) {
+          talk.floor.news_handed_on();
+        }
+      }
+      Err(why) => {
+        eprintln!("chat {room}: the talk was not handed to {agent}'s working session: {}", why.detail);
+      }
     }
   }
 

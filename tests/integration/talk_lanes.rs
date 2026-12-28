@@ -627,6 +627,31 @@ async fn a_talk_s_end_hands_its_summary_over_once_and_leaves_its_session_resting
 }
 
 #[tokio::test]
+async fn a_short_talk_holding_news_is_still_summed_up() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.reaches("the first thing").await;
+  talk.rests().await;
+
+  let news = Queued {
+    lane: Addressed::Live,
+    ..Queued::default()
+  };
+
+  instructions::queue(talk.scratch.db(), AGENT, ROOM, "the bench is built", &news)
+    .await
+    .unwrap();
+  talk.pass().await;
+  talk.reaches("the bench is built").await;
+  talk.rests().await;
+  talk.close().await;
+
+  until("the summary's ask", || !talk.handed(SUMMARY_ASK).is_empty()).await;
+}
+
+#[tokio::test]
 async fn a_summary_the_talk_s_session_cannot_write_is_the_talk_s_lines() {
   let talk = talking(answering(), apart(), SOON, HELD).await;
 

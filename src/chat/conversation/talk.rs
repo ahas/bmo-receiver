@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::chat::talk_lane;
+use crate::chat::{talk_lane, talk_pause};
 
 impl Conversations {
   // Whether this lane answers a live talk in the room: the room's own lane, or the one a talk not answered apart
@@ -31,19 +31,7 @@ impl Conversations {
   // A round's thinking over. The talk's words are answered unless some still wait, or `given_back` says the round
   // failed and leaves words for another.
   pub(super) fn thought(&self, chat_id: i64, given_back: bool) {
-    let waiting = {
-      let state = self.state();
-      let unread = state
-        .active
-        .get(&chat_id)
-        .is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty());
-
-      unread
-        || state.queue.contains_key(&chat_id)
-        || state.delivering.values().any(|delivery| delivery.chat_id == chat_id)
-    };
-
-    if !waiting
+    if !self.words_wait(chat_id)
       && !given_back
       && let Some(talk) = self.0.receiver.live_talks().talk_in(chat_id, self.agent())
     {
@@ -51,6 +39,44 @@ impl Conversations {
     }
 
     self.0.receiver.news().think_rounds(chat_id, false);
+  }
+
+  fn words_wait(&self, chat_id: i64) -> bool {
+    let state = self.state();
+    let unread = state
+      .active
+      .get(&chat_id)
+      .is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty());
+
+    unread
+      || state.queue.contains_key(&chat_id)
+      || state.delivering.values().any(|delivery| delivery.chat_id == chat_id)
+  }
+
+  // What a round answering the talk leaves of its news and its telling: `text` its own where it succeeded,
+  // `asked` whether it carried the pause's line and `heard` whether it took words of the room.
+  pub(super) fn told_in_talk(&self, chat_id: i64, text: Option<&str>, asked: bool, heard: bool) {
+    let receiver = &self.0.receiver;
+    let Some(talk) = receiver.live_talks().floor_in(chat_id, self.agent()) else {
+      return;
+    };
+    let ends_on = |word| text.is_some_and(|text| talk_pause::ends_on(text, word));
+    let policy = &CHAT_ROUND.live_lane;
+
+    if ends_on(&policy.more_word) {
+      // A pause's ask already holds them as left, with what he said since it.
+      if !asked {
+        talk.floor.news_left();
+      }
+    } else if asked && text.is_some() && !heard {
+      talk.floor.news_told();
+    }
+
+    // Words still waiting get a round of their own, which says what comes next.
+    let goes_on = ends_on(&policy.next_word) && !self.words_wait(chat_id) && !talk.floor.handing();
+
+    talk.floor.piece_due(goes_on);
+    talk_pause::noted(receiver, &talk);
   }
 
   /// Every word of a room's waiting in this lane taken out of it, oldest first, each with what its road said of

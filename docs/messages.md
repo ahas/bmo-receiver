@@ -324,11 +324,16 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell, each
   naming what it is about (`about`, refused without it) and whether waiting costs the person (`urgent`). A picture,
   a file or a voice note goes out, and the talk's session is told it did.
-- **A talk that pauses** wakes the session answering it once, where that session was handed instructions since it was
-  last asked: with no words being heard, no line held for a decision, no round of its working and the latest words of
-  either side over for the policy's `pause_ms`, it is asked for the news it still holds. Words said aloud are taken
-  to sound for `spoken_char_ms` a letter, a held line only once it is let go. Housekeeping rows, a renewed note and
-  urgent words mark nothing.
+- **A talk that pauses** wakes the session answering it where it may hold news: with no words being heard, no line
+  held for a decision, no round of its working and the latest words of either side over for the policy's `pause_ms`,
+  it is asked for one piece of the news it holds. Words said aloud are taken to sound for `spoken_char_ms` a letter,
+  a held line only once it is let go. Housekeeping rows, a renewed note and urgent words mark nothing.
+- **News left untold** is what a round's text ending on the whole line `more_word` says is left, and what an ask that
+  failed, or that his words reached, was for. It is asked for again at the first pause after he has spoken; rows newly
+  handed over are asked for at the next pause.
+- **A telling he asked to hear on** ends its round's text on the whole line `next_word`: after `piece_ms` of quiet the
+  session is told once to say the next piece, unless he spoke meanwhile. Both words are the receiver's alone, read
+  with their case and a closing full stop aside.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
   what it holds, telling a room only what the loop's news would.
@@ -337,7 +342,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **The room's situation note** as it stands rides the opening note, with no wait on the working session, and one
   renewed while the talk stands is handed to the talk's session (`docs/instruction.md`, 「The situation note」).
 - **The talk's end** hands the working session one row: the talk session's summary, or the talk's lines where there is
-  none.
+  none. A talk is summed up where he said `summary_parts` parts, or where its session may hold news he has not heard,
+  which the summary names for the working session to write to him.
 
 With `liveExchange` off nothing passes either way: `talk_report` is refused, no row is written, and what the working
 session says into the room goes out written, `speak` among it.

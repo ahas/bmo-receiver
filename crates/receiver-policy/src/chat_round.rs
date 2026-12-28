@@ -73,6 +73,12 @@ pub struct LiveLane {
   pub spoken_char_ms: u64,
   /// What the session is asked then.
   pub pause: String,
+  /// How long after the latest words the next piece is asked for, and what the session is told then.
+  pub piece_ms: u64,
+  pub piece: String,
+  /// The whole last lines of a round's text that say news is left untold, and that a piece is still to come.
+  pub more_word: String,
+  pub next_word: String,
   /// `{room}` the chat.
   pub own_session: String,
   pub again: String,

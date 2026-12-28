@@ -442,6 +442,13 @@ impl Conversations {
       let given_back = left && (pushed || !record.took.is_empty());
 
       self.thought(chat_id, given_back);
+
+      let text = asked.as_ref().ok().map(|reply| crate::form::strip_prompt_scaffolding(&reply.text));
+      let pause = &CHAT_ROUND.live_lane.pause;
+      let asked_news = instructions.contains(pause)
+        || carried.as_ref().is_some_and(|carried| carried.pushed_instructions.contains(pause));
+
+      self.told_in_talk(chat_id, text.as_deref(), asked_news, pushed || !record.took.is_empty());
     }
 
     let mut pushed: Vec<Inbound> = vec![];

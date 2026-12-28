@@ -341,7 +341,13 @@ sounded_within_ms = 600000
 pause_ms = 5000
 pause_look_ms = 500
 spoken_char_ms = 150
-pause = "[live-talk] The talk has gone quiet. Tell the unrelated news you still hold, together, then go back to what you two were on. Finds for what he asked still go one at a time. Holding nothing, say nothing."
+pause = "[live-talk] The talk is quiet. Unless he is busy, tell one piece of the news you hold and stop. Some left: end with the one word more. None: say nothing."
+# Sent `piece_ms` after the latest words ended, where a round ended with `next_word`: the next piece of what he asked to hear on.
+piece_ms = 800
+piece = "[live-talk] That piece is said. Say the next."
+# The whole last lines a round of the talk ends on: news it has not told, and a telling with a piece still to come.
+more_word = "more"
+next_word = "next"
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."
@@ -350,8 +356,8 @@ lines_head = "[live-talk] The room's latest lines:"
 since_head = "[live-talk] Said in the room since your last talk:"
 note_head = "[live-talk] The working session's note on the room:"
 note_renewed = "[live-talk] The working session renewed its note on the room. Do not answer this now: answer about the work from it, and bring up what it says to tell or ask him when the talk comes to it.\n{note}"
-summary_ask = "[live-talk] The talk is over. As your answer, with no tool, write its summary for the working session: what was talked about, what was settled, what was asked and which of it you passed already, what you promised, what is left open, and how he seemed where it matters."
-summary_row = "The live talk in this room ended. Its summary, from the talk's own session, follows: answer none of it aloud, and do what it asks only where that was not passed already.\n{summary}"
+summary_ask = "[live-talk] The talk is over. Answer, with no tool, with its summary for the working session: what was talked about, settled and asked, what of that you passed already, what you promised, what is open, news he has not heard, and how he seemed where it matters."
+summary_row = "The live talk in this room ended. Its talk session's summary follows: answer none of it aloud, do what it asks unless passed already, and write him the news he has not heard.\n{summary}"
 summary_sounds = "Heard in the talk and not in the summary, sounds: {sounds}"
 summary_sound = "{names} (message {id})"
 lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, and do not do again what was handed over during the talk.\n{lines}"

@@ -84,9 +84,22 @@ struct Said {
   given_up: VecDeque<i64>,
   // The lines let go after a hold, each with the part it was held for and when.
   kept: VecDeque<(i64, Kept)>,
-  // When the latest words of either side are taken to have ended, and whether the session answering may hold news.
+  // When the latest words of either side are taken to have ended.
   still: Option<Instant>,
-  holding: bool,
+  // News handed to the session answering and not yet asked for; news asked for and not known to be all told;
+  // whether he has spoken since that ask; and whether the next piece of a telling is due.
+  fresh: bool,
+  left: bool,
+  spoke: bool,
+  piece: bool,
+  watched: bool,
+}
+
+/// What a quiet talk's session is to be asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Due {
+  News,
+  Piece,
 }
 
 /// How a held line came to be let go.
@@ -524,17 +537,86 @@ impl Floor {
     self.change(|said| said.ends(sounding(words)));
   }
 
-  /// The session answering may hold news from now; whether it held none before.
-  pub fn hold_news(&self) -> bool {
+  /// The session answering may hold news from now.
+  pub fn hold_news(&self) {
     self.change(|said| {
       said.still.get_or_insert_with(Instant::now);
-      !std::mem::replace(&mut said.holding, true)
-    })
+      said.fresh = true;
+    });
   }
 
-  /// The session was asked for the news it holds.
+  /// The session was asked for the news it holds, which stays untold until a round says otherwise.
   pub fn news_asked(&self) {
-    self.change(|said| said.holding = false);
+    self.change(|said| {
+      said.fresh = false;
+      said.left = true;
+      said.spoke = false;
+    });
+  }
+
+  /// The session has news left, to be asked for once he has spoken again.
+  pub fn news_left(&self) {
+    self.change(|said| {
+      said.left = true;
+      said.spoke = false;
+    });
+  }
+
+  /// Nothing asked for is left untold.
+  pub fn news_told(&self) {
+    self.change(|said| said.left = false);
+  }
+
+  /// The news was handed on as the talk ended.
+  pub fn news_handed_on(&self) {
+    self.change(|said| {
+      said.fresh = false;
+      said.left = false;
+    });
+  }
+
+  /// Whether the session may hold news he has not heard.
+  pub fn news_unheard(&self) -> bool {
+    let said = self.said.borrow();
+
+    said.fresh || said.left
+  }
+
+  /// Whether the next piece of a telling is due from now.
+  pub fn piece_due(&self, due: bool) {
+    self.change(|said| said.piece = due);
+  }
+
+  /// The session was asked for its next piece.
+  pub fn piece_asked(&self) {
+    self.piece_due(false);
+  }
+
+  /// Whether words are on their way to the lane that answers.
+  pub fn handing(&self) -> bool {
+    self.said.borrow().asked.as_ref().is_some_and(|asked| asked.handing)
+  }
+
+  /// Whether the caller is to watch for the talk's pauses, as nothing does yet.
+  pub fn watch(&self) -> bool {
+    self.change(|said| !std::mem::replace(&mut said.watched, true))
+  }
+
+  /// What is to be asked, the talk quiet for the span it takes.
+  pub fn due(&self, pause: Duration, piece: Duration) -> Option<Due> {
+    let (due, after) = {
+      let said = self.said.borrow();
+
+      if said.piece {
+        (Due::Piece, piece)
+      } else if said.fresh || (said.left && said.spoke) {
+        (Due::News, pause)
+      } else {
+        return None;
+      }
+    };
+
+    self.quiet_for(after).then_some(due)
   }
 
   /// Whether no words are being heard, no line is held undecided and the latest words ended at least `pause` ago.
@@ -562,6 +644,7 @@ impl Floor {
       said.last_part = Some(part.message);
       said.answered = std::mem::take(&mut said.sounded_since) || part.cut.is_some();
       said.unsounded.retain(|line| part.cut.is_none() || line.message != part.cut);
+      said.spoke = true;
 
       if !part.holds {
         remember(&mut said.bare, part.message);
@@ -575,6 +658,7 @@ impl Floor {
       }
 
       said.parts += 1;
+      said.piece = false;
       said.latest = Some(Latest {
         message: part.message,
         words: part.words.to_owned(),

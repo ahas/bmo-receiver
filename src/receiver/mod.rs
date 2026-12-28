@@ -626,7 +626,7 @@ pub struct Receiver {
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_away: Duration,
   talk_pace: (Duration, Duration),
-  pause_pace: (Duration, Duration),
+  pause_pace: (Duration, Duration, Duration),
   note_wait: Duration,
   live_voices: crate::chat::voices::Voices,
 }
@@ -822,6 +822,7 @@ impl Receiver {
       ),
       pause_pace: (
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.pause_ms),
+        Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.piece_ms),
         Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.pause_look_ms),
       ),
       live_voices: Default::default(),
@@ -1129,9 +1130,10 @@ impl Receiver {
     self
   }
 
-  /// The same receiver, taking a talk as paused once quiet for `pause`, looked for every `look`.
-  pub fn pausing_talks_after(mut self, pause: Duration, look: Duration) -> Self {
-    self.pause_pace = (pause, look);
+  /// The same receiver, taking a talk as paused once quiet for `pause`, and for `piece` where the next piece of
+  /// a telling is due, each looked for every `look`.
+  pub fn pausing_talks_after(mut self, pause: Duration, piece: Duration, look: Duration) -> Self {
+    self.pause_pace = (pause, piece, look);
     self
   }
 
@@ -1163,7 +1165,7 @@ impl Receiver {
   }
 
   /// How long a talk is quiet before it counts as paused, and how often that is looked for.
-  pub fn pause_pace(&self) -> (Duration, Duration) {
+  pub fn pause_pace(&self) -> (Duration, Duration, Duration) {
     self.pause_pace
   }
 
