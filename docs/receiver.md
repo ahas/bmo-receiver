@@ -42,7 +42,9 @@ flowchart TD
   - the instruction pass over every agent's rows (`docs/bmo-window.md`, 「The agent's queue」): each row handed to
     its room's conversation on the tick and at once where a row was queued, cold wakes paced, the rows that ride
     a round handed to it as it starts, and, as the receiver starts, every row a stopped round left handed and
-    unsettled made pending again;
+    unsettled made pending again, those a round taken up holds apart;
+  - the rounds a restart found working, taken up before any route serves (`docs/bmo-window.md`, 「Quiet
+    instruction」);
   - the rest's telling (`docs/voiced-notices.md`, 「Rest and a run's fall」): a usage limit and its lifting said in the
     rooms they concern, in a task of its own that nothing else waits for;
   - the restart (`docs/voiced-notices.md`, 「What each path says」): a rest lifted past its end, the words it held

@@ -27,6 +27,7 @@ titled_item = "the job for TODO #{item} \"{title}\""
 no_item = "a job with no TODO item"
 job = "the deployment was run by {job}, which is still at work and sends its own report when it ends"
 cut_round = "it cut a chat round that was running; what that round had read is handed back after the restart"
+round_went_on = "the chat round that was running went on through the restart; nothing it had read is handed again"
 cut_job = "it cut a job that was running; the job's own report follows when it ends"
 cut_none = "no chat round or job was cut"
 

@@ -23,7 +23,7 @@ use crate::chat::instructions::{Pass, Rooms};
 use crate::chat::overtime::Overtime;
 use crate::chat::reset::Resets;
 use crate::chat::restart::keep as keep_restart;
-use crate::chat::runner::Runner;
+use crate::chat::runner::{Runner, TakenUpRounds};
 use crate::config::Config;
 use crate::data_root::DataRoot;
 use crate::events::Events;
@@ -272,7 +272,7 @@ pub fn hearing(standing: &Standing) -> Hearing {
 /// every agent's rows, the conversations' own clock, the telling of the rest's lines and the restart; the chat
 /// services' profile pictures taken once; the agency's events, heard for as long as the service runs; and the
 /// double's slots the store kept before its migration, `left`, given back once.
-pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
+pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>, taken: TakenUpRounds) {
   let watching = standing.receiver.clone();
   let releasing = standing.receiver.clone();
 
@@ -309,10 +309,10 @@ pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>) {
   crate::chat::talk_review::due::keep(standing.receiver.clone());
   crate::open_files::keep();
   crate::receiver::resends::keep_trying(standing.receiver.clone());
-  standing.pass.clone().keep();
+  standing.pass.clone().keep(taken.rows);
   standing.conversations.clone().keep_clocks();
   standing.runner.keep_watch();
   crate::receiver::wake::rest::keep(standing.receiver.clone());
-  keep_restart(standing.receiver.clone(), standing.runner.clone());
+  keep_restart(standing.receiver.clone(), standing.runner.clone(), taken.rounds);
   hearing(standing).keep(standing.receiver.units().agency.clone());
 }

@@ -93,7 +93,8 @@ agent that answers the room says the line.
      `fresh_minutes`). The same facts the deployment briefing names, so the two never contradict. When a job
      is still running or will report, the notice says so, and the session neither summarises the work nor
      calls it finished: the job's own report does that once. A round the restart cut is named as cut, and what
-     it had read is handed back after the restart.
+     it had read is handed back after the restart. Where a round working through the restart was taken up, the
+     notice says it went on and that nothing it had read is handed again, unless a job was cut.
   3. The back notice after a deployment rides for good: the deployment's outcome fact (`deployed`, or
      the way it stopped short) follows within seconds and opens the one round the restart costs, with the back
      notice and the queue standing at start-up in it. A restart no deployment announced opens its own round.

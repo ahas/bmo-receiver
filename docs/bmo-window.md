@@ -185,13 +185,18 @@ that session without the room hearing it.
   the send carries it. It is settled (`delivered_at`, and the round that settled it) only once its round
   ended, after the send that carried it ended answered in the session that received
   its text. Every other end returns the row to pending with its carrying cleared: a round that failed, a restart
-  of the receiver, a round that ended before any send carried the row. A row that is not to be carried is let go: kept
+  of the receiver that the round did not go on through, a round that ended before any send carried the row. A row that is not to be carried is let go: kept
   on the table, settled with the reason it went (`let_go`) and no round — a newer row of its kind replaced it,
   its producer withdrew it, no send could ever take it, a stop asked of its round ended it, a reset cut its agent
   off, or its failures reached the limit. No send could ever take a row whose agent the agency registers no
   supervisor of, whose room its agent does not answer, whose room is read-only or archived, or whose agent's account
   has left. An agent the receiver has not woken since it started holds no conversations yet, and that is no reason:
   its row makes them and is handed as any other.
+- **A round goes on through a restart of the receiver** where its send's run can be named: before anything is
+  served or requeued, the receiver stands the round up again from its record (`docs/store.md`,
+  `working_round:<round>`) under its own name, follows the run to its end with nothing sent again, and hands
+  nothing the round already holds a second time. A record with no session or no run is let go, and its rows and
+  words are handed back as a failed round's are.
 - **A row carries its cause:** a room reply, which answers something a room or the owner asked and opens its
   round on a session past its cache lifetime too, or housekeeping, a record for the agent alone that waits there
   for a round something else opens (`docs/wake.md`, 「Quiet instructions」). The producer names it on the row; a

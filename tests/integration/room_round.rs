@@ -955,7 +955,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   let pass = Pass::new(round.standing.receiver.clone(), rooms);
 
   round.standing.receiver.hold_pass(pass.clone());
-  pass.keep();
+  pass.keep(vec![]);
 
   // The word's round fails, and the failure order the break raises opens two more, which fail the same way:
   // the first word goes read with the second of them, and the order is let go with the third.
@@ -1022,7 +1022,7 @@ async fn words_said_while_the_limiting_round_works_wait_for_the_next_round_and_a
   let pass = Pass::new(round.standing.receiver.clone(), rooms);
 
   round.standing.receiver.hold_pass(pass.clone());
-  pass.keep();
+  pass.keep(vec![]);
 
   // The word's round and the order's first fail alike; the order's second reaches the word's limit while a
   // second word comes in.
@@ -1085,7 +1085,7 @@ async fn the_lane_and_a_row_written_meanwhile_open_the_waiting_words_round_once(
   let pass = Pass::new(round.standing.receiver.clone(), rooms);
 
   round.standing.receiver.hold_pass(pass.clone());
-  pass.keep();
+  pass.keep(vec![]);
 
   round.hear(1, FIRST).await;
   until("the order's last send", || {

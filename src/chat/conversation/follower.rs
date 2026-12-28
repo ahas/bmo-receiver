@@ -228,22 +228,28 @@ impl Follower {
     }
   }
 
-  /// Whether the round's own send holds an answer relayed out of another room in its prompt.
+  /// Whether the round opens holding what came from another room: an answer relayed out of one among its rows, or,
+  /// in a round taken up, another room's words pushed into it.
   pub async fn opens_on_relay(&self) -> bool {
-    let own = {
+    let (rows, elsewhere) = {
       let state = self.conversations.state();
 
       state
         .active
         .get(&self.chat_id)
         .and_then(|conv| conv.carried.as_ref())
-        .map(|carried| carried.own.clone())
+        .map(|carried| {
+          let rows: Vec<i64> = carried.own.iter().chain(&carried.settling).copied().collect();
+
+          (rows, carried.shown.iter().any(|word| word.chat_id != self.chat_id))
+        })
         .unwrap_or_default()
     };
 
-    crate::chat::instructions::brought(self.conversations.0.receiver.db(), self.chat_id, &own)
-      .await
-      .brought_in
+    elsewhere
+      || crate::chat::instructions::brought(self.conversations.0.receiver.db(), self.chat_id, &rows)
+        .await
+        .brought_in
   }
 
   /// The session and run carrying the round, where one is named.

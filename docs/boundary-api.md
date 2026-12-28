@@ -103,7 +103,7 @@ no room carries a tone layer.
   never by a word of its name, however long it has run. It asks the agency for the runs still open and counts
   every send the receiver carries, the run naming its `round`: each send the receiver makes names one, its
   round's, or one of its own for a send outside any round (a console talk, the keeper's touch), and a restart cuts
-  the following of each. A run naming no round is no send of the receiver's: a job's run names its room and no
+  the following of each, a round's being taken up again after it (`docs/bmo-window.md`, 「Quiet instruction」). A run naming no round is no send of the receiver's: a job's run names its room and no
   round, and the agency answers `jobId` on no run, so a room is no sign of a chat round. The agency
   opens no run for a round a supervisor handed to a double of the agency's double role, so where the store
   `quiet` reads still keeps the table of such slots (`double_slots`), each slot in it counts as a round under

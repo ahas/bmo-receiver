@@ -15,6 +15,7 @@ mod round;
 mod round_lock;
 mod seams;
 mod stalled;
+mod taken_up;
 mod talk;
 mod unread;
 
@@ -53,6 +54,7 @@ use tokio::task::{AbortHandle, JoinHandle};
 pub use answering::{Answering, AnsweringRound, HeardMessage, Lines};
 use follower::left_waiting;
 pub use follower::{Follower, told_as, unanswered};
+use queue::Shown;
 use quiet::{QuietMark, Stood};
 use round::Carriage;
 use round_lock::{RoundGuard, RoundLock};
@@ -616,6 +618,11 @@ impl Conversations {
     QueueHold {
       _held: self.0.queue_hold.clone().write_owned().await,
     }
+  }
+
+  /// Whether the room's conversation holds the message: taken into a round, waiting or waited on.
+  pub fn holds(&self, chat_id: i64, message_id: i64) -> bool {
+    self.state().active.get(&chat_id).is_some_and(|conv| conv.seen.contains(&message_id))
   }
 
   /// The agent whose conversations these are.
@@ -1449,10 +1456,25 @@ impl Conversations {
   /// The line `message_id` of the room has been summarised by `brief`: its round's end speaks no opening in its
   /// place.
   pub fn briefed(&self, chat_id: i64, message_id: i64) {
-    if let Some(conv) = self.state().active.get_mut(&chat_id)
-      && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == Some(message_id))
-    {
-      conv.last_line = None;
+    let summarised = match self.state().active.get_mut(&chat_id) {
+      Some(conv)
+        if conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == Some(message_id)) =>
+      {
+        conv.last_line = None;
+
+        if let Some(kept) = conv.carried.as_mut().and_then(|carried| carried.kept.as_mut()) {
+          kept.briefed = Some(message_id);
+        }
+
+        true
+      }
+      _ => false,
+    };
+
+    if summarised {
+      let this = self.clone();
+
+      tokio::spawn(async move { this.keep_round(chat_id).await });
     }
   }
 

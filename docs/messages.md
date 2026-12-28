@@ -625,7 +625,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   the failure order among them — the lane opens that round itself once the repeat window has passed, and says so;
   a send refused because the session is in another send is no failure, since the round waits for that
   send and sends its own again (`docs/bmo-window.md`, 「Every road into the agent」). They are kept by the running service alone:
-  after a restart the backlog finds them unread.
+  after a restart the backlog finds them unread. The words a round that goes on through the restart holds are
+  its own still (`docs/bmo-window.md`, 「Quiet instruction」).
 - **Words a replaced session left unanswered are the fresh session's.** Where the agent's one session is replaced
   or handed off, the words it never answered — given back by a failed round, buffered for a round still to come,
   or arrived while the handover held the agent's round — go to the fresh session's first send in their room as
@@ -648,7 +649,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   of those lines that wakes it by the one rule a message is judged by (`docs/wake.md`), judged as the scan runs,
   and sent within the policy's while (`chat-round.toml`, `[backlog]`, `within_minutes`, six hours), opens its
   round. The round takes that line and every unread line after it, as a live round takes the words that came after
-  the call that woke it, so the words a round cut by the restart held are handed again whole. A line older than
+  the call that woke it, so the words a round cut by the restart held are handed again whole, and those a round
+  taken up holds are left out. A line older than
   the while wakes nothing, so a restart never answers a call gone cold, and the lines before the first waking one
   open no round: they are read once a round's read mark passes them.
 - **The same scan runs as a rest lifts** (`docs/receiver.md`, 「Where it stands」): no room is read past the words

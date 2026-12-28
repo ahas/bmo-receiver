@@ -1184,15 +1184,19 @@ pub async fn take_back(
 
 /// What a stopped process left handed and unsettled goes back to pending before anything is delivered, its
 /// carrying cleared and each whose text a session received marked as handed before; no row is dropped, however
-/// often a restart cut it off.
-pub async fn requeue_interrupted(db: &DatabaseConnection) -> Result<(), Fault> {
+/// often a restart cut it off. The rows `held`, which a round taken up carries on with, are left as they stand.
+pub async fn requeue_interrupted(db: &DatabaseConnection, held: &[i64]) -> Result<(), Fault> {
   let rows = all(
     db,
     r#"SELECT "id" FROM "instructions" WHERE "handed_at" IS NOT NULL AND "delivered_at" IS NULL ORDER BY "id""#,
     vec![],
   )
   .await?;
-  let ids: Vec<i64> = rows.iter().filter_map(|row| row.try_get::<i64>("", "id").ok()).collect();
+  let ids: Vec<i64> = rows
+    .iter()
+    .filter_map(|row| row.try_get::<i64>("", "id").ok())
+    .filter(|id| !held.contains(id))
+    .collect();
   let requeued = returned(db, &ids).await?;
 
   if !requeued.is_empty() {
@@ -1567,12 +1571,12 @@ impl Pass {
   /// The pass for as long as the process stands: the rows a stopped process left handed made pending first,
   /// then a pass at once and one each tick after — at the gap where a cold wake was held — brought forward by
   /// a kick or by a row newer than any seen.
-  pub fn keep(self: Arc<Self>) {
+  pub fn keep(self: Arc<Self>, held: Vec<i64>) {
     let policy = &CHAT_ROUND.instructions;
     let watching = self.clone();
 
     tokio::spawn(async move {
-      if let Err(why) = requeue_interrupted(self.receiver.db()).await {
+      if let Err(why) = requeue_interrupted(self.receiver.db(), &held).await {
         eprintln!("instructions: {}", why.detail);
       }
 

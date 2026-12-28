@@ -714,6 +714,40 @@ pub async fn mark_message_round(
   .map(drop)
 }
 
+/// A line a round said, as its room keeps it.
+pub struct RoundLine {
+  pub chat_id: i64,
+  pub message_id: i64,
+  pub text: String,
+  /// The road it went on.
+  pub via: String,
+}
+
+/// The lines a round said, in any room, in the order they were written down.
+pub async fn lines_of_round(db: &DatabaseConnection, round: &str) -> Result<Vec<RoundLine>, Fault> {
+  let rows = all(
+    db,
+    &format!(
+      r#"SELECT "chat_id", "message_id", "text", "via" FROM "messages"
+         WHERE "round" = $1 AND {SPOKEN} ORDER BY "rowid""#
+    ),
+    vec![round.into()],
+  )
+  .await?;
+
+  rows
+    .iter()
+    .map(|row| {
+      Ok(RoundLine {
+        chat_id: row.try_get("", "chat_id")?,
+        message_id: row.try_get("", "message_id")?,
+        text: row.try_get("", "text")?,
+        via: row.try_get::<Option<String>>("", "via")?.unwrap_or_default(),
+      })
+    })
+    .collect()
+}
+
 /// The title the room goes by, where it has one.
 pub async fn chat_title(db: &DatabaseConnection, chat_id: i64) -> Result<Option<String>, Fault> {
   let row =

@@ -273,7 +273,10 @@ async fn serve(config: &Config) -> Result<(), String> {
     eprintln!("bmo-receiver: the talks left open were not handed over: {}", why.detail);
   }
 
-  keep(&standing, left);
+  // Before any route serves, any row is requeued and any backlog is read, so a round still going holds its own.
+  let taken = standing.runner.take_up_kept().await;
+
+  keep(&standing, left, taken);
 
   // The keys are written at the first start, and what waits for other servers is sent beside the serve.
   if let Some(federation) = standing.receiver.federation() {

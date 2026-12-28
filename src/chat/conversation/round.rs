@@ -11,6 +11,8 @@ pub(super) struct Carriage {
   pub began: i64,
   pub asking: Asking,
   pub follower: Follower,
+  // Whose words the round holds, written down until it ends.
+  pub answering: AnsweringRound,
   pub told: Option<output_language::Told>,
   pub briefed: Option<room_brief::Told>,
 }
@@ -172,7 +174,7 @@ impl Conversations {
   }
 
   // The read position moves to the newest message the round carries.
-  async fn consume(&self, chat_id: i64, batch: &[Inbound]) {
+  pub(super) async fn consume(&self, chat_id: i64, batch: &[Inbound]) {
     if batch.is_empty() {
       return;
     }
@@ -293,7 +295,7 @@ impl Conversations {
       answering = answering.unattributed();
     }
 
-    let _answering = self.begin_answering(answering, lines.messages);
+    let answering = self.begin_answering(answering, lines.messages);
     let via = self.road_of(chat_id, &batch, &roads).await?;
 
     // The note of this room as it stands is kept on the messages the round judges, for the console's record. No
@@ -387,6 +389,7 @@ impl Conversations {
       began,
       asking,
       follower,
+      answering,
       told: composed.told,
       briefed: composed.briefed,
     };
@@ -409,9 +412,11 @@ impl Conversations {
       began,
       asking,
       follower,
+      answering,
       told,
       briefed,
     } = carriage;
+    let _answering = answering;
     let receiver = self.receiver();
     let talking = self.live_room().is_some();
     let started = asking.began;

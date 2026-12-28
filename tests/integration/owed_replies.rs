@@ -275,7 +275,7 @@ async fn a_round_settles_only_the_rows_a_send_carried_and_a_restart_deletes_none
   // A restart gives back a row it cut off however often it did, and deletes none.
   for _ in 0..4 {
     carried_by(scratch.db(), &[cut], "session-a").await.unwrap();
-    requeue_interrupted(scratch.db()).await.unwrap();
+    requeue_interrupted(scratch.db(), &[]).await.unwrap();
     handed(&scratch, cut).await;
   }
 

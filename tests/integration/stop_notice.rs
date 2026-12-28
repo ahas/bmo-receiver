@@ -128,7 +128,7 @@ async fn the_restart_back_notice_goes_to_every_administrators_private_room() {
   let standing = unrun(scratch.db(), DataRoot::new(data.path()), vec![], deployment());
 
   standing.agency.registering(vec![registration(AGENT, "Agent A", vec![], None)]);
-  queue_back_notice(&standing.receiver).await;
+  queue_back_notice(&standing.receiver, 0).await;
 
   assert_eq!(
     scratch
@@ -137,6 +137,26 @@ async fn the_restart_back_notice_goes_to_every_administrators_private_room() {
     [format!("restart-back {OWNER}")],
     "the back notice stands in the owner's private room"
   );
+}
+
+#[tokio::test]
+async fn the_back_notice_says_a_round_went_on_where_one_was_taken_up_over_a_recorded_cut() {
+  let scratch = Scratch::new().await;
+  let data = TempDir::new().unwrap();
+  let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
+
+  record(&scratch, json!({ "unit": "unit-a", "cut": "round", "at": bmo_receiver::now_ms() })).await;
+  queue_back_notice(&standing.receiver, 1).await;
+
+  let notices = scratch
+    .texts(r#"SELECT "text" FROM "instructions" WHERE "kind" = 'restart-back'"#)
+    .await;
+
+  assert!(
+    notices.iter().all(|notice| notice.contains(&RESTART.deployed.round_went_on)),
+    "{notices:?}"
+  );
+  assert!(!notices.is_empty());
 }
 
 #[tokio::test]
@@ -162,7 +182,7 @@ async fn the_back_notice_says_a_round_was_cut_when_a_handed_row_was_left_behind(
     )
     .await;
 
-  queue_back_notice(&standing.receiver).await;
+  queue_back_notice(&standing.receiver, 0).await;
 
   let told = scratch
     .texts(r#"SELECT "text" FROM "instructions" WHERE "kind" = 'restart-back'"#)

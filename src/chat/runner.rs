@@ -7,13 +7,17 @@
 //! keeper's touch and a typed line go to the main lane of the supervisor the default answerer setting names as each
 //! comes (docs/api.md, 「Supervisors」).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
 
-use super::conversation::{BoxFuture, Conversations, Failure, Hooks, Talking, Timings, Touching, Typing};
+use super::attach::answered_within;
+use super::conversation::kept::{self, Kept};
+use super::conversation::{
+  BoxFuture, Conversations, Failure, GoingRun, Hooks, Talking, Timings, Touching, Typing,
+};
 use super::lane::Lane;
 use super::talk::{TalkFailure, TalkRequest};
 use super::talk_lane::Word;
@@ -23,6 +27,48 @@ use crate::now_ms;
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::room_record::RoomForget;
 use crate::room_record::forget::Forgetting;
+
+/// The rounds taken up as the service started: how many, and the instruction rows they hold.
+#[derive(Debug, Default)]
+pub struct TakenUpRounds {
+  pub rounds: usize,
+  pub rows: Vec<i64>,
+}
+
+// The run that carries a kept round: the one its record names, or the newest the agency holds under its name. None
+// where no send of it had a session, or no run of it can be named.
+async fn going_run(receiver: &Receiver, record: &Kept) -> Option<GoingRun> {
+  let session = record.session.clone()?;
+
+  if let Some(run) = record.run.clone() {
+    return Some(GoingRun {
+      session,
+      run,
+      mark: record.mark,
+    });
+  }
+
+  let agency = receiver.units().agency.clone();
+  let runs = agency.round_runs(&record.round);
+  let run = answered_within(receiver.answer_within(), "the round's runs", runs)
+    .await
+    .inspect_err(|why| eprintln!("bmo-receiver: the runs of {} were not read: {why}", record.round))
+    .ok()?
+    .into_iter()
+    .max()?;
+
+  Some(GoingRun {
+    session,
+    run: run.to_string(),
+    mark: None,
+  })
+}
+
+async fn let_go(receiver: &Receiver, round: &str) {
+  if let Err(why) = kept::forget(receiver.db(), round).await {
+    eprintln!("bmo-receiver: the record of round {round} was not forgotten: {}", why.detail);
+  }
+}
 
 /// Every conversational agent's conversations: cloned freely, every clone the same.
 #[derive(Clone)]
@@ -217,6 +263,51 @@ impl Runner {
       .values()
       .cloned()
       .collect()
+  }
+
+  /// The rounds a stopped process left working, taken up again before anything is served or handed: each lane's
+  /// newest record whose run is named stood up and followed on, every other record let go, so its round is left to
+  /// the requeue and the backlog.
+  pub async fn take_up_kept(&self) -> TakenUpRounds {
+    let receiver = &self.0.receiver;
+    let records = kept::read_all(receiver.db()).await.unwrap_or_else(|why| {
+      eprintln!("bmo-receiver: the rounds left working were not read: {}", why.detail);
+
+      vec![]
+    });
+    let mut newest: BTreeMap<String, (Kept, GoingRun)> = BTreeMap::new();
+
+    for record in records {
+      let Some(going) = going_run(receiver, &record).await else {
+        let_go(receiver, &record.round).await;
+        continue;
+      };
+      let older = match newest.get(&record.lane) {
+        Some((standing, _)) if standing.began > record.began => Some(record),
+        _ => newest.insert(record.lane.clone(), (record, going)).map(|(older, _)| older),
+      };
+
+      if let Some(older) = older {
+        let_go(receiver, &older.round).await;
+      }
+    }
+
+    let mut taken = TakenUpRounds::default();
+
+    for (lane, (record, going)) in newest {
+      let round = record.round.clone();
+      let rows: Vec<i64> = record.own_rows.iter().chain(&record.pushed_rows).copied().collect();
+
+      if self.of(&lane).take_up(record, going).await {
+        taken.rounds += 1;
+        taken.rows.extend(rows);
+      } else {
+        eprintln!("bmo-receiver: round {round} was not taken up, the lane's round being held");
+        let_go(receiver, &round).await;
+      }
+    }
+
+    taken
   }
 
   /// Every lane looked at for words that stand still, at `now` in epoch milliseconds.

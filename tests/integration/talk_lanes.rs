@@ -949,7 +949,7 @@ async fn rows_addressed_to_the_two_lanes_reach_each_its_own_and_are_never_let_go
     talk.handed_at(Some(1)).await;
   }
 
-  instructions::requeue_interrupted(db).await.unwrap();
+  instructions::requeue_interrupted(db, &[]).await.unwrap();
   assert_eq!(talk.riding().await.len(), 2, "both wait again");
   talk.pass().await;
   talk.reaches("a result for the talk").await;

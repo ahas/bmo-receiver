@@ -24,6 +24,9 @@ use crate::receiver::{Inbound, Receiver, Room, rows};
 use crate::store::{Fault, settings};
 use crate::{all, now_ms, one, run};
 
+// How a restart's reason says that a round working through it went on.
+const WENT_ON: &str = "went-on";
+
 // The setting a deployment records why it restarts under.
 const REASON_KEY: &str = "restart_reason";
 
@@ -227,6 +230,7 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
   }
 
   let cut = match reason["cut"].as_str() {
+    Some(WENT_ON) => &said.round_went_on,
     Some("round") => &said.cut_round,
     Some("job") => &said.cut_job,
     _ if reason["roundCut"].as_bool() == Some(true) => &said.cut_round,
@@ -244,8 +248,8 @@ pub fn back_notice(reason: Option<&Value>) -> Voiced {
   }
 }
 
-/// The owner's back notice queued as the process starts.
-pub async fn queue_back_notice(receiver: &Receiver) {
+/// The owner's back notice queued as the process starts, `went_on` being how many rounds were taken up.
+pub async fn queue_back_notice(receiver: &Receiver, went_on: usize) {
   let db = receiver.db();
   let own = own_deployment();
   let mut reason = take_reason(db, own.as_ref()).await;
@@ -265,6 +269,10 @@ pub async fn queue_back_notice(receiver: &Receiver) {
 
     if cut > 0 && reason["cut"].is_null() {
       reason["cut"] = json!("round");
+    }
+
+    if went_on > 0 && reason["cut"] != "job" && reason["jobCut"] != true {
+      reason["cut"] = json!(WENT_ON);
     }
   }
 
@@ -463,13 +471,20 @@ async fn serve_left(receiver: &Receiver, runner: &Runner, left: Left, since: i64
   let mut resting: Vec<&str> = vec![];
 
   for agent in &agents {
-    let words = from_first_waking(receiver, agent, &unread, room, since).await;
+    let conversations = runner.in_room(agent, chat_id).await;
+    // A round taken up holds its words already, which are not handed a second time.
+    let unheld: Vec<Inbound> = unread
+      .iter()
+      .filter(|message| !conversations.holds(chat_id, message.message_id))
+      .cloned()
+      .collect();
+    let words = from_first_waking(receiver, agent, &unheld, room, since).await;
 
     if words.is_empty() {
       continue;
     }
 
-    if runner.in_room(agent, chat_id).await.silenced(chat_id).await {
+    if conversations.silenced(chat_id).await {
       rest::note_held(receiver, agent, chat_id, &words).await;
       resting.push(agent);
       continue;
@@ -500,9 +515,9 @@ async fn serve_left(receiver: &Receiver, runner: &Runner, left: Left, since: i64
 
 /// The restart for as long as the process stands: the back notice now, the backlog once the start has settled —
 /// a rest past its end lifted first — and a rest looked for on the rest policy's clock after.
-pub fn keep(receiver: Receiver, runner: Runner) {
+pub fn keep(receiver: Receiver, runner: Runner, went_on: usize) {
   tokio::spawn(async move {
-    queue_back_notice(&receiver).await;
+    queue_back_notice(&receiver, went_on).await;
 
     tokio::time::sleep(Duration::from_millis(CHAT_ROUND.backlog.settle_ms)).await;
 
