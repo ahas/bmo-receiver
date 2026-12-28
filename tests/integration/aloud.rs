@@ -25,12 +25,16 @@ async fn front(scratch: &Scratch, answers: &[&str]) -> Front {
 }
 
 async fn said(front: &Front, text: &str, spoken: bool, within: Duration) -> String {
+  said_in(Language::English, front, text, spoken, within).await
+}
+
+async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, within: Duration) -> String {
   let receiver = front.standing.receiver.clone().wording_within(within);
   let engine: &dyn SpeechEngine = front.standing.voice.as_ref();
   let unsaid = Unsaid {
     agent: AGENT,
     text,
-    language: Some(Language::English),
+    language: Some(language),
     spoken,
     voice: "voice-a",
   };
@@ -98,10 +102,12 @@ async fn a_text_the_narrator_fails_or_answers_in_another_language_is_said_as_it_
 
   assert_eq!(said(&front, WRITTEN, false, LONG).await, WRITTEN);
 
-  for answer in ["", "디스크 하나가 가득 찼습니다."] {
+  for (language, answer) in
+    [(Language::English, ""), (Language::Korean, "The first disk is now completely full.")]
+  {
     front.standing.agency.narrations.lock().unwrap().push_back(answer.to_owned());
 
-    assert_eq!(said(&front, WRITTEN, false, LONG).await, WRITTEN, "{answer}");
+    assert_eq!(said_in(language, &front, WRITTEN, false, LONG).await, WRITTEN, "{answer}");
   }
 }
 
