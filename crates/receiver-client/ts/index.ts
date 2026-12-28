@@ -94,6 +94,7 @@ export type VoiceBriefingSwitch = Schemas["VoiceBriefingSwitch"];
 export type AccountVoiceBriefing = Schemas["AccountVoiceBriefing"];
 export type BriefingReading = Schemas["BriefingReading"];
 export type LineReading = Schemas["LineReading"];
+export type LineWords = Schemas["LineWords"];
 export type SupervisorRequest = Schemas["SupervisorRequest"];
 export type SupervisorAdded = Schemas["SupervisorAdded"];
 export type AddedRoom = Schemas["AddedRoom"];
@@ -728,6 +729,15 @@ export function receiverClient(options: ReceiverOptions) {
     async readLine(roomId: number, messageId: number, account?: number): Promise<LineReading> {
       return answered(
         await client.POST("/rooms/{roomId}/messages/{messageId}/reading", {
+          params: { path: { roomId, messageId }, query: account === undefined ? {} : { account } },
+        }),
+      );
+    },
+
+    /** `POST /rooms/{roomId}/messages/{messageId}/spoken-words`, for the account the console asks it for where it names one. */
+    async wordLine(roomId: number, messageId: number, account?: number): Promise<LineWords> {
+      return answered(
+        await client.POST("/rooms/{roomId}/messages/{messageId}/spoken-words", {
           params: { path: { roomId, messageId }, query: account === undefined ? {} : { account } },
         }),
       );

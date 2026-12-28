@@ -15,7 +15,7 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::briefing::{SWITCH, choose_whole, cut, line_opening, speak_summary};
+use bmo_receiver::chat::briefing::{SWITCH, choose_whole, cut, line_opening, speak_summary, spoken_words};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::Talk;
 use bmo_receiver::chat::runner::Runner;
@@ -2271,11 +2271,15 @@ async fn words_with_sounds_a_voice_engine_does_not_know_go_out_once_written() {
 
 // A live talk of `supervisor`'s held in that room.
 fn talks(owner: &Owner, supervisor: &str) {
+  talks_in(owner, ROOM, supervisor);
+}
+
+fn talks_in(owner: &Owner, room: i64, supervisor: &str) {
   owner.standing.receiver.live_talks().open(
     1,
     Talk {
       key: String::new(),
-      room: ROOM,
+      room,
       account: 42,
       supervisor: supervisor.to_owned(),
       sender_id: 1,
@@ -2904,4 +2908,211 @@ async fn an_agent_in_a_live_talk_is_told_on_the_talks_lane_and_another_agents_te
 
   assert_eq!(told, [format!("{AGENT} live"), "agent-b room".to_owned()]);
   owner.session.let_go();
+}
+
+// The words handed over for a line, and the language they were named in.
+type Said = (String, Option<String>);
+
+fn handed(briefing: &NewBriefing) -> Said {
+  (
+    briefing.spoken.clone().unwrap_or_else(|| briefing.text.clone()),
+    briefing.language.clone(),
+  )
+}
+
+struct FourRoads {
+  written: String,
+  narrated: String,
+  spoken: String,
+}
+
+fn four_roads() -> FourRoads {
+  let fixture: toml::Table =
+    include_str!("../fixtures/four-roads-korean.toml").parse().expect("the fixture is TOML");
+  let read = |key: &str| fixture[key].as_str().expect("a string").to_owned();
+
+  FourRoads {
+    written: read("written"),
+    narrated: read("narrated"),
+    spoken: read("spoken"),
+  }
+}
+
+// The line said with `speak`, in a live talk of the room or as a voice message, with how often the narrator was
+// asked.
+async fn said_with_speak(written: &str, narrator: &[&str], live: bool) -> (Said, usize) {
+  let owner = speaking_round().await;
+
+  narrating(&owner.standing, narrator);
+
+  if live {
+    talks_in(&owner, OWNER, AGENT);
+  }
+
+  let answer = sent(&owner, OWNER, speak(written, None)).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  until("the speech taken", || !speeches(&owner).is_empty()).await;
+
+  let said = handed(&speeches(&owner)[0]);
+  let asked = owner.standing.agency.narrated.lock().unwrap().len();
+
+  owner.session.let_go();
+
+  (said, asked)
+}
+
+// The line said in a notice round nobody scripted, as its account's summary or read whole.
+async fn said_in_a_notice_round(written: &str, narrator: &[&str], whole: bool) -> Said {
+  let owner = held_notice_round(whole).await;
+
+  narrating(&owner.standing, narrator);
+  said(&owner, written).await;
+  owner.session.let_go();
+  owner.over(1).await;
+  until("the line handed over", || !owner.standing.voice.briefed().is_empty()).await;
+
+  handed(&owner.standing.voice.briefed()[0])
+}
+
+// The line read from its sound button: as the words asked for, and as the chip's full reading.
+async fn said_by_the_button(written: &str, narrator: &[&str]) -> (Said, Said) {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let at = format!("/rooms/{ROOM}/messages/11/spoken-words");
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  narrating(&front.standing, narrator);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  scratch
+    .run(r#"UPDATE "messages" SET "text" = $1 WHERE "message_id" = 11"#, vec![written.into()])
+    .await;
+
+  let (status, body) = post(&front, &at, json!({})).await;
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  launch(&front, 11, 1).await;
+
+  let words = (
+    body["text"].as_str().expect("the words").to_owned(),
+    body["language"].as_str().map(str::to_owned),
+  );
+
+  (words, handed(&front.standing.voice.briefed()[0]))
+}
+
+#[tokio::test]
+async fn one_line_is_said_in_the_same_words_on_every_road_while_the_narrator_is_away() {
+  let line = four_roads().written;
+  let (live, _) = said_with_speak(&line, &[], true).await;
+  let (note, _) = said_with_speak(&line, &[], false).await;
+  let summary = said_in_a_notice_round(&line, &[], false).await;
+  let whole = said_in_a_notice_round(&line, &[], true).await;
+  let (button, reading) = said_by_the_button(&line, &[]).await;
+  let every: [Said; 6] = std::array::from_fn(|_| (line.clone(), None));
+
+  assert_eq!([live, note, summary, whole, reading, button], every);
+}
+
+#[tokio::test]
+async fn only_the_roads_nobody_scripted_say_the_narrator_s_words() {
+  let FourRoads {
+    written, narrated, ..
+  } = four_roads();
+  // The button is asked twice, as the words and as the reading.
+  let other = [narrated.as_str(), narrated.as_str()];
+  let (live, live_asked) = said_with_speak(&written, &other, true).await;
+  let (note, note_asked) = said_with_speak(&written, &other, false).await;
+  let summary = said_in_a_notice_round(&written, &other, false).await;
+  let whole = said_in_a_notice_round(&written, &other, true).await;
+  let (button, reading) = said_by_the_button(&written, &other).await;
+  let scripted: [Said; 2] = std::array::from_fn(|_| (written.clone(), None));
+  let unscripted: [Said; 4] = std::array::from_fn(|_| (narrated.clone(), None));
+
+  assert_eq!([live, note], scripted);
+  assert_eq!(
+    (live_asked, note_asked),
+    (0, 0),
+    "words said aloud already are not asked of the narrator"
+  );
+  assert_eq!([summary, whole, reading, button], unscripted);
+}
+
+#[tokio::test]
+async fn a_line_s_spoken_words_are_those_its_speech_kept_and_only_an_agent_s_line_has_any() {
+  let FourRoads {
+    written, spoken, ..
+  } = four_roads();
+  let owner = speaking_round().await;
+  let answer = sent(&owner, OWNER, speak_as(&written, &spoken)).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  owner.session.let_go();
+  owner.over(1).await;
+
+  // The round's own summary of the line is handed over before the route's calls are counted.
+  until("the round's summary handed over", || owner.standing.voice.briefed().len() == 2).await;
+
+  let message = owner.standing.voice.lines()[0].1;
+  let asked = owner.standing.agency.narrated.lock().unwrap().len();
+  let kept = spoken_words(&owner.standing.receiver, OWNER, message).await.expect("the kept words");
+
+  assert_eq!(kept.text, spoken);
+  assert_eq!(owner.standing.agency.narrated.lock().unwrap().len(), asked);
+
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  line(&scratch, 12, None, "member").await;
+
+  let (status, _) = post(&front, &format!("/rooms/{ROOM}/messages/12/spoken-words"), json!({})).await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn words_left_unread_refuse_a_brief_and_a_voice_message_and_pass_in_a_live_talk() {
+  const LINE: &str = "The v1.2.3 build is out.";
+
+  let owner = speaking_round().await;
+  let refusal = SendRefusal::SpeakUnread {
+    words: "v1.2.3".to_owned(),
+  };
+
+  *owner.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned()];
+
+  let refused = sent(&owner, OWNER, speak(LINE, None)).await;
+
+  assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+  assert!(speeches(&owner).is_empty());
+
+  talks_in(&owner, OWNER, AGENT);
+
+  let heard = sent(&owner, OWNER, speak(LINE, None)).await;
+
+  assert!(heard.get("refusal").is_none(), "{heard}");
+  until("the speech taken", || speeches(&owner).len() == 1).await;
+  owner.session.let_go();
+
+  let owner = held_notice_round(false).await;
+
+  *owner.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned()];
+
+  let message = said(&owner, LINE).await;
+  let refused = sent(&owner, OWNER, brief(BriefKind::Summary, message, LINE, None, None)).await;
+
+  assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+  assert!(owner.standing.voice.briefed().is_empty());
+}
+
+#[tokio::test]
+async fn an_english_line_s_figures_left_as_written_refuse_nothing() {
+  let owner = speaking_round().await;
+
+  *owner.standing.voice.unread.lock().unwrap() = vec!["24".to_owned()];
+
+  let answer = sent(&owner, OWNER, speak("There are 24 left.", None)).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
 }

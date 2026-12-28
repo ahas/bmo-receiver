@@ -91,13 +91,34 @@ pub async fn reading(
       "state": reading.state,
       "briefingId": reading.briefing,
     })),
-    Err(Unread::Refused(refusal)) => Err(code(&refusal)),
-    Err(Unread::NoLine) => Err(refused(
+    Err(why) => Err(unread(why, chat_id, message_id)),
+  }
+}
+
+/// `POST /rooms/{roomId}/messages/{messageId}/spoken-words`: the words a line is said in, for a caller that makes
+/// its sound itself.
+pub async fn spoken_words(
+  State(served): State<Served>,
+  Path((_, message_id)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let chat_id = writable.room;
+
+  match briefing::spoken_words(&served.receiver, chat_id, message_id).await {
+    Ok(words) => answered(json!({ "text": words.text, "language": words.language })),
+    Err(why) => Err(unread(why, chat_id, message_id)),
+  }
+}
+
+fn unread(why: Unread, chat_id: i64, message_id: i64) -> Refusal {
+  match why {
+    Unread::Refused(refusal) => code(&refusal),
+    Unread::NoLine => refused(
       StatusCode::NOT_FOUND,
       "not-found",
       &format!("No agent's line {message_id} in chat {chat_id} to read."),
-    )),
-    Err(Unread::Failed(why)) => Err(failed(why)),
+    ),
+    Unread::Failed(why) => failed(why),
   }
 }
 

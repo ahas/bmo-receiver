@@ -36,8 +36,9 @@ goes out. These steps are for a Korean line; an English one is refined the same 
    change only the unread words in it. Do not rewrite a Hangul word. `speak` checks `spoken` when it is called, and
    a refusal names the word to mend.
 
-A Korean or English note sent with no `spoken` is said as the conversion made it, left words and all, so a line you
-did not look at is never refused for them.
+A briefing, and a voice note outside a live talk, sent with no `spoken` while the conversion leaves a word the
+voice cannot read is refused, naming every such word. In a live talk such a line is said as the conversion made it,
+left words and all, so a line you did not look at is never refused for them there.
 
 ### A language other than Korean or English
 
@@ -138,6 +139,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `what is said aloud here is in <language>, and this is not ...` | Write `spoken` in that language. A translation that was asked for or a quoted original goes in `asIs`. |
 | `what goes out here is written in <language> ...` | Write `text` in that language; `asIs` and backticks as above. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send no `spoken` or answer in writing. |
+| `the voice cannot read ...` | Write the whole line in `spoken`, the words it names as they sound in the line's language, and call again. |
 | `<emotion> is not an emotion an answer is said with; name one of ...` | Call again with one of the emotions it names, or with none. |
 | `<agent> has no voice of its own ...`, `no voice engine is named ...` | Answer in writing, and say plainly that your voice is not available. |
 | `the road <road> does not perform ...` | This road carries no voice note. Answer in writing, and say plainly that this road does not carry your voice. |
@@ -220,6 +222,7 @@ is kept.
 | `the spoken words hold ...` and other sentences about the spoken words | Mend the word the sentence names, or write it in the language's own letters, and call again. |
 | `no engine of the voice <name> can sound the language <tag>` | Say plainly that your voice does not speak that language; no briefing is made. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone. |
+| `the voice cannot read ...` | Write the whole briefing in `spoken`, the words it names as they sound in the line's language, and call again. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as `text` holds it, or drop it. |
 | `the voice engine did not take the briefing: ...` naming nothing to say | `text` is only laughter or crying. Write the sentences the voice reads aloud. |

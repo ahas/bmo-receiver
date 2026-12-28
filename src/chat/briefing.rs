@@ -19,7 +19,7 @@ use super::aloud::{Unsaid, worded};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
-use super::spoken::{NOTHING_SAID, checked, given};
+use super::spoken::{NOTHING_SAID, SPEECH, checked, given};
 use crate::Fault;
 use crate::accounts::{Concerned, concerned_with};
 use crate::receiver::{Inbound, NotReceived, Receiver, hearing};
@@ -622,44 +622,115 @@ impl From<NotReceived> for Unread {
   }
 }
 
-// A line's words and the agent whose line it is: an archived line names its agent, and a line under the
-// deployment's sender name is the configured agent's. None where the message is no line with words of its own.
-async fn line_of(
-  receiver: &Receiver,
-  chat_id: i64,
-  message_id: i64,
-) -> Result<Option<(String, String)>, NotReceived> {
+// An agent's line as the archive keeps it: its written words, what its sound says, and the agent.
+struct Line {
+  text: Option<String>,
+  transcript: Option<String>,
+  agent: String,
+}
+
+// A line and the agent whose line it is: an archived line names its agent, and a line under the deployment's sender
+// name is the configured agent's. None where the message is no agent's line with words of its own.
+async fn line_of(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Option<Line>, NotReceived> {
   let line = crate::one(
     receiver.db(),
-    r#"SELECT "text", "agent_name", "sender_name" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    r#"SELECT "text", "transcript", "agent_name", "sender_name" FROM "messages"
+       WHERE "chat_id" = $1 AND "message_id" = $2"#,
     vec![chat_id.into(), message_id.into()],
   )
   .await?;
   let Some(line) = line else { return Ok(None) };
-  let text: Option<String> =
-    line.try_get("", "text").map_err(|why| NotReceived::from(crate::Fault::from(why)))?;
-  let agent: Option<String> = line
-    .try_get("", "agent_name")
-    .map_err(|why| NotReceived::from(crate::Fault::from(why)))?;
-  let sender: Option<String> = line
-    .try_get("", "sender_name")
-    .map_err(|why| NotReceived::from(crate::Fault::from(why)))?;
+  let column = |name: &str| -> Result<Option<String>, NotReceived> {
+    line.try_get("", name).map_err(|why| NotReceived::from(crate::Fault::from(why)))
+  };
+  let worded = |words: Option<String>| words.filter(|words| !words.trim().is_empty());
+  let (text, transcript) = (worded(column("text")?), worded(column("transcript")?));
+  let sender = column("sender_name")?;
   let deployment = receiver.deployment();
-  let agent = agent.or_else(|| {
+  let agent = column("agent_name")?.or_else(|| {
     (sender.as_deref() == Some(deployment.sender_name.as_str())).then(|| deployment.agent.clone())
   });
-  let (Some(text), Some(agent)) = (text.filter(|text| !text.trim().is_empty()), agent) else {
+  let Some(agent) = agent.filter(|_| text.is_some() || transcript.is_some()) else {
     return Ok(None);
   };
 
-  Ok(Some((text, agent)))
+  Ok(Some(Line {
+    text,
+    transcript,
+    agent,
+  }))
+}
+
+/// The words a line is said in, and the language the voice is named for them; none where it reads it off them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineWords {
+  pub text: String,
+  pub language: Option<String>,
+}
+
+/// The words a line is to be said in by a caller that makes its sound itself: those the voice engine kept of the
+/// line's own speech, else what its sound said or its written words worded for the ear.
+pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<LineWords, Unread> {
+  let Line {
+    text,
+    transcript,
+    agent,
+  } = line_of(receiver, chat_id, message_id).await?.ok_or(Unread::NoLine)?;
+  let Some(voice) = voice_of(receiver, &agent).await else {
+    return Err(Unread::Refused(VoiceRefusal::Voiceless {
+      label: label_of(receiver, &agent).await,
+    }));
+  };
+  let unreachable = |reason: String| Unread::Refused(VoiceRefusal::Unreachable { reason });
+  let Some(engine) = receiver.units().speech_engine().await else {
+    return Err(unreachable("no voice engine is configured".to_owned()));
+  };
+  let speeches = engine
+    .of_line(chat_id, message_id, SPEECH)
+    .await
+    .map_err(|why| unreachable(why.to_string()))?;
+  let voice_language = output_language::of(receiver, &agent).await.voice;
+  let named = |text: String| LineWords {
+    language: spoken_code(voice_language, &text),
+    text,
+  };
+  let kept = speeches.into_iter().find_map(|one| one.spoken.filter(|words| !words.trim().is_empty()));
+
+  if let Some(kept) = kept {
+    return Ok(named(kept));
+  }
+
+  let (said, spoken) = match (transcript, text) {
+    (Some(transcript), _) => (transcript, true),
+    (None, Some(text)) => {
+      let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
+        .await
+        .map_err(NotReceived::from)?;
+      let spoken = said != text;
+
+      (said, spoken)
+    }
+    (None, None) => return Err(Unread::NoLine),
+  };
+  let unsaid = Unsaid {
+    agent: &agent,
+    text: &said,
+    language: None,
+    spoken,
+    voice: &voice,
+  };
+
+  Ok(named(worded(receiver, engine.as_ref(), unsaid).await))
 }
 
 /// A line's full reading: answered as it stands in the engine where one is waiting, speaking or done, made from
 /// the line's own words otherwise. Only an agent's own line, in a voice its registration names, has one; a person
 /// asks for it, so the whole switch is never read for it.
 pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Reading, Unread> {
-  let (text, agent) = line_of(receiver, chat_id, message_id).await?.ok_or(Unread::NoLine)?;
+  let line = line_of(receiver, chat_id, message_id).await?.ok_or(Unread::NoLine)?;
+  let (Some(text), agent) = (line.text, line.agent) else {
+    return Err(Unread::NoLine);
+  };
   let Some(voice) = voice_of(receiver, &agent).await else {
     return Err(Unread::Refused(VoiceRefusal::Voiceless {
       label: label_of(receiver, &agent).await,
@@ -758,8 +829,12 @@ pub async fn briefed(
   let chat = asker
     .room
     .ok_or_else(|| "no room names this briefing: call it in the room whose line it is".to_owned())?;
-  let Some((_, line_agent)) =
-    line_of(receiver, chat, input.message).await.map_err(|why| why.to_string())?
+  let line = line_of(receiver, chat, input.message).await.map_err(|why| why.to_string())?;
+  let Some(Line {
+    text: Some(_),
+    agent: line_agent,
+    ..
+  }) = line
   else {
     return Err(format!("no line {} of {agent} stands in chat {chat} to brief", input.message));
   };
@@ -870,7 +945,7 @@ pub async fn briefed(
       return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
     }
 
-    checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
+    checked(engine.as_ref(), &asked, named.is_some(), true).await.map_err(|why| why.why)?;
 
     let briefing = NewBriefing {
       voice_name: voice,
@@ -932,7 +1007,7 @@ pub async fn briefed(
       )]);
     }
 
-    checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
+    checked(engine.as_ref(), &asked, named.is_some(), true).await.map_err(|why| why.why)?;
 
     let briefing = NewBriefing {
       voice_name: voice,

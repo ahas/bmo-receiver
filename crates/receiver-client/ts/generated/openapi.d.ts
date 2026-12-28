@@ -1848,6 +1848,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/messages/{messageId}/spoken-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The words a line is said in: those the voice engine kept of its speech, else the line's words worded for the ear. */
+        post: operations["wordLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/messages/{messageId}/word-times": {
         parameters: {
             query?: never;
@@ -3452,6 +3469,11 @@ export interface components {
              */
             briefingId: number | null;
             state: string;
+        };
+        /** @description The words a line is said in, and the language the voice is named for them, null where it reads it off them. */
+        LineWords: {
+            language: string | null;
+            text: string;
         };
         /** @description A room an account may link to a program. */
         LinkableProgramRoom: {
@@ -9168,6 +9190,40 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, message-unknown, message-not-agents, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    wordLine: {
+        parameters: {
+            query?: {
+                account?: number;
+            };
+            header?: never;
+            path: {
+                roomId: number;
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineWords"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, voiceless, unreachable, private-room, upstream-failed */
             default: {
                 headers: {
                     [name: string]: unknown;

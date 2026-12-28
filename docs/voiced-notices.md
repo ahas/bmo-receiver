@@ -266,7 +266,8 @@ spoken, and the agent writes what is said with the `brief` tool.
   with no emotion, and a face shows its default for it.
 - **The engine converts the words by code.** Where a briefing carries no `spoken` words, the engine's mechanical
   conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and units) and
-  speaks the result as it stands, left words and all. In a language other
+  speaks the result as it stands. A `brief` whose conversion leaves words the voice cannot read is refused
+  `speak-unread` (「An answer said aloud」). In a language other
   than Korean or English the agent names `language` and writes `spoken` as `speak` does, and `brief` puts the line to
   the same check before the engine takes it (「An answer said aloud」). A line nobody scripted is worded for the ear
   before it is handed over (「The words a text is said in」).
@@ -460,7 +461,10 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **Every line is put to the engine's check when the call is made** (`POST /spoken-conversions`), as the speech will
   carry it, with or without `spoken`. A line the engine refuses as `spoken-needed`, `unconverted-run` or
   `unspoken-language`, or as `bad-request` where the call named `language`, refuses the call `speak-unconverted`
-  with the engine's sentence; nothing goes out and the caller says it again. Where the check could not be made
+  with the engine's sentence; nothing goes out and the caller says it again. A line with no `spoken` whose
+  conversion leaves words the voice cannot read (those holding a letter, and in Korean those holding a figure) is
+  refused `speak-unread`, naming them, except where the room holds a live talk or one whose web may come back: a
+  refusal there would hold back the talk's first sound. Where the check could not be made
   otherwise, a call with `spoken` is refused in a sentence of its own and one with none goes on unchecked. The
   language the check was given and the checked `spoken` go to the engine as the speech's `language` and `spoken`.
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs

@@ -1097,9 +1097,14 @@ it for every server; the owner cannot be taken out.
 | `GET /voice-briefing` | | `on` and `autoplay`, the two switches as they stand, and `devicesOffAt` |
 | `PUT /voice-briefing` | `on` or `autoplay`, exactly one, a boolean | `on`, `autoplay` and `devicesOffAt`, as they now stand |
 | `POST /rooms/{roomId}/messages/{messageId}/reading` | `account?` | `state` (`making`, `ready` or `silent`) and `briefingId`, the engine's briefing of the line's full reading (none where `silent`), made from the line's own words |
+| `POST /rooms/{roomId}/messages/{messageId}/spoken-words` | `account?` | `text`, the words the line is said in, and `language`, the language the voice is named for them or null |
 | `GET /accounts/{account}/voice-briefing` | | `reading`, `summary` or `whole`: how the account's briefings read a message |
 | `PUT /accounts/{account}/voice-briefing` | `reading`, `summary` or `whole` | `reading`, as it now stands |
 
+- **A line's spoken words** are for a caller that makes the sound itself: those the voice engine kept of the
+  line's own speech, else what its sound said or its written words worded for the ear (`docs/voiced-notices.md`,
+  「The words a text is said in」). It is refused as a line's full reading is, `untranslated` aside: nothing is
+  translated.
 - **An account's choice** is its own, `summary` until it chooses; any other value of `reading`, or an account that
   is no number, is refused 400 `bad-request`.
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The

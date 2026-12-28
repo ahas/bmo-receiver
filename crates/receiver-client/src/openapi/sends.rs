@@ -463,4 +463,28 @@ pub(super) fn add(document: &mut Document) {
       "upstream-failed"
     ]
   );
+  add!(
+    document,
+    "POST",
+    "/rooms/{roomId}/messages/{messageId}/spoken-words",
+    "wordLine",
+    "Voice briefing",
+    "The words a line is said in: those the voice engine kept of its speech, else the line's words worded for the ear.",
+    vec![
+      path_parameter("roomId"),
+      path_parameter("messageId"),
+      parameter("account", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<LineWords>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "bad-request",
+      "not-found",
+      "voiceless",
+      "unreachable",
+      "private-room",
+      "upstream-failed"
+    ]
+  );
 }

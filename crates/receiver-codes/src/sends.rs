@@ -106,6 +106,13 @@ pub enum SendRefusal {
   /// The voice engine's check refused a line of `speak` or `brief`; the engine's sentence says what to mend.
   #[error("{found}")]
   SpeakUnconverted { found: String },
+  /// A line of `brief`, or of `speak` outside a live talk, sent with no spoken words though the conversion leaves
+  /// words the voice cannot read.
+  #[error(
+    "the voice cannot read {words}: write the whole line in `spoken` as it is said, those words as they sound in \
+     the line's language, and call again"
+  )]
+  SpeakUnread { words: String },
   /// `brief` asked for a summary in a notice round whose account hears every line whole.
   #[error(
     "this account hears every notice whole, so no summary is made: call brief again with kind full and the whole \
@@ -192,6 +199,7 @@ impl SendRefusal {
       | Self::AsIsAbsent { .. }
       | Self::NoiseAbsent { .. } => StatusCode::BAD_REQUEST,
       Self::SpeakUnconverted { .. }
+      | Self::SpeakUnread { .. }
       | Self::OutputLanguage { .. }
       | Self::SpeakOtherLanguage { .. }
       | Self::SpokenLanguage { .. }

@@ -1744,6 +1744,14 @@ pub struct LineReading {
   pub briefing_id: Option<i64>,
 }
 
+/// The words a line is said in, and the language the voice is named for them, null where it reads it off them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LineWords {
+  pub text: String,
+  pub language: Option<String>,
+}
+
 /// A talk's topic and what the owner says.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

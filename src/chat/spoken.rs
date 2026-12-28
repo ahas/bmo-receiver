@@ -17,6 +17,7 @@ use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{AlertMark, SpeakInput};
 
 use super::alerts::{Words, planned};
+use super::aloud::unread;
 use super::briefing::voice_of;
 use super::instructions::{self, Addressed, Queued};
 use super::output_language::spoken_code;
@@ -239,15 +240,30 @@ impl From<String> for Unspoken {
 }
 
 /// A line put to the engine's check before it goes out: refused in the engine's own sentence where it cannot be said
-/// as given. `named` is whether the caller named the line's language. A check that fails otherwise stops only a line
-/// with spoken words, which nothing else has held to the written ones.
+/// as given, or, with `hold_unread` and no spoken words, where the conversion leaves words the voice cannot read.
+/// `named` is whether the caller named the line's language. A check that fails otherwise stops only a line with
+/// spoken words, which nothing else has held to the written ones.
 pub async fn checked(
   engine: &dyn SpeechEngine,
   asked: &NewConversion,
   named: bool,
+  hold_unread: bool,
 ) -> Result<(), Unspoken> {
   let why = match engine.convert(asked).await {
-    Ok(_) => return Ok(()),
+    Ok(conversion) => {
+      let left = unread(&conversion);
+
+      if hold_unread && asked.spoken.is_none() && !left.is_empty() {
+        return Err(
+          SendRefusal::SpeakUnread {
+            words: left.join(", "),
+          }
+          .into(),
+        );
+      }
+
+      return Ok(());
+    }
     // Words of laughter or crying alone pass: the speech itself says what a voice makes of them.
     Err(why) if why.code() == Some(NOTHING_SAID) => return Ok(()),
     Err(PortFailure::Answered {
@@ -310,7 +326,8 @@ pub async fn said_aloud(
     voice_name: live_service(receiver, agent, chat_id).await.is_none().then_some(voice),
   };
 
-  checked(engine.as_ref(), &asked, named.is_some()).await?;
+  // A refusal would hold back a live talk's first sound, so a line heard there goes out as the conversion reads it.
+  checked(engine.as_ref(), &asked, named.is_some(), !said_live(receiver, chat_id)).await?;
 
   Ok(Spoken {
     emotion,

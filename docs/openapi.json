@@ -2076,6 +2076,25 @@
         ],
         "type": "object"
       },
+      "LineWords": {
+        "description": "The words a line is said in, and the language the voice is named for them, null where it reads it off them.",
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "language"
+        ],
+        "type": "object"
+      },
       "LinkableProgramRoom": {
         "description": "A room an account may link to a program.",
         "properties": {
@@ -12808,6 +12827,74 @@
           "private-room",
           "upstream-failed",
           "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/messages/{messageId}/spoken-words": {
+      "post": {
+        "operationId": "wordLine",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineWords"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-found, voiceless, unreachable, private-room, upstream-failed"
+          }
+        },
+        "summary": "The words a line is said in: those the voice engine kept of its speech, else the line's words worded for the ear.",
+        "tags": [
+          "Voice briefing"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-found",
+          "voiceless",
+          "unreachable",
+          "private-room",
+          "upstream-failed"
         ]
       }
     },

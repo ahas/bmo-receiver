@@ -468,6 +468,11 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/voice-briefing", get(briefing::switches)),
     ("PUT", "/voice-briefing", put(briefing::switch)),
     ("POST", "/rooms/{roomId}/messages/{messageId}/reading", post(briefing::reading)),
+    (
+      "POST",
+      "/rooms/{roomId}/messages/{messageId}/spoken-words",
+      post(briefing::spoken_words),
+    ),
     ("POST", "/events", post(events::told)),
     ("GET", "/events", get(events::stream)),
     ("GET", "/live", get(events::live)),
