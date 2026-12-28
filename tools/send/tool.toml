@@ -89,7 +89,7 @@ unbounded = true
 [[entry]]
 namespace = "bmo"
 name = "talk_report"
-description = "In a live talk's own session, hand the working session asked work, a correction or a cancel, after you have answered."
+description = "In a live talk's own session, once you have answered that you take it on, have your working session do asked work, a correction or a cancel."
 manual = "talk_report.md"
 input = "talk_report.json"
 hints = { open_world = true }

@@ -319,8 +319,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 
 - **What was said and answered** gathers from the room's record into one row the working session's next round reads,
   waking nothing until the talk ends.
-- **Asked work, a correction or a cancel** the talk's session hands over with `bmo/talk_report` after it answered. It
-  goes at once, into a round the working session is in wherever that round works.
+- **Asked work, a correction or a cancel** the talk's session answers that it takes on as its own, then calls
+  `bmo/talk_report`. It goes at once, into a round the working session is in wherever that round works.
 - **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell, each
   naming what it is about (`about`, refused without it) and whether waiting costs the person (`urgent`). A picture,
   a file or a voice note goes out, and the talk's session is told it did.

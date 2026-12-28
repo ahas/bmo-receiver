@@ -8,8 +8,10 @@ words belong with the pictures.
 - `pictures` (required): the pictures, in order. Each is `{"url": ..., "label": ...}`:
   - `url` (required): a web address, or a file under the data root that stands in the folders that are your
     account's own: the kept files, the pictures and the outbox of the rooms you stand in. Pass a relative path
-    such as `data/collected/<file>.png`; it is read against the folder that holds the data root, then the data
-    root, then the working folder.
+    such as `data/collected/<room id>/<file>.png`; it is read against the folder that holds the data root, then
+    the data root, then the working folder. The chat service fetches a web address itself, so one can fail:
+    download that picture into `data/collected/<room id>/`, the folder of the room it goes into, and send that
+    path.
   - `label`: a word drawn on a dark band along the lower edge of that picture; default: none.
 - `asIs`: phrases of the caption that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the caption holds it; default: none. It matters where your messages are held to one language.
@@ -29,7 +31,7 @@ words belong with the pictures.
 ## Examples
 
     bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "<url>"}]}'
-    bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "data/collected/<a>.png", "label": "before"}, {"url": "data/collected/<b>.png", "label": "after"}]}'
+    bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "data/collected/<room id>/<a>.png", "label": "before"}, {"url": "data/collected/<room id>/<b>.png", "label": "after"}]}'
 
 ## The answer
 
@@ -59,7 +61,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |
 | `<path> is kept for room <room>, and a room's file goes into another room (chat <chat>) only on the owner's own word ...` | Where the owner asked for that picture here or allowed it, call again with their message's number as `ownerMessage`. Where they may not know it is another room's, ask them once and do as they answer. Where somebody else asked, say it stays in its room. Send nothing else in its place. |
 | `a job never sends a file a room keeps ...` | Make the picture yourself and send that file. |
-| `no picture was sent`, after the `not sent as pictures` lines | Read why each failed; fix those addresses, or say in your answer that the pictures could not be sent. |
+| `no picture was sent`, after the `not sent as pictures` lines | Read why each failed. A web address the chat service could not fetch: download the picture into `data/collected/<room id>/` and send that path, as for one named under `not sent as pictures`. Otherwise fix the address, or say in your answer that the pictures could not be sent. |
 | `the road <road> does not perform ...` | That road carries no pictures. Pass `via` with another road that reaches the room, or say so in your answer. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot send as you there. Say so in your answer. |

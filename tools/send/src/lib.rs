@@ -69,7 +69,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "talk_report",
-    "In a live talk's own session, hand the working session asked work, a correction or a cancel, after you have answered.",
+    "In a live talk's own session, once you have answered that you take it on, have your working session do asked work, a correction or a cancel.",
     "talk_report.json",
     input_schema::<TalkReportInput>,
     REACHES_OUT,

@@ -8,6 +8,9 @@
   row (`docs/api.md`, 「Supervisors」).
   - The supervisor in the owner's private chat and in the group rooms is the same agent.
   - The work it hands off runs as the agency's roles — a job, a search, a delegation — each apart from it.
+  - Its sessions (the main one, a room's, a project's, a live talk's) are one agent to the person, split only to
+    keep answers quick and each project's queue its own: what any of them does it speaks of as its own, and it
+    explains the split only when asked.
 - **Who carries it:** the agency, on the one session its row keeps across rooms (`POST /sessions` with the
   `agent` scope), as the resident program standing in the agent's one pane. Every round, fold and touch of every
   room is a send put into it (`POST /sessions/{sessionId}/messages`), and a person watching the pane sees it working
