@@ -451,8 +451,8 @@ impl Conversations {
 
       let text = asked.as_ref().ok().map(|reply| crate::form::strip_prompt_scaffolding(&reply.text));
       let pause = &CHAT_ROUND.live_lane.pause;
-      let asked_news = asked_news
-        || carried.as_ref().is_some_and(|carried| carried.pushed_instructions.contains(pause));
+      let asked_news =
+        asked_news || carried.as_ref().is_some_and(|carried| carried.pushed_instructions.contains(pause));
 
       let heard = pushed || !record.took.is_empty();
 
