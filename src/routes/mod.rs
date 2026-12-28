@@ -44,6 +44,7 @@ mod speaking;
 mod supervisors;
 mod talks;
 mod voices;
+mod word_times;
 mod writable;
 
 use std::sync::Arc;
@@ -263,6 +264,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/rooms/{roomId}/messages", get(console::messages)),
     ("GET", "/rooms/{roomId}/messages/{messageId}", get(rooms::message)),
     ("GET", "/rooms/{roomId}/messages/{messageId}/metadata", get(console::metadata)),
+    ("GET", "/rooms/{roomId}/messages/{messageId}/word-times", get(word_times::read)),
     (
       "GET",
       "/rooms/{roomId}/messages/{messageId}/sender-is-owner",

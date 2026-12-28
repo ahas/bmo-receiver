@@ -31,6 +31,8 @@ const TAKEN: &[&str] = &[
   "live_talk_traces",
   "live_talk_reviews",
   "messages",
+  // After the messages, so a timing that ends meanwhile leaves no row behind.
+  "spoken_word_times",
 ];
 
 #[derive(Deserialize, Default)]

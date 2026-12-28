@@ -31,6 +31,7 @@ pub mod senders;
 pub mod speech;
 pub mod unnamed_rows;
 pub mod wake;
+pub mod word_times;
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -545,6 +546,7 @@ pub struct Receiver {
   leaders: Arc<wake::agents::Leaders>,
   listings: Arc<crate::listings::Listings>,
   admin_senders: Arc<crate::relations::AdminSenders>,
+  word_times: word_times::UnderWay,
   // How permissions are judged, read once as the service starts (`crate::platform_mode`).
   platform_mode: crate::platform_mode::PlatformMode,
   // The agents whose voice notes are heard with notification sounds.
@@ -754,6 +756,7 @@ impl Receiver {
       leaders,
       listings,
       admin_senders: Arc::default(),
+      word_times: word_times::UnderWay::default(),
       platform_mode: crate::platform_mode::PlatformMode::default(),
       alert_agents: Arc::default(),
       limit_told_in_rooms: false,
@@ -1296,6 +1299,11 @@ impl Receiver {
   /// Where the rooms given another number stand.
   pub fn moves(&self) -> &Arc<crate::room_moves::Moves> {
     &self.moves
+  }
+
+  /// The word timings under way (`word_times`).
+  pub(crate) fn word_times(&self) -> &word_times::UnderWay {
+    &self.word_times
   }
 
   pub fn db(&self) -> &DatabaseConnection {

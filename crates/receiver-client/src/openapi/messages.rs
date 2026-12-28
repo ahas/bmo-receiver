@@ -54,6 +54,18 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "GET",
+    "/rooms/{roomId}/messages/{messageId}/word-times",
+    "messageWordTimes",
+    "Messages",
+    "When each word of a spoken message is said in its recording.",
+    vec![path_parameter("roomId"), path_parameter("messageId")],
+    None,
+    vec![(200, json_answer::<WordTimes>(&mut document.generator))],
+    vec!["unauthorized", "not-found", "upstream-failed", "failed"]
+  );
+  add!(
+    document,
+    "GET",
     "/rooms/{roomId}/messages/{messageId}/sender-is-owner",
     "senderIsOwner",
     "Messages",

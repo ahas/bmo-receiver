@@ -35,7 +35,7 @@ pub async fn hear(
     return Ok(());
   }
 
-  let Some(path) = files::voice_path(receiver.db(), inbound).await? else {
+  let Some(path) = files::voice_path(receiver.db(), inbound.chat_id, inbound.message_id).await? else {
     return Ok(());
   };
 

@@ -3,6 +3,7 @@
 
 use receiver_ports::speech::{
   Briefing, BriefingAlert, Conversion, HttpSpeech, NewBriefing, NewConversion, Print, SpeechEngine,
+  WordMark,
 };
 use serde_json::json;
 
@@ -219,5 +220,33 @@ async fn a_print_is_read_and_deleted_and_one_the_engine_keeps_none_of_is_no_fail
   assert_eq!(
     unit.took()[..2],
     [call("GET /voiceprints/3", "", None), call("DELETE /voiceprints/3", "", None)]
+  );
+}
+
+#[tokio::test]
+async fn a_sound_that_gives_no_times_is_told_apart_from_an_engine_that_does_not_answer() {
+  let unit = StandIn::start().await;
+  let voice = HttpSpeech::new(&unit.peer("t"));
+  let marks = json!({ "marks": [{ "text": "done", "start_ms": 0, "end_ms": 400 }] });
+  let refused = |code: &str| json!({ "code": code, "error": "no" });
+
+  unit.answer("POST /alignments", 200, marks);
+  let timed = voice.align(b"sound", "done").await.unwrap();
+  unit.answer("POST /alignments", 422, refused("unreadable-sound"));
+  let none = voice.align(b"sound", "done").await.unwrap();
+  unit.answer("POST /alignments", 503, refused("aligner-away"));
+  let away = voice.align(b"sound", "done").await;
+
+  let done = WordMark {
+    text: "done".to_owned(),
+    start_ms: 0,
+    end_ms: 400,
+  };
+
+  assert_eq!((timed, none), (Some(vec![done]), None));
+  assert_eq!(away.unwrap_err().status(), Some(503));
+  assert_eq!(
+    unit.took()[0],
+    call("POST /alignments", "", Some(json!({ "audio": "c291bmQ=", "text": "done" })))
   );
 }

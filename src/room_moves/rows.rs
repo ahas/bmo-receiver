@@ -32,6 +32,7 @@ pub const MESSAGE_COLUMNS: &[(&str, &str)] = &[
   ("random_draws", "message_id"),
   ("room_deliveries", "message_id"),
   ("say_relays", "reply_to"),
+  ("spoken_word_times", "message_id"),
 ];
 
 /// The columns holding the path of a file that stands in a room's folder.

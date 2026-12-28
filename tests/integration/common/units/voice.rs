@@ -41,6 +41,37 @@ pub struct StandInVoice {
   pub stops: Mutex<Vec<bool>>,
   /// Every line named, as the briefing and the message it went out as.
   pub lines: Mutex<Vec<(i64, i64)>>,
+  /// The words of every sound put to the engine to be timed, in order.
+  pub aligned: Mutex<Vec<String>>,
+  /// How the next alignments go.
+  pub alignment: Mutex<Aligning>,
+  /// Held by a test, every alignment asked waits for it to be let go before it is answered.
+  pub aligning: tokio::sync::RwLock<()>,
+}
+
+/// What the stand-in engine does with a sound to time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Aligning {
+  /// Each word a second long, one after another.
+  #[default]
+  Timed,
+  /// The sound can give no times.
+  Unreadable,
+  /// The engine does not answer.
+  Away,
+}
+
+/// The marks the stand-in engine answers for `text`.
+pub fn stand_in_marks(text: &str) -> Vec<WordMark> {
+  text
+    .split_whitespace()
+    .zip(0..)
+    .map(|(word, place)| WordMark {
+      text: word.to_owned(),
+      start_ms: place * 1_000,
+      end_ms: (place + 1) * 1_000,
+    })
+    .collect()
 }
 
 /// The sound the stand-in engine answers for a done briefing: the start of an Ogg stream and the briefing's id.
@@ -68,7 +99,15 @@ impl StandInVoice {
       failing_stops: Mutex::default(),
       stops: Mutex::default(),
       lines: Mutex::default(),
+      aligned: Mutex::default(),
+      alignment: Mutex::default(),
+      aligning: tokio::sync::RwLock::default(),
     }
+  }
+
+  /// The words put to the engine to be timed, in order.
+  pub fn aligned(&self) -> Vec<String> {
+    self.aligned.lock().unwrap().clone()
   }
 
   /// Every line named, as the briefing and the message it went out as.
@@ -100,6 +139,23 @@ impl StandInVoice {
 }
 
 impl SpeechEngine for StandInVoice {
+  fn align<'a>(&'a self, _sound: &'a [u8], text: &'a str) -> BoxFuture<'a, Answer<Option<Vec<WordMark>>>> {
+    Box::pin(async move {
+      self.aligned.lock().unwrap().push(text.to_owned());
+
+      let _aligning = self.aligning.read().await;
+
+      match *self.alignment.lock().unwrap() {
+        Aligning::Timed => Ok(Some(stand_in_marks(text))),
+        Aligning::Unreadable => Ok(None),
+        Aligning::Away => Err(PortFailure::Transport {
+          url: "http://voice/alignments".to_owned(),
+          why: "the stand-in engine is away".to_owned(),
+        }),
+      }
+    })
+  }
+
   fn learn<'a>(
     &'a self,
     key: &'a str,

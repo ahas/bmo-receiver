@@ -115,6 +115,16 @@ async fn traced(receiver: &Receiver, talk: &str) -> Result<Vec<Traced>, Fault> {
     .collect()
 }
 
+/// The talk's lines as they were spoken, the person's and the agent's, without the deleted ones.
+pub async fn spoken_lines(receiver: &Receiver, review: &Review) -> Result<Vec<i64>, Fault> {
+  let rows = window(receiver, review).await?;
+  let spoken = rows
+    .into_iter()
+    .filter(|row| !row.deleted && matches!(row.kind.as_deref(), Some(live::LIVE | live::SAID)));
+
+  Ok(spoken.map(|row| row.id).collect())
+}
+
 fn numbered(lines: &[i64]) -> String {
   lines.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")
 }

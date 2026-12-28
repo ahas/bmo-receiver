@@ -9,7 +9,7 @@ use std::path::Path;
 
 use receiver_policy::roads::ROADS;
 
-use crate::receiver::{Inbound, News, agent_pictures, resends, rows};
+use crate::receiver::{Inbound, News, agent_pictures, resends, rows, word_times};
 use crate::{Fault, now_ms, one, run};
 
 /// The number the next word kept in a room takes: one below every number the room has held, so a number whose
@@ -244,6 +244,7 @@ pub async fn act(
     Act::Delete { resends } => Some(*resends),
     _ => None,
   };
+  let rewords = matches!(act, Act::Edit { .. } | Act::Delete { .. });
   let (sql, values): (&str, Vec<sea_orm::Value>) = match act {
     Act::Reaction { by, emoji: "" } => (
       r#"DELETE FROM "message_reactions" WHERE "chat_id" = $1 AND "message_id" = $2 AND "by" = $3"#,
@@ -269,6 +270,10 @@ pub async fn act(
   };
 
   run(db, sql, values).await?;
+
+  if rewords {
+    word_times::forget(db, chat_id, message_id).await?;
+  }
 
   if let Some(root) = kept_under {
     resends::forget(db, root, (chat_id, message_id)).await?;

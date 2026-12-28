@@ -3,7 +3,7 @@
 
 use sea_orm::DatabaseConnection;
 
-use super::rows;
+use super::{rows, word_times};
 use crate::{Fault, now_ms, one, run};
 
 /// The message's reactions as the platform shows them: each reactor listed takes their emoji, or none, and where the
@@ -81,6 +81,7 @@ pub async fn deleted(
     .await?;
 
     if changed > 0 {
+      word_times::forget(db, chat_id, *message_id).await?;
       marked.push(*message_id);
     }
   }

@@ -13,7 +13,8 @@ use crate::integration::common::queue::{get, keyed, remove};
 use crate::integration::common::units::AGENT;
 
 // The tables a clear takes the room's rows of.
-const TAKEN: &[&str] = &["messages", "message_metadata", "chat_reads", "collected_items"];
+const TAKEN: &[&str] =
+  &["messages", "message_metadata", "chat_reads", "collected_items", "spoken_word_times"];
 
 // The tables a clear leaves the room's rows of.
 const KEPT: &[&str] = &[

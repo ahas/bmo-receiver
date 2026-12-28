@@ -221,7 +221,7 @@ more that unit's token where the key is refused (「Configuration」), by the me
 attachment names, under the key alone (「The touch slot」, 「The speech slot」). Each unit is a port of the crate
 `receiver-ports`: a trait the receiver's code is written against and the HTTP client that answers it. A call is
 offered again where the connection was refused, every two seconds until the unit listens, since a refusal is the
-unit down or coming up. A read or another call that changes nothing by being made twice (`GET`, `PUT`, `DELETE`)
+unit down or coming up; an alignment alone is offered once, its caller being able to do without it. A read or another call that changes nothing by being made twice (`GET`, `PUT`, `DELETE`)
 is offered again the same way where its connection was cut before an answer came, as a unit stopping cuts it; a
 call that may have started work at a listener (`POST`, `PATCH`) is never offered again by the port, and the part
 that made it decides: a round's send is re-attached to (`docs/bmo-window.md`, 「Quiet instruction」). The port
@@ -496,7 +496,8 @@ as a call that did not reach.
 
 Whoever fills `receiver/speech`, read off the list of attachments and called under the receiver's key; with nobody,
 nothing is spoken and nothing is called. It is called in camelCase: `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
-`consent`, which takes what the talk heard into the key's print; `GET /voiceprints/{key}`, of which the receiver reads
+`consent`, which takes what the talk heard into the key's print; `POST /alignments` with `audio`, a recording in base64, and its
+`text`, answered with `marks`, offered once, a 422 `unreadable-sound` being a sound that gives no times; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?`, `askedBy`, for words said aloud while the agent holds a live talk in the room `talkAccount`, that talk's account, and, where the agent's row also names `liveVoice`, `service` with that account as `Owner-Key`: a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`

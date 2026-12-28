@@ -875,13 +875,14 @@ pub async fn update_message_text(
   message_id: i64,
   text: &str,
 ) -> Result<bool, Fault> {
-  Ok(
-    run(
-      db,
-      r#"UPDATE "messages" SET "text" = $1 WHERE "chat_id" = $2 AND "message_id" = $3"#,
-      vec![text.to_owned().into(), chat_id.into(), message_id.into()],
-    )
-    .await?
-      > 0,
+  let written = run(
+    db,
+    r#"UPDATE "messages" SET "text" = $1 WHERE "chat_id" = $2 AND "message_id" = $3"#,
+    vec![text.to_owned().into(), chat_id.into(), message_id.into()],
   )
+  .await?;
+
+  super::word_times::forget(db, chat_id, message_id).await?;
+
+  Ok(written > 0)
 }

@@ -307,6 +307,7 @@ pub fn keep(standing: &Standing, left: Vec<crate::chat::double_slots::Held>, tak
   crate::person_joins::keep(standing.receiver.clone());
   crate::brain_signals::keep(standing.receiver.clone(), standing.deploy_roots.clone());
   crate::chat::talk_review::due::keep(standing.receiver.clone());
+  crate::chat::word_times::keep(standing.receiver.clone());
   crate::open_files::keep();
   crate::receiver::resends::keep_trying(standing.receiver.clone());
   standing.pass.clone().keep(taken.rows);

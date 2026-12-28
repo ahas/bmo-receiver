@@ -18,6 +18,8 @@ bmo-app-attach.workspace = true
 bmo-chain.workspace = true
 # The road a call takes within one machine: the socket beside the unit's port where one answers.
 bmo-app-transport.workspace = true
+# A sound goes to the voice engine inside its JSON body.
+base64.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
 serde.workspace = true

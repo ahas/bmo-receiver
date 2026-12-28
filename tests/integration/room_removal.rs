@@ -117,6 +117,10 @@ pub(super) async fn fill(scratch: &Scratch, data: &std::path::Path, room: i64) {
       r#"INSERT INTO "chat_reads" ("chat_id", "last_read_message_id") VALUES ($1, 1)"#,
       vec![room.into()],
     ),
+    (
+      r#"INSERT INTO "spoken_word_times" ("chat_id", "message_id", "text_hash", "at") VALUES ($1, 1, 'h', 1)"#,
+      vec![room.into()],
+    ),
     (r#"INSERT INTO "photo_chats" ("chat_id", "look") VALUES ($1, 1)"#, vec![room.into()]),
     (
       r#"INSERT INTO "unlisted_rooms" ("chat_id", "set_at") VALUES ($1, 1)"#,

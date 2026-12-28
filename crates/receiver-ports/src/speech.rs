@@ -4,11 +4,15 @@
 //! `docs/boundary-api.md`, 「Briefings」). Bodies are camelCase, behind the bearer token the configuration holds for
 //! it.
 
+use std::time::Duration;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use futures_util::future::BoxFuture;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::http::{Answer, Caller, Peer};
+use crate::http::{Answer, Caller, Patience, Peer};
 
 /// The most characters of words the engine takes one briefing with.
 pub const MOST_CHARACTERS: usize = 10_000;
@@ -156,6 +160,25 @@ pub struct Print {
   pub consented_at: i64,
 }
 
+/// One word of a text and when it is said in a sound, in milliseconds from the sound's start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WordMark {
+  pub text: String,
+  pub start_ms: u64,
+  pub end_ms: u64,
+}
+
+#[derive(Serialize)]
+struct Aligning<'a> {
+  audio: String,
+  text: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Alignment {
+  marks: Vec<WordMark>,
+}
+
 #[derive(Serialize)]
 struct Learning<'a> {
   talk: &'a str,
@@ -187,6 +210,11 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait SpeechEngine: Send + Sync {
+  /// When each word of `text` is said in `sound`, a WAV or an OGG/Opus; none where this sound can give no times,
+  /// which asking again does not change. A failure is the engine not answering now, so a refused connection is
+  /// not waited for.
+  fn align<'a>(&'a self, sound: &'a [u8], text: &'a str) -> BoxFuture<'a, Answer<Option<Vec<WordMark>>>>;
+
   /// Utterances a talk heard taken into the print of `key`; a key with no print yet needs the version of the
   /// consent the person gave.
   fn learn<'a>(
@@ -252,6 +280,27 @@ impl HttpSpeech {
 }
 
 impl SpeechEngine for HttpSpeech {
+  fn align<'a>(&'a self, sound: &'a [u8], text: &'a str) -> BoxFuture<'a, Answer<Option<Vec<WordMark>>>> {
+    Box::pin(async move {
+      let once = Patience {
+        every: Duration::ZERO,
+        ..Patience::default()
+      };
+      let asked = Aligning {
+        audio: BASE64.encode(sound),
+        text,
+      };
+      let answered: Answer<Alignment> =
+        self.caller.clone().with_patience(once).post(&["alignments"], &asked).await;
+
+      match answered {
+        Ok(alignment) => Ok(Some(alignment.marks)),
+        Err(failure) if failure.code() == Some("unreadable-sound") => Ok(None),
+        Err(failure) => Err(failure),
+      }
+    })
+  }
+
   fn learn<'a>(
     &'a self,
     key: &'a str,

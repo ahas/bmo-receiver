@@ -1379,6 +1379,21 @@ pub struct SenderOwner {
   pub owner: bool,
 }
 
+/// When each word of a spoken message is said; no marks where none can be had for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WordTimes {
+  pub marks: Option<Vec<WordMark>>,
+}
+
+/// One word, and when it is said in milliseconds from the recording's start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WordMark {
+  pub text: String,
+  pub start_ms: u64,
+  pub end_ms: u64,
+}
+
 /// One person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -1848,6 +1848,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/messages/{messageId}/word-times": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** When each word of a spoken message is said in its recording. */
+        get: operations["messageWordTimes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/notices": {
         parameters: {
             query?: never;
@@ -4719,6 +4736,18 @@ export interface components {
         WireError: {
             code: string;
             error: string;
+        };
+        /** @description One word, and when it is said in milliseconds from the recording's start. */
+        WordMark: {
+            /** Format: uint64 */
+            end_ms: number;
+            /** Format: uint64 */
+            start_ms: number;
+            text: string;
+        };
+        /** @description When each word of a spoken message is said; no marks where none can be had for it. */
+        WordTimes: {
+            marks: components["schemas"]["WordMark"][] | null;
         };
     };
     responses: never;
@@ -9139,6 +9168,38 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, message-unknown, message-not-agents, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    messageWordTimes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WordTimes"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, not-found, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

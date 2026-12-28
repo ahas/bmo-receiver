@@ -342,6 +342,16 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 With `liveExchange` off nothing passes either way: `talk_report` is refused, no row is written, and what the working
 session says into the room goes out written, `speak` among it.
 
+## When each word is said
+
+A spoken message's word times come from its words and its saved recording, put to the voice engine's alignment: a
+person's words are the transcript, an agent's the text without the voice mark. They are kept with a hash of those
+words (`spoken_word_times`), apart from the message, and go to no chat service. A sound that gives no times is
+kept as such; a message with no recording and an engine that does not answer keep nothing. An edit and a delete
+let them go. They are asked as a message is first read (`docs/api.md`, 「Messages」), once however many ask
+meanwhile, and ahead of that for a talk's lines while no talk stands, one line at a time, newest talk first; a talk
+whose lines the engine does not answer for is tried again for a day.
+
 ## Who spoke
 
 - **A talk is named by its room and the moment it began,** so the voice engine tells who spoke and holds an

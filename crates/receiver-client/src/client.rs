@@ -279,6 +279,16 @@ impl ReceiverClient {
       .await
   }
 
+  /// `GET /rooms/{roomId}/messages/{messageId}/word-times`.
+  pub async fn word_times(&self, room_id: i64, message_id: i64) -> Answer<WordTimes> {
+    self
+      .answered(self.request(
+        Method::GET,
+        &["rooms", &room_id.to_string(), "messages", &message_id.to_string(), "word-times"],
+      ))
+      .await
+  }
+
   /// `GET /rooms/{roomId}/messages/{messageId}/metadata`.
   pub async fn message_metadata(&self, room_id: i64, message_id: i64) -> Answer<MessageMetadata> {
     self

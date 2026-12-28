@@ -5281,6 +5281,48 @@
           "error"
         ],
         "type": "object"
+      },
+      "WordMark": {
+        "description": "One word, and when it is said in milliseconds from the recording's start.",
+        "properties": {
+          "end_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "start_ms",
+          "end_ms"
+        ],
+        "type": "object"
+      },
+      "WordTimes": {
+        "description": "When each word of a spoken message is said; no marks where none can be had for it.",
+        "properties": {
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/WordMark"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "marks"
+        ],
+        "type": "object"
       }
     }
   },
@@ -12764,6 +12806,63 @@
           "message-unknown",
           "message-not-agents",
           "private-room",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/rooms/{roomId}/messages/{messageId}/word-times": {
+      "get": {
+        "operationId": "messageWordTimes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WordTimes"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, not-found, upstream-failed, failed"
+          }
+        },
+        "summary": "When each word of a spoken message is said in its recording.",
+        "tags": [
+          "Messages"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "not-found",
           "upstream-failed",
           "failed"
         ]

@@ -494,6 +494,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `POST /rooms/{roomId}/stickers` | `emoji`, `account?` | 201, the `Message` the sticker was kept as |
 | `GET /rooms/{roomId}/messages/{messageId}/metadata` | | `metadata`, what the chat service handed over beside it, or null |
 | `GET /rooms/{roomId}/messages/{messageId}/sender-is-owner` | | `owner` |
+| `GET /rooms/{roomId}/messages/{messageId}/word-times` | | `marks`, each word of a spoken message with `text`, `start_ms` and `end_ms` from its recording's start, or null where it has no words or no recording, or its sound gives none (`docs/messages.md`, 「When each word is said」); 502 `upstream-failed` where the voice engine does not answer |
 | `GET /rooms/{roomId}/messages/{messageId}/files` | | a page of `FileEntry` |
 | `GET /rooms/{roomId}/messages/{messageId}/files/{place}` | `download` | the file's bytes |
 | `GET /rooms/{roomId}/messages/{messageId}/picture` | `place?` (from 0, the first where absent) | the bytes of the picture at that place among the message's pictures |
