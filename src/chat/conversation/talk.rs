@@ -54,9 +54,24 @@ impl Conversations {
       || state.delivering.values().any(|delivery| delivery.chat_id == chat_id)
   }
 
+  // How many times words have gone out aloud in the talk this lane answers in the room.
+  pub(super) fn voiced_in_talk(&self, chat_id: i64) -> u64 {
+    let talk = self.0.receiver.live_talks().floor_in(chat_id, self.agent());
+
+    talk.map_or(0, |talk| talk.floor.voiced())
+  }
+
   // What a round answering the talk leaves of its news and its telling: `text` its own where it succeeded,
-  // `asked` whether it carried the pause's line and `heard` whether it took words of the room.
-  pub(super) fn told_in_talk(&self, chat_id: i64, text: Option<&str>, asked: bool, heard: bool) {
+  // `asked` whether it carried the pause's line, `heard` whether it took words of the room and `voiced` what
+  // `voiced_in_talk` answered as it began.
+  pub(super) fn told_in_talk(
+    &self,
+    chat_id: i64,
+    text: Option<&str>,
+    asked: bool,
+    heard: bool,
+    voiced: u64,
+  ) {
     let receiver = &self.0.receiver;
     let Some(talk) = receiver.live_talks().floor_in(chat_id, self.agent()) else {
       return;
@@ -70,8 +85,11 @@ impl Conversations {
       talk.floor.news_told();
     }
 
+    // A round that said nothing aloud left the talk as quiet as it found it, so it would be woken without end.
     // Words of his still waiting get a round of their own, which says what comes next.
-    if ends_on(&policy.next_word) && !self.words_wait(chat_id) && !talk.floor.handing() {
+    let spoke = talk.floor.voiced() > voiced;
+
+    if ends_on(&policy.next_word) && spoke && !self.words_wait(chat_id) && !talk.floor.handing() {
       talk.floor.piece_due();
     }
     talk_pause::noted(receiver, &talk);

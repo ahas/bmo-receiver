@@ -12,10 +12,12 @@ const PASSED: Duration = Duration::from_millis(900);
 const WAYS: [&str; 2] = [LIVE, MAIN];
 
 async fn quiet_talk(session: StandInSession, way: &str) -> Talking {
-  let settings = if way == LIVE { apart() } else { json!({}) };
+  // A voice of its own, so `speak` goes out aloud.
+  let settings = if way == LIVE { speaking() } else { json!({ "voice": "tester" }) };
   let paced = |receiver: Receiver| receiver.pausing_talks_after(PAUSE, PIECE, LOOK);
   let talk = talking_as(session, settings, HELD, HELD, paced).await;
 
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
   talk.open().await;
 
   if way == LIVE {
@@ -79,6 +81,9 @@ async fn finish(talk: &Talking) {
   talk.rests().await;
   talk.session.end_as(None);
 }
+
+// Short enough to have sounded well within `PASSED`.
+const SAID: &str = "One.";
 
 // A talk asked at its first pause for the news handed to it, the round asking it still at work.
 async fn asked_for_news(
@@ -151,6 +156,7 @@ async fn a_round_of_other_news_does_not_call_off_the_next_piece() {
   for way in WAYS {
     let (talk, _floor) = asked_for_news(way, "next").await;
 
+    talk.sends(way, "speak", SAID).await;
     // Not taken into the send at work, so the row waits for a round of its own.
     *talk.front.standing.agency.saying.lock().unwrap() = Some(Said::Waiting);
     queued(&talk, way, "the chart is drawn", Queued::default()).await;
@@ -176,6 +182,7 @@ async fn a_telling_to_go_on_is_woken_for_one_next_piece() {
   for way in WAYS {
     let (talk, _floor) = asked_for_news(way, "next").await;
 
+    talk.sends(way, "speak", SAID).await;
     // The piece's own send is held, so it does not end on the word the ask's did.
     talk.session.hold_next();
     talk.session.let_go();
@@ -191,10 +198,23 @@ async fn a_telling_to_go_on_is_woken_for_one_next_piece() {
 }
 
 #[tokio::test]
+async fn a_round_that_said_nothing_sets_no_next_piece() {
+  for way in WAYS {
+    let (talk, _floor) = asked_for_news(way, "next").await;
+
+    finish(&talk).await;
+    tokio::time::sleep(PASSED).await;
+
+    assert!(pieces(&talk).is_empty(), "{way}");
+  }
+}
+
+#[tokio::test]
 async fn words_of_his_call_off_the_next_piece() {
   for way in WAYS {
     let (talk, floor) = asked_for_news(way, "next").await;
 
+    talk.sends(way, "speak", SAID).await;
     floor.floor.hearing(now_ms());
     finish(&talk).await;
     part(&floor, 2);
@@ -211,6 +231,7 @@ async fn a_sentence_that_ends_with_an_end_word_sets_nothing() {
     for ends in ["There is not much more.", "I will tell you next"] {
       let (talk, floor) = asked_for_news(way, ends).await;
 
+      talk.sends(way, "speak", SAID).await;
       finish(&talk).await;
       part(&floor, 2);
       tokio::time::sleep(PASSED).await;

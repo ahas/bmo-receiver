@@ -92,6 +92,8 @@ struct Said {
   left: bool,
   spoke: bool,
   piece: bool,
+  // How many times words have gone out aloud.
+  voiced: u64,
   watched: bool,
 }
 
@@ -132,6 +134,11 @@ impl Said {
     let now = Instant::now();
 
     self.still = Some(self.still.map_or(now, |still| still.max(now)) + after);
+  }
+
+  fn voices(&mut self, words: &str) {
+    self.voiced += 1;
+    self.ends(sounding(words));
   }
 
   fn newer_than(&self, parts: u64, called: Option<i64>) -> Option<&Latest> {
@@ -178,7 +185,7 @@ impl Said {
         );
       }
 
-      self.ends(sounding(&line.words));
+      self.voices(&line.words);
       released.lines.push(as_held);
       self.unsounded.push(line);
     }
@@ -534,7 +541,12 @@ impl Floor {
 
   /// Words going out aloud, taken to sound after what already sounds.
   pub fn speaks(&self, words: &str) {
-    self.change(|said| said.ends(sounding(words)));
+    self.change(|said| said.voices(words));
+  }
+
+  /// How many times words have gone out aloud so far.
+  pub fn voiced(&self) -> u64 {
+    self.said.borrow().voiced
   }
 
   /// The session answering may hold news from now.

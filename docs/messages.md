@@ -332,8 +332,9 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
   failed, or that his words reached, was for. It is asked for again at the first pause after he has spoken; rows newly
   handed over are asked for at the next pause.
 - **A telling he asked to hear on** ends its round's text on the whole line `next_word`: after `piece_ms` of quiet the
-  session is told once to say the next piece, unless he spoke meanwhile. Both words are the receiver's alone, read
-  with their case and a closing full stop aside.
+  session is told once to say the next piece, unless he spoke meanwhile. A round that said nothing aloud in the talk
+  sets no piece due, and the telling goes on when he speaks. Both words are the receiver's alone, read with their case
+  and a closing full stop aside.
 - **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
   the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
   what it holds, telling a room only what the loop's news would.

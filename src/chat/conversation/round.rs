@@ -428,6 +428,7 @@ impl Conversations {
 
     let mut log = crate::chat::round_log::Log::new(&receiver, round, chat_id, self.agent());
 
+    let voiced = self.voiced_in_talk(chat_id);
     let asked = self.0.carrying.carry(&asking, &held, &follower).await;
     let carried = follower.finish();
 
@@ -448,7 +449,9 @@ impl Conversations {
       let asked_news = instructions.contains(pause)
         || carried.as_ref().is_some_and(|carried| carried.pushed_instructions.contains(pause));
 
-      self.told_in_talk(chat_id, text.as_deref(), asked_news, pushed || !record.took.is_empty());
+      let heard = pushed || !record.took.is_empty();
+
+      self.told_in_talk(chat_id, text.as_deref(), asked_news, heard, voiced);
     }
 
     let mut pushed: Vec<Inbound> = vec![];
