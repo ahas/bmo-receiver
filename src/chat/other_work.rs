@@ -4,6 +4,7 @@
 use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 
+use super::elsewhere::Reach;
 use super::generation;
 use super::lane::agent_of;
 use super::output_language::generation_of;
@@ -31,11 +32,33 @@ pub struct Told {
   lines: String,
 }
 
-/// One line for each lane of `agent` working now but `except`, empty where none does.
+/// One line for each lane of `agent` working now but `except`, empty where none does. A lane in a room the served
+/// person may not hear is told only as busy elsewhere, once however many there are.
 pub async fn lines(receiver: &Receiver, agent: &str, except: &str) -> Result<Vec<String>, Fault> {
+  let working = receiver.loops().working(agent, except);
   let mut lines = Vec::new();
+  let mut unseen = false;
 
-  for (room, doing) in receiver.loops().working(agent, except) {
+  if working.is_empty() {
+    return Ok(lines);
+  }
+
+  let reach = Reach::of(receiver, agent).await.map_err(Fault::new)?;
+
+  for (room, doing) in working {
+    let may = match &reach {
+      Some(reach) => reach.room(receiver, room).await.unwrap_or_else(|why| {
+        eprintln!("chat {room}: whether its work may be told was not read, so it is not: {why}");
+        None
+      }),
+      None => None,
+    };
+
+    if may.is_none() {
+      unseen = true;
+      continue;
+    }
+
     let title = rows::chat_title(receiver.db(), room).await?.unwrap_or_default();
     let tools: Vec<&str> = doing.tools.iter().map(|tool| tool.text.as_str()).collect();
     let marks = [
@@ -46,6 +69,10 @@ pub async fn lines(receiver: &Receiver, agent: &str, except: &str) -> Result<Vec
     ];
 
     lines.push(fill_marks(&CHAT_ROUND.live_lane.work_now, &marks));
+  }
+
+  if unseen {
+    lines.push(CHAT_ROUND.live_lane.work_elsewhere.clone());
   }
 
   Ok(lines)

@@ -18,6 +18,8 @@ const ASKED_IN: &str = "asked-in";
 
 // The states of the items not over, and of the jobs under way.
 const UNFINISHED: [&str; 4] = ["draft", "open", "leased", "held"];
+// The phase of a close whose commit stands on main and is not live.
+const ON_MAIN: &str = "waiting-batch";
 const UNDER_WAY: [&str; 3] = ["starting", "running", "reviewing"];
 
 /// The agent's items by where they stand.
@@ -139,7 +141,7 @@ fn sorted(items: Vec<Item>, running: &[ListedJob], ended: &BTreeMap<i64, i64>) -
         entry.since = job.started_at;
         standing.in_progress.push(entry);
       }
-      _ if !item.close_record.is_empty() => {
+      _ if item.close_record.iter().any(|close| close.phase == ON_MAIN) => {
         entry.why = Some(said.not_live.clone());
         standing.stopped.push(entry);
       }
@@ -152,6 +154,10 @@ fn sorted(items: Vec<Item>, running: &[ListedJob], ended: &BTreeMap<i64, i64>) -
         standing.not_started.push(entry);
       }
       ("open", None) => standing.not_started.push(entry),
+      ("done", None) if !item.close_record.is_empty() => {
+        entry.why = Some(said.not_merged.clone());
+        standing.stopped.push(entry);
+      }
       ("done", None) => {
         if let Some(at) = ended.get(&entry.item) {
           entry.ended_at = Some(*at);

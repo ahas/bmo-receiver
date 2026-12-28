@@ -267,7 +267,7 @@ async fn newest_rooms(
 
 // How much of a room the person the agent serves may hear.
 #[derive(Clone, Copy)]
-enum Open {
+pub(super) enum Open {
   // A room of theirs and the agent's alone.
   Whole,
   // A room with others in it, from the moment they joined: their words and the agent's to them.
@@ -293,7 +293,7 @@ struct Said {
 }
 
 // The person the agent serves, as their words are told apart in any room.
-struct Reach {
+pub(super) struct Reach {
   agent: String,
   account: i64,
   numbers: Vec<i64>,
@@ -301,7 +301,7 @@ struct Reach {
 
 impl Reach {
   // None where the agent serves no one account.
-  async fn of(receiver: &Receiver, agent: &str) -> Result<Option<Self>, String> {
+  pub(super) async fn of(receiver: &Receiver, agent: &str) -> Result<Option<Self>, String> {
     let Concerned::Account(account) = accounts::concerned_with(receiver, agent).await else {
       return Ok(None);
     };
@@ -316,7 +316,7 @@ impl Reach {
 
   // None where the room is another agent's, one shared with other servers, or one the person is not in now or whose
   // time of joining is not kept.
-  async fn room(&self, receiver: &Receiver, chat_id: i64) -> Result<Option<Open>, String> {
+  pub(super) async fn room(&self, receiver: &Receiver, chat_id: i64) -> Result<Option<Open>, String> {
     let why = crate::listings::Asked::By("what was said elsewhere");
 
     if !agents::answers(receiver, &self.agent, chat_id, why)

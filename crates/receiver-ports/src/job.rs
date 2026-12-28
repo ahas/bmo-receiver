@@ -62,7 +62,13 @@ pub struct Item {
   pub hold: Option<ItemHold>,
   /// One entry per repository merged, permitted or waiting to go live; empty once nothing is.
   #[serde(default)]
-  pub close_record: Vec<serde_json::Value>,
+  pub close_record: Vec<Close>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Close {
+  /// `open` (permitted to merge), `testing` or `waiting-batch` (on main, waiting to go live).
+  pub phase: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -361,7 +361,8 @@ item number; `POST /standings` answers them in progress, stopped with why, not s
 - **Which items** a room hears: in a room of the served person's and the agent's alone, all of that person's; in
   any other, those asked in it. Where either list is not read, nothing is answered.
 - **`[work]` lines** tell, in a room that may see all the agent's work, what each of its other lanes does: with a
-  working session's opening send where it changed, and with a talk session's sends. A talk session's also name its
+  working session's opening send where it changed, and with a talk session's sends; a lane in a room the person may
+  not hear is told only as busy elsewhere. A talk session's also name its
   items, and with the exchange on what it handed over that no round has finished. In any other room a talk is told,
   with the exchange on, what its working session does by the loop's own rule, and the items asked there.
 

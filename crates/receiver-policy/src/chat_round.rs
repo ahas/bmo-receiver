@@ -467,6 +467,7 @@ pub struct Standing {
   pub unapproved: String,
   pub no_job: String,
   pub not_live: String,
+  pub not_merged: String,
   pub waiting: String,
   /// `{role}` the role its job runs as.
   pub running: String,

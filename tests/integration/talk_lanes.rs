@@ -1322,8 +1322,7 @@ async fn with_no_exchange_the_talk_s_session_is_still_told_what_was_said_elsewhe
 
 #[tokio::test]
 async fn work_in_a_room_the_talk_s_room_may_not_see_is_told_only_as_busy() {
-  // The agent serves another account than the room's, so the talk's room may not see all its work.
-  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent", "ownerAccount": 2 });
+  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent" });
   let talk = talking(answering().holding_sends(&[1]), settings, HELD, HELD).await;
 
   talk.written(WORK, 1, "a long piece of work").await;
@@ -1337,10 +1336,14 @@ async fn work_in_a_room_the_talk_s_room_may_not_see_is_told_only_as_busy() {
 }
 
 #[tokio::test]
-async fn a_talk_in_the_served_person_s_own_room_is_told_what_works_in_any_room() {
+async fn a_talk_in_the_served_person_s_own_room_is_told_what_works_in_a_room_they_are_in() {
   let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent" });
   let talk = talking(answering().holding_sends(&[1]), settings, HELD, HELD).await;
 
+  let receiver = talk.front.receiver();
+
+  providers::choose(receiver.db(), WORK, &[Road::Record.key().to_owned()]).await.unwrap();
+  let_in(receiver.db(), WORK, OWNERS_ACCOUNT, OWNERS_ACCOUNT).await.unwrap();
   talk.written(WORK, 1, "a long piece of work").await;
   until("the main lane's send", || talk.session.working()).await;
   talk.open().await;

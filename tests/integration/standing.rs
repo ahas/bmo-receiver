@@ -59,6 +59,7 @@ fn queued(rooms: &Rooms) {
       json!({ "labels": { "ordered-by": "agent-b" }, "scope": SHARED.to_string() }),
     ),
     item(11, "done", json!({})),
+    item(12, "leased", json!({ "closeRecord": [{ "phase": "open" }] })),
   ]);
   units.agency.running.lock().unwrap().push(job(30, 3, "running", None));
 
@@ -85,8 +86,21 @@ async fn each_item_stands_in_one_group_and_a_shared_room_hears_only_what_was_ask
 
   queued(&rooms);
 
-  assert_eq!(standing_in(&rooms, PROJECT).await, [vec![3], vec![4, 5, 7], vec![1, 2], vec![6]]);
+  assert_eq!(standing_in(&rooms, PROJECT).await, [vec![3], vec![4, 5, 12, 7], vec![1, 2], vec![6]]);
   assert_eq!(standing_in(&rooms, SHARED).await, [vec![], vec![4], vec![1, 2], vec![]]);
+}
+
+#[tokio::test]
+async fn a_commit_only_permitted_to_merge_is_not_said_to_be_on_main() {
+  let rooms = rooms().await;
+
+  queued(&rooms);
+
+  let read = standing::read(&rooms.standing.receiver, AGENT, PROJECT).await.unwrap();
+  let why = |item| read.stopped.iter().find(|entry| entry.item == item).and_then(|entry| entry.why.clone());
+
+  assert_eq!(why(12).as_deref(), Some("no job is running now"));
+  assert_eq!(why(7).as_deref(), Some("on main, not live yet"));
 }
 
 #[tokio::test]

@@ -191,7 +191,7 @@ impl Loops {
   }
 
   /// What every working lane of `agent` does now but `except`: the lane's room and what it does there, unjudged,
-  /// so only a room that may see all the agent's work is told it.
+  /// so the caller judges each room before telling it.
   pub fn working(&self, agent: &str, except: &str) -> Vec<(i64, Doing)> {
     let held = self.held();
     let others = held.lanes.iter().filter(|(lane, _)| lane.as_str() != except && agent_of(lane) == agent);
