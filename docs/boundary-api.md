@@ -206,11 +206,15 @@ the operations machine's:
 - **The receiver's tools are `send` (`docs/chat-mcp.md`), `rooms` (`docs/chat-mcp.md`, 「The rooms tool」) and
   `wait` (`docs/reminders.md`),** each a folder under `tools/` with its `tool.toml`, its schemas and its
   executable, which a release's `bin/` holds.
-- **Every deployment places and registers all three,** before the release goes live: each tool's executable,
-  manifest, schemas and manuals are copied into the release's own placed folder for it, and that folder is put
-  with the tool host's `bmo-pocket put --service receiver --placed`, allowing the capabilities its entries and
-  their bundles ask for. So the tool host serves the entries of the release that is live, and an entry a release
-  no longer holds is gone from the catalogue with it.
+- **Every deployment places all three before the release goes live and registers them once the service is up:**
+  each tool's executable, manifest, schemas and manuals are copied into the release's own placed folder for it,
+  and that folder is put with the tool host's `bmo-pocket put --service receiver --placed`, allowing the
+  capabilities its entries and their bundles ask for. So the tool host serves the entries of the release that is
+  live, and an entry a release no longer holds is gone from the catalogue with it.
+- **A machine whose `bmo-pocket` is missing or does not take those options registers nothing** and the step
+  passes: it prints why and tells the owner's supervisor with `bmo-testbed notice
+  receiver-tools-unregistered`, a notice that fails being passed over. A `put` the host takes and then fails
+  fails the step.
 - **The send tool finds the receiver** as `docs/chat-mcp.md`, 「How a call runs」, states, and the rooms tool asks
   it the same way; the wait tool calls no unit.
 

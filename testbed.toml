@@ -149,13 +149,26 @@ done
 
 # The placed tools registered with the tool host under this service's name, so every release carries its tools
 # without a hand on the registry and an entry a release no longer holds leaves the catalogue with it; the host's
-# command stands in its own deploy tree.
+# command stands in its own deploy tree. A machine whose tool host is missing or too old for these options
+# registers nothing and tells the owner's supervisor, so the deployment stands.
 [[deploy.step]]
 id = "register-tools"
 phase = "after-health"
 command = '''
 set -eu
 put="$HOME/.local/share/bmo-pocket/deploy/bin/bmo-pocket"
+why=""
+if [ ! -x "$put" ]; then
+  why="bmo-pocket is not installed"
+elif ! "$put" put --service receiver --placed --allow room.tools --help >/dev/null 2>&1; then
+  why="the installed bmo-pocket does not take put --service --placed --allow"
+fi
+if [ -n "$why" ]; then
+  echo "tools rooms, send and wait are not registered: $why"
+  printf '{"repository":"bmo-receiver","tools":["rooms","send","wait"],"why":"%s"}\n' "$why" |
+    "$HOME/.local/share/bmo-testbed/deploy/bin/bmo-testbed" notice receiver-tools-unregistered || true
+  exit 0
+fi
 "$put" put --service receiver --placed --allow room.tools tools/rooms/.placed
 "$put" put --service receiver --placed --allow room.tools --allow room.chat --allow room.send tools/send/.placed
 "$put" put --service receiver --placed --allow room.tools tools/wait/.placed

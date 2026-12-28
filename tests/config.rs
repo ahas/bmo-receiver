@@ -197,12 +197,12 @@ async fn the_start_reads_the_agency_under_the_receivers_key() {
   );
 }
 
-/// The command of the declared deploy step `retired-settings`.
-fn retiring_step() -> String {
+/// The command of the declared deploy step `id`.
+fn declared_step(id: &str) -> String {
   let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("testbed.toml")).unwrap();
   let declaration: toml::Table = toml::from_str(&text).unwrap();
   let steps = declaration["deploy"]["step"].as_array().unwrap();
-  let step = steps.iter().find(|step| step["id"].as_str() == Some("retired-settings")).unwrap();
+  let step = steps.iter().find(|step| step["id"].as_str() == Some(id)).unwrap();
 
   step["command"].as_str().unwrap().to_owned()
 }
@@ -242,7 +242,7 @@ fn a_deployment_takes_the_retired_keys_out_once_and_keeps_the_file_as_it_stood()
 
   for _ in 0..2 {
     let ran = std::process::Command::new("sh")
-      .args(["-c", &retiring_step()])
+      .args(["-c", &declared_step("retired-settings")])
       .current_dir(&release)
       .output()
       .unwrap();
@@ -257,6 +257,86 @@ fn a_deployment_takes_the_retired_keys_out_once_and_keeps_the_file_as_it_stood()
     before,
     "the release before this one reads the file as it stood"
   );
+}
+
+/// Runs the step `register-tools` in a home holding the named stand-ins, with `exits` for how they end.
+fn registering(stands: &[&str], exits: &[(&str, &str)]) -> (tempfile::TempDir, std::process::Output) {
+  let home = tempfile::tempdir().unwrap();
+
+  for name in stands {
+    let folder = home.path().join(format!(".local/share/{name}/deploy/bin"));
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/register-tools").join(name);
+
+    std::fs::create_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(fixture, folder.join(name)).unwrap();
+  }
+
+  let ran = std::process::Command::new("sh")
+    .args(["-c", &declared_step("register-tools")])
+    .current_dir(home.path())
+    .env("HOME", home.path())
+    .env("BMO_DATA_DIR", home.path().join("data"))
+    .env_remove("RECEIVER_ADDRESS")
+    .env_remove("RECEIVER_TOKEN")
+    .envs(exits.iter().copied())
+    .output()
+    .unwrap();
+
+  (home, ran)
+}
+
+fn logged(home: &tempfile::TempDir, file: &str) -> Vec<String> {
+  let text = std::fs::read_to_string(home.path().join(file)).unwrap_or_default();
+
+  text.lines().map(str::to_owned).collect()
+}
+
+#[test]
+fn a_machine_whose_tool_host_cannot_register_passes_and_tells_the_supervisor() {
+  for (stands, exits) in [
+    (&["bmo-testbed"][..], &[][..]),
+    (&["bmo-pocket", "bmo-testbed"][..], &[("PROBE_EXIT", "2")][..]),
+  ] {
+    let (home, ran) = registering(stands, exits);
+
+    assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+    assert!(logged(&home, "put.log").is_empty());
+    assert_eq!(logged(&home, "notice.log"), ["notice receiver-tools-unregistered"]);
+
+    let told: serde_json::Value =
+      serde_json::from_str(&std::fs::read_to_string(home.path().join("notice.json")).unwrap()).unwrap();
+
+    assert_eq!(told["repository"], "bmo-receiver");
+    assert_eq!(told["tools"], serde_json::json!(["rooms", "send", "wait"]));
+    assert!(!told["why"].as_str().unwrap().is_empty());
+  }
+
+  for (stands, exits) in [(&[][..], &[][..]), (&["bmo-testbed"][..], &[("NOTICE_EXIT", "1")][..])] {
+    let (_home, ran) = registering(stands, exits);
+
+    assert!(ran.status.success(), "a notice that cannot be given holds no deployment back");
+  }
+}
+
+#[test]
+fn a_tool_host_that_takes_the_options_registers_all_three_and_its_failure_fails_the_step() {
+  let (home, ran) = registering(&["bmo-pocket", "bmo-testbed"], &[]);
+
+  assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
+  assert_eq!(
+    logged(&home, "put.log"),
+    [
+      "put --service receiver --placed --allow room.tools tools/rooms/.placed",
+      "put --service receiver --placed --allow room.tools --allow room.chat --allow room.send tools/send/.placed",
+      "put --service receiver --placed --allow room.tools tools/wait/.placed",
+    ]
+  );
+  assert!(logged(&home, "notice.log").is_empty());
+
+  let (home, ran) = registering(&["bmo-pocket", "bmo-testbed"], &[("PUT_EXIT", "1")]);
+
+  assert!(!ran.status.success());
+  assert!(logged(&home, "notice.log").is_empty());
 }
 
 #[tokio::test]
