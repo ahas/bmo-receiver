@@ -835,7 +835,7 @@ pub struct Talk {
 struct Open {
   name: String,
   talk: Arc<Talk>,
-  // When its web last said its sound is coming, and when a word was last said in it.
+  // When its listener was last said to be connected, and when a word was last said in it.
   renewed: i64,
   said: i64,
 }
