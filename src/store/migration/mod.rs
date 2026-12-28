@@ -51,6 +51,7 @@ mod m20261225_000101_room_program_links;
 mod m20261227_000102_talk_reviews;
 mod m20261228_000103_live_rows;
 mod m20261228_000104_word_times;
+mod m20261228_000104_taken_back_lines;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -139,6 +140,8 @@ pub const TALK_REVIEWS: &str = m20261227_000102_talk_reviews::NAME;
 pub const LIVE_ROWS: &str = m20261228_000103_live_rows::NAME;
 /// The migration that keeps when each word of a spoken message is said.
 pub const WORD_TIMES: &str = m20261228_000104_word_times::NAME;
+/// The migration that marks the lines a live talk had already taken back.
+pub const TAKEN_BACK_LINES: &str = m20261228_000104_taken_back_lines::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -257,6 +260,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261227_000102_talk_reviews::Migration),
       Box::new(m20261228_000103_live_rows::Migration),
       Box::new(m20261228_000104_word_times::Migration),
+      Box::new(m20261228_000104_taken_back_lines::Migration),
     ]
   }
 }

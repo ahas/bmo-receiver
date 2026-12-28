@@ -7,6 +7,8 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
+use bmo_receiver::chat::live;
+
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, stood, stood_on};
 use crate::integration::common::units::{OWNER, StandInChat};
@@ -124,6 +126,29 @@ async fn hits_stand_oldest_first_and_a_cleared_message_is_none() {
   set(&scratch, 5, r#""deleted_at" = 1"#).await;
 
   assert_eq!(hits(&front, ROOM, "marigold").await, json!([2, 3, 1, 5]));
+}
+
+#[tokio::test]
+async fn a_line_taken_back_in_a_live_talk_is_found_by_neither_search() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  seeded(&scratch, ROOM, 1, 1, "someone", "a needle").await;
+  seeded(&scratch, ROOM, 2, 2, "someone", "a needle taken back").await;
+  set(&scratch, 2, r#""agent_name" = 'needle-agent'"#).await;
+  live::keep_taken_back(scratch.db(), ROOM, &[2]).await.unwrap();
+
+  assert_eq!(hits(&front, ROOM, "needle").await, json!([1]));
+
+  let (status, page) = get(&front, &format!("/rooms/{ROOM}/messages?q=needle&limit=10")).await;
+
+  assert_eq!(status, StatusCode::OK, "{page}");
+  assert_eq!(page["items"].as_array().map(Vec::len), Some(1), "{page}");
+  assert_eq!(page["items"][0]["id"], 1, "{page}");
+
+  let (_, whole) = get(&front, &format!("/rooms/{ROOM}/messages?limit=10")).await;
+
+  assert_eq!(whole["items"][1]["kind"], live::TAKEN_BACK, "{whole}");
 }
 
 #[tokio::test]

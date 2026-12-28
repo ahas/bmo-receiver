@@ -253,7 +253,8 @@ talk」).
   no session of the talk's own, a failed or stopped round that hands nothing on, or an agent the rest silences.
 - **Where a line is held depends on whether it is in the room.** A room on the record keeps it unsounded, and it
   is carried to the room's other providers only once it has sounded or been let go. A line voiced before it is sent
-  waits as a draft: kept, it is sent in the voice already made; given up, it is recorded and taken back at once.
+  waits as a draft: kept, it is sent in the voice already made; given up, it is recorded and taken back at once. A line
+  taken back is marked deleted with the kind `live-taken-back`, its words kept for the talk's look back.
 - **A talk opened again under the same `since` keeps what it held.** Once a talk let go has waited out its
   reconnect, its held lines stay written and its drafts go out written: none sounds late.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on

@@ -1686,6 +1686,17 @@ impl Talking {
     put(&self.front, &format!("/rooms/{ROOM}/held-lines"), json!({ "asker": asker, "act": act })).await
   }
 
+  async fn kind_of(&self, line: i64) -> String {
+    let kinds = self
+      .scratch
+      .texts(&format!(
+        r#"SELECT "kind" FROM "messages" WHERE "chat_id" = {ROOM} AND "message_id" = {line}"#
+      ))
+      .await;
+
+    kinds.concat()
+  }
+
   // The traces of lines the talk's review is told were taken back.
   async fn taken_back(&self) -> Vec<String> {
     let kept = traces(&self.scratch).await.into_iter();
@@ -2499,6 +2510,7 @@ async fn a_new_speak_takes_the_place_of_the_held_lines_and_of_no_other() {
 
   for held in [first, second] {
     assert!(rows::is_deleted(talk.scratch.db(), ROOM, held).await.unwrap());
+    assert_eq!(talk.kind_of(held).await, live::TAKEN_BACK);
   }
 
   let replaced = [first, second].map(|held| format!("taken-back|outdated|{held}|{{}}"));
@@ -3119,6 +3131,7 @@ async fn words_the_session_was_not_told_stop_a_keep_and_a_drop_takes_the_line_ba
 
   assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_dropped);
   assert!(rows::is_deleted(talk.scratch.db(), ROOM, held).await.unwrap());
+  assert_eq!(talk.kind_of(held).await, live::TAKEN_BACK);
 
   // The line the second `speak` replaced, then the one dropped.
   let gone = [first, held].map(|line| format!("taken-back|outdated|{line}|{{}}"));
@@ -3243,6 +3256,7 @@ async fn a_draft_dropped_is_recorded_as_taken_back_and_sent_nowhere() {
     .count(r#"SELECT "message_id" FROM "messages" WHERE "text" = 'the bench is free'"#, vec![])
     .await;
 
+  assert_eq!(talk.kind_of(number).await, live::TAKEN_BACK);
   assert_eq!(talk.taken_back().await, [format!("taken-back|outdated|{number}|{{}}")]);
   talk.session.let_go();
   talk.rests().await;

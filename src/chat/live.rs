@@ -28,6 +28,9 @@ pub const SAID: &str = "live-said";
 /// The kind of a sound that is no speech, heard in a live talk.
 pub const SOUND: &str = "live-sound";
 
+/// The kind of an agent's line taken back before it was heard, its words kept and marked deleted.
+pub const TAKEN_BACK: &str = "live-taken-back";
+
 // The kind older rows of a live talk were handed on under.
 const LIVE_HANDED: &str = "live-handed";
 
@@ -243,6 +246,32 @@ pub async fn line_of(
     Some(SOUND) => Line::Sound(read(&live)?),
     _ => Line::Part(read(&live)?),
   }))
+}
+
+/// The given lines of a room marked taken back and deleted, those not deleted before: their numbers, in order.
+pub async fn keep_taken_back(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_ids: &[i64],
+) -> Result<Vec<i64>, Fault> {
+  let at = now_ms();
+  let mut marked = vec![];
+
+  for message_id in message_ids {
+    let changed = run(
+      db,
+      r#"UPDATE "messages" SET "kind" = $4, "deleted_at" = $3
+         WHERE "chat_id" = $1 AND "message_id" = $2 AND "deleted_at" IS NULL"#,
+      vec![chat_id.into(), (*message_id).into(), at.into(), TAKEN_BACK.into()],
+    )
+    .await?;
+
+    if changed > 0 {
+      marked.push(*message_id);
+    }
+  }
+
+  Ok(marked)
 }
 
 /// A line an agent said, by when it was sent, with what is kept of its sounding once it was heard.

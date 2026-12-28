@@ -692,7 +692,7 @@ pub async fn drop_lines(receiver: &Receiver, talk: &live::Talk, lines: &[talk_fl
 async fn take_back(receiver: &Receiver, talk: &live::Talk, messages: &[i64]) {
   let room = talk.room;
 
-  match crate::receiver::platform::deleted(receiver.db(), room, messages).await {
+  match live::keep_taken_back(receiver.db(), room, messages).await {
     Ok(gone) => {
       for line in gone {
         receiver.news().publish(&crate::events::message_changed(room, line));

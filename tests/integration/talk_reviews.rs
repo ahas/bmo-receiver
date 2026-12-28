@@ -74,7 +74,7 @@ async fn late_and_missing_answers_and_a_changed_voice_are_counted() {
   said(&talk, 5, 11_000 + late).await;
   part(&talk, 6, 20_000 + late).await;
   heard(&talk, 7, 20_500 + late, "an answer outdated unheard").await;
-  bmo_receiver::receiver::platform::deleted(talk.scratch.db(), ROOM, &[7]).await.unwrap();
+  live::keep_taken_back(talk.scratch.db(), ROOM, &[7]).await.unwrap();
 
   let taken_back = Trace {
     room: ROOM,

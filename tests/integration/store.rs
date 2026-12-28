@@ -9,8 +9,8 @@ use bmo_receiver::store::migration::{
   LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES,
   PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS,
   ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF,
-  SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, TALK_REVIEWS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES,
-  UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
+  SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES, TALK_REVIEWS, UNDELIVERED,
+  UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
 };
 use bmo_receiver::store::{one, settings};
 use sea_orm::ConnectionTrait;
@@ -320,6 +320,66 @@ async fn a_send_from_before_its_files_were_kept_says_they_cannot_arrive() {
   );
 }
 
+// A line taken back before its mark was kept is marked by the talk's trace of it, or, from before the traces, by
+// what it looks like; every other deleted line stands as it was.
+#[tokio::test]
+async fn the_lines_taken_back_before_the_mark_are_marked() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before =
+    Migrator::migrations().iter().position(|step| step.name() == TAKEN_BACK_LINES).unwrap() as u32;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  // Room -1 heard parts at 100_000 and 200_000, and the first review opened at 205_000. Lines 2 and 3 are the ones
+  // to mark: 2 by its look, 3 by its trace. 4 is too late after the part, 5 had its words cleared, 6 is a person's,
+  // 7 is from a chat service, 8 was deleted after the first review with no trace, 9 has a trace and is not
+  // deleted. Room -2 heard no part.
+  database
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "agent_name", "kind", "deleted_at")
+         VALUES (-1, 1, 'b', 100000, 'a question', 'record', NULL, 'live', NULL),
+                (-1, 2, 'a', 101000, 'words', 'record', 'agent-a', NULL, 130000),
+                (-1, 3, 'a', 101000, 'words', 'record', 'agent-a', NULL, 900000),
+                (-1, 4, 'a', 101000, 'words', 'record', 'agent-a', NULL, 130001),
+                (-1, 5, 'a', 101000, '', 'record', 'agent-a', NULL, 110000),
+                (-1, 6, 'b', 101000, 'words', 'record', NULL, NULL, 110000),
+                (-1, 7, 'a', 101000, 'words', 'road-a', 'agent-a', NULL, 110000),
+                (-1, 8, 'a', 201000, 'words', 'record', 'agent-a', NULL, 210000),
+                (-1, 10, 'b', 200000, 'a question', 'record', NULL, 'live', NULL),
+                (-1, 9, 'a', 101000, 'words', 'record', 'agent-a', NULL, NULL),
+                (-2, 1, 'a', 101000, 'words', 'record', 'agent-a', NULL, 110000)"#,
+      vec![],
+    )
+    .await;
+  database
+    .run(
+      r#"INSERT INTO "live_talk_traces" ("chat_id", "talk", "message_id", "kind", "code", "detail", "at")
+         VALUES (-1, 'a-talk', 3, 'taken-back', 'outdated', '{}', 900000),
+                (-1, 'a-talk', 9, 'taken-back', 'outdated', '{}', 900000)"#,
+      vec![],
+    )
+    .await;
+
+  database
+    .run(
+      r#"INSERT INTO "live_talk_reviews" ("talk", "chat_id", "agent", "account", "opened_at")
+         VALUES ('a-talk', -1, 'agent-a', 1, 205000)"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(
+        r#"SELECT "chat_id"::text || ' ' || "message_id"::text FROM "messages"
+           WHERE "kind" = 'live-taken-back' ORDER BY "chat_id", "message_id""#
+      )
+      .await,
+    ["-1 2", "-1 3"]
+  );
+}
+
 // The flag whether a quiet instruction was one the room heard nothing of goes; the rows stand, a row written under
 // the flag included, and is read as an ordinary instruction (docs/bmo-window.md, 「Quiet instruction」).
 #[tokio::test]
@@ -357,7 +417,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 45] = [
+const VERSIONS: [&str; 46] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -403,6 +463,7 @@ const VERSIONS: [&str; 45] = [
   TALK_REVIEWS,
   LIVE_ROWS,
   WORD_TIMES,
+  TAKEN_BACK_LINES,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;

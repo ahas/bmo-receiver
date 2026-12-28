@@ -574,7 +574,7 @@ pub async fn matching(
   let cursor_clause = if cursor.is_some() { format!("AND {BEFORE_CURSOR}") } else { String::new() };
   let sql = format!(
     r#"SELECT * FROM (SELECT * FROM "messages" "m" WHERE "m"."chat_id" = $1 {cursor_clause}
-         AND strpos(lower("m"."text"), lower($3)) > 0
+         AND strpos(lower("m"."text"), lower($3)) > 0 AND "m"."kind" IS DISTINCT FROM $5
          ORDER BY "m"."sent_at" DESC, "m"."rowid" DESC LIMIT $4) "l"
        ORDER BY "l"."sent_at", "l"."rowid""#
   );
@@ -583,7 +583,13 @@ pub async fn matching(
     all(
       db,
       &sql,
-      vec![chat_id.into(), cursor.unwrap_or_default().into(), text.into(), count.into()],
+      vec![
+        chat_id.into(),
+        cursor.unwrap_or_default().into(),
+        text.into(),
+        count.into(),
+        live::TAKEN_BACK.into(),
+      ],
     )
     .await?
     .iter()
@@ -594,13 +600,14 @@ pub async fn matching(
 
 /// Every message of the room that carries `text` in its words, its sender's name or the name that person goes by,
 /// its agent's name, what was heard in it or a kept file's name, case set aside and the text read as given: each by
-/// its number and its words, oldest first. A message whose words a deletion cleared is none of them.
+/// its number and its words, oldest first. A message whose words a deletion cleared is none of them, nor a line
+/// taken back in a live talk.
 pub async fn hits(db: &DatabaseConnection, chat_id: i64, text: &str) -> Result<Vec<(i64, String)>, Fault> {
   all(
     db,
     r#"SELECT "m"."message_id", "m"."text" FROM "messages" "m" WHERE "m"."chat_id" = $1
        AND NOT ("m"."deleted_at" IS NOT NULL AND "m"."text" = '')
-       AND "m"."kind" IS DISTINCT FROM $3
+       AND "m"."kind" IS DISTINCT FROM $3 AND "m"."kind" IS DISTINCT FROM $4
        AND (strpos(lower("m"."text"), lower($2)) > 0
          OR strpos(lower("m"."sender_name"), lower($2)) > 0
          OR strpos(lower("m"."agent_name"), lower($2)) > 0
@@ -611,7 +618,7 @@ pub async fn hits(db: &DatabaseConnection, chat_id: i64, text: &str) -> Result<V
            WHERE "f"."chat_id" = "m"."chat_id" AND "f"."message_id" = "m"."message_id"
              AND strpos(lower("f"."source"), lower($2)) > 0))
        ORDER BY "m"."sent_at", "m"."rowid""#,
-    vec![chat_id.into(), text.into(), live::SOUND.into()],
+    vec![chat_id.into(), text.into(), live::SOUND.into(), live::TAKEN_BACK.into()],
   )
   .await?
   .iter()
