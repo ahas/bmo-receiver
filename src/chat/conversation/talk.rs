@@ -31,7 +31,10 @@ impl Conversations {
   // A round's thinking over. The talk's words are answered unless some still wait, or `given_back` says the round
   // failed and leaves words for another.
   pub(super) fn thought(&self, chat_id: i64, given_back: bool) {
-    if !self.words_wait(chat_id)
+    let instructed = self.state().active.get(&chat_id).is_some_and(|conv| !conv.instructions.is_empty());
+
+    if !instructed
+      && !self.words_wait(chat_id)
       && !given_back
       && let Some(talk) = self.0.receiver.live_talks().talk_in(chat_id, self.agent())
     {
@@ -41,12 +44,10 @@ impl Conversations {
     self.0.receiver.news().think_rounds(chat_id, false);
   }
 
+  // Whether words of the room's wait for a round of this lane.
   fn words_wait(&self, chat_id: i64) -> bool {
     let state = self.state();
-    let unread = state
-      .active
-      .get(&chat_id)
-      .is_some_and(|conv| !conv.buffer.is_empty() || !conv.instructions.is_empty());
+    let unread = state.active.get(&chat_id).is_some_and(|conv| !conv.buffer.is_empty());
 
     unread
       || state.queue.contains_key(&chat_id)
@@ -64,18 +65,15 @@ impl Conversations {
     let policy = &CHAT_ROUND.live_lane;
 
     if ends_on(&policy.more_word) {
-      // A pause's ask already holds them as left, with what he said since it.
-      if !asked {
-        talk.floor.news_left();
-      }
+      talk.floor.news_left();
     } else if asked && text.is_some() && !heard {
       talk.floor.news_told();
     }
 
-    // Words still waiting get a round of their own, which says what comes next.
-    let goes_on = ends_on(&policy.next_word) && !self.words_wait(chat_id) && !talk.floor.handing();
-
-    talk.floor.piece_due(goes_on);
+    // Words of his still waiting get a round of their own, which says what comes next.
+    if ends_on(&policy.next_word) && !self.words_wait(chat_id) && !talk.floor.handing() {
+      talk.floor.piece_due();
+    }
     talk_pause::noted(receiver, &talk);
   }
 

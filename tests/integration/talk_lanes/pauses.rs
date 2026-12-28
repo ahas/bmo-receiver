@@ -135,6 +135,43 @@ async fn news_stays_left_where_he_spoke_into_its_ask() {
 }
 
 #[tokio::test]
+async fn news_an_answer_to_him_leaves_is_asked_for_at_the_next_pause() {
+  for way in WAYS {
+    let (talk, _floor) = asked_for_news(way, "more").await;
+
+    talk.session.let_go();
+    talk.rests().await;
+    talk.part(2, "what was that").await;
+    until("the second ask", || pauses(&talk).len() == 2).await;
+  }
+}
+
+#[tokio::test]
+async fn a_round_of_other_news_does_not_call_off_the_next_piece() {
+  for way in WAYS {
+    let (talk, _floor) = asked_for_news(way, "next").await;
+
+    // Not taken into the send at work, so the row waits for a round of its own.
+    *talk.front.standing.agency.saying.lock().unwrap() = Some(Said::Waiting);
+    queued(&talk, way, "the chart is drawn", Queued::default()).await;
+    talk.pass().await;
+
+    let carried = talk.session.carried().len();
+
+    talk.session.hold_next();
+    talk.session.let_go();
+    until("the send after it", || talk.session.carried().len() > carried && talk.session.working()).await;
+    talk.session.end_as(None);
+    talk.session.let_go();
+    until("the next piece", || !pieces(&talk).is_empty()).await;
+    talk.rests().await;
+    tokio::time::sleep(PASSED).await;
+
+    assert_eq!(pieces(&talk), [way]);
+  }
+}
+
+#[tokio::test]
 async fn a_telling_to_go_on_is_woken_for_one_next_piece() {
   for way in WAYS {
     let (talk, _floor) = asked_for_news(way, "next").await;

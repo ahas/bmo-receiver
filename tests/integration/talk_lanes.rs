@@ -648,7 +648,17 @@ async fn a_short_talk_holding_news_is_still_summed_up() {
   talk.rests().await;
   talk.close().await;
 
-  until("the summary's ask", || !talk.handed(SUMMARY_ASK).is_empty()).await;
+  // The news' own row stands before the summary's.
+  let summed = async {
+    while !talk.row().await.contains("Answered.") {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  };
+
+  tokio::time::timeout(Duration::from_secs(20), summed)
+    .await
+    .expect("the summary never came");
+  assert_eq!(talk.handed(SUMMARY_ASK), [LIVE]);
 }
 
 #[tokio::test]

@@ -554,12 +554,9 @@ impl Floor {
     });
   }
 
-  /// The session has news left, to be asked for once he has spoken again.
+  /// The session has news left, to be asked for where he has spoken since the last ask.
   pub fn news_left(&self) {
-    self.change(|said| {
-      said.left = true;
-      said.spoke = false;
-    });
+    self.change(|said| said.left = true);
   }
 
   /// Nothing asked for is left untold.
@@ -582,14 +579,14 @@ impl Floor {
     said.fresh || said.left
   }
 
-  /// Whether the next piece of a telling is due from now.
-  pub fn piece_due(&self, due: bool) {
-    self.change(|said| said.piece = due);
+  /// The next piece of a telling is due from now, until it is asked or he speaks.
+  pub fn piece_due(&self) {
+    self.change(|said| said.piece = true);
   }
 
   /// The session was asked for its next piece.
   pub fn piece_asked(&self) {
-    self.piece_due(false);
+    self.change(|said| said.piece = false);
   }
 
   /// Whether words are on their way to the lane that answers.
