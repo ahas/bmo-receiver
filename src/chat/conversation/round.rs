@@ -15,6 +15,8 @@ pub(super) struct Carriage {
   pub answering: AnsweringRound,
   pub told: Option<output_language::Told>,
   pub briefed: Option<room_brief::Told>,
+  // Whether the round's own instructions carried the pause's line.
+  pub asked_news: bool,
 }
 
 impl Conversations {
@@ -387,6 +389,7 @@ impl Conversations {
 
     self.record_round(chat_id, &asking, false, record.read_before).await;
 
+    let asked_news = instructions.contains(&CHAT_ROUND.live_lane.pause);
     let carriage = Carriage {
       batch,
       roads,
@@ -397,6 +400,7 @@ impl Conversations {
       answering,
       told: composed.told,
       briefed: composed.briefed,
+      asked_news,
     };
 
     self.see_answered(chat_id, round, record, carriage).await
@@ -420,6 +424,7 @@ impl Conversations {
       answering,
       told,
       briefed,
+      asked_news,
     } = carriage;
     let _answering = answering;
     let receiver = self.receiver();
@@ -446,7 +451,7 @@ impl Conversations {
 
       let text = asked.as_ref().ok().map(|reply| crate::form::strip_prompt_scaffolding(&reply.text));
       let pause = &CHAT_ROUND.live_lane.pause;
-      let asked_news = instructions.contains(pause)
+      let asked_news = asked_news
         || carried.as_ref().is_some_and(|carried| carried.pushed_instructions.contains(pause));
 
       let heard = pushed || !record.took.is_empty();

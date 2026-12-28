@@ -110,6 +110,7 @@ impl Conversations {
         answering,
         told: None,
         briefed: None,
+        asked_news: false,
       };
 
       this.see_through(chat_id, round, shown, record, Some(carriage), lock).await;
