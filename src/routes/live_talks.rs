@@ -77,16 +77,20 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let voices = known_voices(&receiver, account).await?;
   let called = called_by(&receiver, &supervisor).await;
   let names = heard_names(&called, &voices);
-  let heard_last =
-    match live::last_heard(receiver.db(), room, speaking.sender_id, &live::Talks::name(room, asked.since))
-      .await
-    {
-      Ok(line) => line,
-      Err(why) => {
-        eprintln!("chat {room}: what its speaker said last could not be read: {}", why.detail);
-        None
-      }
-    };
+  let heard_last = match live::last_heard(
+    receiver.db(),
+    room,
+    speaking.sender_id,
+    &voices::name_of(&receiver, account).await,
+  )
+  .await
+  {
+    Ok(line) => line,
+    Err(why) => {
+      eprintln!("chat {room}: what its speaker said last could not be read: {}", why.detail);
+      None
+    }
+  };
   let live::Opened {
     name: talk,
     talk: opened,

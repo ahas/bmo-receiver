@@ -778,8 +778,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (`docs/messages.md`, 「The live talk」). A part of no words, or whose every word is among `passing` (case and
   punctuation aside), leaves nothing.
 - **`lines` is what the talk's hearing hears the next words after,** oldest first, at most three, each without the
-  voice mark and cut to 200 characters: first what the speaker was last heard saying in an earlier talk as this one opened
-  (that room's latest, else any room's), then the words of the last lines the agent of the talk said in the room. A
+  voice mark and cut to 200 characters: first what the speaker was last heard saying in a talk as this one opened
+  (that room's latest, else any room's, never one recognised as another's voice), then the words of the last lines the agent of the talk said in the room. A
   deleted line, a line the talk holds unsounded and a line of no words are left out.
 - **A part or a sound posted twice is kept once:** a part is known by the talk and its `id`, and answered as before
   with the message kept; a sound by its `id`, or as the same sound heard again where it lies over a kept one of a

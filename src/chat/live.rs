@@ -355,20 +355,21 @@ pub async fn held_sounds(
 const HEARD_AFTER: i64 = 3;
 const HEARD_AFTER_CHARS: usize = 200;
 
-/// The last words the sender was heard saying in a talk other than `talk`: the latest of that room, else of any.
+/// The last words the sender was heard saying in a talk, a line recognised as a voice other than `own` left out: the
+/// latest of that room, else of any.
 pub async fn last_heard(
   db: &DatabaseConnection,
   room: i64,
   sender: i64,
-  talk: &str,
+  own: &str,
 ) -> Result<Option<String>, Fault> {
   let row = one(
     db,
     r#"SELECT "transcript" FROM "messages"
        WHERE "sender_id" = $1 AND "kind" = $2 AND "deleted_at" IS NULL AND "transcript" <> ''
-         AND "live"::jsonb ->> 'talk' IS DISTINCT FROM $4
+         AND COALESCE("heard_speaker", $4) = $4
        ORDER BY "chat_id" = $3 DESC, "sent_at" DESC, "rowid" DESC LIMIT 1"#,
-    vec![sender.into(), LIVE.into(), room.into(), talk.into()],
+    vec![sender.into(), LIVE.into(), room.into(), own.into()],
   )
   .await?;
 

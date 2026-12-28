@@ -405,9 +405,13 @@ async fn a_part_posted_again_after_its_answer_was_lost_stands_once_and_is_answer
 
   assert_eq!((status, &again), (StatusCode::OK, &first));
 
-  // The talk opened again, as after a restart, still knows it and says how far it was kept.
+  // The talk opened again, as after a restart, still knows it, says how far it was kept and is told its words.
   assert_eq!(opened(&front, ROOM).await.1["kept"], json!(40_000));
-  assert_eq!(sent(&front, ROOM, &talk, &heard, &[]).await.1, first);
+
+  let mut reopened = first.clone();
+
+  reopened["lines"] = json!(["the kettle is on"]);
+  assert_eq!(sent(&front, ROOM, &talk, &heard, &[]).await.1, reopened);
   assert_eq!(first["unknown"], json!(3), "{first}");
   assert_eq!(lines(&scratch).await, ["the kettle is on|live"]);
   assert_eq!(front.standing.waking.woken().len(), 1);
@@ -549,12 +553,17 @@ async fn a_talk_is_told_first_what_its_speaker_was_last_heard_saying() {
     )
     .await;
 
-  let next = async || {
-    let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 1 });
+  scratch.message(ROOM, 18, 0).await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "kind" = 'live', "transcript" = 'a guest''s', "heard_speaker" = 'Jun', "sent_at" = $1,
+           "sender_id" = (SELECT "sender_id" FROM "messages" WHERE "chat_id" = $2 AND "message_id" = $3)
+         WHERE "chat_id" = $2 AND "message_id" = 18"#,
+      vec![(now_ms() + 1000).into(), ROOM.into(), own.into()],
+    )
+    .await;
 
-    post(&front, &format!("/rooms/{ROOM}/live-talks"), body).await
-  };
-  let (status, answer) = next().await;
+  let (status, answer) = opened(&front, ROOM).await;
 
   assert_eq!(
     (status, &answer["lines"]),
@@ -566,7 +575,7 @@ async fn a_talk_is_told_first_what_its_speaker_was_last_heard_saying() {
     .run(r#"UPDATE "messages" SET "deleted_at" = 1 WHERE "message_id" = $1"#, vec![own.into()])
     .await;
 
-  let (status, answer) = next().await;
+  let (status, answer) = opened(&front, ROOM).await;
 
   assert_eq!(answer["lines"], json!(["said elsewhere", "words", "words"]), "{status} {answer}");
 }
