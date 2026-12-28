@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::resends;
 use crate::Fault;
+use crate::chat::live;
 use crate::now_ms;
 
 use crate::{all, one, run};
@@ -599,6 +600,7 @@ pub async fn hits(db: &DatabaseConnection, chat_id: i64, text: &str) -> Result<V
     db,
     r#"SELECT "m"."message_id", "m"."text" FROM "messages" "m" WHERE "m"."chat_id" = $1
        AND NOT ("m"."deleted_at" IS NOT NULL AND "m"."text" = '')
+       AND "m"."kind" IS DISTINCT FROM $3
        AND (strpos(lower("m"."text"), lower($2)) > 0
          OR strpos(lower("m"."sender_name"), lower($2)) > 0
          OR strpos(lower("m"."agent_name"), lower($2)) > 0
@@ -609,7 +611,7 @@ pub async fn hits(db: &DatabaseConnection, chat_id: i64, text: &str) -> Result<V
            WHERE "f"."chat_id" = "m"."chat_id" AND "f"."message_id" = "m"."message_id"
              AND strpos(lower("f"."source"), lower($2)) > 0))
        ORDER BY "m"."sent_at", "m"."rowid""#,
-    vec![chat_id.into(), text.into()],
+    vec![chat_id.into(), text.into(), live::SOUND.into()],
   )
   .await?
   .iter()

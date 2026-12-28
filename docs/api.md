@@ -514,8 +514,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **`message-hits` finds a phrase in the whole room:** `q`, the space around it set aside, is read as given (no
   pattern), case set aside, in a message's words, its sender's name, the name that person goes by, its agent's name,
   what was heard in a voice note and its kept files' names. Every message carrying it is answered by number, with
-  no page and no bound; a blank `q` answers none. A message whose words a deletion cleared is left out, and so is
-  a client's opening in a one-to-one.
+  no page and no bound; a blank `q` answers none. A message whose words a deletion cleared is left out, and so are
+  a sound of a live talk and a client's opening in a one-to-one.
 - **`holding` lists what the room's messages hold:** the page holds only the messages holding that kind, one of
   five (`docs/room-files.md`, 「A room's files by kind」):
   - `media`, a picture the message stored that is no sticker, a kept file of kind `video` or `animation`, or a

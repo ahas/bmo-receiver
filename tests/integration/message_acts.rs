@@ -4,12 +4,15 @@
 //! message is refused to edit, and to delete but by one who governs the room, the administrator in a room no account
 //! leads, a deleted message takes no act, and the room's pins are listed newest first.
 
+use std::path::PathBuf;
+
 use axum::{
   body::{Body, to_bytes},
   extract::Request,
   http::StatusCode,
 };
 use bmo_chat_client::{ChatModeStanding, ChatSend, ChatVerb, ChatVoice};
+use bmo_receiver::data_root::room_path;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -477,4 +480,65 @@ async fn an_act_a_provider_holds_no_copy_of_or_refuses_is_named_as_not_carried_a
     "{unreacted}"
   );
   assert_eq!(refused_road.turned_down(), 4, "the removal was turned down in both voices too");
+}
+
+// A message of the member's kept as `kind`, with `live` beside it and one kept file, answered with the file's path.
+async fn recorded(scratch: &Scratch, front: &Front, message: i64, kind: &str, live: Value) -> PathBuf {
+  let folder = room_path(&front.receiver().data_root().collected(), ROOM);
+  let file = folder.join(format!("{message}.wav"));
+
+  std::fs::create_dir_all(&folder).unwrap();
+  std::fs::write(&file, "RIFF-sound").unwrap();
+  scratch.message(ROOM, message, MEMBER).await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "kind" = $2, "live" = $3 WHERE "message_id" = $1"#,
+      vec![message.into(), kind.into(), live.to_string().into()],
+    )
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "stored_path", "collected_at")
+         VALUES ($1, $2, 'someone', 'audio', 'a.wav', $3, 0)"#,
+      vec![ROOM.into(), message.into(), file.to_string_lossy().into_owned().into()],
+    )
+    .await;
+
+  file
+}
+
+#[tokio::test]
+async fn a_deleted_talk_message_loses_its_recording_and_a_part_those_of_the_sounds_inside_it() {
+  let scratch = Scratch::new().await;
+  let road = std::sync::Arc::new(StandInChat::new("road-a").holding(&[ROOM]).owners(OWNER));
+  let front = stood_on(&scratch, OWNER, vec![road]).await;
+
+  front.standing.web.linking(MEMBER, MEMBERS.0.to_owned());
+
+  let part = json!({ "talk": "t", "id": 5, "afterMs": null, "more": false, "cut": null });
+  let sound = |part: Option<i64>| json!({ "talk": "t", "sounds": [], "woke": false, "within": part.map(|part| json!({ "part": part, "at": 3 })) });
+  let alone = recorded(&scratch, &front, 1, "live-sound", sound(None)).await;
+  let spoken = recorded(&scratch, &front, 2, "live", part).await;
+  let inner = recorded(&scratch, &front, 3, "live-sound", sound(Some(5))).await;
+  let another = recorded(&scratch, &front, 4, "live-sound", sound(Some(6))).await;
+  let sent = recorded(&scratch, &front, 5, "sticker", json!(null)).await;
+  let rows = async || {
+    scratch
+      .texts(r#"SELECT "message_id"::text FROM "collected_items" ORDER BY "message_id""#)
+      .await
+  };
+
+  for message in [1, 2, 5] {
+    let path = format!("/rooms/{ROOM}/messages/{message}");
+    let (status, answer) = asked(&front, "DELETE", &path, None, MEMBERS).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+  }
+
+  assert_eq!([&alone, &spoken, &inner].map(|file| file.exists()), [false; 3]);
+  assert!(
+    another.exists() && sent.exists(),
+    "a sound of another part and a file of another kind stay"
+  );
+  assert_eq!(rows().await, ["4", "5"]);
 }

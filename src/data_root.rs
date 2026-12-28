@@ -138,3 +138,11 @@ pub fn room_folder(store: &Path, room: i64) -> Vec<PathBuf> {
 
   if path.exists() { vec![path] } else { vec![] }
 }
+
+/// A stored path as it really stands, every link followed, where it is a file inside the folder given.
+pub fn inside(folder: &Path, stored: &str) -> Option<PathBuf> {
+  let folder = std::fs::canonicalize(folder).ok()?;
+  let real = std::fs::canonicalize(stored).ok()?;
+
+  (real.starts_with(&folder) && real.is_file()).then_some(real)
+}

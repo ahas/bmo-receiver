@@ -140,3 +140,23 @@ async fn an_opening_is_left_out_of_a_one_to_one_alone() {
   assert_eq!(hits(&front, ONE_TO_ONE, "start").await, json!([2]));
   assert_eq!(hits(&front, ROOM, "start").await, json!([1, 2]));
 }
+
+#[tokio::test]
+async fn a_sound_of_a_talk_is_found_by_neither_its_words_nor_its_file() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  seeded(&scratch, ROOM, 1, 1, "someone", "sound: Knock").await;
+  seeded(&scratch, ROOM, 2, 2, "someone", "knock twice").await;
+  set(&scratch, 1, r#""kind" = 'live-sound'"#).await;
+  scratch
+    .run(
+      r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "collected_at")
+         VALUES ($1, 1, 'someone', 'audio', 'knock.wav', 0)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+
+  assert_eq!(hits(&front, ROOM, "knock").await, json!([2]));
+  assert_eq!(hits(&front, ROOM, "knock.wav").await, json!([]));
+}

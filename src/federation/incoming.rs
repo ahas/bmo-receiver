@@ -17,6 +17,7 @@ use receiver_policy::roads::ROADS;
 use super::intake::NotTaken;
 use super::{Federation, governance, profiles, store};
 use crate::accounts;
+use crate::chat::live;
 use crate::now_ms;
 use crate::receiver::files::{Handed, Source, placed};
 use crate::receiver::{Context, Inbound, Receiver, ownership, rows};
@@ -146,6 +147,7 @@ async fn delete(receiver: &Receiver, chat: i64, message: i64) -> Result<(), Faul
     let resends = receiver.data_root().resends();
 
     record::act(receiver.db(), chat, message, record::Act::Delete { resends: &resends }).await?;
+    live::forget_recordings(receiver, chat, message).await;
     receiver.news().publish(&crate::events::message_changed(chat, message));
   }
 

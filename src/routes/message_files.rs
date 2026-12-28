@@ -3,7 +3,7 @@
 //! stand, each asked for by its place among them, and the bytes served as HTTP serves a file. Only what
 //! resolves inside the room's own folder of its store goes out.
 
-use std::path::{Path as FilePath, PathBuf};
+use std::path::Path as FilePath;
 
 use axum::{
   extract::{Path, Query, Request, State},
@@ -17,7 +17,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 use super::{Answered, Refusal, Served, answered, refused, store};
-use crate::data_root::room_path;
+use crate::data_root::{inside, room_path};
 use crate::receiver::{Receiver, reads};
 
 // What RFC 5987 lets a header's extended value carry as it stands; every other byte is percent-encoded.
@@ -43,14 +43,6 @@ pub struct Asked {
 
 fn nothing_held(what: &str) -> Refusal {
   refused(StatusCode::NOT_FOUND, "not-found", what)
-}
-
-/// A stored path as it really stands, every link followed, where it is a file inside the folder given.
-pub(super) fn inside(folder: &FilePath, stored: &str) -> Option<PathBuf> {
-  let folder = std::fs::canonicalize(folder).ok()?;
-  let real = std::fs::canonicalize(stored).ok()?;
-
-  (real.starts_with(&folder) && real.is_file()).then_some(real)
 }
 
 /// The content type a file's name implies, where it implies one.

@@ -3,6 +3,7 @@
 
 use super::talk_floor;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -12,6 +13,7 @@ use receiver_policy::roads::ROADS;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 
+use crate::data_root::{inside, room_path};
 use crate::receiver::{Inbound, Receiver, hearing};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, all, now_ms, one, run};
@@ -581,6 +583,74 @@ pub async fn place_sounds(db: &DatabaseConnection, chat_id: i64, talk: &str) -> 
   }
 
   Ok(placed)
+}
+
+/// Removes the recording of a deleted message of a live talk, and for a part those of the sounds placed inside it,
+/// each of which is told as changed. What could not be removed is logged: the delete stands either way.
+pub async fn forget_recordings(receiver: &Receiver, chat_id: i64, message_id: i64) {
+  if let Err(why) = forgotten(receiver, chat_id, message_id).await {
+    eprintln!(
+      "chat {chat_id}: the recording of deleted message {message_id} was not removed: {}",
+      why.detail
+    );
+  }
+}
+
+async fn forgotten(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<(), Fault> {
+  let db = receiver.db();
+  let folder = room_path(&receiver.data_root().collected(), chat_id);
+  let inner = all(
+    db,
+    r#"SELECT "s"."message_id" FROM "messages" "p"
+       JOIN "messages" "s" ON "s"."chat_id" = "p"."chat_id" AND "s"."kind" = $3
+         AND "s"."live"::jsonb ->> 'talk' = "p"."live"::jsonb ->> 'talk'
+         AND "s"."live"::jsonb -> 'within' ->> 'part' = "p"."live"::jsonb ->> 'id'
+       WHERE "p"."chat_id" = $1 AND "p"."message_id" = $2 AND "p"."kind" = $4"#,
+    vec![chat_id.into(), message_id.into(), SOUND.into(), LIVE.into()],
+  )
+  .await?;
+
+  forget_recording(db, &folder, chat_id, message_id).await?;
+
+  for row in &inner {
+    let sound = row.try_get("", "message_id")?;
+
+    forget_recording(db, &folder, chat_id, sound).await?;
+    receiver.news().publish(&crate::events::message_changed(chat_id, sound));
+  }
+
+  Ok(())
+}
+
+// The files of one message of a live talk and their rows; a file outside the room's folder is left where it is.
+async fn forget_recording(
+  db: &DatabaseConnection,
+  folder: &Path,
+  chat_id: i64,
+  message_id: i64,
+) -> Result<(), Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "f"."id", "f"."stored_path" FROM "collected_items" "f"
+       JOIN "messages" "m" ON "m"."chat_id" = "f"."chat_id" AND "m"."message_id" = "f"."message_id"
+       WHERE "f"."chat_id" = $1 AND "f"."message_id" = $2 AND "m"."kind" IN ($3, $4, $5)"#,
+    vec![chat_id.into(), message_id.into(), LIVE.into(), LIVE_HANDED.into(), SOUND.into()],
+  )
+  .await?;
+
+  for row in &rows {
+    let stored: Option<String> = row.try_get("", "stored_path")?;
+
+    if let Some(file) = stored.and_then(|stored| inside(folder, &stored)) {
+      std::fs::remove_file(file).map_err(|why| Fault::new(why.to_string()))?;
+    }
+
+    let id: i64 = row.try_get("", "id")?;
+
+    run(db, r#"DELETE FROM "collected_items" WHERE "id" = $1"#, vec![id.into()]).await?;
+  }
+
+  Ok(())
 }
 
 /// The sample of all the talk's sound its kept parts reach, 0 before the first.

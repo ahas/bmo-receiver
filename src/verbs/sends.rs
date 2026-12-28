@@ -24,7 +24,7 @@ use receiver_policy::roles::ROLES;
 use sea_orm::DatabaseConnection;
 
 use crate::Fault;
-use crate::chat::reply;
+use crate::chat::{live, reply};
 use crate::receiver::agent_pictures::People;
 use crate::receiver::files::Unkept;
 use crate::receiver::speech::KeptLine;
@@ -420,6 +420,10 @@ impl Sends {
           "the record of room {} keeps no message {message_id}",
           request.room_id
         )));
+      }
+
+      if matches!(request.send, ChatSend::Delete { .. }) {
+        live::forget_recordings(&self.receiver, request.room_id, message_id).await;
       }
 
       self

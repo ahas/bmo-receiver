@@ -370,6 +370,9 @@ session says into the room goes out written, `speak` among it.
 - **A sound heard between a part's sentences has a place inside that part.** The part of the same talk whose sound
   holds the sound's `at`, and the last of its pauses begun no later than 200 ms after it, give the place in the
   part's words; a sound no pause fits stands between parts. The sound and the part may be kept in either order.
+- **Deleting a part or a sound removes its recording,** and deleting a part those of the sounds placed inside it,
+  which stay as messages with no recording. This is the delete the record keeps (`docs/api.md`, 「Messages」), not
+  a chat service's telling that its own copy went.
 
 ## Claiming a voice
 

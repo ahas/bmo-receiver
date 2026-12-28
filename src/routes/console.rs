@@ -15,13 +15,13 @@ use sea_orm::DatabaseConnection;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::message_files::{inside, type_of};
+use super::message_files::type_of;
 use super::rooms::{Known, room_view};
 use super::writable::Writer;
 use super::{Answered, Refusal, Served, answered, query, read, refused, room_unread, store};
 use crate::accounts::{self, Privacy};
 use crate::chat::live;
-use crate::data_root::room_path;
+use crate::data_root::{inside, room_path};
 use crate::receiver::listening::Standing;
 use crate::receiver::reads::PictureWalk;
 use crate::receiver::wake::agents;

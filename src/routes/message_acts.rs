@@ -23,6 +23,7 @@ use super::say::locked;
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, room_unread, store};
 use crate::all;
+use crate::chat::live;
 use crate::receiver::agent_pictures::People;
 use crate::receiver::{Receiver, reads, resends, rows};
 use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, SaidBy};
@@ -129,7 +130,14 @@ async fn acted(
     Default::default()
   };
 
+  let deletes = matches!(act, record::Act::Delete { .. });
+
   record::act(receiver.db(), room, message, act).await.map_err(store)?;
+
+  if deletes {
+    live::forget_recordings(receiver, room, message).await;
+  }
+
   receiver.news().publish(&crate::events::message_changed(room, message));
   let mut held_back: Vec<Value> = vec![];
 
