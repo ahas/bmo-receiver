@@ -1104,7 +1104,7 @@ it for every server; the owner cannot be taken out.
 - **A line's spoken words** are for a caller that makes the sound itself: those the voice engine kept of the
   line's own speech, else what its sound said or its written words worded for the ear (`docs/voiced-notices.md`,
   「The words a text is said in」). It is refused as a line's full reading is, `untranslated` aside: nothing is
-  translated.
+  translated. Words not made within `button_within_ms` are answered as the line is written.
 - **An account's choice** is its own, `summary` until it chooses; any other value of `reading`, or an account that
   is no number, is refused 400 `bad-request`.
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The

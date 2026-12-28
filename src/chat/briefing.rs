@@ -22,7 +22,7 @@ use super::output_language::{self, spoken_code, translated};
 use super::spoken::{NOTHING_SAID, SPEECH, checked, given};
 use crate::Fault;
 use crate::accounts::{Concerned, concerned_with};
-use crate::receiver::{Inbound, NotReceived, Receiver, hearing};
+use crate::receiver::{Inbound, NotReceived, Receiver, hearing, line_words};
 use crate::store::settings;
 
 /// The setting the whole briefing is switched by, on unless it holds `off`.
@@ -381,7 +381,7 @@ pub async fn speak_summary(
       voice: &voice,
     };
 
-    match ear_words(&receiver, engine.as_ref(), unsaid).await {
+    match ear_words(&receiver, engine.as_ref(), (chat_id, message_id), unsaid).await {
       Ok(text) => {
         let briefing = NewBriefing {
           title,
@@ -407,11 +407,43 @@ async fn said_as_speech(engine: &dyn SpeechEngine, chat_id: i64, message_id: i64
   }
 }
 
+// The words a line's text is said in: those kept for it, else worded now and kept where all of it was.
+async fn line_words_of(
+  receiver: &Receiver,
+  engine: &dyn SpeechEngine,
+  line: (i64, i64),
+  unsaid: Unsaid<'_>,
+) -> String {
+  let kept = || line_words::kept(receiver.db(), line, unsaid.language, unsaid.text);
+  let unkept =
+    |why: crate::Fault| eprintln!("chat {}: the words of line {} are not kept: {why}", line.0, line.1);
+
+  match kept().await {
+    Ok(Some(words)) => return words,
+    Ok(None) => {}
+    Err(why) => unkept(why),
+  }
+
+  let made = worded(receiver, engine, unsaid).await;
+
+  if !made.whole {
+    return made.text;
+  }
+
+  if let Err(why) = line_words::keep(receiver.db(), line, unsaid.language, unsaid.text, &made.text).await {
+    unkept(why);
+  }
+
+  // Another road may have kept its own meanwhile, and that one stands.
+  kept().await.ok().flatten().unwrap_or(made.text)
+}
+
 // The words a line nobody scripted is read in: put into the briefing language where it is not in it, then worded
 // for the ear.
 async fn ear_words(
   receiver: &Receiver,
   engine: &dyn SpeechEngine,
+  line: (i64, i64),
   unsaid: Unsaid<'_>,
 ) -> Result<String, String> {
   let text = match unsaid.language {
@@ -420,9 +452,10 @@ async fn ear_words(
   };
 
   Ok(
-    worded(
+    line_words_of(
       receiver,
       engine,
+      line,
       Unsaid {
         text: &text,
         ..unsaid
@@ -470,7 +503,7 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
         spoken,
         voice: &voice,
       };
-      let text = match ear_words(&receiver, engine.as_ref(), unsaid).await {
+      let text = match ear_words(&receiver, engine.as_ref(), (chat_id, message_id), unsaid).await {
         Ok(text) => text,
         Err(why) => {
           eprintln!("notice round in {chat_id}: message {message_id} is not read: {why}");
@@ -729,15 +762,25 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
     }
     (None, None) => return Err(Unread::NoLine),
   };
+  // Named as the full reading names it, where the line stands in it, so both find the same words kept.
+  let language = output_language::of(receiver, &agent)
+    .await
+    .briefing
+    .filter(|held| foreign(*held, &said, &[]).is_none());
   let unsaid = Unsaid {
     agent: &agent,
     text: &said,
-    language: None,
+    language,
     spoken,
     voice: &voice,
   };
+  let asked = line_words_of(receiver, engine.as_ref(), (chat_id, message_id), unsaid);
+  let words = tokio::time::timeout(receiver.button_within(), asked).await.unwrap_or_else(|_| {
+    eprintln!("chat {chat_id}: line {message_id} is said as written: its words took too long");
+    said.clone()
+  });
 
-  Ok(named(worded(receiver, engine.as_ref(), unsaid).await))
+  Ok(named(words))
 }
 
 /// A line's full reading: answered as it stands in the engine where one is waiting, speaking or done, made from
@@ -780,13 +823,15 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     voice: &voice,
   };
   // Only a translation fails: a line not worded for the ear is read as it stands.
-  let text = ear_words(receiver, engine.as_ref(), unsaid).await.map_err(|why| {
-    eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
+  let text = ear_words(receiver, engine.as_ref(), (chat_id, message_id), unsaid)
+    .await
+    .map_err(|why| {
+      eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
 
-    Unread::Refused(VoiceRefusal::Untranslated {
-      language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
-    })
-  })?;
+      Unread::Refused(VoiceRefusal::Untranslated {
+        language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
+      })
+    })?;
   let briefing = NewBriefing {
     voice_name: voice,
     language: language.map(|held| held.code().to_owned()),

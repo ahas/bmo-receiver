@@ -5,12 +5,13 @@
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, AVATAR_ROOMS, BASELINE, BEFORE, BRAIN_SIGNALS, BRIEFED_ONCE,
   FEDERATION, FOLDED_ECHOES, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_LANE,
-  INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LISTINGS, LIVE_PARTS,
-  LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES,
-  PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS,
-  ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF,
-  SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES, TALK_REVIEWS, UNDELIVERED,
-  UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
+  INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LINE_WORDS, LISTINGS,
+  LIVE_PARTS, LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator,
+  NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS,
+  ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS,
+  ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES,
+  TALK_REVIEWS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES,
+  migrate,
 };
 use bmo_receiver::store::{one, settings};
 use sea_orm::ConnectionTrait;
@@ -29,7 +30,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 77] = [
+const MADE: [&str; 78] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -104,6 +105,7 @@ const MADE: [&str; 77] = [
   "seaql_migrations",
   "service_keeping",
   "settings",
+  "spoken_line_words",
   "spoken_word_times",
   "unlisted_rooms",
   "voice_links",
@@ -417,7 +419,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 46] = [
+const VERSIONS: [&str; 47] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -464,6 +466,7 @@ const VERSIONS: [&str; 46] = [
   LIVE_ROWS,
   WORD_TIMES,
   TAKEN_BACK_LINES,
+  LINE_WORDS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -512,7 +515,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 45);
+  assert_eq!(migrate(db).await.unwrap(), 46);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -570,6 +573,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/talk_reviews.sql"),
     include_str!("../../src/store/migration/live_rows.sql"),
     include_str!("../../src/store/migration/word_times.sql"),
+    include_str!("../../src/store/migration/line_words.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

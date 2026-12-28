@@ -9,7 +9,7 @@ use std::path::Path;
 
 use receiver_policy::roads::ROADS;
 
-use crate::receiver::{Inbound, News, agent_pictures, resends, rows, word_times};
+use crate::receiver::{Inbound, News, agent_pictures, line_words, resends, rows, word_times};
 use crate::{Fault, now_ms, one, run};
 
 /// The number the next word kept in a room takes: one below every number the room has held, so a number whose
@@ -273,6 +273,7 @@ pub async fn act(
 
   if rewords {
     word_times::forget(db, chat_id, message_id).await?;
+    line_words::forget(db, chat_id, message_id).await?;
   }
 
   if let Some(root) = kept_under {

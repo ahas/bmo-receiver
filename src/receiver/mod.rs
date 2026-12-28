@@ -16,6 +16,7 @@ pub mod hearing;
 pub mod incoming;
 pub mod labels;
 pub mod line_mends;
+pub mod line_words;
 pub mod listening;
 pub mod metadata;
 pub mod notices;
@@ -610,6 +611,8 @@ pub struct Receiver {
   voice_stop_pace: Duration,
   // How long the words a text is said in are waited for.
   aloud_within: Duration,
+  // How long the words a sound button asks for are waited for.
+  button_within: Duration,
   // How long a lane waits, after a counted failure leaves a room's words waiting with no row to open their next
   // round, before it opens that round itself (docs/messages.md, 「Read marker」).
   reopen_wait: Duration,
@@ -803,6 +806,9 @@ impl Receiver {
         receiver_policy::voice_briefing::VOICE_BRIEFING.stop_again_ms.max(1),
       ),
       aloud_within: Duration::from_millis(receiver_policy::voice_briefing::VOICE_BRIEFING.aloud_within_ms),
+      button_within: Duration::from_millis(
+        receiver_policy::voice_briefing::VOICE_BRIEFING.button_within_ms,
+      ),
       reopen_wait: Duration::from_millis(
         receiver_policy::chat_round::CHAT_ROUND.instructions.repeat_minutes.max(0) as u64 * 60_000,
       ),
@@ -1209,6 +1215,17 @@ impl Receiver {
   /// How long the words a text is said in are waited for.
   pub fn aloud_within(&self) -> Duration {
     self.aloud_within
+  }
+
+  /// The same receiver, keeping a sound button waiting `within` for its words.
+  pub fn button_wording_within(mut self, within: Duration) -> Self {
+    self.button_within = within;
+    self
+  }
+
+  /// How long the words a sound button asks for are waited for.
+  pub fn button_within(&self) -> Duration {
+    self.button_within
   }
 
   /// The same receiver, asking a chat service whose typing marks or presence stand whether it is ready every

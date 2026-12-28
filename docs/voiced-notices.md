@@ -307,7 +307,14 @@ shows it. It goes through one function (`src/chat/aloud.rs`) before the engine t
 The words go to the engine as the briefing's `text`; the line on screen is unchanged. The whole of it is bounded by
 `aloud_within_ms` (`policy/voice-briefing.toml`). A part whose narration fails, is empty, is in another language or
 comes too late is said as it was written, and the engine's own conversion reads it, leaving a fenced code block
-unsaid and taking web addresses out.
+unsaid and taking web addresses out. So is a part whose answer adds a figure to it or drops one, the runs of
+digits of numbers, item numbers and dates compared; the second asking may drop those of the words it was asked
+to write out.
+
+Words made whole are kept by message and by a hash of the text and language they were made from
+(`spoken_line_words`), so the briefing, the full reading and the sound button say the same words and a text is
+worded once; an edited text is worded anew, and a deleted or edited message lets its words go. The sound button
+waits `button_within_ms`, then says the line as written.
 
 ### The switches
 

@@ -714,7 +714,7 @@ async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_th
     )
     .await;
 
-  narrating(&owner.standing, &["The backup is done, on both disks and with no errors."]);
+  narrating(&owner.standing, &["The backup is done on 2 of 2 disks, with 0 errors."]);
 
   let first = bmo_receiver::chat::briefing::reading(&owner.standing.receiver, OWNER, 21).await;
 
@@ -727,7 +727,7 @@ async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_th
 
   assert_eq!(briefed.len(), 1);
   assert_eq!(briefed[0].kind, "full");
-  assert_eq!(briefed[0].text, "The backup is done, on both disks and with no errors.");
+  assert_eq!(briefed[0].text, "The backup is done on 2 of 2 disks, with 0 errors.");
   assert_eq!(owner.standing.agency.narrated.lock().unwrap()[0].text, LINE);
   assert_eq!(briefed[0].title, None);
   assert_eq!(briefed[0].emotion, None);
@@ -3077,6 +3077,49 @@ async fn a_line_s_spoken_words_are_those_its_speech_kept_and_only_an_agent_s_lin
   let (status, _) = post(&front, &format!("/rooms/{ROOM}/messages/12/spoken-words"), json!({})).await;
 
   assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_line_s_words_are_made_once_for_every_road_and_anew_once_it_is_edited() {
+  const LINE: &str = "| disk | state |\n| --- | --- |\n| one | full |";
+
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let at = format!("/rooms/{ROOM}/messages/11/spoken-words");
+  let asked = || front.standing.agency.narrated.lock().unwrap().len();
+  let written = |text: &'static str| {
+    scratch.run(r#"UPDATE "messages" SET "text" = $1 WHERE "message_id" = 11"#, vec![text.into()])
+  };
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  narrating(&front.standing, &["Disk one is full.", "Disk two is full."]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  written(LINE).await;
+
+  let hurried = front.standing.receiver.clone().button_wording_within(Duration::from_millis(200));
+
+  front.standing.agency.narrator_hangs.store(true, Ordering::SeqCst);
+
+  let late = spoken_words(&hurried, ROOM, 11).await.expect("the line as written");
+
+  assert_eq!(late.text, LINE);
+  front.standing.agency.narrator_hangs.store(false, Ordering::SeqCst);
+
+  let (_, first) = post(&front, &at, json!({})).await;
+  let (_, again) = post(&front, &at, json!({})).await;
+
+  launch(&front, 11, 1).await;
+
+  assert_eq!(first["text"], json!("Disk one is full."));
+  assert_eq!(again, first);
+  assert_eq!(front.standing.voice.briefed()[0].text, "Disk one is full.");
+  assert_eq!(asked(), 2, "the hurried ask and one more");
+
+  written("| disk | state |\n| --- | --- |\n| two | full |").await;
+
+  let (_, edited) = post(&front, &at, json!({})).await;
+
+  assert_eq!(edited["text"], json!("Disk two is full."));
 }
 
 #[tokio::test]

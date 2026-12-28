@@ -59,9 +59,16 @@ pub fn unread(conversion: &Conversion) -> Vec<&str> {
     .collect()
 }
 
+/// The words a text came to, and whether every part of it was worded, so they are worth keeping.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worded {
+  pub text: String,
+  pub whole: bool,
+}
+
 /// The text the engine is to be handed for `unsaid`, part by part; a part no answer came for within the bound
 /// stands as it was written.
-pub async fn worded(receiver: &Receiver, engine: &dyn SpeechEngine, unsaid: Unsaid<'_>) -> String {
+pub async fn worded(receiver: &Receiver, engine: &dyn SpeechEngine, unsaid: Unsaid<'_>) -> Worded {
   let owner = match concerned_with(receiver, unsaid.agent).await {
     Concerned::Account(account) => Some(account),
     Concerned::Administrator => None,
@@ -75,23 +82,30 @@ pub async fn worded(receiver: &Receiver, engine: &dyn SpeechEngine, unsaid: Unsa
       .map(|part| word(receiver, engine, unsaid, owner, part)),
   );
 
-  if tokio::time::timeout(receiver.aloud_within(), work).await.is_err() {
-    eprintln!("a line of {} is said as far as it was worded: the bound passed", unsaid.agent);
-  }
+  let whole = match tokio::time::timeout(receiver.aloud_within(), work).await {
+    Ok(parts) => parts.into_iter().all(|whole| whole),
+    Err(_) => {
+      eprintln!("a line of {} is said as far as it was worded: the bound passed", unsaid.agent);
+      false
+    }
+  };
 
-  said.concat()
+  Worded {
+    text: said.concat(),
+    whole,
+  }
 }
 
-// One part worded in place.
+// One part worded in place; whether it was.
 async fn word(
   receiver: &Receiver,
   engine: &dyn SpeechEngine,
   unsaid: Unsaid<'_>,
   owner: Option<i64>,
   part: &mut String,
-) {
-  if !unsaid.spoken && !narrate(receiver, unsaid, owner, rules(), part).await {
-    return;
+) -> bool {
+  if !unsaid.spoken && !narrate(receiver, unsaid, owner, (rules(), ""), part).await {
+    return false;
   }
 
   let asked = NewConversion {
@@ -102,37 +116,42 @@ async fn word(
     language: spoken_code(unsaid.language, part),
     voice_name: Some(unsaid.voice.to_owned()),
   };
-  let mend = match engine.convert(&asked).await {
+  let (mend, may_go) = match engine.convert(&asked).await {
     Ok(conversion) => {
       let words = unread(&conversion);
 
       if words.is_empty() {
-        return;
+        return true;
       }
 
-      fill_marks(&VOICE_BRIEFING.unread_note, &[("words", &words.join(", "))])
+      let named = words.join(", ");
+
+      (fill_marks(&VOICE_BRIEFING.unread_note, &[("words", &named)]), named)
     }
     Err(PortFailure::Answered {
       answer: Some(refused),
       ..
     }) if refused.code == SPOKEN_NEEDED => {
-      fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &refused.error)])
+      (fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &refused.error)]), refused.error)
     }
     Err(why) => {
       eprintln!("a line of {} goes on unchecked by the voice engine: {why}", unsaid.agent);
-      return;
+      return false;
     }
   };
 
-  narrate(receiver, unsaid, owner, &format!("{}\n\n{mend}", rules()), part).await;
+  let note = format!("{}\n\n{mend}", rules());
+
+  narrate(receiver, unsaid, owner, (&note, &may_go), part).await
 }
 
-// The part replaced by the narrator's answer, the white space around it kept; whether it was.
+// The part replaced by the narrator's answer, the white space around it kept; whether it was. `may_go` holds the
+// words the narrator was asked to write out, whose figures the answer may drop.
 async fn narrate(
   receiver: &Receiver,
   unsaid: Unsaid<'_>,
   owner: Option<i64>,
-  note: &str,
+  (note, may_go): (&str, &str),
   part: &mut String,
 ) -> bool {
   let language = unsaid.language.map_or("the language the text is written in", Language::name);
@@ -154,6 +173,14 @@ async fn narrate(
     return false;
   }
 
+  if !figures_stand(text, answer, may_go) {
+    eprintln!(
+      "a line of {} is not worded for the ear: the answer's figures are not the text's",
+      unsaid.agent
+    );
+    return false;
+  }
+
   let lead = part.len() - part.trim_start().len();
   let tail = part.trim_end().len();
   *part = format!("{}{answer}{}", &part[..lead], &part[tail..]);
@@ -169,4 +196,60 @@ fn same_language(held: Option<Language>, text: &str, answer: &str) -> bool {
     Some(held) => foreign(held, answer, &[]).is_none(),
     None => hangul(text) == hangul(answer),
   }
+}
+
+// Whether the answer adds no figure to the text and drops none but those of `may_go`. Numbers, item numbers and
+// dates are compared as their runs of digits.
+fn figures_stand(text: &str, answer: &str, may_go: &str) -> bool {
+  let mut gone = figures(text);
+
+  for figure in figures(answer) {
+    let Some(at) = gone.iter().position(|one| *one == figure) else {
+      return false;
+    };
+
+    gone.swap_remove(at);
+  }
+
+  let mut may_go = figures(may_go);
+
+  gone
+    .into_iter()
+    .all(|figure| may_go.iter().position(|one| *one == figure).map(|at| may_go.swap_remove(at)).is_some())
+}
+
+// The digit runs of a text, thousands parted by commas read as one; a web address is said as what it opens and a
+// list's own numbering as the order, so neither holds a figure.
+fn figures(text: &str) -> Vec<String> {
+  let mut found = vec![];
+
+  for line in text.lines() {
+    let line = line.trim_start();
+    let unnumbered = line.trim_start_matches(|one: char| one.is_ascii_digit());
+    let line = match unnumbered.strip_prefix(". ").or_else(|| unnumbered.strip_prefix(") ")) {
+      Some(item) if unnumbered.len() < line.len() => item,
+      _ => line,
+    };
+
+    for word in line.split_whitespace().filter(|word| !word.contains("://")) {
+      let mut run = String::new();
+      let mut marks = word.chars().peekable();
+
+      while let Some(mark) = marks.next() {
+        if mark.is_ascii_digit() {
+          run.push(mark);
+        } else if mark == ',' && !run.is_empty() && marks.peek().is_some_and(char::is_ascii_digit) {
+          continue;
+        } else if !run.is_empty() {
+          found.push(std::mem::take(&mut run));
+        }
+      }
+
+      if !run.is_empty() {
+        found.push(run);
+      }
+    }
+  }
+
+  found
 }

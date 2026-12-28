@@ -39,7 +39,7 @@ async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, wi
     voice: "voice-a",
   };
 
-  worded(&receiver, engine, unsaid).await
+  worded(&receiver, engine, unsaid).await.text
 }
 
 const LONG: Duration = Duration::from_secs(20);
@@ -134,4 +134,28 @@ async fn a_line_the_engine_needs_written_out_is_asked_again_with_the_engine_s_se
   let note = front.standing.agency.narrated.lock().unwrap()[0].note.clone();
 
   assert!(note.contains(sentence) && !note.contains("http"), "{note}");
+}
+
+#[tokio::test]
+async fn an_answer_that_drops_or_adds_a_figure_leaves_the_text_as_it_stands() {
+  const LINE: &str = "1. Item 12 closed on 2026-03-04 with 1,200 rows, see https://example.test/7";
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[]).await;
+  let asked = |answer: &str| {
+    front.standing.agency.narrations.lock().unwrap().push_back(answer.to_owned());
+  };
+
+  for answer in [
+    "Item closed on 2026-03-04 with 1,200 rows.",
+    "Item 12 closed on 2026-03-04 with 1,200 rows in 3 tables.",
+  ] {
+    asked(answer);
+
+    assert_eq!(said(&front, LINE, false, LONG).await, LINE, "{answer}");
+  }
+
+  let kept = "Item 12 closed on 2026-03-04 with 1200 rows.";
+  asked(kept);
+
+  assert_eq!(said(&front, LINE, false, LONG).await, kept);
 }

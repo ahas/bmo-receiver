@@ -20,6 +20,9 @@ translate_within_ms = 60000
 # milliseconds, before the text is read as it stands (docs/voiced-notices.md, 「The words a text is said in」).
 aloud_within_ms = 30000
 
+# How long a person who pressed a line's sound button waits for its words before the line is said as written.
+button_within_ms = 8000
+
 # What the narrator is asked on the second pass, after the writing rules: `unread_note` where the conversion left
 # words it could not read (`{words}`), `refused_note` where the engine refused the line (`{why}`).
 unread_note = "The voice could not read these words: {words}. Write each of them as it sounds, in the letters of the language spoken, and change nothing else."
