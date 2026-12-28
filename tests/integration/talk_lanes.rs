@@ -500,6 +500,28 @@ async fn the_talk_s_session_is_told_the_talk_before_its_first_word_which_goes_to
 }
 
 #[tokio::test]
+async fn a_talk_opened_right_after_another_room_s_first_launch_waits_out_no_gap() {
+  let talk = talking(answering(), apart(), HELD, HELD).await;
+  // Another room's first launch is due a minute from now, so a paced opening would outlast the wait below.
+  let other = now_ms() + 60_000;
+
+  {
+    let mut launches = talk.front.standing.receiver.launches().lock().await;
+
+    launches.rooms.insert(WORK);
+    launches.last = other;
+  }
+
+  talk.open().await;
+  until("the talk's opening", || talk.session.carried().iter().any(|(session, _)| session == LIVE)).await;
+
+  let launches = talk.front.standing.receiver.launches().lock().await;
+
+  assert!(launches.rooms.contains(&ROOM));
+  assert!(launches.last > other, "the talk took its turn after the other room's");
+}
+
+#[tokio::test]
 async fn settings_that_name_the_working_session_or_say_nothing_leave_the_talk_with_it() {
   for settings in [json!({ "liveAnswer": "working" }), json!({})] {
     let talk = talking(answering(), settings, HELD, HELD).await;

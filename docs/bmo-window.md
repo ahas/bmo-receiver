@@ -297,8 +297,10 @@ that session without the room hearing it.
   so the queue drains one wake at a time.
 - **A chat's first run since the receiver started is spaced from every other chat's first run** by the same
   launch gap: each first launch takes the next free moment on one schedule, the gap after the last moment taken,
-  and waits for that moment alone. Nothing else waits on the schedule: a run of a chat already launched goes at
-  once, and a first launch never holds back another chat's round while it waits.
+  and waits for that moment alone. A live talk's first launch takes its moment too, so the other chats stay
+  spaced from it, but waits for none, since somebody is waiting to be heard. Nothing else waits on the schedule:
+  a run of a chat already launched goes at once, and a first launch never holds back another chat's round while
+  it waits.
 - **A job's status notice reaches the supervisor that ordered the item, not the launcher:** it is queued for
   that supervisor in the item's room where it answers there, else in a room it answers, else in the owner's
   private room in that room's voice (`docs/api.md`, 「Instructions」); the room's voice speaks it only where it

@@ -67,8 +67,9 @@ crate::room_forget!(RoomForget {
 
 /// The first run of each room since the receiver started, spaced from the first run of any other room: each first
 /// launch takes the next free moment on the receiver's one schedule and waits for it alone, so a room already
-/// launched, and every other room's launch, never waits behind it (docs/bmo-window.md, 「Quiet instruction」).
-async fn pace_first_launch(receiver: &Receiver, chat_id: i64) {
+/// launched, and every other room's launch, never waits behind it (docs/bmo-window.md, 「Quiet instruction」). A
+/// launch somebody waits on live takes its moment without waiting for it.
+async fn pace_first_launch(receiver: &Receiver, chat_id: i64, live: bool) {
   let wait = {
     let mut launches = receiver.launches().lock().await;
 
@@ -83,7 +84,7 @@ async fn pace_first_launch(receiver: &Receiver, chat_id: i64) {
     slot - now
   };
 
-  if wait > 0 {
+  if wait > 0 && !live {
     tokio::time::sleep(Duration::from_millis(wait as u64)).await;
   }
 }
@@ -619,7 +620,7 @@ impl Carry {
     let going = asking.going.as_ref();
 
     if going.is_none() {
-      pace_first_launch(receiver, chat_id).await;
+      pace_first_launch(receiver, chat_id, Lane::of_key(agent).live_room().is_some()).await;
     }
 
     let unified = unified_session(receiver, agent).await;
