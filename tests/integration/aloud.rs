@@ -120,3 +120,18 @@ async fn a_text_the_narrator_does_not_answer_within_the_bound_is_said_as_it_stan
 
   assert_eq!(said(&front, WRITTEN, false, Duration::from_millis(200)).await, WRITTEN);
 }
+
+#[tokio::test]
+async fn a_line_the_engine_needs_written_out_is_asked_again_with_the_engine_s_sentence() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["Twelve is done."]).await;
+  let sentence = "Write out what the line holds: 12.";
+
+  *front.standing.voice.refusing.lock().unwrap() = Some(("spoken-needed".to_owned(), sentence.to_owned()));
+
+  assert_eq!(said(&front, "12 is done.", true, LONG).await, "Twelve is done.");
+
+  let note = front.standing.agency.narrated.lock().unwrap()[0].note.clone();
+
+  assert!(note.contains(sentence) && !note.contains("http"), "{note}");
+}

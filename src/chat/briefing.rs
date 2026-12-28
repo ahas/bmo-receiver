@@ -364,13 +364,14 @@ pub async fn speak_summary(
 
   let language = output_language::of(receiver, agent).await.briefing;
   let title = title.filter(|title| language.is_none_or(|held| foreign(held, title, &[]).is_none()));
+  if !on(receiver, SWITCH).await {
+    println!("notice round in {chat_id}: the voice briefing was switched off, so no summary is spoken");
+    return;
+  }
+
   let (receiver, agent) = (receiver.clone(), agent.to_owned());
 
   tokio::spawn(async move {
-    if !on(&receiver, SWITCH).await {
-      return;
-    }
-
     let unsaid = Unsaid {
       agent: &agent,
       text: &text,

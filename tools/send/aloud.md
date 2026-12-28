@@ -162,12 +162,11 @@ to another room's supervisor.
   the first is short) is spoken when the round ends, with no title and no emotion. A summary needs the voice
   briefing switched on; with it off, the answer says so and nothing is made.
 - **Heard whole**: where a notice turn opens on a `[voice-briefing]` line, the account hears every notice whole.
-  Call `full` after each line you say in that turn, with a script that leaves nothing of the line out: as "How words
-  are said aloud" says. It plays by itself, takes
-  `title` and `emotion`, and `summary` is refused there.
+  Call `full` after each line you say in that turn, with a script written as "How words are said aloud" says that
+  leaves nothing of the line out. It plays by itself, takes `title` and `emotion`, and `summary` is refused there.
 - **`full`**: in your own round for a line of yours that should be read aloud whole with a script you wrote, call it
   ahead of a person's chip request. Once made, the chip answers that briefing instead of making one from the line's
-  words. A line with no `full` briefing ahead of the chip is read from its own words as it stands.
+  words. A line with no `full` briefing ahead of the chip is read from its own words, worded for the ear first.
 
 ### Arguments
 

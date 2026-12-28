@@ -6,6 +6,7 @@ use futures_util::future::join_all;
 use receiver_policy::fill_marks;
 use receiver_policy::scripts::{SCRIPTS, holds_any};
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
+use receiver_ports::http::PortFailure;
 use receiver_ports::speech::{Conversion, NewConversion, SpeechEngine};
 use room_calls::output_language::{Language, foreign};
 
@@ -111,8 +112,11 @@ async fn word(
 
       fill_marks(&VOICE_BRIEFING.unread_note, &[("words", &words.join(", "))])
     }
-    Err(why) if why.code() == Some(SPOKEN_NEEDED) => {
-      fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &why.to_string())])
+    Err(PortFailure::Answered {
+      answer: Some(refused),
+      ..
+    }) if refused.code == SPOKEN_NEEDED => {
+      fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &refused.error)])
     }
     Err(why) => {
       eprintln!("a line of {} goes on unchecked by the voice engine: {why}", unsaid.agent);
