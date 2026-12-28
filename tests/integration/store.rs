@@ -6,7 +6,7 @@ use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, AVATAR_ROOMS, BASELINE, BEFORE, BRAIN_SIGNALS, BRIEFED_ONCE,
   FEDERATION, FOLDED_ECHOES, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_LANE,
   INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LISTINGS, LIVE_PARTS,
-  MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES,
+  LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES,
   PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS,
   ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF,
   SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, TALK_REVIEWS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES,
@@ -356,7 +356,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 43] = [
+const VERSIONS: [&str; 44] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -400,6 +400,7 @@ const VERSIONS: [&str; 43] = [
   BRAIN_SIGNALS,
   ROOM_PROGRAM_LINKS,
   TALK_REVIEWS,
+  LIVE_ROWS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -448,7 +449,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 42);
+  assert_eq!(migrate(db).await.unwrap(), 43);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -504,6 +505,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/brain_signals.sql"),
     include_str!("../../src/store/migration/room_program_links.sql"),
     include_str!("../../src/store/migration/talk_reviews.sql"),
+    include_str!("../../src/store/migration/live_rows.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }
@@ -528,6 +530,8 @@ async fn the_tables_carry_their_indexes_and_an_instruction_names_its_agent() {
       "instructions_run",
       "live_talk_traces_talk",
       "messages_line",
+      "messages_live",
+      "messages_live_room",
       "messages_reader",
       "messages_round",
       "messages_sender",
@@ -610,6 +614,8 @@ async fn a_rooms_line_is_indexed_by_time_and_its_roads_by_the_messages_that_name
     stated(database.texts(MESSAGE_INDEXES).await),
     [
       "messages_line (chat_id, sent_at, rowid)",
+      "messages_live (chat_id, kind, (((live)::jsonb ->> 'talk'::text)), rowid) WHERE (live IS NOT NULL)",
+      "messages_live_room (chat_id, kind, rowid) WHERE (live IS NOT NULL)",
       "messages_reader (reader_account, via, chat_id)",
       "messages_round (chat_id, round)",
       "messages_sender (sender_id, chat_id)",

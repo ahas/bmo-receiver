@@ -710,6 +710,8 @@ async fn taken(
     json!({
       "messageId": message,
       "queuedMs": queued_ms,
+      "quietMs": heard.quiet_ms,
+      "behindMs": heard.timings["behindMs"],
       "hearMs": heard.timings["settledMs"],
       "cardWaitMs": heard.timings["cardWaitMs"],
       "keptMs": kept_ms,

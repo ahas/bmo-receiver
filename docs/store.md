@@ -129,7 +129,8 @@ A room's line is read newest first or from a message the reader holds, by when e
 its row, so `messages` is indexed by room, time and row, and a page reads only the messages it answers. The roads a
 room's messages came in on are read off an index of the messages that name one, by room and road, and the rooms a
 service is asked to keep reading through one person's account off an index of the messages naming that account, by
-account, road and room.
+account, road and room. What a live talk kept of a room is read off indexes of the rows that hold it, by room, kind
+and row, with the talk before the row for one talk's own.
 The rooms an account is a member of are read off an index of `room_accounts` by account, and an account's rights
 over the people of its rooms off an index of `room_grants` by account. An account's removal takes every row keyed by
 the account or its record identity: its private rooms' whole records, its `room_accounts` and `room_grants` rows, its

@@ -322,19 +322,29 @@ pub async fn held_sounds(
   chat_id: i64,
   talk: Option<&str>,
 ) -> Result<Vec<Unheard>, Fault> {
-  let rows = all(
-    db,
-    r#"SELECT "s"."message_id", "s"."live" FROM "messages" "s"
-       WHERE "s"."chat_id" = $1 AND "s"."kind" = $2 AND "s"."deleted_at" IS NULL
-         AND ($4::text IS NULL OR "s"."live"::jsonb ->> 'talk' = $4)
-         AND NOT EXISTS (SELECT 1 FROM "messages" "p"
-           WHERE "p"."chat_id" = "s"."chat_id" AND "p"."kind" = $3
-             AND ($4::text IS NULL OR "p"."live"::jsonb ->> 'talk' = $4)
-             AND "p"."rowid" > "s"."rowid")
-       ORDER BY "s"."sent_at", "s"."rowid""#,
-    vec![chat_id.into(), SOUND.into(), LIVE.into(), talk.map(str::to_owned).into()],
-  )
-  .await?;
+  // The last part's row is found first, so only the sounds after it are read.
+  let mut values = vec![chat_id.into(), SOUND.into(), LIVE.into()];
+  let sql = match talk {
+    Some(talk) => {
+      values.push(talk.into());
+      r#"SELECT "message_id", "live" FROM "messages"
+         WHERE "chat_id" = $1 AND "kind" = $2 AND "live" IS NOT NULL AND "live"::jsonb ->> 'talk' = $4
+           AND "deleted_at" IS NULL
+           AND "rowid" > COALESCE((SELECT "rowid" FROM "messages"
+             WHERE "chat_id" = $1 AND "kind" = $3 AND "live" IS NOT NULL AND "live"::jsonb ->> 'talk' = $4
+             ORDER BY "rowid" DESC LIMIT 1), 0)
+         ORDER BY "sent_at", "rowid""#
+    }
+    None => {
+      r#"SELECT "message_id", "live" FROM "messages"
+         WHERE "chat_id" = $1 AND "kind" = $2 AND "live" IS NOT NULL AND "deleted_at" IS NULL
+           AND "rowid" > COALESCE((SELECT "rowid" FROM "messages"
+             WHERE "chat_id" = $1 AND "kind" = $3 AND "live" IS NOT NULL
+             ORDER BY "rowid" DESC LIMIT 1), 0)
+         ORDER BY "sent_at", "rowid""#
+    }
+  };
+  let rows = all(db, sql, values).await?;
   let mut held = Vec::new();
 
   for row in &rows {

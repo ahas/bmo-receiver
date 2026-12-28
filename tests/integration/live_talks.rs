@@ -350,6 +350,26 @@ async fn a_sound_long_after_his_words_wakes_nobody_and_goes_once_under_the_next_
 }
 
 #[tokio::test]
+async fn a_sound_of_another_talk_in_the_room_never_goes_under_this_talks_part() {
+  let (_scratch, front) = front().await;
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+  heard_sound(&front, &["Knock"]).await;
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 1 });
+  let path = format!("/rooms/{ROOM}/live-talks");
+
+  assert_eq!(post(&front, &path, body).await.0, StatusCode::OK);
+
+  let (status, answer) = sent(&front, ROOM, &format!("{ROOM}-1"), &said("one", None), &[]).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let line = session_line(&front, answer["messageId"].as_i64().expect("a kept part")).await;
+
+  assert!(!line.contains("sound heard"), "{line}");
+}
+
+#[tokio::test]
 async fn a_talk_stands_only_while_its_sound_comes_and_words_are_said_or_it_was_just_let_go() {
   let (_scratch, front) = front().await;
   let receiver = front.receiver();
