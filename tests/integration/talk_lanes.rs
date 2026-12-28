@@ -513,7 +513,10 @@ async fn a_talk_opened_right_after_another_room_s_first_launch_waits_out_no_gap(
   }
 
   talk.open().await;
-  until("the talk's opening", || talk.session.carried().iter().any(|(session, _)| session == LIVE)).await;
+  until("the talk's opening", || {
+    talk.session.carried().iter().any(|(session, _)| session == LIVE)
+  })
+  .await;
 
   let launches = talk.front.standing.receiver.launches().lock().await;
 
