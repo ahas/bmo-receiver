@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::{Mark, Source, Who};
 use crate::accounts;
-use crate::receiver::{Inbound, Receiver, reads};
+use crate::receiver::{Inbound, Receiver, ownership, reads};
 use crate::roads::providers::{self, SaidBy};
 use crate::{Fault, all};
 
@@ -78,9 +78,11 @@ pub async fn rooms_of(receiver: &Receiver, who: &Who) -> Result<Vec<i64>, Fault>
 }
 
 /// A chat service's typing mark held and told, where the receiver holds the room and the room takes what the service
-/// carries; any other passed over.
+/// carries; any other passed over, as is a mark of an agent's own account.
 pub async fn typing_marked(receiver: &Receiver, mark: TypingMark) {
-  if !takes(receiver, mark.room_id, &mark.via).await {
+  if !takes(receiver, mark.room_id, &mark.via).await
+    || ownership::is_agents_account(receiver, &mark.via, mark.person_id).await
+  {
     return;
   }
 

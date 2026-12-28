@@ -21,7 +21,7 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::until;
-use crate::integration::common::units::{OWNER, StandInChat, Standing, standing};
+use crate::integration::common::units::{AGENT, OWNER, SERVICE_ACCOUNT, StandInChat, Standing, standing};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::handover;
 use bmo_receiver::routes::routes;
@@ -34,6 +34,8 @@ const PERSON: i64 = 55;
 const LINKED: i64 = 56;
 const BEA: i64 = 7;
 const OWNERS: i64 = 1;
+// A number the chat service's words of an agent are filed under, which no registration holds.
+const FILED: i64 = 901;
 
 struct Stood {
   scratch: Scratch,
@@ -194,6 +196,28 @@ async fn a_chat_services_mark_is_told_in_its_room_and_ended_by_the_persons_own_m
   marked(&stood, ROOM, PERSON, false).await;
 
   assert_eq!(told(&stood, "typing").len(), 2);
+}
+
+#[tokio::test]
+async fn a_mark_of_an_agents_own_account_is_not_told_as_anyones_typing() {
+  let stood = stood().await;
+
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "provider_users" ("provider", "user_id", "sender_id") VALUES ($1, $2, $3)"#,
+      vec![ROAD.into(), AGENT.into(), FILED.into()],
+    )
+    .await;
+
+  marked(&stood, ROOM, SERVICE_ACCOUNT, true).await;
+  marked(&stood, ROOM, FILED, true).await;
+  marked(&stood, ROOM, PERSON, true).await;
+
+  let typing = told(&stood, "typing");
+  let writers: Vec<&Value> = typing.iter().map(|event| &event["who"]["personId"]).collect();
+
+  assert_eq!(writers, [&json!(PERSON)], "{typing:?}");
 }
 
 #[tokio::test]

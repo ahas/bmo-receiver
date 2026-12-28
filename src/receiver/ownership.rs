@@ -183,6 +183,25 @@ pub async fn persons_reading(
   )
 }
 
+/// Whether a number is one of a registered agent's accounts on a chat service: one its registration holds, or
+/// one the road filed its words under. A reading that cannot be made takes no number for an agent's.
+pub async fn is_agents_account(receiver: &Receiver, via: &str, number: i64) -> bool {
+  match super::wake::agents::listed_designated(receiver).await {
+    Ok(agents) if agents.iter().any(|agent| agent.holds(via, number)) => return true,
+    Ok(_) => {}
+    Err(why) => eprintln!("bmo-receiver: {why}; the registered accounts on {via} are not read"),
+  }
+
+  match agent_of_number(receiver, via, number).await {
+    Ok(agent) => agent.is_some(),
+    Err(why) => {
+      eprintln!("bmo-receiver: {}; whose number {number} on {via} is was not read", why.detail);
+
+      false
+    }
+  }
+}
+
 /// Which registered agent a road files its words under `number`, where it gave that agent the number
 /// (`docs/store.md`, 「The tables」: one number stands under one user id of one chat service, so a person
 /// never wears an agent's number on the road they both speak in). None where the road gave the number to

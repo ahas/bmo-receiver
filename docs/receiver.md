@@ -1048,6 +1048,8 @@ flowchart TD
 - **`POST /chat/typing-marks` takes a mark of a chat service's person** (bmo-chat's `docs/protocol.md`): passed over,
   and still answered 201, where the receiver holds nothing of the room or the room's chosen list of providers does
   not name the service (「A room's chat providers」).
+- **A mark of an agent's own account is passed over** the same way: of a number a registered agent holds on that
+  service, or one the service's words of an agent are filed under.
 - **A mark told `on` stands for its life,** the `lastsMs` its provider named or the base's six seconds where it
   named none, and told `on` again it stands for a new life from then.
 - **A mark ends at once:**
