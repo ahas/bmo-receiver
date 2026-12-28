@@ -2,7 +2,7 @@
 
 use sea_orm_migration::prelude::*;
 
-pub const NAME: &str = "m20261228_000104_taken_back_lines";
+pub const NAME: &str = "m20261228_000105_taken_back_lines";
 
 pub struct Migration;
 
