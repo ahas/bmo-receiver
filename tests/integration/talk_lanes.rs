@@ -1066,6 +1066,39 @@ async fn rows_addressed_to_the_two_lanes_reach_each_its_own_and_are_never_let_go
 }
 
 #[tokio::test]
+async fn an_instruction_queued_for_the_talk_reaches_its_session_once_and_the_working_one_after_it() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+  let queue = async |order: &str| {
+    let body =
+      json!({ "agentName": AGENT, "room": ROOM, "live": true, "sort": "work", "said": { "order": order } });
+    let (status, answer) = post(&talk.front, "/instructions", body).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+  };
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  queue("a result during the talk").await;
+  talk.pass().await;
+  talk.reaches("a result during the talk").await;
+  talk.rests().await;
+  talk.close().await;
+
+  let receiver = talk.front.receiver();
+
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+  queue("a result after the talk").await;
+  talk.pass().await;
+  talk.reaches("a result after the talk").await;
+  talk.rests().await;
+  talk.pass().await;
+
+  assert_eq!(talk.handed("a result during the talk"), [LIVE]);
+  assert_eq!(talk.handed("a result after the talk"), [MAIN]);
+}
+
+#[tokio::test]
 async fn a_talk_too_short_to_sum_up_is_reported_as_it_ends() {
   let talk = talking(answering(), apart(), SOON, HELD).await;
 
@@ -1198,28 +1231,37 @@ async fn a_send_of_the_talk_s_session_carries_the_working_state_where_it_changed
   talk.reaches("[work] now: idle").await;
   talk.rests().await;
 
-  for job in [
-    json!({ "id": 7, "holderName": AGENT, "roleName": "coder", "itemId": 12 }),
-    json!({ "id": 8, "holderName": "agent-b", "roleName": "coder", "itemId": 13 }),
-  ] {
+  for (id, orderer) in [(12, AGENT), (13, "agent-b")] {
+    let item = json!({ "id": id, "title": format!("work {id}"), "state": "leased", "account": OWNERS_ACCOUNT,
+      "roomId": ROOM, "labels": { "ordered-by": orderer } });
+    let job = json!({ "id": id, "itemId": id, "roleName": "coder", "state": "running" });
+
+    talk
+      .front
+      .standing
+      .job
+      .items
+      .lock()
+      .unwrap()
+      .push(serde_json::from_value(item).unwrap());
     agency.running.lock().unwrap().push(serde_json::from_value(job).unwrap());
   }
   talk.part(1, "how is it going").await;
   talk.reaches("how is it going").await;
   talk.rests().await;
   talk.part(2, "and now").await;
-  talk.reaches("job 7 as coder on item 12").await;
+  talk.reaches("#12 work 12 (in progress as coder)").await;
   talk.rests().await;
   talk.part(3, "and then").await;
   talk.reaches("and then").await;
   talk.rests().await;
 
-  assert_eq!(talk.handed("job 7 as coder"), [LIVE], "unchanged, it is not told again");
+  assert_eq!(talk.handed("#12 work 12"), [LIVE], "unchanged, it is not told again");
   assert!(
     talk.handed("[work]").iter().all(|session| session == LIVE),
     "nothing asks the working session"
   );
-  assert!(talk.handed("job 8").is_empty(), "another agent's job is not told");
+  assert!(talk.handed("#13").is_empty(), "another agent's item is not told");
 }
 
 #[tokio::test]
@@ -1249,7 +1291,7 @@ async fn with_no_exchange_nothing_is_queued_and_the_working_session_s_speech_goe
   until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
 
   assert_eq!(talk.ever_queued().await, 0);
-  assert!(talk.handed("[work]").is_empty());
+  assert!(talk.handed("[work] asked in this talk").is_empty());
 }
 
 // The exchange with the working session is what is off; what was said in another room is still the agent's to know.
@@ -1280,7 +1322,8 @@ async fn with_no_exchange_the_talk_s_session_is_still_told_what_was_said_elsewhe
 
 #[tokio::test]
 async fn work_in_a_room_the_talk_s_room_may_not_see_is_told_only_as_busy() {
-  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent" });
+  // The agent serves another account than the room's, so the talk's room may not see all its work.
+  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent", "ownerAccount": 2 });
   let talk = talking(answering().holding_sends(&[1]), settings, HELD, HELD).await;
 
   talk.written(WORK, 1, "a long piece of work").await;
@@ -1290,6 +1333,20 @@ async fn work_in_a_room_the_talk_s_room_may_not_see_is_told_only_as_busy() {
 
   assert_eq!(talk.handed("[work] now: busy elsewhere"), [LIVE]);
   assert!(talk.handed("in chat -601").is_empty());
+  talk.session.let_go();
+}
+
+#[tokio::test]
+async fn a_talk_in_the_served_person_s_own_room_is_told_what_works_in_any_room() {
+  let settings = json!({ "liveAnswer": "separate", "sessionScope": "agent" });
+  let talk = talking(answering().holding_sends(&[1]), settings, HELD, HELD).await;
+
+  talk.written(WORK, 1, "a long piece of work").await;
+  until("the main lane's send", || talk.session.working()).await;
+  talk.open().await;
+  talk.reaches("[work] now:").await;
+
+  assert_eq!(talk.handed("in chat -601"), [LIVE]);
   talk.session.let_go();
 }
 

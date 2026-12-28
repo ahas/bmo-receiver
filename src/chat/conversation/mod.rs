@@ -24,6 +24,7 @@ use super::elsewhere;
 use super::health::{FailureOrders, RoomHealth};
 use super::lane::Lane;
 use super::mid_round::{Paragraph, Push};
+use super::other_work;
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::{OutgoingReply, Sender};

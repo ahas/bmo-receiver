@@ -58,6 +58,13 @@ pub const ENTRIES: &[Entry] = &[
     READS,
   ),
   Entry::bound(
+    "standing",
+    "Read where your work stands: in progress, stopped, not started and finished lately.",
+    "standing.json",
+    input_schema::<StandingInput>,
+    READS,
+  ),
+  Entry::bound(
     "answer_watch_open",
     "Wait for a person's answer in a room: their words there wake you until you close the watch.",
     "answer_watch_open.json",
@@ -169,6 +176,10 @@ struct SearchInput {
   /// The most messages answered, the newest ones.
   count: Option<usize>,
 }
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct StandingInput {}
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -355,6 +366,21 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
 
       receiver
         .answered(client.post(format!("{}/room-searches", receiver.base)).json(&body), "/room-searches")
+        .await
+    }
+    "standing" => {
+      if let Err(answer) = read::<StandingInput>(name, arguments) {
+        return answer;
+      }
+
+      let Some(chat) = line.chat else {
+        return Answer::failure(NO_ROOM);
+      };
+      let asker = Asker::of_line(&line, Some(&line.room(chat)));
+      let body = json!({ "asker": asker });
+
+      receiver
+        .answered(client.post(format!("{}/standings", receiver.base)).json(&body), "/standings")
         .await
     }
     "answer_watch_open" | "answer_watch_list" | "answer_watch_close" => {

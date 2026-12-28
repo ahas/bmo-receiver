@@ -433,7 +433,7 @@ impl Reach {
 }
 
 // The words on one line, at most `most` characters of them.
-fn cut(words: &str, most: usize) -> String {
+pub(super) fn cut(words: &str, most: usize) -> String {
   let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
 
   match words.char_indices().nth(most) {

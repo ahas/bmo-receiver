@@ -693,10 +693,12 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `once?`, `line?` | 201, `{id}` |
+| `POST /instructions` | `agentName?`, `room?`, `said` (`fact` or `order`), `sort`, `summary?`, `kind?`, `cause?` (`reply` or `housekeeping`), `events?`, `agentOnly?`, `ridesUntil?`, `ridesForGood?`, `via?`, `run?`, `publisher?`, `once?`, `line?`, `live?` | 201, `{id}` |
 | `GET /instructions/{instructionId}` | | `id`, `state` (`pending`, `handed` or `delivered`); 404 where the row was let go — withdrawn, replaced, or ended without a send carrying it (`docs/bmo-window.md`, 「Quiet instruction」) — though the row stays kept |
 | `DELETE /instructions/{instructionId}` | | 204 |
 
+- **`live`** addresses the row to the session answering the room's live talk, where the row stays in the room it
+  names; once that talk is over its working session takes it.
 - **An instruction** is queued for the agent's session in the room, and a `kind` replaces the pending instruction
   of the same kind there. **A job's status notice** — an order under the sort `job` — goes to the supervisor
   its `agentName` names, the one that ordered the item, a name the agency registers no supervisor under read as
@@ -765,6 +767,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `PUT /rooms/{roomId}/held-lines` | `asker`, as `POST /sends` takes it, `act` (`keep` or `drop`) | `lines`, what the agent is told. Refused to any round but the one that answers the talk (`not-talk-round`) |
 | `POST /rooms/{roomId}/talk-reports` | `asker`, as `POST /sends` takes it, `kind` (`ask`, `correction` or `cancel`), `content` | nothing; what the talk's own session hands its supervisor's working session, sent at once with the talk's lines. Refused to any other session (`not-talk-session`) and where the exchange is off (`exchange-off`) |
 | `POST /room-searches` | `asker`, as `POST /sends` takes it, `query`, `count` | `items`, each `chatId`, `title`, `messageId`, `sentAt`, `who` and `text`, oldest first (`docs/messages.md`, 「What was said elsewhere」). Refused outside the agent's own round (`not-own-round`) |
+| `POST /standings` | `asker`, as `POST /sends` takes it | `inProgress`, `stopped`, `notStarted` and `finished`, each entry `item`, `title` and, where it has them, `role`, `since`, `why` and `endedAt` (`docs/messages.md`, 「Where the work stands」). Refused outside the agent's own round (`not-own-round`) and `upstream-failed` where the items or jobs were not read |
 
 - **A talk stands** while its listener was said to be connected within `live_lane.lease_ms` and a word was said in it
   (opened, a part, a line heard sounding) within `live_lane.idle_ms`, for `live_lane.grace_ms` after it is let go

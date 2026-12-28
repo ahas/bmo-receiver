@@ -74,6 +74,13 @@ pub async fn forget_held(receiver: &Receiver, agent: &str, chat_id: i64, session
     );
   }
 
+  if let Err(why) = super::other_work::forget(receiver.db(), session).await {
+    eprintln!(
+      "the folded session's record of the work told was not forgotten for chat {chat_id}: {}",
+      why.detail
+    );
+  }
+
   if let Err(why) = super::room_brief::forget(receiver.db(), session).await {
     eprintln!("the folded session's room briefs were not forgotten for chat {chat_id}: {}", why.detail);
   }

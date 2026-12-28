@@ -31,9 +31,9 @@ use bmo_receiver::room_moves::elsewhere::{Elsewhere, HeldBy};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
-  Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, Load, NewSupervisor,
-  OpenBlock, OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest, RestKind, Role,
-  RunGround, RunLine, RunningJob, Said, Scope, SendAsk, Session, SessionState, TypedLine, UnitGround,
+  Agency, Agent, Agents, Delivery, Event, Events, FieldRefusal, Forgotten, KeptEvents, ListedJob, Load,
+  NewSupervisor, OpenBlock, OpenRun, Output, Passed, PersonGround, Removal, Repository, ResetPoint, Rest,
+  RestKind, Role, RunGround, RunLine, Said, Scope, SendAsk, Session, SessionState, TypedLine, UnitGround,
 };
 use receiver_ports::brain::{BrainUnit, Joined, Signal};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};
@@ -41,7 +41,7 @@ use receiver_ports::gate::{Audience, Gate, IndexGroup, Judgement, Reading};
 use receiver_ports::hearing::{Heard as HearingHeard, Hearing};
 use receiver_ports::holders::{Holders, Holding};
 use receiver_ports::http::{Answer, PortFailure, WireError};
-use receiver_ports::job::{Chosen, Job, Moved, OpenQuestion, Talked};
+use receiver_ports::job::{Chosen, Item, ItemsAsk, Job, Moved, OpenQuestion, Talked};
 use receiver_ports::room_moves::{Followers, MovedRoom, MovedRows};
 use receiver_ports::slots::{Filled, Filler};
 use receiver_ports::speech::{

@@ -2,7 +2,7 @@
 //! its commands」, `quiet`): the agency's runs still open and the double's slots the store still keeps, each that
 //! counts named.
 
-use receiver_ports::agency::{Agency, OpenRun, RunningJob};
+use receiver_ports::agency::{Agency, ListedJob, OpenRun};
 use sea_orm::DatabaseConnection;
 
 use crate::chat::double_slots;
@@ -25,7 +25,7 @@ pub fn under_way(open: &[OpenRun]) -> Vec<String> {
 
 /// Every job starting or running, each named as a line: its role, and its repository with the checkout of
 /// it beside it, or the checkout alone where no repository holds it any longer.
-pub fn jobs_under_way(jobs: &[RunningJob]) -> Vec<String> {
+pub fn jobs_under_way(jobs: &[ListedJob]) -> Vec<String> {
   jobs
     .iter()
     .map(|job| {

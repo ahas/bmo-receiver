@@ -2,7 +2,8 @@
 
 In a live talk's own session, answer the person that you take on as your own what was asked of you there, then
 call this so that your working session does it. The working session is told what was said and answered without
-you; this is for what it must act on.
+you; this is for what it must act on. Filing an item and short work are your own, done without this call, with or
+without the exchange; hand over only what you did not file or start.
 
 ## Arguments
 
@@ -23,4 +24,4 @@ An answer with `isError: true` is a refusal; its text says why, and nothing was 
 | Refusal | What to do |
 |---|---|
 | `Only a live talk's own session hands words over` | You are not the talk's session. Do the work yourself. |
-| `The exchange with the working session is off, so nothing is passed to it` | Say that you cannot take it on by voice, and ask them to write it in this room. |
+| `The exchange with the working session is off, so nothing is passed to it` | Do it yourself: file it as an item, or do it where it is short. |

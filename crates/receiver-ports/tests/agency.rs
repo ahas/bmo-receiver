@@ -482,7 +482,7 @@ async fn a_sessions_loads_are_read_whole_and_forgotten_by_its_id() {
 
 #[tokio::test]
 async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_first() {
-  use receiver_ports::agency::{OpenRun, RunningJob};
+  use receiver_ports::agency::{ListedJob, OpenRun};
 
   let unit = StandIn::start().await;
   let agency = HttpAgency::new(&unit.peer("t"));
@@ -528,23 +528,27 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
   assert_eq!(
     agency.running_jobs().await.unwrap(),
     [
-      RunningJob {
+      ListedJob {
         id: 906_425,
         holder_name: None,
         role_name: Some("worker".to_owned()),
         repository_name: Some("repo-a".to_owned()),
         worker_name: Some("repo-a-w2".to_owned()),
         item_id: Some(2283),
-        started_at: Some(3_000)
+        started_at: Some(3_000),
+        state: "running".to_owned(),
+        ended_at: None,
       },
-      RunningJob {
+      ListedJob {
         id: 906_426,
         holder_name: None,
         role_name: Some("builder".to_owned()),
         repository_name: None,
         worker_name: Some("gone-w1".to_owned()),
         item_id: None,
-        started_at: Some(3_100)
+        started_at: Some(3_100),
+        state: "starting".to_owned(),
+        ended_at: None,
       }
     ],
     "each job names its repository beside its checkout, none for a checkout no repository holds"

@@ -336,9 +336,8 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
   session is told once to say the next piece, unless he spoke meanwhile. A round that said nothing aloud in the talk
   sets no piece due, and the telling goes on when he speaks. Both words are the receiver's alone, read with their case
   and a closing full stop aside.
-- **Where the working session stands** rides the talk session's sends as `[work]` lines where it changed: what it does,
-  the jobs the supervisor holds and what was handed over and no round has finished. The receiver writes them from
-  what it holds, telling a room only what the loop's news would.
+- **Where the work stands** rides the talk session's sends as `[work]` lines where it changed (「Where the work
+  stands」).
 - **The opening note names who speaks** under a line's head, so what is ruled of them is known before their first
   word.
 - **The room's situation note** as it stands rides the opening note, with no wait on the working session, and one
@@ -348,7 +347,23 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
   which the summary names for the working session to write to him.
 
 With `liveExchange` off nothing passes either way: `talk_report` is refused, no row is written, and what the working
-session says into the room goes out written, `speak` among it.
+session says into the room goes out written, `speak` among it. The talk's session files items and does short work
+itself, with the exchange or without it.
+
+## Where the work stands
+
+An agent's items are read off bmo-job (those carrying its `ordered-by` label) and joined to the agency's jobs by
+item number; `POST /standings` answers them in progress, stopped with why, not started and finished.
+
+- **In progress** is an item a job is starting, running or reviewing. An item leased with no job says so, and one
+  on main but not live is not finished.
+- **Finished** is an item done with nothing left to go live, whose job ended within `standing.within_ms`.
+- **Which items** a room hears: in a room of the served person's and the agent's alone, all of that person's; in
+  any other, those asked in it. Where either list is not read, nothing is answered.
+- **`[work]` lines** tell, in a room that may see all the agent's work, what each of its other lanes does: with a
+  working session's opening send where it changed, and with a talk session's sends. A talk session's also name its
+  items, and with the exchange on what it handed over that no round has finished. In any other room a talk is told,
+  with the exchange on, what its working session does by the loop's own rule, and the items asked there.
 
 ## What was said elsewhere
 

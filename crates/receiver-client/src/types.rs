@@ -1492,6 +1492,9 @@ pub struct InstructionRequest {
   pub via: Option<String>,
   #[serde(default)]
   pub run: Option<i64>,
+  /// Whether it is for the session answering the room's talk; its working session takes it once the talk is over.
+  #[serde(default)]
+  pub live: bool,
   /// The unit or source that published the row, kept with it and named in every round it rides; a row naming none
   /// is read by the first word of its kind.
   #[serde(default)]

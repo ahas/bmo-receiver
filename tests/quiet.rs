@@ -12,7 +12,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use bmo_receiver::quiet::{jobs_under_way, under_way};
-use receiver_ports::agency::{OpenRun, RunningJob};
+use receiver_ports::agency::{ListedJob, OpenRun};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
@@ -64,7 +64,7 @@ fn a_run_the_receiver_carries_counts_by_its_round_and_no_room_or_name_counts() {
 #[test]
 fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_repository_and_checkout() {
   let jobs = [
-    RunningJob {
+    ListedJob {
       holder_name: None,
       id: 906_425,
       role_name: Some("worker".to_owned()),
@@ -72,8 +72,10 @@ fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_rep
       worker_name: Some("repo-a-w2".to_owned()),
       item_id: Some(2283),
       started_at: Some(NOW - 600 * MINUTE),
+      state: String::new(),
+      ended_at: None,
     },
-    RunningJob {
+    ListedJob {
       holder_name: None,
       id: 906_426,
       role_name: None,
@@ -81,6 +83,8 @@ fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_rep
       worker_name: Some("gone-w1".to_owned()),
       item_id: None,
       started_at: None,
+      state: String::new(),
+      ended_at: None,
     },
   ];
   let named = jobs_under_way(&jobs);

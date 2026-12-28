@@ -1101,6 +1101,10 @@ impl Carry {
         .await
         .map_err(|why| Failure::Failed(why.detail))?;
 
+      super::other_work::forget(receiver.db(), &started.id)
+        .await
+        .map_err(|why| Failure::Failed(why.detail))?;
+
       if let Err(why) = receiver.units().agency.forget_loads(&started.id).await {
         eprintln!("chat {room}: the loads of session {} were not forgotten: {why}", started.id);
       }
@@ -1496,6 +1500,13 @@ impl Carrying for Carry {
         && let Some(told) = follower.heard_elsewhere()
       {
         super::elsewhere::told(&self.receiver, told, reply.session.as_deref()).await;
+      }
+
+      if let Ok(reply) = &ended
+        && !reply.compacted
+        && let Some(told) = follower.told_work()
+      {
+        super::other_work::told(&self.receiver, told, reply.session.as_deref()).await;
       }
 
       ended

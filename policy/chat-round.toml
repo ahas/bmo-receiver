@@ -370,18 +370,18 @@ next_word = "next"
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}: he speaks there by voice and you answer him, while the working session goes on beside you."
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."
-exchange_off = "[live-talk] The exchange is off: you pass nothing to the working session and it hands you nothing. Asked for work, say you cannot take it on by voice; he may write it here."
+exchange_off = "[live-talk] The exchange with the working session is off: you pass nothing to it and it hands you nothing. Asked for work, file it as an item yourself, or do it yourself where it is short."
 lines_head = "[live-talk] The room's latest lines:"
 since_head = "[live-talk] Said in the room since your last talk:"
 note_head = "[live-talk] The working session's note on the room:"
 note_renewed = "[live-talk] The working session renewed its note on the room. Do not answer this now: answer about the work from it, and bring up what it says to tell or ask him when the talk comes to it.\n{note}"
-summary_ask = "[live-talk] The talk is over. Answer, with no tool, with its summary for the working session: what was talked about, settled and asked, what of that you passed already, what you promised, what is open, news he has not heard, and how he seemed where it matters."
-summary_row = "The live talk in this room ended. Its talk session's summary follows: answer none of it aloud, do what it asks unless passed already, and write him the news he has not heard.\n{summary}"
+summary_ask = "[live-talk] The talk is over. Answer, with no tool, with its summary for the working session: what was talked about, settled and asked, what of that you passed already, the number of every item you filed here and what you started yourself, what you promised, what is open, news he has not heard, and how he seemed where it matters."
+summary_row = "The live talk in this room ended. Its talk session's summary follows: answer none of it aloud, do only what it hands you to do, never again what was filed, started or passed already, reading standing first where unsure, and write him the news he has not heard.\n{summary}"
 summary_sounds = "Heard in the talk and not in the summary, sounds: {sounds}"
 summary_sound = "{names} (message {id})"
-lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, and do not do again what was handed over during the talk.\n{lines}"
-report_row = "[live-talk] Said in the live talk in chat {room} and answered there, as the room keeps it: answer none of it aloud, and where an answer is wrong, correct it with say into that chat, naming what it is about with about.\n{lines}"
-report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({kind}): {content}\nIt was answered there already, so do not give that answer again. Where it has you look something up, hand over each find as you get it, one to a say or speak into chat {room} with about, never all at the end; otherwise say nothing back beyond what the work itself calls for. The talk as the room keeps it since the last report:\n{lines}"
+lines_row = "The live talk in this room ended and no summary of it was written. Its lines as the room keeps them follow: answer none of them aloud, do only what was handed to you, never again what was filed, started or handed over during the talk, and read standing first where unsure.\n{lines}"
+report_row = "[live-talk] Said in the live talk in chat {room} and answered there, as the room keeps it: answer none of it aloud, and where an answer is wrong, correct it with say into that chat, naming what it is about with about. Do not file or start again what the talk filed or started there; read standing first where unsure.\n{lines}"
+report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({kind}): {content}\nIt was answered there already, so do not give that answer again. Do only what it hands you, nothing the talk filed or started itself, reading standing first where unsure. Where it has you look something up, hand over each find as you get it, one to a say or speak into chat {room} with about, never all at the end; otherwise say nothing back beyond what the work itself calls for. The talk as the room keeps it since the last report:\n{lines}"
 # What the working session says into a talk's room, handed to the talk's session: `{how}` say or speak.
 handed_down = "[live-talk] Written by the working session for chat {room} with {how}, about: {about} ({urgent}). It is not in the room yet and is owed there; when and how to say it is for whoever tells it.\n{text}"
 handed_urgent = "urgent: waiting costs him"
@@ -390,10 +390,25 @@ about_missing = "a live talk in this room is answered by its own session, which 
 handed_down_line = "room {room}: a live talk there is answered by its own session, which was handed these words to tell; they are not in the room yet"
 handed_sent = "[live-talk] The working session sent {what} into chat {room}: it is there already, so send nothing again; it is news that is not urgent: only say that it came.\n{text}"
 # Where the working session stands, told with a send of the talk's session where it changed.
-work_now = "[work] now: {state} in chat {room}; {tools}"
+work_now = "[work] now: {state} in chat {room} ({title}); {tools}"
 work_idle = "[work] now: idle"
 work_elsewhere = "[work] now: busy elsewhere"
-work_jobs_wait_ms = 300
-work_jobs = "[work] jobs running: {jobs}"
-work_jobs_unread = "[work] jobs running: could not be read"
+work_items_wait_ms = 300
+work_items_most = 8
+work_items_title_chars = 80
+work_items = "[work] items: {items}"
+work_item = "#{item} {title} ({stand})"
+work_items_unread = "[work] items: could not be read"
 work_handed = "[work] asked in this talk, not finished: {asked}"
+
+# Where the agent's work stands, as `standing` answers it and the `[work]` lines word it.
+[standing]
+# How long after a job ended its item still counts as finished just now.
+within_ms = 86400000
+unapproved = "awaiting approval"
+no_job = "no job is running now"
+not_live = "on main, not live yet"
+waiting = "not started"
+running = "in progress as {role}"
+stopped = "stopped: {why}"
+finished = "finished"

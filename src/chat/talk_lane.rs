@@ -123,8 +123,9 @@ struct Apart {
   speaker: i64,
   // The talk's session as its start answered it, which its sends go on until one is refused.
   session: Option<Session>,
-  // The working session's running jobs as last read, `Some(None)` where it held none; none before a read answered.
-  jobs: Option<Option<String>>,
+  // The line of the items standing for the room as last read, `Some(None)` where there was none; none before a
+  // read answered.
+  work_items: Option<Option<String>>,
 }
 
 /// What a room's talk opening came to.
@@ -337,7 +338,7 @@ impl Lanes {
         work: String::new(),
         speaker,
         session: None,
-        jobs: None,
+        work_items: None,
       },
     );
 
@@ -433,13 +434,13 @@ impl Lanes {
     self.held().rooms.get(&room).map(|apart| apart.speaker)
   }
 
-  pub(super) fn jobs(&self, room: i64) -> Option<Option<String>> {
-    self.held().rooms.get(&room)?.jobs.clone()
+  pub(super) fn work_items(&self, room: i64) -> Option<Option<String>> {
+    self.held().rooms.get(&room)?.work_items.clone()
   }
 
-  pub(super) fn keep_jobs(&self, room: i64, jobs: &Option<String>) {
+  pub(super) fn keep_work_items(&self, room: i64, items: &Option<String>) {
     if let Some(apart) = self.held().rooms.get_mut(&room) {
-      apart.jobs = Some(jobs.clone());
+      apart.work_items = Some(items.clone());
     }
   }
 
@@ -1241,14 +1242,11 @@ pub async fn note(
     return Ok(talk);
   };
 
-  if !setup.exchange {
-    return Ok(talk);
-  }
-
   // Told with the note whatever it says, and otherwise only where it changed. A state not read costs the talk
   // nothing but its `[work]` lines.
-  let work = match talk_work::lines(receiver, room, &agent).await {
-    Ok(work) => work,
+  let work = match talk_work::lines(receiver, room, &agent, setup.exchange).await {
+    Ok(Some(work)) => work,
+    Ok(None) => return Ok(talk),
     Err(why) => {
       eprintln!("chat {room}: where {agent}'s working session stands was not read: {}", why.detail);
       return Ok(talk);

@@ -9,6 +9,9 @@ pub struct StandInJob {
   pub talked: Mutex<Vec<Talked>>,
   pub talk_refusal: Mutex<Option<String>>,
   pub moved: Mutex<Vec<Moved>>,
+  pub items: Mutex<Vec<Item>>,
+  // Whether its items go unread, as a job service that is down.
+  pub items_down: Mutex<bool>,
 }
 
 impl StandInJob {
@@ -19,6 +22,8 @@ impl StandInJob {
       talked: Mutex::default(),
       talk_refusal: Mutex::default(),
       moved: Mutex::default(),
+      items: Mutex::default(),
+      items_down: Mutex::default(),
     }
   }
 
@@ -74,6 +79,29 @@ impl Job for StandInJob {
     self.talked.lock().unwrap().push(talked.clone());
 
     Box::pin(async move { Ok(()) })
+  }
+
+  fn items<'a>(&'a self, ask: &'a ItemsAsk) -> BoxFuture<'a, Answer<Vec<Item>>> {
+    if *self.items_down.lock().unwrap() {
+      return Box::pin(async move {
+        Err(PortFailure::Answered {
+          url: "http://job.test/items".into(),
+          status: 500,
+          answer: None,
+        })
+      });
+    }
+
+    let (key, value) = ask.label.split_once('=').unwrap_or((&ask.label, ""));
+    let mut items = self.items.lock().unwrap().clone();
+
+    items.retain(|item| {
+      item.labels.get(key).is_some_and(|held| held == value)
+        && (ask.states.is_empty() || ask.states.contains(&item.state.as_str()))
+        && (ask.ids.is_empty() || ask.ids.contains(&item.id))
+    });
+
+    Box::pin(async move { Ok(items) })
   }
 
   fn queue_moved<'a>(&'a self, moved: Option<&'a str>) -> BoxFuture<'a, Answer<()>> {

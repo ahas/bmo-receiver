@@ -1190,6 +1190,18 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "POST",
+    "/standings",
+    "readStandings",
+    "Messages",
+    "The items an agent's own round may hear of, by where they stand: in progress, stopped, not started and finished lately, its body asker.",
+    vec![],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "not-own-round", "upstream-failed", "failed"]
+  );
+  add!(
+    document,
     "PUT",
     "/rooms/{roomId}/held-lines",
     "decideHeldLines",

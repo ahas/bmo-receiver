@@ -39,6 +39,15 @@ room and in the shared rooms they are in; in any other room, only that room's.
 
 The answer is `items`, oldest first, each with `chatId`, `title`, `messageId`, `sentAt`, `who` and `text`.
 
+## bmo/standing
+
+Where your work stands, read before you say what you are doing or how far it is: `inProgress` (a job runs it),
+`stopped` (with why), `notStarted` and `finished` lately. In a room that holds the person you serve and you alone it
+answers all their items, elsewhere those asked in that room. A read that fails is a refusal: say it could not be
+read.
+
+    bmo use bmo/standing --json '{}'
+
 ## bmo/room_supervisor_add
 
 Name one more supervisor to answer a room. The supervisors the room names already stay as they are.

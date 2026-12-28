@@ -143,7 +143,9 @@ pub struct StandInAgency {
   /// The runs still open, as the list of runs answers them.
   pub open: Mutex<Vec<OpenRun>>,
   /// The jobs starting or running, as the list of jobs answers them.
-  pub running: Mutex<Vec<RunningJob>>,
+  pub running: Mutex<Vec<ListedJob>>,
+  /// The jobs ended lately, beside those running.
+  pub recent: Mutex<Vec<ListedJob>>,
   // Whether the list of running jobs is asked and never answered.
   pub jobs_unanswered: Mutex<bool>,
   pub attached: Mutex<Vec<(i64, i64)>>,
@@ -233,6 +235,7 @@ impl StandInAgency {
       folds: Mutex::default(),
       open: Mutex::default(),
       running: Mutex::default(),
+      recent: Mutex::default(),
       jobs_unanswered: Mutex::default(),
       attached: Mutex::default(),
       listed: Mutex::default(),
@@ -739,7 +742,7 @@ impl Agency for StandInAgency {
     Box::pin(async move { Ok(open) })
   }
 
-  fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<RunningJob>>> {
+  fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
     if self.is_down() {
       return agency_down("jobs");
     }
@@ -751,6 +754,17 @@ impl Agency for StandInAgency {
     let running = self.running.lock().unwrap().clone();
 
     Box::pin(async move { Ok(running) })
+  }
+
+  fn recent_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
+    if self.is_down() {
+      return agency_down("jobs");
+    }
+
+    let recent = self.recent.lock().unwrap().clone();
+    let running = self.running.lock().unwrap().clone();
+
+    Box::pin(async move { Ok(running.into_iter().chain(recent).collect()) })
   }
 
   fn attach_message(&self, run: i64, message: i64) -> BoxFuture<'_, Answer<()>> {

@@ -347,6 +347,7 @@ impl Conversations {
     let follower = Follower::new(self, chat_id);
 
     follower.heard(composed.elsewhere.clone());
+    follower.worked(composed.work.clone());
 
     let quiet = batch.is_empty() && Self::agent_only_round(&receiver, &record.settling).await;
 

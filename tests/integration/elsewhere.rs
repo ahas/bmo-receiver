@@ -27,18 +27,18 @@ use crate::integration::room_round::{ANSWER, FIRST, Round, SESSION};
 
 // The served person's own project room, which keeps a program and so a session of its own, another room of theirs
 // on the main lane, and a room they share with another person.
-const PROJECT: i64 = -20;
-const SIDE: i64 = -40;
-const SHARED: i64 = -30;
+pub(super) const PROJECT: i64 = -20;
+pub(super) const SIDE: i64 = -40;
+pub(super) const SHARED: i64 = -30;
 const OTHER: i64 = 77;
 
-struct Rooms {
-  scratch: Scratch,
+pub(super) struct Rooms {
+  pub(super) scratch: Scratch,
   _data: tempfile::TempDir,
-  standing: Standing,
+  pub(super) standing: Standing,
 }
 
-async fn rooms() -> Rooms {
+pub(super) async fn rooms() -> Rooms {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));

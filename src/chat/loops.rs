@@ -3,6 +3,7 @@
 //! or where the room holds the supervisor and the person it serves alone; outside that work, no other room's number
 //! goes to any.
 
+use super::lane::agent_of;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -187,6 +188,24 @@ impl Loops {
       true => Seen::Open(last.chat_id, running.doing()),
       false => Seen::Elsewhere,
     })
+  }
+
+  /// What every working lane of `agent` does now but `except`: the lane's room and what it does there, unjudged,
+  /// so only a room that may see all the agent's work is told it.
+  pub fn working(&self, agent: &str, except: &str) -> Vec<(i64, Doing)> {
+    let held = self.held();
+    let others = held.lanes.iter().filter(|(lane, _)| lane.as_str() != except && agent_of(lane) == agent);
+    let mut working: Vec<(i64, Doing)> = others
+      .filter_map(|(_, running)| {
+        let last = running.sends.values().max_by_key(|send| send.moved)?;
+
+        Some((last.chat_id, running.doing()))
+      })
+      .collect();
+
+    working.sort_by_key(|(room, _)| *room);
+
+    working
   }
 
   fn held(&self) -> MutexGuard<'_, Held> {

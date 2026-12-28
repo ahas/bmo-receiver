@@ -1647,6 +1647,11 @@
           "line": {
             "description": "A fixed line the room hears at once as the service's own as the row is written, its `code` and fields\n(docs/codes.md, 「Fixed lines」): those a unit may ask for alone, `supply-closed` and `research-failed`."
           },
+          "live": {
+            "default": false,
+            "description": "Whether it is for the session answering the room's talk; its working session takes it once the talk is over.",
+            "type": "boolean"
+          },
           "once": {
             "default": false,
             "description": "Whether its publisher's `kind` is queued once for good: a repeat answers the row first written, delivered or\nnot, so it needs both.",
@@ -1724,6 +1729,7 @@
           "ridesForGood",
           "via",
           "run",
+          "live",
           "publisher",
           "once"
         ],
@@ -15448,6 +15454,50 @@
         "x-codes": [
           "unauthorized",
           "bad-request",
+          "failed"
+        ]
+      }
+    },
+    "/standings": {
+      "post": {
+        "operationId": "readStandings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-own-round, upstream-failed, failed"
+          }
+        },
+        "summary": "The items an agent's own round may hear of, by where they stand: in progress, stopped, not started and finished lately, its body asker.",
+        "tags": [
+          "Messages"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-own-round",
+          "upstream-failed",
           "failed"
         ]
       }

@@ -594,7 +594,7 @@ struct OpenRuns {
 /// it runs in and the checkout of it, its item and when it started.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RunningJob {
+pub struct ListedJob {
   pub id: i64,
   /// The agent the job is held for.
   #[serde(default)]
@@ -610,11 +610,16 @@ pub struct RunningJob {
   pub item_id: Option<i64>,
   #[serde(default)]
   pub started_at: Option<i64>,
+  /// `starting`, `running` or `reviewing` while it is under way.
+  #[serde(default)]
+  pub state: String,
+  #[serde(default)]
+  pub ended_at: Option<i64>,
 }
 
 #[derive(Deserialize)]
-struct RunningJobs {
-  items: Vec<RunningJob>,
+struct ListedJobs {
+  items: Vec<ListedJob>,
 }
 
 /// The line a person typed into a supervisor's program that the program is on now, as the agency reads it
@@ -741,7 +746,10 @@ pub trait Agency: Send + Sync {
   fn open_runs(&self) -> BoxFuture<'_, Answer<Vec<OpenRun>>>;
 
   /// The jobs starting or running, newest first.
-  fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<RunningJob>>>;
+  fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>>;
+
+  /// The newest jobs, ended ones among them.
+  fn recent_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>>;
 
   /// The message a run's answer went out as, attached to the run; its closing stays as it stands.
   fn attach_message(&self, run: i64, message: i64) -> BoxFuture<'_, Answer<()>>;
@@ -1179,9 +1187,17 @@ impl Agency for HttpAgency {
     })
   }
 
-  fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<RunningJob>>> {
+  fn recent_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
     Box::pin(async move {
-      let page: RunningJobs = self
+      let page: ListedJobs = self.caller.get(&["jobs"], &[("limit", "500".to_owned())]).await?;
+
+      Ok(page.items)
+    })
+  }
+
+  fn running_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
+    Box::pin(async move {
+      let page: ListedJobs = self
         .caller
         .get(&["jobs"], &[("running", "true".to_owned()), ("limit", "500".to_owned())])
         .await?;

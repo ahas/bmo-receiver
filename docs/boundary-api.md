@@ -276,7 +276,8 @@ room's matter.
 | the block a session's answer is writing | `GET /sessions/{sessionId}/streaming` | | `index`, `kind`, `bytes`; 204 where none is open |
 | a session's loads | `GET /session-loads/{sessionId}` | | `sessionId`, `documents`, each `path` and `version` |
 | a session's loads forgotten | `DELETE /session-loads/{sessionId}` | | nothing |
-| the jobs under way | `GET /jobs?running=true&limit=500` | | `items`, the jobs starting or running, newest first, each its `id`, `roleName`, the role it runs as, `repositoryName`, the repository it runs in, or null for a checkout no repository holds any longer, `workerName`, the checkout of it the job runs in, `itemId` and `startedAt`, which `quiet --with-jobs` reads |
+| the jobs under way | `GET /jobs?running=true&limit=500` | | `items`, the jobs starting or running, newest first, each its `id`, `roleName`, the role it runs as, `repositoryName`, the repository it runs in, or null for a checkout no repository holds any longer, `workerName`, the checkout of it the job runs in, `itemId`, `state`, `startedAt` and `endedAt`, which `quiet --with-jobs` and where the work stands read |
+| the newest jobs | `GET /jobs?limit=500` | | the same, ended jobs among them |
 | a round's runs | `GET /runs?round=` | | `items`, the runs the round's sends opened, each its `id`, newest first; the round's last run is the one with the highest id, whatever the order |
 | an answer attached to its run | `PATCH /runs/{runId}` | `messageId` alone | the run |
 | the events | `GET /events?kinds=` | | a stream of the kinds named, each event its number (`id`), `kind`, the moment it was published (`at`) and its `data` |
@@ -363,7 +364,8 @@ stand under the brain root a document reload reads.
 ### bmo-job
 
 Its `docs/api.md`, snake_case. The receiver reads and answers
-the questions of a job the owner answers in his chat, and tells the queue it moved.
+the questions of a job the owner answers in his chat, and tells the queue it moved. It reads
+`GET /items`, camelCase, by `label`, `state`, `ids`, `after` and `limit`, for where an agent's work stands.
 
 ### A declared holder
 

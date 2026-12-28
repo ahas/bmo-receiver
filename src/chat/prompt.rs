@@ -13,6 +13,7 @@ use super::cache::{self, Route};
 use super::conversation::unified_session;
 use super::elsewhere;
 use super::lane::Lane;
+use super::other_work;
 use super::output_language;
 use super::room_brief;
 use super::shape::{Reading, sends};
@@ -51,6 +52,8 @@ pub struct Composed {
   pub told: Option<output_language::Told>,
   /// How far the `[elsewhere]` lines it carries reach.
   pub elsewhere: Option<elsewhere::Told>,
+  /// The `[work]` lines it carries.
+  pub work: Option<other_work::Told>,
   /// The room brief's line the prompt carries, recorded once the round's send is taken.
   pub briefed: Option<room_brief::Told>,
 }
@@ -291,6 +294,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
   let mut told = None;
   let mut briefed = None;
   let mut carried = None;
+  let mut work = None;
 
   if let Some(session) = standing.as_deref().filter(|_| !lines.is_empty()) {
     let unified = unified_session(receiver, round.agent).await;
@@ -309,6 +313,11 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       if let Some((said, owed)) = elsewhere::lines(receiver, &into).await {
         lines.insert(0, said);
         carried = Some(owed);
+      }
+
+      if let Some((said, owed)) = other_work::owed(receiver, round.lane, unified, session, chat_id).await {
+        lines.insert(0, said);
+        work = Some(owed);
       }
     }
 
@@ -334,6 +343,7 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     told,
     briefed,
     elsewhere: carried,
+    work,
     prompt: lines.join("\n"),
     context,
     archived: archived.iter().map(|message| message.message_id).collect(),

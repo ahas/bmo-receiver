@@ -42,6 +42,7 @@ mod say;
 mod sends;
 mod speakers;
 mod speaking;
+mod standings;
 mod supervisors;
 mod talks;
 mod voices;
@@ -462,6 +463,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("PUT", "/rooms/{roomId}/held-lines", put(live_talks::held_lines)),
     ("POST", "/talks", post(talk)),
     ("POST", "/room-searches", post(room_searches::search)),
+    ("POST", "/standings", post(standings::standings)),
     ("POST", "/handoffs/{sessionId}", post(handoffs::hand_off)),
     ("POST", "/handovers/{agentName}", post(handovers::hand_over)),
     ("GET", "/notice-switches", get(notice_switches::switches)),

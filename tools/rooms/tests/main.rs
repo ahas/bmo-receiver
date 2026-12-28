@@ -116,6 +116,7 @@ fn the_entries_the_manifest_names_are_answered_and_their_schemas_stand_beside() 
     "room_supervisor_remove",
     "room_add",
     "room_search",
+    "standing",
     "answer_watch_open",
     "answer_watch_list",
     "answer_watch_close",

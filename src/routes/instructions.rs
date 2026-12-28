@@ -23,7 +23,7 @@ use super::rooms::no_private_room;
 use super::supervisors::seatable;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
 use crate::accounts;
-use crate::chat::instructions::{Cause, Queued, queue, queue_told};
+use crate::chat::instructions::{Addressed, Cause, Queued, queue, queue_told};
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, rows};
 use crate::room_moves::led;
@@ -86,6 +86,9 @@ struct Instruction {
   via: Option<String>,
   #[serde(default)]
   run: Option<i64>,
+  /// Whether it is for the session answering the room's talk.
+  #[serde(default)]
+  live: bool,
   /// The unit that published it, kept with the row and named in every round it rides.
   #[serde(default)]
   publisher: Option<String>,
@@ -343,6 +346,10 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
 
     (told, agent)
   };
+  if asked.live && room.removed.is_none() && chat_id == room_id {
+    queued.lane = Addressed::Live;
+  }
+
   let (id, written) = queue_told(receiver.db(), &agent, chat_id, &text, &queued).await.map_err(store)?;
 
   // The line is said once, with the row written, into the room the row names: a repeat says nothing again, and a

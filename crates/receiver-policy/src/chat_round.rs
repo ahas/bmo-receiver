@@ -111,15 +111,19 @@ pub struct LiveLane {
   pub handed_down_line: String,
   /// `{room}` the chat, `{what}` what was sent and `{text}` its caption.
   pub handed_sent: String,
-  /// `{state}`, `{room}` and `{tools}` of the working session's send.
+  /// `{state}`, `{room}`, `{title}` and `{tools}` of another session's send.
   pub work_now: String,
   pub work_idle: String,
   pub work_elsewhere: String,
-  /// How long the running jobs are waited for.
-  pub work_jobs_wait_ms: u64,
-  /// `{jobs}` the running jobs.
-  pub work_jobs: String,
-  pub work_jobs_unread: String,
+  /// How long the items are waited for.
+  pub work_items_wait_ms: u64,
+  pub work_items_most: usize,
+  pub work_items_title_chars: usize,
+  /// `{items}` the items, each a `work_item`.
+  pub work_items: String,
+  /// `{item}` its number, `{title}` and `{stand}` where it stands.
+  pub work_item: String,
+  pub work_items_unread: String,
   /// `{asked}` what the talk handed over.
   pub work_handed: String,
 }
@@ -451,6 +455,24 @@ pub struct ChatRound {
   pub language: LanguageTold,
   pub room_brief: RoomBriefTold,
   pub elsewhere: Elsewhere,
+  pub standing: Standing,
+}
+
+/// The words for where an item of the agent's stands.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Standing {
+  /// How long after a job ended its item still counts as finished just now.
+  pub within_ms: i64,
+  pub unapproved: String,
+  pub no_job: String,
+  pub not_live: String,
+  pub waiting: String,
+  /// `{role}` the role its job runs as.
+  pub running: String,
+  /// `{why}` the reason.
+  pub stopped: String,
+  pub finished: String,
 }
 
 /// What a session is told was said in the rooms other sessions answer, and what a search of those rooms answers.

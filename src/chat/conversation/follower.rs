@@ -67,6 +67,8 @@ pub struct Follower {
   offered: Mutex<Option<Offered>>,
   // How far what was said elsewhere has been put into the send.
   elsewhere: Mutex<Option<elsewhere::Told>>,
+  // The `[work]` lines the send opened with.
+  work: Mutex<Option<other_work::Told>>,
   // The session and run carrying the round, once the agency named the run.
   run: Mutex<Option<(String, String)>>,
   // Whether the send goes beside the round standing in the room, whose record names a run of its own.
@@ -82,6 +84,7 @@ impl Follower {
       told: Mutex::new(Told::default()),
       offered: Mutex::new(None),
       elsewhere: Mutex::new(None),
+      work: Mutex::new(None),
       run: Mutex::new(None),
       beside: false,
     }
@@ -131,6 +134,15 @@ impl Follower {
 
   pub fn heard_elsewhere(&self) -> Option<elsewhere::Told> {
     self.elsewhere.lock().unwrap_or_else(PoisonError::into_inner).clone()
+  }
+
+  /// The `[work]` lines the send opened with, recorded once it is answered.
+  pub fn worked(&self, told: Option<other_work::Told>) {
+    *self.work.lock().unwrap_or_else(PoisonError::into_inner) = told;
+  }
+
+  pub fn told_work(&self) -> Option<other_work::Told> {
+    self.work.lock().unwrap_or_else(PoisonError::into_inner).clone()
   }
 
   /// The room's words no send of the lane has taken yet.

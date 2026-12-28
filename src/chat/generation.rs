@@ -38,6 +38,10 @@ pub async fn forget(receiver: &Receiver, agent: &str, session: &str) {
     );
   }
 
+  if let Err(why) = super::other_work::forget(db, session).await {
+    eprintln!("{agent}: session {session}'s record of the work told was not forgotten: {}", why.detail);
+  }
+
   if let Err(why) = forget_state(db, agent, session).await {
     eprintln!("{agent}: session {session}'s cache record was not forgotten: {}", why.detail);
   }

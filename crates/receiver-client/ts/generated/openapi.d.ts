@@ -2468,6 +2468,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/standings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The items an agent's own round may hear of, by where they stand: in progress, stopped, not started and finished lately, its body asker. */
+        post: operations["readStandings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stickers": {
         parameters: {
             query?: never;
@@ -3294,6 +3311,11 @@ export interface components {
              *     (docs/codes.md, 「Fixed lines」): those a unit may ask for alone, `supply-closed` and `research-failed`.
              */
             line?: unknown;
+            /**
+             * @description Whether it is for the session answering the room's talk; its working session takes it once the talk is over.
+             * @default false
+             */
+            live: boolean;
             /**
              * @description Whether its publisher's `kind` is queued once for good: a repeat answers the row first written, delivered or
              *     not, so it needs both.
@@ -10708,6 +10730,39 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    readStandings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-own-round, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
