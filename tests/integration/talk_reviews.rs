@@ -175,6 +175,7 @@ async fn a_talk_the_working_session_answered_is_asked_about_once_after_every_tal
     name: "tester".into(),
     said_by: SaidBy::Room,
     called: vec![],
+    heard_last: None,
     order: Default::default(),
     floor: Floor::new(false),
   };

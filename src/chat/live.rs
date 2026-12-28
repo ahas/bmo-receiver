@@ -355,8 +355,32 @@ pub async fn held_sounds(
 const HEARD_AFTER: i64 = 3;
 const HEARD_AFTER_CHARS: usize = 200;
 
-/// The words of the last lines the talk's agent said in its room, oldest first, as the talk's hearing is told of
-/// them: none the talk's floor holds unsounded.
+/// The last words the sender was heard saying in a talk other than `talk`: the latest of that room, else of any.
+pub async fn last_heard(
+  db: &DatabaseConnection,
+  room: i64,
+  sender: i64,
+  talk: &str,
+) -> Result<Option<String>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "transcript" FROM "messages"
+       WHERE "sender_id" = $1 AND "kind" = $2 AND "deleted_at" IS NULL AND "transcript" <> ''
+         AND "live"::jsonb ->> 'talk' IS DISTINCT FROM $4
+       ORDER BY "chat_id" = $3 DESC, "sent_at" DESC, "rowid" DESC LIMIT 1"#,
+    vec![sender.into(), LIVE.into(), room.into(), talk.into()],
+  )
+  .await?;
+
+  row.map(|row| Ok(heard_after(&row.try_get::<String>("", "transcript")?))).transpose()
+}
+
+fn heard_after(words: &str) -> String {
+  words.chars().take(HEARD_AFTER_CHARS).collect()
+}
+
+/// The lines the talk's hearing is told of, oldest first: what its speaker was last heard saying, then the words of
+/// the last lines the talk's agent said in its room, none the talk's floor holds unsounded.
 pub async fn lately_said(db: &DatabaseConnection, talk: &Talk) -> Result<Vec<String>, Fault> {
   let chat_id = talk.room;
   let held: Vec<i64> = talk.floor.held().iter().filter_map(|line| line.message).collect();
@@ -386,14 +410,14 @@ pub async fn lately_said(db: &DatabaseConnection, talk: &Talk) -> Result<Vec<Str
     }
   }
 
-  heard.truncate(HEARD_AFTER as usize);
+  heard.truncate(HEARD_AFTER as usize - usize::from(talk.heard_last.is_some()));
 
-  let mut lines = Vec::with_capacity(heard.len());
+  let mut lines: Vec<String> = talk.heard_last.iter().cloned().collect();
 
   for (message, text) in heard.into_iter().rev() {
     let text = hearing::unmarked(db, chat_id, message, text).await?;
 
-    lines.push(text.chars().take(HEARD_AFTER_CHARS).collect());
+    lines.push(heard_after(&text));
   }
 
   Ok(lines)
@@ -635,6 +659,8 @@ pub struct Talk {
   pub said_by: SaidBy,
   /// What the agent talked to is called by.
   pub called: Vec<String>,
+  /// What its speaker was last heard saying as it opened.
+  pub heard_last: Option<String>,
   /// Held while a part is kept and handed to the room, so a talk's parts go in one at a time.
   pub order: Arc<tokio::sync::Mutex<()>>,
   pub floor: talk_floor::Floor,

@@ -2040,6 +2040,7 @@ fn talks(owner: &Owner, supervisor: &str) {
       name: "Someone".to_owned(),
       said_by: SaidBy::Room,
       called: vec![],
+      heard_last: None,
       order: Default::default(),
       floor: bmo_receiver::chat::talk_floor::Floor::new(false),
     },

@@ -55,7 +55,7 @@ struct Switched {
 
 /// `POST /rooms/{roomId}/live-talks`: `account`, `name` and `since`, answered with the talk's name, the voices the account
 /// knows, each as `key` and `name`, the `names` its hearing is to be told of, `betweenLinesMs`, the pause the listener
-/// leaves between two lines of the agent's own that would otherwise touch, and the `lines` its agent said last. `kept` is the sample
+/// leaves between two lines of the agent's own that would otherwise touch, and the `lines` its hearing is told of. `kept` is the sample
 /// of all the talk's sound its kept parts reach.
 pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let room = writable.room;
@@ -77,6 +77,16 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   let voices = known_voices(&receiver, account).await?;
   let called = called_by(&receiver, &supervisor).await;
   let names = heard_names(&called, &voices);
+  let heard_last =
+    match live::last_heard(receiver.db(), room, speaking.sender_id, &live::Talks::name(room, asked.since))
+      .await
+    {
+      Ok(line) => line,
+      Err(why) => {
+        eprintln!("chat {room}: what its speaker said last could not be read: {}", why.detail);
+        None
+      }
+    };
   let live::Opened {
     name: talk,
     talk: opened,
@@ -92,6 +102,7 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
       name: speaking.name,
       said_by: speaking.said_by,
       called,
+      heard_last,
       order: Default::default(),
       floor: talk_floor::Floor::new(asked.tells_sounded),
     },
@@ -337,7 +348,7 @@ fn written<T: serde::de::DeserializeOwned>(field: &str, text: &str) -> Result<T,
 /// `POST /rooms/{roomId}/live-parts`: a form of `talk`, `part`, `passing?`, `agreements?`, `cut?` and the part's sound,
 /// answered with `messageId` once the part is in the room and handed to its agents, with `speaker`, the name of the
 /// voice recognised, or `unknown`, the number of an unrecognised one, with `held`, every line held unsounded, and
-/// with `lines`, what the talk's agent said last.
+/// with `lines`, what its hearing is told of.
 pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answered {
   let received = now_ms();
   let room = writable.room;

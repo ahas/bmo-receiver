@@ -530,6 +530,48 @@ async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room
 }
 
 #[tokio::test]
+async fn a_talk_is_told_first_what_its_speaker_was_last_heard_saying() {
+  let (scratch, front) = front().await;
+
+  for message in [11, 12, 13] {
+    agent_line(&scratch, message, now_ms() - 100 + message).await;
+  }
+
+  let own = part(&front, ROOM, said("said here", None)).await;
+
+  scratch.message(OTHER, 17, 0).await;
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "kind" = 'live', "transcript" = 'said elsewhere', "sent_at" = $1,
+           "sender_id" = (SELECT "sender_id" FROM "messages" WHERE "chat_id" = $2 AND "message_id" = $3)
+         WHERE "chat_id" = $4 AND "message_id" = 17"#,
+      vec![(now_ms() + 1000).into(), ROOM.into(), own.into(), OTHER.into()],
+    )
+    .await;
+
+  let next = async || {
+    let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 1 });
+
+    post(&front, &format!("/rooms/{ROOM}/live-talks"), body).await
+  };
+  let (status, answer) = next().await;
+
+  assert_eq!(
+    (status, &answer["lines"]),
+    (StatusCode::OK, &json!(["said here", "words", "words"])),
+    "{answer}"
+  );
+
+  scratch
+    .run(r#"UPDATE "messages" SET "deleted_at" = 1 WHERE "message_id" = $1"#, vec![own.into()])
+    .await;
+
+  let (status, answer) = next().await;
+
+  assert_eq!(answer["lines"], json!(["said elsewhere", "words", "words"]), "{status} {answer}");
+}
+
+#[tokio::test]
 async fn a_voice_fault_is_taken_of_a_line_of_the_held_talk_and_kept_once_for_each_code() {
   let (scratch, front) = front().await;
   let faulted = async |message: i64, code: &str| {
