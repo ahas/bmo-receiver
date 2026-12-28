@@ -123,4 +123,5 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | Your words stand in the room, without the sound or unseen by a chat service. Do not repeat them. Say what did not arrive and why. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
+| `nothing was sent: no round of <agent> that can speak stands in the room <room> now ...` | Do not call again in this turn. End it, and say the words in your next round. |
 | `ERROR: ...` | Answer in writing. |

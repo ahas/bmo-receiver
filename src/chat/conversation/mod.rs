@@ -37,6 +37,7 @@ use crate::rounds;
 use crate::verbs::sends::Sends;
 use crate::{one, run};
 use bmo_chat_client::ChatSend;
+use receiver_codes::SendRefusal;
 use receiver_codes::SessionReason;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -1179,7 +1180,13 @@ impl Conversations {
       .get(&round_chat)
       .filter(|conv| conv.has_round())
       .and_then(|conv| conv.working.clone())
-      .ok_or_else(|| format!("no round of {agent} is working to say this with"))?;
+      .ok_or_else(|| {
+        SendRefusal::NoRound {
+          agent: agent.clone(),
+          room: round_chat,
+        }
+        .to_string()
+      })?;
     let verb = send_verb(&said);
     // The round's road is its own room's alone: any other room is spoken to on that room's own road.
     let mut via = match said.via {

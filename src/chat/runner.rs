@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 
 use super::attach::answered_within;
@@ -502,7 +503,12 @@ impl crate::receiver::Runner for Runner {
   ) -> BoxFuture<'a, Result<super::conversation::Sent, String>> {
     Box::pin(async move {
       let Some(asking) = self.asking(agent, session, round_chat) else {
-        return Err(format!("no round of {agent} is working in chat {round_chat}"));
+        let refusal = SendRefusal::NoRound {
+          agent: agent.to_owned(),
+          room: round_chat,
+        };
+
+        return Err(refusal.to_string());
       };
       // What a talk's session says in its own room stays on the talk's lane.
       let target = match asking.live_room() == Some(chat_id) {

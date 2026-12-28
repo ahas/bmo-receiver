@@ -79,6 +79,13 @@ pub enum SendRefusal {
      with your other tools and put no words in the room"
   )]
   Closing { agent: String, room: i64 },
+  /// A send asked for a round that no longer stands, or holds nothing yet to speak with.
+  #[error(
+    "nothing was sent: no round of {agent} that can speak stands in the room {room} now, so calling again in \
+    this turn will not help; end this turn, and say it in your next round, which opens with what is still \
+    waiting for you"
+  )]
+  NoRound { agent: String, room: i64 },
   /// The agent's round asked a send into a room where a person said words its program has not read; `words` are
   /// their lines.
   #[error(
@@ -167,6 +174,7 @@ impl SendRefusal {
       | Self::ArchivedRoom { .. }
       | Self::Quiet { .. }
       | Self::Closing { .. }
+      | Self::NoRound { .. }
       | Self::NewWords { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine

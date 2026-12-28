@@ -7,7 +7,11 @@ use room_calls::bot::{
 use room_calls::sends::{HANDED_WITHIN, SENDS_PATH};
 use serde_json::Value;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 use tempfile::tempdir;
+use tokio::net::TcpListener;
 
 #[test]
 fn the_receiver_is_read_from_its_file_under_the_data_root() {
@@ -59,4 +63,40 @@ async fn a_receiver_with_no_token_is_not_asked() {
   let asked = Service::default().post_answered(SENDS_PATH, &Value::Null, HANDED_WITHIN).await;
 
   assert!(asked.unwrap_err().contains(TOKEN_VARIABLE));
+}
+
+#[tokio::test]
+async fn a_call_made_before_the_receiver_listens_reaches_it_exactly_once() {
+  let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = free.local_addr().unwrap();
+
+  drop(free);
+
+  let received = Arc::new(AtomicUsize::new(0));
+  let counted = received.clone();
+
+  tokio::spawn(async move {
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let routes = axum::Router::new().route(
+      SENDS_PATH,
+      axum::routing::post(move || async move {
+        counted.fetch_add(1, Ordering::SeqCst);
+        "{}"
+      }),
+    );
+    let listener = TcpListener::bind(address).await.unwrap();
+
+    axum::serve(listener, routes).await.unwrap();
+  });
+
+  let receiver = Service {
+    address: format!("http://{address}"),
+    token: Some("secret".to_owned()),
+    ..Service::default()
+  };
+  let asked = receiver.post_answered(SENDS_PATH, &Value::Null, HANDED_WITHIN).await;
+
+  assert_eq!(asked.map(|(status, _)| status), Ok(200));
+  assert_eq!(received.load(Ordering::SeqCst), 1);
 }

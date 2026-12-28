@@ -91,8 +91,9 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   round's own. Its road is the round's own
   for the round's own room alone (a call addressed to another room goes out on that room's own road), and its
   sender is the round's agent, who sends only where it answers the room and its role gives sending.
-- **Where the receiver cannot be reached,** the call fails saying so; nothing is sent twice, since a call that
-  reached a listener is never offered again.
+- **Where the receiver cannot be reached,** a refused connection is offered again while the receiver comes up
+  (20 seconds at most, within the act's bound), and the call then fails saying so; nothing is sent twice, since a
+  call that reached a listener is never offered again.
 - **A call waits for the receiver's answer within its act's bound.** Every entry is declared unbounded, so the tool
   host sets no limit on a call; the call to the receiver carries a bound its act gives it, and ends with the
   answer, the connection failing or the bound passing, never waiting on past it. A connection is given five

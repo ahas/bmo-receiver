@@ -14,7 +14,9 @@ use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use tower::ServiceExt;
 
+use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::routes::routes;
+use receiver_codes::SendRefusal;
 use room_calls::sends::{Act, Asked, Asker, SayInput};
 
 use bmo_receiver::chat::around::Around;
@@ -223,6 +225,37 @@ impl Round {
       }))
       .await
   }
+}
+
+#[tokio::test]
+async fn a_say_in_a_room_whose_round_still_waits_for_the_lane_is_refused_with_what_to_do() {
+  const OTHER: i64 = OWNER + 1;
+
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.enqueue_in(OTHER, 3, "words of the other room").await;
+  until("the other room's round waiting for the lane", || round.runner.of(AGENT).in_round(OTHER)).await;
+
+  let saying = Saying {
+    words: "a line".to_owned(),
+    send: None,
+    reply_to: None,
+    via: None,
+    spoken: None,
+    unread: vec![],
+  };
+  let runner: &dyn bmo_receiver::receiver::Runner = &round.runner;
+  let said = runner.say(AGENT, None, OTHER, OTHER, saying).await.map(drop);
+  let refusal = SendRefusal::NoRound {
+    agent: AGENT.to_owned(),
+    room: OTHER,
+  };
+
+  assert_eq!(said, Err(refusal.to_string()));
+  round.session.let_go();
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 }
 
 #[tokio::test]

@@ -6,10 +6,11 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use receiver_client::sent_under;
 use serde_json::Value;
+use tokio::time::sleep;
 
 use dotenvy::from_path_iter;
 use reqwest::header::CONTENT_TYPE;
@@ -33,6 +34,11 @@ pub const SOURCE_VARIABLE: &str = "BMO_SOURCE_DIR";
 /// How long a connection to the receiver is given to open: it answers on this machine, so one that has not
 /// opened by then is not coming.
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
+
+/// How long a call whose connection is refused is offered again, the receiver being down or coming up, and how
+/// long it rests between two offers.
+const OFFERED_FOR: Duration = Duration::from_secs(20);
+const OFFERED_EVERY: Duration = Duration::from_millis(250);
 
 /// The agency's key under the data root, which the tools of its agents' rounds call the receiver under.
 const AGENCY_KEY_FILE: &str = "env/identity/agency.token";
@@ -93,7 +99,7 @@ impl Service {
 
   /// One `POST` to the receiver under the agency's key or its token ([`sent_under`]), waited on until the receiver answers, the connection fails or
   /// `within` has passed: the status and the JSON the route answered with, whatever the status, or why nothing
-  /// answered.
+  /// answered. A refused connection was never received, so the call is offered again while the receiver comes up.
   pub async fn post_answered(
     &self,
     path: &str,
@@ -144,12 +150,27 @@ impl Service {
       .build()
       .map_err(|why| format!("no client for the receiver: {why}"))?;
     let written = serde_json::to_string(body).unwrap_or_default();
-    let request = client
-      .request(method, format!("{}{}", self.address.trim(), path))
-      .header(CONTENT_TYPE, "application/json")
-      .body(written);
+    let url = format!("{}{}", self.address.trim(), path);
     let token = self.token.as_deref().unwrap_or_default();
-    let answer = sent_under(request, self.agency_key.as_deref(), token).await.map_err(unanswered)?;
+    let began = Instant::now();
+    let answer = loop {
+      let request = client
+        .request(method.clone(), &url)
+        .header(CONTENT_TYPE, "application/json")
+        .timeout(within.saturating_sub(began.elapsed()))
+        .body(written.clone());
+
+      match sent_under(request, self.agency_key.as_deref(), token).await {
+        Err(why)
+          if why.is_connect()
+            && !why.is_timeout()
+            && began.elapsed() + OFFERED_EVERY < OFFERED_FOR.min(within) =>
+        {
+          sleep(OFFERED_EVERY).await;
+        }
+        answered => break answered.map_err(unanswered)?,
+      }
+    };
     let status = answer.status().as_u16();
     let bytes = answer.bytes().await.map_err(unanswered)?;
 
