@@ -1,5 +1,5 @@
 {
-  "description": "A voice briefing the agent asks the receiver to make for its own line: a notice turn's line summarised while\nthe round works, or a line's full reading given ahead of its chip.",
+  "description": "A voice briefing the agent asks the receiver to make for its own line: a notice turn's line summarised while\nthe round works, or a line's full reading, given ahead of its chip or heard at once where the account hears every\nnotice whole.",
   "additionalProperties": false,
   "properties": {
     "chat": {

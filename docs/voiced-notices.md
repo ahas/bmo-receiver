@@ -240,7 +240,7 @@ agent that answers the room says the line.
 ## The voice briefing
 
 A line of the default answerer's is heard as well as read: a notice round of the private room of the account owning the agent is spoken as a
-summary, and any agent's line can be read out whole from its chip. An answer the agent itself says aloud is no briefing
+summary, or line by line whole where that account chose so, and any agent's line can be read out whole from its chip. An answer the agent itself says aloud is no briefing
 of these: it goes out as a voice note (「An answer said aloud」). The voice engine speaks and keeps every
 briefing with its room and its line (its `docs/boundary-api.md`, 「Briefings」); the receiver decides when one is
 spoken, and the agent writes what is said with the `brief` tool.
@@ -273,12 +273,29 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **The agent whose line it speaks is named in `askedBy`,** which the engine keeps with the line and asks nothing
   with.
 
+### How an account hears a notice round
+
+- **The account owning the agent chooses** `summary` or `whole` (`docs/api.md`, 「The voice briefing」), `summary`
+  until it chooses. The choice is read at each moment it matters, so a change applies from the next briefing. A round
+  is heard whole where it is a notice round, that account chose `whole` and the whole switch is on; a talk's lines
+  are untouched.
+- **The agent is told at the head of the round** (`[brief]` `whole`, `policy/chat-round.toml`) to call `brief` with
+  `full` after each line, with nothing left out. Such a `full` of a line no briefing has covered is handed to the
+  engine as kind `summary` with its title and emotion, plays as the second switch says, and is not read again at the
+  round's end; no standing full reading is looked for. `summary` is refused `brief-whole`.
+- **A line the agent wrote no script for is read from its own words** when the round ends, each in the order it was
+  said, a spoken line without its mark. Words not in the briefing language are translated first, the lines one after
+  another in one task, and a line whose translation fails is not read. The engine leaves a fenced code block unsaid
+  and takes web addresses out, which only the agent's script puts into words.
+- **A text longer than the engine takes** (10,000 characters) goes as consecutive briefings, cut at a blank line
+  outside a code block, else at a line's end, else at a sentence's end, else at the limit.
+
 ### The switches
 
 - **One switch for what BMO speaks by itself,** the receiver's setting `voice_briefing`, `on` or `off`; a missing
   row reads as on. It governs the summaries of notice rounds, which nobody asks for, and nothing else: a line's
   full reading is asked for by a person and is made and served whichever way the switch stands. The `brief` tool
-  reads it for `kind: "summary"`: with it off, the tool answers the policy's off line and makes nothing without
+  reads it for every briefing that plays unasked: with it off, the tool answers the policy's off line and makes nothing without
   calling the engine. It is read again at the moment the summary is handed to the engine, so a summary handed
   while the switch moved is stopped.
 - **Switching it off silences the summaries the engine already holds.** Right after the setting is written `off`,

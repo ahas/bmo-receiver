@@ -17,11 +17,14 @@ emotions = ["neutral", "happy", "sad", "surprised", "angry", "sleepy", "laughing
 
 # What the `brief` tool answers with (docs/voiced-notices.md, 「The voice briefing」): the briefing the engine took
 # and its number ({id}) for the message ({message}); a full reading the line already has ({id}); and a summary not
-# made because the voice briefing is switched off.
+# made because the voice briefing is switched off; and, under the tag `tag`, the line `whole` that heads a notice round
+# whose lines are each to be read whole.
 [brief]
 made = "Made the {kind} briefing {id} for message #{message}."
 standing = "Message #{message} already has the full reading {id}."
 off = "The voice briefing is switched off, so no summary was made for message #{message}."
+tag = "voice-briefing"
+whole = "This account hears every notice whole. After each line you say in this round, call brief with kind full for that line, its script leaving nothing of it out: a table told row by row with what each value is, code told by what it does, a link by what it opens."
 
 # The line that tells a session the languages its agent's setting holds its outgoing words to, under the tag `tag`,
 # when the session has not been told them (docs/messages.md, 「The line grammar」): `named` for a kind held to the

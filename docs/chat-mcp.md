@@ -41,7 +41,9 @@ makes it a number.
   made only in the agent's own round and is never handed: a notice turn's last line is summarised after
   `say` with `summary`, and a line whose whole reading the agent writes as its own script is given ahead of its
   chip with `full`
-  (`docs/voiced-notices.md`, 「The voice briefing」). How to write it is injected through the entry's description,
+  (`docs/voiced-notices.md`, 「The voice briefing」). Where the account owning the agent hears every notice whole, a
+  notice turn's lines are each given with `full`, which then plays by itself, and `summary` is refused
+  `brief-whole`. How to write it is injected through the entry's description,
   its `brief.md` manual and its schema; the tool holds no words and puts no message into a room.
 - **`voice`**: an OGG/Opus voice note at `path`, with its `caption`, what it `said`, the `transcript` read out and
   an optional `replyTo` naming the message it replies to. A voice note is words, sent as `say` sends them.

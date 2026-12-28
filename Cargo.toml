@@ -132,6 +132,8 @@ bmo-app-settings.workspace = true
 bmo-app-store.workspace = true
 # The dashes, web addresses and JavaScript's readings of a text.
 bmo-text.workspace = true
+# Where a long line's code blocks stand, when it is cut into briefings.
+pulldown-cmark.workspace = true
 # The road between units of one machine: the socket beside its own port, and the socket beside each
 # unit it calls.
 bmo-app-transport = { workspace = true, features = ["serve"] }

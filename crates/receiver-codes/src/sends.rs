@@ -106,6 +106,12 @@ pub enum SendRefusal {
   /// The voice engine's check refused a line of `speak` or `brief`; the engine's sentence says what to mend.
   #[error("{found}")]
   SpeakUnconverted { found: String },
+  /// `brief` asked for a summary in a notice round whose account hears every line whole.
+  #[error(
+    "this account hears every notice whole, so no summary is made: call brief again with kind full and the whole \
+     line written as a spoken script"
+  )]
+  BriefWhole,
   /// `brief` named an emotion outside the set a briefing is said with.
   #[error("{emotion} is not an emotion a briefing is said with; name one of {emotions}, or none")]
   BriefEmotion { emotion: String, emotions: String },
@@ -179,7 +185,8 @@ impl SendRefusal {
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine
       | Self::BriefVoiceless { .. }
-      | Self::BriefNoEngine => StatusCode::CONFLICT,
+      | Self::BriefNoEngine
+      | Self::BriefWhole => StatusCode::CONFLICT,
       Self::SpeakEmotion { .. }
       | Self::BriefEmotion { .. }
       | Self::AsIsAbsent { .. }

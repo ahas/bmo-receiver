@@ -128,6 +128,10 @@ pub struct Brief {
   pub standing: String,
   /// The line answered where a summary was asked while the whole switch stands off: `{message}` the line.
   pub off: String,
+  /// The tag of the line heading a notice round whose lines are each to be read whole.
+  pub tag: String,
+  /// That line's words.
+  pub whole: String,
 }
 
 #[derive(Debug, Deserialize)]

@@ -123,9 +123,9 @@ struct Conv {
   // Whether the round working here put words in the room with its own `say` calls: such a round ends answered,
   // with no skip written and its window restarted by the send itself.
   said: bool,
-  // The last line the working round sent into this room with its own `say`, and the road it went on: the line the
-  // `brief` tool summarises during the round, or whose opening the round's end speaks when none did.
-  last_line: Option<(Sent, String)>,
+  // The lines the working round sent into this room with its own `say` that no `brief` has covered, oldest first:
+  // the `brief` tool speaks of them during the round, and the round's end of what is left.
+  unbriefed: Vec<Sent>,
   // The round working here, as its own sends read it; none before its send is carried and none once it ends.
   working: Option<Working>,
 }
@@ -328,7 +328,7 @@ impl Conv {
       carried: None,
       given_back: 0,
       said: false,
-      last_line: None,
+      unbriefed: vec![],
       working: None,
     }
   }
@@ -1282,12 +1282,12 @@ impl Conversations {
     }
 
     // The line stays for the round: the `brief` tool reads it during the round, and a notice round that ends
-    // without a summary has its opening spoken.
+    // without its briefing has it spoken.
     if let Some(conv) = self.state().active.get_mut(&round_chat) {
       conv.said = true;
 
       if chat_id == round_chat {
-        conv.last_line = Some((sent.clone(), via.clone().unwrap_or_default()));
+        conv.unbriefed.push(sent.clone());
       }
     }
 
@@ -1450,35 +1450,78 @@ impl Conversations {
     notice && super::briefing::speaks(&receiver, self.agent()).await
   }
 
+  /// Whether the round working in the room is a notice round.
+  pub fn notice_round(&self, chat_id: i64) -> bool {
+    self
+      .state()
+      .active
+      .get(&chat_id)
+      .is_some_and(|conv| conv.has_round() && conv.working.as_ref().is_some_and(|working| working.notice))
+  }
+
   /// Whether the round working in the room is a notice round whose last line is `message_id`: the line the `brief`
   /// tool may summarise while the round works (docs/voiced-notices.md, 「The summary of a notice round」).
   pub fn notice_line(&self, chat_id: i64, message_id: i64) -> bool {
-    self.state().active.get(&chat_id).is_some_and(|conv| {
-      conv.has_round()
-        && conv.working.as_ref().is_some_and(|working| working.notice)
-        && conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == Some(message_id))
-    })
+    self.notice_round(chat_id)
+      && self
+        .state()
+        .active
+        .get(&chat_id)
+        .is_some_and(|conv| conv.unbriefed.last().is_some_and(|sent| sent.message_id == Some(message_id)))
   }
 
-  /// The line `message_id` of the room has been summarised by `brief`: its round's end speaks no opening in its
-  /// place.
-  pub fn briefed(&self, chat_id: i64, message_id: i64) {
-    let summarised = match self.state().active.get_mut(&chat_id) {
-      Some(conv)
-        if conv.last_line.as_ref().is_some_and(|(sent, _)| sent.message_id == Some(message_id)) =>
-      {
-        conv.last_line = None;
+  /// Whether `message_id` is a line of the notice round working in the room that no `brief` has covered.
+  pub fn unbriefed_notice_line(&self, chat_id: i64, message_id: i64) -> bool {
+    self.notice_round(chat_id)
+      && self
+        .state()
+        .active
+        .get(&chat_id)
+        .is_some_and(|conv| conv.unbriefed.iter().any(|sent| sent.message_id == Some(message_id)))
+  }
 
-        if let Some(kept) = conv.carried.as_mut().and_then(|carried| carried.kept.as_mut()) {
+  /// The line `message_id` of the room has been summarised by `brief`: the summary covers the round's lines, so its
+  /// end speaks none of them.
+  pub fn summarised(&self, chat_id: i64, message_id: i64) {
+    self.cover(chat_id, |unbriefed, kept| {
+      let last = unbriefed.last().is_some_and(|sent| sent.message_id == Some(message_id));
+
+      if last {
+        unbriefed.clear();
+
+        if let Some(kept) = kept {
           kept.briefed = Some(message_id);
         }
-
-        true
       }
-      _ => false,
-    };
 
-    if summarised {
+      last
+    });
+  }
+
+  /// The line `message_id` of the room has been read whole by `brief`: its round's end does not read it again.
+  pub fn read_whole(&self, chat_id: i64, message_id: i64) {
+    self.cover(chat_id, |unbriefed, kept| {
+      let before = unbriefed.len();
+
+      unbriefed.retain(|sent| sent.message_id != Some(message_id));
+
+      let read = unbriefed.len() < before;
+
+      if read && let Some(kept) = kept {
+        kept.read.push(message_id);
+      }
+
+      read
+    });
+  }
+
+  // What `cover` takes off the lines of the room's round, kept in the round's record where it took any.
+  fn cover(&self, chat_id: i64, cover: impl FnOnce(&mut Vec<Sent>, Option<&mut kept::Kept>) -> bool) {
+    let covered = self.state().active.get_mut(&chat_id).is_some_and(|conv| {
+      cover(&mut conv.unbriefed, conv.carried.as_mut().and_then(|carried| carried.kept.as_mut()))
+    });
+
+    if covered {
       let this = self.clone();
 
       tokio::spawn(async move { this.keep_round(chat_id).await });

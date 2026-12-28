@@ -305,6 +305,16 @@ impl Conversations {
       self.note_judged(chat_id, &batch).await;
     }
 
+    let agents = rows::agent_message_ids(receiver.db(), chat_id, &batch).await.unwrap_or_default();
+    let notice = !talking
+      && !instructions.is_empty()
+      && !crate::chat::briefing::somebody_spoke(&batch, &agents)
+      && self.own_account_room().await == Some(chat_id);
+    let whole = notice
+      && crate::chat::briefing::speaks(&receiver, self.agent()).await
+      && crate::chat::briefing::reads_whole(&receiver, self.agent())
+        .await
+        .map_err(|why| Failure::Failed(why.detail))?;
     let pending: HashSet<i64> = self.pending(chat_id).into_iter().collect();
     let composed = prompt::compose(
       &receiver,
@@ -318,6 +328,7 @@ impl Conversations {
         first_call,
         session: held.session.as_deref(),
         pending: &pending,
+        whole,
       },
     )
     .await
@@ -344,12 +355,6 @@ impl Conversations {
       chat_id,
       Carried::open(true, roads.clone()).holding(ids.clone()).marks(marks).quiet(quiet),
     );
-
-    let agents = rows::agent_message_ids(receiver.db(), chat_id, &batch).await.unwrap_or_default();
-    let notice = !talking
-      && !instructions.is_empty()
-      && !crate::chat::briefing::somebody_spoke(&batch, &agents)
-      && self.own_account_room().await == Some(chat_id);
 
     // The round stands for its own sends to read: its name, the moment it began, the road it answers on, and
     // whether it is a notice round.
@@ -914,31 +919,23 @@ impl Conversations {
   ) -> Result<(), Failure> {
     self.keep_session(chat_id, held);
 
-    let (consumed, said, line) = {
+    let (consumed, said, lines) = {
       let mut state = self.state();
       let Some(conv) = state.active.get_mut(&chat_id) else {
         return Ok(());
       };
 
       conv.asked_at = None;
-      (conv.held.last_consumed_id, conv.said, conv.last_line.take())
+      (conv.held.last_consumed_id, conv.said, std::mem::take(&mut conv.unbriefed))
     };
 
-    // A notice round that ended without a `brief` summary has the line's opening spoken here (docs/voiced-notices.md,
-    // 「The summary of a notice round」).
-    if let Some((sent, _)) = line
-      && let Some(message_id) = sent.message_id
-      && self.summary_owed(chat_id).await
-    {
-      crate::chat::briefing::speak_summary(
-        &self.receiver(),
-        self.agent(),
-        chat_id,
-        message_id,
-        &sent.text,
-        None,
-      )
-      .await;
+    // A notice round's lines no `brief` covered are spoken here (docs/voiced-notices.md, 「The summary of a notice
+    // round」).
+    let lines: Vec<(i64, String)> =
+      lines.into_iter().filter_map(|sent| Some((sent.message_id?, sent.text))).collect();
+
+    if !lines.is_empty() && self.summary_owed(chat_id).await {
+      crate::chat::briefing::speak_unbriefed(&self.receiver(), self.agent(), chat_id, lines).await;
     }
 
     self.persist(held).await;

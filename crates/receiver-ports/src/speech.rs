@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::http::{Answer, Caller, Peer};
 
+/// The most characters of words the engine takes one briefing with.
+pub const MOST_CHARACTERS: usize = 10_000;
+
 /// A notification sound joined into a line's own sound: the name the voice gives it, and how many characters (Unicode
 /// scalar values) of the words said stand before the ones it is heard before, counted in `spoken` where it is given
 /// and in `text` otherwise.

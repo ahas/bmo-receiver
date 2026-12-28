@@ -15,7 +15,7 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::briefing::{line_opening, speak_summary};
+use bmo_receiver::chat::briefing::{SWITCH, choose_whole, cut, line_opening, speak_summary};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::Talk;
 use bmo_receiver::chat::runner::Runner;
@@ -26,6 +26,7 @@ use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
+use receiver_codes::SendRefusal;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::speech::{BriefingAlert, NewBriefing};
@@ -38,11 +39,12 @@ use tempfile::tempdir;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{keeping_no_files, owners_room, until};
+use crate::integration::common::helpers::{keeping_no_files, owner_said, owners_room, until};
 use crate::integration::common::queue::{Front, get, post, put, stood};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, stand_in_sound, unrun, woken,
+  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, deployment, registration, stand_in_sound,
+  unrun, woken,
 };
 
 const VOICE: &str = "voice-a";
@@ -1073,6 +1075,165 @@ async fn sent(owner: &Owner, room: i64, act: Act) -> Value {
   };
 
   sent_with(owner, asker, act).await
+}
+
+// A notice round held working, its account having chosen to hear every notice whole or not.
+async fn held_notice_round(whole: bool) -> Owner {
+  let owner = Owner::new(
+    StandInSession::new("agent-a@agent", "unused").answering(&[""]).holding_send(1),
+    Some(VOICE),
+  )
+  .await;
+
+  choose_whole(owner.scratch.db(), OWNERS_ACCOUNT, whole).await.unwrap();
+  notice_round(&owner).await;
+
+  owner
+}
+
+// A line said in the working round, by its number.
+async fn said(owner: &Owner, text: &str) -> i64 {
+  let answer = sent(owner, OWNER, say(text)).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  last_message(owner).await
+}
+
+async fn ended(owner: &Owner) -> Vec<NewBriefing> {
+  owner.session.let_go();
+  owner.over(1).await;
+
+  owner.standing.voice.briefed()
+}
+
+#[tokio::test]
+async fn in_whole_mode_a_full_brief_of_any_line_plays_as_a_summary_and_is_not_read_again() {
+  let owner = held_notice_round(true).await;
+  let first = said(&owner, "The backup finished.").await;
+  let second = said(&owner, "The disk is half full.").await;
+  let refused = sent(&owner, OWNER, brief(BriefKind::Summary, second, "Both are fine.", None, None)).await;
+
+  assert_eq!(refused["refusal"], json!(SendRefusal::BriefWhole.to_string()), "{refused}");
+
+  let answer = sent(
+    &owner,
+    OWNER,
+    brief(BriefKind::Full, first, "The backup is done.", Some("Backup"), None),
+  )
+  .await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+
+  let briefed = ended(&owner).await;
+  let read: Vec<(Option<i64>, &str, &str, bool)> = briefed
+    .iter()
+    .map(|one| (one.message_id, one.kind.as_str(), one.text.as_str(), one.plays))
+    .collect();
+
+  assert_eq!(
+    read,
+    [
+      (Some(first), "summary", "The backup is done.", true),
+      (Some(second), "summary", "The disk is half full.", true),
+    ]
+  );
+  assert_eq!(briefed[0].title.as_deref(), Some("Backup"));
+}
+
+#[tokio::test]
+async fn lines_left_unscripted_in_whole_mode_are_each_read_whole_in_order() {
+  let owner = held_notice_round(true).await;
+  let first = "The nightly backup of every disk finished. Nothing else changed.";
+  let second = "The disk is half full. It was emptier yesterday.";
+
+  said(&owner, first).await;
+  said(&owner, second).await;
+
+  let read: Vec<String> = ended(&owner).await.into_iter().map(|one| one.text).collect();
+
+  assert_eq!(read, [first, second]);
+}
+
+#[tokio::test]
+async fn a_changed_choice_applies_to_the_next_brief_and_another_accounts_choice_to_none() {
+  let owner = held_notice_round(true).await;
+  let line = said(&owner, "The backup finished. Nothing else changed.").await;
+  let summary = || brief(BriefKind::Summary, line, "All is well.", None, None);
+  let refused = sent(&owner, OWNER, summary()).await;
+
+  assert!(refused.get("refusal").is_some(), "{refused}");
+  choose_whole(owner.scratch.db(), OWNERS_ACCOUNT, false).await.unwrap();
+  choose_whole(owner.scratch.db(), OWNERS_ACCOUNT + 1, true).await.unwrap();
+
+  let answer = sent(&owner, OWNER, summary()).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  let later = "The nightly backup of every disk on the machine finished. Nothing else changed.";
+
+  said(&owner, later).await;
+
+  let read: Vec<String> = ended(&owner).await.into_iter().map(|one| one.text).collect();
+
+  assert_eq!(read, ["All is well.".to_owned(), line_opening(later)], "a summary, not the line whole");
+}
+
+#[tokio::test]
+async fn with_the_whole_switch_off_a_whole_choice_reads_nothing() {
+  let owner = held_notice_round(true).await;
+
+  bmo_receiver::store::settings::set(owner.scratch.db(), SWITCH, "off").await.unwrap();
+  said(&owner, "The backup finished.").await;
+
+  assert!(ended(&owner).await.is_empty());
+}
+
+#[tokio::test]
+async fn only_a_notice_round_heard_whole_is_told_to_script_every_line() {
+  for whole in [true, false] {
+    let owner = held_notice_round(whole).await;
+
+    assert_eq!(owner.session.prompts()[0].contains(&CHAT_ROUND.brief.whole), whole);
+    owner.session.let_go();
+    owner.over(1).await;
+  }
+
+  let spoken_in = Owner::new(StandInSession::new("agent-a@agent", "Here."), Some(VOICE)).await;
+
+  choose_whole(spoken_in.scratch.db(), OWNERS_ACCOUNT, true).await.unwrap();
+  spoken_in
+    .standing
+    .receiver
+    .message(&owner_said(6, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  spoken_in.over(1).await;
+
+  assert!(!spoken_in.session.prompts()[0].contains(&CHAT_ROUND.brief.whole));
+}
+
+#[test]
+fn a_long_line_is_cut_into_parts_that_join_back_into_it() {
+  let paragraphs = "One two.\n\nThree four.\nFive.";
+  let fenced = "Intro.\n```\na\n\nb\n```\nDone.";
+
+  assert_eq!(cut(paragraphs, 100), [paragraphs]);
+  assert_eq!(cut(paragraphs, 25), ["One two.\n\n", "Three four.\nFive."]);
+  assert_eq!(
+    cut("Intro.\n\n```\na\n\nb\n```\nDone.", 18)[0],
+    "Intro.\n\n",
+    "no cut inside a code block"
+  );
+  assert_eq!(cut("First one. Second one.", 15), ["First one.", " Second one."]);
+  assert_eq!(cut("abcdefg", 3), ["abc", "def", "g"]);
+
+  for text in [paragraphs, fenced, "a.b. c\n\n\nd. e"] {
+    for most in 1..30 {
+      let parts = cut(text, most);
+
+      assert_eq!(parts.concat(), text, "{most}");
+      assert!(parts.iter().all(|part| part.chars().count() <= most), "{most}: {parts:?}");
+    }
+  }
 }
 
 // A send or a briefing asked by `asker`, and what the receiver answered.

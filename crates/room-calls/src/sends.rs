@@ -375,7 +375,8 @@ pub struct SpeakInput {
   pub urgent: bool,
 }
 
-/// What a briefing is for: `summary` of a notice turn's line, or `full` reading of a line.
+/// What a briefing is for: `summary` of a notice turn's line, or `full` reading of a line, which plays by itself
+/// where the notice turn's account hears every notice whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(inline)]
@@ -385,7 +386,8 @@ pub enum BriefKind {
 }
 
 /// A voice briefing the agent asks the receiver to make for its own line: a notice turn's line summarised while
-/// the round works, or a line's full reading given ahead of its chip.
+/// the round works, or a line's full reading, given ahead of its chip or heard at once where the account hears every
+/// notice whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BriefInput {

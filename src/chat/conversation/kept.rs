@@ -37,8 +37,11 @@ pub struct Kept {
   pub pushed_messages: Vec<(i64, i64)>,
   pub read_before: Option<i64>,
   pub given_back: i64,
-  /// The round's last line already summarised, which its end speaks no opening of.
+  /// The last line a `brief` summary covered: the round's end speaks none up to it.
   pub briefed: Option<i64>,
+  /// The lines a `brief` read whole, which the round's end does not read again.
+  #[serde(default)]
+  pub read: Vec<i64>,
 }
 
 fn key(round: &str) -> String {
@@ -128,6 +131,7 @@ impl Conversations {
         read_before,
         given_back: conv.given_back,
         briefed: None,
+        read: vec![],
       });
     }
 

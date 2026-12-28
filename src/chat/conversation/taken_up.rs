@@ -197,21 +197,22 @@ impl Conversations {
       vec![]
     });
     let said = !lines.is_empty();
-    let here = lines.into_iter().rfind(|line| line.chat_id == chat_id);
-    let asked_at = match here {
-      None if !own.is_empty() => crate::chat::live::asked_at(db, own).await,
-      _ => None,
+    let here: Vec<_> = lines.into_iter().filter(|line| line.chat_id == chat_id).collect();
+    let asked_at = match here.is_empty() && !own.is_empty() {
+      true => crate::chat::live::asked_at(db, own).await,
+      false => None,
     };
-    let last_line = here.filter(|line| Some(line.message_id) != kept.briefed).map(|line| {
-      let sent = Sent {
+    let unbriefed: Vec<Sent> = here
+      .into_iter()
+      .filter(|line| kept.briefed.is_none_or(|covered| line.message_id > covered))
+      .filter(|line| !kept.read.contains(&line.message_id))
+      .map(|line| Sent {
         message_id: Some(line.message_id),
         text: line.text,
         held: false,
         unattached: None,
-      };
-
-      (sent, line.via)
-    });
+      })
+      .collect();
     let mut carried = Carried::open(true, kept.roads.clone())
       .holding(kept.own_rows.clone())
       .marks(kept.own_messages.clone())
@@ -259,7 +260,7 @@ impl Conversations {
       .seen
       .extend(pushed.iter().filter(|word| word.chat_id == chat_id).map(|word| word.message_id));
     conv.said = said;
-    conv.last_line = last_line;
+    conv.unbriefed = unbriefed;
     conv.took = Took {
       words: own.to_vec(),
       rows: kept.own_rows.clone(),

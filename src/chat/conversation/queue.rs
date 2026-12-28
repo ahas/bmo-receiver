@@ -522,7 +522,7 @@ impl Conversations {
       conv.in_flight = true;
       // The round has said nothing yet, and stands by no name yet.
       conv.said = false;
-      conv.last_line = None;
+      conv.unbriefed.clear();
       conv.working = None;
     }
 

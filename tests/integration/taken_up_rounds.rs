@@ -292,6 +292,7 @@ impl Left {
       read_before: None,
       given_back: 0,
       briefed: None,
+      read: vec![],
     }
   }
 
@@ -505,6 +506,43 @@ async fn a_round_that_had_spoken_is_not_asked_to_answer_again() {
 
   assert_eq!(left.rows().await, (0, 0));
   assert!(left.chat.sent().is_empty() && left.session.prompts().is_empty());
+}
+
+#[tokio::test]
+async fn a_notice_round_taken_up_keeps_which_of_its_lines_are_still_to_be_briefed() {
+  let left = Left::new().await;
+  let spoken = r#"UPDATE "messages" SET "round" = $1 WHERE "message_id" > 1"#;
+
+  for message_id in [1, 5, 6, 7, 8] {
+    left.scratch.message(HOME, message_id, OWNER).await;
+  }
+
+  left.scratch.run(spoken, vec![ROUND.into()]).await;
+
+  let kept = Kept {
+    notice: true,
+    briefed: Some(5),
+    read: vec![7],
+    ..left.record(vec![])
+  };
+
+  left.going();
+  write(left.scratch.db(), &kept).await.unwrap();
+  left.runner.take_up_kept().await;
+
+  let conversations = left.runner.of(&left.lane);
+  let unbriefed = || [5, 6, 7, 8].map(|message_id| conversations.unbriefed_notice_line(HOME, message_id));
+
+  until("the round standing", || conversations.notice_round(HOME)).await;
+  assert_eq!(unbriefed(), [false, true, false, true]);
+
+  conversations.read_whole(HOME, 6);
+  recorded(&left.scratch, "the line read whole kept", |kept| kept[0].read == [7, 6]).await;
+  conversations.summarised(HOME, 8);
+  recorded(&left.scratch, "the summary kept", |kept| kept[0].briefed == Some(8)).await;
+  assert_eq!(unbriefed(), [false; 4]);
+
+  left.ends();
 }
 
 #[tokio::test]

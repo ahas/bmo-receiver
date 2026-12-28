@@ -15,8 +15,8 @@ use super::lane::Lane;
 use super::output_language;
 use super::room_brief;
 use super::shape::{Reading, sends};
-use crate::Fault;
 use crate::receiver::{Inbound, Receiver, rows};
+use crate::{Fault, now_ms};
 
 /// What a round is composed for: its room, the words it reads, its quiet instructions with the rows they carry, and
 /// what the conversation knows of the round.
@@ -36,6 +36,8 @@ pub struct Round<'a> {
   pub session: Option<&'a str>,
   /// The room's words not yet taken, which the prompt does not show.
   pub pending: &'a HashSet<i64>,
+  /// Whether the round's lines are each to be read whole (docs/voiced-notices.md, 「The voice briefing」).
+  pub whole: bool,
 }
 
 /// A round's prompt, with what it read.
@@ -300,6 +302,12 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
       lines.insert(0, line);
       told = Some(owed);
     }
+  }
+
+  if round.whole {
+    let brief = &CHAT_ROUND.brief;
+
+    lines.insert(0, super::instructions::plain(&brief.tag, &brief.whole, now_ms()));
   }
 
   Ok(Composed {

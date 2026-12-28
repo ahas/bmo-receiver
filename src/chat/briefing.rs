@@ -4,11 +4,12 @@
 //! stands there whichever way the switch stands. The engine speaks and keeps every briefing; this decides when one
 //! is spoken.
 
+use pulldown_cmark::{Event, Parser, Tag};
 use receiver_codes::{SendRefusal, VoiceFact, VoiceRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::http::Answer;
-use receiver_ports::speech::{Briefing, NewBriefing, NewConversion, SpeechEngine};
+use receiver_ports::speech::{Briefing, MOST_CHARACTERS, NewBriefing, NewConversion, SpeechEngine};
 use sea_orm::ConnectionTrait;
 
 use room_calls::output_language::{Language, foreign};
@@ -267,6 +268,57 @@ pub struct Summary {
   pub text: String,
 }
 
+// A briefing spoken unasked of a line, with no title or emotion, playing by itself as the second switch stands.
+async fn unasked(
+  receiver: &Receiver,
+  agent: &str,
+  voice: String,
+  language: Option<Language>,
+  chat_id: i64,
+  message_id: i64,
+  text: String,
+) -> NewBriefing {
+  NewBriefing {
+    voice_name: voice,
+    language: language.map(|held| held.code().to_owned()),
+    title: None,
+    text,
+    chat_id,
+    message_id: Some(message_id),
+    kind: SUMMARY.to_owned(),
+    emotion: None,
+    plays: on(receiver, AUTOPLAY).await,
+    key: None,
+    asked_by: agent.to_owned(),
+    spoken: None,
+    laughs: None,
+    cries: None,
+    service: None,
+    service_account: None,
+    talk_account: None,
+    alerts: vec![],
+  }
+}
+
+/// A notice round's lines no `brief` covered, oldest first, spoken at its end: each read whole where the account
+/// chose so, else the newest one's opening as the summary.
+pub async fn speak_unbriefed(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: i64,
+  mut lines: Vec<(i64, String)>,
+) {
+  match reads_whole(receiver, agent).await {
+    Ok(true) => speak_whole(receiver, agent, chat_id, lines).await,
+    Ok(false) => {
+      if let Some((message_id, line)) = lines.pop() {
+        speak_summary(receiver, agent, chat_id, message_id, &line, None).await;
+      }
+    }
+    Err(why) => eprintln!("notice round in {chat_id}: nothing is spoken: {}", why.detail),
+  }
+}
+
 /// A notice turn's summary handed to the voice engine: the summary the `brief` tool gave, or the line's opening
 /// where the round ended without one. Whether it plays by itself is the second switch as it stands now. Words not in
 /// the agent's briefing language are translated first, behind the round's end, and where that fails nothing is read.
@@ -302,24 +354,9 @@ pub async fn speak_summary(
   let foreign_in = |words: &str| language.is_some_and(|held| foreign(held, words, &[]).is_some());
   let untranslated = language.filter(|_| foreign_in(&text));
   let briefing = NewBriefing {
-    voice_name: voice,
-    language: language.map(|held| held.code().to_owned()),
     title: title.filter(|title| !foreign_in(title)),
-    text,
-    chat_id,
-    message_id: Some(message_id),
-    kind: SUMMARY.to_owned(),
     emotion,
-    plays: on(receiver, AUTOPLAY).await,
-    key: None,
-    asked_by: agent.to_owned(),
-    spoken: None,
-    laughs: None,
-    cries: None,
-    service: None,
-    service_account: None,
-    talk_account: None,
-    alerts: vec![],
+    ..unasked(receiver, agent, voice, language, chat_id, message_id, text).await
   };
 
   let Some(language) = untranslated else {
@@ -333,6 +370,133 @@ pub async fn speak_summary(
       Err(why) => eprintln!("notice round in {chat_id}: no summary is spoken: {why}"),
     }
   });
+}
+
+// Each line read whole from its own words, one after another so their order holds, behind the round's end where any
+// is to be translated first; a line that cannot be is not read.
+async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<(i64, String)>) {
+  let Some(engine) = receiver.units().speech_engine().await else {
+    return;
+  };
+  let Some(voice) = voice_of(receiver, agent).await else {
+    return;
+  };
+  let language = output_language::of(receiver, agent).await.briefing;
+  let mut said = vec![];
+
+  for (message_id, line) in lines {
+    match hearing::unmarked(receiver.db(), chat_id, message_id, line).await {
+      Ok(line) => said.push((message_id, line)),
+      Err(why) => eprintln!("notice round in {chat_id}: message {message_id} is not read: {}", why.detail),
+    }
+  }
+
+  let needs = move |line: &str| language.filter(|held| foreign(*held, line, &[]).is_some());
+  let behind = said.iter().any(|(_, line)| needs(line).is_some());
+  let (receiver, agent) = (receiver.clone(), agent.to_owned());
+  let reading = async move {
+    for (message_id, line) in said {
+      let text = match needs(&line) {
+        Some(language) => match translated(&receiver, language, &line).await {
+          Ok(text) => text,
+          Err(why) => {
+            eprintln!("notice round in {chat_id}: message {message_id} is not read: {why}");
+            continue;
+          }
+        },
+        None => line,
+      };
+
+      for part in cut(&text, MOST_CHARACTERS).into_iter().filter(|part| !part.trim().is_empty()) {
+        let briefing =
+          unasked(&receiver, &agent, voice.clone(), language, chat_id, message_id, part.to_owned()).await;
+
+        summarised(&receiver, engine.as_ref(), &briefing).await;
+      }
+    }
+  };
+
+  if behind {
+    tokio::spawn(reading);
+  } else {
+    reading.await;
+  }
+}
+
+// The byte offset of the character after the first `characters` of the text, its end where it holds no more.
+fn offset_after(text: &str, characters: usize) -> usize {
+  text.char_indices().nth(characters).map_or(text.len(), |(at, _)| at)
+}
+
+// The offsets just past each blank line of the text that stands in no code block.
+fn paragraph_ends(text: &str) -> Vec<usize> {
+  let code: Vec<_> = Parser::new(text)
+    .into_offset_iter()
+    .filter(|(event, _)| matches!(event, Event::Start(Tag::CodeBlock(_))))
+    .map(|(_, range)| range)
+    .collect();
+  let mut end = 0;
+
+  text
+    .split_inclusive('\n')
+    .filter_map(|line| {
+      let start = end;
+
+      end += line.len();
+      (line.trim().is_empty() && !code.iter().any(|block| block.contains(&start))).then_some(end)
+    })
+    .collect()
+}
+
+// The offset just past the last sentence that ends inside `head`.
+fn last_sentence_end(head: &str) -> Option<usize> {
+  let mut characters = head.char_indices().peekable();
+  let mut last = None;
+
+  while let Some((at, character)) = characters.next() {
+    let ends = match character {
+      '。' | '？' | '！' => true,
+      '.' | '?' | '!' | '…' => characters.peek().is_some_and(|(_, next)| next.is_whitespace()),
+      _ => false,
+    };
+
+    if ends {
+      last = Some(at + character.len_utf8());
+    }
+  }
+
+  last
+}
+
+/// The text in consecutive parts of at most `most` characters that join back into it: each cut at a blank line
+/// outside a code block, else at a line's end, else at a sentence's end, else at the limit.
+pub fn cut(text: &str, most: usize) -> Vec<&str> {
+  let paragraphs = paragraph_ends(text);
+  let mut parts = vec![];
+  let mut start = 0;
+
+  loop {
+    let rest = &text[start..];
+    let limit = offset_after(rest, most);
+
+    if limit == rest.len() {
+      parts.push(rest);
+      return parts;
+    }
+
+    let head = &rest[..limit];
+    let length = paragraphs
+      .iter()
+      .rev()
+      .find(|end| **end > start && **end <= start + limit)
+      .map(|end| end - start)
+      .or_else(|| head.rfind('\n').map(|at| at + 1))
+      .or_else(|| last_sentence_end(head))
+      .unwrap_or(limit);
+
+    parts.push(&rest[..length]);
+    start += length;
+  }
 }
 
 // A notice round's summary handed over, the journal told how it went.
@@ -606,118 +770,136 @@ pub async fn briefed(
     BriefKind::Summary => SUMMARY,
     BriefKind::Full => FULL,
   };
-
-  match input.kind {
-    BriefKind::Summary => {
-      let conversations = receiver
-        .runner()
-        .and_then(|runner| runner.round_conversations(&agent, asker.session.as_deref(), chat));
-      let line_is_notice = handed::round_room(asker) == Some(chat)
+  let conversations = receiver
+    .runner()
+    .and_then(|runner| runner.round_conversations(&agent, asker.session.as_deref(), chat))
+    .filter(|_| handed::round_room(asker) == Some(chat));
+  let whole = conversations.as_ref().is_some_and(|conversations| conversations.notice_round(chat))
+    && on(receiver, SWITCH).await
+    && reads_whole(receiver, &agent).await.map_err(|why| why.detail)?;
+  // Whether this briefing is one that plays unasked: a summary, or a line's whole reading where one is chosen.
+  let automatic = match input.kind {
+    BriefKind::Summary => true,
+    BriefKind::Full => {
+      whole
         && conversations
           .as_ref()
-          .is_some_and(|conversations| conversations.notice_line(chat, input.message));
+          .is_some_and(|conversations| conversations.unbriefed_notice_line(chat, input.message))
+    }
+  };
 
-      if !line_is_notice {
-        return Err(format!(
-          "message {} is not the last line of a notice round of {agent} in chat {chat}: a summary is made only for \
+  if whole && input.kind == BriefKind::Summary {
+    return Err(SendRefusal::BriefWhole.to_string());
+  }
+
+  if automatic {
+    let unsaid = input.kind == BriefKind::Summary
+      && !conversations
+        .as_ref()
+        .is_some_and(|conversations| conversations.notice_line(chat, input.message));
+
+    if unsaid {
+      return Err(format!(
+        "message {} is not the last line of a notice round of {agent} in chat {chat}: a summary is made only for \
            that line, after saying it in the notice round",
-          input.message
-        ));
-      }
+        input.message
+      ));
+    }
 
-      if !on(receiver, SWITCH).await {
+    if !on(receiver, SWITCH).await {
+      return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
+    }
+
+    checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
+
+    let briefing = NewBriefing {
+      voice_name: voice,
+      language: spoken_in,
+      text: input.text.clone(),
+      chat_id: chat,
+      message_id: Some(input.message),
+      kind: SUMMARY.to_owned(),
+      title: input
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned),
+      emotion,
+      plays: on(receiver, AUTOPLAY).await,
+      key: None,
+      asked_by: agent.clone(),
+      spoken,
+      laughs: input.laughs.clone(),
+      cries: input.cries.clone(),
+      service: None,
+      service_account: None,
+      talk_account: None,
+      alerts: vec![],
+    };
+
+    let taken = match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
+      Some(Ok(taken)) => taken,
+      Some(Err(why)) => return Err(format!("the voice engine did not take the briefing: {why}")),
+      None => {
         return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
       }
+    };
 
-      checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
-
-      let briefing = NewBriefing {
-        voice_name: voice,
-        language: spoken_in,
-        text: input.text.clone(),
-        chat_id: chat,
-        message_id: Some(input.message),
-        kind: SUMMARY.to_owned(),
-        title: input
-          .title
-          .as_deref()
-          .map(str::trim)
-          .filter(|title| !title.is_empty())
-          .map(str::to_owned),
-        emotion,
-        plays: on(receiver, AUTOPLAY).await,
-        key: None,
-        asked_by: agent.clone(),
-        spoken,
-        laughs: input.laughs.clone(),
-        cries: input.cries.clone(),
-        service: None,
-        service_account: None,
-        talk_account: None,
-        alerts: vec![],
-      };
-
-      let taken = match hand_over_summary(receiver, engine.as_ref(), &briefing).await {
-        Some(Ok(taken)) => taken,
-        Some(Err(why)) => return Err(format!("the voice engine did not take the briefing: {why}")),
-        None => {
-          return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
-        }
-      };
-
-      if let Some(conversations) = conversations {
-        conversations.briefed(chat, input.message);
+    if let Some(conversations) = conversations {
+      match input.kind {
+        BriefKind::Summary => conversations.summarised(chat, input.message),
+        BriefKind::Full => conversations.read_whole(chat, input.message),
       }
-
-      Ok(vec![fill_marks(
-        &CHAT_ROUND.brief.made,
-        &[("kind", kind), ("id", &taken.id.to_string()), ("message", &input.message.to_string())],
-      )])
     }
-    BriefKind::Full => {
-      let standing = engine
-        .of_line(chat, input.message, FULL)
-        .await
-        .map_err(|why| format!("the voice engine did not answer: {why}"))?;
 
-      if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
-        return Ok(vec![fill_marks(
-          &CHAT_ROUND.brief.standing,
-          &[("message", &input.message.to_string()), ("id", &standing.id.to_string())],
-        )]);
-      }
+    Ok(vec![fill_marks(
+      &CHAT_ROUND.brief.made,
+      &[("kind", kind), ("id", &taken.id.to_string()), ("message", &input.message.to_string())],
+    )])
+  } else {
+    let standing = engine
+      .of_line(chat, input.message, FULL)
+      .await
+      .map_err(|why| format!("the voice engine did not answer: {why}"))?;
 
-      checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
-
-      let briefing = NewBriefing {
-        voice_name: voice,
-        language: spoken_in,
-        text: input.text.clone(),
-        chat_id: chat,
-        message_id: Some(input.message),
-        kind: FULL.to_owned(),
-        title: None,
-        emotion,
-        plays: false,
-        key: None,
-        asked_by: agent.clone(),
-        spoken,
-        laughs: input.laughs.clone(),
-        cries: input.cries.clone(),
-        service: None,
-        service_account: None,
-        talk_account: None,
-        alerts: vec![],
-      };
-      let taken = engine
-        .brief(&briefing)
-        .await
-        .map_err(|why| format!("the voice engine did not take the briefing: {why}"))?;
-
-      Ok(vec![fill_marks(
-        &CHAT_ROUND.brief.made,
-        &[("kind", kind), ("id", &taken.id.to_string()), ("message", &input.message.to_string())],
-      )])
+    if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
+      return Ok(vec![fill_marks(
+        &CHAT_ROUND.brief.standing,
+        &[("message", &input.message.to_string()), ("id", &standing.id.to_string())],
+      )]);
     }
+
+    checked(engine.as_ref(), &asked, named.is_some()).await.map_err(|why| why.why)?;
+
+    let briefing = NewBriefing {
+      voice_name: voice,
+      language: spoken_in,
+      text: input.text.clone(),
+      chat_id: chat,
+      message_id: Some(input.message),
+      kind: FULL.to_owned(),
+      title: None,
+      emotion,
+      plays: false,
+      key: None,
+      asked_by: agent.clone(),
+      spoken,
+      laughs: input.laughs.clone(),
+      cries: input.cries.clone(),
+      service: None,
+      service_account: None,
+      talk_account: None,
+      alerts: vec![],
+    };
+    let taken = engine
+      .brief(&briefing)
+      .await
+      .map_err(|why| format!("the voice engine did not take the briefing: {why}"))?;
+
+    Ok(vec![fill_marks(
+      &CHAT_ROUND.brief.made,
+      &[("kind", kind), ("id", &taken.id.to_string()), ("message", &input.message.to_string())],
+    )])
   }
 }

@@ -63,10 +63,10 @@ impl std::fmt::Display for VoiceFact {
     match self {
       Self::BriefingOn => f.write_str(
         "The owner switched the voice briefing on from the console. The notices of the owner's private chat are \
-         summarised aloud again, unasked.",
+         briefed aloud again, unasked.",
       ),
       Self::BriefingOff => f.write_str(
-        "The owner switched the voice briefing off from the console. Nothing is summarised aloud unasked while it is \
+        "The owner switched the voice briefing off from the console. Nothing is briefed aloud unasked while it is \
          off; a line's full reading is still made when somebody asks for it from the line.",
       ),
     }

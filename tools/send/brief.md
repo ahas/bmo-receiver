@@ -12,6 +12,10 @@ to another room's supervisor.
   state, not the line read out. If you do not call it, the line's opening (its first sentence, or its first two where
   the first is short) is spoken when the round ends, with no title and no emotion. A summary needs the voice
   briefing switched on; with it off, the answer says so and nothing is made.
+- **Heard whole**: where a notice turn opens on a `[voice-briefing]` line, the account hears every notice whole.
+  Call `full` after each line you say in that turn, with a script that leaves nothing of the line out: a table told
+  row by row with what each value is, code told by what it does, a link by what it opens. It plays by itself, takes
+  `title` and `emotion`, and `summary` is refused there.
 - **`full`**: in your own round for a line of yours that should be read aloud whole with a script you wrote, call it
   ahead of a person's chip request. Once made, the chip answers that briefing instead of making one from the line's
   words. A line with no `full` briefing ahead of the chip is read from its own words as it stands.
@@ -25,7 +29,7 @@ to another room's supervisor.
   see "A language other than Korean or English".
 - `language`: the language the words are said in, as a tag such as `ja`, `zh-CN` or `de`; default: the language of
   the words. Name it wherever that language is neither Korean nor English.
-- `title`: for a `summary`, one line saying what the briefing is about, in your own words for this briefing.
+- `title`: for a `summary`, or a `full` of a notice turn heard whole, one line saying what the briefing is about, in your own words for this briefing.
 - `emotion`: the one emotion the briefing is said with, one of `neutral`, `happy`, `sad`, `surprised`, `angry`,
   `sleepy`, `laughing`, `worried`, `hurt`, `straining`; omit it to be said plainly.
 - `laughs` (required), `cries` (required): every word of `text` that writes laughter or crying, as a sound or in
@@ -85,6 +89,7 @@ is kept.
 | `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `a briefing is made only in the agent's own round ...` | Call it only from your own round; a job, a shell or another room's turn cannot make one. |
 | `no line <message> of <agent> stands in chat <chat> to brief` | Use a line of your own with words, by its number in its room. |
+| `this account hears every notice whole ...` | Call again with `full` and the whole line written as a spoken script. |
 | `message <message> is not the last line of a notice turn ...` | For `summary`, call only after `say` in a notice turn, for that last line. |
 | `the briefing has no words to say ...` | Write the sentences the voice reads aloud in `text`. |
 | `<emotion> is not an emotion a briefing is said with; name one of ...` | Call again with one of the emotions it names, or with none. |

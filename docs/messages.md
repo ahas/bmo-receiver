@@ -183,6 +183,8 @@ and when a room sees it typing.
   says why. What a message replies to is its number in `[reply:<id>]` alone; its words and its picture are not
   repeated and are read from the room by that number.
 - **One line to a send:** the rows of an album stand under its first row.
+- **A `[voice-briefing]` line heads a notice round's prompt** where the account owning the agent hears every notice
+  whole (`docs/voiced-notices.md`, 「The voice briefing」), above the `[language]` line.
 - **A `[language]` line opens a round's prompt** where its session is owed the output languages
   (`docs/answer-checks.md`, 「The language an answer goes out in」).
 - **A `[room-brief]` line follows it** where the room has a brief (`docs/api.md`, 「Rooms」) and the session does not
