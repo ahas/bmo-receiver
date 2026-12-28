@@ -217,8 +217,8 @@ talk」).
   known by what the talk already keeps (`docs/api.md`, 「The live talk」). The `kept` a talk is opened with is how
   far its caller need not have the hearing listen again.
 - **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
-  event's `beganMs` and the caller's `lag`. A part also keeps when its speaker stopped, which the wait for its answer
-  and a sound's wake are counted from.
+  event's `beganMs` and the caller's `lag`; a sound that tells an `atMs` takes that moment instead. A part also keeps
+  when its speaker stopped, which the wait for its answer and a sound's wake are counted from.
 - **The quiet after a part with `[more]` ends it:** told of it, the receiver has the talk's own session answer the
   part, read at once, unless a later part or an agent's line stands after it. It does so once for a part.
 - **A line the agent said is timed as it sounds:** told when the listener heard it, the line takes that moment as
@@ -369,8 +369,7 @@ session says into the room goes out written, `speak` among it.
   no part took up is named under the talk's summary, and stands among the lines where there is none.
 - **A sound heard between a part's sentences has a place inside that part.** The part of the same talk whose sound
   holds the sound's `at`, and the last of its pauses begun no later than 200 ms after it, give the place in the
-  part's words; a sound no pause fits stands between parts. The sound and the part may be kept in either order. A
-  sound that tells an `at` is sent at that moment.
+  part's words; a sound no pause fits stands between parts. The sound and the part may be kept in either order.
 
 ## Claiming a voice
 
