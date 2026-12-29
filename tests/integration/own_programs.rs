@@ -289,7 +289,9 @@ async fn the_handoff_asked_by_an_own_room_s_session_id_is_that_lane_s_and_answer
 }
 
 #[tokio::test]
-async fn a_skipped_handoff_of_an_own_room_s_session_carries_that_room_alone() {
+async fn a_skipped_handoff_of_an_own_room_s_session_carries_that_room_and_its_linked_ones_alone() {
+  const LINKED: i64 = -6;
+
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -310,6 +312,17 @@ async fn a_skipped_handoff_of_an_own_room_s_session_carries_that_room_alone() {
 
   situation::write(receiver.db(), OWN, "the shed is half painted", None).await.unwrap();
   situation::write(receiver.db(), SHARED, "the fence is down", None).await.unwrap();
+  assert!(program_room::set(receiver.db(), LINKED, OWN, None, 1).await.unwrap());
+  scratch
+    .run(r#"INSERT INTO "bmo_session_rooms" VALUES ('agent-a@own--5', $1)"#, vec![LINKED.into()])
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES ($1, 5, 11, 'tester', 1760000000000, 'words about the pond', 'road-a')"#,
+      vec![LINKED.into()],
+    )
+    .await;
   scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
@@ -317,7 +330,7 @@ async fn a_skipped_handoff_of_an_own_room_s_session_carries_that_room_alone() {
       vec![OWN.into()],
     )
     .await;
-  // Another room seen under the same session id, as only a session across rooms would carry it.
+  // A room seen under the same session id and not linked to the home.
   scratch
     .run(r#"INSERT INTO "bmo_session_rooms" VALUES ('agent-a@own--5', $1)"#, vec![SHARED.into()])
     .await;
@@ -347,6 +360,7 @@ async fn a_skipped_handoff_of_an_own_room_s_session_carries_that_room_alone() {
 
   assert!(written.contains("the shed is half painted"), "{written}");
   assert!(written.contains("words in the room of its own"), "{written}");
+  assert!(written.contains("words about the pond"), "a linked room's words are missing: {written}");
   assert!(!written.contains("fence"), "another room's words are carried: {written}");
 }
 

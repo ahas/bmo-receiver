@@ -16,8 +16,9 @@ folder = "handoffs/{agent}"
 latest = "latest.md"
 
 # The file the receiver writes itself for a session the agency let go without asking it: a session of one room
-# carries that room's latest `one_room_messages`; a session across rooms carries the latest `messages_each` of
-# each of the `rooms` it answered in that were spoken in last. `room`, `situation` and `recent` head a room, its
+# carries that room's latest `one_room_messages`; a session across rooms, or of a room with rooms linked to it,
+# carries the latest `messages_each` of each of up to `rooms` rooms it answered in that were spoken in last, the
+# room itself always among them. `room`, `situation` and `recent` head a room, its
 # situation note (`{at}` when that was written) and its messages.
 [reopened]
 one_room_messages = 30

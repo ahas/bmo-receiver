@@ -28,6 +28,7 @@ use super::progress::RunProgress;
 use super::shape::Reading;
 use super::situation;
 use crate::receiver::{Receiver, rows};
+use crate::roads::program_room;
 use crate::{Fault, now_ms, rounds};
 
 /// What the agency's asking for a handoff names (docs/api.md, 「Handoffs」): the room whose session is asked and
@@ -322,8 +323,8 @@ pub async fn recorded(receiver: &Receiver, agent: &str, room: Option<i64>) -> No
 }
 
 /// The note a fresh session opens on where the agency let `session` go without asking it for a handoff: the file the
-/// receiver writes of each room's situation note and latest messages — of `room` alone for a session of one room,
-/// else of the rooms the session has answered in — or, where there is nothing to write or it cannot be written, the
+/// receiver writes of each room's situation note and latest messages — of `room` and the rooms linked to it for a
+/// room's session, else of the rooms the session has answered in — or, where there is nothing to write or it cannot be written, the
 /// recorded note of `kept_room`.
 pub async fn reopened(
   receiver: &Receiver,
@@ -369,10 +370,7 @@ async fn write_reopened(
 async fn rooms_text(receiver: &Receiver, session: &str, room: Option<i64>) -> Result<String, Fault> {
   let db = receiver.db();
   let said = &HANDOVER.reopened;
-  let (rooms, count) = match room {
-    Some(chat_id) => (vec![chat_id], said.one_room_messages),
-    None => (rows::rooms_spoken_last(db, session, said.rooms).await?, said.messages_each),
-  };
+  let (rooms, count) = carried_rooms(db, session, room).await?;
   let mut parts = Vec::new();
 
   for chat_id in rooms {
@@ -398,6 +396,30 @@ async fn rooms_text(receiver: &Receiver, session: &str, room: Option<i64>) -> Re
   }
 
   Ok(parts.join("\n"))
+}
+
+// The rooms the file carries, and how many of each one's latest messages. A room's session serves that room and
+// the rooms linked to it that it has answered in.
+async fn carried_rooms(
+  db: &sea_orm::DatabaseConnection,
+  session: &str,
+  room: Option<i64>,
+) -> Result<(Vec<i64>, u64), Fault> {
+  let said = &HANDOVER.reopened;
+  let Some(home) = room else {
+    return Ok((rows::rooms_spoken_last(db, session, said.rooms).await?, said.messages_each));
+  };
+  let linked = program_room::linked_to(db, home).await?;
+  let mut rooms = rows::rooms_spoken_last(db, session, u64::MAX).await?;
+
+  rooms.retain(|chat_id| linked.contains(chat_id));
+  rooms.truncate(said.rooms.saturating_sub(1) as usize);
+
+  let count = if rooms.is_empty() { said.one_room_messages } else { said.messages_each };
+
+  rooms.insert(0, home);
+
+  Ok((rooms, count))
 }
 
 /// The note a fresh session opens on where the session it replaced left no handoff: the recorded one, the owner told

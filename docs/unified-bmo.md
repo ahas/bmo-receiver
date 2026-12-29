@@ -184,8 +184,9 @@
   receiver makes none of its own, neither ahead of a send nor once the agent is quiet.
 - **A handoff the agency skipped on purpose** (`handoffSkipped`) leaves the fresh session opening on a file the
   receiver writes among the handoffs: for each room its situation note with when that was written, and its latest
-  messages of both sides. A session of one room carries that room alone; a session across rooms carries the rooms
-  it answered in that were spoken in last (`handover.toml`, `[reopened]`). Where there is nothing to write or the
+  messages of both sides. A session of one room carries that room, and with it the rooms linked to it that it
+  answered in; a session across rooms carries the rooms it answered in that were spoken in last
+  (`handover.toml`, `[reopened]`). Where there is nothing to write or the
   file cannot be written it opens on the transcript. Nobody is told of lost memory.
 - **The sends of a handover say so** (`handoff`): the situation notes written ahead of it and the closing send.
 - **The closing send says nothing into its room:** a send it asks there is refused `closing` (`docs/api.md`,
