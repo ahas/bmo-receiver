@@ -184,6 +184,9 @@ pub struct PhotoInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub owner_message: Option<i64>,
+  /// The item of work this room asked for, where a file another room keeps is a result of it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub item: Option<i64>,
   /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]
@@ -234,6 +237,9 @@ pub struct FileInput {
   )]
   #[schemars(schema_with = "number_schema")]
   pub owner_message: Option<i64>,
+  /// The item of work this room asked for, where a file another room keeps is a result of it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub item: Option<i64>,
   /// Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted
   /// original, each written exactly as the words hold it.
   #[serde(rename = "asIs", default, skip_serializing_if = "Vec::is_empty")]

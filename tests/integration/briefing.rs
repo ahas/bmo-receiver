@@ -1987,6 +1987,7 @@ async fn a_voice_note_and_a_sound_file_sent_with_a_caption_into_a_record_room_st
     caption: Some("The file and its words".to_owned()),
     reply_to: None,
     owner_message: None,
+    item: None,
     as_is: vec![],
   });
 

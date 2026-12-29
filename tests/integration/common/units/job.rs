@@ -104,6 +104,22 @@ impl Job for StandInJob {
     Box::pin(async move { Ok(items) })
   }
 
+  fn item(&self, id: i64) -> BoxFuture<'_, Answer<Option<Item>>> {
+    if *self.items_down.lock().unwrap() {
+      return Box::pin(async move {
+        Err(PortFailure::Answered {
+          url: "http://job.test/items".into(),
+          status: 500,
+          answer: None,
+        })
+      });
+    }
+
+    let item = self.items.lock().unwrap().iter().find(|item| item.id == id).cloned();
+
+    Box::pin(async move { Ok(item) })
+  }
+
   fn queue_moved<'a>(&'a self, moved: Option<&'a str>) -> BoxFuture<'a, Answer<()>> {
     self.moved.lock().unwrap().push(Moved {
       detail: moved.map(str::to_owned),

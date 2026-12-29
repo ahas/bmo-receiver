@@ -58,6 +58,9 @@ pub struct Item {
   pub account: Option<i64>,
   #[serde(default)]
   pub labels: BTreeMap<String, String>,
+  /// The item this one was raised from.
+  #[serde(default)]
+  pub raised_by: Option<i64>,
   #[serde(default)]
   pub hold: Option<ItemHold>,
   /// One entry per repository merged, permitted or waiting to go live; empty once nothing is.
@@ -106,6 +109,9 @@ pub trait Job: Send + Sync {
 
   /// Every item asked for, whatever pages they stand on.
   fn items<'a>(&'a self, ask: &'a ItemsAsk) -> BoxFuture<'a, Answer<Vec<Item>>>;
+
+  /// The item of the number given; none where there is no such item.
+  fn item(&self, id: i64) -> BoxFuture<'_, Answer<Option<Item>>>;
 
   /// The queue's standing put into the stream as moved.
   fn queue_moved<'a>(&'a self, moved: Option<&'a str>) -> BoxFuture<'a, Answer<()>>;
@@ -173,6 +179,10 @@ impl Job for HttpJob {
         }
       }
     })
+  }
+
+  fn item(&self, id: i64) -> BoxFuture<'_, Answer<Option<Item>>> {
+    Box::pin(async move { self.caller.found(&["items", &id.to_string()], &[]).await })
   }
 
   fn queue_moved<'a>(&'a self, moved: Option<&'a str>) -> BoxFuture<'a, Answer<()>> {

@@ -872,14 +872,15 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   drawn into it goes as the drawn bytes. An address that is neither is refused before anything
   goes, and every picture that did not go is named with why. A picture kept in the room is filed under its
   message (`docs/pictures.md`, 「A picture an agent sent」). A picture another room keeps is refused unless
-  `ownerMessage` names the owner's message in the asking round that asked for it or allowed it
-  (`docs/room-files.md`, 「The owner's word」).
+  `ownerMessage` names the owner's message in the asking round that asked for it or allowed it, or `item` names
+  work the send's room asked for that left that picture as a result (`docs/room-files.md`, 「The owner's word」 and
+  「The result of work a room asked for」).
 - **A file send** is one document, or several files as one album: each file a `path` on this machine and an
   optional `name`, with an optional `caption`. The files go to the verb the room's road declares, `document` for
   one file and `album` for several, each from the disk it stands on and read only as the send carries it
   (bmo-chat's `docs/protocol.md`, 「Files carried as parts」), never whole in the receiver's memory; a file a room's
-  folder holds goes into another room only on the owner's word, named by `ownerMessage` as for a photo send, and a
-  job sends none.
+  folder holds goes into another room only on the owner's word, named by `ownerMessage`, or as a result of work
+  that room asked for, named by `item`, both as for a photo send, and a job sends none.
   A file past the largest the room takes (「A route that takes files」 above) is refused before anything goes, as
   is a voice note's. Each file that went is filed under its message (`docs/room-files.md`, 「Message files」).
 - **A voice note** is an OGG/Opus file at `path`, with its `caption`, what it `said` and the `transcript` read out,

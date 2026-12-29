@@ -74,6 +74,7 @@ fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_rep
       started_at: Some(NOW - 600 * MINUTE),
       state: String::new(),
       ended_at: None,
+      results: vec![],
     },
     ListedJob {
       holder_name: None,
@@ -85,6 +86,7 @@ fn every_job_starting_or_running_counts_however_long_it_has_run_named_by_its_rep
       started_at: None,
       state: String::new(),
       ended_at: None,
+      results: vec![],
     },
   ];
   let named = jobs_under_way(&jobs);

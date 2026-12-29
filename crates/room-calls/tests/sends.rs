@@ -199,6 +199,7 @@ fn a_file_send_is_written_with_its_files_and_caption() {
       caption: Some("the two of them".to_owned()),
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     }),
   };
@@ -271,6 +272,7 @@ fn a_line_a_spoken_talk_a_voice_note_and_a_caption_hold_words_and_nothing_else_d
       caption: caption.map(str::to_owned),
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     })
   };

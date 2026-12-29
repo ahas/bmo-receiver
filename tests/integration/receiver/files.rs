@@ -803,7 +803,7 @@ async fn the_message_list_answers_an_agents_album_of_ten_and_a_received_one_with
     })
     .collect();
   let sends = Sends::new(receiver.clone(), None, None);
-  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round)
+  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round)
     .await
     .unwrap();
 

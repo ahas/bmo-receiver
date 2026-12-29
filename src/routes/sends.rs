@@ -45,6 +45,7 @@ use crate::chat::relays::{self, Relay};
 use crate::chat::spoken::{self, Unspoken};
 use crate::chat::talk_handdown::{self, Told};
 use crate::chat::talk_review::{self, Kind, Trace};
+use crate::chat::work_results;
 use crate::form::outgoing;
 use crate::now_ms;
 use crate::receiver::Receiver;
@@ -54,12 +55,24 @@ use crate::verbs::room_files::Asking;
 use crate::verbs::sends::Sends;
 use crate::verbs::{VerbError, draws, messages};
 
-// Whose word a room's file named in this send goes on, `named` being the owner's message the call names.
-async fn asking(receiver: &Receiver, asker: &Asker, named: Option<i64>) -> Asking {
+// Whose word a room's file named in this send into `chat` goes on, `named` being the owner's message and `item`
+// the item of work the call names.
+async fn asking(
+  receiver: &Receiver,
+  asker: &Asker,
+  chat: i64,
+  named: Option<i64>,
+  item: Option<i64>,
+) -> Asking {
   if asker.job {
     Asking::Job
   } else if owner_order::owners(receiver, asker, named).await {
     Asking::Owner
+  } else if let Some(item) = item {
+    Asking::Work {
+      item,
+      left: work_results::left_for(receiver, item, chat).await,
+    }
   } else {
     Asking::Round
   }
@@ -153,11 +166,11 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let reach = reach(receiver, asker).await?;
 
-      let asking = asking(receiver, asker, input.owner_message).await;
+      let asking = asking(receiver, asker, chat, input.owner_message, input.item).await;
 
       let sends = held_for_unread(sends, receiver, asker, chat);
 
-      messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, asking).await
+      messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, &asking).await
     }
     Act::File(input) => {
       let files: Vec<messages::SendFile> = input
@@ -171,11 +184,11 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let reach = reach(receiver, asker).await?;
 
-      let asking = asking(receiver, asker, input.owner_message).await;
+      let asking = asking(receiver, asker, chat, input.owner_message, input.item).await;
 
       let sends = held_for_unread(sends, receiver, asker, chat);
 
-      messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, asking).await
+      messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, &asking).await
     }
     Act::React(input) => messages::react(&sends, chat, input.message, &input.emoji).await,
     Act::Pin(input) => messages::pin(&sends, chat, input.message, input.unpin).await,
@@ -317,9 +330,9 @@ async fn said(
         })
         .collect();
       let caption = input.caption.as_deref().map(outgoing);
-      let asking = asking(receiver, asker, input.owner_message).await;
+      let asking = asking(receiver, asker, chat, input.owner_message, input.item).await;
       let (send, lines) =
-        messages::album(&reach, receiver.data_root(), chat, &pictures, caption.clone(), asking)
+        messages::album(&reach, receiver.data_root(), chat, &pictures, caption.clone(), &asking)
           .await
           .map_err(|why| why.to_string())?;
 
@@ -345,14 +358,14 @@ async fn said(
         })
         .collect();
       let caption = input.caption.as_deref().map(outgoing);
-      let asking = asking(receiver, asker, input.owner_message).await;
+      let asking = asking(receiver, asker, chat, input.owner_message, input.item).await;
       let send = messages::files_album(
         &reach,
         receiver.data_root(),
         chat,
         &files,
         caption.clone(),
-        asking,
+        &asking,
         limit.as_ref(),
       )
       .await

@@ -615,6 +615,16 @@ pub struct ListedJob {
   pub state: String,
   #[serde(default)]
   pub ended_at: Option<i64>,
+  /// The files the job left as results of its work.
+  #[serde(default)]
+  pub results: Vec<ListedResult>,
+}
+
+/// A result file of a job, by what it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListedResult {
+  /// Lowercase hex.
+  pub sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -750,6 +760,9 @@ pub trait Agency: Send + Sync {
 
   /// The newest jobs, ended ones among them.
   fn recent_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>>;
+
+  /// The jobs of one item, ended ones among them.
+  fn jobs_of(&self, item: i64) -> BoxFuture<'_, Answer<Vec<ListedJob>>>;
 
   /// The message a run's answer went out as, attached to the run; its closing stays as it stands.
   fn attach_message(&self, run: i64, message: i64) -> BoxFuture<'_, Answer<()>>;
@@ -1190,6 +1203,15 @@ impl Agency for HttpAgency {
   fn recent_jobs(&self) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
     Box::pin(async move {
       let page: ListedJobs = self.caller.get(&["jobs"], &[("limit", "500".to_owned())]).await?;
+
+      Ok(page.items)
+    })
+  }
+
+  fn jobs_of(&self, item: i64) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
+    Box::pin(async move {
+      let query = [("itemId", item.to_string()), ("limit", "500".to_owned())];
+      let page: ListedJobs = self.caller.get(&["jobs"], &query).await?;
 
       Ok(page.items)
     })

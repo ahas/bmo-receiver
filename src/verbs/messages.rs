@@ -158,11 +158,11 @@ enum PictureSource {
 
 // The pictures as a send takes them: each address and label trimmed, the empty left out, each a room keeps held
 // to the room rule (`room_file_refusal`), and nothing going on where not one picture stands.
-fn taken_pictures(
+async fn taken_pictures(
   pictures: &[Picture],
   chat_id: i64,
   stores: &[PathBuf],
-  asking: Asking,
+  asking: &Asking,
 ) -> Result<Vec<(String, String)>, VerbError> {
   let pictures: Vec<(String, String)> = pictures
     .iter()
@@ -179,10 +179,10 @@ fn taken_pictures(
     return Err(VerbError::Refused("a picture to send and the room to send it to".to_owned()));
   }
 
-  if let Some(refusal) =
-    pictures.iter().find_map(|(url, _)| room_file_refusal(url, chat_id, stores, asking))
-  {
-    return Err(VerbError::Refused(refusal));
+  for (url, _) in &pictures {
+    if let Some(refusal) = room_file_refusal(url, chat_id, stores, asking).await {
+      return Err(VerbError::Refused(refusal));
+    }
   }
 
   Ok(pictures)
@@ -196,7 +196,7 @@ async fn picture_items(
   chat_id: i64,
   pictures: &[(String, String)],
   stores: &[PathBuf],
-  asking: Asking,
+  asking: &Asking,
 ) -> Result<(Vec<AlbumItem>, Vec<String>), VerbError> {
   let mut unlabelled: Vec<String> = vec![];
   let mut items: Vec<AlbumItem> = vec![];
@@ -207,7 +207,7 @@ async fn picture_items(
     // The path a relative address resolved to may stand in another room's store, which the first check could
     // not read from the address as it was written.
     if let PictureSource::Kept { .. } = &source
-      && let Some(refusal) = resolved_room_refusal(data_root, url, chat_id, stores, asking)
+      && let Some(refusal) = resolved_room_refusal(data_root, url, chat_id, stores, asking).await
     {
       return Err(VerbError::Refused(refusal));
     }
@@ -248,10 +248,10 @@ pub async fn photo(
   chat_id: i64,
   pictures: &[Picture],
   reply_to: Option<i64>,
-  asking: Asking,
+  asking: &Asking,
 ) -> Result<Vec<String>, VerbError> {
   let stores = room_stores(data_root);
-  let pictures = taken_pictures(pictures, chat_id, &stores, asking)?;
+  let pictures = taken_pictures(pictures, chat_id, &stores, asking).await?;
   let road = sends.road(chat_id, "album").await?;
   let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, asking).await?;
 
@@ -318,10 +318,10 @@ pub async fn album(
   chat_id: i64,
   pictures: &[Picture],
   caption: Option<String>,
-  asking: Asking,
+  asking: &Asking,
 ) -> Result<(ChatSend, Vec<String>), VerbError> {
   let stores = room_stores(data_root);
-  let pictures = taken_pictures(pictures, chat_id, &stores, asking)?;
+  let pictures = taken_pictures(pictures, chat_id, &stores, asking).await?;
   let (items, unlabelled) = picture_items(reach, data_root, chat_id, &pictures, &stores, asking).await?;
   let mut lines: Vec<String> = vec![];
 
@@ -375,10 +375,10 @@ async fn taken_file(
   chat_id: i64,
   path: &str,
   name: Option<&str>,
-  asking: Asking,
+  asking: &Asking,
   limit: Option<&FileLimit>,
 ) -> Result<TakenFile, VerbError> {
-  if let Some(refusal) = room_file_refusal(path, chat_id, &room_stores(data_root), asking) {
+  if let Some(refusal) = room_file_refusal(path, chat_id, &room_stores(data_root), asking).await {
     return Err(VerbError::Refused(refusal));
   }
 
@@ -417,7 +417,7 @@ pub async fn file(
   chat_id: i64,
   files: &[SendFile],
   reply_to: Option<i64>,
-  asking: Asking,
+  asking: &Asking,
 ) -> Result<Vec<String>, VerbError> {
   let mut held: Vec<TakenFile> = vec![];
   let limit = sends.file_limit(chat_id).await?;
@@ -527,7 +527,7 @@ pub async fn files_album(
   chat_id: i64,
   files: &[SendFile],
   caption: Option<String>,
-  asking: Asking,
+  asking: &Asking,
   limit: Option<&FileLimit>,
 ) -> Result<ChatSend, VerbError> {
   let mut held: Vec<TakenFile> = vec![];
@@ -633,16 +633,16 @@ fn absolute_lexical(path: &Path) -> PathBuf {
 }
 
 // The room rule put to where a resolved file stands.
-fn resolved_room_refusal(
+async fn resolved_room_refusal(
   data_root: &DataRoot,
   address: &str,
   chat_id: i64,
   stores: &[PathBuf],
-  asking: Asking,
+  asking: &Asking,
 ) -> Option<String> {
   let path = kept_path(data_root, address).ok()?;
 
-  room_file_refusal(&path.to_string_lossy(), chat_id, stores, asking)
+  room_file_refusal(&path.to_string_lossy(), chat_id, stores, asking).await
 }
 
 // A picture with its word drawn into it, as the JPEG bytes the road carries: the one picture read whole, since it

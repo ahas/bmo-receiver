@@ -1,7 +1,7 @@
 # A room's files stay in that room
 
 What a room posted, and what an agent keeps or made for it, is that room's. It goes into another room on the
-owner's own word alone, never as a check, a test or an example, and a job never sends it at all. This document also holds how the message-file store
+owner's own word, or as a result of work that other room asked for, never as a check, a test or an example, and a job never sends it at all. This document also holds how the message-file store
 keeps what a message carried and whom a kept file wakes, and the tools that put a kept file back.
 
 ## The stores that keep files by room
@@ -12,7 +12,7 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
   - the outboxes (`outbox/`), the files an agent made for a room and has not sent yet.
 - **A file in one of those folders belongs to that room**, whoever's room it is: the owner's private chat is a
   room like any other, and its files do not go into a group room either, unless the owner says so (「The owner's
-  word」).
+  word」) or they are results of work that room asked for (「The result of work a room asked for」).
 - **The folders live as long as the room's registration.** Each store declares its folder as the room's, and the
   three go only with a platform administrator's removal of the room's registration, together with the room's rows of
   kept files (`docs/receiver.md`, 「Removing a room's registration」). No chat service's event, agent's removal
@@ -240,7 +240,8 @@ flowchart TD
   nowhere are answered alike, and so is a link standing inside the caller's own folder that leads out of it. A
   path the ground reaches and that is no file answers the file's own reason.
 - **A file in another room's folder is refused before the ground is asked**, unless the send goes on the owner's
-  word (「The owner's word」): the refusal names the room the file is kept for. **Links are followed first** for that rule, so a link made elsewhere that points
+  word (「The owner's word」) or the file is a result of work the sending room asked for (「The result of work a room
+  asked for」): the refusal names the room the file is kept for. **Links are followed first** for that rule, so a link made elsewhere that points
   into a room's folder is that room's file.
 - **A file in the sending room's own folder goes**, and so does a file outside every store that stands on the
   caller's own ground: a web copy a search made, a picture a tool laid in the room's outbox, a file the caller's
@@ -254,10 +255,25 @@ flowchart TD
   administrator's standing.
 - **It is looked for in the room the round works in and the room the send goes into;** where both hold a message of
   that number, each has to be the owner's.
-- **Without it the refusal stands,** as it does for a number the round does not hold, another person's message, a
+- **Without it the refusal stands,** unless `item` lifts it (below), as it does for a number the round does not hold, another person's message, a
   job's send and a send handed to a room's supervisor. A line typed into an agent's program and a console talk hold
   no message number.
 - **The word lifts the room rule alone:** the path is still judged against the caller's ground.
+
+## The result of work a room asked for
+
+- **`photo` and `file` take `item`,** the number of a work item. A file another room keeps goes into the room of the
+  send where the records show both that the item's work was asked for in that room and that the file is a result of
+  the work. What the sender says is trusted for neither.
+- **The room that asked** is the one the item's `asked-in` label names, else the room of its `asked-messages` label,
+  both written only as an item is raised. Where the item has neither, the items it was raised from are read the
+  same way, up to the first that has one; where none has, it is the room the item itself stands in, else its scope.
+- **A result is a file a job of the item left** with `bmo job done --result`, known by the SHA-256 of its bytes: a
+  copy under another name is the same file, and any other file is not one.
+- **The refusal says why** (no such item, not asked for in that room, no result left, not one of the results, a
+  record that could not be read) and what would pass, and never names the room that did ask.
+- **`ownerMessage` still passes** where the record does not. A job's send carries no room's file, `item` or not,
+  and the path is still judged against the caller's ground.
 
 ## A job's sends
 

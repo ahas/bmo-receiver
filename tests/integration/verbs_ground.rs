@@ -8,9 +8,11 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use bmo_chat_client::ChatCapability;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
-use receiver_ports::agency::Agent;
+use receiver_ports::agency::{Agent, ListedJob};
+use receiver_ports::job::Item;
 
 use bmo_receiver::chat::conversation::HeardMessage;
 use bmo_receiver::data_root::DataRoot;
@@ -82,7 +84,7 @@ async fn a_caller_keeping_the_machine_whole_sends_a_file_from_anywhere_on_it() {
   let (_scratch, road, root, data, sends) = stood(&[ChatCapability::Document]).await;
   let held = wrote(&data.path().join("owner/notes.pdf"), b"pdf");
 
-  let lines = file(&Reach::whole_machine(), &sends, &root, ROOM, &one(&held), None, Asking::Round).await;
+  let lines = file(&Reach::whole_machine(), &sends, &root, ROOM, &one(&held), None, &Asking::Round).await;
 
   assert_eq!(lines.unwrap(), [format!("sent notes.pdf to chat {ROOM}")]);
   assert_eq!(
@@ -102,7 +104,7 @@ async fn an_accounts_own_room_file_goes_and_another_rooms_is_named_by_its_room()
   let own = wrote(&root.collected().join(ROOM.to_string()).join("report.pdf"), b"mine");
   let foreign = wrote(&root.collected().join(OTHER.to_string()).join("report.pdf"), b"theirs");
 
-  let lines = file(&reach, &sends, &root, ROOM, &one(&own), None, Asking::Round).await;
+  let lines = file(&reach, &sends, &root, ROOM, &one(&own), None, &Asking::Round).await;
 
   assert_eq!(lines.unwrap(), [format!("sent report.pdf to chat {ROOM}")]);
   assert!(
@@ -111,7 +113,7 @@ async fn an_accounts_own_room_file_goes_and_another_rooms_is_named_by_its_room()
   );
 
   let Err(VerbError::Refused(why)) =
-    file(&reach, &sends, &root, ROOM, &one(&foreign), None, Asking::Round).await
+    file(&reach, &sends, &root, ROOM, &one(&foreign), None, &Asking::Round).await
   else {
     panic!("the file stands in another room's folder");
   };
@@ -134,13 +136,13 @@ async fn an_accounts_own_home_goes_and_the_owners_file_is_refused_alike_whether_
   std::os::unix::fs::symlink(&owner, &link).unwrap();
 
   assert_eq!(
-    file(&reach, &sends, &root, ROOM, &one(&own), None, Asking::Round).await.unwrap(),
+    file(&reach, &sends, &root, ROOM, &one(&own), None, &Asking::Round).await.unwrap(),
     [format!("sent draft.pdf to chat {ROOM}")]
   );
 
   for named in [owner, absent, link] {
     let Err(VerbError::Refused(why)) =
-      file(&reach, &sends, &root, ROOM, &one(&named), None, Asking::Round).await
+      file(&reach, &sends, &root, ROOM, &one(&named), None, &Asking::Round).await
     else {
       panic!("{} is beyond the caller's ground", named.display());
     };
@@ -180,7 +182,7 @@ async fn picture(
   }]
   .to_vec();
 
-  photo(reach, sends, root, ROOM, &pictures, None, Asking::Round).await
+  photo(reach, sends, root, ROOM, &pictures, None, &Asking::Round).await
 }
 
 // The reach of a send is judged by the account the supervisor it names acts as, as the acting-account route
@@ -266,6 +268,7 @@ async fn sent(front: &Front, who: &str, path: &std::path::Path) -> (StatusCode, 
       caption: None,
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     }),
   };
@@ -392,4 +395,109 @@ async fn another_rooms_file_goes_on_the_owner_s_named_message_alone() {
 
   assert_eq!(answer["lines"], json!([format!("sent theirs.pdf to chat {ROOM}")]), "{answer}");
   assert_eq!(road.sent().len(), 3);
+}
+
+#[tokio::test]
+async fn a_result_of_work_goes_to_the_room_that_asked_for_it_on_the_record_alone() {
+  let scratch = Scratch::new().await;
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM, OTHER])
+      .canning(&[ChatCapability::Document, ChatCapability::Album]),
+  );
+  let front = stood_on(&scratch, OWNER, [road.clone()].to_vec()).await;
+  let taken = front.standing.taken.clone();
+  let root = front.receiver().data_root().clone();
+
+  front.standing.agency.registering([owned(AGENT, OWNERS_ACCOUNT)].to_vec());
+  front.standing.agency.grounding(OWNERS_ACCOUNT, &[front.data.path()]);
+
+  let kept = root.collected().join(OTHER.to_string());
+  // The room's copy stands under a name of its own, so the bytes alone say it is the file the job left.
+  let file = wrote(&kept.join("9-renamed.pdf"), b"made by the work");
+  let stray = wrote(&kept.join("stray.pdf"), b"made by hand");
+  let picture = wrote(&root.images().join(OTHER.to_string()).join("made.png"), &png());
+  let left: Vec<_> = [b"made by the work".to_vec(), png()]
+    .iter()
+    .map(|bytes| json!({ "sha256": format!("{:x}", Sha256::digest(bytes)) }))
+    .collect();
+  let item = |id: i64, more: serde_json::Value| {
+    let mut item = json!({ "id": id, "title": "a work", "state": "done", "scope": OTHER.to_string() });
+
+    item.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    serde_json::from_value::<Item>(item).unwrap()
+  };
+  let asked_here = json!({ "labels": { "asked-in": ROOM.to_string() } });
+
+  front.standing.job.items.lock().unwrap().extend([
+    item(1, asked_here.clone()),
+    item(2, json!({ "labels": { "asked-messages": format!("{ROOM}:4,5") } })),
+    item(3, json!({ "raisedBy": 1 })),
+    item(4, json!({ "scope": ROOM.to_string(), "labels": { "asked-in": OTHER.to_string() } })),
+    item(5, asked_here),
+  ]);
+  front.standing.agency.recent.lock().unwrap().extend((1..=4).map(|id| {
+    serde_json::from_value::<ListedJob>(json!({ "id": id, "itemId": id, "results": left })).unwrap()
+  }));
+
+  let of = |tool: &str, path: &std::path::Path, number: i64, caption: bool| {
+    let mut input = named(tool, path, None, caption);
+
+    input["item"] = json!(number);
+    input
+  };
+  let mixed = json!({
+    "files": [{ "path": file.to_string_lossy() }, { "path": stray.to_string_lossy() }],
+    "item": 1,
+  });
+  let refused = [
+    ("file", of("file", &file, 4, false), "was not asked for in that chat"),
+    ("file", of("file", &stray, 1, false), "not one the jobs of the item left"),
+    ("file", mixed, "not one the jobs of the item left"),
+    ("file", of("file", &file, 99, false), "no item of that number"),
+    ("file", of("file", &file, 5, true), "no job of it left a result file"),
+    ("file", named("file", &file, None, false), "call again with item"),
+  ];
+
+  for (tool, input, why) in refused {
+    let answer = asked_in(&front, ROOM, tool, input, false).await;
+    let refusal = answer["refusal"].as_str().unwrap_or_default();
+
+    assert!(refusal.contains(&format!("is kept for room {OTHER}")), "{answer}");
+    assert!(refusal.contains(why) && refusal.contains("ownerMessage"), "{why}: {answer}");
+  }
+
+  *front.standing.job.items_down.lock().unwrap() = true;
+
+  let unread = asked_in(&front, ROOM, "file", of("file", &file, 1, false), false).await;
+
+  assert!(unread["refusal"].as_str().unwrap_or_default().contains("could not be read"), "{unread}");
+  assert!(road.sent().is_empty());
+  assert!(taken.says().is_empty());
+
+  // An unread record holds back nothing the room rule never held.
+  let own = wrote(&root.collected().join(ROOM.to_string()).join("own.pdf"), b"the room's own");
+  let answer = asked_in(&front, ROOM, "file", of("file", &own, 1, false), false).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+
+  *front.standing.job.items_down.lock().unwrap() = false;
+
+  let passed = [
+    ("file", of("file", &file, 1, false)),
+    ("file", of("file", &file, 1, true)),
+    ("photo", of("photo", &picture, 1, false)),
+    ("photo", of("photo", &picture, 1, true)),
+    ("file", of("file", &file, 2, false)),
+    ("file", of("file", &file, 3, false)),
+  ];
+
+  for (tool, input) in passed {
+    let answer = asked_in(&front, ROOM, tool, input, false).await;
+
+    assert!(answer.get("refusal").is_none(), "{answer}");
+  }
+
+  assert_eq!(road.sent().len(), 5, "the room's own file and each result with no caption");
+  assert_eq!(taken.says().len(), 2, "each captioned result went out as the round's own words");
 }

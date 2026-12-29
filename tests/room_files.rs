@@ -12,8 +12,8 @@ use bmo_receiver::receiver::files::Handed;
 use bmo_receiver::receiver::incoming::Arriving;
 use bmo_receiver::verbs::room_files::{Asking, room_file_refusal};
 
-#[test]
-fn a_rooms_file_leaves_its_room_on_the_owners_word_alone_and_never_out_of_a_job() {
+#[tokio::test]
+async fn a_rooms_file_leaves_its_room_on_the_owners_word_alone_and_never_out_of_a_job() {
   let data = tempdir().unwrap();
   let stores = vec![data.path().join("collected")];
   let kept = data.path().join("collected").join("-100").join("7-report.pdf");
@@ -23,19 +23,19 @@ fn a_rooms_file_leaves_its_room_on_the_owners_word_alone_and_never_out_of_a_job(
 
   let path = kept.to_string_lossy().into_owned();
 
-  assert_eq!(room_file_refusal(&path, -100, &stores, Asking::Round), None);
+  let refused =
+    async |path: &str, chat_id, asking| room_file_refusal(path, chat_id, &stores, &asking).await;
+
+  assert_eq!(refused(&path, -100, Asking::Round).await, None);
+  assert!(refused(&path, 42, Asking::Round).await.unwrap().contains("is kept for room -100"));
   assert!(
-    room_file_refusal(&path, 42, &stores, Asking::Round)
-      .unwrap()
-      .contains("is kept for room -100")
-  );
-  assert!(
-    room_file_refusal(&path, -100, &stores, Asking::Job)
+    refused(&path, -100, Asking::Job)
+      .await
       .unwrap()
       .contains("room -100 keeps, and a job sends none")
   );
-  assert_eq!(room_file_refusal(&path, 42, &stores, Asking::Owner), None);
-  assert_eq!(room_file_refusal("/tmp/elsewhere.png", 42, &stores, Asking::Job), None);
+  assert_eq!(refused(&path, 42, Asking::Owner).await, None);
+  assert_eq!(refused("/tmp/elsewhere.png", 42, Asking::Job).await, None);
 }
 
 // A kept file as merged storage leaves it: no write bit, and one more name for the same inode.

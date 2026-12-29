@@ -60,6 +60,14 @@
       "pattern": "^-?[0-9]+$",
       "type": "string"
     },
+    "item": {
+      "description": "The item of work this room asked for, where a file another room keeps is a result of it.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "asIs": {
       "description": "Phrases of the words that stay in the language they are in: a translation that was asked for, or a quoted\noriginal, each written exactly as the words hold it.",
       "items": {

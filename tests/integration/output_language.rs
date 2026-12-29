@@ -73,6 +73,7 @@ async fn words_in_another_language_stay_out_of_the_room_from_the_very_send_after
       caption: Some(foreign.clone()),
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     }))
     .await;

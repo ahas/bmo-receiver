@@ -85,14 +85,16 @@ async fn a_rooms_file_never_goes_into_another_room_and_a_job_sends_none_of_it() 
 
   let path = kept.to_string_lossy().into_owned();
 
-  assert_eq!(room_file_refusal(&path, ROOM, &stores, Asking::Round), None);
+  assert_eq!(room_file_refusal(&path, ROOM, &stores, &Asking::Round).await, None);
   assert!(
-    room_file_refusal(&path, -400, &stores, Asking::Round)
+    room_file_refusal(&path, -400, &stores, &Asking::Round)
+      .await
       .unwrap()
       .contains("is kept for room")
   );
   assert!(
-    room_file_refusal(&path, ROOM, &stores, Asking::Job)
+    room_file_refusal(&path, ROOM, &stores, &Asking::Job)
+      .await
       .unwrap()
       .contains("a job sends none")
   );
@@ -103,7 +105,7 @@ async fn a_rooms_file_never_goes_into_another_room_and_a_job_sends_none_of_it() 
   }]
   .to_vec();
   let Err(VerbError::Refused(why)) =
-    photo(&Reach::whole_machine(), &sends, &root, -400, &pictures, None, Asking::Round).await
+    photo(&Reach::whole_machine(), &sends, &root, -400, &pictures, None, &Asking::Round).await
   else {
     panic!("the file is kept for another room");
   };
@@ -125,7 +127,7 @@ async fn a_picture_the_road_does_not_perform_is_refused_in_one_sentence() {
   }]
   .to_vec();
   let Err(VerbError::Refused(why)) =
-    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round).await
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round).await
   else {
     panic!("the road performs no album send");
   };
@@ -175,7 +177,7 @@ async fn a_picture_under_the_data_root_goes_as_its_bytes_and_is_kept_under_its_m
     label: None,
   }]
   .to_vec();
-  let lines = photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round)
+  let lines = photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round)
     .await
     .unwrap();
 
@@ -225,7 +227,7 @@ async fn an_album_of_ten_an_agent_sent_reads_as_one_line_with_every_picture_and_
       }
     })
     .collect();
-  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round)
+  photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round)
     .await
     .unwrap();
   scratch
@@ -269,7 +271,7 @@ async fn a_file_sent_is_kept_under_its_message_and_a_picture_among_them_as_its_p
     }]
     .to_vec();
 
-    file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, Asking::Round)
+    file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, &Asking::Round)
       .await
       .unwrap();
   }
@@ -322,7 +324,7 @@ async fn a_file_past_the_limit_the_rooms_road_declares_is_refused_naming_it_and_
   .to_vec();
   let limited = StandInChat::new("road-a").holding(&[ROOM]).canning(&verbs).taking_files_up_to(8);
   let (scratch, road, root, _data, sends) = road_standing(limited).await;
-  let refused = file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, Asking::Round).await;
+  let refused = file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, &Asking::Round).await;
   let Err(VerbError::Refused(why)) = &refused else { panic!("refused, not {refused:?}") };
 
   assert!(why.contains("past the 8 bytes road-a takes a file at"), "{why}");
@@ -336,7 +338,7 @@ async fn a_file_past_the_limit_the_rooms_road_declares_is_refused_naming_it_and_
   // The same files go on a road that declares no limit.
   let (_scratch, road, root, _data, sends) = road_canning(&verbs).await;
 
-  file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, Asking::Round)
+  file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, &Asking::Round)
     .await
     .unwrap();
   assert_eq!(road.sent().len(), 1, "the file went");
@@ -356,7 +358,7 @@ async fn a_picture_outside_the_data_root_or_missing_there_is_refused_before_anyt
   }]
   .to_vec();
   let Err(VerbError::Refused(why)) =
-    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round).await
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round).await
   else {
     panic!("a file outside the data root may not be sent");
   };
@@ -368,7 +370,7 @@ async fn a_picture_outside_the_data_root_or_missing_there_is_refused_before_anyt
   }]
   .to_vec();
   let Err(VerbError::Refused(why)) =
-    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round).await
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round).await
   else {
     panic!("a file that is not there may not be sent");
   };
@@ -401,7 +403,7 @@ async fn a_picture_the_road_did_not_take_is_said_with_why_and_the_send_fails() {
   }]
   .to_vec();
   let Err(VerbError::Partly { lines, refusal }) =
-    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, Asking::Round).await
+    photo(&Reach::whole_machine(), &sends, &root, ROOM, &pictures, None, &Asking::Round).await
   else {
     panic!("no picture went, so the send says so");
   };
@@ -528,7 +530,7 @@ async fn a_file_with_no_words_that_a_record_room_cannot_keep_leaves_no_line_and_
   }];
   let root = receiver.data_root().clone();
   let Err(VerbError::Refused(why)) =
-    file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, Asking::Round).await
+    file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, &Asking::Round).await
   else {
     panic!("a file the record did not keep is a failure");
   };

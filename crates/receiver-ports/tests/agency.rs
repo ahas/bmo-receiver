@@ -538,6 +538,7 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
         started_at: Some(3_000),
         state: "running".to_owned(),
         ended_at: None,
+        results: vec![],
       },
       ListedJob {
         id: 906_426,
@@ -549,6 +550,7 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
         started_at: Some(3_100),
         state: "starting".to_owned(),
         ended_at: None,
+        results: vec![],
       }
     ],
     "each job names its repository beside its checkout, none for a checkout no repository holds"
@@ -560,6 +562,33 @@ async fn the_runs_open_and_the_jobs_running_are_read_off_the_live_lists_newest_f
       call("GET /jobs", "running=true&limit=500", None)
     ]
   );
+}
+
+// What a send of a work's result is judged by: a misread field would refuse every one.
+#[tokio::test]
+async fn an_items_raiser_and_the_files_its_jobs_left_are_read() {
+  use receiver_ports::job::{HttpJob, Job};
+
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+  let job = HttpJob::new(&unit.peer("t"));
+
+  unit.answer(
+    "GET /items/7",
+    200,
+    json!({ "id": 7, "title": "a work", "state": "done", "raisedBy": 3 }),
+  );
+  unit.answer_empty("GET /items/8", 404);
+  unit.answer(
+    "GET /jobs",
+    200,
+    json!({ "items": [{ "id": 1, "itemId": 7, "results": [{ "name": "out.png", "sha256": "ab12" }] }] }),
+  );
+
+  assert_eq!(job.item(7).await.unwrap().unwrap().raised_by, Some(3));
+  assert_eq!(job.item(8).await.unwrap(), None);
+  assert_eq!(agency.jobs_of(7).await.unwrap()[0].results[0].sha256, "ab12");
+  assert_eq!(unit.took().last(), Some(&call("GET /jobs", "itemId=7&limit=500", None)));
 }
 
 #[tokio::test]

@@ -613,6 +613,7 @@ pub async fn photo(
     caption: args.caption,
     reply_to: None,
     owner_message: None,
+    item: None,
     as_is: vec![],
   };
 

@@ -22,6 +22,11 @@ words belong with the pictures.
   message that asked for it or said it is fine, one this round holds (usually a number in this round's room,
   where `replyTo` is one in the room the send goes into); default: none. Never name a message in which the owner
   did neither, or somebody else's.
+- `item`: only for a picture another room keeps that is a result of work the room of `chat` asked for: that work's item
+  number; default: none. It passes on the record alone: the item was raised from a request in that room, and a job of
+  it left this very picture with `bmo job done --result`. A picture no job left, such as a comparison you put together
+  yourself, needs `ownerMessage`. Never copy another room's picture into the folder of the room it is to go to. A send
+  handed to another supervisor carries `item` with it.
 - `via`: the road to send on; default: in this round's own room the road this round answers on, in any other room
   that room's own road. Pass it only when the room is reached on more
   than one road.
@@ -32,6 +37,7 @@ words belong with the pictures.
 
     bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "<url>"}]}'
     bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "data/collected/<room id>/<a>.png", "label": "before"}, {"url": "data/collected/<room id>/<b>.png", "label": "after"}]}'
+    bmo use bmo/photo --json '{"chat": <chat id>, "pictures": [{"url": "data/collected/<room id>/<result>.png"}], "item": <item number>}'
 
 ## The answer
 
@@ -59,7 +65,10 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `a picture to send and the room to send it to` | Pass at least one `url` that is not empty. |
 | `<url> is neither a web address nor a file of the data root`, `... is not a file on this machine`, `... is outside the data root of <agent>` | Pass a web address or a path of a file under the data root. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond your account's own folders, which is answered the same whether a file stands there or not. Lay the picture in the room's outbox or pass a web address, and call again. |
-| `<path> is kept for room <room>, and a room's file goes into another room (chat <chat>) only on the owner's own word ...` | Where the owner asked for that picture here or allowed it, call again with their message's number as `ownerMessage`. Where they may not know it is another room's, ask them once and do as they answer. Where somebody else asked, say it stays in its room. Send nothing else in its place. |
+| `<path> is kept for room <room>, and a room's file goes into another room (chat <chat>) only on the owner's own word or as a result of work that room asked for ... call again with item ...` | Where the picture is a result of work asked for in that chat, call again with its `item`. Otherwise, where the owner asked for that picture here or allowed it, call again with their message's number as `ownerMessage`; where they may not know it is another room's, ask them once and do as they answer. Where somebody else asked, say it stays in its room. Send nothing else in its place. |
+| `... Item <number> does not lift this: there is no item of that number ...` or `... its work was not asked for in that chat ...` | Pass the number of the item asked for in the room of `chat`. Where there is none, only `ownerMessage` sends the picture. |
+| `... Item <number> does not lift this: no job of it left a result file ...` or `... this file is not one the jobs of the item left as a result ...` | Send the very file a job of the item left, under any name. Otherwise only `ownerMessage` sends it. |
+| `... Item <number> does not lift this: its record could not be read now ...` | Make the same call again later; do not send anything else in its place. |
 | `a job never sends a file a room keeps ...` | Make the picture yourself and send that file. |
 | `no picture was sent`, after the `not sent as pictures` lines | Read why each failed. A web address the chat service could not fetch: download the picture into `data/collected/<room id>/` and send that path, as for one named under `not sent as pictures`. Otherwise fix the address, or say in your answer that the pictures could not be sent. |
 | `the road <road> does not perform ...` | That road carries no pictures. Pass `via` with another road that reaches the room, or say so in your answer. |

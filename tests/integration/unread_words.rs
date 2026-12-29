@@ -558,6 +558,7 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
       caption: caption.map(str::to_owned),
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     })
   };
@@ -572,6 +573,7 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
       caption: caption.map(str::to_owned),
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     })
   };
@@ -681,6 +683,7 @@ async fn a_voice_note_and_a_sound_file_sent_with_a_caption_are_each_kept_as_one_
     caption: Some("The file and its words".to_owned()),
     reply_to: None,
     owner_message: None,
+    item: None,
     as_is: vec![],
   });
 
@@ -722,6 +725,7 @@ async fn a_file_that_does_not_stand_whole_in_a_service_room_is_refused_after_one
       caption: Some("The file and its words".to_owned()),
       reply_to: None,
       owner_message: None,
+      item: None,
       as_is: vec![],
     })
   };

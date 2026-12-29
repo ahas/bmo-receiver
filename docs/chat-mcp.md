@@ -21,11 +21,11 @@ makes it a number.
   it is handed to that supervisor.
 - **`photo`**: one picture or an album, each `url` with an optional `label` (`docs/pictures.md`), and an optional
   `replyTo` naming the message it replies to. A `caption` is words, sent as `say` sends. A picture another room
-  keeps goes on the owner's word alone, its message named as `ownerMessage` (`docs/room-files.md`, 「The owner's
-  word」).
+  keeps goes on the owner's word, its message named as `ownerMessage`, or as a result of work the room asked for,
+  its item named as `item` (`docs/room-files.md`).
 - **`file`**: one file from this machine, or several as one album, each a `path` and an optional `name`, with an
   optional `replyTo` naming the message it replies to; a `caption` is words, as for `photo`. A file a room's folder holds goes into
-  another room only on the owner's word, its message named as `ownerMessage`, and a job sends none of them
+  another room only as for `photo`, on `ownerMessage` or `item`, and a job sends none of them
   (`docs/room-files.md`). It is for a file a room saves or opens;
   a picture a room is to look at goes through `photo`, and the entry's manual says so. Sounds a person is to
   choose among go one per call with a numbered `caption`, and the manual says so too.

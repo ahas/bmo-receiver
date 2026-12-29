@@ -771,6 +771,19 @@ impl Agency for StandInAgency {
     Box::pin(async move { Ok(running.into_iter().chain(recent).collect()) })
   }
 
+  fn jobs_of(&self, item: i64) -> BoxFuture<'_, Answer<Vec<ListedJob>>> {
+    if self.is_down() {
+      return agency_down("jobs");
+    }
+
+    let mut jobs = self.recent.lock().unwrap().clone();
+
+    jobs.extend(self.running.lock().unwrap().clone());
+    jobs.retain(|job| job.item_id == Some(item));
+
+    Box::pin(async move { Ok(jobs) })
+  }
+
   fn attach_message(&self, run: i64, message: i64) -> BoxFuture<'_, Answer<()>> {
     self.attached.lock().unwrap().push((run, message));
 
