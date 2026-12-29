@@ -39,6 +39,8 @@ pub enum Kind {
   Mark,
   /// The supervisors a room names and their instruction chains.
   Supervisor,
+  /// Taking a supervisor out; alone, it reaches a supervisor bound to one room and no other.
+  SupervisorRemoval,
   /// A person's words filed in a room, which the console relay files for the person.
   Words,
   /// An account's or a unit's removal.
@@ -61,6 +63,7 @@ impl Kind {
       Self::Hook => "receiver/hook:*",
       Self::Mark => "receiver/mark:*",
       Self::Supervisor => "receiver/supervisor:*",
+      Self::SupervisorRemoval => "receiver/supervisor-removal:*",
       Self::Words => "receiver/words:*",
       Self::Removal => "receiver/removal:*",
       Self::ProgramRoom => "receiver/program-room:*",
@@ -107,6 +110,7 @@ pub fn kind_of(method: &Method, path: &str) -> Kind {
     ["accounts", ..] | ["acting-account"] | ["acting-ground"] | ["people"] | ["default-answerer"] => {
       Kind::Person
     }
+    ["supervisors", _] if *method == Method::DELETE => Kind::SupervisorRemoval,
     ["supervisors", ..] | ["instruction-stages", ..] | ["instruction-texts", ..] => Kind::Supervisor,
     _ => Kind::Room,
   }

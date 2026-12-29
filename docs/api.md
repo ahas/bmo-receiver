@@ -1262,7 +1262,7 @@ it for every server; the owner cannot be taken out.
 | Route | Body or query | Answers |
 |---|---|---|
 | `POST /supervisors` | `name`, `label`, `repository` (optional), `room`, and the road: `provider`, `model`, and `effort`, `thinking` and `answerTokens` (each optional), and `ownerAccount` (optional), the account it belongs to, or `ownerUnit` (optional), the organisation unit it is filed under | 201, `supervisor`, the agency's read of it, `brain`, what became of its brain, and `room` (`id`, `takenBack`, `said`) |
-| `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400) |
+| `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400); `forbidden` (403) for a unit's key that holds `receiver/supervisor-removal:*` and not `receiver/supervisor:*`, naming a supervisor bound to no room |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
 | `GET /supervisors/{supervisorName}/watches` | `chat` (optional), one room's alone | a page of `AnswerWatch` (`id`, `agent`, `chat`, `person`, `asked`, `awaited`, `why`, `then`, `madeAt`): the supervisor's standing answer watches, oldest first |

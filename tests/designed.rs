@@ -95,6 +95,7 @@ fn every_kind_of_object_a_route_is_about_is_held_by_a_line_and_the_console_holds
     Kind::Hook,
     Kind::Mark,
     Kind::Supervisor,
+    Kind::SupervisorRemoval,
     Kind::Words,
     Kind::Removal,
     Kind::ProgramRoom,
@@ -116,6 +117,7 @@ fn every_kind_of_object_a_route_is_about_is_held_by_a_line_and_the_console_holds
             "hook",
             "mark",
             "supervisor",
+            "supervisor-removal",
             "words",
             "removal",
             "program-room",
@@ -157,6 +159,8 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("POST", "/sends", Kind::Send),
     ("POST", "/handoffs/s1", Kind::Send),
     ("GET", "/supervisors/agent-a/rooms", Kind::Supervisor),
+    ("DELETE", "/supervisors/agent-a", Kind::SupervisorRemoval),
+    ("DELETE", "/supervisors/agent-a/watches/3", Kind::Supervisor),
     ("POST", "/rooms/7/words", Kind::Words),
     ("POST", "/rooms/7/word-files", Kind::Words),
     ("PATCH", "/rooms/7/messages/21", Kind::Words),
@@ -211,6 +215,9 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
 
   for (unit, method, path) in [
     ("web", Method::GET, "/health"),
+    ("web", Method::DELETE, "/supervisors/agent-a"),
+    ("?", Method::DELETE, "/supervisors/agent-a"),
+    ("?", Method::GET, "/events"),
     ("?", Method::POST, "/instructions"),
     ("?", Method::GET, "/accounts/7/private-room"),
     ("?", Method::GET, "/acting-account"),
@@ -254,6 +261,8 @@ fn every_right_an_attached_service_may_ask_for_is_open() {
     ("viewer", "receiver/room:*"),
     ("viewer", "receiver/person:*"),
     ("viewer", "receiver/chat:*"),
+    ("viewer", "receiver/event:*"),
+    ("editor", "receiver/supervisor-removal:*"),
   ] {
     assert!(
       lines

@@ -7,7 +7,7 @@
 
 use axum::{
   body::Bytes,
-  extract::{Path, RawQuery, State},
+  extract::{Extension, Path, RawQuery, State},
   http::{HeaderMap, StatusCode},
 };
 use serde::Deserialize;
@@ -31,7 +31,8 @@ use crate::roads::record::{next_room, next_sender};
 use crate::room_record::{Facing, RoomHolding, Says};
 use crate::routes::writable::{WritableRoom, keyed_account};
 use crate::routes::{
-  Accepted, Answered, Refusal, Served, answered, code, query, read, refused, room_unread, store, unit,
+  Accepted, Answered, Credential, Refusal, Served, answered, code, keys, query, read, refused, room_unread,
+  store, unit,
 };
 use crate::store::Fault;
 use crate::{all, one, run};
@@ -503,8 +504,15 @@ async fn name_alone(db: &DatabaseConnection, chat_id: i64, names: &[String]) -> 
 }
 
 /// `DELETE /supervisors/{supervisorName}`: a supervisor taken out. One the deployment seeds, and the one the
-/// default answerer setting names, are refused before the agency is asked anything.
-pub async fn remove(State(served): State<Served>, Path(name): Path<String>, raw: RawQuery) -> Accepted {
+/// default answerer setting names, are refused before the agency is asked anything, and so is one bound to no room
+/// where the calling unit's key holds the removal alone and not the supervisors.
+pub(super) async fn remove(
+  State(served): State<Served>,
+  Extension(credential): Extension<Credential>,
+  key: Option<Extension<keys::Key>>,
+  Path(name): Path<String>,
+  raw: RawQuery,
+) -> Accepted {
   let asked = super::query::<Removed>(raw)?;
   let receiver: Receiver = (*served.receiver).clone();
 
@@ -513,6 +521,12 @@ pub async fn remove(State(served): State<Served>, Path(name): Path<String>, raw:
   }
 
   let agent = registered(&receiver, &name).await?;
+
+  if let (Credential::Key(_), Some(Extension(keys::Key(key)))) = (credential, key)
+    && !is_bound(&agent)
+  {
+    keys::holds(&receiver, &key, "editor", keys::Kind::Supervisor.object(), None).await?;
+  }
 
   if agent.seeded() {
     return Err(code(&SupervisorRefusal::Seeded {

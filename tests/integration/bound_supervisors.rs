@@ -3,11 +3,12 @@
 
 use std::time::Duration;
 
-use axum::http::StatusCode;
+use axum::{body::Body, extract::Request, http::StatusCode};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::wake::agents;
 use receiver_ports::agency::Agent;
 use serde_json::{Value, json};
+use tower::ServiceExt;
 
 use bmo_receiver::chat::conversation::Answering;
 
@@ -263,4 +264,50 @@ async fn nothing_it_queues_or_is_told_goes_to_another_room() {
     0
   );
   assert_eq!(bmo_receiver::accounts::agents_private_room(&front.receiver(), BOUND).await, None);
+}
+
+// A supervisor removed under a unit's key.
+async fn removed_under(front: &Front, key: &str, name: &str) -> StatusCode {
+  let request = Request::delete(format!("/supervisors/{name}"))
+    .header("authorization", format!("Bearer {key}"))
+    .body(Body::empty())
+    .unwrap();
+
+  front.routes.clone().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn a_key_holding_removal_alone_takes_out_a_supervisor_bound_to_a_room_and_no_other() {
+  const UNBOUND: &str = "agent-c";
+  let scratch = Scratch::new().await;
+  let front = bench(&scratch).await;
+  let unbound = owned_by(registration(UNBOUND, "Agent C", vec![], None), OWNERS_ACCOUNT);
+
+  front
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![], None), bound(), unbound]);
+
+  for (key, unit, objects) in [
+    ("narrow-key", "narrow", vec!["receiver/supervisor-removal:*"]),
+    ("wide-key", "wide", vec!["receiver/supervisor-removal:*", "receiver/supervisor:*"]),
+  ] {
+    front.standing.web.keying(key, unit);
+
+    for object in objects {
+      front.standing.web.granting(unit, "editor", object);
+    }
+  }
+
+  let removed = || {
+    let removals = front.standing.agency.removals.lock().unwrap();
+
+    removals.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>()
+  };
+
+  assert_eq!(removed_under(&front, "narrow-key", UNBOUND).await, StatusCode::FORBIDDEN);
+  assert!(removed().is_empty());
+  assert_eq!(removed_under(&front, "narrow-key", BOUND).await, StatusCode::NO_CONTENT);
+  assert_eq!(removed_under(&front, "wide-key", UNBOUND).await, StatusCode::NO_CONTENT);
+  assert_eq!(removed(), [BOUND, UNBOUND]);
 }

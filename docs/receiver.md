@@ -476,9 +476,11 @@ same judgement of what a try came to.
   asked whether the unit it belongs to holds `viewer` (a read) or `editor` (any other call) on the kind of object the
   route is about: `receiver/room:*` for rooms and what they keep, `receiver/person:*` for accounts and the account a
   holder acts for, `receiver/send:*`, `receiver/instruction:*`, `receiver/holder:*`, `receiver/event:*`,
-  `receiver/hook:*`, `receiver/mark:*`, `receiver/supervisor:*`, `receiver/health:root`, and for the routes that
-  file a person's words and an account's removal `receiver/words:*` and `receiver/removal:*`, which take the console
-  relay's credential or a key holding that. Linking a room to another's program takes `receiver/program-room:*`,
+  `receiver/hook:*`, `receiver/mark:*`, `receiver/supervisor:*`, `receiver/supervisor-removal:*` for taking a supervisor out (a key holding it without
+  `editor` on `receiver/supervisor:*` takes out only a supervisor bound to one room), `receiver/health:root`, and for
+  the routes that file a person's words and an account's removal `receiver/words:*` and `receiver/removal:*`, which
+  take the console relay's credential or a key holding that. Linking a room to another's program takes
+  `receiver/program-room:*`,
   held by a key alone where permissions are judged: the console relay's credential and the receiver's token are
   refused it. A key the service does not know or does not hold the relation for is
   refused 403 `forbidden`, a service that does not answer 503 `not-ready`; in standalone mode a key is no

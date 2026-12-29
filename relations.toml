@@ -61,6 +61,12 @@ why = "The console names the supervisors of a room and reads their rooms."
 [[relation]]
 subject = "service:web"
 relation = "editor"
+object = "receiver/supervisor-removal:*"
+why = "The console takes a supervisor out."
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
 object = "receiver/words:*"
 why = "The console files a person's words, forwards and edits in a room, which only the console does."
 
@@ -319,3 +325,15 @@ subject = "service:?"
 relation = "viewer"
 object = "receiver/chat:*"
 why = "A service that asks for it reads the rooms and accounts kept of a chat road."
+
+[[relation]]
+subject = "service:?"
+relation = "viewer"
+object = "receiver/event:*"
+why = "A service that asks for it streams the receiver's live news."
+
+[[relation]]
+subject = "service:?"
+relation = "editor"
+object = "receiver/supervisor-removal:*"
+why = "A service that asks for it takes out a supervisor bound to one room."
