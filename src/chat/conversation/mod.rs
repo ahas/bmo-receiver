@@ -564,6 +564,8 @@ struct Inner {
   // Read by every room's queue as its delay is up, before it hands over what it gathered: whoever holds it
   // written keeps every queue gathering until it lets go.
   queue_hold: Arc<tokio::sync::RwLock<()>>,
+  // Read by every batch that left its queue before it goes to its conversation.
+  delivery_hold: Arc<tokio::sync::RwLock<()>>,
   carrying: Arc<dyn Carrying>,
   sending: Arc<dyn Sending>,
   noting: Arc<dyn Noting>,
@@ -612,6 +614,7 @@ impl Conversations {
       round: RoundLock::default(),
       keeping: tokio::sync::Mutex::default(),
       queue_hold: Arc::default(),
+      delivery_hold: Arc::default(),
     }))
   }
 
@@ -620,6 +623,13 @@ impl Conversations {
   pub async fn hold_queues(&self) -> QueueHold {
     QueueHold {
       _held: self.0.queue_hold.clone().write_owned().await,
+    }
+  }
+
+  /// Holds every batch that leaves its queue on its way, short of its conversation, until the hold is dropped.
+  pub async fn hold_deliveries(&self) -> QueueHold {
+    QueueHold {
+      _held: self.0.delivery_hold.clone().write_owned().await,
     }
   }
 
@@ -1731,9 +1741,14 @@ impl Conversations {
     let state = self.state();
     let buffered = state.active.get(&chat_id).map(|conv| conv.buffer.clone()).unwrap_or_default();
     let gathering = state.queue.get(&chat_id).cloned().unwrap_or_default();
+    let on_their_way = state
+      .delivering
+      .values()
+      .filter(|delivery| delivery.chat_id == chat_id)
+      .flat_map(|delivery| &delivery.words);
     let mut ids: Vec<i64> = vec![];
 
-    for message in buffered.iter().chain(gathering.iter()) {
+    for message in buffered.iter().chain(on_their_way).chain(gathering.iter()) {
       if !ids.contains(&message.message_id) {
         ids.push(message.message_id);
       }

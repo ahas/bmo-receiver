@@ -110,6 +110,7 @@ impl Conversations {
           let delivering = this.clone();
 
           this.set_off(&mut state, number, async move {
+            drop(delivering.0.delivery_hold.read().await);
             Box::pin(delivering.deliver(chat_id, gathered, room)).await;
           });
         });

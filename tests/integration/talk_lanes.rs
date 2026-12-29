@@ -2198,6 +2198,39 @@ async fn words_said_while_the_session_starts_are_handed_as_words_and_not_told_as
 }
 
 #[tokio::test]
+async fn words_still_on_their_way_as_the_talk_s_session_opens_are_left_out_of_its_opening() {
+  let talk = talking(answering().holding_the_first(), apart(), HELD, HELD).await;
+  let gate = Arc::new(Notify::new());
+  let agency = &talk.front.standing.agency;
+
+  *agency.held_forgets.lock().unwrap() = Some(gate.clone());
+  talk.open().await;
+  until("the talk's session being opened", || {
+    agency.loads_forgotten.lock().unwrap().iter().any(|session| session == LIVE)
+  })
+  .await;
+
+  let lane = talk.runner.of(LIVE);
+  let on_their_way = lane.hold_deliveries().await;
+
+  talk.part(1, "so soon").await;
+  until("the words out of their queue", || lane.gathering(ROOM).is_empty()).await;
+  gate.notify_one();
+  until("the opening send", || !talk.session.carried().is_empty()).await;
+
+  let (_, opening) = &talk.session.carried()[0];
+
+  assert!(opening.contains(OPENS) && !opening.contains("so soon"), "{opening}");
+
+  drop(on_their_way);
+  talk.reaches("so soon").await;
+  talk.session.let_go();
+  talk.rests().await;
+
+  assert_eq!(talk.handed("so soon"), [LIVE]);
+}
+
+#[tokio::test]
 async fn a_talk_s_next_words_do_not_wait_on_the_account_of_what_a_round_read_and_the_ends_stay_in_order() {
   let talk = talking(answering(), apart(), HELD, HELD).await;
 
