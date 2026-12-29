@@ -176,7 +176,7 @@ async fn words_stand_as_one_plain_line_and_what_was_carried_is_named() {
   assert_eq!(last(&front, ROOM).await["message"]["words"], json!("a".repeat(200)));
 
   let picture = &ROADS.marks.picture;
-  let cases: [Case<'_>; 8] = [
+  let cases: [Case<'_>; 9] = [
     (
       format!("{picture} a caption"),
       r#""image_path" = 'p.jpg'"#,
