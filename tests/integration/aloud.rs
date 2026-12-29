@@ -245,9 +245,37 @@ async fn figures_joined_to_latin_letters_may_go_and_a_fraction_keeps_its_zeros()
     .narrations
     .lock()
     .unwrap()
+    .push_back("Version 1.02 is out.".to_owned());
+
+  assert_eq!(said(&front, "v1.02 is out.", false, LONG).await, "Version 1.02 is out.");
+  assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 2);
+
+  front
+    .standing
+    .agency
+    .narrations
+    .lock()
+    .unwrap()
     .push_back("It took 1.5 seconds.".to_owned());
 
   assert_eq!(said(&front, "It took 1.05 seconds.", false, LONG).await, "It took 1.05 seconds.");
+}
+
+#[tokio::test]
+async fn an_item_number_that_labels_a_link_is_held_as_one() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["Task#12 is done."]).await;
+
+  *front.standing.voice.unread.lock().unwrap() = vec!["Task".to_owned()];
+
+  let written = "[Task#12](https://example.test/12) is done.";
+
+  assert_eq!(said(&front, written, false, LONG).await, "Task#12 is done.");
+
+  let asked = front.standing.agency.narrated.lock().unwrap().clone();
+
+  assert_eq!(asked.len(), 1);
+  assert_eq!(asked[0].note, rules());
 }
 
 #[tokio::test]

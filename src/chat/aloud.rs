@@ -322,11 +322,16 @@ fn digits(text: &str) -> Vec<String> {
   figures(text).into_iter().map(|figure| figure.digits).collect()
 }
 
+// The words of a text, a link's label parted from its address.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+  text.split_whitespace().flat_map(|word| word.split("]("))
+}
+
 // The item numbers of a text, each with the word joined to its `#`.
 fn items(text: &str) -> Vec<String> {
   let mut found = vec![];
 
-  for word in text.split_whitespace().filter(|word| !word.contains("://")) {
+  for word in words(text).filter(|word| !word.contains("://")) {
     for (at, _) in word.match_indices('#') {
       let number: String = word[at + 1..].chars().take_while(char::is_ascii_digit).collect();
 
@@ -421,7 +426,7 @@ fn figures(text: &str) -> Vec<Figure<'_>> {
       _ => line,
     };
 
-    for written in line.split_whitespace() {
+    for written in words(line) {
       let address = written.contains("://");
       let mut joined = String::new();
       let mut marks = written.chars().peekable();
@@ -440,11 +445,9 @@ fn figures(text: &str) -> Vec<Figure<'_>> {
         let free = address || run.contains(|one: char| one.is_ascii_alphabetic());
         let decimal = run.matches('.').count() == 1;
 
-        for (place, group) in run.split(|one: char| !one.is_ascii_digit()).enumerate() {
-          if group.is_empty() {
-            continue;
-          }
+        let groups = run.split(|one: char| !one.is_ascii_digit()).filter(|group| !group.is_empty());
 
+        for (place, group) in groups.enumerate() {
           // The zeros that lead a fraction are part of its value.
           let digits = match group.trim_start_matches('0') {
             _ if decimal && place == 1 => group,

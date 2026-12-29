@@ -32,7 +32,7 @@ first_unread_note = "The voice cannot read these words of the text: {words}. Whe
 first_refused_note = "The voice refuses the text: {why} Where you say a part it names, write it out as a native speaker of the language says it aloud, in that language's own letters and with its own number words. Every other figure stays in digits."
 unread_note = "The voice could not read these words: {words}. Write each of them as it sounds, in the letters of the language spoken, and change nothing else."
 refused_note = "The voice refused the line: {why} Write every part it names out in words, and change nothing else."
-changed_note = "An earlier answer did not keep these as the text writes them: {words}. Keep every figure and item number of the text exactly as written, in digits, and add none the text does not hold."
+changed_note = "An earlier answer did not keep these as the text writes them: {words}. Apart from the words named above as ones the voice cannot read or refuses, keep every figure and item number of the text exactly as written, in digits, and add none the text does not hold."
 
 # What an agent is told when words it asked to have said aloud stand as text instead (docs/voiced-notices.md,
 # 「An answer said aloud」). `{reason}` is why.
