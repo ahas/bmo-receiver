@@ -16,10 +16,11 @@ use serde_json::{Value, json};
 use super::accounts::speaker;
 use super::writable::WritableRoom;
 use super::{Answered, Refusal, Served, answered, code, read, refused, room_unread, store};
+use crate::chat::live;
 use crate::data_root::{DataRoot, inside, room_path};
 use crate::now_ms;
 use crate::receiver::agent_pictures::People;
-use crate::receiver::files::Handed;
+use crate::receiver::files::{Handed, sent_type};
 use crate::receiver::incoming::{Arriving, Incoming};
 use crate::receiver::{Context, Inbound, NotReceived, Receiver, hearing, reads, rows};
 use crate::roads::providers::{self, Carried, Delivery, FileLimit, SaidBy};
@@ -729,11 +730,39 @@ pub async fn forward(
   let copy = record::keep(receiver.db(), receiver.news(), &People::of(&receiver), kept)
     .await
     .map_err(store)?;
-  // The picture the message stores is kept again under the copy, and goes on to the room's other providers
-  // with it; a file no longer there leaves the copy with the words alone.
-  let picture = source.image_path.as_deref().and_then(|stored| stored_picture(&receiver, room, stored));
+  // The picture the message stores and the files kept under it are kept again under the copy, and go on to the
+  // room's other providers with it. A picture no longer there is left out; a file no longer there is named on the
+  // copy without its bytes.
+  let mut files: Vec<MessageFile> = source
+    .image_path
+    .as_deref()
+    .and_then(|stored| stored_picture(&receiver, room, stored))
+    .into_iter()
+    .collect();
+  // A copy keeps no sound, so a spoken line's recording stays behind.
+  let spoken = source.voice_state.is_some()
+    || source.text.starts_with(&ROADS.marks.voice)
+    || source.kind.as_deref() == Some(live::SOUND);
+  let folder = room_path(&receiver.data_root().collected(), room);
+  let mut gone: Vec<(String, String)> = Vec::new();
+  let under = crate::receiver::files::kept_under(receiver.db(), room, message).await.map_err(store)?;
 
-  if let Some(file) = &picture {
+  for (place, kept) in under.into_iter().filter(|kept| !(spoken && kept.sound)).enumerate() {
+    let id = (place + 1).to_string();
+
+    match kept.stored.as_deref().and_then(|stored| inside(&folder, stored)) {
+      Some(real) => files.push(MessageFile {
+        id,
+        mime: sent_type(&kept.name),
+        name: kept.name,
+        bytes: FileBody::stored(real),
+        kind: None,
+      }),
+      None => gone.push((id, kept.name)),
+    }
+  }
+
+  if !files.is_empty() || !gone.is_empty() {
     let inbound = Inbound {
       chat_id: asked.to,
       message_id: copy,
@@ -756,9 +785,15 @@ pub async fn forward(
       album: None,
     };
 
-    crate::receiver::files::keep(receiver.db(), receiver.data_root(), &inbound, std::slice::from_ref(file))
+    crate::receiver::files::keep(receiver.db(), receiver.data_root(), &inbound, &files)
       .await
       .map_err(store)?;
+
+    for (id, name) in &gone {
+      crate::receiver::files::named_without_bytes(receiver.db(), &inbound, id, name)
+        .await
+        .map_err(store)?;
+    }
   }
 
   crate::run(
@@ -785,16 +820,19 @@ pub async fn forward(
     prefix: None,
     standing: vec![Road::Record.key().to_owned()],
     barred: vec![],
-    carried: match picture {
-      Some(file) => Carried::Files {
-        files: vec![FileItem {
-          name: file.name,
-          mime: file.mime,
-          bytes: file.bytes,
-        }],
+    carried: match files.is_empty() {
+      false => Carried::Files {
+        files: files
+          .into_iter()
+          .map(|file| FileItem {
+            name: file.name,
+            mime: file.mime,
+            bytes: file.bytes,
+          })
+          .collect(),
         caption: words,
       },
-      None => Carried::words(&words),
+      true => Carried::words(&words),
     },
   };
 

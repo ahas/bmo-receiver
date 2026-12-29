@@ -508,6 +508,64 @@ fn free_path(folder: &Path, message_id: i64, source: &str, taken: &[String]) -> 
   }
 }
 
+/// A file kept under a message, as a copy of the message takes it on.
+pub struct KeptUnder {
+  pub name: String,
+  /// Where its row says it stands, none where it was never written.
+  pub stored: Option<String>,
+  /// Whether it is the message's recorded sound.
+  pub sound: bool,
+}
+
+/// The files kept under a message, in the order they were kept: an inline emoticon, which is set among the words, and
+/// a record of the agent's own are none of them.
+pub async fn kept_under(db: &DatabaseConnection, room: i64, message: i64) -> Result<Vec<KeptUnder>, Fault> {
+  let rows = all(
+    db,
+    r#"SELECT "kind", "source", "stored_path" FROM "collected_items"
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "source" NOT LIKE 'agent:%' ORDER BY "id""#,
+    vec![room.into(), message.into()],
+  )
+  .await?;
+  let mut files = Vec::new();
+
+  for row in rows {
+    let kind: String = row.try_get("", "kind")?;
+    let name: String = row.try_get("", "source")?;
+
+    if kind == "sticker" && name.starts_with(&ROADS.gathering.inline_emoticon_prefix) {
+      continue;
+    }
+
+    files.push(KeptUnder {
+      name,
+      stored: row.try_get("", "stored_path")?,
+      sound: kind == "audio",
+    });
+  }
+
+  Ok(files)
+}
+
+/// A file a message is to hold whose bytes are no longer kept: its row alone, so the message names it as a file
+/// that is not there.
+pub async fn named_without_bytes(
+  db: &DatabaseConnection,
+  inbound: &Inbound,
+  id: &str,
+  name: &str,
+) -> Result<(), Fault> {
+  let kept = Kept {
+    kind: kind_of(&sent_type(name)),
+    source: name,
+    id,
+    stored: None,
+    summary: Some("not written: its bytes are no longer kept".to_owned()),
+  };
+
+  row(db, inbound, kept).await
+}
+
 /// The saved recording a voice note's message carries, where its file stands on the disk.
 pub async fn voice_path(db: &DatabaseConnection, room: i64, message: i64) -> Result<Option<String>, Fault> {
   let Some(row) = one(

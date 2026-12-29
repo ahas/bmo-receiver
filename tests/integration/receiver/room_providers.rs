@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use axum::{Router, http::StatusCode};
 use bmo_chat_client::{
-  ChatAccountWay, ChatCapability, ChatMember, ChatMessengerAccount, ChatModeStanding, ChatSend, ChatSent,
-  ChatVoice,
+  AlbumItem, ChatAccountWay, ChatCapability, ChatMember, ChatMessengerAccount, ChatModeStanding, ChatSend,
+  ChatSent, ChatVoice,
 };
 use bmo_receiver::chat::reply::{OutgoingReply, Voiceless, send_reply, voiceless};
 use bmo_receiver::receiver::wake::agents;
@@ -746,6 +746,91 @@ async fn a_forwarded_message_keeps_its_stored_picture_under_the_copy_and_carries
     "carried as a picture: {:?}",
     carried[0].send
   );
+}
+
+#[tokio::test]
+async fn a_forwarded_message_takes_the_files_kept_under_it_and_names_one_that_is_gone() {
+  let scratch = Scratch::new().await;
+  let (front, road) = front(&scratch).await;
+
+  front.standing.owner_speaking_on(&road).await;
+
+  let folder = front.data.path().join("collected/-200");
+
+  std::fs::create_dir_all(&folder).unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-200, 5, 55, 'someone', 1, 'one scan', 'record'), (-200, 6, 55, 'someone', 2, 'two files', 'record')"#,
+      vec![],
+    )
+    .await;
+
+  // A picture sent as a file, then two files of which the last is no longer on the disk.
+  for (message, id, name, bytes) in [
+    (5, "1", "scan.bmp", Some("BM one")),
+    (6, "1", "photo.png", Some("png two")),
+    (6, "2", "notes.txt", Some("words two")),
+    (6, "3", "gone.pdf", None),
+  ] {
+    let path = folder.join(format!("{message}-{name}"));
+
+    if let Some(bytes) = bytes {
+      std::fs::write(&path, bytes).unwrap();
+    }
+
+    scratch
+      .run(
+        r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "file_unique_id", "stored_path", "collected_at")
+           VALUES (-200, $1, 'someone', 'document', $2, $3, $4, 1)"#,
+        vec![i64::from(message).into(), name.into(), id.into(), path.to_string_lossy().into_owned().into()],
+      )
+      .await;
+  }
+
+  let mut copies = Vec::new();
+
+  for message in [5, 6] {
+    let path = format!("/rooms/-200/messages/{message}/forwards");
+    let (status, answer) = post(&front, &path, json!({ "to": ROOM, "account": OWNERS })).await;
+
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    copies.push(answer["id"].as_i64().unwrap());
+  }
+
+  let mut went = Vec::new();
+
+  for request in road.sent() {
+    match request.send {
+      ChatSend::Document {
+        file_name, bytes, ..
+      } => went.push((file_name, bytes.read().await.unwrap())),
+      ChatSend::Album { items, .. } => {
+        for item in items {
+          let AlbumItem::File(file) = item else { panic!("{item:?}") };
+
+          went.push((file.name, file.bytes.read().await.unwrap()));
+        }
+      }
+      other => panic!("not a send of files: {other:?}"),
+    }
+  }
+
+  assert_eq!(
+    went,
+    [("scan.bmp", "BM one"), ("photo.png", "png two"), ("notes.txt", "words two")]
+      .map(|(name, bytes)| (name.to_owned(), bytes.as_bytes().to_vec()))
+  );
+
+  let kept = scratch
+    .texts(&format!(
+      r#"SELECT "source" || ' ' || ("stored_path" IS NOT NULL)::text FROM "collected_items"
+         WHERE "chat_id" = {ROOM} AND "message_id" = {} ORDER BY "source""#,
+      copies[1]
+    ))
+    .await;
+
+  assert_eq!(kept, ["gone.pdf false", "notes.txt true", "photo.png true"]);
 }
 
 #[tokio::test]
