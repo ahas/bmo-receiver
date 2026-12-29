@@ -1,7 +1,8 @@
 //! The handoff a replaced session leaves its successor (docs/unified-bmo.md, 「Replacing the session」): before the
 //! agent's one session is ended it is asked one more round to write its handoff file under the data root, and the
 //! new session's first round opens on that file, on the receiver's transcript of the old session where it wrote
-//! nothing, and on the word that nothing was recovered only where neither stands, the owner told so once.
+//! nothing, and on the word that nothing was recovered only where neither stands, the owner told so once. A session
+//! the agency let go without asking it is followed by one opening on a file the receiver writes of its rooms.
 //! A session closed clean is asked one more round that consolidates its brain and folds with no handoff, and its
 //! successor's first round opens on no note at all.
 
@@ -22,9 +23,12 @@ use super::attach::answered_within;
 use super::doing::Doing;
 use super::loops::Looping;
 use super::notices::{self, Voiced};
+use super::overtime::moment;
 use super::progress::RunProgress;
-use crate::receiver::Receiver;
-use crate::{now_ms, rounds};
+use super::shape::Reading;
+use super::situation;
+use crate::receiver::{Receiver, rows};
+use crate::{Fault, now_ms, rounds};
 
 /// What the agency's asking for a handoff names (docs/api.md, 「Handoffs」): the room whose session is asked and
 /// whose line is told, the cause and the asker's account the line names, and whether the session closes clean,
@@ -315,6 +319,85 @@ pub async fn recorded(receiver: &Receiver, agent: &str, room: Option<i64>) -> No
     Ok(Some(kept)) => Note::Carried(kept),
     Ok(None) | Err(_) => Note::Lost,
   }
+}
+
+/// The note a fresh session opens on where the agency let `session` go without asking it for a handoff: the file the
+/// receiver writes of each room's situation note and latest messages — of `room` alone for a session of one room,
+/// else of the rooms the session has answered in — or, where there is nothing to write or it cannot be written, the
+/// recorded note of `kept_room`.
+pub async fn reopened(
+  receiver: &Receiver,
+  agent: &str,
+  session: &str,
+  room: Option<i64>,
+  kept_room: Option<i64>,
+) -> Note {
+  match write_reopened(receiver, agent, session, room).await {
+    Ok(Some(written)) => Note::Handed(written),
+    Ok(None) => recorded(receiver, agent, kept_room).await,
+    Err(why) => {
+      eprintln!("{agent}: the file its fresh session was to open on was not written: {why}");
+
+      recorded(receiver, agent, kept_room).await
+    }
+  }
+}
+
+async fn write_reopened(
+  receiver: &Receiver,
+  agent: &str,
+  session: &str,
+  room: Option<i64>,
+) -> Result<Option<Handoff>, String> {
+  let text = rooms_text(receiver, session, room).await.map_err(|why| why.detail)?;
+
+  if text.is_empty() {
+    return Ok(None);
+  }
+
+  let folder = folder(receiver.data_root().path(), agent);
+  let path = folder.join(format!("{}.md", now_ms()));
+
+  std::fs::create_dir_all(&folder)
+    .and_then(|()| std::fs::write(&path, text))
+    .map_err(|why| format!("{}: {why}", path.display()))?;
+
+  Ok(read(&path))
+}
+
+// Each room's part under its heading, a room with neither a note nor a message left out.
+async fn rooms_text(receiver: &Receiver, session: &str, room: Option<i64>) -> Result<String, Fault> {
+  let db = receiver.db();
+  let said = &HANDOVER.reopened;
+  let (rooms, count) = match room {
+    Some(chat_id) => (vec![chat_id], said.one_room_messages),
+    None => (rows::rooms_spoken_last(db, session, said.rooms).await?, said.messages_each),
+  };
+  let mut parts = Vec::new();
+
+  for chat_id in rooms {
+    let mut part = Vec::new();
+
+    if let Some((note, at)) = situation::read_at(db, chat_id).await? {
+      part.push(fill_marks(&said.situation, &[("at", &moment(at))]));
+      part.push(note);
+    }
+
+    let messages = rows::recent_messages(db, chat_id, count, "").await?;
+
+    if !messages.is_empty() {
+      part.push(said.recent.clone());
+      part.extend(Reading { receiver }.lines(&messages).await?);
+    }
+
+    if !part.is_empty() {
+      let heading = fill_marks(&said.room, &[("chat", &chat_id.to_string())]);
+
+      parts.push(format!("{heading}\n{}\n", part.join("\n")));
+    }
+  }
+
+  Ok(parts.join("\n"))
 }
 
 /// The note a fresh session opens on where the session it replaced left no handoff: the recorded one, the owner told

@@ -475,6 +475,26 @@ pub async fn session_saw<C: ConnectionTrait>(db: &C, session: &str, chat_id: i64
   Ok(one(db, sql, vec![session.into(), chat_id.into()]).await?.is_some())
 }
 
+/// The rooms a session has seen that were spoken in last, the latest first.
+pub async fn rooms_spoken_last(
+  db: &DatabaseConnection,
+  session: &str,
+  count: u64,
+) -> Result<Vec<i64>, Fault> {
+  let rows = all(
+    db,
+    &format!(
+      r#"SELECT "s"."chat_id" FROM "bmo_session_rooms" "s" JOIN "messages" "m" ON "m"."chat_id" = "s"."chat_id"
+         WHERE "s"."session_id" = $1 AND "m".{SPOKEN}
+         GROUP BY "s"."chat_id" ORDER BY MAX("m"."sent_at") DESC LIMIT $2"#
+    ),
+    vec![session.into(), i64::try_from(count).unwrap_or(i64::MAX).into()],
+  )
+  .await?;
+
+  Ok(rows.iter().map(|row| row.try_get("", "chat_id")).collect::<Result<_, _>>()?)
+}
+
 /// A supervisor added to those the room names; one it names already stays as it is.
 pub async fn add_supervisor<C: ConnectionTrait>(
   db: &C,

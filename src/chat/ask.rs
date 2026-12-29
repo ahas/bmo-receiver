@@ -1271,11 +1271,14 @@ impl Carry {
     let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
     let note = note.or_else(|| pending.as_ref().map(carried_note));
     // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
-    // — a room's own session on that room's — or on the word that nothing was recovered (docs/unified-bmo.md,
-    // 「Replacing the session」).
+    // — a room's own session on that room's — or on the word that nothing was recovered; one whose handoff the
+    // agency skipped on purpose opens on the file written of its rooms (docs/unified-bmo.md, 「Replacing the
+    // session」).
     let lost = match &note {
       None if standing.handoff_lost && !clean => Some(if standing.handoff_skipped {
-        handoff::recorded(receiver, agent, kept_room).await
+        let room = Lane::of_key(agent).room().or((!unified).then_some(chat_id));
+
+        handoff::reopened(receiver, agent, &session.id, room, kept_room).await
       } else {
         handoff::fallback(receiver, agent, kept_room, SessionReason::Asked).await
       }),

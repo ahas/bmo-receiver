@@ -17,6 +17,7 @@ use bmo_receiver::chat::handoff::pending_key;
 use bmo_receiver::chat::instructions::{Queued, deliver_pending, queue};
 use bmo_receiver::chat::lane::Lane;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::situation;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Inbound, Room};
@@ -30,7 +31,7 @@ use tower::ServiceExt;
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{timings, until};
 use crate::integration::common::queue::{Front, RECEIVER_TOKEN, TOKEN, added_room, get, post, put, stood};
-use crate::integration::common::session::{StandInSession, writing_handoff};
+use crate::integration::common::session::{StandInSession, session_words, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
 };
@@ -285,6 +286,68 @@ async fn the_handoff_asked_by_an_own_room_s_session_id_is_that_lane_s_and_answer
     None,
     "nothing is kept for the main lane"
   );
+}
+
+#[tokio::test]
+async fn a_skipped_handoff_of_an_own_room_s_session_carries_that_room_alone() {
+  let scratch = Scratch::new().await;
+
+  crate::integration::common::session::no_stages(scratch.db()).await;
+
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").owners(OWNER).holding(&[OWN]));
+  let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
+  let session = Arc::new(StandInSession::new("agent-a@own--5", "Answered."));
+  let receiver = standing.receiver.clone();
+  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+  let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
+
+  agent.row.insert("sessionScope".to_owned(), json!("agent"));
+  standing.agency.registering(vec![agent]);
+  standing.agency.carrying_on(session.clone());
+  receiver.hold_runner(Arc::new(runner.clone()));
+  own_program::set(receiver.db(), OWN, true, 1).await.unwrap();
+
+  situation::write(receiver.db(), OWN, "the shed is half painted", None).await.unwrap();
+  situation::write(receiver.db(), SHARED, "the fence is down", None).await.unwrap();
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES ($1, 1, 11, 'tester', 1760000001000, 'words in the room of its own', 'road-a')"#,
+      vec![OWN.into()],
+    )
+    .await;
+  // Another room seen under the same session id, as only a session across rooms would carry it.
+  scratch
+    .run(r#"INSERT INTO "bmo_session_rooms" VALUES ('agent-a@own--5', $1)"#, vec![SHARED.into()])
+    .await;
+  scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES ($1, 5, 11, 'tester', 1760000000000, 'words about the fence', 'road-a')"#,
+      vec![SHARED.into()],
+    )
+    .await;
+  session.handoff_lost(true);
+  session.handoff_skipped(true);
+
+  let message = said(OWN, 1, "words in the room of its own");
+
+  bmo_receiver::receiver::Runner::hand(&runner, AGENT, &[], &message, room(OWN), false, false).await;
+  until("the round's end", || {
+    !session.prompts().is_empty() && runner.idle() && !session.working()
+  })
+  .await;
+
+  let prompts = session.prompts();
+  let path = session_words(&prompts[0])
+    .and_then(|words| words.strip_prefix("new session, handoff "))
+    .unwrap_or_else(|| panic!("no file is named: {}", prompts[0]));
+  let written = std::fs::read_to_string(path).unwrap();
+
+  assert!(written.contains("the shed is half painted"), "{written}");
+  assert!(written.contains("words in the room of its own"), "{written}");
+  assert!(!written.contains("fence"), "another room's words are carried: {written}");
 }
 
 const OTHER: &str = "agent-b";

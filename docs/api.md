@@ -1157,7 +1157,7 @@ it for every server; the owner cannot be taken out.
 
 | Route | Body | Answers |
 |---|---|---|
-| `POST /handoffs/{sessionId}` | `reason`, `room?`, `cause?`, `by?`, `clean?`, `ask?` | 200 `path`, `bytes`: the handoff file the standing session wrote; 204 where there is no session to ask, it wrote nothing, was asked to start clean, or was not asked |
+| `POST /handoffs/{sessionId}` | `reason`, `room?`, `cause?`, `by?`, `clean?`, `ask?`, `line?` | 200 `path`, `bytes`: the handoff file the standing session wrote; 204 where there is no session to ask, it wrote nothing, was asked to start clean, or was not asked |
 
 - **`sessionId` names the session asked about, as the agency names it:** the supervisor's name for its main
   session, its one session across rooms or its sessions of the rooms it keeps one in, and
@@ -1186,14 +1186,16 @@ it for every server; the owner cannot be taken out.
   made the handover itself, as it does for a room's own session: the receiver writes the room's line alone, at
   once, waiting on no round and no asking in line, and answers 204; with `clean: true` it also lets go whatever
   was kept for the fresh session and has its first send open on no note, as a clean asking does. `ask` absent
-  or true asks.
+  or true asks. With `line: false` beside `ask: false` no line is written, and everything else the asking does
+  stands: the agency sends it for a handover nobody in the room is to see. `line` is read with `ask: false`
+  alone.
 - **A room is told of it in one line,** `session-handed-over`, kept in the record alone of one room and sent to no
   chat service (`docs/unified-bmo.md`, 「The room's line」). `cause`, one of the `HandoverCause` kinds
   (`docs/codes.md`), is the cause the line names, and a word that is none, or none given, names `other`; `by`,
   the account key of the person who asked, is named by the line where given. An asking of the agent's one
   session across rooms tells it once the asking is done, whether or not a standing session was there to ask
   and whether or not it wrote anything: in `room`, else the room of the round under way the asking stood behind,
-  else the agent's own room or the private room of the account owning it. An asking with `ask: false` tells it for either kind of session: in `room`,
+  else the agent's own room or the private room of the account owning it. An asking with `ask: false` and no `line: false` tells it for either kind of session: in `room`,
   else the agent's own room or the private room of the account owning it. An asking of a room's own session with `ask` true tells nothing, since the
   agency tells that handover with `ask: false` once it has made it. An asking answered by the handoff kept within
   `again_minutes`, and one made from inside the handoff under way, tell nothing. Nothing of the room's record is

@@ -3265,7 +3265,8 @@ export interface components {
          *     whose session is asked where the agent keeps one in each room, and the room the line is told in; the cause that
          *     line names, a `HandoverCause` kind, `other` where none is named, and the account key of the person who asked,
          *     where one did. `clean` asks the session to consolidate and close with no handoff, so the fresh session opens on
-         *     no note; `ask` false asks no session at all and tells the room's line alone.
+         *     no note; `ask` false asks no session at all and tells the room's line alone, and `line` false beside it tells no
+         *     line either.
          */
         HandoffAsked: {
             ask?: boolean | null;
@@ -3273,6 +3274,7 @@ export interface components {
             by?: number | null;
             cause?: string | null;
             clean?: boolean | null;
+            line?: boolean | null;
             reason: string;
             /** Format: int64 */
             room?: number | null;

@@ -1437,7 +1437,7 @@
         "type": "object"
       },
       "HandoffAsked": {
-        "description": "A handoff the agency asks for ahead of a fresh session it opens for an agent that had one: why, and the room\nwhose session is asked where the agent keeps one in each room, and the room the line is told in; the cause that\nline names, a `HandoverCause` kind, `other` where none is named, and the account key of the person who asked,\nwhere one did. `clean` asks the session to consolidate and close with no handoff, so the fresh session opens on\nno note; `ask` false asks no session at all and tells the room's line alone.",
+        "description": "A handoff the agency asks for ahead of a fresh session it opens for an agent that had one: why, and the room\nwhose session is asked where the agent keeps one in each room, and the room the line is told in; the cause that\nline names, a `HandoverCause` kind, `other` where none is named, and the account key of the person who asked,\nwhere one did. `clean` asks the session to consolidate and close with no handoff, so the fresh session opens on\nno note; `ask` false asks no session at all and tells the room's line alone, and `line` false beside it tells no\nline either.",
         "properties": {
           "ask": {
             "type": [
@@ -1459,6 +1459,12 @@
             ]
           },
           "clean": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "line": {
             "type": [
               "boolean",
               "null"

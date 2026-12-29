@@ -38,11 +38,14 @@ pub struct Asked {
   by: Option<i64>,
   #[serde(default)]
   clean: bool,
-  #[serde(default = "asks")]
+  #[serde(default = "yes")]
   ask: bool,
+  // Read only where `ask` is false.
+  #[serde(default = "yes")]
+  line: bool,
 }
 
-fn asks() -> bool {
+fn yes() -> bool {
   true
 }
 
@@ -52,7 +55,8 @@ fn asks() -> bool {
 /// that send ends. An asking while a handoff of the same agent is under way waits for it in line, and is then
 /// answered by the handoff kept, as an asking again within the policy's span is; one made while that handoff send
 /// waits on the agency comes from inside it and is answered 204 at once. An asking still waiting as the service is
-/// told to stop is answered 503 `stopping`. An asking that asks no session tells the room's line alone, at once.
+/// told to stop is answered 503 `stopping`. An asking that asks no session tells the room's line alone, at once, and
+/// none at all where it says `line` false.
 pub async fn hand_off(
   State(served): State<Served>,
   Path(session): Path<String>,
@@ -88,10 +92,9 @@ pub async fn hand_off(
     clean: asked.clean,
   };
 
-  // A handover the agency made itself, or one no standing program is left to ask for, is told in the room's line
-  // alone, asking no session.
+  // A handover the agency made itself, or one no standing program is left to ask for, asks no session.
   if !asked.ask {
-    told_alone(receiver, &agent, asked.reason.trim(), request).await;
+    told_alone(receiver, &agent, asked.reason.trim(), request, asked.line).await;
 
     return Ok(StatusCode::NO_CONTENT.into_response());
   }
@@ -126,16 +129,24 @@ fn cause_of(named: Option<&str>) -> HandoverCause {
     .unwrap_or(HandoverCause::Other)
 }
 
-// The room's line of a handover no session is asked about, in the room the asking named, else the owner's private
-// room; asked clean, the agent's fresh session opens on no note.
-async fn told_alone(receiver: &crate::receiver::Receiver, agent: &str, reason: &str, request: Request) {
+// A handover no session is asked about: where `line` says so, the room's line in the room the asking named, else
+// the owner's private room; asked clean, the agent's fresh session opens on no note.
+async fn told_alone(
+  receiver: &crate::receiver::Receiver,
+  agent: &str,
+  reason: &str,
+  request: Request,
+  line: bool,
+) {
   println!("{agent}: a handover the agency tells without asking a session ({reason})");
 
   if request.clean {
     kept_clean(receiver, agent, request).await;
   }
 
-  handed_over::handed_off(receiver, agent, request.room, request.cause, request.by).await;
+  if line {
+    handed_over::handed_off(receiver, agent, request.room, request.cause, request.by).await;
+  }
 }
 
 // The agent's fresh session marked to start clean, of the session the asking names: its one session, or its

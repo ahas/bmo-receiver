@@ -165,8 +165,8 @@
   session opened afresh and not yet through its first send — says nothing of the road and replaces nothing. The agency carries the replacement as the session's provider declares.
   A full session whose provider hands it over by its own note (`providers.toml`, `handover = "handoff"`) is not
   folded: the owner's word to start it afresh is written for it, with the reason `full`, and its next send
-  replaces it. A cache lifetime passed replaces nothing: the next send resumes the session, and the provider
-  reads its prefix again.
+  replaces it. A cache lifetime passed makes the receiver replace nothing: its next send resumes the session the
+  agency holds, and the provider reads its prefix again.
 - **A replacement never stands between a question and its answer.** A session that cannot take the send — its
   road moved, its window full, its model replaced on its own — is replaced ahead of the send. For every other
   reason (its head moved, no record of its head, a handover asked
@@ -182,8 +182,11 @@
   stands on the head as it now is. A session whose agency state names a replacement the agency owes
   (`replacementOwed`) is left to the agency, whose handoff request settles whatever the receiver owes: the
   receiver makes none of its own, neither ahead of a send nor once the agent is quiet.
-- **A handoff the agency skipped on purpose** (`handoffSkipped`) leaves the fresh session opening as one whose
-  handoff was lost does, on the transcript, but nobody is told of lost memory.
+- **A handoff the agency skipped on purpose** (`handoffSkipped`) leaves the fresh session opening on a file the
+  receiver writes among the handoffs: for each room its situation note with when that was written, and its latest
+  messages of both sides. A session of one room carries that room alone; a session across rooms carries the rooms
+  it answered in that were spoken in last (`handover.toml`, `[reopened]`). Where there is nothing to write or the
+  file cannot be written it opens on the transcript. Nobody is told of lost memory.
 - **The sends of a handover say so** (`handoff`): the situation notes written ahead of it and the closing send.
 - **The closing send says nothing into its room:** a send it asks there is refused `closing` (`docs/api.md`,
   「Sends」).
@@ -355,7 +358,8 @@
   of a room's own session itself, and opens a fresh one-session program where no standing program was there to
   ask; for each it asks the receiver with `ask: false`, naming the exact cause (`reset`, `road`, `documents`,
   `full` or `other`), the room, and the asker's account where one asked. The receiver asks no session and writes
-  the line at once, in the room named, else the agent's own room or the private room of the account owning it. A generation the agency opens under a
+  the line at once, in the room named, else the agent's own room or the private room of the account owning it.
+  A handover nobody in the room is to see is asked with `line: false` beside it, and writes none. A generation the agency opens under a
   room's own session tells nothing of itself when a send finds it: that send releases what the ended generation
   held (「Replacing the session」 above), and the line is the agency's asking's alone, so no handover is told
   twice.

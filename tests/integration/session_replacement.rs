@@ -7,12 +7,14 @@
 //! owner told so. A session that cannot take the send — the owner's word on a model replaced on its own, a full
 //! window — is replaced ahead of it.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use bmo_chat_client::ChatSend;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::owed_replacement;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::situation;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Context;
 
@@ -413,18 +415,57 @@ async fn a_session_the_agency_opened_without_its_handoff_and_no_transcript_opens
 }
 
 #[tokio::test]
-async fn a_handoff_the_agency_skipped_opens_on_the_transcript_and_tells_the_owner_nothing() {
+async fn a_handoff_the_agency_skipped_opens_on_a_file_of_the_rooms_and_tells_the_owner_nothing() {
   let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+  let db = unified.scratch.db();
 
   unified.round(1, "the first words").await;
+  situation::write(db, OWNER, "a reply about the garden is owed", None).await.unwrap();
+  // The agent's side of the talk, as its send would record it.
+  unified
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "agent_name")
+         VALUES ($1, 9, 'Agent A', 1760000009000, 'the gate is mended', 'road-a', 'agent-a')"#,
+      vec![OWNER.into()],
+    )
+    .await;
+  // Another room the one session answered in.
+  unified
+    .scratch
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+         VALUES (-7, 5, 11, 'tester', 1760000000000, 'words about the fence', 'road-a')"#,
+      vec![],
+    )
+    .await;
+  unified
+    .scratch
+    .run(r#"INSERT INTO "bmo_session_rooms" VALUES ($1, -7)"#, vec![SESSION.into()])
+    .await;
   unified.session.handoff_lost(true);
   unified.session.handoff_skipped(true);
   unified.round(2, "the second words").await;
 
   let prompts = unified.session.prompts();
   let first = prompts.last().unwrap();
+  let path = session_words(first)
+    .and_then(|words| words.strip_prefix("new session, handoff "))
+    .unwrap_or_else(|| panic!("no file is named: {first}"));
 
-  assert_eq!(session_words(first), Some("new session, no handoff"), "{first}");
+  assert!(Path::new(path).starts_with(unified.data.path().join("handoffs").join(AGENT)), "{path}");
+
+  let written = std::fs::read_to_string(path).unwrap();
+
+  for part in [
+    "a reply about the garden is owed",
+    "the first words",
+    "the gate is mended",
+    "words about the fence",
+  ] {
+    assert!(written.contains(part), "{part} is missing: {written}");
+  }
+
   assert!(unified.lost_notices().await.is_empty());
 }
 

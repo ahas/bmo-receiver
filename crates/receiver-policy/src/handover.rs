@@ -27,6 +27,19 @@ pub struct Notes {
   pub lost: String,
 }
 
+/// The file written for a session let go without being asked: how much of which rooms it carries, and the lines
+/// heading a room, its situation note (`{at}`) and its messages.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reopened {
+  pub one_room_messages: u64,
+  pub rooms: u64,
+  pub messages_each: u64,
+  pub room: String,
+  pub situation: String,
+  pub recent: String,
+}
+
 /// The kind of the notice the owner is queued where nothing of a replaced session could be carried over.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,6 +58,7 @@ pub struct Handover {
   pub folder: String,
   /// The name the newest handoff is copied to.
   pub latest: String,
+  pub reopened: Reopened,
   pub transcript: Transcript,
   pub chat: Notes,
   pub lost_notice: LostNotice,

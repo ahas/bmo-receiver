@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::cache::{owe_replacement, owed_replacement};
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::handoff::{carried_key, clean_key, lost_key, pending_key};
 use bmo_receiver::chat::runner::Runner;
@@ -16,6 +17,7 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Context;
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
+use receiver_codes::SessionReason;
 use receiver_policy::handover::HANDOVER;
 use serde_json::{Value, json};
 
@@ -254,6 +256,24 @@ async fn an_asking_that_asks_no_session_tells_the_line_alone_and_touches_no_othe
   assert!(stood.kept(&clean_key(AGENT, Some(OTHER))).await.is_some());
   assert_eq!(stood.lines(OTHER).await.len(), 2);
   assert_eq!(stood.lines(OTHER).await[1], handed(json!({ "agent": AGENT, "cause": "reset" })));
+}
+
+#[tokio::test]
+async fn an_asking_that_asks_no_session_and_tells_no_line_still_settles_the_replacement_owed() {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "Here.").at_generation(3));
+  let stood = Stood::new(session.clone(), true).await;
+  let db = stood.scratch.db();
+
+  owe_replacement(db, AGENT, SessionReason::Prefix).await.unwrap();
+
+  let (status, body) = stood
+    .asked(json!({ "reason": "gone cold", "room": OTHER, "ask": false, "line": false }))
+    .await;
+
+  assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+  assert!(session.prompts().is_empty(), "no session was asked");
+  assert!(stood.lines(OTHER).await.is_empty() && stood.lines(OWNER).await.is_empty());
+  assert_eq!(owed_replacement(db, AGENT).await.unwrap(), None);
 }
 
 #[tokio::test]
