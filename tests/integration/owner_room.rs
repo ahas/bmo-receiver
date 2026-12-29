@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use bmo_chat_client::ChatVoice;
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use tempfile::tempdir;
 
 use bmo_receiver::accounts::{keep_private, private_room_found, private_to_administrator};
@@ -16,6 +17,7 @@ use bmo_receiver::relations::room_synced;
 use bmo_receiver::store::settings;
 
 use crate::integration::common::Scratch;
+use crate::integration::common::helpers::blocked;
 use crate::integration::common::units::{AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, unrun};
 
 const PRIVATE: i64 = -9_000_000_000_010;
@@ -193,6 +195,38 @@ async fn a_room_number_once_given_is_never_given_again_and_stays_below_every_roo
     first - 2,
     "the record numbers within its own range"
   );
+}
+
+// Each pair asks while the mark both write is held, so neither is kept before the other asks.
+#[tokio::test]
+async fn room_and_sender_numbers_asked_for_at_once_are_each_given_once() {
+  use bmo_receiver::roads::record::{next_room, next_sender};
+
+  let scratch = Scratch::unseeded().await;
+  let db = scratch.db();
+  let hold = async |key: &str| {
+    let held = db.begin().await.unwrap();
+    held
+      .execute_unprepared(&format!(
+        r#"INSERT INTO "settings" ("key", "value") VALUES ('{key}', '0')
+           ON CONFLICT ("key") DO UPDATE SET "value" = "settings"."value""#
+      ))
+      .await
+      .unwrap();
+    held
+  };
+  let release = async |held: sea_orm::DatabaseTransaction| {
+    blocked(&scratch, 2).await;
+    held.commit().await.unwrap();
+  };
+
+  let held = hold("record_room_mark").await;
+  let (one, other, ()) = tokio::join!(next_room(db), next_room(db), release(held));
+  assert_ne!(one.unwrap(), other.unwrap());
+
+  let held = hold("record_sender_mark").await;
+  let (one, other, ()) = tokio::join!(next_sender(db, "record"), next_sender(db, "record"), release(held));
+  assert_ne!(one.unwrap(), other.unwrap());
 }
 
 #[tokio::test]

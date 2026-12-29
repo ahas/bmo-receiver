@@ -3,7 +3,7 @@
 //! among the roads so a round and a send can name it. A word a road numbered is kept under the road's number; one no
 //! road numbered takes the record's own, counting down from minus one, so it never meets a number a platform gave.
 
-use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde_json::Value;
 use std::path::Path;
 
@@ -13,41 +13,22 @@ use crate::receiver::{Inbound, News, agent_pictures, line_words, resends, rows, 
 use crate::{Fault, now_ms, one, run};
 
 /// The number the next word kept in a room takes: one below every number the room has held, so a number whose
-/// message left the record is never handed out again.
+/// message left the record is never handed out again. It is read and kept in one statement, so no two askers are
+/// answered the same number.
 pub async fn next_number(db: &DatabaseConnection, chat_id: i64) -> Result<i64, Fault> {
-  let transaction = db.begin().await.map_err(Fault::from)?;
-  let least: Option<i64> = one(
-    &transaction,
-    r#"SELECT MIN("message_id") AS "least" FROM "messages" WHERE "chat_id" = $1"#,
+  let row = one(
+    db,
+    r#"INSERT INTO "message_number_marks" ("chat_id", "lowest")
+       VALUES ($1, LEAST(0, (SELECT MIN("message_id") FROM "messages" WHERE "chat_id" = $1)) - 1)
+       ON CONFLICT ("chat_id") DO UPDATE
+       SET "lowest" = LEAST("message_number_marks"."lowest" - 1, excluded."lowest")
+       RETURNING "lowest""#,
     vec![chat_id.into()],
   )
   .await?
-  .map(|row| row.try_get("", "least"))
-  .transpose()
-  .map_err(Fault::from)?
-  .flatten();
-  let lowest: i64 = one(
-    &transaction,
-    r#"SELECT "lowest" FROM "message_number_marks" WHERE "chat_id" = $1"#,
-    vec![chat_id.into()],
-  )
-  .await?
-  .map(|row| row.try_get("", "lowest"))
-  .transpose()
-  .map_err(Fault::from)?
-  .unwrap_or(0);
-  let number = least.unwrap_or(0).min(lowest).min(0) - 1;
+  .ok_or_else(|| Fault::new(format!("room {chat_id} was given no message number")))?;
 
-  run(
-    &transaction,
-    r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES ($1, $2)
-       ON CONFLICT ("chat_id") DO UPDATE SET "lowest" = LEAST("message_number_marks"."lowest", excluded."lowest")"#,
-    vec![chat_id.into(), number.into()],
-  )
-  .await?;
-  transaction.commit().await.map_err(Fault::from)?;
-
-  Ok(number)
+  row.try_get("", "lowest").map_err(Fault::from)
 }
 
 /// The number a road gave an agent as its rooms were stood up, where it gave one.
@@ -141,69 +122,73 @@ pub const ROOM_MARK: &str = "record_room_mark";
 
 /// The number the next room the record stands up takes, a console room or the owner's private room (docs/rooms.md,
 /// 「A room's number」): below every room number the store holds anywhere and below the lowest the record ever gave,
-/// which it keeps, so a number once given is never given again.
+/// which it keeps in the same statement, so a number once given is never given again.
 pub async fn next_room(db: &DatabaseConnection) -> Result<i64, Fault> {
   let (top, bottom) = (ROADS.record.rooms_from, ROADS.record.rooms_to);
-  let least = one(
+  let next = next_mark(
     db,
-    r#"SELECT MIN("least") AS "least" FROM (
-         SELECT MIN("chat_id") AS "least" FROM "provider_rooms" WHERE "chat_id" BETWEEN $2 AND $1
-         UNION ALL SELECT MIN("chat_id") FROM "messages" WHERE "chat_id" BETWEEN $2 AND $1
-         UNION ALL SELECT MIN("chat_id") FROM "chat_titles" WHERE "chat_id" BETWEEN $2 AND $1
-         UNION ALL SELECT MIN("chat_id") FROM "room_providers" WHERE "chat_id" BETWEEN $2 AND $1
-         UNION ALL SELECT MIN("chat_id") FROM "bmo_rooms" WHERE "chat_id" BETWEEN $2 AND $1
-       ) AS "held""#,
-    vec![top.into(), bottom.into()],
+    r#"INSERT INTO "settings" ("key", "value")
+       SELECT $1, (LEAST($2 + 1, MIN("least")) - 1)::text FROM (
+         SELECT MIN("chat_id") AS "least" FROM "provider_rooms" WHERE "chat_id" BETWEEN $3 AND $2
+         UNION ALL SELECT MIN("chat_id") FROM "messages" WHERE "chat_id" BETWEEN $3 AND $2
+         UNION ALL SELECT MIN("chat_id") FROM "chat_titles" WHERE "chat_id" BETWEEN $3 AND $2
+         UNION ALL SELECT MIN("chat_id") FROM "room_providers" WHERE "chat_id" BETWEEN $3 AND $2
+         UNION ALL SELECT MIN("chat_id") FROM "bmo_rooms" WHERE "chat_id" BETWEEN $3 AND $2
+       ) AS "held"
+       ON CONFLICT ("key") DO UPDATE
+       SET "value" = LEAST("settings"."value"::bigint - 1, excluded."value"::bigint)::text
+       RETURNING "value""#,
+    vec![ROOM_MARK.into(), top.into(), bottom.into()],
   )
-  .await?
-  .and_then(|row| row.try_get::<Option<i64>>("", "least").ok().flatten());
-  let mark = crate::store::settings::get(db, ROOM_MARK)
-    .await?
-    .and_then(|held| held.trim().parse::<i64>().ok());
-  let next = least.into_iter().chain(mark).fold(top + 1, i64::min) - 1;
+  .await?;
 
   if next < bottom {
     return Err(Fault::new(format!("the record's room numbers, {top} down to {bottom}, are spent")));
   }
 
-  crate::store::settings::set(db, ROOM_MARK, &next.to_string()).await?;
-
   Ok(next)
 }
 
-/// The settings key the lowest sender number the record gave a person whose row has since been taken is kept under.
+/// The settings key the lowest sender number the record ever gave or saw taken is kept under.
 pub const SENDER_MARK: &str = "record_sender_mark";
 
 /// The sender number an agent's words are filed under in a room the record stands up: below every number the road
-/// has given, and below the lowest one whose row has been taken, so a number once given is never given again.
+/// has given and below the lowest the record ever gave or saw taken, which it keeps in the same statement, so a
+/// number once given is never given again.
 pub async fn next_sender(db: &DatabaseConnection, road: &str) -> Result<i64, Fault> {
-  let least = one(
+  next_mark(
     db,
-    r#"SELECT MIN("sender_id") AS "least" FROM "provider_users" WHERE "provider" = $1"#,
-    vec![road.into()],
+    r#"INSERT INTO "settings" ("key", "value")
+       SELECT $1, (LEAST(0, MIN("sender_id")) - 1)::text FROM "provider_users" WHERE "provider" = $2
+       ON CONFLICT ("key") DO UPDATE
+       SET "value" = LEAST("settings"."value"::bigint - 1, excluded."value"::bigint)::text
+       RETURNING "value""#,
+    vec![SENDER_MARK.into(), road.into()],
   )
   .await
-  .unwrap_or(None);
-  let least: i64 = least.map(|row| row.try_get::<i64>("", "least").unwrap_or(0)).unwrap_or(0);
-  let mark = sender_mark(db).await?.unwrap_or(0);
-
-  Ok(least.min(mark).min(0) - 1)
 }
 
-/// The lowest sender number whose person's row was taken, where one was.
-pub async fn sender_mark(db: &impl ConnectionTrait) -> Result<Option<i64>, Fault> {
-  Ok(
-    crate::store::settings::get(db, SENDER_MARK)
-      .await?
-      .and_then(|held| held.trim().parse::<i64>().ok()),
-  )
+// The number a statement that lowers a settings mark answers.
+async fn next_mark(db: &DatabaseConnection, sql: &str, values: Vec<sea_orm::Value>) -> Result<i64, Fault> {
+  let row = one(db, sql, values).await?.ok_or_else(|| Fault::new("the record gave no number"))?;
+  let value: String = row.try_get("", "value").map_err(Fault::from)?;
+
+  value
+    .parse()
+    .map_err(|_| Fault::new(format!("the record's number mark {value} is no number")))
 }
 
 /// A sender number whose person's row is taken kept as given, so it is never handed out again.
 pub async fn keep_sender_mark(db: &impl ConnectionTrait, sender: i64) -> Result<(), Fault> {
-  let lowest = sender_mark(db).await?.map_or(sender, |mark| mark.min(sender));
-
-  crate::store::settings::set(db, SENDER_MARK, &lowest.to_string()).await
+  run(
+    db,
+    r#"INSERT INTO "settings" ("key", "value") VALUES ($1, $2)
+       ON CONFLICT ("key") DO UPDATE
+       SET "value" = LEAST("settings"."value"::bigint, excluded."value"::bigint)::text"#,
+    vec![SENDER_MARK.into(), sender.to_string().into()],
+  )
+  .await
+  .map(drop)
 }
 
 /// An act the record keeps on one of a room's messages (docs/messages.md, 「What an agent can send back」).

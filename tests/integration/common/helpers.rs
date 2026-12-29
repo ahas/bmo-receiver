@@ -364,3 +364,17 @@ pub async fn written(front: &Front, room: i64) {
 
   panic!("the relations of room {room} were never written");
 }
+
+// Waits, bounded, until `count` statements stand waiting for a lock a test holds on a row.
+pub async fn blocked(scratch: &Scratch, count: usize) {
+  let asked = r#"SELECT "pid"::text FROM pg_stat_activity
+    WHERE "datname" = current_database() AND "wait_event_type" = 'Lock'"#;
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while scratch.texts(asked).await.len() < count {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await;
+
+  assert!(waited.is_ok(), "{count} statements never came to wait");
+}

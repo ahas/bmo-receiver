@@ -15,12 +15,14 @@ use bmo_receiver::chat::talk_report::{self, Sending};
 use bmo_receiver::chat::{live, talk_lane};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
-use bmo_receiver::roads::providers;
+use bmo_receiver::receiver::speech::KeptLine;
+use bmo_receiver::roads::providers::{self, Carried};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::roads::ROADS;
 use room_calls::sends::Asker;
+use sea_orm::{ConnectionTrait, TransactionTrait};
 
-use crate::integration::common::helpers::{traces, until};
+use crate::integration::common::helpers::{blocked, traces, until};
 use crate::integration::common::queue::{Front, TOKEN, get, post, put, remove, stood_on};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, registration, stand_in_marks};
 use crate::integration::common::{Scratch, kept_private_to};
@@ -1462,4 +1464,65 @@ async fn a_talks_hand_over_tells_no_devices_speech() {
 
   assert!(told.contains("turn the light on") && told.contains("Knock"), "{told}");
   assert!(!told.contains("Background speech"), "{told}");
+}
+
+// Both words ask for the room's next number while its mark is held, so neither is kept before the other asks.
+#[tokio::test]
+async fn a_persons_words_kept_at_once_with_the_agents_stay_theirs_as_the_agents_are_taken_back() {
+  let (scratch, front) = front().await;
+  let (_, talk) = opened(&front, ROOM).await;
+  let talk = talk["talk"].as_str().unwrap().to_owned();
+  let held = scratch.db().begin().await.unwrap();
+  held
+    .execute_unprepared(
+      r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES (-600, 0)
+         ON CONFLICT ("chat_id") DO UPDATE SET "lowest" = "message_number_marks"."lowest""#,
+    )
+    .await
+    .unwrap();
+
+  let line = KeptLine {
+    chat_id: ROOM,
+    text: "the agent's words",
+    reply_to: None,
+    sent: None,
+    agent: Some(AGENT),
+    voice: None,
+    line: None,
+    files_follow: false,
+  };
+  let receiver = front.receiver();
+  let speech = receiver.speech();
+  let heard = said("the person's words", None);
+  let (person, agent, ()) = tokio::join!(
+    sent(&front, ROOM, &talk, &heard, &[]),
+    speech.kept_uncarried(&line, Carried::words(line.text)),
+    async {
+      blocked(&scratch, 2).await;
+      held.commit().await.unwrap();
+    },
+  );
+
+  assert_eq!(person.0, StatusCode::OK, "{}", person.1);
+  let (person, agent) = (person.1["messageId"].as_i64().unwrap(), agent.unwrap().message_id);
+  assert_ne!(person, agent);
+
+  live::keep_taken_back(scratch.db(), ROOM, &[agent]).await.unwrap();
+
+  let row = |number: i64| {
+    format!(
+      r#"SELECT concat_ws('|', "kind", "sender_name", "transcript", COALESCE("agent_name", 'no agent'),
+                          CASE WHEN "deleted_at" IS NULL THEN 'standing' ELSE 'deleted' END)
+         FROM "messages" WHERE "chat_id" = -600 AND "message_id" = {number}"#
+    )
+  };
+  assert_eq!(scratch.texts(&row(person)).await, ["live|Someone|the person's words|no agent|standing"]);
+  assert_eq!(
+    scratch
+      .texts(&format!(
+        r#"SELECT "kind" FROM "messages" WHERE "chat_id" = -600 AND "message_id" = {agent}"#
+      ))
+      .await,
+    [live::TAKEN_BACK]
+  );
 }

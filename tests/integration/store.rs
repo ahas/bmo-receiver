@@ -2,16 +2,17 @@
 //! as it stands, the settings rows, and a statement prepared before a migration moved its table run again on the
 //! same pooled connection (`docs/store.md`).
 
+use bmo_receiver::roads::record::next_number;
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, ANSWERED_SENDER, AVATAR_ROOMS, BASELINE, BEFORE, BRAIN_SIGNALS,
   BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS,
   INSTRUCTION_LANE, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED,
   LINE_WORDS, LINE_WORDS_ASKED, LISTINGS, LIVE_PARTS, LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE,
-  MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS, QUOTED_PASSAGE,
-  READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES,
-  ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED,
-  SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES, TALK_REVIEWS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES,
-  UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
+  MESSAGE_PLACE, MESSAGE_READER, MIXED_LINES, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS,
+  QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING,
+  ROOM_MOVES, ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF,
+  SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES, TALK_REVIEWS, UNDELIVERED,
+  UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
 };
 use bmo_receiver::store::{one, settings};
 use sea_orm::ConnectionTrait;
@@ -382,6 +383,102 @@ async fn the_lines_taken_back_before_the_mark_are_marked() {
   );
 }
 
+// A database as it stood before the mixed lines were told apart, holding these rows.
+async fn before_the_mixed_lines(rows: &[&str]) -> Scratch {
+  let database = Scratch::blank().await;
+  let before = Migrator::migrations().iter().position(|step| step.name() == MIXED_LINES).unwrap() as u32;
+
+  Migrator::up(database.db(), Some(before)).await.unwrap();
+  for sql in rows {
+    database.run(sql, vec![]).await;
+  }
+  database
+}
+
+// A store with no line to tell apart: an agent's line taken back, one from before the talks kept how they were
+// said, and a taken back line with a part's sound but no other part of its talk.
+#[tokio::test]
+async fn a_store_with_no_mixed_line_comes_out_as_it_was() {
+  let database = before_the_mixed_lines(&[
+    r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name", "kind", "deleted_at", "voice_state", "live")
+       VALUES (-1, -1, 9, 'a', 1000, 'words', 'record', 'agent-a', 'live-taken-back', 2000, NULL, NULL),
+              (-1, -2, 9, 'a', 1000, 'words', 'record', 'agent-a', 'live', NULL, NULL, NULL),
+              (-2, -1, 9, 'a', 1000, 'words', 'record', 'agent-a', 'live-taken-back', 2000, 'heard', '{"talk":"a-talk"}')"#,
+    r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES (-1, -7)"#,
+  ])
+  .await;
+  let held = r#"SELECT to_jsonb(m)::text FROM "messages" m
+    UNION ALL SELECT to_jsonb(k)::text FROM "message_number_marks" k ORDER BY 1"#;
+  let stood = database.texts(held).await;
+
+  migrate(database.db()).await.unwrap();
+
+  assert_eq!(database.texts(held).await, stood);
+}
+
+// In room -1 the mixed line follows another part; in room -2 it is its talk's first, has no number of the
+// hearing's, and its room has given numbers lower than any it holds.
+#[tokio::test]
+async fn a_line_holding_a_persons_words_and_an_agents_is_told_apart() {
+  let database = before_the_mixed_lines(&[
+    r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "transcript", "via", "kind", "live")
+       VALUES (-1, -1, 5, 'b', 90000, 'a mark', 'first words', 'record', 'live', '{"talk":"a-talk","endedAt":100000,"id":1}'),
+              (-2, -2, 6, 'c', 210000, 'a mark', 'later words', 'record', 'live', '{"talk":"b-talk","endedAt":220000,"id":3}')"#,
+    r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "transcript", "voice_seconds", "voice_state", "via", "agent_name", "voice", "kind", "deleted_at", "round", "answered_sender", "answer_seconds", "reply_to_message_id", "live")
+       VALUES (-1, -2, 9, 'a', 150000, 'agent words', 'person words', 2.0, 'heard', 'record', 'agent-a', 'a-voice', 'live-taken-back', 160000, 'r', 5, 1, -1, '{"talk":"a-talk","afterMs":3000,"endedAt":110000,"id":2}'),
+              (-2, -1, 9, 'a', 250000, 'agent words', 'person words', 1.5, 'heard', 'record', 'agent-a', 'a-voice', 'live-taken-back', 260000, 'r', 6, 1, NULL, '{"talk":"b-talk","endedAt":200000}')"#,
+    r#"INSERT INTO "message_number_marks" ("chat_id", "lowest") VALUES (-2, -5)"#,
+    r#"INSERT INTO "collected_items" ("chat_id", "message_id", "sender_name", "kind", "source", "stored_path", "collected_at")
+       VALUES (-1, -2, 'b', 'audio', 'file', 'part.wav', 1), (-1, -2, 'a', 'audio', 'file', 'voice.ogg', 1)"#,
+    r#"INSERT INTO "live_talk_traces" ("chat_id", "talk", "message_id", "kind", "code", "detail", "at")
+       VALUES (-1, 'a-talk', -2, 'voice', 'x', '{}', 1), (-1, 'a-talk', -2, 'taken-back', 'x', '{}', 1),
+              (-1, 'a-talk', -2, 'other', 'x', '{}', 1)"#,
+  ])
+  .await;
+  let db = database.db();
+
+  migrate(db).await.unwrap();
+
+  let lines = database
+    .texts(
+      r#"SELECT concat_ws('|', "chat_id", "message_id", "kind", "sender_id", "sender_name", "text", "sent_at",
+                          "transcript", "voice_state", "agent_name", "voice", "deleted_at", "round",
+                          "answered_sender", "answer_seconds", "reply_to_message_id", "live"::jsonb ->> 'endedAt')
+         FROM "messages" WHERE "message_id" IN (-1, -2, -3, -6) AND ("chat_id", "message_id") NOT IN ((-1, -1), (-2, -2))
+         ORDER BY "chat_id" DESC, "message_id" DESC"#,
+    )
+    .await;
+  assert_eq!(
+    lines,
+    [
+      "-1|-2|live|5|b|a mark|103000|person words|heard|110000",
+      "-1|-3|live-taken-back|9|a|agent words|150000|agent-a|a-voice|160000|r|5|1|-1",
+      "-2|-1|live|6|c|a mark|198500|person words|heard|200000",
+      "-2|-6|live-taken-back|9|a|agent words|250000|agent-a|a-voice|260000|r|6|1",
+    ]
+  );
+  assert_eq!(
+    database
+      .texts(r#"SELECT ("live"::jsonb ->> 'id' = (-"rowid")::text)::text FROM "messages" WHERE "chat_id" = -2 AND "message_id" = -1"#)
+      .await,
+    ["true"]
+  );
+  assert_eq!(
+    database
+      .texts(r#"SELECT "message_id" || '|' || "stored_path" FROM "collected_items" ORDER BY "stored_path""#)
+      .await,
+    ["-2|part.wav", "-3|voice.ogg"]
+  );
+  assert_eq!(
+    database
+      .texts(r#"SELECT "kind" || '|' || "message_id" FROM "live_talk_traces" ORDER BY "id""#)
+      .await,
+    ["voice|-3", "taken-back|-3", "other|-2"]
+  );
+  assert!(next_number(db, -1).await.unwrap() < -3);
+  assert!(next_number(db, -2).await.unwrap() < -6);
+}
+
 // The flag whether a quiet instruction was one the room heard nothing of goes; the rows stand, a row written under
 // the flag included, and is read as an ordinary instruction (docs/bmo-window.md, 「Quiet instruction」).
 #[tokio::test]
@@ -419,7 +516,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 50] = [
+const VERSIONS: [&str; 51] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -470,6 +567,7 @@ const VERSIONS: [&str; 50] = [
   ANSWERED_SENDER,
   LINE_WORDS_ASKED,
   NUMBERED_PARTS,
+  MIXED_LINES,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -518,7 +616,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 49);
+  assert_eq!(migrate(db).await.unwrap(), 50);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
