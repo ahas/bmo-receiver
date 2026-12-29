@@ -15,6 +15,7 @@ use bmo_receiver::chat::loops;
 use bmo_receiver::chat::relays::RELAY_SORT;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::events::Events;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Inbound, LoopPace, Room};
 use bmo_receiver::relations;
@@ -657,4 +658,33 @@ async fn a_call_s_window_is_told_in_the_loop_of_the_room_called_alone() {
 
   rooms.session.let_go();
   rooms.over().await;
+}
+
+#[tokio::test]
+async fn a_screen_opened_late_is_handed_the_window_as_it_stands() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
+  let events = Arc::new(Events::new());
+  let receiver = rooms.standing.receiver.clone().with_news(events.clone());
+  let lane = Lane::main(AGENT);
+  let standing = || {
+    let present = events.present().into_iter();
+
+    present
+      .filter(|event| event["type"] == "loop" && event["chatId"] == OWNER)
+      .map(|event| event["window"].as_bool())
+      .collect::<Vec<_>>()
+  };
+  let looping = loops::begin(&receiver, &lane, OWNER, false);
+
+  loops::window_written(&receiver, &lane, OWNER, now_ms() + LATER_MS);
+
+  assert_eq!(standing(), [Some(true)]);
+
+  loops::window_written(&receiver, &lane, OWNER, 0);
+
+  assert_eq!(standing(), [Some(false)]);
+
+  drop(looping);
+
+  assert!(standing().is_empty());
 }

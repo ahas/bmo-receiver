@@ -17,6 +17,8 @@ use crate::integration::common::Scratch;
 use crate::integration::common::queue::{Front, get, post, put, remove, stood, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, StandInChat};
 
+use bmo_receiver::chat::lane::Lane;
+use bmo_receiver::chat::loops;
 use bmo_receiver::receiver::wake::agents;
 
 const ADDED: &str = "agent-d";
@@ -136,6 +138,20 @@ async fn a_supervisor_stands_with_its_gate_options_copied_and_its_rooms_go_to_th
   );
   assert_eq!(naming(&scratch).await, 1);
 
+  let receiver = front.receiver();
+  let lane = Lane::main(ADDED);
+  let looping = loops::begin(&receiver, &lane, room, false);
+
+  loops::window_written(&receiver, &lane, room, bmo_receiver::now_ms() + 3_600_000);
+
+  let window = || {
+    let told = front.standing.heard.events("loop").into_iter().rfind(|event| event["chatId"] == room);
+
+    told.map(|event| event["window"].clone())
+  };
+
+  assert_eq!(window(), Some(json!(true)));
+
   let (status, answer) = get(&front, &format!("/rooms/{room}")).await;
 
   assert_eq!(status, StatusCode::OK, "{answer}");
@@ -155,6 +171,8 @@ async fn a_supervisor_stands_with_its_gate_options_copied_and_its_rooms_go_to_th
   assert_eq!(removals[0].1.rooms, [room], "every room naming it is handed as one it shares");
   assert!(removals[0].1.forget_brain && !removals[0].1.force);
   assert_eq!(naming(&scratch).await, 0);
+  assert_eq!(window(), Some(json!(false)), "the removal closed the window");
+  drop(looping);
 }
 
 #[tokio::test]
