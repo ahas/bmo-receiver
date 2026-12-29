@@ -356,6 +356,7 @@ impl Reading<'_> {
         match state.as_str() {
           "heard" if transcript.is_empty() => notes.push(shape.voice_empty.clone()),
           "heard" => {}
+          "unsure" => notes.push(shape.voice_unsure.clone()),
           _ => notes.push(shape.voice_failed.clone()),
         }
 

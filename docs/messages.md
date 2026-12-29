@@ -178,7 +178,7 @@ and when a room sees it typing.
   The notes stand at the first column right under the words, each on a line of its own: `file: <path>` or
   `file: <name> not stored`, `emoticon: <path>` for an inline emoticon's picture, `image: <path>` or the line saying it is not looked at, no longer stored
   or not stored, `album: <n> pictures`, `album: sent together with <ids>`, `quote: <part>` where a reply chose a part of the message it answers to quote (cut
-  at `quote_limit`) and `audio: ...` where a voice message carried no speech or could not be heard.
+  at `quote_limit`) and `audio: ...` where a voice message carried no speech, could not be heard or was not made out.
 - **A voice message's words are its transcript.** Where nothing was heard the words are empty and the `audio:` note
   says why. What a message replies to is its number in `[reply:<id>]` alone; its words and its picture are not
   repeated and are read from the room by that number.
@@ -210,6 +210,9 @@ talk」).
 - **The voice engine's hearing stream decides where a part ends and hears it;** the receiver is handed the part's
   words and sound and does not hear it again. A part of nothing but the caller's `passing` words is kept no more
   than silence is.
+- **A part the hearing could not make out** (`wordsSure` false) is kept with its recording and no transcript, in the
+  state `unsure`, and is not heard again. The room is woken as by any part, and its line carries the policy's
+  `voice_unsure` note in place of words.
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.

@@ -351,6 +351,9 @@ struct Heard {
   after_ms: Option<u64>,
   #[serde(default)]
   language_sure: Option<bool>,
+  // False where the hearing doubted the words and passed none on.
+  #[serde(default)]
+  words_sure: Option<bool>,
   #[serde(default)]
   timings: Value,
   #[serde(default)]
@@ -368,6 +371,11 @@ impl Sounded {
 }
 
 impl Heard {
+  // Something was said that could not be made out: it is kept as said, with no words.
+  fn unsure(&self) -> bool {
+    self.words_sure == Some(false)
+  }
+
   // Where it begins, as a sample of all the talk's sound.
   fn begin(&self) -> Option<u64> {
     Some(self.end?.saturating_sub(self.to.saturating_sub(self.from)))
@@ -414,7 +422,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   let began = heard_at(received, form.lag, heard.began_ms);
   let ended = heard_at(received, form.lag, heard.quiet_ms);
 
-  if heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing) {
+  if !heard.unsure() && (heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing)) {
     talk.floor.heard(ended);
 
     let lines = live::lately_said(receiver.db(), &talk).await.map_err(store)?;
@@ -426,7 +434,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let holds = !only_passing(&heard.text, &form.agreements);
+  let holds = heard.unsure() || !only_passing(&heard.text, &form.agreements);
   let posted = Posted {
     heard,
     span: (began, ended),
@@ -699,6 +707,7 @@ async fn words_of(
     quiet_ms: None,
     after_ms: None,
     language_sure: None,
+    words_sure: None,
     timings: Value::Null,
     speaker: None,
     pauses: Vec::new(),
@@ -1015,7 +1024,7 @@ async fn taken(
   // Before the room is woken, so the agent hears the words and what they hold at once.
   let newly = talk.floor.came(talk_floor::Came {
     message,
-    words: &heard.text,
+    words: if heard.unsure() { &CHAT_ROUND.shape.voice_unsure } else { &heard.text },
     more,
     holds,
     cut: spoken_over,
@@ -1107,11 +1116,15 @@ async fn kept(
 ) -> Result<(Inbound, Context, Room, bool), String> {
   let since = Instant::now();
   let room = talk.room;
+  let (transcript, voice_state) = match heard.unsure() {
+    true => (None, "unsure"),
+    false => (Some(heard.text.trim().to_owned()), "heard"),
+  };
   let message = Inbound {
     text: ROADS.marks.voice.clone(),
-    transcript: Some(heard.text.trim().to_owned()),
+    transcript,
     voice_seconds: Some(heard.to.saturating_sub(heard.from) as f64 / live::SAMPLE_RATE as f64),
-    voice_state: Some("heard".to_owned()),
+    voice_state: Some(voice_state.to_owned()),
     ..spoken_in(receiver, talk, began).await?
   };
   let (kept, context, facts) = recorded(receiver, message, file).await?;

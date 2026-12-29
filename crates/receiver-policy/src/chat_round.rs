@@ -202,6 +202,7 @@ pub struct Shape {
   pub image_attached: String,
   pub voice_empty: String,
   pub voice_failed: String,
+  pub voice_unsure: String,
   /// Who a voice message's voice sounded like, with `{name}` the shown name; recognised by voice only.
   pub voice_heard_as: String,
   /// The line of a live talk's sound, with `{names}` its labels.

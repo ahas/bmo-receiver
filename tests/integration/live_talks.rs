@@ -16,6 +16,7 @@ use bmo_receiver::chat::{live, talk_lane};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
+use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::roads::ROADS;
 use room_calls::sends::Asker;
 
@@ -506,6 +507,39 @@ async fn silence_and_passing_words_leave_nothing() {
 
   assert!(lines(&scratch).await.is_empty());
   assert!(front.standing.waking.woken().is_empty());
+}
+
+#[tokio::test]
+async fn a_part_not_made_out_is_kept_with_its_recording_and_told_as_a_note_alone() {
+  let (scratch, front) = front().await;
+  let mut heard = said("", None);
+
+  heard["wordsSure"] = json!(false);
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let fields = [("passing", "mhm"), ("agreements", "yeah")];
+  let (status, answer) = sent(&front, ROOM, &format!("{ROOM}-0"), &heard, &fields).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let message = answer["messageId"].as_i64().expect("a kept part");
+  let kept = scratch
+    .texts(
+      r#"SELECT concat_ws('|', "voice_state", COALESCE("transcript", '-'), "voice_seconds"::text,
+           (SELECT count(*) FROM "collected_items" "c" WHERE "c"."chat_id" = "m"."chat_id"
+              AND "c"."message_id" = "m"."message_id" AND "c"."kind" = 'audio')::text)
+         FROM "messages" "m" WHERE "chat_id" = -600"#,
+    )
+    .await;
+
+  assert_eq!(kept, ["unsure|-|2.1|1"]);
+  assert_eq!(front.standing.waking.woken().len(), 1);
+  assert!(front.standing.hearing.asked.lock().unwrap().is_empty(), "a part is not heard again");
+  assert_eq!(front.receiver().live_talks().floor_in(ROOM, AGENT).unwrap().floor.parts(), 1);
+
+  let line = session_line(&front, message).await;
+
+  assert!(line.ends_with(&format!(":\n{}", CHAT_ROUND.shape.voice_unsure)), "{line:?}");
 }
 
 // A line of the agent's in the room, sent at `sent_at`.
