@@ -84,7 +84,8 @@ its rounds.
 - **One rule for every designated agent.** The receiver decides for every designated agent of a room by one
   rule, every supervisor alike, over every word filed in the room, a person's or an agent's, and never wakes an
   agent with its own words.
-- **A user's own private chat needs no name and no open window,** the owner's and every other user's alike.
+- **A user's own private chat needs no name and no open window,** the owner's and every other user's alike. Words
+  wake the agent with no window standing, and those words open one.
   - Every account's private chat is its private room, found as anyone's is; no room is marked a platform
     administrator's (`docs/receiver.md`, 「Identity, and whose account acts」).
   - A user's own private chat is a room its chat service says is a one-to-one with the agent (its `privateTo`),
@@ -208,8 +209,9 @@ its rounds.
 - **While it runs, new messages keep streaming into the same session.** The agent decides each round whether to
   answer or stay silent because the messages were not addressed to it (group chats only: members talking to each
   other are left alone). It says words only with `say`; a round that says nothing sends nothing.
-- **Two things restart the window and no others:** an answer that goes out, and a call. Each answer restarts it,
-  so a follow-up needs no name; the conversation ends once the window has run out with nothing left to read.
+- **Two things restart the window and no others:** an answer that goes out, and a call, a person's words in a
+  room the supervisor answers alone counting as one. Each answer restarts it, so a follow-up needs no name; the
+  conversation ends once the window has run out with nothing left to read.
 - **The room merely speaking again does not restart it**: that would let a room that talks among itself hold the
   agent awake with no one ever calling it.
 - **A round that ends in silence leaves the time it already had to run out** because passing over

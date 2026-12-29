@@ -48,9 +48,10 @@ enum Ground {
 }
 
 impl Ground {
-  // A call or a reply to the agent's own words opens its window in the room, as an answer of its own does.
+  // A call, a reply to the agent's own words or words said to it alone open its window in the room, as an answer
+  // of its own does.
   fn opens_window(self) -> bool {
-    matches!(self, Self::Called | Self::Answered)
+    matches!(self, Self::Called | Self::Answered | Self::Alone)
   }
 }
 

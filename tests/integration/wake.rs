@@ -483,7 +483,7 @@ async fn another_users_private_room_wakes_the_chat_agent_on_every_word_and_a_gro
       chat_id: person,
       message_id: 1,
       files: vec![],
-      opens_window: false,
+      opens_window: true,
       read_through: Some(false),
     }]
   );
@@ -638,7 +638,7 @@ async fn the_owners_one_to_one_on_a_road_wakes_on_his_words_and_a_room_of_his_ac
       chat_id: -161,
       message_id: 1,
       files: vec![],
-      opens_window: false,
+      opens_window: true,
       read_through: Some(false),
     }]
   );
