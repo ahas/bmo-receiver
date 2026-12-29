@@ -4,8 +4,7 @@
 //!
 //! Two units keep the ground: the agency keeps the account's isolation home and the work folder of every
 //! agent it owns, and this unit keeps the folders of the rooms the account stands in, in the console or on a
-//! messenger. The route hands the
-//! whole to whoever asks, so a unit never gathers folders of its own.
+//! messenger. The route hands the whole to whoever asks, so a unit never gathers folders of its own.
 
 use receiver_ports::agency::RunGround;
 
