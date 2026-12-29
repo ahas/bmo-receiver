@@ -1,8 +1,8 @@
-# A talk the owner has with the default answerer from the console about one thing the owner has open there
+# A talk from the console about one thing open there
 # (docs/api.md, 「Talks」, `POST /talks`): the line a message of it is composed in, on the system's own
-# grammar (docs/messages.md, 「The line grammar」): the tags it stands under, the owner's words, and a note on
-# a line of its own for each fact beside them. `{owner}` is the owner's name as the configuration gives it,
-# `{agent}` the default answerer's registered label; `{name}` marks what each other line carries.
+# grammar (docs/messages.md, 「The line grammar」): the tags it stands under, the speaker's words, and a note on
+# a line of its own for each fact beside them. `{owner}` is the speaker's name,
+# `{agent}` the answering agent's registered label; `{name}` marks what each other line carries.
 
 # How many of the last messages a message restates, and how much of each, in characters.
 messages_given = 6
@@ -13,10 +13,11 @@ before = "before: {speaker}: {text}"
 owner = "{owner}"
 agent = "{agent}"
 
-# The talk about one item, from the item talk panel: its tags by the item's {id}, and the note naming it by its
-# {title} and {state}.
+# The talk about one item, from the item talk panel: its tags by the item's {id}, joined where it is held in a room by
+# the tag of the {user} whose words they are, and the note naming it by its {title} and {state}.
 [item]
 tag = "[talk][item:{id}]"
+speaker = "[user:{user}]"
 note = "item: {title} ({state})"
 
 # What the item's state is called in its note: finished, merged into {into}, held by kind (and while a run of it

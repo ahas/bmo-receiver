@@ -261,7 +261,8 @@ impl Unsent {
 }
 
 /// What a round of a console talk is asked with, and what it answers with (docs/unified-bmo.md, 「Console
-/// conversation in the private chat」): the conversations take it as a round of the owner's private chat.
+/// conversation in the private chat」): the conversations take it as a round of the room it names, else of the owner's
+/// private chat.
 pub trait Talking: Send + Sync {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>>;
 }

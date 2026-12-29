@@ -23,6 +23,7 @@ pub struct ItemStates {
 #[serde(deny_unknown_fields)]
 pub struct Item {
   pub tag: String,
+  pub speaker: String,
   pub note: String,
   pub states: ItemStates,
 }

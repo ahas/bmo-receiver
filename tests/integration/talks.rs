@@ -1,5 +1,5 @@
 //! The console talks the receiver answers (docs/api.md, 「Talks」, `POST /talks`): the topic, the
-//! messages said so far and what the owner says now, taken as a round of the owner's private chat and answered with
+//! messages said so far and what is said now, handed on with the room and speaker the topic names and answered with
 //! what the agent said, one message at a time per talk, and refused with why a message came back with nothing. A taker
 //! of the test's own stands in for the conversations.
 
@@ -18,9 +18,11 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{ADDRESS, AGENT, SENDER, registration, standing};
+use bmo_receiver::accounts;
 use bmo_receiver::chat::conversation::{BoxFuture, Talking};
-use bmo_receiver::chat::talk::{TalkFailure, TalkRequest};
+use bmo_receiver::chat::talk::{TalkFailure, TalkRequest, TalkRoom};
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::receiver::Receiver;
 use bmo_receiver::routes::routes;
 
 const TOKEN: &str = "the-token";
@@ -64,6 +66,15 @@ impl Talking for Waiting {
 }
 
 async fn stood(answers: Vec<Result<Option<String>, TalkFailure>>) -> (Router, Arc<Taker>) {
+  let (port, taker, ..) = stood_on(answers).await;
+
+  (port, taker)
+}
+
+// The receiver and its database too, for a test whose talk reads the record: the database goes when its handle does.
+async fn stood_on(
+  answers: Vec<Result<Option<String>, TalkFailure>>,
+) -> (Router, Arc<Taker>, Receiver, Scratch) {
   let scratch = Scratch::new().await;
   let data = tempdir().unwrap();
   let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
@@ -78,9 +89,11 @@ async fn stood(answers: Vec<Result<Option<String>, TalkFailure>>) -> (Router, Ar
   });
   let port = routes(standing.receiver.clone(), TOKEN);
 
+  let receiver = standing.receiver.clone();
+
   standing.receiver.hold_talks(taker.clone());
 
-  (port, taker)
+  (port, taker, receiver, scratch)
 }
 
 fn post(path: &str, token: &str, body: &Value) -> Request {
@@ -125,6 +138,46 @@ async fn an_item_talk_is_answered_and_its_head_names_the_item() {
   assert_eq!(head(&asked_message[0]), ["[talk][item:900]", "item: Talk about items (waiting)"]);
   assert_eq!(asked_message[0].said, "Where is it?");
   assert!(asked_message[0].messages.is_empty());
+  assert_eq!(asked_message[0].room, None);
+}
+
+fn item_talk_in_a_room(account: Option<i64>) -> Value {
+  json!({
+    "topic": {
+      "kind": "item", "id": 900, "title": "x", "done": false, "merged_into": null, "held": false,
+      "hold": null, "stopping": false, "approved": true, "status": "waiting",
+      "roomId": -77, "account": account,
+    },
+    "messages": [],
+    "said": "Where is it?",
+  })
+}
+
+#[tokio::test]
+async fn an_item_talk_in_a_room_is_handed_on_as_the_accounts_own_sender() {
+  let (port, taker, receiver, _scratch) = stood_on([Ok(None)].to_vec()).await;
+  let account = 4242;
+
+  let (status, answer) = asked(port, "/talks", TOKEN, &item_talk_in_a_room(Some(account))).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let speaker = accounts::speaker(&receiver, account).await.unwrap();
+  let asked_message = taker.asked.lock().unwrap();
+
+  assert_ne!(speaker, receiver.owner_id());
+  assert_eq!(asked_message[0].room, Some(TalkRoom { room: -77, speaker }));
+  assert_eq!(asked_message[0].head[0], format!("[talk][item:900][user:{speaker}]"));
+}
+
+#[tokio::test]
+async fn an_item_talk_that_names_a_room_and_no_account_is_refused() {
+  let (port, taker) = stood(vec![]).await;
+
+  let (status, answer) = asked(port, "/talks", TOKEN, &item_talk_in_a_room(None)).await;
+
+  assert_eq!((status, answer["code"].as_str()), (StatusCode::BAD_REQUEST, Some("bad-request")));
+  assert!(taker.asked.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

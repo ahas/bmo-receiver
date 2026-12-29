@@ -58,8 +58,8 @@ flowchart TD
     before the migration that drops their table, and each given back once by its key with the agency's owner
     release (`docs/boundary-api.md`), so nothing stays held at the agency for a round no process follows; a key
     the agency does not take is named in the log and not kept;
-  - the console's talks about an item and a document (`POST /talks`), each one a round of the owner's chat on the default
-    answerer's session;
+  - the console's talks about an item and a document (`POST /talks`), each one a round of the room it names on the
+    session of the agent voicing it, else of the owner's chat on the default answerer's session;
   - the one runner: each woken agent's rounds in its conversations, every supervisor's alike, a room keeping a
     program of its own on a lane of its own (`docs/unified-bmo.md`, 「A room with a program of its own」),
     every agent's rows of the instruction pass, and the words the room sessions left untaken taken up as the

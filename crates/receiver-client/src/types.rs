@@ -1762,7 +1762,8 @@ pub struct LineWords {
 #[serde(rename_all = "camelCase")]
 pub struct Talk {
   /// What the talk is about: `kind` names it, `heading` is its head paragraph and `fields` are the values its
-  /// head carries; a caller's own kind needs no code in the receiver.
+  /// head carries; a caller's own kind needs no code in the receiver. An `item` topic held in a room names it as
+  /// `roomId` and the account speaking as `account`.
   pub topic: Value,
   #[serde(default)]
   pub messages: Vec<TalkMessage>,

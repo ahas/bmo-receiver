@@ -504,7 +504,7 @@ flowchart TD
 - **Whose it is:** the owner's. The line carries no sender, and only the owner reaches the agent's program. While
   the program answers it, the line is the owner's own for his own data's tools, as the agency reads it
   (`docs/api.md`, 「Supervisors」).
-- **Which room:** the private room of the account owning the agent, the room a console talk runs as.
+- **Which room:** the private room of the account owning the agent, the room a console talk naming none runs as.
 - **What it is handed:** one system line under the tag `typed` (`chat-round.toml`, `[typed]`), the line as typed and
   the moment it was typed (`[typed][time:…]: <line>`). Nothing else rides it: no reference, no room block and no
   scope; the program's own session already holds what a round would add.

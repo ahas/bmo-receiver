@@ -1,15 +1,17 @@
-//! A talk the owner has with the default answerer, handed over by bmo-job (docs/api.md, 「Talks」,
-//! `POST /talks`): the topic, the messages said so far and what he says now, taken as a round of the owner's
-//! private chat and answered with what the agent said, or refused with why it came back with nothing.
+//! A talk from the console (docs/api.md, 「Talks」, `POST /talks`): the topic, the messages said so far and what is
+//! said now, taken as a round of the room the topic names, else of the owner's private chat, and answered with
+//! what the agent said, or refused with why it came back with nothing.
 
 use axum::{body::Bytes, extract::State, http::StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::accounts::reached;
 use super::{Answered, Served, answered, code, read, ready, refused};
+use crate::accounts;
 use crate::chat::talk::{
-  DocumentTopic, ItemTopic, TalkFailure, TalkMessage, TalkRequest, document_request, general_request,
-  item_request,
+  DocumentTopic, ItemTopic, TalkFailure, TalkMessage, TalkRequest, TalkRoom, document_request,
+  general_request, item_request,
 };
 use receiver_codes::TalkRefusal;
 
@@ -32,6 +34,8 @@ struct ItemBody {
   stopping: bool,
   approved: bool,
   status: String,
+  room_id: Option<i64>,
+  account: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +94,19 @@ pub async fn talk(State(served): State<Served>, body: Bytes) -> Answered {
         refused(StatusCode::BAD_REQUEST, "bad-request", &format!("topic is not an item's: {error}."))
       })?;
 
+      let room = match (item.room_id, item.account) {
+        (None, _) => None,
+        (Some(room), Some(account)) => Some(TalkRoom {
+          room,
+          speaker: accounts::speaker(&served.receiver, account).await.map_err(reached)?,
+        }),
+        (Some(_), None) => {
+          let why = "topic.account is required with topic.roomId";
+
+          return Err(refused(StatusCode::BAD_REQUEST, "bad-request", why));
+        }
+      };
+
       (
         item_request(
           &ItemTopic {
@@ -105,6 +122,7 @@ pub async fn talk(State(served): State<Served>, body: Bytes) -> Answered {
           },
           messages,
           said.to_owned(),
+          room,
         ),
         format!("item:{}", item.id),
       )

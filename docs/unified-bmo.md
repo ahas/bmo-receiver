@@ -85,6 +85,8 @@
 - **Where an answer goes** is decided by where the words came from: the road carried on the messages of the batch
   itself, not a name anything compares. The answer is kept and then goes to the chat's other providers like any
   message.
+- **A console talk about an item or a document** (`docs/api.md`, 「Talks」) is a round whose answer goes back to the
+  console alone and is no message of any room. It is taken on the private chat, or on the room its item names.
 
 ### The cases
 

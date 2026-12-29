@@ -1,9 +1,9 @@
-//! A talk the owner has with the default answerer from the console about one thing he has open there — an item in the
-//! item talk panel, a document in the document viewer (docs/api.md, 「Talks」, `POST /talks`). The
-//! default answerer itself answers: the one session every room shares takes the message as a round of the owner's
-//! private chat, in the same line as every room's rounds, and its answer is handed back to the console alone. What a
-//! message is about is its subject's: the head it opens on. The session keeps its own memory of the talk, but it is
-//! folded and replaced over time, so a message restates the last few messages.
+//! A talk from the console about one thing open there — an item in the item talk panel, a document in the document
+//! viewer (docs/api.md, 「Talks」, `POST /talks`). A talk that names its room is a round of the session that room
+//! resumes on the lane of the agent voicing it; one that names none is a round of the owner's private chat on the
+//! default answerer. Either stands in line with the room's other rounds, and its answer is handed back to the console
+//! alone. What a message is about is its subject's: the head it opens on. The session keeps its own memory of the
+//! talk, but it is folded and replaced over time, so a message restates the last few messages.
 
 use receiver_policy::fill_marks;
 use receiver_policy::talk::TALK;
@@ -188,18 +188,28 @@ pub fn item_state(item: &ItemTopic) -> String {
 
 /// The talk about one item: its record is not copied in, since the session reads it with the queue tool's
 /// `todo_show` as it stands now.
-pub fn item_request(item: &ItemTopic, messages: Vec<TalkMessage>, said: String) -> TalkRequest {
+pub fn item_request(
+  item: &ItemTopic,
+  messages: Vec<TalkMessage>,
+  said: String,
+  room: Option<TalkRoom>,
+) -> TalkRequest {
   let id = item.id.to_string();
   let state = item_state(item);
+  let mut tag = fill_marks(&TALK.item.tag, &[("id", id.as_str())]);
+
+  if let Some(TalkRoom { speaker, .. }) = room {
+    tag += &fill_marks(&TALK.item.speaker, &[("user", &speaker.to_string())]);
+  }
 
   TalkRequest {
     head: vec![
-      fill_marks(&TALK.item.tag, &[("id", id.as_str())]),
+      tag,
       fill_marks(&TALK.item.note, &[("title", item.title.as_str()), ("state", state.as_str())]),
     ],
     messages,
     said,
-    room: None,
+    room,
   }
 }
 

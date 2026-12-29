@@ -961,9 +961,14 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **A topic is the caller's:** `kind` names what it is about, `heading` is the paragraph the round opens on, and
   `fields` are the values that head carries. The receiver enumerates no kind; `item` and `document` are read as the
   talks they name, and any other kind is read from the heading and fields as given.
+- **An `item` topic may name the room it is held in:** `roomId`, with `account` naming who speaks (`roomId`
+  without `account` is 400 `bad-request`). The round is then that room's, answered by the agent voicing it on the
+  room's own session, under the account's sender, and the room gets no message. With no `roomId` it is a round of
+  the owner's private chat on the default answerer.
 - **A talk that comes back with nothing is refused:** `conflict` with `busy` where the talk is being answered,
-  `not-ready` where the default answerer's conversations do not stand, `conflict` with `resting` where the rest
-  closes the default answerer's road — before any send goes out, or as the reason a send that went out failed —
+  `not-ready` where the default answerer's conversations do not stand, `conflict` with `no-answerer` where no agent
+  of the named room can answer now, `conflict` with `resting` where the rest closes the answering agent's road —
+  before any send goes out, or as the reason a send that went out failed —
   429 `limit` where its provider's limit is reached, and 503 `outage` where its provider is out. A send that was
   stopped, or that failed with the road open, comes back `unanswered`.
 
@@ -1337,7 +1342,7 @@ it for every server; the owner cannot be taken out.
     no call reads a round already holding another person's words as one person's own. Nothing leaves the record
     before the round ends, so a round that once held another's words is nobody's own to its end. A push the round
     refused, or that never went in at all, leaves the record closed the same way.
-  - A console talk is one person's own words in his own room, and is carried as his round.
+  - A console talk is one person's own words, carried as that person's round in the room it is held in.
 - **A line typed straight into the supervisor's program is the typist's own round while the program is on it.**
   The receiver asks the agency afresh on every call (its `GET /supervisors/{supervisorName}/typed-line`), which
   reads the line off the program's record and its pane: open from the typed line until the send ends, is cut off
@@ -1357,8 +1362,8 @@ it for every server; the owner cannot be taken out.
 - **The default answerer is the platform's own BMO,** the agent the receiver's configuration names, which no route
   moves: the one that answers every room
   naming none that is no user's own private chat, and every such chat whose user owns no awake supervisor; it
-  says the system's own lines there, takes the console's talks, the keeper's touch and a line typed into its
-  program, and is told the owner's facts in his private room (`docs/wake.md`, 「Who reaches the
+  says the system's own lines there, takes the console's talks that name no room, the keeper's touch and a line
+  typed into its program, and is told the owner's facts in his private room (`docs/wake.md`, 「Who reaches the
   session」). Another supervisor answers a room by being named there or by its messenger account carrying it.
 - **Adding a supervisor writes both halves at once.** The receiver writes its console room, its number there, the
   room's one provider, the record, and the room's `supervisors`, naming it alone; the supervisor's half is the

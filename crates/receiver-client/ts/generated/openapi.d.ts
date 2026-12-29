@@ -2648,7 +2648,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A talk the owner has with the default answerer about a topic it names. */
+        /** A talk about a topic it names, answered in the room the topic names, else by the default answerer for the owner. */
         post: operations["talk"];
         delete?: never;
         options?: never;
@@ -4759,7 +4759,8 @@ export interface components {
             said: string;
             /**
              * @description What the talk is about: `kind` names it, `heading` is its head paragraph and `fields` are the values its
-             *     head carries; a caller's own kind needs no code in the receiver.
+             *     head carries; a caller's own kind needs no code in the receiver. An `item` topic held in a room names it as
+             *     `roomId` and the account speaking as `account`.
              */
             topic: unknown;
         };

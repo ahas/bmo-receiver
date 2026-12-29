@@ -3,9 +3,9 @@
 //! surroundings and the same timings. An agent's conversations stand one to a lane (docs/unified-bmo.md, 「A room
 //! with a program of its own」): its main lane, under its name, and the lane of each room keeping a program of its
 //! own, under that room's key, so a round in such a room never waits on a round of another. The conversations of the
-//! default answerer the receiver starts with stand from the start and keep its clocks; the console's talks, the
-//! keeper's touch and a typed line go to the main lane of the supervisor the default answerer setting names as each
-//! comes (docs/api.md, 「Supervisors」).
+//! default answerer the receiver starts with stand from the start and keep its clocks; the console's talks that name
+//! no room, the keeper's touch and a typed line go to the main lane of the supervisor the default answerer setting
+//! names as each comes (docs/api.md, 「Supervisors」).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};

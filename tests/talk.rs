@@ -2,7 +2,7 @@
 //! last few messages restated as notes under it, each clipped, and a subject's head names what it is about.
 
 use bmo_receiver::chat::talk::{
-  DocumentTopic, ItemTopic, TalkMessage, clip, document_request, item_request, prompt,
+  DocumentTopic, ItemTopic, TalkMessage, TalkRoom, clip, document_request, item_request, prompt,
 };
 use receiver_policy::talk::TALK;
 
@@ -40,6 +40,7 @@ fn an_item_message_opens_on_the_item_by_its_number_title_and_state() {
     },
     vec![],
     "Where is it?".into(),
+    None,
   );
 
   assert_eq!(request.head, ["[talk][item:900]", "item: Talk about items (winding down)"]);
@@ -47,6 +48,33 @@ fn an_item_message_opens_on_the_item_by_its_number_title_and_state() {
     prompt(&request.head, &request.messages, &request.said, "Owner", "Agent A", 0),
     "[talk][item:900][time:01-01 09:00]: Where is it?\nitem: Talk about items (winding down)"
   );
+}
+
+#[test]
+fn an_item_message_said_in_a_room_is_tagged_with_its_speaker() {
+  let room = TalkRoom {
+    room: 7,
+    speaker: 42,
+  };
+  let request = item_request(
+    &ItemTopic {
+      id: 900,
+      title: "Talk about items".into(),
+      done: false,
+      merged_into: None,
+      held: false,
+      hold: None,
+      stopping: false,
+      approved: true,
+      status: "waiting".into(),
+    },
+    vec![],
+    "Where is it?".into(),
+    Some(room),
+  );
+
+  assert_eq!(request.room, Some(room));
+  assert_eq!(request.head[0], "[talk][item:900][user:42]");
 }
 
 #[test]

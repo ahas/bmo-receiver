@@ -1298,7 +1298,7 @@ const UNIT_WRITES: [(&str, &str); 45] = [
   ("POST /instructions", "a unit's instruction"),
   ("DELETE /instructions/{instructionId}", "a unit's instruction withdrawn"),
   ("PUT /room-holders/{holderName}", "a unit declaring what it holds"),
-  ("POST /talks", "a talk with no room"),
+  ("POST /talks", "a talk that leaves nothing in any room"),
   ("POST /handoffs/{sessionId}", "a session's handoff"),
   ("POST /handovers/{agentName}", "an agent's handover"),
   (

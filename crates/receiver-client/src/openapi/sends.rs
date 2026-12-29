@@ -350,7 +350,7 @@ pub(super) fn add(document: &mut Document) {
     "/talks",
     "talk",
     "Talks",
-    "A talk the owner has with the default answerer about a topic it names.",
+    "A talk about a topic it names, answered in the room the topic names, else by the default answerer for the owner.",
     vec![],
     Some(document.generator.subschema_for::<Talk>()),
     vec![(200, json_answer::<TalkAnswer>(&mut document.generator))],
