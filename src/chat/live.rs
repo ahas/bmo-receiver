@@ -43,6 +43,9 @@ pub const SAMPLE_RATE: u64 = 16_000;
 // How far past a sound's place a pause may begin and still be the one it was heard in: 200 ms.
 const PAUSE_SLACK: u64 = SAMPLE_RATE / 5;
 
+// A lock for each sound being restored, kept while somebody holds it.
+type Restores = HashMap<(i64, i64), Weak<tokio::sync::Mutex<()>>>;
+
 // The talks held open at once.
 const TALKS: usize = 64;
 
@@ -953,7 +956,7 @@ pub struct Closed {
 pub struct Talks {
   held: Arc<Mutex<Held>>,
   // Held by room and message while a sound's words are written, so one sound is restored once.
-  restoring: Arc<Mutex<HashMap<(i64, i64), Weak<tokio::sync::Mutex<()>>>>>,
+  restoring: Arc<Mutex<Restores>>,
   // When a talk was last let go; the process's start until one is, since what stood before it is unknown.
   let_go: Arc<AtomicI64>,
 }
