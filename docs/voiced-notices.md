@@ -296,19 +296,20 @@ spoken, and the agent writes what is said with the `brief` tool.
 A line nobody scripted (a summary's opening, a line read whole, a chip's full reading) is not read as the screen
 shows it. It goes through one function (`src/chat/aloud.rs`) before the engine takes it:
 
-1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). The words left that
-   the voice cannot read (those holding a letter, and in Korean those holding a figure or a letter that is not
-   Hangul; item numbers stay as written), or the sentence of a `spoken-needed` refusal, go with the first asking.
+1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). The narrator is told
+   of the words left that hold a letter the voice cannot read, by those letters alone, their figures kept, and of
+   each figure the engine reads two ways with both readings. Item numbers, addresses, paths and code are not named.
 2. The text is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in parts of at most
    1,200 characters at once, for the account owning the agent. The note is the section 「How words are said aloud」
-   of the `speak` and `brief` manual (`tools/send/aloud.md`), the one place the writing rules stand. A line that
-   went out as a voice note is already said aloud: it is asked only of words the engine cannot read.
-3. An answer that adds a figure to the text, drops one or changes an item number is asked once more with those
-   named. Leading zeros do not tell figures apart, and figures of a web address, those written together with
-   Latin letters and those of the words named may go. A figure still wrong leaves the text as written; an item
-   number's shape alone does not.
-4. Where the answer holds new words the voice cannot read, or the engine refuses it, the narrator is asked once
-   more over the answer.
+   of the `speak` and `brief` manual (`tools/send/aloud.md`), then what `policy/voice-briefing.toml` adds. A line
+   that went out as a voice note is already said aloud: it is asked only where there is something to name.
+3. An answer is held to the text as written: its figures keep their values, none added, and its item numbers their
+   shape. Only figures of an address, code or a path may go, and one read two ways may stand as one of its readings.
+   A figure or item number off is asked once more; a figure still wrong leaves the text as written.
+4. Where the answer holds letters the voice cannot read, or the engine refuses it, the narrator is asked once more
+   over the answer.
+5. A line the engine refuses for want of reading rules has its figures spelled out, so the answer is read back into
+   digits by the narrator and used only where those are the text's.
 
 The words go to the engine as the briefing's `text`; the line on screen is unchanged. A part whose narration fails,
 is empty, is in another language or comes too late is said as it was written, and the engine's own conversion reads

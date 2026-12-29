@@ -2,3 +2,14 @@
 written = "이번 일은 Task#12 에서 끝났어."
 answer = "이번 일은 Task#12 에서 다 끝났어."
 left = ["이번", "Task"]
+
+# Made-up lines whose figures an answer has to keep. `twice` is read two ways, `3번` being its word.
+[figures]
+twice = "3번 눌렀고 3개 남았어. 40GB를 비웠어."
+readings = ["세번", "삼번"]
+kept = "세 번 눌렀고 3개 남았어. 40기가바이트를 비웠어."
+other_value = "네 번 눌렀고 3개 남았어. 40기가바이트를 비웠어."
+longer_number = "열세 번 눌렀고 3개 남았어. 40기가바이트를 비웠어."
+latin = "세 번 눌렀고 3개 남았어. 40GB를 비웠어."
+numbered = "접수한 건 4821 이야."
+garbled = "접수한 건 사팔이일 이야."

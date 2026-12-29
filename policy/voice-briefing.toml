@@ -31,16 +31,24 @@ button_within_ms = 20000
 # script for are made ahead (docs/voiced-notices.md, 「The words a text is said in」).
 made_ahead_days = 14
 
-# What the narrator is told after the writing rules. `first_unread_note` and `first_refused_note` go with the first
-# asking of a written text: the words the voice cannot read (`{words}`), or why the engine refused the line
-# (`{why}`). `unread_note` and `refused_note` go with words already said aloud and with a second asking over an
-# answer. `changed_note` goes with a second asking over the text, where an answer did not keep its figures or item
-# numbers (`{words}`).
-first_unread_note = "The voice cannot read these words of the text: {words}. Where you say one, write it out as a native speaker of the language says it aloud, in that language's own letters and with its own number words. Every other figure stays in digits."
+# What the narrator is told after the writing rules. `figures_note` goes with every asking but one on a line the
+# engine refused. `first_unread_note` and `first_refused_note` go with the first asking of a written text: the words
+# the voice cannot read (`{words}`), or why the engine refused the line (`{why}`). `unread_note` and `refused_note`
+# go with words already said aloud and with a second asking over an answer. A word the voice cannot read is named as
+# `shaped_word` writes it where it holds figures, each run of its letters as `sounded_letters`. `readings_note`
+# names the figures the engine reads two ways. `changed_note` goes with a second asking over the text, where an
+# answer did not keep its figures or item numbers (`{words}`). `read_back_note` goes alone with an answer whose
+# figures are spelled out, to have them in digits again.
+figures_note = "Figures: every figure stays in digits as the text writes it, one joined to letters too. Of such a word only the letters are written as they sound, a space between them and the figure where the letters come first: 24TB is 24 and the unit's name, H2.1 is the letter's name, a space and 2.1."
+first_unread_note = "The voice cannot read these words: {words}. Where you say them, write them as they sound in the letters of the language spoken. The same holds for any word of an address, a path or code you choose to say."
 first_refused_note = "The voice refuses the text: {why} Where you say a part it names, write it out as a native speaker of the language says it aloud, in that language's own letters and with its own number words. Every other figure stays in digits."
-unread_note = "The voice could not read these words: {words}. Write each of them as it sounds, in the letters of the language spoken, and change nothing else."
+unread_note = "The voice could not read these words: {words}. Write them as they sound in the letters of the language spoken, and change nothing else."
 refused_note = "The voice refused the line: {why} Write every part it names out in words, and change nothing else."
-changed_note = "An earlier answer did not keep these as the text writes them: {words}. Apart from the words named above as ones the voice cannot read or refuses, keep every figure and item number of the text exactly as written, in digits, and add none the text does not hold."
+shaped_word = "{word} becomes {shape}"
+sounded_letters = "<{letters} as it sounds>"
+readings_note = "Each of these figures has two readings: {words}. Write the one the sentence means."
+changed_note = "An earlier answer did not keep these as the text writes them: {words}. Keep the value of every figure of the text and every item number, and add none the text does not hold."
+read_back_note = "The words are already said aloud. Write each number they say in words in digits, a month said by its name as its number too, so that a date stands as 2030-01-05, and change nothing else."
 
 # What an agent is told when words it asked to have said aloud stand as text instead (docs/voiced-notices.md,
 # 「An answer said aloud」). `{reason}` is why.

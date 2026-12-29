@@ -1,9 +1,11 @@
 //! The words a text is said in: what the narrator is asked, what the engine could not read asked once more, and a
 //! text the narrator does not answer for said as it stands.
 
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bmo_receiver::chat::aloud::{Draft, Unsaid, rules, worded};
+use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::speech::SpeechEngine;
 use room_calls::output_language::Language;
 
@@ -48,6 +50,10 @@ async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, wi
 
 const LONG: Duration = Duration::from_secs(20);
 
+fn plain() -> String {
+  format!("{}\n\n{}", rules(), VOICE_BRIEFING.figures_note)
+}
+
 #[tokio::test]
 async fn a_written_text_is_worded_by_the_narrator_under_the_manual_s_rules_for_its_agent_s_owner() {
   let scratch = Scratch::new().await;
@@ -62,24 +68,24 @@ async fn a_written_text_is_worded_by_the_narrator_under_the_manual_s_rules_for_i
     (asked[0].language.as_str(), asked[0].text.as_str(), asked[0].owner),
     ("English", WRITTEN, Some(OWNERS_ACCOUNT))
   );
-  assert_eq!(asked[0].note, rules());
+  assert_eq!(asked[0].note, plain());
   assert!(!rules().is_empty() && !rules().contains("bmo/") && !rules().contains("`spoken`"));
 }
 
 #[tokio::test]
 async fn words_the_engine_cannot_read_are_named_in_the_one_asking() {
   let scratch = Scratch::new().await;
-  let front = front(&scratch, &["The build is v one two three."]).await;
+  let front = front(&scratch, &["The build is vee 1.2.3."]).await;
 
-  *front.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned()];
+  *front.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned(), "40GB,".to_owned()];
 
-  assert_eq!(said(&front, "build: v1.2.3", false, LONG).await, "The build is v one two three.");
+  assert_eq!(said(&front, "build: v1.2.3", false, LONG).await, "The build is vee 1.2.3.");
 
   let asked = front.standing.agency.narrated.lock().unwrap().clone();
 
   assert_eq!(asked.len(), 1);
   assert!(
-    asked[0].note.starts_with(rules()) && asked[0].note.contains("v1.2.3"),
+    asked[0].note.starts_with(&plain()) && asked[0].note.contains("v1.2.3 becomes <v as it sounds> 1.2.3"),
     "{}",
     asked[0].note
   );
@@ -126,11 +132,84 @@ struct Korean {
   written: String,
   answer: String,
   left: Vec<String>,
+  figures: Figures,
+}
+
+#[derive(serde::Deserialize)]
+struct Figures {
+  twice: String,
+  readings: Vec<String>,
+  kept: String,
+  other_value: String,
+  longer_number: String,
+  latin: String,
+  numbered: String,
+  garbled: String,
+}
+
+fn korean() -> Korean {
+  toml::from_str(include_str!("../fixtures/aloud-korean.toml")).unwrap()
+}
+
+async fn front_reading_two_ways(scratch: &Scratch, answers: &[&str]) -> Front {
+  let front = front(scratch, answers).await;
+  let voice = &front.standing.voice;
+
+  *voice.unread.lock().unwrap() = vec!["3번".to_owned(), "40GB를".to_owned()];
+  voice.readings.lock().unwrap().insert("3번".to_owned(), korean().figures.readings);
+
+  front
+}
+
+#[tokio::test]
+async fn a_figure_read_two_ways_is_named_with_both_and_may_be_said_as_one_of_them() {
+  let lines = korean().figures;
+  let scratch = Scratch::new().await;
+  let front = front_reading_two_ways(&scratch, &[&lines.kept]).await;
+
+  assert_eq!(said_in(Language::Korean, &front, &lines.twice, false, LONG).await, lines.kept);
+
+  let note = front.standing.agency.narrated.lock().unwrap()[0].note.clone();
+
+  assert!(note.contains(&lines.readings.join(" / ")), "{note}");
+  assert!(note.contains("40GB becomes 40<GB as it sounds>"), "{note}");
+
+  for wrong in [&lines.other_value, &lines.longer_number] {
+    front.standing.agency.narrations.lock().unwrap().extend([wrong.clone(), wrong.clone()]);
+
+    assert_eq!(
+      said_in(Language::Korean, &front, &lines.twice, false, LONG).await,
+      lines.twice,
+      "{wrong}"
+    );
+  }
+}
+
+#[tokio::test]
+async fn letters_left_in_an_answer_are_asked_once_more_and_a_second_answer_of_another_value_is_not_used() {
+  let lines = korean().figures;
+
+  for (second, expected) in [(&lines.kept, &lines.kept), (&lines.other_value, &lines.latin)] {
+    let scratch = Scratch::new().await;
+    let front = front_reading_two_ways(&scratch, &[&lines.latin, second]).await;
+
+    assert_eq!(&said_in(Language::Korean, &front, &lines.twice, false, LONG).await, expected);
+    assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 2);
+  }
+}
+
+#[tokio::test]
+async fn a_figure_an_answer_garbles_leaves_the_text_as_written() {
+  let lines = korean().figures;
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[&lines.garbled, &lines.garbled]).await;
+
+  assert_eq!(said_in(Language::Korean, &front, &lines.numbered, false, LONG).await, lines.numbered);
 }
 
 #[tokio::test]
 async fn hangul_left_as_written_and_the_word_of_an_item_number_ask_nothing_more() {
-  let lines: Korean = toml::from_str(include_str!("../fixtures/aloud-korean.toml")).unwrap();
+  let lines = korean();
   let scratch = Scratch::new().await;
   let front = front(&scratch, &[&lines.answer]).await;
 
@@ -141,20 +220,20 @@ async fn hangul_left_as_written_and_the_word_of_an_item_number_ask_nothing_more(
   let asked = front.standing.agency.narrated.lock().unwrap().clone();
 
   assert_eq!(asked.len(), 1);
-  assert_eq!(asked[0].note, rules());
+  assert_eq!(asked[0].note, plain());
 }
 
 #[tokio::test]
 async fn words_already_said_aloud_are_asked_of_the_narrator_only_where_some_are_unread() {
   let scratch = Scratch::new().await;
-  let front = front(&scratch, &["It is twenty four gigabytes."]).await;
+  let front = front(&scratch, &["It is 24 gigabytes."]).await;
 
   assert_eq!(said(&front, "It is done.", true, LONG).await, "It is done.");
   assert!(front.standing.agency.narrated.lock().unwrap().is_empty());
 
   *front.standing.voice.unread.lock().unwrap() = vec!["24GB".to_owned()];
 
-  assert_eq!(said(&front, "It is 24GB.", true, LONG).await, "It is twenty four gigabytes.");
+  assert_eq!(said(&front, "It is 24GB.", true, LONG).await, "It is 24 gigabytes.");
 }
 
 #[tokio::test]
@@ -174,18 +253,28 @@ async fn a_text_the_narrator_fails_or_answers_in_another_language_is_said_as_it_
 }
 
 #[tokio::test]
-async fn a_line_the_engine_needs_written_out_is_asked_again_with_the_engine_s_sentence() {
-  let scratch = Scratch::new().await;
-  let front = front(&scratch, &["Twelve is done."]).await;
+async fn a_spelled_out_answer_is_used_only_where_it_reads_back_to_the_text_s_figures() {
+  const LINE: &str = "12 is done.";
   let sentence = "Write out what the line holds: 12.";
 
-  *front.standing.voice.refusing.lock().unwrap() = Some(("spoken-needed".to_owned(), sentence.to_owned()));
+  for (read_back, expected) in [(LINE, "Twelve is done."), ("13 is done.", LINE)] {
+    let scratch = Scratch::new().await;
+    let front = front(&scratch, &["Twelve is done.", read_back]).await;
 
-  assert_eq!(said(&front, "12 is done.", true, LONG).await, "Twelve is done.");
+    *front.standing.voice.refusing.lock().unwrap() =
+      Some(("spoken-needed".to_owned(), sentence.to_owned()));
+    front.standing.voice.refusing_figures.store(true, Ordering::SeqCst);
 
-  let note = front.standing.agency.narrated.lock().unwrap()[0].note.clone();
+    assert_eq!(said(&front, LINE, true, LONG).await, expected);
 
-  assert!(note.contains(sentence) && !note.contains("http"), "{note}");
+    let asked = front.standing.agency.narrated.lock().unwrap().clone();
+
+    assert!(asked[0].note.contains(sentence) && !asked[0].note.contains(&VOICE_BRIEFING.figures_note));
+    assert_eq!(
+      (asked[1].text.as_str(), asked[1].note.as_str()),
+      ("Twelve is done.", VOICE_BRIEFING.read_back_note.as_str())
+    );
+  }
 }
 
 #[tokio::test]
@@ -223,36 +312,34 @@ async fn an_answer_that_drops_or_adds_a_figure_is_asked_once_more_and_then_leave
 }
 
 #[tokio::test]
-async fn figures_joined_to_latin_letters_may_go_and_a_fraction_keeps_its_zeros() {
+async fn only_figures_of_code_and_paths_may_go_and_a_fraction_keeps_its_zeros() {
   let scratch = Scratch::new().await;
-  let front = front(&scratch, &["The new build keeps logs for ninety days."]).await;
+  let front = front(&scratch, &[]).await;
 
-  assert_eq!(
-    said(&front, "v2.4.1 keeps 40GB of logs for 90d.", false, LONG).await,
-    "The new build keeps logs for ninety days."
-  );
-  assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 1);
+  for (written, answer, stands) in [
+    ("v2.4.1 keeps 40GB of logs.", "The new build keeps forty gigabytes of logs.", false),
+    ("It copies at 40MB/s.", "It copies fast.", false),
+    (
+      "Run `make step3` over src/v2/a.rs\n\n```\nretry 5\n```",
+      "Run the build over the source.",
+      true,
+    ),
+    ("v1.02 is out.", "Version 1.02 is out.", true),
+    ("It took 1.05 seconds.", "It took 1.5 seconds.", false),
+  ] {
+    front
+      .standing
+      .agency
+      .narrations
+      .lock()
+      .unwrap()
+      .extend([answer.to_owned(), answer.to_owned()]);
 
-  front
-    .standing
-    .agency
-    .narrations
-    .lock()
-    .unwrap()
-    .push_back("Version 1.02 is out.".to_owned());
+    let expected = if stands { answer } else { written };
 
-  assert_eq!(said(&front, "v1.02 is out.", false, LONG).await, "Version 1.02 is out.");
-  assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 2);
-
-  front
-    .standing
-    .agency
-    .narrations
-    .lock()
-    .unwrap()
-    .push_back("It took 1.5 seconds.".to_owned());
-
-  assert_eq!(said(&front, "It took 1.05 seconds.", false, LONG).await, "It took 1.05 seconds.");
+    assert_eq!(said(&front, written, false, LONG).await, expected, "{written}");
+    front.standing.agency.narrations.lock().unwrap().clear();
+  }
 }
 
 #[tokio::test]
@@ -269,7 +356,7 @@ async fn an_item_number_that_labels_a_link_is_held_as_one() {
   let asked = front.standing.agency.narrated.lock().unwrap().clone();
 
   assert_eq!(asked.len(), 1);
-  assert_eq!(asked[0].note, rules());
+  assert_eq!(asked[0].note, plain());
 }
 
 #[tokio::test]

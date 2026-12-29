@@ -151,6 +151,9 @@ pub struct Conversion {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeftWord {
   pub written: String,
+  /// Both readings of a figure only the sentence tells apart; empty for every other word.
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  pub readings: Vec<String>,
 }
 
 /// A briefing as the receiver reads it: its id, its kind and where it stands, and the synthesis that speaks it.

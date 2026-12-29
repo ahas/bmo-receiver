@@ -1,16 +1,19 @@
 //! The words a text is said in (docs/voiced-notices.md, 「The words a text is said in」): a text written for the eye
-//! asked of the agency's narrator in the writing rules of the `speak` and `brief` manual with the words the engine
-//! cannot read named, and asked once more where the answer still cannot stand.
+//! asked of the agency's narrator in the writing rules of the `speak` and `brief` manual with the letters the engine
+//! cannot read named, and asked once more where the answer still cannot stand. No answer is kept whose figures are
+//! not the text's.
 
+use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
+use pulldown_cmark::{Event, Parser, Tag};
 use receiver_policy::fill_marks;
 use receiver_policy::scripts::{SCRIPTS, holds_any};
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::speech::{Conversion, NewConversion, SpeechEngine};
+use receiver_ports::speech::{Conversion, LeftWord, NewConversion, SpeechEngine};
 use room_calls::output_language::{Language, foreign};
 
 use super::briefing::cut;
@@ -52,16 +55,18 @@ pub fn rules() -> &'static str {
 /// The words of a converted line the voice cannot read: those holding a letter, and in Korean those holding a
 /// figure or a letter that is not Hangul, since an English voice says a figure as written.
 pub fn unread(conversion: &Conversion) -> Vec<&str> {
+  unreadable(conversion).map(|left| left.written.as_str()).collect()
+}
+
+fn unreadable(conversion: &Conversion) -> impl Iterator<Item = &LeftWord> {
   let korean = conversion.language.starts_with(Language::Korean.code());
   let foreign_letter =
-    |one: char| one.is_alphabetic() && !(korean && holds_any(&SCRIPTS.hangul_letters, one));
+    move |one: char| one.is_alphabetic() && !(korean && holds_any(&SCRIPTS.hangul_letters, one));
 
   conversion
     .left
     .iter()
-    .map(|left| left.written.as_str())
-    .filter(|word| word.chars().any(|one| foreign_letter(one) || (korean && one.is_numeric())))
-    .collect()
+    .filter(move |left| left.written.chars().any(|one| foreign_letter(one) || (korean && one.is_numeric())))
 }
 
 /// The words a text has come to so far, part by part, which whoever stops waiting for the rest is answered with.
@@ -125,7 +130,7 @@ pub async fn worded(
 
 // What the engine makes of a text before or after it is narrated.
 enum Reading {
-  Read(Vec<String>),
+  Read(Vec<LeftWord>),
   Refused(String),
   Unchecked,
 }
@@ -141,7 +146,7 @@ async fn read(engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Read
   };
 
   match engine.convert(&asked).await {
-    Ok(conversion) => Reading::Read(unread(&conversion).into_iter().map(str::to_owned).collect()),
+    Ok(conversion) => Reading::Read(unreadable(&conversion).cloned().collect()),
     Err(PortFailure::Answered {
       answer: Some(refused),
       ..
@@ -155,6 +160,7 @@ async fn read(engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Read
 
 // One part worded into its place in the draft, in two askings of the narrator at the most; whether it was. An
 // answer that can be said is put there at once, so it stands for whoever stops waiting during the second asking.
+// Every answer is held to the text as written, never to an earlier answer.
 async fn word(
   receiver: &Receiver,
   engine: &dyn SpeechEngine,
@@ -163,47 +169,34 @@ async fn word(
   written: &str,
   (draft, at): (&Draft, usize),
 ) -> bool {
-  let first = read(engine, unsaid, written).await;
   // Words already said aloud are not held to the shape of their item numbers.
   let numbered = if unsaid.spoken { vec![] } else { items(written) };
-  let (mend, may_go) = match &first {
-    Reading::Read(words) => {
-      let named = outside(written, &numbered, words);
-
-      if named.is_empty() {
-        if unsaid.spoken {
-          return true;
-        }
-
-        (None, vec![])
+  let (mend, left) = match read(engine, unsaid, written).await {
+    Reading::Read(left) => {
+      let note = if unsaid.spoken {
+        &VOICE_BRIEFING.unread_note
       } else {
-        let note = if unsaid.spoken {
-          &VOICE_BRIEFING.unread_note
-        } else {
-          &VOICE_BRIEFING.first_unread_note
-        };
+        &VOICE_BRIEFING.first_unread_note
+      };
+      let mend = mending(written, &numbered, &left, note);
 
-        (Some(fill_marks(note, &[("words", &named.join(", "))])), digits_of(written, &named))
+      if mend.is_none() && unsaid.spoken {
+        return true;
       }
+
+      (mend, left)
     }
     Reading::Refused(why) => {
-      let note = if unsaid.spoken {
-        &VOICE_BRIEFING.refused_note
-      } else {
-        &VOICE_BRIEFING.first_refused_note
-      };
-      let may_go = digits(why);
-
-      (Some(fill_marks(note, &[("why", why)])), may_go)
+      return spelled(receiver, engine, unsaid, owner, written, &why, (draft, at)).await;
     }
     Reading::Unchecked if unsaid.spoken => return false,
     Reading::Unchecked => (None, vec![]),
   };
-  let note = noted(mend.as_deref());
+  let note = noted(&[Some(&VOICE_BRIEFING.figures_note), mend.as_ref()]);
   let Some(answer) = narrate(receiver, unsaid, owner, written, &note).await else {
     return false;
   };
-  let off = strayed(written, &answer, &numbered, &may_go);
+  let off = strayed(written, &answer, &numbered, &left);
 
   if !off.is_nothing() {
     let can_stand = off.figures.is_empty();
@@ -216,7 +209,7 @@ async fn word(
     let changed = fill_marks(&VOICE_BRIEFING.changed_note, &[("words", &changed)]);
     let again = narrate(receiver, unsaid, owner, written, &format!("{note}\n\n{changed}"))
       .await
-      .filter(|again| strayed(written, again, &numbered, &may_go).figures.is_empty());
+      .filter(|again| strayed(written, again, &numbered, &left).figures.is_empty());
 
     if let Some(again) = &again {
       draft.put(at, again);
@@ -228,39 +221,29 @@ async fn word(
       return false;
     }
 
-    let kept = again.as_deref().unwrap_or(&answer);
-
-    return !matches!(first, Reading::Refused(_))
-      || !matches!(read(engine, unsaid, kept).await, Reading::Refused(_));
+    return true;
   }
 
   draft.put(at, &answer);
 
-  let (mend, may_go, answer_stands) = match read(engine, unsaid, &answer).await {
-    Reading::Read(words) => {
-      let known: &[String] = match &first {
-        Reading::Read(known) => known,
-        Reading::Refused(_) | Reading::Unchecked => &[],
-      };
-      let new: Vec<String> = words.into_iter().filter(|word| !known.contains(word)).collect();
-      let new = outside(&answer, &numbered, &new);
-
-      if new.is_empty() {
+  let (mend, answer_stands) = match read(engine, unsaid, &answer).await {
+    Reading::Read(unread) => {
+      // A figure left in digits is the engine's to read; only letters are asked again.
+      let letters: Vec<LeftWord> = unread.into_iter().filter(|word| word.readings.is_empty()).collect();
+      let Some(mend) = mending(&answer, &numbered, &letters, &VOICE_BRIEFING.unread_note) else {
         return true;
-      }
+      };
 
-      let mend = fill_marks(&VOICE_BRIEFING.unread_note, &[("words", &new.join(", "))]);
-
-      (mend, digits_of(&answer, &new), true)
+      (noted(&[Some(&VOICE_BRIEFING.figures_note), Some(&mend)]), true)
     }
     Reading::Refused(why) => {
-      (fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &why)]), digits(&why), false)
+      (noted(&[Some(&fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &why)]))]), false)
     }
     Reading::Unchecked => return false,
   };
-  let again = narrate(receiver, unsaid, owner, &answer, &noted(Some(&mend)))
+  let again = narrate(receiver, unsaid, owner, &answer, &mend)
     .await
-    .filter(|again| strayed(&answer, again, &numbered, &may_go).is_nothing());
+    .filter(|again| strayed(written, again, &numbered, &left).is_nothing());
 
   match again {
     Some(again) => {
@@ -271,11 +254,139 @@ async fn word(
   }
 }
 
-fn noted(mend: Option<&str>) -> String {
-  match mend {
-    Some(mend) => format!("{}\n\n{mend}", rules()),
-    None => rules().to_owned(),
+// A part in a language the engine has no reading rules for, whose figures are spelled out: the answer is read back
+// into digits by the narrator and put in the draft only where those are the text's.
+async fn spelled(
+  receiver: &Receiver,
+  engine: &dyn SpeechEngine,
+  unsaid: Unsaid<'_>,
+  owner: Option<i64>,
+  written: &str,
+  why: &str,
+  (draft, at): (&Draft, usize),
+) -> bool {
+  let note = if unsaid.spoken {
+    &VOICE_BRIEFING.refused_note
+  } else {
+    &VOICE_BRIEFING.first_refused_note
+  };
+  let note = noted(&[Some(&fill_marks(note, &[("why", why)]))]);
+  let Some(mut answer) = narrate(receiver, unsaid, owner, written, &note).await else {
+    return false;
+  };
+  let mut taken = read(engine, unsaid, &answer).await;
+
+  if let Reading::Refused(why) = &taken {
+    let mend = noted(&[Some(&fill_marks(&VOICE_BRIEFING.refused_note, &[("why", why)]))]);
+
+    if let Some(again) = narrate(receiver, unsaid, owner, &answer, &mend).await {
+      taken = read(engine, unsaid, &again).await;
+      answer = again;
+    }
   }
+
+  let Some(back) = narrate(receiver, unsaid, owner, &answer, &VOICE_BRIEFING.read_back_note).await else {
+    return false;
+  };
+
+  if !strayed(written, &back, &[], &[]).figures.is_empty() {
+    eprintln!(
+      "a line of {} is not worded for the ear: the answer reads back to other figures",
+      unsaid.agent
+    );
+    return false;
+  }
+
+  draft.put(at, &answer);
+
+  matches!(taken, Reading::Read(_))
+}
+
+// The writing rules, with what is to be said after them.
+fn noted(more: &[Option<&String>]) -> String {
+  more.iter().flatten().fold(rules().to_owned(), |note, more| format!("{note}\n\n{more}"))
+}
+
+// What the narrator is told of the words of a text the voice cannot read, `note` wording those named by their
+// letters; none where there is nothing to name. Item numbers stay as written.
+fn mending(text: &str, numbered: &[String], left: &[LeftWord], note: &str) -> Option<String> {
+  let rest = numbered.iter().fold(text.to_owned(), |rest, item| rest.replace(item, " "));
+  let (mut letters, mut readings) = (vec![], vec![]);
+
+  for word in left.iter().filter(|word| rest.contains(word.written.as_str())) {
+    let (named, into) = if word.readings.is_empty() {
+      (shaped(&word.written), &mut letters)
+    } else {
+      (Some(format!("{} ({})", word.written, word.readings.join(" / "))), &mut readings)
+    };
+
+    if let Some(named) = named.filter(|named| !into.contains(named)) {
+      into.push(named);
+    }
+  }
+
+  let told: Vec<String> = [(note, letters), (&VOICE_BRIEFING.readings_note, readings)]
+    .into_iter()
+    .filter(|(_, words)| !words.is_empty())
+    .map(|(note, words)| fill_marks(note, &[("words", &words.join(", "))]))
+    .collect();
+
+  (!told.is_empty()).then(|| told.join("\n\n"))
+}
+
+// How a word the voice cannot read is named: by its letters alone, and among figures by the shape it is to take,
+// its figures kept. None for an address, a path, code or an item number, and for a word with no such letter.
+fn shaped(word: &str) -> Option<String> {
+  if word.contains("://") || word.contains(['`', '#']) || is_path(word) {
+    return None;
+  }
+
+  let joins = |one: char| one.is_ascii_alphanumeric() || "._-,".contains(one);
+  let Some(run) = word
+    .split(|one| !joins(one))
+    .find(|run| run.contains(|one: char| one.is_ascii_alphabetic()))
+  else {
+    let foreign = |one: char| one.is_alphabetic() && !holds_any(&SCRIPTS.hangul_letters, one);
+
+    return word.contains(foreign).then(|| word.to_owned());
+  };
+  let run = run.trim_matches(|one: char| !one.is_ascii_alphanumeric());
+
+  if !run.contains(|one: char| one.is_ascii_digit()) {
+    return Some(run.to_owned());
+  }
+
+  let mut shape = String::new();
+  let mut rest = run;
+
+  while let Some(first) = rest.chars().next() {
+    let letters = first.is_ascii_alphabetic();
+    let end = rest.find(|one: char| one.is_ascii_alphabetic() != letters).unwrap_or(rest.len());
+    let (piece, after) = rest.split_at(end);
+
+    if shape.ends_with('>') && (letters || first.is_ascii_digit()) {
+      shape.push(' ');
+    }
+
+    if letters {
+      shape.push_str(&fill_marks(&VOICE_BRIEFING.sounded_letters, &[("letters", piece)]));
+    } else {
+      shape.push_str(piece);
+    }
+
+    rest = after;
+  }
+
+  Some(fill_marks(&VOICE_BRIEFING.shaped_word, &[("word", run), ("shape", &shape)]))
+}
+
+// A file path, told by its letters and where it starts, so a fraction, a date and a rate such as `40MB/s` are none.
+fn is_path(word: &str) -> bool {
+  let word = word.trim_start_matches(['(', '[', '"', '\'']);
+
+  word.contains('/')
+    && word.contains(|one: char| one.is_ascii_alphabetic())
+    && word.starts_with(|one: char| one.is_ascii_alphabetic() || "/~.".contains(one))
 }
 
 // The narrator's answer on a text, where it gave one in the language held.
@@ -315,25 +426,6 @@ fn same_language(held: Option<Language>, text: &str, answer: &str) -> bool {
     Some(held) => foreign(held, answer, &[]).is_none(),
     None => hangul(text) == hangul(answer),
   }
-}
-
-// The words the narrator is to be told of: those the text holds outside its item numbers, which stay as written.
-fn outside(text: &str, numbered: &[String], words: &[String]) -> Vec<String> {
-  let rest = numbered.iter().fold(text.to_owned(), |rest, item| rest.replace(item, " "));
-  let mut named: Vec<String> = vec![];
-
-  for word in words {
-    if rest.contains(word.as_str()) && !named.contains(word) {
-      named.push(word.clone());
-    }
-  }
-
-  named
-}
-
-// The figures of the named words, once for every place the text holds one.
-fn digits_of(text: &str, named: &[String]) -> Vec<String> {
-  named.iter().flat_map(|word| text.matches(word.as_str()).flat_map(digits)).collect()
 }
 
 fn digits(text: &str) -> Vec<String> {
@@ -378,8 +470,9 @@ impl Strayed {
   }
 }
 
-// Figures of `may_go` may be dropped, as may those a figure's own writing lets go.
-fn strayed(text: &str, answer: &str, numbered: &[String], may_go: &[String]) -> Strayed {
+// A figure of an address, code or a path may be dropped, and one the engine reads two ways may stand as one of
+// those readings.
+fn strayed(text: &str, answer: &str, numbered: &[String], left: &[LeftWord]) -> Strayed {
   let mut held = figures(text);
   let mut added = vec![];
 
@@ -394,16 +487,21 @@ fn strayed(text: &str, answer: &str, numbered: &[String], may_go: &[String]) -> 
     }
   }
 
-  let mut may_go = may_go.to_vec();
+  let mut spoken = Spoken::new(answer);
+  let mut two_ways: Vec<(Vec<String>, &[String])> = left
+    .iter()
+    .filter(|word| !word.readings.is_empty())
+    .map(|word| (digits(&word.written), word.readings.as_slice()))
+    .collect();
   let mut changed: Vec<String> = held
     .into_iter()
     .filter(|figure| !figure.free)
     .filter(|figure| {
-      may_go
-        .iter()
-        .position(|one| *one == figure.digits)
-        .map(|at| may_go.swap_remove(at))
-        .is_none()
+      let said = two_ways.iter().position(|(digits, readings)| {
+        digits.first() == Some(&figure.digits) && readings.iter().any(|reading| spoken.take(reading))
+      });
+
+      said.map(|at| two_ways.remove(at)).is_none()
     })
     .map(|figure| figure.written.to_owned())
     .collect();
@@ -423,6 +521,34 @@ fn strayed(text: &str, answer: &str, numbered: &[String], may_go: &[String]) -> 
   }
 }
 
+// An answer's words run together, a reading found in them only from the start of a word, and only once.
+struct Spoken {
+  joined: String,
+  starts: Vec<usize>,
+}
+
+impl Spoken {
+  fn new(answer: &str) -> Self {
+    let mut joined = String::new();
+    let mut starts = vec![];
+
+    for word in answer.split_whitespace() {
+      let marks = word.len() - word.trim_start_matches(|one: char| !one.is_alphanumeric()).len();
+
+      starts.push(joined.len() + marks);
+      joined.push_str(word);
+    }
+
+    Self { joined, starts }
+  }
+
+  fn take(&mut self, reading: &str) -> bool {
+    let at = self.starts.iter().position(|&start| self.joined[start..].starts_with(reading));
+
+    at.map(|at| self.starts.remove(at)).is_some()
+  }
+}
+
 // A run of digits, its leading zeros taken off, in the word it is written in; `free` where an answer may leave it
 // out.
 struct Figure<'a> {
@@ -431,9 +557,19 @@ struct Figure<'a> {
   free: bool,
 }
 
+// Where the code of a text stands, spans and blocks.
+fn code(text: &str) -> Vec<Range<usize>> {
+  Parser::new(text)
+    .into_offset_iter()
+    .filter(|(event, _)| matches!(event, Event::Code(_) | Event::Start(Tag::CodeBlock(_))))
+    .map(|(_, range)| range)
+    .collect()
+}
+
 // The figures of a text, thousands parted by commas read as one. A list's own numbering is said as the order, so
-// it holds none; the digits of a web address, and those written together with Latin letters, are free.
+// it holds none; the digits of an address, code or a path are free.
 fn figures(text: &str) -> Vec<Figure<'_>> {
+  let code = code(text);
   let mut found = vec![];
 
   for line in text.lines() {
@@ -445,7 +581,9 @@ fn figures(text: &str) -> Vec<Figure<'_>> {
     };
 
     for written in words(line) {
-      let address = written.contains("://");
+      let start = written.as_ptr().addr() - text.as_ptr().addr();
+      let coded = code.iter().any(|range| range.start < start + written.len() && start < range.end);
+      let free = coded || written.contains("://") || is_path(written);
       let mut joined = String::new();
       let mut marks = written.chars().peekable();
 
@@ -460,7 +598,7 @@ fn figures(text: &str) -> Vec<Figure<'_>> {
       }
 
       for run in joined.split(|one: char| !one.is_ascii_alphanumeric() && one != '.') {
-        let free = address || run.contains(|one: char| one.is_ascii_alphabetic());
+        let run = run.trim_end_matches('.');
         let decimal = run.matches('.').count() == 1;
 
         let groups = run.split(|one: char| !one.is_ascii_digit()).filter(|group| !group.is_empty());

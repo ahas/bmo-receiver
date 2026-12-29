@@ -1,5 +1,6 @@
 //! The stand-in for the voice engine.
 
+use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 
 use super::*;
@@ -28,6 +29,10 @@ pub struct StandInVoice {
   pub refusing: Mutex<Option<(String, String)>>,
   /// Words the check reports left wherever a line it converts holds them.
   pub unread: Mutex<Vec<String>>,
+  /// Both readings of a word it leaves, where it has two.
+  pub readings: Mutex<HashMap<String, Vec<String>>>,
+  /// Whether `refusing` refuses only a line that holds a figure.
+  pub refusing_figures: AtomicBool,
   /// Set by a test, the check refuses only a line that carries no spoken words.
   pub refusing_unspoken: AtomicBool,
   /// Set by a test, a briefing with notification sounds is refused, as by an engine that does not know them.
@@ -104,6 +109,8 @@ impl StandInVoice {
       converted: Mutex::default(),
       refusing: Mutex::default(),
       unread: Mutex::default(),
+      readings: Mutex::default(),
+      refusing_figures: AtomicBool::new(false),
       refusing_unspoken: AtomicBool::default(),
       knowing_no_alerts: AtomicBool::default(),
       failure: Mutex::default(),
@@ -269,6 +276,10 @@ impl SpeechEngine for StandInVoice {
 
       let spared = conversion.spoken.is_some() && self.refusing_unspoken.load(Ordering::SeqCst);
 
+      let spared = spared
+        || (self.refusing_figures.load(Ordering::SeqCst)
+          && !conversion.text.contains(|one: char| one.is_ascii_digit()));
+
       match self.refusing.lock().unwrap().clone().filter(|_| !spared) {
         Some((code, error)) => Err(PortFailure::Answered {
           url: "http://voice/spoken-conversions".to_owned(),
@@ -282,6 +293,7 @@ impl SpeechEngine for StandInVoice {
             .filter(|word| conversion.spoken.is_none() && conversion.text.contains(word.as_str()))
             .map(|word| LeftWord {
               written: word.clone(),
+              readings: self.readings.lock().unwrap().get(word).cloned().unwrap_or_default(),
             })
             .collect(),
           found: None,
