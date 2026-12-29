@@ -77,9 +77,12 @@ async fn words_the_engine_cannot_read_are_named_in_the_one_asking() {
   let scratch = Scratch::new().await;
   let front = front(&scratch, &["The build is vee 1.2.3."]).await;
 
-  *front.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned(), "40GB,".to_owned()];
+  *front.standing.voice.unread.lock().unwrap() = ["v1.2.3", "CI/CD", "café"].map(str::to_owned).to_vec();
 
-  assert_eq!(said(&front, "build: v1.2.3", false, LONG).await, "The build is vee 1.2.3.");
+  assert_eq!(
+    said(&front, "build: v1.2.3 on CI/CD at café", false, LONG).await,
+    "The build is vee 1.2.3."
+  );
 
   let asked = front.standing.agency.narrated.lock().unwrap().clone();
 
@@ -89,6 +92,7 @@ async fn words_the_engine_cannot_read_are_named_in_the_one_asking() {
     "{}",
     asked[0].note
   );
+  assert!(asked[0].note.contains("CI, CD, café"), "{}", asked[0].note);
 }
 
 #[tokio::test]
@@ -145,6 +149,13 @@ struct Figures {
   latin: String,
   numbered: String,
   garbled: String,
+  two_ways: String,
+  left: Vec<String>,
+  again: String,
+  again_word: String,
+  again_readings: Vec<String>,
+  again_dropped: String,
+  again_said: String,
 }
 
 fn korean() -> Korean {
@@ -155,8 +166,10 @@ async fn front_reading_two_ways(scratch: &Scratch, answers: &[&str]) -> Front {
   let front = front(scratch, answers).await;
   let voice = &front.standing.voice;
 
-  *voice.unread.lock().unwrap() = vec!["3번".to_owned(), "40GB를".to_owned()];
-  voice.readings.lock().unwrap().insert("3번".to_owned(), korean().figures.readings);
+  let lines = korean().figures;
+
+  *voice.unread.lock().unwrap() = lines.left;
+  voice.readings.lock().unwrap().insert(lines.two_ways, lines.readings);
 
   front
 }
@@ -182,6 +195,26 @@ async fn a_figure_read_two_ways_is_named_with_both_and_may_be_said_as_one_of_the
       lines.twice,
       "{wrong}"
     );
+  }
+}
+
+#[tokio::test]
+async fn a_reading_the_text_already_says_in_its_own_words_covers_no_figure() {
+  let lines = korean().figures;
+
+  for (answer, expected) in [(&lines.again_dropped, &lines.again), (&lines.again_said, &lines.again_said)] {
+    let scratch = Scratch::new().await;
+    let front = front(&scratch, &[answer, answer]).await;
+    let voice = &front.standing.voice;
+
+    *voice.unread.lock().unwrap() = vec![lines.again_word.clone()];
+    voice
+      .readings
+      .lock()
+      .unwrap()
+      .insert(lines.again_word.clone(), lines.again_readings.clone());
+
+    assert_eq!(&said_in(Language::Korean, &front, &lines.again, false, LONG).await, expected);
   }
 }
 
@@ -319,6 +352,7 @@ async fn only_figures_of_code_and_paths_may_go_and_a_fraction_keeps_its_zeros() 
   for (written, answer, stands) in [
     ("v2.4.1 keeps 40GB of logs.", "The new build keeps forty gigabytes of logs.", false),
     ("It copies at 40MB/s.", "It copies fast.", false),
+    ("It runs on A100/H100.", "It runs on both cards.", false),
     (
       "Run `make step3` over src/v2/a.rs\n\n```\nretry 5\n```",
       "Run the build over the source.",

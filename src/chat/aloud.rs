@@ -3,6 +3,7 @@
 //! cannot read named, and asked once more where the answer still cannot stand. No answer is kept whose figures are
 //! not the text's.
 
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -317,11 +318,13 @@ fn mending(text: &str, numbered: &[String], left: &[LeftWord], note: &str) -> Op
     let (named, into) = if word.readings.is_empty() {
       (shaped(&word.written), &mut letters)
     } else {
-      (Some(format!("{} ({})", word.written, word.readings.join(" / "))), &mut readings)
+      (vec![format!("{} ({})", word.written, word.readings.join(" / "))], &mut readings)
     };
 
-    if let Some(named) = named.filter(|named| !into.contains(named)) {
-      into.push(named);
+    for named in named {
+      if !into.contains(&named) {
+        into.push(named);
+      }
     }
   }
 
@@ -334,37 +337,36 @@ fn mending(text: &str, numbered: &[String], left: &[LeftWord], note: &str) -> Op
   (!told.is_empty()).then(|| told.join("\n\n"))
 }
 
-// How a word the voice cannot read is named: by its letters alone, and among figures by the shape it is to take,
-// its figures kept. None for an address, a path, code or an item number, and for a word with no such letter.
-fn shaped(word: &str) -> Option<String> {
-  if word.contains("://") || word.contains(['`', '#']) || is_path(word) {
-    return None;
+// How a word the voice cannot read is named: each run of it that holds letters, by those alone, or among figures by
+// the shape it is to take, its figures kept. Nothing of an address, code or an item number.
+fn shaped(word: &str) -> Vec<String> {
+  if word.contains("://") || word.contains(['`', '#']) {
+    return vec![];
   }
 
-  let joins = |one: char| one.is_ascii_alphanumeric() || "._-,".contains(one);
-  let Some(run) = word
-    .split(|one| !joins(one))
-    .find(|run| run.contains(|one: char| one.is_ascii_alphabetic()))
-  else {
-    let foreign = |one: char| one.is_alphabetic() && !holds_any(&SCRIPTS.hangul_letters, one);
+  let letter = |one: char| one.is_alphabetic() && !holds_any(&SCRIPTS.hangul_letters, one);
 
-    return word.contains(foreign).then(|| word.to_owned());
-  };
-  let run = run.trim_matches(|one: char| !one.is_ascii_alphanumeric());
+  word
+    .split(|one: char| !(letter(one) || one.is_numeric() || "._-,".contains(one)))
+    .filter(|run| run.contains(letter))
+    .map(|run| shape_of(run.trim_matches(|one: char| "._-,".contains(one)), letter))
+    .collect()
+}
 
-  if !run.contains(|one: char| one.is_ascii_digit()) {
-    return Some(run.to_owned());
+fn shape_of(run: &str, letter: impl Fn(char) -> bool) -> String {
+  if !run.contains(|one: char| one.is_numeric()) {
+    return run.to_owned();
   }
 
   let mut shape = String::new();
   let mut rest = run;
 
   while let Some(first) = rest.chars().next() {
-    let letters = first.is_ascii_alphabetic();
-    let end = rest.find(|one: char| one.is_ascii_alphabetic() != letters).unwrap_or(rest.len());
+    let letters = letter(first);
+    let end = rest.find(|one: char| letter(one) != letters).unwrap_or(rest.len());
     let (piece, after) = rest.split_at(end);
 
-    if shape.ends_with('>') && (letters || first.is_ascii_digit()) {
+    if shape.ends_with('>') && (letters || first.is_numeric()) {
       shape.push(' ');
     }
 
@@ -377,16 +379,16 @@ fn shaped(word: &str) -> Option<String> {
     rest = after;
   }
 
-  Some(fill_marks(&VOICE_BRIEFING.shaped_word, &[("word", run), ("shape", &shape)]))
+  fill_marks(&VOICE_BRIEFING.shaped_word, &[("word", run), ("shape", &shape)])
 }
 
-// A file path, told by its letters and where it starts, so a fraction, a date and a rate such as `40MB/s` are none.
+// A word that is plainly a file path: one from a root or a folder, or one of several folders. A single slash, as in
+// `A100/H100` or `40MB/s`, keeps its figures held.
 fn is_path(word: &str) -> bool {
   let word = word.trim_start_matches(['(', '[', '"', '\'']);
 
-  word.contains('/')
-    && word.contains(|one: char| one.is_ascii_alphabetic())
-    && word.starts_with(|one: char| one.is_ascii_alphabetic() || "/~.".contains(one))
+  ["/", "~/", "./", "../"].iter().any(|start| word.starts_with(start))
+    || (word.starts_with(|one: char| one.is_ascii_alphabetic()) && word.matches('/').count() > 1)
 }
 
 // The narrator's answer on a text, where it gave one in the language held.
@@ -493,6 +495,16 @@ fn strayed(text: &str, answer: &str, numbered: &[String], left: &[LeftWord]) -> 
     .filter(|word| !word.readings.is_empty())
     .map(|word| (digits(&word.written), word.readings.as_slice()))
     .collect();
+  let readings: HashSet<&str> =
+    two_ways.iter().flat_map(|(_, readings)| readings.iter()).map(String::as_str).collect();
+
+  // A reading the text already says in words of its own covers no figure.
+  for reading in readings {
+    let mut own = Spoken::new(text);
+
+    while own.take(reading) && spoken.take(reading) {}
+  }
+
   let mut changed: Vec<String> = held
     .into_iter()
     .filter(|figure| !figure.free)

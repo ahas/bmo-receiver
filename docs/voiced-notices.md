@@ -298,7 +298,7 @@ shows it. It goes through one function (`src/chat/aloud.rs`) before the engine t
 
 1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). The narrator is told
    of the words left that hold a letter the voice cannot read, by those letters alone, their figures kept, and of
-   each figure the engine reads two ways with both readings. Item numbers, addresses, paths and code are not named.
+   each figure the engine reads two ways with both readings. Item numbers, addresses and code are not named.
 2. The text is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in parts of at most
    1,200 characters at once, for the account owning the agent. The note is the section 「How words are said aloud」
    of the `speak` and `brief` manual (`tools/send/aloud.md`), then what `policy/voice-briefing.toml` adds. A line
