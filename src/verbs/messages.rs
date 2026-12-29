@@ -12,7 +12,7 @@ use reqwest::Client;
 use receiver_policy::files::FILES;
 
 use crate::data_root::DataRoot;
-use crate::receiver::labels;
+use crate::receiver::{files, labels};
 use crate::roads::providers::FileLimit;
 use crate::verbs::VerbError;
 use crate::verbs::room_files::{Asking, room_file_refusal, room_stores};
@@ -396,10 +396,7 @@ async fn taken_file(
     .or_else(|| Path::new(path).file_name())
     .map(|name| name.to_string_lossy().into_owned())
     .unwrap_or_else(|| FILES.unnamed.clone());
-  let mime = mime_guess::from_path(&named)
-    .first()
-    .map(|kind| kind.essence_str().to_owned())
-    .unwrap_or_else(|| "application/octet-stream".to_owned());
+  let mime = files::sent_type(&named);
 
   Ok(TakenFile {
     name: named,

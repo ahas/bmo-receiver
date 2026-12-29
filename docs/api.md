@@ -882,7 +882,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   folder holds goes into another room only on the owner's word, named by `ownerMessage`, or as a result of work
   that room asked for, named by `item`, both as for a photo send, and a job sends none.
   A file past the largest the room takes (「A route that takes files」 above) is refused before anything goes, as
-  is a voice note's. Each file that went is filed under its message (`docs/room-files.md`, 「Message files」).
+  is a voice note's. A picture among the files goes typed `application/octet-stream`, so it arrives as the file
+  it is. Each file that went is filed under its message with its own bytes (`docs/room-files.md`,
+  「Message files」).
 - **A voice note** is an OGG/Opus file at `path`, with its `caption`, what it `said` and the `transcript` read out,
   sent as the chat protocol's `voice` kind from the disk it stands on; only its first bytes are read here, to tell
   it is OGG.

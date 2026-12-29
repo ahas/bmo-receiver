@@ -132,6 +132,16 @@ pub fn kind_of(mime: &str) -> &'static str {
   }
 }
 
+/// The type a file sent as a file goes out and is kept under, by its name: the untyped one for a picture, which
+/// stays the file it is (bmo-chat's `docs/contract.md`, `album`), and for a name that says nothing.
+pub fn sent_type(name: &str) -> String {
+  mime_guess::from_path(name)
+    .first()
+    .map(|guessed| guessed.essence_str().to_owned())
+    .filter(|mime| kind_of(mime) != "image")
+    .unwrap_or_else(|| "application/octet-stream".to_owned())
+}
+
 /// What a kept file's row names it: a sticker or an animation as the chat service handed it over, where it is no
 /// picture; otherwise by its type (docs/room-files.md, 「Message files」).
 pub fn kept_kind(file: &impl Handed) -> &'static str {

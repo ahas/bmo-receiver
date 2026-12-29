@@ -703,9 +703,10 @@ pub fn carries_files(send: &ChatSend) -> bool {
 }
 
 /// The files a send handed over as bytes, kept under the record row its message stands as on the road `via`
-/// (docs/room-files.md, 「Message files」): a picture in the picture store, its path on the row, and any other file
-/// in the message-file store, a file the road said did not go left out. The line's file state is settled with them:
-/// none once they are kept, `failed` where the keeping could not be recorded. It answers the files not kept.
+/// (docs/room-files.md, 「Message files」): an album item of a picture's type in the picture store, its path on the
+/// row, and any other file, a picture sent as a file among them, in the message-file store, a file the road said
+/// did not go left out. The line's file state is settled with them: none
+/// once they are kept, `failed` where the keeping could not be recorded. It answers the files not kept.
 pub async fn keep_sent_files(
   receiver: &Receiver,
   via: &str,
@@ -807,7 +808,7 @@ pub fn sent_files(send: &ChatSend, missed: &[MissedPicture]) -> Vec<MessageFile>
         _ => None,
       })
       .collect(),
-    ChatSend::Document { bytes, file_name } => vec![file(file_name, type_of(file_name), bytes)],
+    ChatSend::Document { bytes, file_name } => vec![file(file_name, files::sent_type(file_name), bytes)],
     ChatSend::Audio { audio, file_name } => {
       // A sound is kept as a sound whatever its name says of it.
       let named = Some(type_of(file_name)).filter(|mime| files::kind_of(mime) == "audio");

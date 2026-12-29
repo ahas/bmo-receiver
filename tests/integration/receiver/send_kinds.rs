@@ -22,6 +22,9 @@ use crate::integration::common::units::{
 };
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::routes::routes;
+use bmo_receiver::verbs::messages::{SendFile, files_album};
+use bmo_receiver::verbs::room_files::Asking;
+use room_calls::reach::Reach;
 
 const TOKEN: &str = "the-token";
 // The account keeping the machine whole, which the web unit names its administrator.
@@ -158,6 +161,72 @@ async fn a_file_goes_as_a_document_and_several_go_as_one_album() {
     "each file is handed over from the disk it stands on, never read whole first"
   );
   assert_eq!(file_states(&scratch).await, ["-", "-"], "no line waits on once its files are kept");
+}
+
+#[tokio::test]
+async fn a_picture_among_files_or_with_a_caption_goes_untyped_under_its_own_name_and_bytes() {
+  let (_scratch, port, road, _web, _gate, data) =
+    stood(&[ChatCapability::Document, ChatCapability::Album]).await;
+  let held = [("scan.bmp", b"BM a bitmap".to_vec()), ("shot.png", b"a portable picture".to_vec())];
+
+  for (name, bytes) in &held {
+    std::fs::write(data.path().join(name), bytes).unwrap();
+  }
+
+  let paths = held.iter().map(|(name, _)| data.path().join(name).to_string_lossy().into_owned());
+  let paths: Vec<String> = paths.collect();
+  let (status, answer) =
+    asked(&port, send("file", json!({ "files": [{ "path": paths[0] }, { "path": paths[1] }] }))).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(answer["refusal"], Value::Null, "{answer:?}");
+
+  // A captioned send goes with the round's words, so its album is read where it is built.
+  let alone = [SendFile {
+    path: paths[0].clone(),
+    name: None,
+  }];
+  let captioned = files_album(
+    &Reach::whole_machine(),
+    &DataRoot::new(data.path()),
+    ROOM,
+    &alone,
+    Some("the scan".to_owned()),
+    &Asking::Round,
+    None,
+  )
+  .await
+  .unwrap();
+
+  let untyped = |(name, bytes): &(&str, Vec<u8>)| {
+    AlbumItem::File(FileItem {
+      name: (*name).to_owned(),
+      mime: "application/octet-stream".to_owned(),
+      bytes: bytes.clone().into(),
+    })
+  };
+  let [sent] = &road.sent()[..] else { panic!("one album went") };
+
+  assert_eq!(
+    sent.send,
+    ChatSend::Album {
+      items: held.iter().map(untyped).collect(),
+      caption: None,
+    }
+  );
+
+  let ChatSend::Album { items, .. } = captioned else {
+    panic!("an album, not {captioned:?}")
+  };
+  let mut read = Vec::new();
+
+  for item in &items {
+    let AlbumItem::File(file) = item else { panic!("a file, not {item:?}") };
+
+    read.push((file.name.as_str(), file.mime.as_str(), file.bytes.read().await.unwrap()));
+  }
+
+  assert_eq!(read, [("scan.bmp", "application/octet-stream", held[0].1.clone())]);
 }
 
 #[tokio::test]

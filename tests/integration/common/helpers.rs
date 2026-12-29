@@ -219,6 +219,24 @@ pub fn png4() -> Vec<u8> {
   bytes.into_inner()
 }
 
+// Pixels no encoder can fold away, so the picture's size in bytes follows its sides.
+pub fn noise_png(width: u32, height: u32) -> Vec<u8> {
+  let mut state: u32 = 0x2545_f491;
+  let picture = RgbImage::from_fn(width, height, |_, _| {
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+
+    let [red, green, blue, _] = state.to_le_bytes();
+
+    Rgb([red, green, blue])
+  });
+  let mut out = Cursor::new(Vec::new());
+
+  picture.write_to(&mut out, ImageFormat::Png).unwrap();
+  out.into_inner()
+}
+
 pub fn png8() -> Vec<u8> {
   let mut out = Cursor::new(Vec::new());
 

@@ -47,9 +47,9 @@ keeps what a message carried and whom a kept file wakes, and the tools that put 
 - **A kept file is never written into.** Each is made or linked under a name of its own beside its path and
   renamed over it, so another name of a file standing there keeps what it held.
 - **A file an agent sent is kept from the send itself.** The bytes a send hands over — a file send's document
-  or album, a sound, a voice note — are filed under the message the send is kept as, the way a received file
-  is: a picture in the picture store (`docs/pictures.md`, 「A picture an agent sent」),
-  anything else here, by its own name, a voice note under the name a sound with none takes. A file a send took
+  or album, a sound, a voice note — are filed under the message the send is kept as, each here by its own
+  name and with its original bytes, a picture sent as a file among them (`docs/pictures.md`, 「A picture an
+  agent sent」), a voice note under the name a sound with none takes. A file a send took
   from where it stands on this machine is copied here, since that file is still its sender's to change. A file
   the road said did not go is left out. A file that could not be kept, or that a chat service did not take, fails
   the send's answer with its reason: in a room the record alone holds the line is taken back, and elsewhere the

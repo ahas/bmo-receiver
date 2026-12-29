@@ -204,9 +204,10 @@ impl Outgoing {
       Carried::Send(send) => match send {
         ChatSend::Text { text, .. } => (text.clone(), Vec::new()),
         ChatSend::Sticker(ChatSticker::Emoji { emoji }) => (emoji.clone(), Vec::new()),
-        ChatSend::Document { bytes, file_name } => {
-          (String::new(), vec![attached(file_name, &typed(file_name), bytes.read().await?)])
-        }
+        ChatSend::Document { bytes, file_name } => (
+          String::new(),
+          vec![attached(file_name, &files::sent_type(file_name), bytes.read().await?)],
+        ),
         ChatSend::Audio { audio, file_name } => {
           (String::new(), vec![attached(file_name, &typed(file_name), audio.read().await?)])
         }

@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 
 use super::inbound;
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{attached as file, stood_holding};
+use crate::integration::common::helpers::{attached as file, noise_png, stood_holding};
 use crate::integration::common::queue::{get, stood_on};
 use crate::integration::common::units::{StandInChat, Standing};
 
@@ -135,22 +135,6 @@ fn encoded(picture: image::DynamicImage, format: ImageFormat) -> Vec<u8> {
   out.into_inner()
 }
 
-// Pixels no encoder can fold away, so the picture stands past the threshold by its size alone.
-fn noise(width: u32, height: u32) -> Vec<u8> {
-  let mut state: u32 = 0x2545_f491;
-  let picture = RgbImage::from_fn(width, height, |_, _| {
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-
-    let [red, green, blue, _] = state.to_le_bytes();
-
-    Rgb([red, green, blue])
-  });
-
-  encoded(picture.into(), ImageFormat::Png)
-}
-
 async fn image_path(scratch: &Scratch, message_id: i64) -> String {
   scratch
     .texts(&format!(
@@ -163,7 +147,7 @@ async fn image_path(scratch: &Scratch, message_id: i64) -> String {
 #[tokio::test]
 async fn a_large_picture_is_brought_inside_its_longest_side_and_filed_as_a_jpeg_under_its_message() {
   let (scratch, data, standing) = stood_holding(ROOM).await;
-  let large = noise(2000, 1100);
+  let large = noise_png(2000, 1100);
 
   assert!(
     large.len() > ROADS.pictures.kept_threshold_bytes,
@@ -251,7 +235,7 @@ async fn a_sticker_that_moves_is_kept_as_it_came_under_its_own_type_and_marks_it
 
 // A still sticker past the threshold by its size alone: noise whose left half is fully transparent.
 fn large_transparent_sticker() -> Vec<u8> {
-  let mut picture = image::load_from_memory(&noise(2000, 1100)).unwrap().to_rgba8();
+  let mut picture = image::load_from_memory(&noise_png(2000, 1100)).unwrap().to_rgba8();
 
   for (x, _, pixel) in picture.enumerate_pixels_mut() {
     if x < 1000 {

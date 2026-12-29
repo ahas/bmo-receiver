@@ -16,10 +16,11 @@ use bmo_receiver::verbs::VerbError;
 use bmo_receiver::verbs::messages::{Picture, SendFile, file, photo, pin, react, sticker};
 use bmo_receiver::verbs::room_files::{Asking, room_file_refusal, room_stores};
 use bmo_receiver::verbs::sends::{Sends, verb_refusal};
+use receiver_policy::roads::ROADS;
 use room_calls::reach::Reach;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{keeping_no_files, png8 as png};
+use crate::integration::common::helpers::{keeping_no_files, noise_png, png8 as png};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, registration, standing,
 };
@@ -254,58 +255,60 @@ async fn an_album_of_ten_an_agent_sent_reads_as_one_line_with_every_picture_and_
 }
 
 #[tokio::test]
-async fn a_file_sent_is_kept_under_its_message_and_a_picture_among_them_as_its_picture() {
-  let (scratch, road, root, _data, sends) = road_canning(&[ChatCapability::Document]).await;
+async fn a_picture_sent_as_a_file_is_kept_whole_among_the_files_whether_it_goes_alone_or_with_others() {
+  let (scratch, road, root, _data, sends) =
+    road_canning(&[ChatCapability::Document, ChatCapability::Album]).await;
   let made = tempdir().unwrap();
-  let picture = png();
+  let picture = noise_png(2000, 1100);
   let drawing = made.path().join("drawing.png");
   let notes = made.path().join("notes.txt");
 
+  assert!(
+    picture.len() > ROADS.pictures.kept_threshold_bytes,
+    "a kept picture this large is redrawn"
+  );
   std::fs::write(&drawing, &picture).unwrap();
   std::fs::write(&notes, b"what was measured").unwrap();
 
-  for path in [&drawing, &notes] {
-    let files = [SendFile {
-      path: path.to_string_lossy().into_owned(),
-      name: None,
-    }]
-    .to_vec();
+  let one = |path: &std::path::Path| SendFile {
+    path: path.to_string_lossy().into_owned(),
+    name: None,
+  };
 
+  for files in [vec![one(&drawing)], vec![one(&drawing), one(&notes)]] {
     file(&Reach::whole_machine(), &sends, &root, ROOM, &files, None, &Asking::Round)
       .await
       .unwrap();
   }
 
-  assert_eq!(road.sent().len(), 2, "each file went as a document of its own");
+  assert_eq!(road.sent().len(), 2, "one document, then one album");
 
-  let stored = scratch
+  let pictured = scratch
     .texts(&format!(
-      r#"SELECT COALESCE("image_path", '') FROM "messages" WHERE "chat_id" = {ROOM} AND "message_id" = 900"#
-    ))
-    .await
-    .concat();
-
-  assert!(stored.ends_with(&format!("images/{ROOM}/900.jpg")), "{stored}");
-  assert_eq!(
-    std::fs::read(&stored).unwrap(),
-    picture,
-    "a picture sent as a file is the message's picture"
-  );
-
-  let kept = scratch
-    .texts(&format!(
-      r#"SELECT "message_id" || ' ' || "kind" || ' ' || "source" || ' ' || COALESCE("stored_path", '')
-         FROM "collected_items" WHERE "chat_id" = {ROOM} ORDER BY "id""#
+      r#"SELECT "message_id"::text FROM "messages" WHERE "chat_id" = {ROOM} AND "image_path" <> ''"#
     ))
     .await;
 
-  assert_eq!(kept.len(), 1, "the picture stands in the picture store alone: {kept:?}");
-  assert!(kept[0].starts_with("901 document notes.txt "), "{kept:?}");
+  assert!(pictured.is_empty(), "no message holds it as its picture: {pictured:?}");
 
-  let path = kept[0].rsplit(' ').next().unwrap();
+  let folder = root.collected().join(ROOM.to_string());
 
-  assert!(path.ends_with(&format!("collected/{ROOM}/901-notes.txt")), "{path}");
-  assert_eq!(std::fs::read(path).unwrap(), b"what was measured");
+  for (message, name, bytes) in [
+    (900, "drawing.png", picture.as_slice()),
+    (901, "drawing.png", picture.as_slice()),
+    (901, "notes.txt", b"what was measured".as_slice()),
+  ] {
+    let stored = scratch
+      .texts(&format!(
+        r#"SELECT "stored_path" FROM "collected_items"
+           WHERE "chat_id" = {ROOM} AND "message_id" = {message} AND "kind" = 'document' AND "source" = '{name}'"#
+      ))
+      .await
+      .concat();
+
+    assert_eq!(std::path::Path::new(&stored), folder.join(format!("{message}-{name}")));
+    assert!(std::fs::read(&stored).unwrap() == bytes, "{stored} holds the file's own bytes");
+  }
 }
 
 #[tokio::test]

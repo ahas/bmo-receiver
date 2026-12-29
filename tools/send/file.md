@@ -1,8 +1,8 @@
 # bmo/file
 
-Send one file from this machine for the room to save or open, or several files as one album. A picture the room is
-to look at goes with `bmo/photo`. What you say of the files goes into your answer, or into `caption` where the
-words belong with the files.
+Send one file from this machine for the room to save or open, or several files as one album. A picture sent here
+arrives as the original file, byte for byte; one the room is to look at goes with `bmo/photo`. What you say of
+the files goes into your answer, or into `caption` where the words belong with the files.
 
 Sounds a person is to choose among are never sent as an album. Send one call per sound, with a `caption` that
 opens with its number and says what it is.
@@ -82,6 +82,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `<road> did not say whether the files went: ...; they may already be in the room, so look there before sending them again` | Do not repeat the call before looking at the room. Where you cannot tell, say in your answer that it may not have arrived. |
 | `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | The message stands without a file, or a chat service did not take it. Do not repeat the call. Say in your answer what did not arrive and why. |
 | `no file was sent`, after the `not sent as files` lines | Read why each failed; mend those files, or say in your answer that they could not be sent. |
+| `<messenger>: nothing was sent.`, followed by a line for each file | The messenger took none of them. Each line names a file and why; mend what it names, or say in your answer which files could not be sent and why. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
 | `nothing was sent: no round of <agent> that can speak stands in the room <room> now ...` | Do not call again in this turn. End it, and say the words in your next round. |
