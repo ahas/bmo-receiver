@@ -1,13 +1,14 @@
 # Wording: the terms this repository's text bans
 
-The text this repository writes is English: the sentences a caller reads with a refusal, the lines an agent
-reads, and the documents. The terms below are the ones that came in with the single repository this one was
-separated from, or that name the whole system where only part of it does the thing. A term missing from the
+The text this repository writes is English, apart from the Korean named below: the sentences a caller reads
+with a refusal, the lines an agent reads, and the documents. The terms below are the ones that came in with
+the single repository this one was separated from, or that name the whole system where only part of it does the thing. A term missing from the
 list is held to the same rule: name the unit that does it, in the words that unit's own document uses, and
 write no word for the system as a whole where a service, an agent or a chat service's account is meant.
 
-The Korean this repository holds is data the code matches on, kept under `policy/` and `tests/fixtures/`; it
-is nobody's sentence to hold, so no Korean term is banned here.
+Its Korean is data the code matches on, kept under `policy/` and `tests/fixtures/`, the fixed lines a room
+reads (`policy/fixed-lines.toml`) and `README.ko.md`. The banned Korean terms hold these to the word bmo-web's
+`WORDING.md` names.
 
 ## Banned terms
 
@@ -22,9 +23,21 @@ is nobody's sentence to hold, so no Korean term is banned here.
 - en · chatbot → the agent — what the system calls the one answering a room
 - en · bmo-server → bmo-receiver — the single repository's service, not this one
 - en · the account service → the web unit — the unit that holds the accounts and the language packs
+- ko · 방 → 대화방
+- ko · 채팅방 → 대화방
+
+## Uses in the word's own sense
+
+- Each line is `<language> · <banned term> · <a phrase holding the term>`, followed by ` — <why it is another
+  word>`.
+
+- ko · 방 · 방법 — a way of doing something
+- ko · 방 · 방식 — a manner
 
 ## Allowed uses
 
 - Each line is `<language> · <banned term> · <file path> · <an exact excerpt of the line>`, followed by
   ` — <why it is right there>`.
 
+- ko · 방 · policy/commands.toml · 이 방 사진 열람 켬 — a phrase the owner already types, still read
+- ko · 방 · policy/commands.toml · 이 방 사진 열람 끔 — a phrase the owner already types, still read

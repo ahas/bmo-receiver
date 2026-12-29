@@ -37,6 +37,18 @@ fn a_phrase_is_read_with_the_agents_name_before_it_and_a_polite_ending_after_it(
 }
 
 #[test]
+fn every_phrase_that_switches_photos_is_read() {
+  let phrases = &COMMANDS.phrases;
+
+  for phrase in &phrases.photos_on {
+    assert_eq!(read(phrase), Some(CommandKind::PhotosOn), "{phrase}");
+  }
+  for phrase in &phrases.photos_off {
+    assert_eq!(read(phrase), Some(CommandKind::PhotosOff), "{phrase}");
+  }
+}
+
+#[test]
 fn the_longest_name_the_agent_is_called_by_is_left_off_first() {
   // Read with the shorter name alone, "agent-a" would leave "-a" in front of the phrase.
   assert_eq!(read("agent-a photos:on"), Some(CommandKind::PhotosOn));
