@@ -494,7 +494,8 @@ holding `admin` on `platform:root`. The receiver asks `admin` on `receiver/room:
 record keeps it), `agency/supervisor:<name>`, `agency/agent:<name>` and `receiver/person:<account>`. It writes
 `user:<account> owner receiver/person:<account>` for each person, and on a room `owner` tuples of
 `user:<account>` (its leaders and the account it is kept private to) and `unit:<unit>` (its leading units) and
-`member` tuples of `user:<account>` (its accounts), when the room's registration or lead changes and in one pass
+`member` tuples of `user:<account>` (its accounts), when the room's registration or lead changes, when an agent's
+account joins or leaves the room's member list, and in one pass
 at start (`docs/receiver.md`, 「Who may do what」); the agency writes the owner tuples of its supervisors and
 agents. The store's rules give `admin` on such a room to its `user` owners, to a head of an owner's unit or of one
 above it, to a head of an owning unit or of one above it, and, on a room with no owner, to a platform

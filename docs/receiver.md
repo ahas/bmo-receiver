@@ -431,8 +431,10 @@ same judgement of what a try came to.
   kept private to; `member`, the room's accounts. A room's tuples are written only where its registration or lead
   changes (a room added, an agent's room opened, a supervisor named or unnamed, a member let in or taken out, a
   room first kept private) and let go with a removed room; an account's removal lets go of its person tuple and
-  its memberships. One pass at start writes every registered and private room. Reads and dry runs write nothing;
-  a failed write is logged and written again at the next start.
+  its memberships. A room is also written where a listing of its members by its own chat service shows an agent's
+  account joined or left (「A listing is read beside the call」), beside the reading that asked for the list; such a
+  write that fails is tried again at the next listing. One pass at start writes every registered and private room.
+  Otherwise reads and dry runs write nothing, and a failed write is logged and written again at the next start.
 - **A platform administrator** is an account holding `admin` on `platform:root`. Several may hold it, and none
   is marked in any configuration, room or header. The receiver asks the store for one account's standing when a
   call names it, and lists every holder where it needs them all: the senders whose words carry an administrator's

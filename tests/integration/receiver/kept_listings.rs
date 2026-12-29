@@ -16,11 +16,12 @@ use bmo_chat_client::{ChatCapability, ChatMember, ChatSend, ChatSendRequest, Cha
 use bmo_receiver::listings::{Asked, Spans};
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::receiver::{NotReceived, Receiver};
+use bmo_receiver::relations;
 use bmo_receiver::roads::{Road, providers};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::member;
+use crate::integration::common::helpers::{member, written};
 use crate::integration::common::queue::{Front, get, stood_keeping_for};
 use crate::integration::common::units::{AGENT, SENDER, StandInChat, registration};
 
@@ -209,6 +210,9 @@ async fn a_rooms_members_are_listed_once_a_span_however_many_readings_ask() {
     "eight readings of two rooms listed each room once, each its own list"
   );
 
+  written(&front, ROOM).await;
+  written(&front, OTHER).await;
+
   age(&scratch, 700).await;
 
   assert!(agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().is_some());
@@ -348,6 +352,8 @@ async fn a_member_who_leaves_the_room_stops_answering_it_within_a_span() {
     "the account standing in the room answers it"
   );
 
+  written(&front, ROOM).await;
+
   chat.relisting(ROOM, vec![]);
 
   assert_eq!(
@@ -392,6 +398,8 @@ async fn a_room_nobody_has_read_for_a_while_answers_off_its_list_while_its_road_
     "the listing answers while the road answers it"
   );
 
+  written(&front, ROOM).await;
+
   // Longer than the bound, with no reading of the room in between and so no ask that could have failed.
   age(&scratch, 500).await;
 
@@ -429,6 +437,8 @@ async fn one_passing_failure_leaves_a_long_unread_room_answering_off_its_list() 
     vec![ACCOUNT],
     "the listing answers while the road answers it"
   );
+
+  written(&front, ROOM).await;
 
   // The road fails once, in passing, a reading past the span asking it.
   chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
@@ -557,6 +567,8 @@ async fn a_listing_taken_back_by_a_quiet_road_stays_taken_back_while_nobody_read
     "the listing answers while the road answers it"
   );
 
+  written(&front, ROOM).await;
+
   // The road cannot list right now, and the readings go on asking it, each ask bringing nothing.
   chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
 
@@ -633,6 +645,8 @@ async fn a_room_past_its_span_is_asked_for_once_while_the_road_keeps_failing() {
   );
   assert_eq!(asked(), vec![ROOM], "the room was listed once, as it had never been listed");
 
+  written(&front, ROOM).await;
+
   chat.hush();
 
   age(&scratch, 700).await;
@@ -667,6 +681,8 @@ async fn a_road_that_cannot_answer_right_now_keeps_its_kept_list_answering() {
     agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap().unwrap().1,
     vec![ACCOUNT]
   );
+
+  written(&front, ROOM).await;
 
   chat.denying_members(503, bmo_chat_client::ErrorCode::NotReady, "The road is already reading runs.");
 
@@ -707,6 +723,8 @@ async fn a_passing_failure_after_a_refusal_the_road_means_leaves_the_refusal_ans
     vec![ACCOUNT],
     "the road lists the room at first"
   );
+
+  written(&front, ROOM).await;
 
   chat.denying_members(
     403,
@@ -868,6 +886,9 @@ async fn an_audience_is_not_read_off_a_listing_past_its_span() {
 
   assert_eq!(listed(ROOM, Asked::Audience).await, Some(vec![ACCOUNT]));
   assert_eq!(listed(OTHER, Asked::Wake).await, Some(vec![ACCOUNT]));
+
+  written(&front, ROOM).await;
+  written(&front, OTHER).await;
 
   // Someone new stands in each room now; the listing the receiver holds does not know them yet.
   chat.relisting(ROOM, vec![member(9_000, "Person Two")]);
@@ -1264,4 +1285,56 @@ async fn a_strict_receivers_own_speech_reads_strictly_too() {
 
   assert_eq!(receiver.speech().unasked_road(HEARD).await.unwrap(), Road::Record);
   assert!(receiver.strictly().speech().unasked_road(HEARD).await.is_err());
+}
+
+// Reads the room's members until the store names exactly `owners` the room's owners.
+async fn owned_by(front: &Front, owners: &[&str]) {
+  let receiver = front.receiver();
+  let mut held = Vec::new();
+
+  for _ in 0..500 {
+    agents::room_members(&receiver, ROOM, Asked::Audience).await.unwrap();
+    held = receiver
+      .units()
+      .web
+      .relation_holders(relations::OWNER, &relations::room(ROOM))
+      .await
+      .unwrap();
+
+    if held == owners {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(5)).await;
+  }
+
+  panic!("the room's owners stayed {held:?}, not {owners:?}");
+}
+
+#[tokio::test]
+async fn an_agent_s_account_joining_and_leaving_the_list_writes_who_owns_the_room() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let front = front(&scratch, chat.clone(), spans()).await;
+
+  owned_by(&front, &["user:72"]).await;
+
+  chat.relisting(ROOM, vec![]);
+  age(&scratch, 700).await;
+  owned_by(&front, &["system:root"]).await;
+}
+
+#[tokio::test]
+async fn a_newly_invited_room_is_owned_as_soon_as_its_road_lists_it() {
+  let scratch = Scratch::new().await;
+  let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
+  let front = front(&scratch, chat.clone(), spans()).await;
+
+  chat.denying_members(403, bmo_chat_client::ErrorCode::Forbidden, "not in the room");
+  agents::room_members(&front.receiver(), ROOM, Asked::Wake).await.unwrap();
+  failure_kept(&scratch).await;
+
+  chat.listing_members_again();
+  age(&scratch, 700).await;
+  owned_by(&front, &["user:72"]).await;
 }

@@ -21,7 +21,7 @@ use bmo_receiver::relations;
 use bmo_receiver::roads::providers;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::member;
+use crate::integration::common::helpers::{member, written};
 use crate::integration::common::queue::{Front, get, stood, stood_on};
 use crate::integration::common::units::{AGENT, OWNER, StandInChat};
 
@@ -724,6 +724,7 @@ async fn messenger_group(scratch: &Scratch) -> (Front, Arc<StandInChat>) {
   supervisor(&front);
   front.standing.web.linking(HIS, ACCOUNT.to_string());
   listed(&front, &[HIS]).await;
+  written(&front, GROUP).await;
 
   (front, chat)
 }

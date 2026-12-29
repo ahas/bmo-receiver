@@ -13,6 +13,7 @@ use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Inbound, Room};
+use bmo_receiver::relations;
 use image::{ImageFormat, Rgb, RgbImage};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::Value;
@@ -346,4 +347,20 @@ pub async fn keeping_no_files(scratch: &Scratch) {
       vec![],
     )
     .await;
+}
+
+/// Waits out the write of a room's relations its first listing starts, which would otherwise still be reading the
+/// room's members, or take back an owner related meanwhile.
+pub async fn written(front: &Front, room: i64) {
+  let web = front.receiver().units().web.clone();
+
+  for _ in 0..500 {
+    if !web.relation_holders(relations::OWNER, &relations::room(room)).await.unwrap().is_empty() {
+      return;
+    }
+
+    tokio::time::sleep(Duration::from_millis(5)).await;
+  }
+
+  panic!("the relations of room {room} were never written");
 }

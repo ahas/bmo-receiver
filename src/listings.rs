@@ -465,6 +465,21 @@ impl Listings {
     serde_json::from_str(&answer).ok()
   }
 
+  /// Waits until the ask of a listing running now has ended and its row stands written; at once where none runs.
+  pub async fn settled(&self, key: &str, road: &str, subject: &str) {
+    let ended = self
+      .running
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .get(&plain_key(key, road, subject))
+      .map(|ends| ends.subscribe());
+
+    if let Some(mut ended) = ended {
+      // An ask whose sender is gone has ended too.
+      let _ = ended.wait_for(|listed| *listed).await;
+    }
+  }
+
   /// What a reading answers of a listing's row as it stands: the refusal the road means ahead of everything, since
   /// it takes whatever list the road left behind out of the answer; the list where one may answer for this reading;
   /// and where none does, that the road has gone quiet on the listing past the bound no listing answers with, that

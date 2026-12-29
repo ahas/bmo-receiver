@@ -546,6 +546,8 @@ pub struct Receiver {
   units: Units,
   leaders: Arc<wake::agents::Leaders>,
   listings: Arc<crate::listings::Listings>,
+  // The agents each room's relations were last written for, by what its member list held.
+  listed_agents: Arc<std::sync::Mutex<std::collections::HashMap<i64, Vec<String>>>>,
   admin_senders: Arc<crate::relations::AdminSenders>,
   word_times: word_times::UnderWay,
   // How permissions are judged, read once as the service starts (`crate::platform_mode`).
@@ -761,6 +763,7 @@ impl Receiver {
       units,
       leaders,
       listings,
+      listed_agents: Arc::default(),
       admin_senders: Arc::default(),
       word_times: word_times::UnderWay::default(),
       platform_mode: crate::platform_mode::PlatformMode::default(),
@@ -1440,6 +1443,13 @@ impl Receiver {
 
   pub fn roads(&self) -> &Roads {
     &self.units.roads
+  }
+
+  // The agents each room's relations were last written for; the guard is never held across an await.
+  pub(crate) fn listed_agents(
+    &self,
+  ) -> std::sync::MutexGuard<'_, std::collections::HashMap<i64, Vec<String>>> {
+    self.listed_agents.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
   }
 
   /// The same receiver, its own reading and its speech's alike over roads to which a chat service that did not

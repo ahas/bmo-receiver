@@ -654,6 +654,7 @@ pub async fn members_on(
   let service = receiver.roads().chats().road(road).cloned()?;
   let subject = format!("room {chat_id}");
   let spans = receiver.listings().spans().clone();
+  let (checking, checked_road) = (receiver.clone(), road.to_owned());
 
   Some(
     receiver
@@ -671,10 +672,76 @@ pub async fn members_on(
           wait,
         },
         service,
-        move |service| Box::pin(async move { service.members(chat_id).await }),
+        move |service| {
+          Box::pin(async move {
+            let listed = service.members(chat_id).await?;
+
+            tokio::spawn(agents_checked(checking, checked_road, chat_id, numbers_of(&listed)));
+
+            Ok(listed)
+          })
+        },
       )
       .await,
   )
+}
+
+// A room's relations written where the agents whose accounts its own road now lists are not those they were last
+// written for. Boxed, since writing them reads the members again.
+fn agents_checked(
+  receiver: Receiver,
+  road: String,
+  chat_id: i64,
+  people: Vec<i64>,
+) -> BoxFuture<'static, ()> {
+  Box::pin(async move {
+    if let Err(why) = sync_on_change(&receiver, &road, chat_id, &people).await {
+      println!(
+        "chat {chat_id}: the relations were not written for who its list holds, so the next listing tries \
+         again: {why}"
+      );
+    }
+  })
+}
+
+async fn sync_on_change(
+  receiver: &Receiver,
+  road: &str,
+  chat_id: i64,
+  people: &[i64],
+) -> Result<(), String> {
+  let own = receiver.roads().own(chat_id).await?;
+
+  if !matches!(own, Some(crate::roads::Road::Service(key)) if key == road)
+    || !crate::receiver::reads::recorded(receiver.db(), chat_id)
+      .await
+      .map_err(|why| why.detail)?
+  {
+    return Ok(());
+  }
+
+  let mut names: Vec<String> = awake(receiver)
+    .await
+    .map_err(|why| why.to_string())?
+    .into_iter()
+    .filter(|agent| agent.stands_among(road, people))
+    .map(|agent| agent.name)
+    .collect();
+
+  names.sort();
+
+  if receiver.listed_agents().get(&chat_id) == Some(&names) {
+    return Ok(());
+  }
+
+  receiver.listed_agents().remove(&chat_id);
+  // The list this check was started by is stored only as its ask ends, and a list not read must not read as one
+  // nobody stands in.
+  receiver.listings().settled("members", road, &format!("room {chat_id}")).await;
+  crate::relations::room_synced(&receiver.strictly(), chat_id).await?;
+  receiver.listed_agents().insert(chat_id, names);
+
+  Ok(())
 }
 
 /// The room's own road and what it lists of its members; none where the room stands on no chat service.
