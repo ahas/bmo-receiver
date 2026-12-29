@@ -1430,6 +1430,12 @@ is kept.
   rooms it would have answered for are read off what the record keeps. Within the span every reader of the facts
   reads the kept answer: the room list and one room, the message page's `by`, the wake, the roads a line goes out
   on.
+- **A send keeps to the service that holds a room while that service is silent.** What each service last answered
+  of a room is held for as long as the receiver runs, apart from the kept answers. Where a room's own road reads as
+  the record or as none only because a service did not answer, a send, and the question of whether its asker
+  answers the room, take that service: the one whose last answer holds the room, or, where it never answered, the
+  one the room's messages came on. A road asked as the record, a room a road that answers shows, a chosen list and
+  every other reading are as above.
 - **A strict reading takes a chat service that did not answer for unread, not for one that holds nothing.** It reads
   the same kept answers and asks no more often, but where the answer turns on a service that did not come, could not
   be reached or is passed by, it is an error; what another service's answer settles stands. A room's members not

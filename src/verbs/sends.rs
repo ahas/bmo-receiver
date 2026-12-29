@@ -30,7 +30,7 @@ use crate::receiver::files::Unkept;
 use crate::receiver::speech::KeptLine;
 use crate::receiver::wake::agents::{begins_with_tag, untagged};
 use crate::receiver::{Receiver, files, platform, rows, speech, wake};
-use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, FileLimit, SaidBy};
+use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, FileLimit, Outcome, SaidBy};
 use crate::roads::{Road, added, record};
 use crate::verbs::VerbError;
 
@@ -612,7 +612,16 @@ impl Sends {
       (None, None) => None,
     };
 
+    let files = !sent_files(&request.send, &[]).is_empty();
+
     match result {
+      Err(why) if files && Outcome::of(&why) == Outcome::Unsure => Err(NotSent::Refused(
+        SendRefusal::MayHaveGone {
+          road: key.to_owned(),
+          why: failed(why),
+        }
+        .to_string(),
+      )),
       Ok(ChatSent { message_id, missed }) => Ok(Sent {
         message_id,
         missed,

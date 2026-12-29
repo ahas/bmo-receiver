@@ -175,6 +175,9 @@ pub enum RecordPrivate {
   Sealed,
 }
 
+// What each chat service said of each room, by road and room.
+type SaidOfRooms = BTreeMap<(String, i64), Option<ProviderRoom>>;
+
 /// The chat services, what each has declared, read once and kept, and what each said of a room, kept for a
 /// short span by road and room: the room as the service answered it, or none where it does not hold the room.
 #[derive(Clone)]
@@ -182,6 +185,8 @@ pub struct Roads {
   chats: ChatServices,
   declared: Arc<Mutex<BTreeMap<String, ChatDeclaration>>>,
   rooms: Kept<(String, i64), Option<ProviderRoom>>,
+  // What each last said of a room, however long ago, which sends go by while the service is silent.
+  said: Arc<Mutex<SaidOfRooms>>,
   // The chat services that did not answer of a room in time, each passed by while it is kept here.
   silent: Kept<String, ()>,
   // How long a chat service is waited for when it is asked of a room.
@@ -231,6 +236,7 @@ impl Roads {
       chats,
       declared: Arc::default(),
       rooms: Kept::new(span),
+      said: Arc::default(),
       silent: Kept::new(Duration::from_secs(KEPT.road_silent_seconds)),
       answer_within: Duration::from_secs(KEPT.road_answer_seconds),
       store: Arc::default(),
@@ -812,6 +818,11 @@ impl Roads {
       }
     };
 
+    self
+      .said
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .insert(held.clone(), said.clone());
     self.rooms.keep(held, said.clone());
 
     if let Some(title) = said.as_ref().and_then(|room| room.title.as_deref()) {
@@ -864,6 +875,65 @@ impl Roads {
   /// What each road said of a room let go, so the next read asks again.
   pub fn forget_room(&self, chat_id: i64) {
     self.rooms.forget(|(_, room)| *room == chat_id);
+    self
+      .said
+      .lock()
+      .unwrap_or_else(|poisoned| poisoned.into_inner())
+      .retain(|(_, room), _| *room != chat_id);
+  }
+
+  /// What the chat service under `key` last answered of a room, however long ago; nothing where it never answered
+  /// or the room was let go since.
+  pub fn last_said(&self, key: &str, chat_id: i64) -> Option<Option<ProviderRoom>> {
+    let said = self.said.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    said.get(&(key.to_owned(), chat_id)).cloned()
+  }
+
+  /// A room's facts for a send by the chat service `key`: as `room_facts`, but where that service is silent what
+  /// it last said of the room, and none where it never said.
+  pub async fn send_facts(&self, key: &str, chat_id: i64) -> Result<Option<Room>, String> {
+    if self.strict || self.room_said(key, chat_id).await?.is_some() {
+      return self.room_facts(chat_id).await.map(Some);
+    }
+
+    Ok(self.last_said(key, chat_id).flatten().map(|room| Room {
+      identity: room.identity,
+      private_to: room.private_to,
+      sealed: false,
+    }))
+  }
+
+  // The road a send goes by where the room's own reads as the record or as none: the first silent chat service known
+  // to hold the room, and `own` everywhere else. A chosen list and the roads reading strictly keep `own`.
+  async fn past_silence(&self, chat_id: i64, own: Option<Road>) -> Result<Option<Road>, String> {
+    if self.strict
+      || !self.afresh
+      || matches!(own, Some(Road::Service(_)))
+      || self.chosen(chat_id).await?.is_some()
+    {
+      return Ok(own);
+    }
+
+    for key in self.chats.names() {
+      if self.room_said(key, chat_id).await?.is_some() {
+        continue;
+      }
+
+      let holds = match self.last_said(key, chat_id) {
+        Some(said) => said.is_some(),
+        None => matches!(
+          self.possible_holders(chat_id).await?,
+          PossibleHolders::These(keys) if keys.iter().any(|one| one == key)
+        ),
+      };
+
+      if holds {
+        return Ok(Some(Road::Service(key.to_owned())));
+      }
+    }
+
+    Ok(own)
   }
 
   // The first chat service that says a room is its own, with what it says of it. A service that did not answer is
@@ -1140,10 +1210,11 @@ impl Roads {
   }
 
   /// The road a round in a room answers on, given the road it was asked on: that road where it is the room's own or
-  /// reaches the room, and the room's own road everywhere else.
+  /// reaches the room, and the room's own road everywhere else. Where the room's own reads as the record or none
+  /// only because the service holding it is silent, that service stands for it, unless the record was asked.
   pub async fn answering(&self, chat_id: i64, via: Option<&str>) -> Result<Option<Road>, String> {
     let own = self.own(chat_id).await?;
-    let Some(via) = via else { return Ok(own) };
+    let Some(via) = via else { return self.past_silence(chat_id, own).await };
 
     // A chosen list alone decides: the road asked on where the list names it, the room's own road otherwise.
     if let Some(chosen) = self.chosen(chat_id).await? {
@@ -1158,16 +1229,20 @@ impl Roads {
       return Ok(Some(Road::Service(via.to_owned())));
     }
 
-    Ok(own)
+    self.past_silence(chat_id, own).await
   }
 
   /// The road a send goes out on in a room, given the road its caller named: the one `answering` chooses for a road
-  /// named, and the unasked road where none is.
+  /// named; where none is, the record where a road reaching the room shows it, and `answering`'s own everywhere else.
   pub async fn sending(&self, chat_id: i64, via: Option<&str>) -> Result<Option<Road>, String> {
-    match via {
-      Some(via) => self.answering(chat_id, Some(via)).await,
-      None => self.unasked(chat_id).await,
+    if via.is_none()
+      && self.chosen(chat_id).await?.is_none()
+      && self.shown_if_read(chat_id).await? == Some(true)
+    {
+      return Ok(Some(Road::Record));
     }
+
+    self.answering(chat_id, via).await
   }
 
   /// The road a round answers on, given the roads its messages came in on and those its instructions were asked on:

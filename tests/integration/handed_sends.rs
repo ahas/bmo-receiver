@@ -8,7 +8,7 @@ use bmo_app_testing::alone;
 use std::sync::{Arc, Mutex};
 
 use axum::{Router, http::StatusCode};
-use bmo_chat_client::{ChatCapability, ErrorCode};
+use bmo_chat_client::{ChatCapability, ChatSend, ErrorCode};
 use receiver_ports::gate::SituationEvent;
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
@@ -17,12 +17,16 @@ use tempfile::TempDir;
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{asked, member};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing,
+  ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, deployment, registration, standing, unrun_over,
 };
 use bmo_receiver::chat::conversation::BoxFuture;
 use bmo_receiver::chat::instructions::{Addressed, Destination, Rooms, deliver_pending};
 use bmo_receiver::chat::relays;
+use bmo_receiver::chat::reply::{Speaking, speaking};
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::listings::Asked as Listing;
+use bmo_receiver::receiver::wake::agents;
+use bmo_receiver::roads::Roads;
 use bmo_receiver::routes::routes;
 use bmo_receiver::verbs::asked_sends::shell_asker;
 use room_calls::sends::{Act, Asked, SayInput};
@@ -31,10 +35,16 @@ const TOKEN: &str = "the-token";
 const ROOM: i64 = -100;
 const OTHER: i64 = -200;
 const GROUP: i64 = -300;
+// Another person's one-to-one with the service.
+const SOMEONES: i64 = -400;
 // Two supervisors standing in `GROUP` by their accounts, and one that does not answer it.
 const CALLED: &str = "agent-b";
 const OUTSIDER: &str = "agent-c";
 const DEFAULT_ACCOUNT: i64 = 7_001;
+// The account keeping the machine whole, which the web unit names its administrator.
+const KEEPER: i64 = 1;
+// The service's own account in the rooms it holds.
+const SERVICE_ACCOUNT: i64 = 7_000;
 const CALLED_ACCOUNT: i64 = 7_002;
 
 // A receiver over a scratch database, its rounds standing as working everywhere, reaching one road that holds
@@ -474,4 +484,161 @@ async fn a_send_after_its_turn_returns_to_its_supervisor_in_a_room_never_listed(
 #[tokio::test]
 async fn an_outsiders_send_reaches_the_only_supervisor_a_room_never_listed_is_read_to_hold() {
   a_late_send_returns_to_its_supervisor(Some(&[CALLED_ACCOUNT]), CALLED).await;
+}
+
+// A receiver that keeps no answer about a room, so a service hushed is silent at once: it holds `OTHER`, the
+// owner's one-to-one, `GROUP`, where the second supervisor stands by its account, and `SOMEONES`, another
+// person's one-to-one, where that account is the service's own.
+async fn stood_to_hush() -> (Scratch, Router, Arc<StandInChat>, Standing, TempDir) {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[ROOM, GROUP])
+      .privating(OTHER, OWNER)
+      .privating(SOMEONES, 77)
+      .owners(OWNER)
+      .agent_in(OTHER, SERVICE_ACCOUNT)
+      .agent_in(SOMEONES, CALLED_ACCOUNT)
+      .canning(&[ChatCapability::Document]),
+  );
+  let standing =
+    unrun_over(scratch.db(), DataRoot::new(data.path()), vec![road.clone()], deployment(), |chats| {
+      Roads::keeping_for(chats, std::time::Duration::ZERO)
+        .waiting_within(std::time::Duration::from_millis(150))
+        .passing_by_for(std::time::Duration::from_secs(60))
+    });
+
+  standing.receiver.hold_runner(standing.taken.clone());
+
+  let mut default = registration(AGENT, SENDER, [ADDRESS].to_vec(), None);
+
+  default.row.insert("role".to_owned(), json!("chat"));
+  default.row.insert("ownerAccount".to_owned(), json!(KEEPER));
+  default.row.insert(
+    "accounts".to_owned(),
+    json!([{ "service": "road-a", "number": SERVICE_ACCOUNT.to_string() }]),
+  );
+
+  let mut called = registration(CALLED, CALLED, vec![CALLED], None);
+
+  called.row.insert("role".to_owned(), json!("chat"));
+  called.row.insert("ownerAccount".to_owned(), json!(KEEPER));
+  called.row.insert(
+    "accounts".to_owned(),
+    json!([{ "service": "road-a", "number": CALLED_ACCOUNT.to_string() }]),
+  );
+  standing.agency.registering([default, called].to_vec());
+  standing.web.admin(KEEPER.to_string());
+
+  for (room, sender) in [(OTHER, OWNER), (GROUP, CALLED_ACCOUNT), (SOMEONES, CALLED_ACCOUNT)] {
+    scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+           VALUES ($1, 1, $2, 'tester', 0, 'hello', 'road-a')"#,
+        vec![room.into(), sender.into()],
+      )
+      .await;
+    standing.receiver.roads().room_facts(room).await.unwrap();
+  }
+
+  let port = routes(standing.receiver.clone(), TOKEN);
+
+  (scratch, port, road, standing, data)
+}
+
+async fn silenced(road: &StandInChat, standing: &Standing, room: i64) {
+  road.hush();
+  assert_eq!(standing.receiver.roads().room_of("road-a", room).await.unwrap(), None);
+}
+
+fn a_file(round_of: &str, room: i64, data: &TempDir, caption: Option<&str>) -> Value {
+  let path = data.path().join("report.txt");
+
+  std::fs::write(&path, b"notes\n").unwrap();
+
+  let mut input = json!({ "files": [{ "path": path.to_string_lossy() }] });
+
+  if let Some(caption) = caption {
+    input["caption"] = json!(caption);
+  }
+
+  json!({
+    "asker": { "room": room, "agentName": round_of, "by": format!("chat:{ROOM}") },
+    "tool": "file",
+    "input": input,
+  })
+}
+
+#[tokio::test]
+async fn an_agent_speaks_in_the_services_voice_while_the_service_is_silent() {
+  let (_scratch, _port, road, standing, _data) = stood_to_hush().await;
+
+  silenced(&road, &standing, OTHER).await;
+
+  let spoke = speaking(&standing.receiver, "road-a", AGENT, OTHER, Listing::Send).await.unwrap();
+
+  assert!(matches!(spoke, Speaking::Service(_)), "{spoke:?}");
+}
+
+#[tokio::test]
+async fn a_file_for_another_room_goes_out_while_its_service_is_silent_and_is_kept_once() {
+  let (scratch, port, road, standing, data) = stood_to_hush().await;
+  let kept = || scratch.texts(r#"SELECT "text" FROM "messages" WHERE "chat_id" = -200"#);
+
+  silenced(&road, &standing, OTHER).await;
+  road.refusing_sends(400, Some(ErrorCode::BadRequest));
+
+  let (status, answer) = asked(&port, "/sends", a_file(AGENT, OTHER, &data, None)).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert!(answer["refusal"].as_str().is_some(), "{answer:?}");
+  assert_eq!(kept().await.len(), 1, "what did not go is not kept");
+
+  road.taking_sends_again();
+
+  let (status, answer) = asked(&port, "/sends", a_file(AGENT, OTHER, &data, None)).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(answer["refusal"], Value::Null, "{answer:?}");
+
+  let sent = road.sent();
+
+  assert_eq!(sent.len(), 1, "{sent:?}");
+  assert!(matches!(sent[0].send, ChatSend::Document { .. }), "{sent:?}");
+  assert_eq!(sent[0].speaker, None, "{sent:?}");
+  assert_eq!(kept().await.len(), 2);
+}
+
+#[tokio::test]
+async fn an_account_holding_supervisors_captioned_file_goes_straight_while_the_service_is_silent() {
+  let (scratch, port, road, standing, data) = stood_to_hush().await;
+
+  silenced(&road, &standing, GROUP).await;
+
+  let (status, answer) = asked(&port, "/sends", a_file(CALLED, GROUP, &data, Some("The report."))).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer:?}");
+  assert_eq!(answer["handed"], Value::Null, "{answer:?}");
+  assert!(orders(&scratch).await.is_empty(), "nothing was handed");
+
+  let says = standing.taken.says();
+
+  assert_eq!(says.len(), 1, "{says:?}");
+  assert_eq!((says[0].agent.as_str(), says[0].chat_id), (CALLED, GROUP));
+}
+
+#[tokio::test]
+async fn the_services_own_account_answers_no_one_elses_one_to_one_while_the_service_is_silent() {
+  let (_scratch, _port, road, standing, _data) = stood_to_hush().await;
+
+  silenced(&road, &standing, SOMEONES).await;
+
+  let room = standing.receiver.roads().room_facts(SOMEONES).await.unwrap();
+  let (answering, _) = agents::room_designated(&standing.receiver, SOMEONES, room, Listing::Send)
+    .await
+    .unwrap();
+  let answering: Vec<String> = answering.into_iter().map(|one| one.name).collect();
+
+  assert!(!answering.iter().any(|name| name == CALLED), "{answering:?}");
 }

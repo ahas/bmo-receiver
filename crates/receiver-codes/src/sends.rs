@@ -58,6 +58,12 @@ pub enum SendRefusal {
     numbered(.message)
   )]
   FileUnattached { message: Option<i64>, why: String },
+  /// A send of files whose service did not say whether it took them.
+  #[error(
+    "{road} did not say whether the files went: {why}; they may already be in the room, so look there before \
+     sending them again"
+  )]
+  MayHaveGone { road: String, why: String },
   /// A file of another room's folder, which belongs to that room.
   #[error("the file belongs to the room {room}, so it is not sent here")]
   OtherRoomsFile { room: i64 },
@@ -173,7 +179,8 @@ impl SendRefusal {
       Self::PictureUnfetched { .. }
       | Self::FileNotKept { .. }
       | Self::LineTakenBack { .. }
-      | Self::FileUnattached { .. } => StatusCode::BAD_GATEWAY,
+      | Self::FileUnattached { .. }
+      | Self::MayHaveGone { .. } => StatusCode::BAD_GATEWAY,
       Self::AnotherAgentsRoom { .. }
       | Self::ReadOnlyRoom { .. }
       | Self::RoleWithoutSends { .. }

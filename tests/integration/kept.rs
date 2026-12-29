@@ -455,3 +455,46 @@ async fn a_persons_one_to_one_is_the_one_a_service_names_and_an_error_where_none
   assert_eq!(strict.one_to_one_with(77).await.unwrap(), Some(HELD));
   assert_eq!(strict.one_to_one_with(79).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn a_send_keeps_to_the_service_that_holds_a_room_while_it_is_silent() {
+  let scratch = Scratch::unseeded().await;
+  let chat = service();
+  let roads = Roads::keeping_for(
+    ChatServices::of([("chat-a".to_owned(), chat.clone() as Arc<dyn Chat>)]),
+    Duration::ZERO,
+  )
+  .waiting_within(ANSWER)
+  .passing_by_for(Duration::from_secs(60));
+  let came_there = -713;
+  let service_road = Some(Road::Service("chat-a".to_owned()));
+
+  roads.with_store(scratch.db().clone());
+  assert!(roads.room_of("chat-a", HELD).await.unwrap().flatten().is_some());
+  assert_eq!(roads.room_of("chat-a", NOT_HELD).await.unwrap(), Some(None));
+
+  for room in [HELD, NOT_HELD, came_there] {
+    came_on(&scratch, room, "chat-a").await;
+  }
+
+  chat.hush();
+  assert_eq!(roads.room_of("chat-a", HELD).await.unwrap(), None, "the service is silent");
+
+  for room in [HELD, came_there] {
+    assert_eq!(roads.sending(room, None).await.unwrap(), service_road, "room {room}");
+    assert_eq!(roads.answering(room, None).await.unwrap(), service_road, "room {room}");
+    assert_eq!(roads.answering(room, Some("chat-a")).await.unwrap(), service_road, "room {room}");
+    assert_eq!(
+      roads.answering(room, Some(Road::Record.key())).await.unwrap(),
+      Some(Road::Record),
+      "room {room}"
+    );
+    assert_eq!(roads.unasked(room).await.unwrap(), Some(Road::Record), "room {room}");
+  }
+
+  assert_eq!(
+    roads.sending(NOT_HELD, None).await.unwrap(),
+    Some(Road::Record),
+    "a room the service last said it does not hold stays on the record"
+  );
+}

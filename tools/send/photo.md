@@ -66,6 +66,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot send as you there. Say so in your answer. |
 | `nothing was sent, since the line was taken back: ...; send it again once that is mended` | Nothing stands in the room. Mend what it names and make the same call again; where you cannot, say in your answer that it was not sent. |
+| `<road> did not say whether the files went: ...; they may already be in the room, so look there before sending them again` | Do not repeat the call before looking at the room. Where you cannot tell, say in your answer that it may not have arrived. |
 | `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | The message stands without a file, or a chat service did not take it. Do not repeat the call. Say in your answer what did not arrive and why. |
 | `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
 | `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |

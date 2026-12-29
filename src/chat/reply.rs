@@ -29,7 +29,7 @@ use crate::receiver::chain::bars_agent;
 use crate::receiver::files::Unkept;
 use crate::receiver::speech::{KeptLine, NotSaid};
 use crate::receiver::{Receiver, rows};
-use crate::roads::providers::{self, ActCarriage, AgentWay, Carriage, Carried, Delivery, SaidBy};
+use crate::roads::providers::{self, ActCarriage, AgentWay, Carriage, Carried, Delivery, Outcome, SaidBy};
 use crate::roads::{Road, added};
 use crate::verbs::sends::{LeftOut, keep_sent_files, kept_words, none_kept, sent_files, taken_back};
 
@@ -696,7 +696,8 @@ async fn carry(
       },
       Err(why) => Err(Unsent {
         reason: why.to_string(),
-        may_have_gone: why.may_have_reached(),
+        // A file the service may have taken is never sent again by itself.
+        may_have_gone: if files { why.outcome() == Outcome::Unsure } else { why.may_have_reached() },
         held: false,
       }),
     },
@@ -1176,7 +1177,11 @@ pub async fn speaking(
     Ok(None) => return Ok(Speaking::Voiceless(Voiceless::Unlisted)),
     Err(_) => return Ok(Speaking::Voiceless(Voiceless::Unread)),
   };
-  let identity = receiver.roads().room_of(key, chat_id).await?.flatten().and_then(|room| room.identity);
+  let said = receiver.roads().room_of(key, chat_id).await?;
+  let identity = said
+    .or_else(|| receiver.roads().last_said(key, chat_id))
+    .flatten()
+    .and_then(|room| room.identity);
 
   let avatar_on = receiver.roads().avatar_on(chat_id).await;
 

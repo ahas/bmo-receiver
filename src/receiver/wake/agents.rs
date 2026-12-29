@@ -925,7 +925,12 @@ async fn accounts_in(
     return Ok(Accounted::default());
   }
 
-  let Some(crate::roads::Road::Service(service)) = receiver.roads().own(chat_id).await? else {
+  // A send keeps its room's service while that is silent, so its supervisor is still known by their account.
+  let road = match asked {
+    Asked::Send => receiver.roads().answering(chat_id, None).await?,
+    _ => receiver.roads().own(chat_id).await?,
+  };
+  let Some(crate::roads::Road::Service(service)) = road else {
     return Ok(Accounted::default());
   };
 
@@ -944,7 +949,13 @@ async fn accounts_in(
   // In a one-to-one the service's own account, the room's identity, is in every person's private chat with it, so
   // the agent registered with it is called by nobody there: the person's own supervisor or the default answerer
   // answers it as ever.
-  let facts = receiver.roads().room_facts(chat_id).await?;
+  let facts = match asked {
+    Asked::Send => receiver.roads().send_facts(&service, chat_id).await?,
+    _ => Some(receiver.roads().room_facts(chat_id).await?),
+  };
+  let Some(facts) = facts else {
+    return Ok(Accounted::default());
+  };
   let service_own = facts.identity.filter(|_| facts.one_to_one());
   let callable = awake
     .iter()
