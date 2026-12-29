@@ -3821,7 +3821,8 @@ export interface components {
              */
             voiceSeconds: number | null;
             /**
-             * @description Whether a voice note was heard (`heard`) or could not be (`failed`); null on any other message.
+             * @description Whether a voice note was heard (`heard`), could not be (`failed`) or, in a live talk, was not made out
+             *     (`unsure`); null on any other message.
              * @default null
              */
             voiceState: string | null;

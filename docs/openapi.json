@@ -2700,7 +2700,7 @@
           },
           "voiceState": {
             "default": null,
-            "description": "Whether a voice note was heard (`heard`) or could not be (`failed`); null on any other message.",
+            "description": "Whether a voice note was heard (`heard`), could not be (`failed`) or, in a live talk, was not made out\n(`unsure`); null on any other message.",
             "type": [
               "string",
               "null"

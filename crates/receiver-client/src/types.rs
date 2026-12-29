@@ -568,7 +568,8 @@ pub struct Message {
   /// How long a voice note's recording ran, in seconds; null on any other message.
   #[serde(default)]
   pub voice_seconds: Option<f64>,
-  /// Whether a voice note was heard (`heard`) or could not be (`failed`); null on any other message.
+  /// Whether a voice note was heard (`heard`), could not be (`failed`) or, in a live talk, was not made out
+  /// (`unsure`); null on any other message.
   #[serde(default)]
   pub voice_state: Option<String>,
   /// Whether the message's file is on its way (`gathering`) or cannot arrive (`failed`); null on any other message.
