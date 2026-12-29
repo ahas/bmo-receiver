@@ -27,7 +27,7 @@ use crate::accounts::{self, Privacy};
 use crate::ground;
 use crate::listings::Asked;
 use crate::presence::taken;
-use crate::receiver::wake::agents;
+use crate::receiver::wake::{agents, missing};
 use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads, rows};
 use crate::roads::own_program;
 use crate::roads::record::{next_room, next_sender};
@@ -84,6 +84,9 @@ pub struct Added {
   /// The organisation unit the supervisor is filed under, as the console judged the caller may file it.
   #[serde(default)]
   owner_unit: Option<i64>,
+  /// The persona it speaks in, as the agency keeps it; none where it has none.
+  #[serde(default)]
+  persona: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -130,6 +133,7 @@ fn refused_field(refusal: FieldRefusal, provider: &str, repository: &str) -> Ref
       provider: provider.to_owned(),
     }),
     "model" => code(&SupervisorRefusal::Model),
+    "persona" => code(&SupervisorRefusal::Persona),
     "repository" => code(&SupervisorRefusal::Repository {
       repository: repository.to_owned(),
     }),
@@ -201,8 +205,25 @@ pub(super) async fn registered(receiver: &Receiver, name: &str) -> Result<Agent,
 
 /// `POST /supervisors`: a supervisor added with a room of the console's own.
 pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) -> Accepted {
-  let asked = read::<Added>(&body)?;
+  let mut asked = read::<Added>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
+  // The agency trims the name, so it is judged as the agency will keep it.
+  asked.name = asked.name.trim().to_owned();
+  let default = receiver.default_answerer();
+  let first = asked.name == default;
+
+  // The default answerer's supervisor answers for the whole deployment, so of the accounts an administrator alone
+  // adds it. The agency sees this call under the receiver's own key, so it cannot judge that.
+  if first
+    && let Some(caller) = keyed_account(&headers)?
+    && !super::is_administrator(&receiver, &caller.to_string()).await?
+  {
+    return Err(refused(
+      StatusCode::FORBIDDEN,
+      "forbidden",
+      &format!("Only a platform administrator adds the supervisor {default}"),
+    ));
+  }
 
   // An account adds a supervisor for an account it governs as a person, by the relation store's answer: itself,
   // or one whose unit it heads (docs/receiver.md, 「Who may do what」). The person's own tuple is written first, as
@@ -218,7 +239,7 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
 
   // What a name may be is the agency's to say: a name it does not take is refused as the field `name`, before
   // anything of the room is written.
-  if asked.name.trim().is_empty() {
+  if asked.name.is_empty() {
     return Err(code(&SupervisorRefusal::Name));
   }
 
@@ -277,6 +298,7 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
     chat_id,
     taken_back,
     owner_account: asked.owner_account,
+    default_answerer: first,
   };
 
   // The room half is written before the agency is asked, so a failure of it leaves nothing in the agency, and it is
@@ -297,6 +319,7 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
     answer_tokens: asked.answer_tokens,
     owner_account: asked.owner_account,
     owner_unit: asked.owner_unit,
+    persona: asked.persona.clone(),
   };
   let added = receiver.units().agency.add_supervisor(&row).await;
 
@@ -322,12 +345,11 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
       return Err(unit(failure));
     }
   };
-  let default = receiver.default_answerer();
-
   // The new room's owners and members written now the agency stands its supervisor.
   crate::relations::room_changed(&receiver, chat_id).await;
 
-  if let Err(why) = receiver.units().gate.copy_options(&asked.name, &default).await {
+  // The default answerer's own options are what the others are copied from.
+  if !first && let Err(why) = receiver.units().gate.copy_options(&asked.name, &default).await {
     eprintln!(
       "supervisors: {} stands on the gate's own options, since they were not copied: {why}",
       asked.name
@@ -344,6 +366,17 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
       agent_pictures::worn_by(receiver.db(), receiver.news(), &people, &asked.name, None, &numbers).await;
     }
     Err(why) => eprintln!("supervisors: the number of {} was not read for its picture: {why}", asked.name),
+  }
+
+  if first {
+    if let Err(why) = missing::forget_told(&receiver).await {
+      eprintln!("supervisors: the rooms told no supervisor stood were not forgotten: {}", why.detail);
+    }
+
+    // What waited for this supervisor goes to it now.
+    if let Some(pass) = receiver.pass() {
+      pass.kick();
+    }
   }
 
   let said = taken_back.then(|| {
@@ -373,6 +406,7 @@ struct RoomHalf<'a> {
   chat_id: i64,
   taken_back: bool,
   owner_account: Option<i64>,
+  default_answerer: bool,
 }
 
 impl RoomHalf<'_> {
@@ -407,7 +441,8 @@ impl RoomHalf<'_> {
     )
     .await?;
 
-    if held.is_none() || !self.taken_back {
+    // The default answerer may hold a number before its supervisor is added, as `owner-room` gives it one.
+    if held.is_none() || !(self.taken_back || self.default_answerer) {
       number(db, self.road, self.name).await?;
     }
 

@@ -748,7 +748,7 @@ fn said_again(row: &Row) {
 }
 
 // A row no round could ever take is let go rather than left waiting: one for a room its agent does not answer or a
-// read-only room, or of an agent the agency registers no supervisor of. An agent not woken since the receiver
+// read-only room, or of an agent other than the default answerer that the agency registers no supervisor of. An agent not woken since the receiver
 // started holds no conversation yet, and its row makes one as it is handed. Any other row waits for a round to take
 // it, however long that is; a row whose news a newer state replaces is replaced by that state's row of the same kind.
 // The lifting of the rest waits too while its room's chat service does not answer (docs/voiced-notices.md, 「Rest and
@@ -766,6 +766,8 @@ async fn deliverable(receiver: &Receiver, row: &Row, now_ms: i64) -> Result<bool
   // Whether the agency registers the agent is read afresh; while it cannot be read the row waits.
   match wake::agents::registered(receiver, &row.agent).await {
     Ok(Some(_)) => {}
+    // The default answerer's rows wait for its supervisor to be added.
+    Ok(None) if row.agent == receiver.default_answerer() => return Ok(false),
     Ok(None) => {
       println!(
         "instruction {} of {} for chat {} ({kind}): the agency registers no such supervisor, letting it go",

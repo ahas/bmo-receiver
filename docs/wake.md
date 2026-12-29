@@ -178,6 +178,14 @@ its rounds.
   that failed the policy's limit. Words the rest held stay unread, the owner's private chat's among them, and
   are answered as the rest lifts (`docs/messages.md`, 「Backlog」).
 
+## No supervisor yet
+
+- **The default answerer may have no supervisor,** until one is added under its name. Where a person's words would
+  wake it alone, nothing is woken and the room is told so once, by the fixed line `supervisor-missing`; a list of
+  supervisors that cannot be read says nothing.
+- **Its quiet instructions wait** for the supervisor rather than being let go.
+- **Adding it** makes every room owed the line again and hands over what waited.
+
 ## A supervisor of one room
 
 - **It is woken in its room alone** (the agency's `boundRoom`), is never the supervisor a person's own private chat

@@ -77,6 +77,7 @@ mod spent_window;
 mod stalled;
 mod stop_notice;
 mod store;
+mod supervisor_missing;
 mod supervisor_routes;
 mod taken_up_rounds;
 mod talk_lanes;

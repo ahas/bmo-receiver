@@ -17,6 +17,8 @@ pub(super) fn add(document: &mut Document) {
       "unauthorized",
       "bad-request",
       "not-owners-account",
+      "forbidden",
+      "persona",
       "name",
       "label",
       "room",

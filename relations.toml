@@ -268,7 +268,7 @@ why = "The tool host tells a room that a call it ran in the background ended."
 # no relation: the tool host's capability grants for rooms, send and wait are made by the deploy step that registers the
 #   tools, as capabilities of the host.
 # no relation: a room with no row is on the console's list; the console's reads of rooms are its relation on rooms above.
-# no relation: the owner's private room is stood up by the host's `owner-room` command at install, never by a call.
+# no relation: the owner's private room is stood up by the host's `owner-room` command, never by a call.
 
 # What a service that attaches may ask for (bmo-app-sdk's docs/attach.md, 「Rights a service asks」).
 

@@ -25,6 +25,8 @@ pub enum SupervisorRefusal {
   Provider { provider: String },
   #[error("the model is chosen among the registered models that have an address")]
   Model,
+  #[error("the agency refused the persona: it is text of a bounded length")]
+  Persona,
   #[error("the repository is chosen among the agency's repositories: {repository}")]
   Repository { repository: String },
   #[error("the room needs a title")]
@@ -72,6 +74,7 @@ impl SupervisorRefusal {
       | Self::Label
       | Self::Provider { .. }
       | Self::Model
+      | Self::Persona
       | Self::Repository { .. }
       | Self::Room
       | Self::Action => StatusCode::BAD_REQUEST,

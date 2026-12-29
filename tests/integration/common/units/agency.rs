@@ -155,6 +155,8 @@ pub struct StandInAgency {
   pub down: Mutex<bool>,
   /// Whether its list of agents goes unanswered while a read of one still answers.
   pub unlisted: Mutex<bool>,
+  /// Set, the default answerer has no supervisor until one is added or registered.
+  pub no_default: Mutex<bool>,
   // Each session's loaded documents, as the last keep left them.
   pub loads: Mutex<BTreeMap<String, Vec<Load>>>,
   // Every session whose loads it was asked to forget, in order.
@@ -243,6 +245,7 @@ impl StandInAgency {
       listed: Mutex::default(),
       down: Mutex::default(),
       unlisted: Mutex::default(),
+      no_default: Mutex::default(),
       loads: Mutex::default(),
       loads_forgotten: Mutex::default(),
       narrated: Mutex::default(),
@@ -453,6 +456,7 @@ impl Agency for StandInAgency {
         agent.row.insert("accounts".to_owned(), service_accounts());
       }
       Some(_) => {}
+      None if *self.no_default.lock().unwrap() => {}
       None => agents.push(default_registration()),
     }
 
@@ -985,6 +989,10 @@ impl Agency for StandInAgency {
     row.insert("promptShape".to_owned(), serde_json::json!("pieces"));
     row.insert("seeded".to_owned(), serde_json::json!(false));
     row.insert("windowSeconds".to_owned(), serde_json::json!(180));
+
+    if let Some(account) = added.owner_account {
+      row.insert("ownerAccount".to_owned(), serde_json::json!(account));
+    }
 
     self.agents.lock().unwrap().push(Agent {
       name: added.name.clone(),

@@ -493,8 +493,6 @@ pub struct Deployment {
   pub agent: String,
   /// The name the configured agent's own words are filed under.
   pub sender_name: String,
-  /// The words a room calls the configured agent by, left off the front of an owner's command.
-  pub addresses: Vec<String>,
   /// The infrastructure room, where the configuration names one.
   pub infra_room: Option<i64>,
   /// The language the rooms are spoken in, which a fixed line is rendered in.
@@ -1685,10 +1683,27 @@ impl Receiver {
 
   /// Whether words handed over are one of the owner's commands, which a room whose messages are not kept still
   /// takes (docs/receiver.md, 「Keeping a room never added」).
-  pub fn owner_command(&self, inbound: &Inbound, carries_file: bool) -> bool {
+  pub async fn owner_command(&self, inbound: &Inbound, carries_file: bool) -> bool {
     self.speaks_as_admin(inbound.sender_id)
       && !carries_file
-      && parse_owner_command(&inbound.text, &self.deployment.addresses).is_some()
+      && parse_owner_command(&inbound.text, &self.addresses().await).is_some()
+  }
+
+  // The words a room calls the configured agent by, left off the front of an owner's command: read off its
+  // registration as it stands, and its registration name where there is none to read.
+  async fn addresses(&self) -> Vec<String> {
+    let agent = &self.deployment.agent;
+    let names: Vec<String> = self
+      .agents()
+      .await
+      .ok()
+      .into_iter()
+      .flat_map(|listed| listed.agents)
+      .filter(|one| one.name == *agent)
+      .flat_map(|one| wake::agents::Designated::of(&one, agent).call_names)
+      .collect();
+
+    if names.is_empty() { vec![agent.clone()] } else { names }
   }
 
   /// Words that arrived in a room: kept, and the agents they call for woken.
@@ -1718,7 +1733,7 @@ impl Receiver {
     let is_owner = self.speaks_as_admin(inbound.sender_id);
     // A command is words the owner typed and nothing else; a caption under a file the owner sent is not one.
     let command = if is_owner && !context.carries_file {
-      parse_owner_command(said, &self.deployment.addresses)
+      parse_owner_command(said, &self.addresses().await)
     } else {
       None
     };

@@ -27,6 +27,9 @@ pub enum FixedLine {
     cause: Option<String>,
     record: Option<String>,
   },
+  /// No supervisor stands yet to answer the room: a system notice, said once to a room whose words would have
+  /// woken the default answerer.
+  SupervisorMissing,
   /// The owner shut the room: the receiver no longer listens to it nor keeps its words.
   ChatDenied,
   /// The service stops for a deployment carrying these items, none where the deployment named none: a system
@@ -94,7 +97,7 @@ impl FixedLine {
   /// Whether the line is a system notice, said as the service rather than as an agent; the room's record keeps it
   /// as the fixed line it is said from, as every fixed line the receiver says itself.
   pub fn is_system_notice(&self) -> bool {
-    matches!(self, Self::GoingDownForUpdate { .. } | Self::GoingDown)
+    matches!(self, Self::GoingDownForUpdate { .. } | Self::GoingDown | Self::SupervisorMissing)
   }
 
   /// Whether another unit may ask the receiver to say the line into a room, beside an instruction it queues there

@@ -4799,6 +4799,8 @@ export interface components {
              * @description The account the supervisor belongs to, whose private room its own room is kept as.
              */
             ownerAccount?: number | null;
+            /** @description The persona it speaks in; none for none. */
+            persona?: string | null;
             provider?: string | null;
             /** @description The repository its items go to, one the agency holds. */
             repository?: string | null;
@@ -5978,7 +5980,7 @@ export interface operations {
                     "application/json": components["schemas"]["Created"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, private-room-missing, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, private-room-missing, supervisor-missing, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -10984,7 +10986,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupervisorAdded"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-owners-account, name, label, room, name-taken, provider, model, repository, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-owners-account, forbidden, persona, name, label, room, name-taken, provider, model, repository, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

@@ -383,6 +383,9 @@ pub struct NewSupervisor {
   /// The organisation unit the supervisor is filed under; none where the caller gives none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub owner_unit: Option<i64>,
+  /// The persona it speaks in; none where the caller gives none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona: Option<String>,
 }
 
 /// A supervisor's registration ended: the rooms that name it, read as rooms it shares so each keeps its record,

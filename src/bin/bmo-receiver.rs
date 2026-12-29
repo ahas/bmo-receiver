@@ -196,7 +196,7 @@ async fn stopped() {
 
 // The new keys are written and told to every federated room; the running service sends the word on.
 async fn rotate_key(config: &Config) -> Result<u8, String> {
-  let receiver = config.receiver(config.connect().await?, Vec::new());
+  let receiver = config.receiver(config.connect().await?);
   let told = bmo_receiver::federation::intake::rotate_keys(&receiver)
     .await
     .map_err(|why| why.to_string())?;

@@ -6,13 +6,11 @@
 //! `receiver/touch` is told of the consumer and its one target whenever it appears. Every start reaches these, so what the units are told of this service is what is
 //! running. A step that does not register says so and is passed over, since a service a step short still answers.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use receiver_policy::chat_health::CHAT_HEALTH;
-use receiver_ports::agency::{Agency, Agents, HttpAgency};
 use receiver_ports::touch::Target;
 use sea_orm::DatabaseConnection;
 
@@ -29,7 +27,7 @@ use crate::data_root::DataRoot;
 use crate::events::Events;
 use crate::hearing::{HeardSetting, Hearer, Hearing};
 use crate::receiver::wake::Waking;
-use crate::receiver::wake::agents::{Designated, default_designated};
+use crate::receiver::wake::agents::default_designated;
 use crate::receiver::wake::rest::Rests;
 use crate::receiver::{Receiver, Units};
 use crate::tool_env::base_address;
@@ -43,27 +41,6 @@ pub const HOOKS: [&str; 3] = ["room-title", "typed-line", "road-verbs"];
 /// listens on (docs/api.md, 「Hooks」).
 pub fn hook_url(base: &str, point: &str) -> String {
   format!("{base}/hooks/{point}")
-}
-
-/// The words a room calls the configured agent by, read off its registration: its label and the words its row names,
-/// each once. Where the agency does not answer, the agent's own registration name is what a room calls it by.
-pub async fn call_names(agency: Arc<dyn Agency>, agent: &str) -> Vec<String> {
-  let listed = agency.supervisors().await.unwrap_or(Agents {
-    agents: vec![],
-    more: false,
-  });
-
-  let names: BTreeSet<String> = listed
-    .agents
-    .iter()
-    .filter(|one| one.name == agent)
-    .flat_map(|one| Designated::of(one, agent).call_names)
-    .filter(|name| !name.is_empty())
-    .collect();
-
-  let names = names.iter().map(|name| name.to_owned()).collect::<Vec<String>>();
-
-  if names.is_empty() { vec![agent.to_owned()] } else { names }
 }
 
 /// The chat touch target, as the receiver declares it (docs/boundary-api.md, 「The touch slot」, its values
@@ -208,10 +185,7 @@ pub struct Standing {
 impl Standing {
   /// The receiver standing on a connected database and its configuration.
   pub async fn stood(config: &Config, db: DatabaseConnection) -> Result<Self, String> {
-    let agency = Arc::new(HttpAgency::new(&config.reaching(&config.agency)));
-    let names = call_names(agency, &config.agent).await;
-
-    let receiver = config.receiver(db, names);
+    let receiver = config.receiver(db);
     let news = Arc::new(Events::new());
     let mut receiver = receiver.with_news(news.clone()).with_wake(Arc::new(Waking));
 

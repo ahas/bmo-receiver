@@ -24,7 +24,7 @@ use super::supervisors::seatable;
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, store};
 use crate::accounts;
 use crate::chat::instructions::{Addressed, Cause, Queued, queue, queue_told};
-use crate::receiver::wake::agents;
+use crate::receiver::wake::{agents, missing};
 use crate::receiver::{NotReceived, Receiver, rows};
 use crate::room_moves::led;
 use crate::routes::writable::WritableRoom;
@@ -146,6 +146,19 @@ enum Effect {
   Warns,
 }
 
+// The refusal of an instruction no room stands for, which says so where no supervisor stands yet.
+async fn no_room(receiver: &Receiver, what: &str) -> Refusal {
+  if missing::default_missing(receiver, &receiver.default_answerer()).await {
+    return refused(
+      StatusCode::CONFLICT,
+      "supervisor-missing",
+      "No supervisor stands yet, so no room takes this; add one in the console first",
+    );
+  }
+
+  no_private_room(what)
+}
+
 // Where a job's status notice goes (docs/api.md, 「Instructions」). One that names the supervisor that ordered the
 // item goes to that supervisor, a name the agency registers no supervisor under read as the default answerer: in
 // the room it names where the supervisor answers it, else in a room the
@@ -252,7 +265,8 @@ async fn unnamed(receiver: &Receiver, said: i64) -> Result<Option<(i64, String)>
 /// The instruction queued, answered with its id. A job's status notice goes to the supervisor it names, in the
 /// room it names or another the supervisor answers, else to its owner account's private room, a name no supervisor
 /// is registered under read as the default answerer's; one naming none goes to the room's voice, else to the private
-/// room of the default answerer's owner account; refused `private-room-missing` where no room stands for it. Every
+/// room of the default answerer's owner account; refused `private-room-missing` where no room stands for it,
+/// `supervisor-missing` where that is for want of the default answerer's supervisor. Every
 /// other instruction keeps the room it names; one that names none goes to the private room of the account the agent queuing it belongs to,
 /// the default answerer's where it names none or the agency names it no owner, refused `private-room-missing` where
 /// that account has none. One for a room whose
@@ -279,18 +293,20 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
     Some(own) => Some(own),
     None => accounts::agents_or_deployments_private_room(&receiver, &queuing).await,
   };
-  let room_id = match asked.room {
+  let room_id = match asked.room.or(own_room) {
     Some(room) => room,
-    None => own_room.ok_or_else(|| no_private_room("the account the queuing agent belongs to"))?,
+    None => return Err(no_room(&receiver, "the account the queuing agent belongs to").await),
   };
   let room_id = led(&receiver, room_id).await.map_err(store)?.unwrap_or(room_id);
 
   seatable(&queuing, bound, room_id)?;
 
   let room = rows::kept_work_room(receiver.db(), room_id, own_room).await.map_err(store)?;
-  let told = room.chat_id.ok_or_else(|| {
-    no_private_room("the account the queuing agent belongs to, told of a removed room's work,")
-  })?;
+  let Some(told) = room.chat_id else {
+    return Err(
+      no_room(&receiver, "the account the queuing agent belongs to, told of a removed room's work,").await,
+    );
+  };
   let mut text = said(&asked.said);
   let mut queued = Queued {
     kind: asked.kind.as_deref(),
@@ -324,10 +340,10 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   // A job's status notice follows the supervisor that ordered its item; every other instruction keeps the room it
   // names, whose voice is the room's answerer or the default answerer.
   let (chat_id, agent) = if asked.sort == "job" && asked.said.order.is_some() {
-    destination(&receiver, told, asked.agent_name.as_deref())
-      .await
-      .map_err(reached)?
-      .ok_or_else(|| no_private_room("the owner, told of a job's status,"))?
+    match destination(&receiver, told, asked.agent_name.as_deref()).await.map_err(reached)? {
+      Some(found) => found,
+      None => return Err(no_room(&receiver, "the owner, told of a job's status,").await),
+    }
   } else {
     let agent = match room.removed {
       None => match asked.agent_name.clone() {

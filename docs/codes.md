@@ -208,6 +208,7 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `label` | 400 | | no label |
 | `provider` | 400 | `provider` | a road the agency refuses, on the provider named: one it does not carry or that cannot carry the chat line, a model the provider does not hold, an effort the model does not take |
 | `model` | 400 | | a model that is no registered model with an address |
+| `persona` | 400 | | a persona the agency refuses: it is text of a bounded length |
 | `repository` | 400 | `repository` | a repository the agency does not hold |
 | `room` | 400 | | no room title |
 | `seeded` | 409 | `label` | a supervisor the deployment seeds asked to be removed |
@@ -280,6 +281,7 @@ session once the setting has changed, one waiting per setting.
 | `rest-ends` | | the usage limit lifted, said by the agent that said `rest-begins` in the room, where such lines are still heard |
 | `provider-down` | | the provider stopped answering |
 | `run-broken` | `agent`, `cause`, `record` | a run broke and no session can answer the order about it |
+| `supervisor-missing` | | no supervisor stands yet for the room's words: a system notice, said once to a room (`docs/wake.md`, 「No supervisor yet」) |
 | `chat-denied` | | the owner shut the room |
 | `going-down-for-update` | `items` | the service stops for a deployment: a system notice |
 | `going-down` | | the service restarts with no deployment behind it: a system notice |

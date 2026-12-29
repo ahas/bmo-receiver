@@ -5194,6 +5194,13 @@
               "null"
             ]
           },
+          "persona": {
+            "description": "The persona it speaks in; none for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "provider": {
             "type": [
               "string",
@@ -7137,7 +7144,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, private-room-missing, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, private-room-missing, supervisor-missing, upstream-failed, failed"
           }
         },
         "summary": "An instruction queued for an agent's session in a room.",
@@ -7148,6 +7155,7 @@
           "unauthorized",
           "bad-request",
           "private-room-missing",
+          "supervisor-missing",
           "upstream-failed",
           "failed"
         ]
@@ -15826,7 +15834,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-owners-account, name, label, room, name-taken, provider, model, repository, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-owners-account, forbidden, persona, name, label, room, name-taken, provider, model, repository, upstream-failed, failed"
           }
         },
         "summary": "A supervisor added with a room of the console's own.",
@@ -15837,6 +15845,8 @@
           "unauthorized",
           "bad-request",
           "not-owners-account",
+          "forbidden",
+          "persona",
           "name",
           "label",
           "room",

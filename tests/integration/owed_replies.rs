@@ -26,8 +26,8 @@ use bmo_receiver::data_root::DataRoot;
 
 /// Rooms that record each row handed to them and stand a conversation only where a test says one stands.
 #[derive(Default)]
-struct Recorded {
-  handed: Mutex<Vec<i64>>,
+pub(super) struct Recorded {
+  pub(super) handed: Mutex<Vec<i64>>,
   active: Mutex<Vec<i64>>,
 }
 

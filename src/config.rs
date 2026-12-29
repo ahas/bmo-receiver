@@ -176,13 +176,12 @@ impl Config {
       .map_err(|why| format!("the database: {why}"))
   }
 
-  /// The deployment's names, with the words a room calls the configured agent by read off its registration.
-  pub fn deployment(&self, call_names: Vec<String>) -> Deployment {
+  /// The deployment's names.
+  pub fn deployment(&self) -> Deployment {
     Deployment {
       owner_id: self.owner,
       agent: self.agent.clone(),
       sender_name: self.sender_name.clone(),
-      addresses: call_names,
       infra_room: self.infra_room,
       language: self.language.clone(),
     }
@@ -367,8 +366,8 @@ impl Config {
 
   /// A receiver on the database, for this configuration's deployment and units, with its database's place
   /// held for the reads that open a database by place rather than through the pool.
-  pub fn receiver(&self, db: DatabaseConnection, call_names: Vec<String>) -> Receiver {
-    let receiver = Receiver::new(db, self.roots(), self.deployment(call_names), self.units())
+  pub fn receiver(&self, db: DatabaseConnection) -> Receiver {
+    let receiver = Receiver::new(db, self.roots(), self.deployment(), self.units())
       .in_platform_mode(self.platform_mode())
       .sounding_alerts_for(self.alert_agents.clone())
       .telling_limits_in_rooms(self.limit_told_in_rooms);

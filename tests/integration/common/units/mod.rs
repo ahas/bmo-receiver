@@ -92,7 +92,6 @@ pub fn deployment() -> Deployment {
     owner_id: OWNER,
     agent: AGENT.to_owned(),
     sender_name: SENDER.to_owned(),
-    addresses: vec![ADDRESS.to_owned()],
     infra_room: None,
     language: "en".to_owned(),
   }

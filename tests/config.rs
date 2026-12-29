@@ -348,8 +348,7 @@ async fn the_agents_the_file_names_for_the_sounds_are_heard_with_them_and_none_w
     alert_agents: vec!["agent-a".to_owned()],
     ..plain.clone()
   };
-  let heard =
-    |config: &Config, agent: &str| config.receiver(scratch.db().clone(), vec![]).sounds_alerts_for(agent);
+  let heard = |config: &Config, agent: &str| config.receiver(scratch.db().clone()).sounds_alerts_for(agent);
 
   assert!(!heard(&plain, "agent-a"));
   assert!(heard(&named, "agent-a"));
@@ -365,7 +364,7 @@ async fn a_limit_is_told_in_the_rooms_only_where_the_file_says_so() {
     limit_told_in_rooms: true,
     ..plain.clone()
   };
-  let told = |config: &Config| config.receiver(scratch.db().clone(), vec![]).tells_limits_in_rooms();
+  let told = |config: &Config| config.receiver(scratch.db().clone()).tells_limits_in_rooms();
 
   assert!(!told(&plain));
   assert!(told(&named));

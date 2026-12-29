@@ -295,6 +295,7 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
     answer_tokens: Some(8000),
     owner_account: None,
     owner_unit: Some(12),
+    persona: None,
   };
   let removal = Removal {
     rooms: vec![-5, 7],

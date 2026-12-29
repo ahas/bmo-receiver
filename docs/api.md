@@ -59,6 +59,7 @@ of its own.
 | 404 | `no-route` | no route answers this method and path |
 | 404 | `not-found` | the room, message, instruction, run or agent named does not exist |
 | 404 | `private-room-missing` | the person a call concerns keeps no private room; nothing is sent to another room in its place |
+| 409 | `supervisor-missing` | an instruction no room stands for because the default answerer has no supervisor yet |
 | 409 | `conflict` | the request contradicts what stands; the answer carries the refusal's own code |
 | 413 | `too-large` | a file is past the largest file a chat provider of the room declares it takes |
 | 429 | `limit` | a talk's provider limit is reached |
@@ -710,7 +711,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   the item's room or not; else, where it answers no room, to its owner account's private room in that room's voice. It
   never goes to another supervisor because the one named does not answer the room. One that names no
   `agentName` goes to the room's voice where the room names an answerer, else to the private room of the default
-  answerer's owner account; where no room stands for it, it is refused `private-room-missing`. Every
+  answerer's owner account; where no room stands for it, it is refused `private-room-missing`, or
+  `supervisor-missing` where the default answerer has no supervisor yet, as any instruction no room stands for. Every
   other instruction keeps the room it names, and its voice is the room's answerer or the default answerer. One marked
   `agentOnly` is a record the agent reads and no room hears: a round carrying only such rows sends no room
   message (`docs/bmo-window.md`, 「Quiet instruction」). A `said.fact` is handed as its string, or as its compact JSON
@@ -1269,7 +1271,7 @@ it for every server; the owner cannot be taken out.
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /supervisors` | `name`, `label`, `repository` (optional), `room`, and the road: `provider`, `model`, and `effort`, `thinking` and `answerTokens` (each optional), and `ownerAccount` (optional), the account it belongs to, or `ownerUnit` (optional), the organisation unit it is filed under | 201, `supervisor`, the agency's read of it, `brain`, what became of its brain, and `room` (`id`, `takenBack`, `said`) |
+| `POST /supervisors` | `name`, `label`, `repository` (optional), `room`, and the road: `provider`, `model`, and `effort`, `thinking` and `answerTokens` (each optional), and `ownerAccount` (optional), the account it belongs to, or `ownerUnit` (optional), the organisation unit it is filed under, and `persona` (optional), the text it speaks in | 201, `supervisor`, the agency's read of it, `brain`, what became of its brain, and `room` (`id`, `takenBack`, `said`) |
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400); `forbidden` (403) for a unit's key that holds `receiver/supervisor-removal:*` and not `receiver/supervisor:*`, naming a supervisor bound to no room |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
@@ -1384,13 +1386,15 @@ it for every server; the owner cannot be taken out.
   room's one provider, the record, and the room's `supervisors`, naming it alone; the supervisor's half is the
   agency's `POST /supervisors`, and its gate options are copied from the default answerer's as they stand. What a
   name may be is the agency's to say. A field the agency refuses comes back as the refusal of that field (`name`,
-  `label`, `provider`, `model`, `repository`; a name the agency holds already as `name-taken`; any other as
+  `label`, `provider`, `model`, `persona`, `repository`; a name the agency holds already as `name-taken`; any other as
   `upstream-failed`). A name the agency registers already is refused `name-taken` before anything is written, and
   so is a name whose room the record keeps as another account's private room, which stays that account's. With
   `ownerAccount` the room is kept on its record as that account's private room from the start. A call whose
   `Owner-Key` names an account other than `ownerAccount` adds it only where that caller holds `admin` on
   `receiver/person:<ownerAccount>` (`docs/receiver.md`, 「Who may do what」), else 403 `not-owners-account` before
-  anything is written; a call naming no caller is the deployment's own and is not judged. With
+  anything is written; a call naming no caller is the deployment's own and is not judged. The default answerer's
+  own name is added by no account but a platform administrator's (403 `forbidden`), and its gate options are
+  copied from nobody. With
   `ownerUnit` the
   agency files the supervisor under that unit, and its room is no one's private room; whether the caller may file
   under the unit is judged by the console before it calls, the unit's heads alone, so the receiver passes the unit on

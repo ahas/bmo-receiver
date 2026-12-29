@@ -58,7 +58,14 @@ pub(super) fn add(document: &mut Document) {
     vec![],
     Some(document.generator.subschema_for::<InstructionRequest>()),
     vec![(201, json_answer::<Created>(&mut document.generator))],
-    vec!["unauthorized", "bad-request", "private-room-missing", "upstream-failed", "failed"]
+    vec![
+      "unauthorized",
+      "bad-request",
+      "private-room-missing",
+      "supervisor-missing",
+      "upstream-failed",
+      "failed"
+    ]
   );
   add!(
     document,

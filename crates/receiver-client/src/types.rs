@@ -1848,6 +1848,9 @@ pub struct SupervisorRequest {
   /// The account the supervisor belongs to, whose private room its own room is kept as.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub owner_account: Option<i64>,
+  /// The persona it speaks in; none for none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona: Option<String>,
 }
 
 /// The console room the receiver stood up for a supervisor it added: whether it took back one already standing

@@ -357,10 +357,12 @@ impl ChatReceiver for Receiver {
       .await
       .map_err(|why| failed(NotReceived::Store(why)))?;
     let command = matches!(message.origin, MessageOrigin::Live)
-      && self.owner_command(
-        &inbound(room_id, message_id, account_id, &message),
-        message.gathering || !message.files.is_empty(),
-      );
+      && self
+        .owner_command(
+          &inbound(room_id, message_id, account_id, &message),
+          message.gathering || !message.files.is_empty(),
+        )
+        .await;
 
     if unkept && !command {
       unkept_room(room_id, &message.via);

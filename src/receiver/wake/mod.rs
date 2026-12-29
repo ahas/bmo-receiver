@@ -6,6 +6,7 @@
 //! all.
 
 pub mod agents;
+pub mod missing;
 pub mod question;
 pub mod rest;
 pub mod standing;
@@ -161,6 +162,18 @@ pub async fn woken_on(
   let own = called_own(receiver, inbound, room, &agents, basis).await?;
   let taker = sole_taker(receiver, inbound, &agents, own.as_ref(), alone, basis, now).await?;
   let passed_over = |name: &str| taker.as_deref().is_some_and(|taker| taker != name);
+
+  if let [only] = agents.as_slice()
+    && own.is_none()
+    && missing::default_missing(receiver, &only.name).await
+  {
+    if owed {
+      unanswered(inbound, "no supervisor stands yet");
+      missing::tell(receiver, chat_id).await.map_err(NotReceived::from)?;
+    }
+
+    return Ok(());
+  }
 
   for agent in &agents {
     if passed_over(&agent.name) {
