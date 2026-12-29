@@ -3,9 +3,14 @@
 //! that closes it, once; and the ends the database holds still to come are watched as the receiver starts. Every
 //! watch is awaited through its handle, with ends already reached, so no test waits on the clock.
 
+use std::time::Duration;
+
 use serde_json::json;
 use tempfile::tempdir;
 
+use bmo_receiver::chat::lane::Lane;
+use bmo_receiver::chat::loops;
+use bmo_receiver::chat::reset::{self, Reset};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::wake::agents::{set_window, watch_window, watch_windows_after};
@@ -75,4 +80,56 @@ async fn the_ends_still_to_come_are_watched_as_the_receiver_starts() {
     (closed[0]["chatId"].as_i64(), closed[0]["closedAt"].as_i64()),
     (Some(ROOM), Some(coming))
   );
+}
+
+#[tokio::test]
+async fn a_loop_says_open_for_a_window_read_at_the_start_until_its_end_or_its_taking() {
+  let scratch = Scratch::new().await;
+  let data = tempdir().unwrap();
+  let standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
+  let receiver = standing.receiver.clone();
+  let window = || {
+    standing
+      .heard
+      .events("loop")
+      .into_iter()
+      .rfind(|event| event["chatId"] == ROOM)
+      .and_then(|event| event["window"].as_bool())
+  };
+
+  set_window(scratch.db(), ROOM, AGENT, now_ms() + LATER_MS).await.unwrap();
+
+  let mut watches = watch_windows_after(&receiver, now_ms()).await.unwrap();
+  let looping = loops::begin(&receiver, &Lane::main(AGENT), ROOM, false);
+
+  assert_eq!(window(), Some(true));
+
+  tokio::task::yield_now().await;
+  tokio::time::pause();
+  tokio::time::advance(Duration::from_millis(LATER_MS as u64)).await;
+  tokio::time::resume();
+  watches.remove(0).await.unwrap();
+
+  assert_eq!(window(), Some(false), "its end was reached");
+
+  loops::window_written(&receiver, &Lane::main(AGENT), ROOM, now_ms() + LATER_MS);
+
+  assert_eq!(window(), Some(true));
+
+  let reset = Reset {
+    agent: AGENT.to_owned(),
+    ranges: vec!["conversation".to_owned()],
+    alone: vec![],
+    runs: vec![],
+  };
+
+  reset::take(&receiver, &reset, true).await.unwrap();
+
+  assert_eq!(window(), Some(true), "a dry run takes nothing");
+
+  reset::take(&receiver, &reset, false).await.unwrap();
+
+  assert_eq!(window(), Some(false), "a reset took the window");
+
+  drop(looping);
 }

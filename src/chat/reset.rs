@@ -207,6 +207,10 @@ pub async fn take(receiver: &Receiver, reset: &Reset, dry_run: bool) -> Result<T
     transaction.rollback().await.map_err(Fault::from)?;
   } else {
     transaction.commit().await.map_err(Fault::from)?;
+
+    if named(CONVERSATION) {
+      crate::chat::loops::windows_closed(receiver, &reset.agent);
+    }
   }
 
   Ok(taken)

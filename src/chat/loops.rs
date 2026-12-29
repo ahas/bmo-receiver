@@ -1,7 +1,8 @@
 //! Which lanes run a send now, told to every room the lane's supervisor answers (docs/receiver.md, 「The event
 //! stream」). The work itself, its progress line and calls, goes to a room only while all of it is that room's own,
 //! or where the room holds the supervisor and the person it serves alone; outside that work, no other room's number
-//! goes to any.
+//! goes to any. Each event says whether the supervisor's window stands open in its room, and a room where it does is
+//! told beside the answered ones.
 
 use super::lane::agent_of;
 use std::collections::{BTreeMap, HashMap};
@@ -43,6 +44,50 @@ struct Held {
   count: u64,
   // When each room's people last changed, by that count, so no judgment begun before is taken.
   changed: HashMap<i64, u64>,
+  windows: Windows,
+}
+
+// The windows standing open, by supervisor and then room, each with the time it closes in epoch milliseconds.
+#[derive(Default)]
+struct Windows(HashMap<String, BTreeMap<i64, i64>>);
+
+impl Windows {
+  fn open(&self, agent: &str, room: i64) -> bool {
+    self
+      .0
+      .get(agent)
+      .and_then(|rooms| rooms.get(&room))
+      .is_some_and(|until| *until > now_ms())
+  }
+
+  fn open_rooms(&self, agent: &str) -> Vec<i64> {
+    let rooms = self.0.get(agent).into_iter().flat_map(BTreeMap::keys);
+
+    rooms.copied().filter(|room| self.open(agent, *room)).collect()
+  }
+
+  // Zero closes the window.
+  fn set(&mut self, agent: &str, room: i64, until: i64) {
+    if until > 0 {
+      self.0.entry(agent.to_owned()).or_default().insert(room, until);
+    } else if let Some(rooms) = self.0.get_mut(agent) {
+      rooms.remove(&room);
+    }
+  }
+
+  fn restore(&mut self, agent: &str, room: i64, until: i64) {
+    let kept = self.0.entry(agent.to_owned()).or_default().entry(room).or_insert(until);
+
+    *kept = until.max(*kept);
+  }
+
+  fn end(&mut self, agent: &str, room: i64, until: i64) {
+    if let Some(rooms) = self.0.get_mut(agent)
+      && rooms.get(&room) == Some(&until)
+    {
+      rooms.remove(&room);
+    }
+  }
 }
 
 // One lane's loop, from its first send to the end of its last.
@@ -67,6 +112,8 @@ struct Told {
   here: bool,
   // Whether the room is judged to hold the supervisor and the person it serves alone.
   alone: bool,
+  // The `window` last told the room.
+  window: bool,
 }
 
 struct Working {
@@ -113,6 +160,7 @@ impl Running {
       "movedAt": self.moved_at,
       "here": told.here,
       "alone": told.alone,
+      "window": told.window,
       "state": doing.state,
       "tokens": doing.tokens,
     });
@@ -124,11 +172,12 @@ impl Running {
     (format!("loop:{room}:{agent}"), event)
   }
 
-  fn tell(&mut self, news: &dyn News, agent: &str, room: i64) {
+  fn tell(&mut self, news: &dyn News, windows: &Windows, agent: &str, room: i64) {
     let here = self.here(room);
     let told = self.told.entry(room).or_default();
 
     told.here = here;
+    told.window = windows.open(agent, room);
 
     let told = *told;
     let (key, event) = self.event(agent, room, true, told);
@@ -136,19 +185,19 @@ impl Running {
     news.tell_present(&key, &event);
   }
 
-  fn tell_all(&mut self, news: &dyn News, agent: &str) {
+  fn tell_all(&mut self, news: &dyn News, windows: &Windows, agent: &str) {
     self.told_at = Instant::now();
     self.told_doing = self.doing();
 
     for room in self.told.keys().copied().collect::<Vec<_>>() {
-      self.tell(news, agent, room);
+      self.tell(news, windows, agent, room);
     }
   }
 
   // Every room told again where the loop does something else, else those whose `here` has changed.
-  fn retell_changed(&mut self, news: &dyn News, agent: &str) {
+  fn retell_changed(&mut self, news: &dyn News, windows: &Windows, agent: &str) {
     if self.changed() {
-      self.tell_all(news, agent);
+      self.tell_all(news, windows, agent);
 
       return;
     }
@@ -161,7 +210,21 @@ impl Running {
       .collect();
 
     for room in changed {
-      self.tell(news, agent, room);
+      self.tell(news, windows, agent, room);
+    }
+  }
+
+  // The rooms whose window opened or closed since they were last told.
+  fn retell_windows(&mut self, news: &dyn News, windows: &Windows, agent: &str) {
+    let changed: Vec<i64> = self
+      .told
+      .iter()
+      .filter(|(room, told)| windows.open(agent, **room) != told.window)
+      .map(|(room, _)| *room)
+      .collect();
+
+    for room in changed {
+      self.tell(news, windows, agent, room);
     }
   }
 }
@@ -215,14 +278,75 @@ impl Loops {
   /// Another room's words about to go into the lane's send of this room.
   pub fn mixed(&self, news: &dyn News, lane: &str, chat_id: i64) {
     let mut held = self.held();
-    let Some(running) = held.lanes.get_mut(lane) else { return };
+    let Held { lanes, windows, .. } = &mut *held;
+    let Some(running) = lanes.get_mut(lane) else { return };
 
     for send in running.sends.values_mut().filter(|send| send.chat_id == chat_id) {
       send.mixed = true;
     }
 
-    running.retell_changed(news, Lane::of_key(lane).agent());
+    running.retell_changed(news, windows, Lane::of_key(lane).agent());
   }
+
+  fn change_windows(&self, news: &dyn News, agent: &str, change: impl FnOnce(&mut Windows)) {
+    let mut held = self.held();
+    let Held { lanes, windows, .. } = &mut *held;
+
+    change(windows);
+
+    for (_, running) in lanes.iter_mut().filter(|(lane, _)| agent_of(lane) == agent) {
+      running.retell_windows(news, windows, agent);
+    }
+  }
+}
+
+/// A window written by a conversation of the lane, open until `until` or closed at zero: told at once to the rooms
+/// it changes for, and a room it opens in joins the lane's running loop.
+pub fn window_written(receiver: &Receiver, lane: &Lane, room: i64, until: i64) {
+  let news = receiver.news_shared();
+  let agent = lane.agent();
+
+  receiver
+    .loops()
+    .change_windows(news.as_ref(), agent, |windows| windows.set(agent, room, until));
+
+  let joined = {
+    let mut held = receiver.loops().held();
+    let Held { lanes, windows, .. } = &mut *held;
+
+    lanes
+      .get_mut(&lane.key())
+      .filter(|running| windows.open(agent, room) && !running.told.contains_key(&room))
+      .map(|running| {
+        running.tell(news.as_ref(), windows, agent, room);
+        running.began
+      })
+  };
+
+  if let Some(began) = joined {
+    tokio::spawn(judge(receiver.clone(), lane.clone(), began, vec![room]));
+  }
+}
+
+/// A window read as the receiver starts; a later end already known stands.
+pub fn window_restored(receiver: &Receiver, agent: &str, room: i64, until: i64) {
+  receiver
+    .loops()
+    .change_windows(receiver.news(), agent, |windows| windows.restore(agent, room, until));
+}
+
+/// The end `until` of a window reached; a window moved to another end stays open.
+pub fn window_ended(receiver: &Receiver, agent: &str, room: i64, until: i64) {
+  receiver
+    .loops()
+    .change_windows(receiver.news(), agent, |windows| windows.end(agent, room, until));
+}
+
+/// Every window of the supervisor closed at once, its rows taken.
+pub fn windows_closed(receiver: &Receiver, agent: &str) {
+  receiver.loops().change_windows(receiver.news(), agent, |windows| {
+    windows.0.remove(agent);
+  });
 }
 
 /// One send's part of its lane's loop, which ends for every room told of it as the lane's last part is dropped.
@@ -243,7 +367,8 @@ impl Looping {
     held.count += 1;
 
     let moved = held.count;
-    let Some(running) = held.lanes.get_mut(&self.lane.key()) else { return };
+    let Held { lanes, windows, .. } = &mut *held;
+    let Some(running) = lanes.get_mut(&self.lane.key()) else { return };
     let Some(send) = running.sends.get_mut(&self.send) else { return };
     let doing = Doing {
       tokens: seen.tokens.max(send.doing.tokens),
@@ -260,7 +385,7 @@ impl Looping {
     let due = running.doing().tokens != running.told_doing.tokens && running.told_at.elapsed() >= self.gap;
 
     if due || running.changed() {
-      running.tell_all(self.news.as_ref(), self.lane.agent());
+      running.tell_all(self.news.as_ref(), windows, self.lane.agent());
     }
   }
 }
@@ -269,25 +394,30 @@ impl Drop for Looping {
   fn drop(&mut self) {
     let key = self.lane.key();
     let mut held = self.loops.held();
-    let Some(running) = held.lanes.get_mut(&key) else { return };
+    let Held { lanes, windows, .. } = &mut *held;
+    let Some(running) = lanes.get_mut(&key) else { return };
 
     if let Some(send) = running.sends.remove(&self.send) {
       running.ended_tokens += send.doing.tokens;
     }
 
     if !running.sends.is_empty() {
-      running.retell_changed(self.news.as_ref(), self.lane.agent());
+      running.retell_changed(self.news.as_ref(), windows, self.lane.agent());
 
       return;
     }
 
     for (room, told) in &running.told {
-      let (key, event) = running.event(self.lane.agent(), *room, false, *told);
+      let told = Told {
+        window: windows.open(self.lane.agent(), *room),
+        ..*told
+      };
+      let (key, event) = running.event(self.lane.agent(), *room, false, told);
 
       self.news.end_present(&key, &event);
     }
 
-    held.lanes.remove(&key);
+    lanes.remove(&key);
   }
 }
 
@@ -304,7 +434,8 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
 
     let send = held.count;
     let now = now_ms();
-    let running = held.lanes.entry(lane.key()).or_insert_with(|| Running {
+    let Held { lanes, windows, .. } = &mut *held;
+    let running = lanes.entry(lane.key()).or_insert_with(|| Running {
       began: send,
       since: now,
       moved_at: now,
@@ -324,12 +455,12 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
         moved: send,
       },
     );
-    running.retell_changed(news.as_ref(), lane.agent());
+    running.retell_changed(news.as_ref(), windows, lane.agent());
 
     let unjudged = !running.told.contains_key(&chat_id);
 
     if unjudged {
-      running.tell(news.as_ref(), lane.agent(), chat_id);
+      running.tell(news.as_ref(), windows, lane.agent(), chat_id);
     }
 
     (send, running.began, running.began == send, unjudged)
@@ -353,17 +484,32 @@ pub fn begin(receiver: &Receiver, lane: &Lane, chat_id: i64, mixed: bool) -> Loo
 }
 
 async fn tell_answered(receiver: Receiver, lane: Lane, began: u64) {
-  let rooms = answered_rooms(&receiver, &lane).await;
+  let mut rooms = answered_rooms(&receiver, &lane).await;
+  let windowed = receiver.loops().held().windows.open_rooms(lane.agent());
+
+  for room in windowed {
+    if rooms.contains(&room) {
+      continue;
+    }
+
+    match Lane::of_room(receiver.db(), lane.agent(), room).await {
+      Ok(on) if on == lane => rooms.push(room),
+      Ok(_) => {}
+      Err(why) => eprintln!("chat {room}: its lane was not read for an open window: {}", why.detail),
+    }
+  }
+
   let news = receiver.news_shared();
   let added: Vec<i64> = {
     let mut held = receiver.loops().held();
-    let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
+    let Held { lanes, windows, .. } = &mut *held;
+    let Some(running) = lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
       return;
     };
     let added: Vec<i64> = rooms.into_iter().filter(|room| !running.told.contains_key(room)).collect();
 
     for room in &added {
-      running.tell(news.as_ref(), lane.agent(), *room);
+      running.tell(news.as_ref(), windows, lane.agent(), *room);
     }
 
     added
@@ -397,13 +543,14 @@ async fn judge_room(receiver: &Receiver, lane: &Lane, began: u64, room: i64) {
     return;
   }
 
-  let Some(running) = held.lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
+  let Held { lanes, windows, .. } = &mut *held;
+  let Some(running) = lanes.get_mut(&lane.key()).filter(|running| running.began == began) else {
     return;
   };
 
   if let Some(told) = running.told.get_mut(&room) {
     told.alone = true;
-    running.tell(news.as_ref(), lane.agent(), room);
+    running.tell(news.as_ref(), windows, lane.agent(), room);
   }
 }
 
@@ -426,7 +573,9 @@ pub fn withdraw(receiver: &Receiver, room: i64) -> Withdrawn {
 
   held.changed.insert(room, at);
 
-  for (key, running) in &mut held.lanes {
+  let Held { lanes, windows, .. } = &mut *held;
+
+  for (key, running) in lanes {
     let lane = Lane::of_key(key);
     let Some(told) = running.told.get_mut(&room) else { continue };
 
@@ -434,7 +583,7 @@ pub fn withdraw(receiver: &Receiver, room: i64) -> Withdrawn {
 
     if told.alone {
       told.alone = false;
-      running.tell(news.as_ref(), lane.agent(), room);
+      running.tell(news.as_ref(), windows, lane.agent(), room);
     }
   }
 

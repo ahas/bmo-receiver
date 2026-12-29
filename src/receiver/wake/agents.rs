@@ -1454,6 +1454,9 @@ pub fn watch_window(receiver: &Receiver, chat_id: i64, agent: &str, until: i64) 
   tokio::spawn(async move {
     tokio::time::sleep(Duration::from_millis(u64::try_from(until - now_ms()).unwrap_or(0))).await;
 
+    // Whether or not its row still stands: a row taken closed the window too.
+    crate::chat::loops::window_ended(&receiver, &agent, chat_id, until);
+
     if window_until(receiver.db(), chat_id, &agent).await.ok() == Some(until) {
       receiver.news().window_closed(chat_id, &agent, until);
     }
@@ -1480,12 +1483,12 @@ pub async fn watch_windows_after(
   let mut watches = vec![];
 
   for row in rows {
-    watches.push(watch_window(
-      receiver,
-      row.try_get("", "chat_id")?,
-      &row.try_get::<String>("", "agent")?,
-      row.try_get("", "open_until")?,
-    ));
+    let chat_id = row.try_get("", "chat_id")?;
+    let agent = row.try_get::<String>("", "agent")?;
+    let until = row.try_get("", "open_until")?;
+
+    crate::chat::loops::window_restored(receiver, &agent, chat_id, until);
+    watches.push(watch_window(receiver, chat_id, &agent, until));
   }
 
   Ok(watches)

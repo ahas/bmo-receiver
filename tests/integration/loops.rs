@@ -15,6 +15,7 @@ use bmo_receiver::chat::loops;
 use bmo_receiver::chat::relays::RELAY_SORT;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Inbound, LoopPace, Room};
 use bmo_receiver::relations;
 use bmo_receiver::roads::own_program;
@@ -33,6 +34,11 @@ use crate::integration::common::{Scratch, kept_private_to};
 
 // A room the console's record holds, with the supervisor's owner its one member.
 const TWO: i64 = -20;
+
+// A room the supervisor's loops are not told to by themselves.
+const UNLISTED: i64 = -7;
+// An hour from now, an end no test reaches.
+const LATER_MS: i64 = 3_600_000;
 
 // A group the supervisor answers beside the owner's private chat, and one keeping a program of its own.
 const OTHER: i64 = -9;
@@ -166,6 +172,11 @@ impl Rooms {
     Some((event["on"].as_bool()?, event["here"].as_bool()?))
   }
 
+  // The `window` last told the room.
+  fn window(&self, chat_id: i64) -> Option<bool> {
+    self.told(chat_id).pop()?["window"].as_bool()
+  }
+
   // The state and tokens last told the room.
   fn figures(&self, chat_id: i64) -> Option<(String, i64)> {
     let event = self.told(chat_id).pop()?;
@@ -206,6 +217,7 @@ async fn every_room_answered_hears_the_loop_until_it_ends_and_nothing_of_the_wor
       "on": true,
       "here": false,
       "alone": false,
+      "window": false,
       "state": "thinking",
       "tokens": 0,
     })
@@ -564,4 +576,85 @@ async fn a_typed_line_s_loop_is_told_from_its_first_sight_until_the_program_is_o
 
   rooms.standing.agency.typing(None);
   until("its end", || rooms.last(OWNER) == Some((false, true))).await;
+}
+
+#[tokio::test]
+async fn a_loop_says_in_each_room_whether_the_window_stands_open_there() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
+  let receiver = &rooms.standing.receiver;
+  let lane = Lane::main(AGENT);
+  let until_end = now_ms() + LATER_MS;
+  let looping = loops::begin(receiver, &lane, OWNER, false);
+
+  until("the other room told", || rooms.last(OTHER).is_some()).await;
+
+  assert_eq!(rooms.window(OTHER), Some(false));
+
+  loops::window_written(receiver, &lane, OTHER, until_end);
+
+  assert_eq!((rooms.window(OTHER), rooms.window(OWNER)), (Some(true), Some(false)));
+
+  let heard = rooms.told(OTHER).len();
+
+  loops::window_written(receiver, &lane, OTHER, until_end + 1);
+
+  assert_eq!(rooms.told(OTHER).len(), heard, "an end moved later changes nothing a room hears");
+
+  loops::window_written(receiver, &lane, OTHER, 0);
+
+  assert_eq!(rooms.window(OTHER), Some(false));
+
+  loops::window_written(receiver, &lane, OTHER, until_end);
+  drop(looping);
+
+  assert_eq!((rooms.last(OTHER).map(|(on, _)| on), rooms.window(OTHER)), (Some(false), Some(true)));
+}
+
+#[tokio::test]
+async fn a_room_with_an_open_window_hears_the_loop_though_no_list_of_answered_rooms_holds_it() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
+  let receiver = &rooms.standing.receiver;
+  let lane = Lane::main(AGENT);
+  let looping = loops::begin(receiver, &lane, OWNER, false);
+
+  until("the other room told", || rooms.last(OTHER).is_some()).await;
+
+  assert!(rooms.told(UNLISTED).is_empty());
+
+  loops::window_written(receiver, &lane, UNLISTED, now_ms() + LATER_MS);
+
+  assert_eq!(rooms.window(UNLISTED), Some(true), "opened while the loop runs");
+
+  drop(looping);
+
+  let heard = rooms.told(UNLISTED).len();
+  let looping = loops::begin(receiver, &lane, OWNER, false);
+
+  until("the room of the open window told", || rooms.told(UNLISTED).len() > heard).await;
+
+  assert_eq!(rooms.window(UNLISTED), Some(true), "open as the loop begins");
+
+  drop(looping);
+}
+
+#[tokio::test]
+async fn a_call_s_window_is_told_in_the_loop_of_the_room_called_alone() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.").holding_the_first()).await;
+  let room = Room {
+    identity: None,
+    private_to: Some(OWNER),
+    sealed: false,
+  };
+  let message = Inbound {
+    chat_id: OWNER,
+    ..owner_said(1, WORDS)
+  };
+
+  bmo_receiver::receiver::Runner::hand(&rooms.runner, AGENT, &[], &message, room, true, false).await;
+  until("the other room told", || rooms.last(OTHER).is_some()).await;
+
+  assert_eq!((rooms.window(OWNER), rooms.window(OTHER)), (Some(true), Some(false)));
+
+  rooms.session.let_go();
+  rooms.over().await;
 }

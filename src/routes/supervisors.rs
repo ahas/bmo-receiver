@@ -607,6 +607,8 @@ pub async fn remove(State(served): State<Served>, Path(name): Path<String>, raw:
     run(receiver.db(), statement, vec![name.clone().into()]).await.map_err(store)?;
   }
 
+  crate::chat::loops::windows_closed(&receiver, &name);
+
   // Each room that named it leads differently now, so its owners are written as it stands.
   for room in &removal.rooms {
     crate::relations::room_changed(&receiver, *room).await;

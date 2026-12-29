@@ -1003,9 +1003,14 @@ impl Conversations {
 
     if let Err(why) = written {
       eprintln!("chat {chat_id}: the window could not be written: {why}");
-    } else if until > 0 {
-      self.0.receiver.news().window(chat_id);
-      wake::agents::watch_window(&self.0.receiver, chat_id, self.agent(), until);
+    } else {
+      // Known before it is watched, so an end already due closes it.
+      crate::chat::loops::window_written(&self.0.receiver, &self.0.lane, chat_id, until);
+
+      if until > 0 {
+        self.0.receiver.news().window(chat_id);
+        wake::agents::watch_window(&self.0.receiver, chat_id, self.agent(), until);
+      }
     }
   }
 
