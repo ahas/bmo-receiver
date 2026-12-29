@@ -97,7 +97,7 @@ at once, in the room `chat` names.
   sound or in letters, exactly as written there; `[]` where there is none. The voice never reads them out: a line of
   laughter alone is laughed where your voice can, and any other is left out of the sound. The room reads them all.
 - `about`: what the words are about, in a few words, saying so where they answer him. Needed where a live talk's
-  own session answers the room, which is handed the words and decides when to tell them; ignored elsewhere.
+  own session answers the room, which is handed the words and decides when to tell them; never written by that session itself, and ignored elsewhere.
 - `urgent`: with `about`, `true` where waiting costs him; default: `false`.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.

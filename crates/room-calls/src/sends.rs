@@ -367,7 +367,7 @@ pub struct SpeakInput {
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub alerts: Vec<AlertMark>,
   /// What the words are about, in a few words, saying so where they answer him. Needed where a live talk's own
-  /// session answers the room, which decides by it when to tell them; ignored elsewhere.
+  /// session answers the room, which decides by it when to tell them; never written by that session itself, and ignored elsewhere.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub about: Option<String>,
   /// With `about`: waiting costs him, so they are told at once.

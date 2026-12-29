@@ -55,7 +55,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "speak",
-    "Say your own words aloud as a voice note in your own voice. The manual says how words are written for the ear and when `spoken` and `language` are sent. Where a live talk's own session answers the room, name `about`.",
+    "Say your own words aloud as a voice note in your own voice. The manual says how words are written for the ear and when `spoken` and `language` are sent. Where a live talk's own session answers the room and you are not that session, name `about`; that session never writes it.",
     "speak.json",
     input_schema::<SpeakInput>,
     REACHES_OUT,
