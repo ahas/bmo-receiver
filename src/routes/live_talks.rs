@@ -848,7 +848,7 @@ async fn heard(
 
   live::keep_sound(receiver.db(), room, message, &noise).await.map_err(|why| why.detail)?;
   // Its part may be kept already, the sound only told of since.
-  place(&receiver, room, &name).await;
+  live::place(&receiver, Some((room, &name))).await;
   receiver.news().publish(&crate::events::message_changed(room, message));
 
   if noise.woke
@@ -858,18 +858,6 @@ async fn heard(
   }
 
   Ok(message)
-}
-
-// The talk's sounds still without a place put inside their parts, and each one placed told as changed.
-async fn place(receiver: &Receiver, room: i64, talk: &str) {
-  match live::place_sounds(receiver.db(), room, talk).await {
-    Ok(placed) => {
-      for message in placed {
-        receiver.news().publish(&crate::events::message_changed(room, message));
-      }
-    }
-    Err(why) => eprintln!("chat {room}: the sounds of a live talk were not placed: {}", why.detail),
-  }
 }
 
 async fn woken(receiver: &Receiver, kept: &Inbound, context: &Context, room: Room) -> Result<(), String> {
@@ -1086,7 +1074,7 @@ async fn taken(
     {
       let _ordered = talk.order.lock().await;
 
-      place(&receiver, room, &name).await;
+      live::place(&receiver, Some((room, &name))).await;
     }
 
     if let Some(key) = speaker.key.as_deref() {

@@ -7,11 +7,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use receiver_policy::roads::ROADS;
+use receiver_ports::PortFailure;
 use receiver_ports::speech::WordMark;
 use sea_orm::DatabaseConnection;
 use sha2::{Digest, Sha256};
 
 use super::{Receiver, files, hearing, reads};
+use crate::chat::live;
 use crate::{Fault, now_ms, one, run};
 
 /// Why a message's times could not be had this time; nothing is kept, so they may be asked again.
@@ -19,6 +21,8 @@ use crate::{Fault, now_ms, one, run};
 pub enum Missed {
   /// The voice engine did not answer.
   Away(String),
+  /// The voice engine refused these words and their recording.
+  Refused(String),
   /// The receiver could not read or keep them.
   Failed(String),
 }
@@ -113,21 +117,8 @@ async fn timed(receiver: &Receiver, room: i64, message: i64) -> Times {
   let Some(said) = said(receiver, room, message).await? else {
     return Ok(None);
   };
-  let hash = format!("{:x}", Sha256::digest(said.words.as_bytes()));
-  let held = one(
-    db,
-    r#"SELECT "marks" FROM "spoken_word_times"
-       WHERE "chat_id" = $1 AND "message_id" = $2 AND "text_hash" = $3"#,
-    vec![room.into(), message.into(), hash.clone().into()],
-  )
-  .await?;
-
-  if let Some(row) = held {
-    let marks: Option<String> = row.try_get("", "marks").map_err(Fault::from)?;
-
-    return marks
-      .map(|marks| serde_json::from_str(&marks).map_err(|why| Missed::Failed(why.to_string())))
-      .transpose();
+  if let Some(marks) = kept_marks(db, (room, message), &said.words).await? {
+    return Ok(marks);
   }
 
   let Some(path) = files::voice_path(db, room, message).await? else {
@@ -139,13 +130,58 @@ async fn timed(receiver: &Receiver, room: i64, message: i64) -> Times {
   let Some(engine) = receiver.units().speech_engine().await else {
     return Err(Missed::Away("no voice engine is attached".to_owned()));
   };
-  let marks = engine.align(&sound, &said.words).await.map_err(|why| Missed::Away(why.to_string()))?;
+  let marks = engine.align(&sound, &said.words).await.map_err(|why| match &why {
+    PortFailure::Answered { status, .. } if (400..500).contains(status) => Missed::Refused(why.to_string()),
+    _ => Missed::Away(why.to_string()),
+  })?;
 
-  Ok(if keep(db, (room, message), &said, &hash, marks.as_deref()).await? {
-    marks
-  } else {
-    None
-  })
+  if !keep(db, (room, message), &said, marks.as_deref()).await? {
+    return Ok(None);
+  }
+
+  place_sounds_of(receiver, room, message).await;
+
+  Ok(marks)
+}
+
+// Where the message is a part of a live talk, the sounds of that talk placed again by the words' times.
+async fn place_sounds_of(receiver: &Receiver, room: i64, message: i64) {
+  match live::line_of(receiver.db(), room, message).await {
+    Ok(Some(live::Line::Part(part))) => live::place(receiver, Some((room, &part.talk))).await,
+    Ok(_) => {}
+    Err(why) => {
+      eprintln!("chat {room}: the sounds beside message {message} were not placed: {}", why.detail)
+    }
+  }
+}
+
+fn hash_of(words: &str) -> String {
+  format!("{:x}", Sha256::digest(words.as_bytes()))
+}
+
+/// The times kept for a message as said in those words: none where none were asked, `Some(None)` where its sound
+/// gave none.
+pub async fn kept_marks(
+  db: &DatabaseConnection,
+  (room, message): (i64, i64),
+  words: &str,
+) -> Result<Option<Option<Vec<WordMark>>>, Fault> {
+  let held = one(
+    db,
+    r#"SELECT "marks" FROM "spoken_word_times"
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "text_hash" = $3"#,
+    vec![room.into(), message.into(), hash_of(words).into()],
+  )
+  .await?;
+  let Some(row) = held else {
+    return Ok(None);
+  };
+  let marks: Option<String> = row.try_get("", "marks")?;
+
+  marks
+    .map(|marks| serde_json::from_str(&marks).map_err(|why| Fault::new(why.to_string())))
+    .transpose()
+    .map(Some)
 }
 
 // The times kept where the message still stands with the words they were asked for; whether it does. The engine
@@ -154,7 +190,6 @@ async fn keep(
   db: &DatabaseConnection,
   (room, message): (i64, i64),
   said: &Said,
-  hash: &str,
   marks: Option<&[WordMark]>,
 ) -> Result<bool, Missed> {
   let marks = marks
@@ -173,7 +208,7 @@ async fn keep(
     vec![
       room.into(),
       message.into(),
-      hash.into(),
+      hash_of(&said.words).into(),
       marks.into(),
       now_ms().into(),
       said.text.clone().into(),

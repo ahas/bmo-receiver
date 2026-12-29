@@ -22,7 +22,7 @@ use room_calls::sends::Asker;
 
 use crate::integration::common::helpers::{traces, until};
 use crate::integration::common::queue::{Front, TOKEN, get, post, put, remove, stood_on};
-use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, registration};
+use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, registration, stand_in_marks};
 use crate::integration::common::{Scratch, kept_private_to};
 
 const ROOM: i64 = -600;
@@ -1260,7 +1260,8 @@ async fn a_sound_stands_at_the_pause_of_its_part_whichever_of_the_two_came_first
 
   let asked = now_ms();
   let early = sound_at(&front, "Knock", 467_000).await;
-  let outside = sound_at(&front, "Dog", 440_000).await;
+  let head = sound_at(&front, "Dog", 440_000).await;
+  let outside = sound_at(&front, "Bell", 520_000).await;
 
   assert!(shape(&front, early).await["sentAt"].as_i64().unwrap() >= asked - 1_000);
   assert_eq!(shape(&front, early).await["within"], Value::Null);
@@ -1290,9 +1291,29 @@ async fn a_sound_stands_at_the_pause_of_its_part_whichever_of_the_two_came_first
 
   let late = sound_at(&front, "Cough", 490_000).await;
 
-  assert_eq!(shape(&front, late).await["within"], within);
+  assert_eq!(shape(&front, head).await["within"], json!({ "messageId": kept, "at": 0 }));
+  assert_eq!(shape(&front, late).await["within"], json!({ "messageId": kept, "at": 14 }));
   assert_eq!(shape(&front, outside).await["within"], Value::Null);
-  assert_eq!(lines(&scratch).await.len(), 4);
+  assert_eq!(lines(&scratch).await.len(), 5);
+}
+
+#[test]
+fn a_sounds_place_goes_by_the_words_times_else_by_the_pauses_and_the_characters() {
+  let words = "go now then go";
+  let marks = stand_in_marks(words);
+  let timed = |heard_ms| live::place_in(words, &marks, &[], 4_000, heard_ms);
+
+  // Before the first word, in the first half of the second, in its second half, the repeated word, past the last.
+  assert_eq!([0, 1_200, 1_700, 3_200, 3_900].map(timed), [0, 3, 7, 12, 14]);
+
+  let paused = |heard_ms| live::place_in("One. Two three.", &[], &[(2_000, 5)], 4_000, heard_ms);
+
+  assert_eq!([2_150, 3_500, 100].map(paused), [5, 9, 0]);
+
+  let bare = |heard_ms| live::place_in("one two three", &[], &[], 1_300, heard_ms);
+
+  assert_eq!([0, 500, 1_299].map(bare), [0, 4, 13]);
+  assert_eq!(live::place_in("abcdefgh", &[], &[], 800, 320), 3);
 }
 
 // A device's speech in the room's talk, under the voice's number.

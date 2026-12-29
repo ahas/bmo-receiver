@@ -23,7 +23,9 @@ pub async fn read(State(served): State<Served>, Path((room, message)): Path<(i64
 
   match word_times::of(&receiver, room, message).await {
     Ok(marks) => answered(json!({ "marks": marks })),
-    Err(Missed::Away(why)) => Err(refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why)),
+    Err(Missed::Away(why) | Missed::Refused(why)) => {
+      Err(refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why))
+    }
     Err(Missed::Failed(why)) => Err(store(Fault::new(why))),
   }
 }

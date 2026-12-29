@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use futures_util::{pin_mut, poll};
 use serde_json::{Value, json};
 
-use bmo_receiver::chat::live::{self, Part};
+use bmo_receiver::chat::live::{self, Noise, Part};
 use bmo_receiver::chat::talk_review::{self, due};
 use bmo_receiver::chat::word_times as quiet_pass;
 use bmo_receiver::now_ms;
@@ -212,4 +212,102 @@ async fn a_talks_lines_are_timed_once_no_talk_stands_and_no_further_while_a_new_
 
   assert_eq!(kept(&talk.scratch).await, ["2", "3"]);
   assert_eq!(voice.aligned(), ["a question", "a question", "an answer"]);
+}
+
+// A part said over the four seconds its words are given, with no sample or number where `kept_samples` is not.
+async fn said_part(scratch: &Scratch, data: &std::path::Path, id: i64, words: &str, kept_samples: bool) {
+  spoken(scratch, data, id, words).await;
+
+  let part = Part {
+    talk: "a-talk".into(),
+    id: Some(if kept_samples { id } else { -id }),
+    begin: kept_samples.then_some(0),
+    end: kept_samples.then_some(64_000),
+    ..Default::default()
+  };
+
+  live::keep_part(scratch.db(), ROOM, id, &part).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "voice_seconds" = 4, "sent_at" = 10000 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![ROOM.into(), id.into()],
+    )
+    .await;
+}
+
+// A sound of that talk heard `at` that sample, or sent at `sent_at` where it kept none.
+async fn knock(scratch: &Scratch, data: &std::path::Path, id: i64, at: Option<u64>, sent_at: i64) {
+  spoken(scratch, data, id, "").await;
+
+  let noise = Noise {
+    talk: "a-talk".into(),
+    sounds: Vec::new(),
+    voice: None,
+    restored: None,
+    woke: false,
+    id: None,
+    span: None,
+    at,
+    within: None,
+  };
+
+  live::keep_sound(scratch.db(), ROOM, id, &noise).await.unwrap();
+  scratch
+    .run(
+      r#"UPDATE "messages" SET "sent_at" = $3 WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      vec![ROOM.into(), id.into(), sent_at.into()],
+    )
+    .await;
+}
+
+async fn places(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(
+      r#"SELECT "live"::jsonb -> 'within' ->> 'at' FROM "messages" WHERE "kind" = 'live-sound' ORDER BY "message_id""#,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn an_estimated_place_is_put_right_once_the_words_are_timed() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  said_part(&scratch, front.data.path(), 1, "extraordinary a b c", true).await;
+  // 1.2 seconds into the part.
+  knock(&scratch, front.data.path(), 2, Some(19_200), 10_000).await;
+  live::place_sounds(scratch.db(), Some((ROOM, "a-talk"))).await.unwrap();
+
+  assert_eq!(places(&scratch).await, ["0"]);
+
+  asked(&front, 1).await;
+
+  assert_eq!(places(&scratch).await, ["14"]);
+}
+
+#[tokio::test]
+async fn an_older_part_a_sound_stands_in_is_timed_while_no_talk_stands() {
+  let talk = talking(answering(), json!({}), HELD, HELD).await;
+  let receiver = talk.front.receiver();
+  let data = talk.front.data.path();
+  let later = || now_ms() + TALK_REVIEW.after_ms + 1_000;
+
+  said_part(&talk.scratch, data, 1, "extraordinary a b c", false).await;
+  // By the clocks: 0.9 seconds after the line, and the 300 ms a sound's line runs behind.
+  knock(&talk.scratch, data, 2, None, 10_900).await;
+  live::place(&receiver, None).await;
+
+  assert_eq!(places(&talk.scratch).await, ["0"]);
+
+  talk.open().await;
+  quiet_pass::pass(&receiver, later()).await.unwrap();
+
+  assert_eq!(kept(&talk.scratch).await, [""; 0]);
+
+  talk.close().await;
+  until("no talk standing", || due::quiet(&receiver, later())).await;
+  quiet_pass::pass(&receiver, later()).await.unwrap();
+
+  assert_eq!(kept(&talk.scratch).await, ["1"]);
+  assert_eq!(places(&talk.scratch).await, ["14"]);
 }

@@ -7,11 +7,11 @@ use bmo_receiver::store::migration::{
   BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS,
   INSTRUCTION_LANE, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED,
   LINE_WORDS, LINE_WORDS_ASKED, LISTINGS, LIVE_PARTS, LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE,
-  MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS,
-  RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES, ROOM_MOVES_BARE,
-  ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED, SUPERVISOR_PROGRAMS,
-  TAKEN_BACK_LINES, TALK_REVIEWS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS,
-  VOICE_LINKS, WORD_TIMES, migrate,
+  MESSAGE_PLACE, MESSAGE_READER, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS, QUOTED_PASSAGE,
+  READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES,
+  ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED,
+  SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES, TALK_REVIEWS, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES,
+  UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
 };
 use bmo_receiver::store::{one, settings};
 use sea_orm::ConnectionTrait;
@@ -419,7 +419,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 49] = [
+const VERSIONS: [&str; 50] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -469,6 +469,7 @@ const VERSIONS: [&str; 49] = [
   LINE_WORDS,
   ANSWERED_SENDER,
   LINE_WORDS_ASKED,
+  NUMBERED_PARTS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -517,7 +518,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 48);
+  assert_eq!(migrate(db).await.unwrap(), 49);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -714,4 +715,35 @@ async fn a_setting_is_set_read_taken_and_forgotten() {
   settings::set(db, "photos_look", "on").await.unwrap();
   settings::forget(db, "photos_look").await.unwrap();
   assert_eq!(settings::get(db, "photos_look").await.unwrap(), None);
+}
+
+// A part kept before the hearing numbered them is named by its row's number, made negative.
+#[tokio::test]
+async fn the_parts_kept_without_a_number_are_numbered() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before = Migrator::migrations().iter().position(|step| step.name() == NUMBERED_PARTS).unwrap() as u32;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  database
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "kind", "live")
+         VALUES (-1, 1, 'b', 1, 'words', 'record', 'live', '{"talk":"a-talk"}'),
+                (-1, 2, 'b', 1, 'words', 'record', 'live', '{"talk":"a-talk","id":7}'),
+                (-1, 3, 'b', 1, 'words', 'record', 'live', '{"talk":""}'),
+                (-1, 4, 'b', 1, 'words', 'record', 'live-sound', '{"talk":"a-talk"}')"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(
+        r#"SELECT COALESCE(CASE WHEN ("live"::jsonb ->> 'id')::bigint = -"rowid" THEN 'row' ELSE "live"::jsonb ->> 'id' END, 'none')
+           FROM "messages" ORDER BY "message_id""#
+      )
+      .await,
+    ["row", "7", "none", "none"]
+  );
 }

@@ -11,11 +11,12 @@ use std::time::Duration;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
-use sea_orm::DatabaseConnection;
+use receiver_ports::speech::WordMark;
+use sea_orm::{DatabaseConnection, QueryResult};
 use serde::{Deserialize, Serialize};
 
 use crate::data_root::{inside, room_path};
-use crate::receiver::{Inbound, Receiver, hearing};
+use crate::receiver::{Inbound, Receiver, hearing, word_times};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, all, now_ms, one, run};
 
@@ -40,8 +41,11 @@ const LIVE_HANDED: &str = "live-handed";
 /// The samples a second of a talk's sound holds.
 pub const SAMPLE_RATE: u64 = 16_000;
 
-// How far past a sound's place a pause may begin and still be the one it was heard in: 200 ms.
-const PAUSE_SLACK: u64 = SAMPLE_RATE / 5;
+// How far from a sound a pause may begin and still be the one it was heard in.
+const PAUSE_SLACK_MS: u64 = 200;
+
+// How much later than its line's time a sound of the older records, which kept no samples, was heard.
+const CLOCK_LAG_MS: i64 = 300;
 
 // A lock for each sound being restored, kept while somebody holds it.
 type Restores = HashMap<(i64, i64), Weak<tokio::sync::Mutex<()>>>;
@@ -124,15 +128,127 @@ pub struct Within {
   pub at: u64,
 }
 
-impl Part {
-  // Where in this part's words a sound at that sample stands: at the last pause begun by then.
-  fn place_of(&self, sample: u64) -> Option<Within> {
-    let pause = self.pauses.iter().rev().find(|pause| pause.from <= sample + PAUSE_SLACK)?;
+/// Where in a part's words a sound heard `heard_ms` into its recording stands, in UTF-16 code units. By the
+/// words' own times where `marks` holds them: before the first word whose middle is still to come. Else at a pause
+/// begun beside it, or estimated by characters between the pauses and moved to the nearest word's beginning.
+/// `pauses` are each the moment one began and its place in the words, in order.
+pub fn place_in(
+  words: &str,
+  marks: &[WordMark],
+  pauses: &[(u64, u64)],
+  length_ms: u64,
+  heard_ms: u64,
+) -> u64 {
+  let length = words.encode_utf16().count() as u64;
+  let mut read = 0;
+  let timed: Vec<(u64, u64)> = marks
+    .iter()
+    .filter_map(|mark| {
+      let word = mark.text.trim();
+      let at = read + words[read..].find(word).filter(|_| !word.is_empty())?;
 
-    Some(Within {
-      part: self.id?,
-      at: pause.at,
+      read = at + word.len();
+
+      Some(((mark.start_ms + mark.end_ms) / 2, words[..at].encode_utf16().count() as u64))
     })
+    .collect();
+
+  if !timed.is_empty() {
+    return match timed.iter().position(|(middle, _)| *middle > heard_ms) {
+      Some(0) => 0,
+      Some(next) => timed[next].1,
+      None => length,
+    };
+  }
+
+  if let Some((_, at)) = pauses.iter().rev().find(|(began, _)| began.abs_diff(heard_ms) <= PAUSE_SLACK_MS) {
+    return (*at).min(length);
+  }
+
+  let (mut began, mut from) = (0, 0);
+  let mut estimate = length;
+
+  for &(ends, to) in pauses.iter().chain([&(length_ms, length)]) {
+    if heard_ms < ends {
+      estimate = from + to.saturating_sub(from) * (heard_ms - began) / (ends - began);
+      break;
+    }
+
+    (began, from) = (ends, to);
+  }
+
+  word_starts(words)
+    .into_iter()
+    .min_by_key(|start| start.abs_diff(estimate))
+    .unwrap_or_default()
+}
+
+// Where a word of the words may be stood before, their end included: any character where they hold no space.
+fn word_starts(words: &str) -> Vec<u64> {
+  let spaced = words.contains(char::is_whitespace);
+  let (mut at, mut after_space) = (0, true);
+  let mut starts = Vec::new();
+
+  for letter in words.chars() {
+    if !spaced || (after_space && !letter.is_whitespace()) {
+      starts.push(at);
+    }
+
+    after_space = letter.is_whitespace();
+    at += letter.len_utf16() as u64;
+  }
+
+  starts.push(at);
+
+  starts
+}
+
+// A kept part a sound may have been heard in.
+struct Spoken {
+  message: i64,
+  sent_at: i64,
+  words: String,
+  seconds: Option<f64>,
+  part: Part,
+}
+
+impl Spoken {
+  // How far into the part's recording the sound was heard, and how long that runs, both in milliseconds; none
+  // where it was not heard during it. By samples where both kept theirs, by their lines' times where neither did.
+  fn heard(&self, noise: &Noise, sent_at: i64) -> Option<(u64, u64)> {
+    let spoken = self.seconds.map(|seconds| (seconds * SAMPLE_RATE as f64) as u64);
+    let sample = noise.at.or(noise.span.map(|(from, _)| from));
+    let begin = self.part.begin.or_else(|| self.part.end?.checked_sub(spoken?));
+    let (heard, length) = match (sample, begin) {
+      (Some(sample), Some(begin)) => {
+        let end = self.part.end.or_else(|| Some(begin + spoken?))?;
+        let millis = |samples: u64| samples * 1_000 / SAMPLE_RATE;
+
+        (millis(sample.checked_sub(begin)?), millis(end.saturating_sub(begin)))
+      }
+      (None, None) => {
+        let heard = u64::try_from(sent_at - self.sent_at + CLOCK_LAG_MS).ok()?;
+
+        (heard, (self.seconds? * 1_000.0) as u64)
+      }
+      _ => return None,
+    };
+
+    (heard < length).then_some((heard, length))
+  }
+
+  // The pauses by milliseconds into the recording.
+  fn pauses(&self) -> Vec<(u64, u64)> {
+    let Some(begin) = self.part.begin else {
+      return Vec::new();
+    };
+
+    self
+      .part
+      .pauses
+      .iter()
+      .map(|pause| (pause.from.saturating_sub(begin) * 1_000 / SAMPLE_RATE, pause.at))
+      .collect()
   }
 }
 
@@ -607,40 +723,132 @@ pub async fn kept_sound(
   Ok(None)
 }
 
-/// Gives each of the talk's sounds that has no place yet one inside the kept part it was heard in, where a pause of
-/// that part fits it; answered with the sounds placed.
-pub async fn place_sounds(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<Vec<i64>, Fault> {
-  let rows = all(
-    db,
-    r#"SELECT "s"."message_id", "s"."live" AS "sound", "p"."live" AS "part" FROM "messages" "s"
-       JOIN "messages" "p" ON "p"."chat_id" = "s"."chat_id" AND "p"."kind" = $3 AND "p"."deleted_at" IS NULL
-         AND "p"."live"::jsonb ->> 'talk' = $4
-         AND ("p"."live"::jsonb ->> 'begin')::bigint <= ("s"."live"::jsonb ->> 'at')::bigint
-         AND ("p"."live"::jsonb ->> 'end')::bigint > ("s"."live"::jsonb ->> 'at')::bigint
-       WHERE "s"."chat_id" = $1 AND "s"."kind" = $2 AND "s"."deleted_at" IS NULL
-         AND "s"."live"::jsonb ->> 'talk' = $4 AND "s"."live"::jsonb -> 'within' IS NULL"#,
-    vec![chat_id.into(), SOUND.into(), LIVE.into(), talk.into()],
-  )
-  .await?;
+/// Gives each sound heard during a kept part of its talk its place inside that part, for the sounds of one room's
+/// talk or of every talk; answered with the room and number of each sound whose place changed.
+pub async fn place_sounds(
+  db: &DatabaseConnection,
+  talk: Option<(i64, &str)>,
+) -> Result<Vec<(i64, i64)>, Fault> {
+  let sounds = talk_rows(db, SOUND, talk).await?;
+
+  if sounds.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let mut parts: HashMap<(i64, String), Vec<Spoken>> = HashMap::new();
+
+  for row in talk_rows(db, LIVE, talk).await? {
+    let message = row.try_get("", "message_id")?;
+    let room: i64 = row.try_get("", "chat_id")?;
+    let part: Part = match read(&row.try_get::<String>("", "live")?) {
+      Ok(part) => part,
+      Err(why) => {
+        eprintln!("chat {room}: live part {message} could not be read: {}", why.detail);
+        continue;
+      }
+    };
+    let words: Option<String> = row.try_get("", "transcript")?;
+
+    if let Some(words) = words.filter(|words| !words.is_empty())
+      && part.id.is_some()
+    {
+      parts.entry((room, part.talk.clone())).or_default().push(Spoken {
+        message,
+        sent_at: row.try_get("", "sent_at")?,
+        words,
+        seconds: row.try_get("", "voice_seconds")?,
+        part,
+      });
+    }
+  }
+
   let mut placed = Vec::new();
 
-  for row in &rows {
-    let noise: Noise = read(&row.try_get::<String>("", "sound")?)?;
-    let part: Part = read(&row.try_get::<String>("", "part")?)?;
+  for row in &sounds {
+    let message = row.try_get("", "message_id")?;
+    let room: i64 = row.try_get("", "chat_id")?;
+    let sent_at = row.try_get("", "sent_at")?;
+    let noise: Noise = match read(&row.try_get::<String>("", "live")?) {
+      Ok(noise) => noise,
+      Err(why) => {
+        eprintln!("chat {room}: live sound {message} could not be read: {}", why.detail);
+        continue;
+      }
+    };
+    let during = parts
+      .get(&(room, noise.talk.clone()))
+      .into_iter()
+      .flatten()
+      .filter_map(|spoken| Some((spoken, spoken.heard(&noise, sent_at)?)))
+      .max_by_key(|(spoken, _)| (spoken.sent_at, spoken.message));
+    let Some((spoken, (heard_ms, length_ms))) = during else {
+      continue;
+    };
+    let marks = word_times::kept_marks(db, (room, spoken.message), &spoken.words).await?.flatten();
+    let marks = marks.unwrap_or_default();
+    let within = spoken.part.id.map(|part| Within {
+      part,
+      at: place_in(&spoken.words, &marks, &spoken.pauses(), length_ms, heard_ms),
+    });
 
-    if let Some(within) = noise.at.and_then(|at| part.place_of(at)) {
-      let message = row.try_get("", "message_id")?;
-      let noise = Noise {
-        within: Some(within),
-        ..noise
-      };
-
-      keep_sound(db, chat_id, message, &noise).await?;
-      placed.push(message);
+    if within != noise.within {
+      keep_within(db, (room, message), within).await?;
+      placed.push((room, message));
     }
   }
 
   Ok(placed)
+}
+
+/// [`place_sounds`], each sound whose place changed told as changed. A failure is logged: the sounds keep the
+/// places they had.
+pub async fn place(receiver: &Receiver, talk: Option<(i64, &str)>) {
+  match place_sounds(receiver.db(), talk).await {
+    Ok(placed) => {
+      for (room, message) in placed {
+        receiver.news().publish(&crate::events::message_changed(room, message));
+      }
+    }
+    Err(why) => eprintln!("bmo-receiver: the sounds of live talks were not placed: {}", why.detail),
+  }
+}
+
+// The standing rows of one kind, of one room's talk or of every talk.
+async fn talk_rows(
+  db: &DatabaseConnection,
+  kind: &str,
+  talk: Option<(i64, &str)>,
+) -> Result<Vec<QueryResult>, Fault> {
+  let mut sql = String::from(
+    r#"SELECT "chat_id", "message_id", "sent_at", "transcript", "voice_seconds", "live" FROM "messages"
+       WHERE "kind" = $1 AND "deleted_at" IS NULL"#,
+  );
+  let mut values = vec![kind.into()];
+
+  if let Some((room, talk)) = talk {
+    sql.push_str(r#" AND "chat_id" = $2 AND "live"::jsonb ->> 'talk' = $3"#);
+    values.extend([room.into(), talk.into()]);
+  }
+
+  all(db, &sql, values).await
+}
+
+// Writes the place alone: others write the rest of what is kept of a sound.
+async fn keep_within(
+  db: &DatabaseConnection,
+  (room, message): (i64, i64),
+  within: Option<Within>,
+) -> Result<(), Fault> {
+  let within = serde_json::to_string(&within).map_err(|why| Fault::new(why.to_string()))?;
+
+  run(
+    db,
+    r#"UPDATE "messages" SET "live" = jsonb_set("live"::jsonb, '{within}', $3::jsonb)::text
+       WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![room.into(), message.into(), within.into()],
+  )
+  .await
+  .map(drop)
 }
 
 /// Removes the recording of a deleted message of a live talk, and for a part those of the sounds placed inside it,

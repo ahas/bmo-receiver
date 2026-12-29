@@ -394,7 +394,9 @@ words (`spoken_word_times`), apart from the message, and go to no chat service. 
 kept as such; a message with no recording and an engine that does not answer keep nothing. An edit and a delete
 let them go. They are asked as a message is first read (`docs/api.md`, 「Messages」), once however many ask
 meanwhile, and ahead of that for a talk's lines while no talk stands, one line at a time, newest talk first; a talk
-whose lines the engine does not answer for is tried again for a day.
+whose lines the engine does not answer for is tried again for a day. After the talks, the parts a sound stands in
+that have no times are timed the same way, newest first, the older records' included. A part's times once kept put
+its talk's sounds in their places again.
 
 ## Who spoke
 
@@ -428,9 +430,16 @@ whose lines the engine does not answer for is tried again for a day.
   (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
 - **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one
   no part took up is named under the talk's summary, and stands among the lines where there is none.
-- **A sound heard between a part's sentences has a place inside that part.** The part of the same talk whose sound
-  holds the sound's `at`, and the last of its pauses begun no later than 200 ms after it, give the place in the
-  part's words; a sound no pause fits stands between parts. The sound and the part may be kept in either order.
+- **A sound heard while a part is said has a place inside that part,** between two of its words. The sound's moment
+  is its `at`, else where it began; the part is the one of the same talk whose sound holds that moment, and records
+  that kept no samples on either side go by the two lines' times, the sound's taken 300 ms later. A sound heard
+  during no part stands between parts.
+- **The place goes by the words' times** (「When each word is said」): before the first word whose middle is still
+  to come. Without them it is the place of a pause begun within 200 ms of the sound, else an estimate by
+  characters between the part's beginning, pauses and end, at the nearest word's beginning, or character's where
+  the words hold no space. The sound and the part may be kept in either order; every talk's sounds are placed again
+  as the service starts, and one talk's as a part of it gets its times.
+- **A part kept without the hearing's number** has its row's, made negative, which is what a place names it by.
 - **Deleting a part or a sound removes its recording,** and deleting a part those of the sounds placed inside it,
   which stay as messages with no recording. This is the delete the record keeps (`docs/api.md`, 「Messages」), not
   a chat service's telling that its own copy went.

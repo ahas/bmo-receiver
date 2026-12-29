@@ -55,6 +55,7 @@ mod m20261228_000105_taken_back_lines;
 mod m20261229_000106_line_words;
 mod m20261229_000107_answered_sender;
 mod m20261229_000108_line_words_asked;
+mod m20261229_000109_numbered_parts;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -151,6 +152,8 @@ pub const LINE_WORDS: &str = m20261229_000106_line_words::NAME;
 pub const ANSWERED_SENDER: &str = m20261229_000107_answered_sender::NAME;
 /// The migration that keeps when a sound button last asked for a line's words.
 pub const LINE_WORDS_ASKED: &str = m20261229_000108_line_words_asked::NAME;
+/// The migration that numbers the parts of a live talk kept without a number.
+pub const NUMBERED_PARTS: &str = m20261229_000109_numbered_parts::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -273,6 +276,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261229_000106_line_words::Migration),
       Box::new(m20261229_000107_answered_sender::Migration),
       Box::new(m20261229_000108_line_words_asked::Migration),
+      Box::new(m20261229_000109_numbered_parts::Migration),
     ]
   }
 }
