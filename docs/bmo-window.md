@@ -249,8 +249,9 @@ that session without the room hearing it.
   working run that no such run is going, or such a read finding the run gone — is no end of the send, and one
   told while the round is re-attaching is heard once that re-attachment is done, never cutting it short:
   the round opens the
-  stream again and reads the events the agency kept since the last one heard before the send went out, where the
-  send's end, once it came, stands. Where none does it reads the output: one still running is followed on; one
+  stream again and reads the events the agency kept past the newest one it held as the send went out, so no
+  earlier run's end is read as this send's, where the send's end, once it came, stands. Where none does it
+  reads the output: one still running is followed on; one
   read as ended, or as another run, has its kept events read once more, since the agency tells a run ended only
   once its end is published; one ended with no end in that second reading either, and one the agency holds no
   record of, fail the round, uncounted,

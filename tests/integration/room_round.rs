@@ -770,7 +770,40 @@ async fn a_round_that_failed_before_the_program_showed_marks_nothing_till_the_ne
     .of(AGENT)
     .instruct(OWNER, "a line of the system's".to_owned(), None, None, vec![])
     .await;
-  until("the next round's end", || round.runner.idle() && !round.session.working()).await;
+  until("the next round's end", || {
+    round.session.kept_ends().len() == 2 && round.runner.idle() && !round.session.working()
+  })
+  .await;
+
+  assert_eq!(marked_read(&round, OWNER).await, ["1"]);
+}
+
+// The second send is named by no event of the stream, so the round finds its end among the kept events, where
+// the first round's failed end stands too and nothing has yet heard it.
+#[tokio::test]
+async fn an_earlier_rounds_end_is_never_taken_for_a_later_sends() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.session.end_as(Some(json!({ "outcome": "failed", "reason": "the program died" })));
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.session.let_go();
+  until("the failed round's end", || {
+    !round.session.kept_ends().is_empty() && !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()
+  })
+  .await;
+
+  round.session.end_as(None);
+  round.session.unstreamed();
+  round
+    .runner
+    .of(AGENT)
+    .instruct(OWNER, "a line of the system's".to_owned(), None, None, vec![])
+    .await;
+  until("the next round's end", || {
+    round.session.kept_ends().len() == 2 && round.runner.idle() && !round.session.working()
+  })
+  .await;
 
   assert_eq!(marked_read(&round, OWNER).await, ["1"]);
 }

@@ -277,11 +277,33 @@ fn key_of(asking: &Asking) -> String {
   )
 }
 
-/// The number of the last of the agency's events the receiver heard, from which a send made now is followed.
-async fn heard_mark(receiver: &Receiver) -> Option<i64> {
+/// The number of the newest event the agency keeps, from which a send made now is followed: every earlier
+/// run's end stands at or before it. The last one heard only starts the reading, since it trails what was
+/// published.
+async fn newest_mark(receiver: &Receiver) -> Option<i64> {
   use crate::hearing::Marks;
 
-  crate::hearing::HeardSetting(receiver.db().clone()).last().await.map(|mark| mark.id)
+  let heard = crate::hearing::HeardSetting(receiver.db().clone()).last().await;
+  let mut mark = heard.map(|mark| mark.id);
+
+  loop {
+    let call = receiver.units().agency.kept_events(mark);
+    let page = match answered_within(receiver.answer_within(), "the agency's kept events", call).await {
+      Ok(page) => page,
+      Err(why) => {
+        eprintln!("bmo-receiver: the events the agency kept were not read ahead of a send: {why}");
+
+        return mark;
+      }
+    };
+    let newest = page.items.iter().filter_map(|event| event.id).max();
+
+    mark = newest.or(mark);
+
+    if !page.more || newest.is_none() {
+      return mark;
+    }
+  }
 }
 
 // The generation last answered on the session, none where it was not read.
@@ -716,7 +738,7 @@ impl Carry {
     };
     let mark = match going {
       Some(going) => going.mark,
-      None => heard_mark(receiver).await,
+      None => newest_mark(receiver).await,
     };
     let bound = receiver.answer_within();
     let pace = receiver.re_attach_pace();

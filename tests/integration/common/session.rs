@@ -42,6 +42,8 @@ pub struct StandInSession {
   script: Mutex<VecDeque<String>>,
   // The sends, counted from 1, that stand working until let go, where a test names some.
   held_sends: Mutex<Vec<usize>>,
+  // Whether its sends from now on tell the stream nothing, their ends standing only among the kept events.
+  unstreamed: Mutex<bool>,
   // Why the session's prefix changed, as its state names it, where a test sets it.
   prefix_change: Mutex<Option<String>>,
   // Whether its state says the agency opened it without the handoff it was owed.
@@ -104,6 +106,7 @@ impl StandInSession {
       ending: Mutex::default(),
       script: Mutex::default(),
       held_sends: Mutex::default(),
+      unstreamed: Mutex::default(),
       prefix_change: Mutex::default(),
       handoff_lost: Mutex::default(),
       handoff_skipped: Mutex::default(),
@@ -191,6 +194,11 @@ impl StandInSession {
   pub fn showing_situations(self) -> Self {
     *self.hide_situation.lock().unwrap() = false;
     self
+  }
+
+  /// From now on a send tells the stream nothing, as one whose events the stream lost.
+  pub fn unstreamed(&self) {
+    *self.unstreamed.lock().unwrap() = true;
   }
 
   /// Its state names this reason for a changed prefix from now on.
@@ -329,7 +337,7 @@ impl StandInSession {
       .collect()
   }
 
-  /// The ends kept, which carry no event number and so stand only past no mark.
+  /// The ends kept, numbered in the order they were published.
   pub fn kept_ends(&self) -> Vec<Event> {
     self.ends.lock().unwrap().clone()
   }
@@ -502,7 +510,11 @@ impl StandInSession {
       }
 
       self.talks.lock().unwrap().insert(send.session.clone());
-      self.told("session.changed", json!({ "session": send.session, "run": run, "at": 0 }));
+      let unstreamed = *self.unstreamed.lock().unwrap();
+
+      if !unstreamed {
+        self.told("session.changed", json!({ "session": send.session, "run": run, "at": 0 }));
+      }
 
       if holds {
         self.let_go.notified().await;
@@ -554,11 +566,18 @@ impl StandInSession {
       let told = json!({ "session": send.session, "run": run, "at": 0, "end": ended });
 
       // Kept before the run reads ended, as the agency publishes an end before it says the run is over.
-      self.ends.lock().unwrap().push(Event {
-        kind: "session.changed".to_owned(),
-        data: told.clone(),
-        ..Event::default()
-      });
+      let numbered = {
+        let mut ends = self.ends.lock().unwrap();
+        let numbered = ends.len() as i64 + 1;
+
+        ends.push(Event {
+          kind: "session.changed".to_owned(),
+          data: told.clone(),
+          id: Some(numbered),
+          ..Event::default()
+        });
+        numbered
+      };
       *self.working.lock().unwrap() = false;
 
       // The hidden sends answer under the next carried send's number, so they stand in the read store under
@@ -567,7 +586,14 @@ impl StandInSession {
         *standing = (false, Some(ended.clone()));
       }
 
-      self.told("session.changed", told);
+      if !unstreamed {
+        let _ = self.events.send(Event {
+          kind: "session.changed".to_owned(),
+          data: told,
+          id: Some(numbered),
+          ..Event::default()
+        });
+      }
 
       Ok(Delivery::Delivered)
     })
