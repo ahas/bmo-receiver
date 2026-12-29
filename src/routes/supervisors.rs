@@ -746,17 +746,16 @@ pub async fn asked_rooms(
     })
     .map(|said| said.room)
     .collect();
-  let found = holding_all(receiver.db(), &chosen, asked.within).await.map_err(store)?;
+  let among: Vec<i64> = match asked.within {
+    _ if !held.is_empty() => held.iter().copied().collect(),
+    Some(within) => vec![within],
+    None => Vec::new(),
+  };
+  let found = holding_all(receiver.db(), &chosen, &among).await.map_err(store)?;
   let mut rooms = Vec::new();
 
   for room in found {
-    let candidate = if !held.is_empty() {
-      held.contains(&room)
-    } else {
-      asked.room == Some(room) || answers_asked(&receiver, &name, room).await?
-    };
-
-    if candidate {
+    if !held.is_empty() || asked.room == Some(room) || answers_asked(&receiver, &name, room).await? {
       rooms.push(room);
     }
   }
@@ -785,24 +784,35 @@ async fn answers_asked(receiver: &Receiver, agent: &str, room: i64) -> Result<bo
     .map_err(reached)
 }
 
-// The rooms whose record holds every one of the numbers, `within` alone where it is named.
+// The rooms of `among`, or every room where it is empty, whose record holds every one of the numbers.
 async fn holding_all(
   db: &DatabaseConnection,
   numbers: &BTreeSet<i64>,
-  within: Option<i64>,
+  among: &[i64],
 ) -> Result<Vec<i64>, Fault> {
-  let listed = (1..=numbers.len()).map(|at| format!("${at}")).collect::<Vec<_>>().join(", ");
-  let mut values: Vec<sea_orm::Value> = numbers.iter().map(|number| (*number).into()).collect();
-  let mut narrowed = String::new();
+  let listed = |from: usize, count: usize| {
+    (from..from + count).map(|at| format!("${at}")).collect::<Vec<_>>().join(", ")
+  };
+  let wanted = listed(1, numbers.len());
+  let values: Vec<sea_orm::Value> = numbers.iter().chain(among).map(|one| (*one).into()).collect();
+  // Every room is walked off the primary key, which no index by message number stands beside.
+  let (rooms, from) = if among.is_empty() {
+    (
+      r#"WITH RECURSIVE "r" ("chat_id") AS (
+           SELECT MIN("chat_id") FROM "messages"
+           UNION ALL
+           SELECT (SELECT MIN("n"."chat_id") FROM "messages" "n" WHERE "n"."chat_id" > "r"."chat_id")
+           FROM "r" WHERE "r"."chat_id" IS NOT NULL)"#,
+      r#""r" JOIN "messages" "m" ON "m"."chat_id" = "r"."chat_id" WHERE"#.to_owned(),
+    )
+  } else {
+    let those = listed(numbers.len() + 1, among.len());
 
-  if let Some(room) = within {
-    values.push(room.into());
-    narrowed = format!(r#" AND "chat_id" = ${}"#, values.len());
-  }
-
+    ("", format!(r#""messages" "m" WHERE "m"."chat_id" IN ({those}) AND"#))
+  };
   let statement = format!(
-    r#"SELECT "chat_id" FROM "messages" WHERE "message_id" IN ({listed}){narrowed}
-       GROUP BY "chat_id" HAVING COUNT(*) = {} ORDER BY "chat_id""#,
+    r#"{rooms} SELECT "m"."chat_id" AS "chat_id" FROM {from} "m"."message_id" IN ({wanted})
+       GROUP BY "m"."chat_id" HAVING COUNT(*) = {} ORDER BY "m"."chat_id""#,
     numbers.len()
   );
 

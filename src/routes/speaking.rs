@@ -26,7 +26,8 @@ struct Speakers {
 
 /// `GET /rooms/{roomId}/speaking`: the accounts of the people whose words the rounds carried in the room hold, or
 /// of the one who said `message`, whether some word is of a speaker no account is known for, and whether any round
-/// is carried there at all.
+/// is carried there at all. A round that answers in another room and holds words said in this one is carried here
+/// with those words and their speakers alone.
 pub async fn speaking(State(served): State<Served>, Path(room): Path<i64>, raw: RawQuery) -> Answered {
   let asked = query::<Asked>(raw)?;
   let receiver = &served.receiver;
