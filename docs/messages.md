@@ -259,7 +259,8 @@ talk」).
   waits as a draft: kept, it is sent in the voice already made; given up, it is recorded and taken back at once. A line
   taken back is marked deleted with the kind `live-taken-back`, its words kept for the talk's look back.
 - **A talk opened again under the same `since` keeps what it held.** Once a talk let go has waited out its
-  reconnect, its held lines stay written and its drafts go out written: none sounds late.
+  reconnect, its held lines stay written and its drafts go out written, and a `speak` its own session still asks
+  in a round goes out written too: none sounds late.
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
@@ -596,6 +597,10 @@ that room's supervisor, whose round there takes them up, or lets them go.
   words said aloud, or a picture or a file with a caption, asked in the agent's own round for the room its round
   works in, goes out through the round's own gates and carries the round's name, its road and the message it
   answers.
+- **A live talk's session speaks in its own room with no round.** A `say`, `speak`, `voice`, or a captioned
+  `photo` or `file` that the talk's session asks into the talk's room goes straight there through the same gates
+  while the talk is held open or awaits its reconnect. Once the talk is over, anything that session asks into that
+  room outside a round is refused `no-round`, and nothing is handed over.
 - **A send of files that falls short is answered as a failure.** A send that hands over files as bytes keeps them
   under its message before it goes on. In a room the record alone holds, a file not kept takes the line back and
   nothing is carried; where the message stands, the answer names the message, the file not kept or not carried, or

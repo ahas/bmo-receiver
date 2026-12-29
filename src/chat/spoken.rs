@@ -372,9 +372,9 @@ async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<
   Some((service, account))
 }
 
-// Whether words said in the room are heard in a live talk: one held open there, whichever agent it is with, or one
-// whose web may still come back to it.
-fn said_live(receiver: &Receiver, chat_id: i64) -> bool {
+/// Whether words said in the room are heard in a live talk: one held open there, whichever agent it is with, or one
+/// whose web may still come back to it.
+pub fn said_live(receiver: &Receiver, chat_id: i64) -> bool {
   receiver.live_talks().held_in(chat_id) || receiver.talk_lanes().awaited(chat_id)
 }
 

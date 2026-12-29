@@ -7,7 +7,9 @@
 //! an act holding words — a line, a voice note, words said aloud, a picture or a file with a caption — asked in
 //! its agent's own round for the room its round works in or any other room the agent answers goes straight there
 //! through the round's own gates, and every other send is handed to the room's supervisor as an order, whose round
-//! there takes it up in its own round, and nothing goes out on that call. A send an agent asks into a room its
+//! there takes it up in its own round, and nothing goes out on that call. A live talk's session asking into its own
+//! room needs no round: its words go straight there while the talk stands, and once it is over a send outside a
+//! round is refused and a round's `speak` goes out written. A send an agent asks into a room its
 //! quiet round works in is refused before any of these, which no room's words opened and which holds only
 //! agent-only rows. A send the round puts straight into a room, words or a picture or a file, is held while words
 //! a person said there are unread by the round's program, refused with their lines; a `speak` whose line a live
@@ -510,12 +512,17 @@ async fn tell_sent(receiver: &Receiver, asked: &Asked) {
   }
 }
 
+// The acts whose words a round can say itself.
+fn says_words(act: &Act) -> bool {
+  matches!(act, Act::Say(_) | Act::Speak(_) | Act::Voice(_) | Act::Photo(_) | Act::File(_))
+}
+
 // Whether the words of the asker's own round go straight into the room the act names: the room its round works
 // in, or any room the asker's own agent answers. Only another supervisor's room is handed.
 async fn goes_direct(receiver: &Receiver, asked: &Asked) -> bool {
   let Asked { asker, act } = asked;
 
-  if !matches!(act, Act::Say(_) | Act::Speak(_) | Act::Voice(_) | Act::Photo(_) | Act::File(_)) {
+  if !says_words(act) {
     return false;
   }
 
@@ -595,7 +602,7 @@ async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value,
 
 pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let received = crate::now_ms();
-  let asked = read::<Asked>(&body)?;
+  let mut asked = read::<Asked>(&body)?;
   let receiver: Receiver = (*served.receiver).clone();
 
   if let Some(refusal) = cut_off::overtaken(&receiver, &asked.asker).await {
@@ -663,9 +670,32 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   }
 
   let own_round = handed::own_round(&receiver, &asked.asker);
+  let own_talk = handed::own_talk(&asked.asker);
+  let talk_over = own_talk.is_some_and(|room| !spoken::said_live(&receiver, room));
+
+  if !own_round
+    && talk_over
+    && let Some((room, agent)) = own_talk.zip(asked.asker.agent_name.as_deref())
+  {
+    let refusal = SendRefusal::NoRound {
+      agent: agent.trim().to_owned(),
+      room,
+    };
+
+    return answered(json!({ "lines": [], "refusal": refusal.to_string() }));
+  }
+
+  // A standing talk's session says its words without a round, as if its room had set the send off.
+  let talking = own_talk.filter(|_| !own_round && asked.act.holds_words() && says_words(&asked.act));
+
+  if let Some(room) = talking {
+    asked.asker.by = Some(format!("chat:{room}"));
+  }
+
+  let in_round = own_round || talking.is_some();
 
   // A supervisor's own line to its room is its answer; anything else it sends there is sent with its tools.
-  if own_round
+  if in_round
     && !matches!(asked.act, Act::Say(_))
     && (!asked.act.holds_words() || goes_direct(&receiver, &asked).await)
     && let Some(room) = asked.asker.room
@@ -678,9 +708,10 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     }
   }
 
-  if own_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
+  if in_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
     let exchange = beside.is_some_and(|setup| setup.exchange);
-    let silent = beside.is_some_and(|setup| !setup.exchange);
+    let silent = beside.is_some_and(|setup| !setup.exchange)
+      || (talk_over && matches!(asked.act, Act::Speak(_)));
     let going = receiver.sends().going();
     // A caller that stops waiting drops this request, and a line said aloud may wait its turn for longer.
     let delivery = tokio::spawn(async move {

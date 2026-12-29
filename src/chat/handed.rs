@@ -1,5 +1,6 @@
 //! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): the agent's
 //! own round says its words straight into the room its round works in or any other room the agent answers, and
+//! a live talk's session says them into its own room while the talk stands, in a round or not, and
 //! every other send — words for another supervisor's room, a command at a shell, a job, a worker, a unit's
 //! process, a script — is queued as an order for the room's supervisor carrying what was asked, which that
 //! supervisor's round there takes up in its own round, or lets go.
@@ -9,6 +10,7 @@ use receiver_policy::fill_marks;
 use room_calls::sends::{Act, Asker, TalkInput};
 
 use crate::chat::instructions::{Queued, queue};
+use crate::chat::lane::Lane;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver};
 
@@ -50,6 +52,14 @@ pub fn own_round(receiver: &Receiver, asker: &Asker) -> bool {
     && receiver
       .runner()
       .is_some_and(|runner| runner.asking_round(agent.trim(), asker.session.as_deref(), room))
+}
+
+/// The room whose live talk the asker's session answers, where it sends into that very room; a job's send is none.
+pub fn own_talk(asker: &Asker) -> Option<i64> {
+  let agent = asker.agent_name.as_deref()?.trim();
+  let room = Lane::of_session(agent, asker.session.as_deref()?)?.live_room()?;
+
+  (!asker.job && asker.room == Some(room)).then_some(room)
 }
 
 /// Whether the words of the asker's own round go straight into `chat`: the room its round works in, or any room

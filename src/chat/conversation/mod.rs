@@ -28,6 +28,7 @@ use super::other_work;
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::{OutgoingReply, Sender};
+use super::spoken;
 use super::talk::{TalkFailure, TalkRequest, TalkRoom};
 use super::touch::TouchAnswer;
 use super::turnover::Noter;
@@ -1181,7 +1182,8 @@ impl Conversations {
   /// going out: the window, the situation note, the sent event, the hand to the receiver, the relays waiting on
   /// the round's orders (docs/messages.md, 「What an agent can send back」).
   /// `round_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the
-  /// words go into, `chat_id` — the same room wherever the call named none.
+  /// words go into, `chat_id` — the same room wherever the call named none. A live talk's lane says them into its
+  /// own room with no round too, while the talk stands.
   pub async fn say(
     &self,
     target: &Conversations,
@@ -1196,20 +1198,27 @@ impl Conversations {
       .active
       .get(&round_chat)
       .filter(|conv| conv.has_round())
-      .and_then(|conv| conv.working.clone())
-      .ok_or_else(|| {
-        SendRefusal::NoRound {
-          agent: agent.clone(),
-          room: round_chat,
-        }
-        .to_string()
-      })?;
+      .and_then(|conv| conv.working.clone());
+    let talking =
+      chat_id == round_chat && self.live_room() == Some(chat_id) && spoken::said_live(&receiver, chat_id);
+
+    if working.is_none() && !talking {
+      let refusal = SendRefusal::NoRound {
+        agent,
+        room: round_chat,
+      };
+
+      return Err(refusal.to_string());
+    }
+
     let verb = send_verb(&said);
     // The round's road is its own room's alone: any other room is spoken to on that room's own road.
     let mut via = match said.via {
       Some(named) => Some(named),
-      None if chat_id == round_chat => Some(working.via.clone()).filter(|road| !road.is_empty()),
-      None => receiver.roads().answering(chat_id, None).await?.map(|road| road.key().to_owned()),
+      None => match working.as_ref().filter(|_| chat_id == round_chat) {
+        Some(working) => Some(working.via.clone()).filter(|road| !road.is_empty()),
+        None => receiver.roads().answering(chat_id, None).await?.map(|road| road.key().to_owned()),
+      },
     };
 
     // Words said aloud into a room whose own road is the record go out on it, whichever road the round was read on:
@@ -1243,18 +1252,20 @@ impl Conversations {
     // The line answers the message the call names, and no message where it names none.
     let asked_at = target.state().active.get(&chat_id).and_then(|conv| conv.asked_at);
     let reply_to = said.reply_to;
-    let speech_key = said
-      .spoken
-      .as_ref()
-      .map(|_| format!("receiver:speech:{}:{:016x}", working.round, rand::random::<u64>()));
+    let round = working.as_ref().map(|working| working.round.clone());
+    let speech_key = said.spoken.as_ref().map(|_| {
+      let named = round.as_deref().unwrap_or("talk");
+
+      format!("receiver:speech:{named}:{:016x}", rand::random::<u64>())
+    });
     let outgoing = OutgoingReply {
       agent: Some(agent.clone()),
       chat_id,
       text: said.words,
       reply_to,
       via: via.clone(),
-      round_started_at: Some(working.began),
-      round: Some(working.round.clone()),
+      round_started_at: working.as_ref().map(|working| working.began),
+      round,
       asked_at,
       answers_sender: self.answering().and_then(|answering| answering.sole_sender(chat_id)),
       spoken: said.spoken,
@@ -1280,7 +1291,9 @@ impl Conversations {
     // A line held as a draft is not in the room, which nothing follows yet.
     if sent.message_id.is_some() {
       self.said_out(target, round_chat, &outgoing, &sent).await;
-    } else if let Some(conv) = self.state().active.get_mut(&round_chat) {
+    } else if outgoing.round.is_some()
+      && let Some(conv) = self.state().active.get_mut(&round_chat)
+    {
       conv.said = true;
     }
 
@@ -1301,7 +1314,9 @@ impl Conversations {
 
     // The line stays for the round: the `brief` tool reads it during the round, and a notice round that ends
     // without its briefing has it spoken.
-    if let Some(conv) = self.state().active.get_mut(&round_chat) {
+    if outgoing.round.is_some()
+      && let Some(conv) = self.state().active.get_mut(&round_chat)
+    {
       conv.said = true;
 
       if chat_id == round_chat {

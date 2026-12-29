@@ -28,7 +28,7 @@ use bmo_receiver::receiver::wake::rest::lifting_kind;
 use bmo_receiver::receiver::{Inbound, Receiver, Room, Runner as _, rows};
 use bmo_receiver::roads::{Road, providers};
 use bmo_receiver::roads::{archived, brief, program_room};
-use receiver_codes::FixedLine;
+use receiver_codes::{FixedLine, SendRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_ports::agency::{Said, Scope};
@@ -2495,7 +2495,7 @@ async fn a_talk_s_session_is_heard_with_no_opening_sound_in_the_talk_or_while_a_
 }
 
 #[tokio::test]
-async fn once_no_reconnect_came_a_note_opens_on_its_sound_again_though_the_talk_is_still_winding_down() {
+async fn once_no_reconnect_came_an_answer_goes_out_written_though_the_talk_is_still_winding_down() {
   let talk = talking(answering().holding_the_first(), speaking(), SOON, HELD).await;
   let receiver = talk.front.receiver();
 
@@ -2507,13 +2507,83 @@ async fn once_no_reconnect_came_a_note_opens_on_its_sound_again_though_the_talk_
   talk.speaks_marked().await;
 
   assert!(receiver.talk_lanes().stands(ROOM), "the talk's end waits for its round");
-
-  let [question] = question_alone().try_into().unwrap();
-
-  assert_eq!(talk.sounds_asked(), [[("trouble".to_owned(), 0), question]]);
+  assert_eq!(talk.lines_saying(&format!("{SAID_FIRST} {ASKED}")).await, 1);
+  assert!(talk.sounds_asked().is_empty());
 
   talk.session.let_go();
   talk.rests().await;
+}
+
+impl Talking {
+  // What a send asked by no chat's round is answered.
+  async fn asks_outside_a_round(&self, session: &str, tool: &str, text: &str) -> Value {
+    let asker = json!({ "room": ROOM, "agentName": AGENT, "session": session });
+    let body = json!({ "asker": asker, "tool": tool, "input": { "text": text } });
+    let (status, answer) = post(&self.front, "/sends", body).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    answer
+  }
+}
+
+#[tokio::test]
+async fn a_talk_s_session_is_heard_in_its_own_room_between_its_rounds() {
+  let talk = talking(answering(), speaking(), HELD, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  let queued = talk.ever_queued().await;
+
+  let named = talk.sends(LIVE, "speak", "the kettle is on").await;
+  let unnamed = talk.asks_outside_a_round(LIVE, "speak", "the tea is poured").await;
+
+  for answer in [&named, &unnamed] {
+    assert_eq!((&answer["refusal"], &answer["handed"]), (&Value::Null, &Value::Null), "{answer}");
+  }
+
+  let speeches = talk.front.standing.voice.briefed().into_iter().filter(|one| one.kind == "speech");
+
+  assert_eq!(speeches.count(), 2);
+  assert!(talk.aloud("the kettle is on").await.is_some());
+  assert!(talk.aloud("the tea is poured").await.is_some());
+  assert_eq!(talk.ever_queued().await, queued);
+
+  // Another room's talk session speaking here is handed over as any send from outside a round.
+  let other = format!("{AGENT}@live-{WORK}");
+  let elsewhere = talk.asks_outside_a_round(&other, "speak", "lunch is ready").await;
+
+  assert!(elsewhere["handed"].is_i64(), "{elsewhere}");
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn a_talk_s_session_is_refused_in_its_own_room_once_the_talk_is_over() {
+  let talk = talking(answering(), speaking(), SOON, HELD).await;
+  let receiver = talk.front.receiver();
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.close().await;
+  until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
+  talk.rests().await;
+  let queued = talk.ever_queued().await;
+  let refused = SendRefusal::NoRound {
+    agent: AGENT.to_owned(),
+    room: ROOM,
+  };
+
+  for tool in ["speak", "say"] {
+    let answer = talk.asks_outside_a_round(LIVE, tool, "the bus has left").await;
+
+    assert_eq!(answer["refusal"], refused.to_string(), "{answer}");
+  }
+
+  assert_eq!(talk.ever_queued().await, queued);
+  assert_eq!(talk.lines_saying("the bus has left").await, 0);
 }
 
 #[tokio::test]
