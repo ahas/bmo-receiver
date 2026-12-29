@@ -462,7 +462,7 @@ read from the brain itself.
     lets them go unread with everything else waiting for the agent (`docs/wake.md`, 「An agent's reset」), a push
     it overtook before it went out does not go out, and whatever the agency answers one already sent, nothing
     of it joins the round or goes back to wait.
-- **`talk`**: one round of a console talk. The window selects over what the owner said and the subject.
+- **`talk`**: one round of a console talk. The window selects over what was said and the subject.
 - **`keepalive`**: the touch that keeps the prefix warm while nothing is happening. Where a room is owed its
   situation note, the touch is that note's update send, one a room (`docs/instruction.md`, 「The situation note」).
   Where none is, it is composed like any send,
