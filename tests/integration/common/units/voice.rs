@@ -133,7 +133,7 @@ impl StandInVoice {
     let most = self.grows.load(Ordering::SeqCst);
     let before = self
       .grown
-      .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |grown| (grown < most).then(|| grown + 1));
+      .try_update(Ordering::SeqCst, Ordering::SeqCst, |grown| (grown < most).then(|| grown + 1));
 
     (most > 0).then(|| before.map_or(most, |grown| grown + 1))
   }

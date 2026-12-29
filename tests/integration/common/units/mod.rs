@@ -13,9 +13,8 @@ mod web;
 use crate::integration::common::session::StandInSession;
 use bmo_chat_client::{
   AccountRoomsQuery, AlbumItem, AttachedQuery, AvatarsQuery, ChatAccountWay, ChatAttached, ChatAvatar,
-  ChatAvatarKind, ChatCapability, ChatContact, ChatContactKind, ChatDeclaration, ChatDialectDeclaration,
-  ChatDialectLimits, ChatHealth, ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount,
-  ChatModeStanding, ChatNumberRanges, ChatNumberSpace, ChatNumbering, ChatPicture, ChatReach, ChatReadMode,
+  ChatAvatarKind, ChatCapability, ChatContact, ChatContactKind, ChatDeclaration, ChatHealth,
+  ChatMediaRequest, ChatMember, ChatMembers, ChatMessengerAccount, ChatModeStanding, ChatPicture,
   ChatReceiver, ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice,
   ClientFailure, ContactsQuery, FileBody, MessageFile, Page, PeopleQuery, ProviderRoom, RoomQuery,
 };

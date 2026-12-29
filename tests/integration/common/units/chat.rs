@@ -612,49 +612,41 @@ impl Chat for StandInChat {
 
     can.extend(self.cans.lock().unwrap().iter().copied());
 
-    let modes = self
+    let modes: Vec<Value> = self
       .modes
       .lock()
       .unwrap()
       .iter()
-      .map(|(voice, standing)| ChatReadMode {
-        voice: *voice,
-        reach: ChatReach::AllMessages,
-        standing: *standing,
-        reason: None,
-        can_reply_to: true,
+      .map(|(voice, standing)| {
+        json!({
+          "voice": voice,
+          "reach": "all-messages",
+          "standing": standing,
+          "canReplyTo": true,
+        })
       })
       .collect();
-    let declared = ChatDeclaration {
-      key: self.key.clone(),
-      label: format!("the {} road", self.key),
-      configured: None,
-      modes,
-      can,
-      dialect: ChatDialectDeclaration {
-        name: "plain".to_owned(),
-        limits: ChatDialectLimits {
-          text: None,
-          caption: None,
-          album_photos: None,
-          file_bytes: self.file_bytes,
-        },
-        writing: "plain text".to_owned(),
-        foldable: false,
+    let declared: ChatDeclaration = serde_json::from_value(json!({
+      "key": self.key,
+      "label": format!("the {} road", self.key),
+      "modes": modes,
+      "can": can,
+      "dialect": {
+        "name": "plain",
+        "limits": { "fileBytes": self.file_bytes },
+        "writing": "plain text",
+        "foldable": false,
       },
-      shows: self.shows.clone(),
-      numbering: ChatNumbering {
-        rooms: ChatNumberSpace::Native,
-        people: ChatNumberSpace::Native,
-        messages: ChatNumberSpace::Native,
-        ranges: ChatNumberRanges::default(),
+      "shows": self.shows,
+      "numbering": {
+        "rooms": "native",
+        "people": "native",
+        "messages": "native",
+        "ranges": {},
       },
-      speakers: self.speakers,
-      registration: None,
-      node_probe: None,
-      sign_in: None,
-      account_ways: Vec::new(),
-    };
+      "speakers": self.speakers,
+    }))
+    .expect("the stand-in chat declaration reads");
 
     Box::pin(async move { Ok(declared) })
   }
