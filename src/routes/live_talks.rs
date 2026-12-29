@@ -698,6 +698,7 @@ async fn words_of(
     began_ms: None,
     quiet_ms: None,
     after_ms: None,
+    language_sure: None,
     timings: Value::Null,
     speaker: None,
     pauses: Vec::new(),
