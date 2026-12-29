@@ -710,8 +710,8 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
 
   if in_round && asked.act.holds_words() && goes_direct(&receiver, &asked).await {
     let exchange = beside.is_some_and(|setup| setup.exchange);
-    let silent = beside.is_some_and(|setup| !setup.exchange)
-      || (talk_over && matches!(asked.act, Act::Speak(_)));
+    let silent =
+      beside.is_some_and(|setup| !setup.exchange) || (talk_over && matches!(asked.act, Act::Speak(_)));
     let going = receiver.sends().going();
     // A caller that stops waiting drops this request, and a line said aloud may wait its turn for longer.
     let delivery = tokio::spawn(async move {
