@@ -570,7 +570,8 @@ fn administrator_only(actor: &Actor, what: &str, next: &str) -> Result<(), Refus
 
 /// Who reads a room, as the console judges a reader for every account alike: an account reads the rooms it is a
 /// member of, its own private rooms and the rooms its linked messenger identities reach, and the administrator reads
-/// beside them the platform's own rooms, those no account and no unit leads that are no one's private room.
+/// beside them the platform's own rooms, those no account and no unit leads that are no one's private room and are
+/// not read through a person's account alone.
 async fn readable(receiver: &Receiver, actor: &Actor, room: i64) -> Result<(), Refusal> {
   if reads_as_member(receiver, actor, room).await? || platform_room(receiver, actor, room).await? {
     return Ok(());
@@ -629,7 +630,8 @@ async fn platform_room(receiver: &Receiver, actor: &Actor, room: i64) -> Result<
   platform_shaped(receiver, &held).await
 }
 
-/// Whether a room as the receiver reads it is no one's private room and led by no account and no unit.
+/// Whether a room as the receiver reads it is no one's private room, led by no account and no unit and not read
+/// through a person's account alone.
 async fn platform_shaped(receiver: &Receiver, room: &Value) -> Result<bool, Refusal> {
   if !room["privateOf"].is_null() || room["sealed"].as_bool().unwrap_or(false) {
     return Ok(false);
@@ -640,16 +642,20 @@ async fn platform_shaped(receiver: &Receiver, room: &Value) -> Result<bool, Refu
     .ask(Call::get(&["rooms", &id.to_string(), "leaders"]))
     .await
     .map_err(|why| why.refusal("the receiver", "call again once the receiver answers"))?;
-  // A leaders answer that does not read as both lists is refused, never read as a room no one leads.
-  let (Some(accounts), Some(units)) = (leaders["leaders"].as_array(), leaders["units"].as_array()) else {
+  // A leaders answer that does not read whole is refused, never read as a room no one leads.
+  let (Some(accounts), Some(units), Some(persons_account)) = (
+    leaders["leaders"].as_array(),
+    leaders["units"].as_array(),
+    leaders["personsAccount"].as_bool(),
+  ) else {
     return Err(Refusal::new(
-      format!("the receiver's leaders of room {id} do not read as accounts and units"),
+      format!("the receiver's leaders of room {id} do not read as accounts, units and personsAccount"),
       RECEIVER_WHO,
       "call again once the receiver answers its leaders",
     ));
   };
 
-  Ok(accounts.is_empty() && units.is_empty())
+  Ok(accounts.is_empty() && units.is_empty() && !persons_account)
 }
 
 /// The answer a step makes of several calls: each change's answer under its field.

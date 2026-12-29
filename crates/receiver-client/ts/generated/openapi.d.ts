@@ -4414,6 +4414,8 @@ export interface components {
         RoomLeaders: {
             /** @description The accounts that own a supervisor answering the room, each once, in order. */
             leaders: number[];
+            /** @description Whether the room is read through a person's account alone, or that could not be read. */
+            personsAccount: boolean;
             /** Format: int64 */
             room: number;
             /** @description The organisation units a supervisor answering the room is filed under, each once, in order. */

@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use bmo_chat_client::ChatVoice;
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -103,6 +104,28 @@ async fn the_administrator_locks_a_room_he_added_and_opens_it_again_and_a_locked
 }
 
 #[tokio::test]
+async fn a_rooms_leaders_say_whether_a_persons_account_alone_reads_it() {
+  for (voice, silent, persons) in [
+    (ChatVoice::HumanReader, false, true),
+    (ChatVoice::BotAccount, false, false),
+    (ChatVoice::BotAccount, true, true),
+  ] {
+    let scratch = Scratch::new().await;
+    let service = Arc::new(StandInChat::new("road-a").holding(&[ROOM]).room_moding(ROOM, &[voice]));
+    let front = stood_on(&scratch, OWNER, vec![service.clone()]).await;
+
+    if silent {
+      service.hush();
+    }
+
+    let (status, leaders) = get(&front, &format!("/rooms/{ROOM}/leaders")).await;
+
+    assert_eq!(status.as_u16(), 200, "{leaders}");
+    assert_eq!(leaders["personsAccount"], json!(persons), "{voice:?}, silent: {silent}");
+  }
+}
+
+#[tokio::test]
 async fn a_room_the_receiver_does_not_hold_is_not_archived() {
   let scratch = Scratch::new().await;
   let front = front(&scratch).await;
@@ -132,7 +155,7 @@ async fn the_owner_of_a_supervisor_the_room_names_leads_it_and_locks_it() {
   let (status, leaders) = get(&front, &format!("/rooms/{ROOM}/leaders")).await;
 
   assert_eq!(status.as_u16(), 200, "{leaders}");
-  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [81], "units": [] }));
+  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [81], "units": [], "personsAccount": false }));
 
   // The leader locks the room; another account does not.
   let path = format!("/rooms/{ROOM}/archive");
@@ -199,7 +222,7 @@ async fn a_room_whose_supervisor_is_filed_under_a_unit_is_that_units_heads_and_n
   let (status, leaders) = get(&front, &format!("/rooms/{ROOM}/leaders")).await;
 
   assert_eq!(status.as_u16(), 200, "{leaders}");
-  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [], "units": [7] }));
+  assert_eq!(leaders, json!({ "room": ROOM, "leaders": [], "units": [7], "personsAccount": false }));
 
   let (status, refused) = put(&front, &format!("{path}?by={ADMIN}"), json!({ "archived": true })).await;
 

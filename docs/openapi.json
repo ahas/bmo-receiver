@@ -4302,6 +4302,10 @@
             },
             "type": "array"
           },
+          "personsAccount": {
+            "description": "Whether the room is read through a person's account alone, or that could not be read.",
+            "type": "boolean"
+          },
           "room": {
             "format": "int64",
             "type": "integer"
@@ -4318,7 +4322,8 @@
         "required": [
           "room",
           "leaders",
-          "units"
+          "units",
+          "personsAccount"
         ],
         "type": "object"
       },

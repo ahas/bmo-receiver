@@ -200,13 +200,27 @@ async fn the_rooms_listed_are_those_the_account_reads_and_the_administrator_read
     { "id": ROOM, "privateOf": null, "sealed": false },
     { "id": OTHER, "privateOf": null, "sealed": false },
     { "id": 77, "privateOf": 9, "sealed": false },
+    { "id": 78, "privateOf": null, "sealed": false },
   ], "more": false });
 
   book.answer("GET /rooms", 200, rooms);
   book.answer("GET /accounts/7/rooms", 200, json!({ "rooms": [ROOM] }));
   book.answer("GET /accounts/1/rooms", 200, json!({ "rooms": [] }));
-  book.answer(&format!("GET /rooms/{ROOM}/leaders"), 200, json!({ "leaders": [7], "units": [] }));
-  book.answer(&format!("GET /rooms/{OTHER}/leaders"), 200, json!({ "leaders": [], "units": [] }));
+  book.answer(
+    &format!("GET /rooms/{ROOM}/leaders"),
+    200,
+    json!({ "leaders": [7], "units": [], "personsAccount": false }),
+  );
+  book.answer(
+    &format!("GET /rooms/{OTHER}/leaders"),
+    200,
+    json!({ "leaders": [], "units": [], "personsAccount": false }),
+  );
+  book.answer(
+    "GET /rooms/78/leaders",
+    200,
+    json!({ "leaders": [], "units": [], "personsAccount": true }),
+  );
 
   let listed = worked(Noun::Room, MEMBER, request(Step::List), &book).await;
   let ids: Vec<i64> = listed["items"]
@@ -229,7 +243,7 @@ async fn the_rooms_listed_are_those_the_account_reads_and_the_administrator_read
   assert_eq!(
     ids,
     vec![OTHER],
-    "a room an account leads and another account's private room are not his"
+    "a room an account leads, another account's private room and one a person's account reads are not his"
   );
 }
 
@@ -801,7 +815,7 @@ async fn a_leaders_answer_that_does_not_read_is_refused_never_read_as_the_platfo
 
   let refusal = refused(Noun::Room, ADMINISTRATOR, request(Step::List), &book).await;
 
-  assert!(refusal.why.contains("do not read as accounts and units"), "{refusal}");
+  assert!(refusal.why.contains("do not read as accounts, units and personsAccount"), "{refusal}");
 }
 
 #[tokio::test]

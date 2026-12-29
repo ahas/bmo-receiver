@@ -64,7 +64,8 @@ either.
     alike (web's `docs/web.md`, 「Access」): a room it is a member of, its own private room, a room one of its
     linked messenger identities has spoken in and the one-to-one each such identity is, another account's private
     room and a sealed room never among them, and for a platform administrator the platform's own rooms, those no
-    account and no unit leads that are no one's private room. Which senders are linked to the account is the web unit's
+    account and no unit leads that are no one's private room and are not read through a person's account alone
+    (`personsAccount` of `GET /rooms/{roomId}/leaders`). Which senders are linked to the account is the web unit's
     (`GET /users/{account}/senders`); the receiver keeps no such link and reads them from it as it answers
     `GET /accounts/{account}/linked-rooms`, which the step asks beside the memberships of
     `GET /accounts/{account}/rooms`;

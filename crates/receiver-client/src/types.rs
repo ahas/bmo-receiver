@@ -1313,6 +1313,8 @@ pub struct RoomLeaders {
   pub leaders: Vec<i64>,
   /// The organisation units a supervisor answering the room is filed under, each once, in order.
   pub units: Vec<i64>,
+  /// Whether the room is read through a person's account alone, or that could not be read.
+  pub persons_account: bool,
 }
 
 /// `GET /rooms/{roomId}/archive`: whether a room is archived and locked.

@@ -1272,7 +1272,7 @@ pub async fn room_archive(State(served): State<Served>, Path(room): Path<i64>) -
 
 /// `GET /rooms/{roomId}/leaders`: who leads a room, read of the same supervisors governing it reads
 /// (docs/receiver.md, 「Who governs a room」): the accounts that own one and the organisation units one is filed
-/// under.
+/// under; and whether it is read through a person's account alone, which a reading that fails answers true.
 pub async fn room_leaders(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
   use crate::receiver::wake::agents;
 
@@ -1281,9 +1281,17 @@ pub async fn room_leaders(State(served): State<Served>, Path(room): Path<i64>) -
     .await
     .map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.to_string()))?;
 
-  answered(
-    json!({ "room": room, "leaders": agents::leaders_of(&named), "units": agents::leading_units(&named) }),
-  )
+  let persons_account = added::speechless(&receiver.roads().strictly(), room).await.unwrap_or_else(|why| {
+    println!("chat {room}: whether a person's account alone reads it was not read, so it does: {why}");
+    true
+  });
+
+  answered(json!({
+    "room": room,
+    "leaders": agents::leaders_of(&named),
+    "units": agents::leading_units(&named),
+    "personsAccount": persons_account,
+  }))
 }
 
 /// `PUT /rooms/{roomId}/archive?by=`: a room archived and locked, or opened again, by an account that governs it
