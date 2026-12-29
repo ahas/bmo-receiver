@@ -8,8 +8,8 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 use crate::receiver::wake::agents::{self, Designated};
 use crate::receiver::{NotReceived, Receiver};
-use crate::roads::Road;
 use crate::roads::record::{keep_sender_mark, next_sender};
+use crate::roads::{Road, SaidPrivate};
 use crate::store::Fault;
 use crate::{all, chat_ids, now_ms, one, run};
 
@@ -674,7 +674,8 @@ pub async fn kept_private_rooms(db: &DatabaseConnection) -> Result<BTreeMap<i64,
 }
 
 /// A room kept as a private room: to `account`, or sealed where none is known. A sealed row is filled in once its
-/// account is known, and an account once kept never changes or clears; whether the record changed.
+/// account is known or removed by [`privacy`], and an account once kept never changes or clears; whether the record
+/// changed.
 pub async fn keep_private(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -696,12 +697,33 @@ pub async fn keep_private(
   Ok(written > 0)
 }
 
+// A sealed room that is no one's one-to-one after all: its row goes, and the account that added it, where it never
+// was a member, is let in, both in one statement so neither stands without the other.
+async fn release_sealed(db: &DatabaseConnection, chat_id: i64) -> Result<(), Fault> {
+  run(
+    db,
+    r#"WITH "released" AS (
+         DELETE FROM "private_rooms" WHERE "chat_id" = $1 AND "account" IS NULL RETURNING "chat_id"
+       )
+       INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at")
+       SELECT a."chat_id", a."added_by", a."added_by", $2
+         FROM "added_rooms" a JOIN "released" r ON r."chat_id" = a."chat_id"
+        WHERE a."added_by" IS NOT NULL
+       ON CONFLICT ("chat_id", "account") DO NOTHING"#,
+    vec![chat_id.into(), now_ms().into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
 /// Whose private room a room is: the record's own row (docs/receiver.md, 「Console rooms and accounts」). No read
 /// assigns a room to an account on what the agency lists: a BMO's own room is assigned by the addition that makes it
 /// and by the one pass after the record began keeping rooms. A room a chat service says is one person's one-to-one
 /// with the account is that person's private room once the web unit links the person's sender to an account, the
 /// owner's sender as anyone's, and is kept from then on; while it links none, or does not answer, the room is
-/// sealed: private, and nobody's to write in.
+/// sealed: private, and nobody's to write in. A sealed room the service holding it says is no such one-to-one is
+/// released as a shared room; where no service says, the row stands.
 pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotReceived> {
   let kept = kept_privacy(receiver.db(), chat_id).await?;
 
@@ -709,8 +731,17 @@ pub async fn privacy(receiver: &Receiver, chat_id: i64) -> Result<Privacy, NotRe
     return Ok(Privacy::Of(account));
   }
 
-  let Some(person) = receiver.roads().said_private_to(chat_id).await? else {
-    return Ok(kept.unwrap_or(Privacy::Shared));
+  let person = match receiver.roads().said_private_to(chat_id).await? {
+    SaidPrivate::To(person) => person,
+    SaidPrivate::Unsaid => return Ok(kept.unwrap_or(Privacy::Shared)),
+    SaidPrivate::NotOne => {
+      if kept == Some(Privacy::Sealed) {
+        release_sealed(receiver.db(), chat_id).await?;
+        crate::relations::room_changed(receiver, chat_id).await;
+      }
+
+      return Ok(Privacy::Shared);
+    }
   };
 
   match account_of_sender(receiver, person).await {

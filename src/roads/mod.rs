@@ -153,6 +153,17 @@ pub trait RecordPrivacy: Send + Sync {
   fn private_to<'a>(&'a self, chat_id: i64) -> BoxFuture<'a, RecordPrivate>;
 }
 
+/// What the chat services say of whether a room is a person's one-to-one with BMO.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaidPrivate {
+  /// No service said: a room on the record alone, or one no service answered for.
+  Unsaid,
+  /// The service holding it says it is none.
+  NotOne,
+  /// It is one, with the person of this sender.
+  To(i64),
+}
+
 /// Whose one-to-one a room on the record alone is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordPrivate {
@@ -307,15 +318,31 @@ impl Roads {
     let _ = self.owner.set(sender);
   }
 
-  /// Whose one-to-one with the account a chat service says a room is, by the person's sender: none for a room the
-  /// record holds alone, which no chat service carries, and for every room no service says is one. A room whose
-  /// providers cannot be read is an error naming the room.
-  pub async fn said_private_to(&self, chat_id: i64) -> Result<Option<i64>, String> {
+  /// What the chat service holding a room says of whether it is a person's one-to-one with BMO. A service before
+  /// the holder that may hold the room and did not answer leaves a denial unsaid. A room whose providers cannot be
+  /// read is an error naming the room.
+  pub async fn said_private_to(&self, chat_id: i64) -> Result<SaidPrivate, String> {
     if self.record_alone(chat_id).await? {
-      return Ok(None);
+      return Ok(SaidPrivate::Unsaid);
     }
 
-    Ok(self.holder(chat_id).await?.and_then(|(_, room)| room.private_to))
+    let Some((key, room)) = self.holder(chat_id).await? else {
+      return Ok(SaidPrivate::Unsaid);
+    };
+
+    if let Some(person) = room.private_to.filter(|_| !added::persons_one_to_one(&room)) {
+      return Ok(SaidPrivate::To(person));
+    }
+
+    for earlier in self.chats.names().take_while(|name| *name != key) {
+      if self.room_said(earlier, chat_id).await?.is_none()
+        && self.possible_holders(chat_id).await?.admit(earlier)
+      {
+        return Ok(SaidPrivate::Unsaid);
+      }
+    }
+
+    Ok(SaidPrivate::NotOne)
   }
 
   /// The roads carrying federated rooms' lines through `federation`; the first given stands.

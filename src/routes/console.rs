@@ -189,7 +189,10 @@ async fn listed_room(
   // The room's facts are read before its title, since an answer asked afresh carries the title its service
   // gives it now (docs/receiver.md, 「A room's title」).
   receiver.roads().room_facts(room.chat_id).await.map_err(room_unread)?;
-  let privacy = facts.private.get(&room.chat_id).copied().unwrap_or(Privacy::Shared);
+  let privacy = match facts.private.get(&room.chat_id).copied().unwrap_or(Privacy::Shared) {
+    Privacy::Sealed => accounts::privacy(receiver, room.chat_id).await.map_err(failed)?,
+    kept => kept,
+  };
   let title = reads::title(db, room.chat_id).await.map_err(store)?;
   let supervisors = crate::receiver::figures::answerers(db, room.chat_id).await.map_err(store)?;
   let standing = Standing {
@@ -213,7 +216,7 @@ async fn listed_room(
   room_view(receiver, room.chat_id, known).await
 }
 
-// Every private room as the record keeps it, asking no other unit.
+// Every private room as the record keeps it; only a sealed one is judged again as the list is made.
 async fn private_rooms(receiver: &Receiver) -> Result<BTreeMap<i64, Privacy>, Fault> {
   accounts::kept_private_rooms(receiver.db()).await
 }

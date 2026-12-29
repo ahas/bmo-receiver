@@ -28,9 +28,11 @@ use crate::integration::common::queue::as_console;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, Woken, registration, standing, woken,
 };
+use bmo_receiver::accounts::{self, Privacy};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::private_rooms::{self, Asked};
 use bmo_receiver::receiver::{Context, How, Inbound, Room};
+use bmo_receiver::roads::added;
 use bmo_receiver::routes::routes;
 
 const TOKEN: &str = "the-token";
@@ -80,6 +82,11 @@ async fn stood(waking: bool) -> Stood {
 
 // The same receiver, the web unit linking the owner's account to his sender only where `linked`.
 async fn stood_linked(waking: bool, linked_owner: bool) -> Stood {
+  stood_on(waking, linked_owner, None).await
+}
+
+// The same receiver with a third messenger road of the test's own.
+async fn stood_on(waking: bool, linked_owner: bool, third: Option<Arc<StandInChat>>) -> Stood {
   let scratch = if linked_owner { Scratch::new().await } else { Scratch::unseeded().await };
   let data = tempfile::tempdir().unwrap();
   let linked = StandInChat::new("road-a").holding(&[LINKED]).agent_in(LINKED, 900).owners(OWNER);
@@ -96,7 +103,11 @@ async fn stood_linked(waking: bool, linked_owner: bool) -> Stood {
   }
 
   let (linked, spoken) = (Arc::new(linked), Arc::new(spoken));
-  let made = standing(scratch.db(), DataRoot::new(data.path()), vec![linked.clone(), spoken.clone()]);
+  let mut roads = vec![linked.clone(), spoken.clone()];
+
+  roads.extend(third);
+
+  let made = standing(scratch.db(), DataRoot::new(data.path()), roads);
   let standing = if waking { woken(made) } else { made };
   let mut own = registration(AGENT, SENDER, vec![ADDRESS], None);
   let mut beas = registration(BEAS_BMO, "Agent B", vec![BEAS_BMO], None);
@@ -2195,4 +2206,170 @@ async fn a_members_change_in_a_messengers_room_is_kept_in_its_record_and_sent_to
     "nothing went to the chat service: {:?}",
     stood.linked.sent()
   );
+}
+
+// A room added through the third road by Cal and left sealed, as a reading before the addition left it.
+async fn sealed_addition(stood: &Stood, room: i64) {
+  added::add(stood.scratch.db(), room, "road-c", Some("Sealed"), Some(CAL), CAL)
+    .await
+    .unwrap();
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, NULL, 0)"#,
+      vec![room.into()],
+    )
+    .await;
+}
+
+async fn privacy_of(stood: &Stood, room: i64) -> Privacy {
+  accounts::privacy(&stood.standing.receiver, room).await.unwrap()
+}
+
+async fn kept_of(stood: &Stood, room: i64) -> Option<Privacy> {
+  accounts::kept_privacy(stood.scratch.db(), room).await.unwrap()
+}
+
+async fn rooms_of(stood: &Stood, account: i64) -> Value {
+  asked(&stood.port, "GET", &format!("/accounts/{account}/rooms"), None).await.1
+}
+
+const NAMELESS: i64 = -300;
+const PERSONS: i64 = -400;
+const WITH_BMO: i64 = -500;
+const CORRESPONDENT: i64 = 4_501;
+
+#[tokio::test]
+async fn a_sealed_room_its_service_names_nobody_in_is_released_and_its_adder_let_in() {
+  let road = Arc::new(StandInChat::new("road-c").holding(&[NAMELESS]));
+  let stood = stood_on(false, true, Some(road)).await;
+
+  stood.standing.web.linking(CORRESPONDENT, DAN.to_string());
+  sealed_addition(&stood, NAMELESS).await;
+
+  assert_eq!(privacy_of(&stood, NAMELESS).await, Privacy::Shared);
+  assert_eq!(kept_of(&stood, NAMELESS).await, None);
+  assert_eq!(rooms_of(&stood, CAL).await, json!({ "rooms": [NAMELESS] }));
+  assert_eq!(
+    asked(&stood.port, "GET", &format!("/accounts/{DAN}/linked-rooms"), None).await.1["rooms"],
+    json!([]),
+    "an account that never spoke there reaches nothing new"
+  );
+}
+
+#[tokio::test]
+async fn an_adder_who_left_is_not_let_back_in_by_the_release() {
+  let road = Arc::new(StandInChat::new("road-c").holding(&[NAMELESS]));
+  let stood = stood_on(false, true, Some(road)).await;
+
+  sealed_addition(&stood, NAMELESS).await;
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "room_accounts" ("chat_id", "account", "added_by", "added_at", "left_by", "left_at")
+         VALUES ($1, $2, $2, 1, $2, 2)"#,
+      vec![NAMELESS.into(), CAL.into()],
+    )
+    .await;
+
+  assert_eq!(privacy_of(&stood, NAMELESS).await, Privacy::Shared);
+  assert_eq!(rooms_of(&stood, CAL).await, json!({ "rooms": [] }));
+}
+
+#[tokio::test]
+async fn a_one_to_one_of_a_persons_own_account_is_never_the_other_persons_private_room() {
+  let road = StandInChat::new("road-c")
+    .without_own_identity()
+    .privating(PERSONS, CORRESPONDENT)
+    .room_moding(PERSONS, &[ChatVoice::HumanReader]);
+  let stood = stood_on(false, true, Some(Arc::new(road))).await;
+
+  assert_eq!(privacy_of(&stood, PERSONS).await, Privacy::Shared, "a person with no account");
+  assert_eq!(kept_of(&stood, PERSONS).await, None);
+
+  stood.standing.web.linking(CORRESPONDENT, DAN.to_string());
+
+  assert_eq!(privacy_of(&stood, PERSONS).await, Privacy::Shared, "a person with an account");
+  assert_eq!(kept_of(&stood, PERSONS).await, None);
+}
+
+#[tokio::test]
+async fn a_one_to_one_with_bmo_stays_sealed_while_its_person_has_no_account() {
+  let road = StandInChat::new("road-c").privating(WITH_BMO, CORRESPONDENT);
+  let stood = stood_on(false, true, Some(Arc::new(road))).await;
+
+  sealed_addition(&stood, WITH_BMO).await;
+
+  assert_eq!(privacy_of(&stood, WITH_BMO).await, Privacy::Sealed);
+  assert_eq!(kept_of(&stood, WITH_BMO).await, Some(Privacy::Sealed));
+  assert_eq!(rooms_of(&stood, CAL).await, json!({ "rooms": [] }));
+}
+
+#[tokio::test]
+async fn a_sealed_room_stands_where_no_service_says_what_it_is() {
+  let road = Arc::new(StandInChat::new("road-c").holding(&[NAMELESS]));
+  let stood = stood_on(false, true, Some(road.clone())).await;
+
+  road.hush();
+  sealed_addition(&stood, NAMELESS).await;
+
+  assert_eq!(privacy_of(&stood, NAMELESS).await, Privacy::Sealed, "its service is silent");
+
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, NULL, 0)"#,
+      vec![PERSONS.into()],
+    )
+    .await;
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "room_providers" ("chat_id", "provider", "place") VALUES ($1, 'record', 0)"#,
+      vec![PERSONS.into()],
+    )
+    .await;
+
+  assert_eq!(privacy_of(&stood, PERSONS).await, Privacy::Sealed, "a room on the record alone");
+}
+
+#[tokio::test]
+async fn a_sealed_room_stands_while_an_earlier_service_that_may_hold_it_is_silent() {
+  let road = Arc::new(StandInChat::new("road-c").holding(&[NAMELESS]));
+  let stood = stood_on(false, true, Some(road)).await;
+
+  stood.linked.hush();
+  stood
+    .scratch
+    .run(
+      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, NULL, 0)"#,
+      vec![NAMELESS.into()],
+    )
+    .await;
+
+  assert_eq!(privacy_of(&stood, NAMELESS).await, Privacy::Sealed);
+}
+
+#[tokio::test]
+async fn the_room_list_alone_releases_a_wrongly_sealed_room_and_keeps_a_rightly_sealed_one() {
+  let road = StandInChat::new("road-c").holding(&[NAMELESS]).privating(WITH_BMO, CORRESPONDENT);
+  let stood = stood_on(false, true, Some(Arc::new(road))).await;
+
+  sealed_addition(&stood, NAMELESS).await;
+  sealed_addition(&stood, WITH_BMO).await;
+
+  let listed = asked(&stood.port, "GET", "/rooms", None).await.1;
+  let sealed = |room: i64| {
+    listed["items"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|item| item["id"] == json!(room))
+      .map(|item| item["sealed"].clone())
+  };
+
+  assert_eq!(sealed(NAMELESS), Some(json!(false)));
+  assert_eq!(sealed(WITH_BMO), Some(json!(true)));
+  assert_eq!(kept_of(&stood, NAMELESS).await, None);
+  assert_eq!(rooms_of(&stood, CAL).await, json!({ "rooms": [NAMELESS] }));
 }

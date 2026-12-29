@@ -226,7 +226,8 @@ placeholder that never moves; the package is never taken from a registry, and no
   own room on the record is its supervisor's owner account's, and a one-to-one or the room `owner-room` stood up
   the account's the web unit links to its person's sender, the two private rooms `docs/receiver.md`, 「Console rooms and accounts」, states, where it also states who reads
   one and how the record keeps it. **`sealed`** is true for a private room whose account is not known yet, a
-  one-to-one before the web unit links an account to its person's sender, and false for every other room; its
+  one-to-one with BMO before the web unit links an account to its person's sender, and false for every other room,
+  a one-to-one of a person's own account among them; its
   `privateOf` is null. A room is written in for account A only where it is not `sealed` and its `privateOf` is null
   or A. The receiver answers both from the room's record, confirmed by the relation store (the account must hold `owner`
   on the room; a store that does not answer finds none), never from a room's members or providers, so a group room

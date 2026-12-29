@@ -774,7 +774,8 @@ flowchart TD
   `docs/store.md`): the account the row names must hold `owner` on the room, and a store that does not answer finds
   none. The record keeps one row a room: no row is no private room, a row
   naming an account is that account's private room, and a row naming none is a private room whose account is not
-  known, sealed. A row naming none is filled in once its account is known; a row naming an account never changes
+  known, sealed. A row naming none is filled in once its account is known, or removed once the chat service
+  holding the room says it is no one-to-one with BMO; a row naming an account never changes
   or clears by itself, so a retired BMO's room, a supervisor no longer listed and an account that has left all stay
   that account's private room. No read assigns a room to an account on what the agency lists now. A room is
   assigned by these alone:
@@ -796,6 +797,12 @@ flowchart TD
   - **the room stood up for the deployment's own sender by the web unit's link of that sender alone,** asked only
     while the record keeps no account of it, and kept once the web unit names one: the one a chat service says is
     that account's one-to-one with the agent, unless its registration was removed.
+- **A one-to-one of a person's own account is a shared room,** one whose service answers a `privateTo`, no
+  `identity` and voices with no account of the service's own among them: the person it names is the other end of
+  the talk, not somebody's private room. A sealed room is judged again by every reading of its privacy, the room
+  list's among them: where the service holding it says it is such a room, or names nobody, the row goes and the
+  account that added the room, where it never was a member, is let in. Where no service says (a room on the record
+  alone, a service silent), the row stands.
 - **Which rooms are private is the receiver's to say,** from these rules alone: every room read answers
   `privateOf`, the account whose private room it is, or null, and `sealed`, whether it is a private room whose
   account is not known yet (`docs/api.md`, 「Rooms」). A room is never private by how many members it holds or

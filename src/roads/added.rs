@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use bmo_chat_client::{ChatCapability, ChatDeclaration, ChatModeStanding, ChatVoice};
+use bmo_chat_client::{ChatCapability, ChatDeclaration, ChatModeStanding, ChatVoice, ProviderRoom};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
 use super::{Road, Roads, providers};
@@ -123,6 +123,17 @@ pub async fn reading_voice(roads: &Roads, key: &str, chat_id: i64) -> Result<Opt
 /// are a person's account (`human-reader`, `human-avatar`) or no messenger at all (`direct`).
 pub fn ones_own_voice(voice: &ChatVoice) -> bool {
   matches!(voice, ChatVoice::BotAccount | ChatVoice::OwnAccount)
+}
+
+/// Whether a service's answer for a room is a one-to-one of a person's own account with somebody else: it names a
+/// `privateTo`, no identity of its own there, and voices with none of its own among them.
+pub fn persons_one_to_one(room: &ProviderRoom) -> bool {
+  room.identity.is_none()
+    && room.private_to.is_some()
+    && room
+      .modes
+      .as_deref()
+      .is_some_and(|modes| !modes.is_empty() && !modes.iter().any(ones_own_voice))
 }
 
 /// Whether the chat service under `key` speaks in a room with an account of its own (docs/receiver.md, 「A room

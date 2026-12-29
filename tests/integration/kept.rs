@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::wake::agents;
-use bmo_receiver::roads::{Road, Roads, added, providers};
+use bmo_receiver::roads::{Road, Roads, SaidPrivate, added, providers};
 use receiver_ports::chat::{Chat, ChatServices};
 
 use crate::integration::common::Scratch;
@@ -242,7 +242,7 @@ async fn a_service_that_does_not_answer_of_a_room_is_an_error_to_a_strict_readin
 
     assert_eq!(roads.room_facts(HELD).await.unwrap().private_to, None);
     assert_eq!(roads.room_road(HELD).await.unwrap(), None);
-    assert_eq!(roads.said_private_to(HELD).await.unwrap(), None);
+    assert_eq!(roads.said_private_to(HELD).await.unwrap(), SaidPrivate::Unsaid);
     assert_eq!(roads.room_of("chat-a", HELD).await.unwrap(), None);
   }
 
