@@ -218,7 +218,7 @@ impl Held<'_> {
 
   // Whether what an answer's speech is held to could be told from the engine's reading of it.
   fn judged(&self, taken: &Reading) -> bool {
-    self.closings.is_empty() || matches!(taken, Reading::Read { .. })
+    (self.closings.is_empty() && self.level.is_none()) || matches!(taken, Reading::Read { .. })
   }
 
   fn level_note(&self) -> Option<&'static String> {

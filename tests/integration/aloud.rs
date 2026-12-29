@@ -479,3 +479,26 @@ async fn a_text_stopped_waiting_for_holds_the_parts_already_worded() {
 
   assert!(said.starts_with("The first part, said.") && said.ends_with("bravo "), "{said}");
 }
+
+#[tokio::test]
+async fn a_part_with_no_sentence_of_its_own_is_held_to_the_whole_text_s_level() {
+  let line = korean().speech.remove(0);
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[&line.answer, &line.answer]).await;
+  let written = format!("{}\n\n{WRITTEN}", "alpha ".repeat(198));
+
+  front
+    .standing
+    .voice
+    .closings
+    .lock()
+    .unwrap()
+    .extend([(written.clone(), line.written_closes), (line.answer.clone(), line.answer_closes)]);
+
+  assert_eq!(said_in(Language::Korean, &front, &written, false, LONG).await, written);
+
+  let asked = front.standing.agency.narrated.lock().unwrap().clone();
+
+  assert_eq!(asked.len(), 2);
+  assert_eq!(asked[0].text, WRITTEN);
+}
