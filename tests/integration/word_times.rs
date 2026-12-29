@@ -311,3 +311,28 @@ async fn an_older_part_a_sound_stands_in_is_timed_while_no_talk_stands() {
   assert_eq!(kept(&talk.scratch).await, ["1"]);
   assert_eq!(places(&talk.scratch).await, ["14"]);
 }
+
+#[tokio::test]
+async fn an_old_line_that_cannot_be_read_takes_no_other_sounds_place() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  said_part(&scratch, front.data.path(), 1, "extraordinary a b c", true).await;
+  asked(&front, 1).await;
+  scratch.run(r#"UPDATE "spoken_word_times" SET "marks" = '{}'"#, vec![]).await;
+  knock(&scratch, front.data.path(), 2, Some(19_200), 10_000).await;
+
+  for (id, kind, live) in [(3, "live", None), (4, "live", Some("{}")), (5, "live-sound", Some("{}"))] {
+    spoken(&scratch, front.data.path(), id, "one two").await;
+    scratch
+      .run(
+        r#"UPDATE "messages" SET "kind" = $2, "live" = $3 WHERE "message_id" = $1"#,
+        vec![id.into(), kind.into(), live.into()],
+      )
+      .await;
+  }
+
+  assert_eq!(live::place_sounds(scratch.db(), None).await.unwrap(), [(ROOM, 2)]);
+  assert_eq!(asked(&front, 1).await, timed("extraordinary a b c"));
+  assert_eq!(front.standing.voice.aligned().len(), 2);
+}

@@ -160,7 +160,7 @@ fn hash_of(words: &str) -> String {
 }
 
 /// The times kept for a message as said in those words: none where none were asked, `Some(None)` where its sound
-/// gave none.
+/// gave none. Times kept that cannot be read are logged and count as none asked.
 pub async fn kept_marks(
   db: &DatabaseConnection,
   (room, message): (i64, i64),
@@ -178,10 +178,13 @@ pub async fn kept_marks(
   };
   let marks: Option<String> = row.try_get("", "marks")?;
 
-  marks
-    .map(|marks| serde_json::from_str(&marks).map_err(|why| Fault::new(why.to_string())))
-    .transpose()
-    .map(Some)
+  match marks.map(|marks| serde_json::from_str(&marks)).transpose() {
+    Ok(marks) => Ok(Some(marks)),
+    Err(why) => {
+      eprintln!("chat {room}: the word times of message {message} could not be read: {why}");
+      Ok(None)
+    }
+  }
 }
 
 // The times kept where the message still stands with the words they were asked for; whether it does. The engine

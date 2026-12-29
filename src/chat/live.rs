@@ -821,7 +821,7 @@ async fn talk_rows(
 ) -> Result<Vec<QueryResult>, Fault> {
   let mut sql = String::from(
     r#"SELECT "chat_id", "message_id", "sent_at", "transcript", "voice_seconds", "live" FROM "messages"
-       WHERE "kind" = $1 AND "deleted_at" IS NULL"#,
+       WHERE "kind" = $1 AND "deleted_at" IS NULL AND "live" IS NOT NULL"#,
   );
   let mut values = vec![kind.into()];
 
