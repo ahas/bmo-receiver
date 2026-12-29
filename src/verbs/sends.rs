@@ -371,7 +371,7 @@ impl Sends {
     let answers = match named.as_deref() {
       Some([]) => {
         agent == default
-          || wake::agents::private_answerer(&self.receiver, chat_id)
+          || wake::agents::private_answerer(&self.receiver, chat_id, crate::listings::Asked::Send)
             .await
             .ok()
             .flatten()
@@ -612,16 +612,16 @@ impl Sends {
       (None, None) => None,
     };
 
-    let files = !sent_files(&request.send, &[]).is_empty();
-
     match result {
-      Err(why) if files && Outcome::of(&why) == Outcome::Unsure => Err(NotSent::Refused(
-        SendRefusal::MayHaveGone {
-          road: key.to_owned(),
-          why: failed(why),
-        }
-        .to_string(),
-      )),
+      Err(why) if carries_files(&request.send) && Outcome::of(&why) == Outcome::Unsure => {
+        Err(NotSent::Refused(
+          SendRefusal::MayHaveGone {
+            road: key.to_owned(),
+            why: failed(why),
+          }
+          .to_string(),
+        ))
+      }
       Ok(ChatSent { message_id, missed }) => Ok(Sent {
         message_id,
         missed,
@@ -686,6 +686,19 @@ fn puts_message(send: &ChatSend) -> bool {
       | ChatSend::Typing { .. }
       | ChatSend::Edit { .. }
       | ChatSend::Delete { .. }
+  )
+}
+
+/// Whether a send carries a picture or a file, by its bytes or by an address, so that one a chat service may have
+/// taken is not sent again by itself.
+pub fn carries_files(send: &ChatSend) -> bool {
+  matches!(
+    send,
+    ChatSend::Photo { .. }
+      | ChatSend::Album { .. }
+      | ChatSend::Document { .. }
+      | ChatSend::Audio { .. }
+      | ChatSend::Voice { .. }
   )
 }
 

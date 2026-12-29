@@ -226,7 +226,8 @@ async fn a_fixed_line_is_no_send_an_agent_may_ask() {
 
 #[tokio::test]
 async fn a_file_its_service_may_have_taken_is_said_to_be_so_and_one_it_turned_down_is_not() {
-  let (scratch, port, road, _web, _gate, data) = stood(&[ChatCapability::Document]).await;
+  let (scratch, port, road, _web, _gate, data) =
+    stood(&[ChatCapability::Document, ChatCapability::Album]).await;
   let file = data.path().join("report.txt");
   let asking = || send("file", json!({ "files": [{ "path": file.to_string_lossy() }] }));
   let may_have_gone = "did not say whether the files went";
@@ -238,6 +239,13 @@ async fn a_file_its_service_may_have_taken_is_said_to_be_so_and_one_it_turned_do
 
   assert!(answer["refusal"].as_str().is_some_and(|why| why.contains(may_have_gone)), "{answer:?}");
   assert_eq!(file_states(&scratch).await, Vec::<String>::new(), "no line is kept of it");
+
+  road.cutting_sends(1);
+
+  let (_, answer) =
+    asked(&port, send("photo", json!({ "pictures": [{ "url": "https://example.com/a.png" }] }))).await;
+
+  assert!(answer["refusal"].as_str().is_some_and(|why| why.contains(may_have_gone)), "{answer:?}");
 
   road.refusing_sends(400, Some(ErrorCode::BadRequest));
 

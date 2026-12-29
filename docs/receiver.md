@@ -1434,7 +1434,9 @@ is kept.
   of a room is held for as long as the receiver runs, apart from the kept answers. Where a room's own road reads as
   the record or as none only because a service did not answer, a send, and the question of whether its asker
   answers the room, take that service: the one whose last answer holds the room, or, where it never answered, the
-  one the room's messages came on. A road asked as the record, a room a road that answers shows, a chosen list and
+  one the room's messages came on. That question reads whose one-to-one the room is off the same last answer, so
+  a person's private chat stays their own supervisor's; a room the service never answered for that names nobody is
+  answered by nobody meanwhile. A road asked as the record, a room a road that answers shows, a chosen list and
   every other reading are as above.
 - **A strict reading takes a chat service that did not answer for unread, not for one that holds nothing.** It reads
   the same kept answers and asks no more often, but where the answer turns on a service that did not come, could not

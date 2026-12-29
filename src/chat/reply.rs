@@ -31,7 +31,9 @@ use crate::receiver::speech::{KeptLine, NotSaid};
 use crate::receiver::{Receiver, rows};
 use crate::roads::providers::{self, ActCarriage, AgentWay, Carriage, Carried, Delivery, Outcome, SaidBy};
 use crate::roads::{Road, added};
-use crate::verbs::sends::{LeftOut, keep_sent_files, kept_words, none_kept, sent_files, taken_back};
+use crate::verbs::sends::{
+  LeftOut, carries_files, keep_sent_files, kept_words, none_kept, sent_files, taken_back,
+};
 
 /// An answer bound for a room: the agent whose answer it is, its words, the message it answers, the road its words
 /// came in on, when the round that wrote it began and its name, and when the room said the earliest thing it
@@ -697,7 +699,11 @@ async fn carry(
       Err(why) => Err(Unsent {
         reason: why.to_string(),
         // A file the service may have taken is never sent again by itself.
-        may_have_gone: if files { why.outcome() == Outcome::Unsure } else { why.may_have_reached() },
+        may_have_gone: if carries_files(&send) {
+          why.outcome() == Outcome::Unsure
+        } else {
+          why.may_have_reached()
+        },
         held: false,
       }),
     },

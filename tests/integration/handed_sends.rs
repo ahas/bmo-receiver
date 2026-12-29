@@ -37,6 +37,9 @@ const OTHER: i64 = -200;
 const GROUP: i64 = -300;
 // Another person's one-to-one with the service.
 const SOMEONES: i64 = -400;
+// That person's sender, and their account, which owns `OUTSIDER`.
+const PERSON: i64 = 77;
+const PERSONS_ACCOUNT: i64 = 2;
 // Two supervisors standing in `GROUP` by their accounts, and one that does not answer it.
 const CALLED: &str = "agent-b";
 const OUTSIDER: &str = "agent-c";
@@ -496,7 +499,7 @@ async fn stood_to_hush() -> (Scratch, Router, Arc<StandInChat>, Standing, TempDi
     StandInChat::new("road-a")
       .holding(&[ROOM, GROUP])
       .privating(OTHER, OWNER)
-      .privating(SOMEONES, 77)
+      .privating(SOMEONES, PERSON)
       .owners(OWNER)
       .agent_in(OTHER, SERVICE_ACCOUNT)
       .agent_in(SOMEONES, CALLED_ACCOUNT)
@@ -528,7 +531,12 @@ async fn stood_to_hush() -> (Scratch, Router, Arc<StandInChat>, Standing, TempDi
     "accounts".to_owned(),
     json!([{ "service": "road-a", "number": CALLED_ACCOUNT.to_string() }]),
   );
-  standing.agency.registering([default, called].to_vec());
+  let mut owned = registration(OUTSIDER, OUTSIDER, vec![OUTSIDER], None);
+
+  owned.row.insert("role".to_owned(), json!("chat"));
+  owned.row.insert("ownerAccount".to_owned(), json!(PERSONS_ACCOUNT));
+  standing.agency.registering([default, called, owned].to_vec());
+  standing.web.linking(PERSON, PERSONS_ACCOUNT.to_string());
   standing.web.admin(KEEPER.to_string());
 
   for (room, sender) in [(OTHER, OWNER), (GROUP, CALLED_ACCOUNT), (SOMEONES, CALLED_ACCOUNT)] {
@@ -641,4 +649,27 @@ async fn the_services_own_account_answers_no_one_elses_one_to_one_while_the_serv
   let answering: Vec<String> = answering.into_iter().map(|one| one.name).collect();
 
   assert!(!answering.iter().any(|name| name == CALLED), "{answering:?}");
+}
+
+#[tokio::test]
+async fn a_file_for_another_persons_one_to_one_is_handed_whether_or_not_the_service_is_silent() {
+  let (scratch, port, road, standing, data) = stood_to_hush().await;
+  let caption = Some("The report.");
+
+  for hushed in [false, true] {
+    if hushed {
+      silenced(&road, &standing, SOMEONES).await;
+    }
+
+    let (status, answer) = asked(&port, "/sends", a_file(AGENT, SOMEONES, &data, caption)).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer:?}");
+    assert!(answer["handed"].as_i64().is_some(), "silent {hushed}: {answer:?}");
+  }
+
+  let to: Vec<String> = orders(&scratch).await.into_iter().map(|order| order.0).collect();
+
+  // The two orders say the same, so the second stands as the first.
+  assert_eq!(to, [OUTSIDER]);
+  assert!(road.sent().is_empty() && standing.taken.says().is_empty(), "nothing reached the room");
 }

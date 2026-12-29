@@ -1133,8 +1133,11 @@ fn said_group_answerer(chat_id: i64, answerers: &[Designated], whose: &str) {
 pub async fn private_answerer(
   receiver: &Receiver,
   chat_id: i64,
+  asked: Asked,
 ) -> Result<Option<Designated>, NotReceived> {
-  let room = receiver.roads().room_facts(chat_id).await?;
+  let (_, Some(room)) = read_for(receiver, chat_id, asked).await? else {
+    return Ok(None);
+  };
   let Some(user) = one_to_one_user(receiver, room).await? else {
     return Ok(None);
   };
@@ -1199,11 +1202,11 @@ pub async fn answers(
   let named = named_designated(receiver, chat_id, asked).await?;
 
   if named.is_empty() {
-    if let Some(owner) = private_answerer(receiver, chat_id).await? {
+    if let Some(owner) = private_answerer(receiver, chat_id, asked).await? {
       return Ok(owner.name == agent);
     }
 
-    if unanswered_group(receiver, chat_id).await? {
+    if unanswered_group(receiver, chat_id, asked).await? {
       return Ok(false);
     }
 
@@ -1236,11 +1239,32 @@ pub async fn takes(
   Ok(default_designated(receiver).await?.name == agent)
 }
 
-// Whether a room naming nobody is a chat service's group room, which nobody answers then.
-async fn unanswered_group(receiver: &Receiver, chat_id: i64) -> Result<bool, NotReceived> {
-  let room = receiver.roads().room_facts(chat_id).await?;
+// Whether a room naming nobody is a chat service's group room, which nobody answers then; so is one whose silent
+// service never said what it is.
+async fn unanswered_group(receiver: &Receiver, chat_id: i64, asked: Asked) -> Result<bool, NotReceived> {
+  let (road, room) = read_for(receiver, chat_id, asked).await?;
 
-  Ok(group_room(room) && on_chat_service(receiver, chat_id).await?)
+  Ok(matches!(road, Some(crate::roads::Road::Service(_))) && room.is_none_or(group_room))
+}
+
+// A room's own road and facts as `asked` reads them: a send reads a silent service's room by what it last said,
+// and has no facts where it never said.
+async fn read_for(
+  receiver: &Receiver,
+  chat_id: i64,
+  asked: Asked,
+) -> Result<(Option<crate::roads::Road>, Option<Room>), NotReceived> {
+  let roads = receiver.roads();
+  let road = match asked {
+    Asked::Send => roads.answering(chat_id, None).await?,
+    _ => roads.own(chat_id).await?,
+  };
+  let facts = match (&road, asked) {
+    (Some(crate::roads::Road::Service(key)), Asked::Send) => roads.send_facts(key, chat_id).await?,
+    _ => Some(roads.room_facts(chat_id).await?),
+  };
+
+  Ok((road, facts))
 }
 
 /// The first of the rooms given, in their order, that the agent answers; none where it answers none of them.
@@ -1301,7 +1325,7 @@ pub async fn voice_of(receiver: &Receiver, chat_id: i64, asked: Asked) -> Result
     return Ok(if named.contains(&default.name) { default.name } else { first.clone() });
   }
 
-  Ok(match private_answerer(receiver, chat_id).await? {
+  Ok(match private_answerer(receiver, chat_id, asked).await? {
     Some(owner) => owner.name,
     None => default.name,
   })
