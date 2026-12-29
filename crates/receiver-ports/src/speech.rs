@@ -145,6 +145,16 @@ pub struct Conversion {
   /// The first thing the check finds in the converted words.
   #[serde(default)]
   pub found: Option<String>,
+  /// How each sentence of the written text closes, in order; empty for a language with no speech levels told.
+  #[serde(default)]
+  pub closings: Vec<Closing>,
+}
+
+/// One sentence's close: the word it ends on and whether that speaks politely.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Closing {
+  pub word: String,
+  pub polite: bool,
 }
 
 /// One word the conversion left, whole as the line wrote it.

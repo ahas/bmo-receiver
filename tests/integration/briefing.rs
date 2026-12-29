@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use sha2::{Digest, Sha256};
+
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -284,7 +286,7 @@ async fn line(scratch: &Scratch, message_id: i64, agent: Option<&str>, sender: &
   scratch
     .run(
       r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via", "agent_name")
-         VALUES ($1, $2, 7, $4, 1760000000000, 'The backup finished. Nothing else changed.', 'road-a', $3)"#,
+         VALUES ($1, $2, 7, $4, 1760000000000, '- The backup finished. Nothing else changed.', 'road-a', $3)"#,
       vec![ROOM.into(), message_id.into(), agent.map(str::to_owned).into(), sender.into()],
     )
     .await;
@@ -325,7 +327,7 @@ async fn a_lines_full_reading_is_launched_once_then_answered_as_it_stands_and_re
   );
   assert_eq!(briefed[0].title, None, "a full reading has no title");
   assert_eq!(briefed[0].emotion, None, "a line spoken as it stands has no emotion");
-  assert_eq!(briefed[0].text, "The backup finished. Nothing else changed.", "the line as it stands");
+  assert_eq!(briefed[0].text, "- The backup finished. Nothing else changed.", "the line as it stands");
 
   let (_, again) = post(&front, &reading(11), json!({})).await;
 
@@ -356,7 +358,7 @@ async fn a_lines_full_reading_is_launched_once_then_answered_as_it_stands_and_re
   let relaunched = &front.standing.voice.briefed()[1];
 
   assert_eq!((relaunched.kind.as_str(), relaunched.message_id), ("full", Some(11)));
-  assert_eq!(relaunched.text, "The backup finished. Nothing else changed.");
+  assert_eq!(relaunched.text, "- The backup finished. Nothing else changed.");
 }
 
 #[tokio::test]
@@ -378,7 +380,7 @@ async fn a_line_with_nothing_to_say_is_read_as_silent() {
 async fn a_full_reading_says_a_spoken_line_without_its_mark_and_a_written_one_whole() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
-  let marked = format!("{} Spoken or written.", ROADS.marks.voice);
+  let marked = format!("{} Spoken or `written`.", ROADS.marks.voice);
 
   front.standing.agency.registering(vec![voiced(Some(VOICE))]);
 
@@ -402,7 +404,7 @@ async fn a_full_reading_says_a_spoken_line_without_its_mark_and_a_written_one_wh
 
   assert_eq!(
     read,
-    ["Spoken or written.".to_owned(), marked.clone()],
+    ["Spoken or `written`.".to_owned(), marked.clone()],
     "an agency not there, both as written"
   );
 
@@ -536,10 +538,12 @@ async fn a_notice_round_of_the_owners_chat_has_its_lines_opening_spoken_once_its
     owner.session.prompts().len() == 1 && owner.session.working()
   })
   .await;
-  let said =
-    tokio::time::timeout(Duration::from_secs(5), sent(&owner, OWNER, say("The nightly backup finished.")))
-      .await
-      .expect("the say answers while the notice round works, asking the session for no round of its own");
+  let said = tokio::time::timeout(
+    Duration::from_secs(5),
+    sent(&owner, OWNER, say("- The nightly backup finished.")),
+  )
+  .await
+  .expect("the say answers while the notice round works, asking the session for no round of its own");
 
   assert!(said.get("refusal").is_none(), "the notice round says its line: {said}");
   owner.session.let_go();
@@ -703,7 +707,7 @@ async fn a_notice_round_whose_new_messages_hold_only_the_services_own_line_is_su
 
 #[tokio::test]
 async fn a_lines_full_reading_is_made_from_the_lines_own_words_without_waking_the_session() {
-  const LINE: &str = "Backup: done (2/2 disks, 0 errors).";
+  const LINE: &str = "- Backup: done (2/2 disks, 0 errors).";
 
   let owner = Owner::new(StandInSession::new("agent-a@agent", "unused"), Some(VOICE)).await;
 
@@ -1178,8 +1182,8 @@ async fn in_whole_mode_a_full_brief_of_any_line_plays_as_a_summary_and_is_not_re
 #[tokio::test]
 async fn lines_left_unscripted_in_whole_mode_are_each_read_whole_in_order() {
   let owner = held_notice_round(true).await;
-  let first = "The nightly backup of every disk finished. Nothing else changed.";
-  let second = "The disk is half full. It was emptier yesterday.";
+  let first = "- The nightly backup of every disk finished. Nothing else changed.";
+  let second = "- The disk is half full. It was emptier yesterday.";
 
   said(&owner, first).await;
   said(&owner, second).await;
@@ -3238,14 +3242,14 @@ async fn a_new_line_s_words_are_made_ahead_in_a_room_the_button_was_pressed_in()
 
   narrating(&owner.standing, &["The first.", "The second."]);
 
-  let first = said(&owner, "| one |").await;
+  let first = said(&owner, "- one").await;
 
   spoken_words(&owner.standing.receiver, OWNER, first)
     .await
     .expect("the first line's words");
   noted(&owner.scratch).await;
 
-  let second = said(&owner, "| two |").await;
+  let second = said(&owner, "- two").await;
 
   until("the second line's words made", || narrated() == 2).await;
 
@@ -3318,7 +3322,7 @@ async fn a_reading_stops_waiting_for_late_words_and_they_are_kept_once_they_come
 
   reading(&hurried, ROOM, 11).await.expect("a reading of the line as written");
 
-  assert_eq!(front.standing.voice.briefed()[0].text, "The backup finished. Nothing else changed.");
+  assert_eq!(front.standing.voice.briefed()[0].text, "- The backup finished. Nothing else changed.");
   front.standing.agency.narrator_held.send_replace(false);
 
   tokio::time::timeout(Duration::from_secs(20), async {
@@ -3330,4 +3334,38 @@ async fn a_reading_stops_waiting_for_late_words_and_they_are_kept_once_they_come
   .expect("the late words kept");
 
   assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn words_kept_under_the_earlier_rules_are_made_anew_and_their_row_stands() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  narrating(&front.standing, &["Disk one is full."]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  scratch
+    .run(r#"UPDATE "messages" SET "text" = '- disk one is full' WHERE "message_id" = 11"#, vec![])
+    .await;
+
+  // The hash of the text alone, under no language held, as words were first kept.
+  let earlier: String = Sha256::digest("\0- disk one is full")
+    .iter()
+    .map(|byte| format!("{byte:02x}"))
+    .collect();
+
+  scratch
+    .run(
+      r#"INSERT INTO "spoken_line_words" ("chat_id", "message_id", "said_hash", "words", "at")
+         SELECT "chat_id", "message_id", $1, 'Stale words.', 0 FROM "messages" WHERE "message_id" = 11"#,
+      vec![earlier.into()],
+    )
+    .await;
+  launch(&front, 11, 1).await;
+
+  assert_eq!(front.standing.voice.briefed()[0].text, "Disk one is full.");
+  assert_eq!(
+    scratch.texts(r#"SELECT "words" FROM "spoken_line_words" ORDER BY "at""#).await,
+    ["Stale words.", "Disk one is full."]
+  );
 }

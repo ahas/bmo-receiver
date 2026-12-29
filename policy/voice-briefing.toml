@@ -24,7 +24,8 @@ aloud_within_ms = 30000
 # that came too late for one asker are kept for the next.
 aloud_made_within_ms = 120000
 
-# How long a person who pressed a line's sound button waits for its words before the line is said as written.
+# How long a person who pressed a line's sound button waits for its words before they are taken as far as they are
+# worded, the rest as written.
 button_within_ms = 20000
 
 # How many days after a sound button was pressed in a room the words of each new line there that no agent wrote a
@@ -38,7 +39,9 @@ made_ahead_days = 14
 # `shaped_word` writes it where it holds figures, each run of its letters as `sounded_letters`. `readings_note`
 # names the figures the engine reads two ways. `changed_note` goes with a second asking over the text, where an
 # answer did not keep its figures or item numbers (`{words}`). `read_back_note` goes alone with an answer whose
-# figures are spelled out, to have them in digits again.
+# figures are spelled out, to have them in digits again. `polite_note` or `casual_note` goes with every asking over
+# a text whose sentences all close one way, and `speech_note` with a second asking over the text where an answer
+# changed that, dropped a closing word or repeated a sentence (`{words}`).
 figures_note = "Figures: every figure stays in digits as the text writes it, one joined to letters too. Of such a word only the letters are written as they sound, a space between them and the figure where the letters come first: 24TB is 24 and the unit's name, H2.1 is the letter's name, a space and 2.1."
 first_unread_note = "The voice cannot read these words: {words}. Where you say them, write them as they sound in the letters of the language spoken. The same holds for any word of an address, a path or code you choose to say."
 first_refused_note = "The voice refuses the text: {why} Where you say a part it names, write it out as a native speaker of the language says it aloud, in that language's own letters and with its own number words. Every other figure stays in digits."
@@ -49,6 +52,10 @@ sounded_letters = "<{letters} as it sounds>"
 readings_note = "Each of these figures has two readings: {words}. Write the one the sentence means."
 changed_note = "An earlier answer did not keep these as the text writes them: {words}. Keep the value of every figure of the text and every item number, and add none the text does not hold."
 read_back_note = "The words are already said aloud. Write each number they say in words in digits, a month said by its name as its number too, so that a date stands as 2030-01-05, and change nothing else."
+
+polite_note = "Every sentence of the text is in polite speech, so every sentence you say is, one made from a heading, a table or a list too."
+casual_note = "Every sentence of the text is in casual speech, so every sentence you say is, one made from a heading, a table or a list too."
+speech_note = "An earlier answer did not keep how the text speaks, here: {words}. Say every sentence of the text in its speech level, ending as it does, and no more often than the text says it."
 
 # What an agent is told when words it asked to have said aloud stand as text instead (docs/voiced-notices.md,
 # 「An answer said aloud」). `{reason}` is why.

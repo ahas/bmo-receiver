@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use bmo_receiver::chat::aloud::{Draft, Unsaid, rules, worded};
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
-use receiver_ports::speech::SpeechEngine;
+use receiver_ports::speech::{Closing, SpeechEngine};
 use room_calls::output_language::Language;
 
 use crate::integration::common::Scratch;
@@ -102,7 +102,7 @@ async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_a
 
   *front.standing.voice.unread.lock().unwrap() = vec!["nightly".to_owned()];
 
-  assert_eq!(said(&front, "build: done", false, LONG).await, "The build is for the night.");
+  assert_eq!(said(&front, "- build: done", false, LONG).await, "The build is for the night.");
 
   let asked = front.standing.agency.narrated.lock().unwrap().clone();
 
@@ -120,7 +120,7 @@ async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_a
 
   let unsaid = Unsaid {
     agent: AGENT,
-    text: "build: done",
+    text: "- build: done",
     language: Some(Language::English),
     spoken: false,
     voice: "voice-a",
@@ -137,6 +137,16 @@ struct Korean {
   answer: String,
   left: Vec<String>,
   figures: Figures,
+  speech: Vec<Spoken>,
+}
+
+#[derive(serde::Deserialize)]
+struct Spoken {
+  written: String,
+  written_closes: Vec<Closing>,
+  answer: String,
+  answer_closes: Vec<Closing>,
+  stands: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -238,6 +248,7 @@ async fn a_figure_an_answer_garbles_leaves_the_text_as_written() {
   let front = front(&scratch, &[&lines.garbled, &lines.garbled]).await;
 
   assert_eq!(said_in(Language::Korean, &front, &lines.numbered, false, LONG).await, lines.numbered);
+  assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -350,16 +361,16 @@ async fn only_figures_of_code_and_paths_may_go_and_a_fraction_keeps_its_zeros() 
   let front = front(&scratch, &[]).await;
 
   for (written, answer, stands) in [
-    ("v2.4.1 keeps 40GB of logs.", "The new build keeps forty gigabytes of logs.", false),
-    ("It copies at 40MB/s.", "It copies fast.", false),
-    ("It runs on A100/H100.", "It runs on both cards.", false),
+    ("- v2.4.1 keeps 40GB of logs.", "The new build keeps forty gigabytes of logs.", false),
+    ("- It copies at 40MB/s.", "It copies fast.", false),
+    ("- It runs on A100/H100.", "It runs on both cards.", false),
     (
       "Run `make step3` over src/v2/a.rs\n\n```\nretry 5\n```",
       "Run the build over the source.",
       true,
     ),
-    ("v1.02 is out.", "Version 1.02 is out.", true),
-    ("It took 1.05 seconds.", "It took 1.5 seconds.", false),
+    ("- v1.02 is out.", "Version 1.02 is out.", true),
+    ("- It took 1.05 seconds.", "It took 1.5 seconds.", false),
   ] {
     front
       .standing
@@ -370,8 +381,10 @@ async fn only_figures_of_code_and_paths_may_go_and_a_fraction_keeps_its_zeros() 
       .extend([answer.to_owned(), answer.to_owned()]);
 
     let expected = if stands { answer } else { written };
+    let before = front.standing.agency.narrated.lock().unwrap().len();
 
     assert_eq!(said(&front, written, false, LONG).await, expected, "{written}");
+    assert!(front.standing.agency.narrated.lock().unwrap().len() > before, "{written}");
     front.standing.agency.narrations.lock().unwrap().clear();
   }
 }
@@ -395,11 +408,74 @@ async fn an_item_number_that_labels_a_link_is_held_as_one() {
 
 #[tokio::test]
 async fn an_item_number_written_another_way_is_asked_once_more_and_its_answer_still_said() {
-  const LINE: &str = "Task#12 is done.";
+  const LINE: &str = "# Task#12 is done.";
   let scratch = Scratch::new().await;
   let front = front(&scratch, &["Task 12 is done.", "Task#12 is now done.", "Task 12 is done."]).await;
 
   assert_eq!(said(&front, LINE, false, LONG).await, "Task#12 is now done.");
   assert!(front.standing.agency.narrated.lock().unwrap()[1].note.contains("Task#12"));
   assert_eq!(said(&front, LINE, false, LONG).await, "Task 12 is done.");
+}
+
+#[tokio::test]
+async fn an_answer_that_changes_how_the_text_speaks_is_asked_once_more_and_then_not_used() {
+  for line in korean().speech {
+    let scratch = Scratch::new().await;
+    let front = front(&scratch, &[&line.answer, &line.answer]).await;
+    let note = if line.written_closes[0].polite {
+      &VOICE_BRIEFING.polite_note
+    } else {
+      &VOICE_BRIEFING.casual_note
+    };
+
+    front
+      .standing
+      .voice
+      .closings
+      .lock()
+      .unwrap()
+      .extend([(line.written.clone(), line.written_closes), (line.answer.clone(), line.answer_closes)]);
+
+    let said = said_in(Language::Korean, &front, &line.written, false, LONG).await;
+    let asked = front.standing.agency.narrated.lock().unwrap().clone();
+    let (expected, askings) = if line.stands { (&line.answer, 1) } else { (&line.written, 2) };
+
+    assert_eq!((&said, asked.len()), (expected, askings), "{}", line.answer);
+    assert!(asked[0].note.contains(note), "{}", asked[0].note);
+  }
+}
+
+#[tokio::test]
+async fn a_plain_line_is_said_as_written_without_the_narrator_and_markup_or_an_unread_word_asks_it() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[]).await;
+  let asked = || front.standing.agency.narrated.lock().unwrap().len();
+
+  *front.standing.voice.unread.lock().unwrap() = vec!["nightly".to_owned()];
+
+  let plain = "The **backup** finished.\n\nNothing else changed.";
+
+  assert_eq!(said(&front, plain, false, LONG).await, plain);
+  assert_eq!(asked(), 0);
+
+  for written in ["- done", "# Done", "Run `make`.", "See https://example.test/7", "The nightly is done."] {
+    let before = asked();
+
+    said(&front, written, false, LONG).await;
+
+    assert_eq!(asked(), before + 1, "{written}");
+  }
+}
+
+#[tokio::test]
+async fn a_text_stopped_waiting_for_holds_the_parts_already_worded() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["The first part, said."]).await;
+  let written = format!("# One\n\n{}\n\n# Two\n\n{}", "alpha ".repeat(150), "bravo ".repeat(150));
+
+  *front.standing.agency.narrator_stuck_on.lock().unwrap() = Some("bravo".to_owned());
+
+  let said = said(&front, &written, false, Duration::from_secs(2)).await;
+
+  assert!(said.starts_with("The first part, said.") && said.ends_with("bravo "), "{said}");
 }

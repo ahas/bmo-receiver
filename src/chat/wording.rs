@@ -41,7 +41,10 @@ impl Making {
 
   /// The words the work came to within `bound`, else as far as it has got.
   pub async fn within(&self, bound: Duration) -> String {
-    tokio::time::timeout(bound, self.made()).await.unwrap_or_else(|_| self.draft.text())
+    tokio::time::timeout(bound, self.made()).await.unwrap_or_else(|_| {
+      eprintln!("words took too long: they are taken as far as they are worded");
+      self.draft.text()
+    })
   }
 }
 

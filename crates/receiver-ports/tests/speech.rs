@@ -149,6 +149,7 @@ async fn a_lines_spoken_words_are_put_to_the_engine_s_check_and_its_refusal_come
       language: "en".to_owned(),
       left: vec![],
       found: None,
+      closings: vec![],
     })
   );
 

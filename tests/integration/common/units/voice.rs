@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 
+use receiver_ports::speech::Closing;
+
 use super::*;
 
 /// One learning the stand-in voice engine was asked: the key, the talk, the utterances and the consent.
@@ -31,6 +33,8 @@ pub struct StandInVoice {
   pub unread: Mutex<Vec<String>>,
   /// Both readings of a word it leaves, where it has two.
   pub readings: Mutex<HashMap<String, Vec<String>>>,
+  /// How the sentences of a text it converts close, by the text put to it.
+  pub closings: Mutex<HashMap<String, Vec<Closing>>>,
   /// Whether `refusing` refuses only a line that holds a figure.
   pub refusing_figures: AtomicBool,
   /// Set by a test, the check refuses only a line that carries no spoken words.
@@ -110,6 +114,7 @@ impl StandInVoice {
       refusing: Mutex::default(),
       unread: Mutex::default(),
       readings: Mutex::default(),
+      closings: Mutex::default(),
       refusing_figures: AtomicBool::new(false),
       refusing_unspoken: AtomicBool::default(),
       knowing_no_alerts: AtomicBool::default(),
@@ -297,6 +302,7 @@ impl SpeechEngine for StandInVoice {
             })
             .collect(),
           found: None,
+          closings: self.closings.lock().unwrap().get(&conversion.text).cloned().unwrap_or_default(),
         }),
       }
     })

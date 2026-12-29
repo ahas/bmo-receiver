@@ -1,5 +1,5 @@
 # Made-up lines the narration is tried on in Korean: words in Hangul alone that the engine leaves as written.
-written = "이번 일은 Task#12 에서 끝났어."
+written = "- 이번 일은 Task#12 에서 끝났어."
 answer = "이번 일은 Task#12 에서 다 끝났어."
 left = ["이번", "Task"]
 
@@ -11,7 +11,7 @@ kept = "세 번 눌렀고 3개 남았어. 40기가바이트를 비웠어."
 other_value = "네 번 눌렀고 3개 남았어. 40기가바이트를 비웠어."
 longer_number = "열세 번 눌렀고 3개 남았어. 40기가바이트를 비웠어."
 latin = "세 번 눌렀고 3개 남았어. 40GB를 비웠어."
-numbered = "접수한 건 4821 이야."
+numbered = "- 접수한 건 4821 이야."
 garbled = "접수한 건 사팔이일 이야."
 two_ways = "3번"
 left = ["3번", "40GB를"]
@@ -21,3 +21,40 @@ again_word = "2번"
 again_readings = ["두번", "이번"]
 again_dropped = "이번 배포에서 멈췄어."
 again_said = "이번 배포에서 두 번 멈췄어."
+
+# Made-up lines whose speech level an answer has to keep, each with how the engine says its sentences and its
+# answer's close; `stands` where the answer may be said.
+[[speech]]
+written = "## 알림\n\n백업은 끝났어. 오류는 없었어."
+written_closes = [{ word = "끝났어", polite = false }, { word = "없었어", polite = false }]
+answer = "알림이야. 백업은 끝났어요. 오류는 없었어."
+answer_closes = [{ word = "알림이야", polite = false }, { word = "끝났어요", polite = true }, { word = "없었어", polite = false }]
+stands = false
+
+[[speech]]
+written = "## 알림\n\n백업은 끝났습니다. 오류는 없었습니다."
+written_closes = [{ word = "끝났습니다", polite = true }, { word = "없었습니다", polite = true }]
+answer = "백업은 끝났습니다. 오류는 없었습니다. 다 됐어."
+answer_closes = [{ word = "끝났습니다", polite = true }, { word = "없었습니다", polite = true }, { word = "됐어", polite = false }]
+stands = false
+
+[[speech]]
+written = "## 알림\n\n백업은 끝났어. 오류는 없었어."
+written_closes = [{ word = "끝났어", polite = false }, { word = "없었어", polite = false }]
+answer = "백업은 끝났어. 백업은 끝났어. 오류는 없었어."
+answer_closes = [{ word = "끝났어", polite = false }, { word = "끝났어", polite = false }, { word = "없었어", polite = false }]
+stands = false
+
+[[speech]]
+written = "## 알림\n\n백업은 끝났어. 오류는 없었어."
+written_closes = [{ word = "끝났어", polite = false }, { word = "없었어", polite = false }]
+answer = "백업은 끝났어."
+answer_closes = [{ word = "끝났어", polite = false }]
+stands = false
+
+[[speech]]
+written = "## 점검 결과\n\n서버는 괜찮습니다."
+written_closes = [{ word = "괜찮습니다", polite = true }]
+answer = "점검 결과. 서버는 괜찮습니다."
+answer_closes = [{ word = "결과", polite = false }, { word = "괜찮습니다", polite = true }]
+stands = true

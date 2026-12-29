@@ -1,7 +1,7 @@
 //! The words a text is said in (docs/voiced-notices.md, 「The words a text is said in」): a text written for the eye
 //! asked of the agency's narrator in the writing rules of the `speak` and `brief` manual with the letters the engine
-//! cannot read named, and asked once more where the answer still cannot stand. No answer is kept whose figures are
-//! not the text's.
+//! cannot read named, and asked once more where the answer still cannot stand. No answer is kept whose figures or
+//! speech level are not the text's, and a part that can be said as written is not asked at all.
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -14,11 +14,12 @@ use receiver_policy::fill_marks;
 use receiver_policy::scripts::{SCRIPTS, holds_any};
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::speech::{Conversion, LeftWord, NewConversion, SpeechEngine};
+use receiver_ports::speech::{Closing, Conversion, LeftWord, NewConversion, SpeechEngine};
 use room_calls::output_language::{Language, foreign};
 
 use super::briefing::cut;
 use super::output_language::spoken_code;
+use super::speech_kept::{level_of, markup, speech_faults};
 use crate::accounts::{Concerned, concerned_with};
 use crate::receiver::Receiver;
 
@@ -112,13 +113,32 @@ pub async fn worded(
 
   draft.parts().clone_from(&parts);
 
-  let work = join_all(
-    parts
-      .iter()
-      .enumerate()
-      .filter(|(_, part)| !part.trim().is_empty())
-      .map(|(at, part)| word(receiver, engine, unsaid, owner, part.trim(), (draft, at))),
-  );
+  let marked = markup(unsaid.text);
+  let work = async {
+    // The level is the whole text's; a text of one part reads it off that part.
+    let level = if parts.len() > 1 {
+      match read(engine, unsaid, unsaid.text).await {
+        Reading::Read { closings, .. } => Some(level_of(&closings)),
+        _ => Some(None),
+      }
+    } else {
+      None
+    };
+    let mut end = 0;
+    let works = parts.iter().enumerate().filter_map(|(at, part)| {
+      let start = end;
+
+      end += part.len();
+
+      let plain = !part.contains("://") && !marked.iter().any(|mark| mark.start < end && start < mark.end);
+      let whole = Whole { level, plain };
+
+      (!part.trim().is_empty())
+        .then(|| word(receiver, engine, unsaid, owner, part.trim(), whole, (draft, at)))
+    });
+
+    join_all(works).await
+  };
 
   match tokio::time::timeout(Duration::from_millis(VOICE_BRIEFING.aloud_made_within_ms), work).await {
     Ok(parts) => parts.into_iter().all(|whole| whole),
@@ -129,9 +149,21 @@ pub async fn worded(
   }
 }
 
-// What the engine makes of a text before or after it is narrated.
+// What the whole text tells of one of its parts.
+#[derive(Clone, Copy)]
+struct Whole {
+  // The speech level of the whole text, where it was read apart from the part.
+  level: Option<Option<bool>>,
+  // Whether the part holds no markup or address.
+  plain: bool,
+}
+
+// What the engine makes of a text before or after it is narrated, `left` being the words no voice reads.
 enum Reading {
-  Read(Vec<LeftWord>),
+  Read {
+    left: Vec<LeftWord>,
+    closings: Vec<Closing>,
+  },
   Refused(String),
   Unchecked,
 }
@@ -147,7 +179,10 @@ async fn read(engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Read
   };
 
   match engine.convert(&asked).await {
-    Ok(conversion) => Reading::Read(unreadable(&conversion).cloned().collect()),
+    Ok(conversion) => Reading::Read {
+      left: unreadable(&conversion).cloned().collect(),
+      closings: conversion.closings,
+    },
     Err(PortFailure::Answered {
       answer: Some(refused),
       ..
@@ -156,6 +191,40 @@ async fn read(engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Read
       eprintln!("a line of {} goes on unchecked by the voice engine: {why}", unsaid.agent);
       Reading::Unchecked
     }
+  }
+}
+
+// What an answer on a part is held to.
+struct Held<'a> {
+  written: &'a str,
+  numbered: Vec<String>,
+  left: Vec<LeftWord>,
+  closings: Vec<Closing>,
+  level: Option<bool>,
+}
+
+impl Held<'_> {
+  fn strayed(&self, answer: &str, taken: &Reading) -> Strayed {
+    let said = match taken {
+      Reading::Read { closings, .. } => closings.as_slice(),
+      _ => &[],
+    };
+
+    Strayed {
+      speech: speech_faults((self.written, &self.closings), (answer, said), self.level),
+      ..strayed(self.written, answer, &self.numbered, &self.left)
+    }
+  }
+
+  // Whether what an answer's speech is held to could be told from the engine's reading of it.
+  fn judged(&self, taken: &Reading) -> bool {
+    self.closings.is_empty() || matches!(taken, Reading::Read { .. })
+  }
+
+  fn level_note(&self) -> Option<&'static String> {
+    self
+      .level
+      .map(|polite| if polite { &VOICE_BRIEFING.polite_note } else { &VOICE_BRIEFING.casual_note })
   }
 }
 
@@ -168,12 +237,17 @@ async fn word(
   unsaid: Unsaid<'_>,
   owner: Option<i64>,
   written: &str,
+  whole: Whole,
   (draft, at): (&Draft, usize),
 ) -> bool {
   // Words already said aloud are not held to the shape of their item numbers.
   let numbered = if unsaid.spoken { vec![] } else { items(written) };
-  let (mend, left) = match read(engine, unsaid, written).await {
-    Reading::Read(left) => {
+  let (mend, left, closings) = match read(engine, unsaid, written).await {
+    Reading::Read { left, closings } => {
+      if !unsaid.spoken && whole.plain && sayable(written, &numbered, &left) {
+        return true;
+      }
+
       let note = if unsaid.spoken {
         &VOICE_BRIEFING.unread_note
       } else {
@@ -185,38 +259,62 @@ async fn word(
         return true;
       }
 
-      (mend, left)
+      (mend, left, closings)
     }
     Reading::Refused(why) => {
       return spelled(receiver, engine, unsaid, owner, written, &why, (draft, at)).await;
     }
     Reading::Unchecked if unsaid.spoken => return false,
-    Reading::Unchecked => (None, vec![]),
+    Reading::Unchecked => (None, vec![], vec![]),
   };
-  let note = noted(&[Some(&VOICE_BRIEFING.figures_note), mend.as_ref()]);
+  let level = whole.level.unwrap_or_else(|| level_of(&closings));
+  let held = Held {
+    written,
+    numbered,
+    left,
+    closings,
+    level,
+  };
+  let note = noted(&[Some(&VOICE_BRIEFING.figures_note), mend.as_ref(), held.level_note()]);
   let Some(answer) = narrate(receiver, unsaid, owner, written, &note).await else {
     return false;
   };
-  let off = strayed(written, &answer, &numbered, &left);
+  let taken = read(engine, unsaid, &answer).await;
+  let off = held.strayed(&answer, &taken);
 
   if !off.is_nothing() {
-    let can_stand = off.figures.is_empty();
+    let can_stand = off.holds_the_text() && held.judged(&taken);
 
     if can_stand {
       draft.put(at, &answer);
     }
 
-    let changed = [off.figures, off.items].concat().join(", ");
-    let changed = fill_marks(&VOICE_BRIEFING.changed_note, &[("words", &changed)]);
-    let again = narrate(receiver, unsaid, owner, written, &format!("{note}\n\n{changed}"))
-      .await
-      .filter(|again| strayed(written, again, &numbered, &left).figures.is_empty());
+    let mut note = note;
+
+    for (told, words) in [
+      (&VOICE_BRIEFING.changed_note, [off.figures, off.items].concat()),
+      (&VOICE_BRIEFING.speech_note, off.speech),
+    ] {
+      if !words.is_empty() {
+        note = format!("{note}\n\n{}", fill_marks(told, &[("words", &words.join(", "))]));
+      }
+    }
+
+    let mut again = narrate(receiver, unsaid, owner, written, &note).await;
+
+    if let Some(said) = &again {
+      let taken = read(engine, unsaid, said).await;
+
+      if !(held.judged(&taken) && held.strayed(said, &taken).holds_the_text()) {
+        again = None;
+      }
+    }
 
     if let Some(again) = &again {
       draft.put(at, again);
     } else if !can_stand {
       eprintln!(
-        "a line of {} is not worded for the ear: the answer's figures are not the text's",
+        "a line of {} is not worded for the ear: the answer's figures or speech are not the text's",
         unsaid.agent
       );
       return false;
@@ -225,34 +323,50 @@ async fn word(
     return true;
   }
 
-  draft.put(at, &answer);
+  if held.judged(&taken) {
+    draft.put(at, &answer);
+  }
 
-  let (mend, answer_stands) = match read(engine, unsaid, &answer).await {
-    Reading::Read(unread) => {
+  let (mend, answer_stands) = match taken {
+    Reading::Read { left: unread, .. } => {
       // A figure left in digits is the engine's to read; only letters are asked again.
       let letters: Vec<LeftWord> = unread.into_iter().filter(|word| word.readings.is_empty()).collect();
-      let Some(mend) = mending(&answer, &numbered, &letters, &VOICE_BRIEFING.unread_note) else {
+      let Some(mend) = mending(&answer, &held.numbered, &letters, &VOICE_BRIEFING.unread_note) else {
         return true;
       };
 
-      (noted(&[Some(&VOICE_BRIEFING.figures_note), Some(&mend)]), true)
+      (noted(&[Some(&VOICE_BRIEFING.figures_note), Some(&mend), held.level_note()]), true)
     }
     Reading::Refused(why) => {
-      (noted(&[Some(&fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &why)]))]), false)
+      let mend = fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &why)]);
+
+      (noted(&[Some(&mend), held.level_note()]), false)
     }
     Reading::Unchecked => return false,
   };
-  let again = narrate(receiver, unsaid, owner, &answer, &mend)
-    .await
-    .filter(|again| strayed(written, again, &numbered, &left).is_nothing());
 
-  match again {
-    Some(again) => {
+  if let Some(again) = narrate(receiver, unsaid, owner, &answer, &mend).await {
+    let taken = read(engine, unsaid, &again).await;
+
+    if held.judged(&taken) && held.strayed(&again, &taken).is_nothing() {
       draft.put(at, &again);
-      true
+      return true;
     }
-    None => answer_stands,
   }
+
+  answer_stands
+}
+
+// Whether a part with no markup can be said as it is written: no word outside its item numbers is unread.
+fn sayable(written: &str, numbered: &[String], left: &[LeftWord]) -> bool {
+  let rest = outside(written, numbered);
+
+  !left.iter().any(|word| rest.contains(word.written.as_str()))
+}
+
+// A text with its item numbers taken out.
+fn outside(text: &str, numbered: &[String]) -> String {
+  numbered.iter().fold(text.to_owned(), |rest, item| rest.replace(item, " "))
 }
 
 // A part in a language the engine has no reading rules for, whose figures are spelled out: the answer is read back
@@ -300,7 +414,7 @@ async fn spelled(
 
   draft.put(at, &answer);
 
-  matches!(taken, Reading::Read(_))
+  matches!(taken, Reading::Read { .. })
 }
 
 // The writing rules, with what is to be said after them.
@@ -311,7 +425,7 @@ fn noted(more: &[Option<&String>]) -> String {
 // What the narrator is told of the words of a text the voice cannot read, `note` wording those named by their
 // letters; none where there is nothing to name. Item numbers stay as written.
 fn mending(text: &str, numbered: &[String], left: &[LeftWord], note: &str) -> Option<String> {
-  let rest = numbered.iter().fold(text.to_owned(), |rest, item| rest.replace(item, " "));
+  let rest = outside(text, numbered);
   let (mut letters, mut readings) = (vec![], vec![]);
 
   for word in left.iter().filter(|word| rest.contains(word.written.as_str())) {
@@ -460,15 +574,22 @@ fn items(text: &str) -> Vec<String> {
   found
 }
 
-// Where an answer left its text: the figures dropped or added, and the item numbers not kept as written.
+// Where an answer left its text: the figures dropped or added, the item numbers not kept as written and where it
+// speaks otherwise.
 struct Strayed {
   figures: Vec<String>,
   items: Vec<String>,
+  speech: Vec<String>,
 }
 
 impl Strayed {
   fn is_nothing(&self) -> bool {
-    self.figures.is_empty() && self.items.is_empty()
+    self.holds_the_text() && self.items.is_empty()
+  }
+
+  // Whether the answer may be said, its item numbers aside.
+  fn holds_the_text(&self) -> bool {
+    self.figures.is_empty() && self.speech.is_empty()
   }
 }
 
@@ -530,6 +651,7 @@ fn strayed(text: &str, answer: &str, numbered: &[String], left: &[LeftWord]) -> 
   Strayed {
     figures: changed,
     items: lost,
+    speech: vec![],
   }
 }
 

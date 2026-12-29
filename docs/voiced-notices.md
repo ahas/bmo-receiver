@@ -296,8 +296,9 @@ spoken, and the agent writes what is said with the `brief` tool.
 A line nobody scripted (a summary's opening, a line read whole, a chip's full reading) is not read as the screen
 shows it. It goes through one function (`src/chat/aloud.rs`) before the engine takes it:
 
-1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). The narrator is told
-   of the words left that hold a letter the voice cannot read, by those letters alone, their figures kept, and of
+1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). A part with no
+   unread word outside its item numbers and no address or markup but bold words is said as written. The narrator
+   is told of the words left that hold a letter the voice cannot read, by those letters alone, their figures kept, and of
    each figure the engine reads two ways with both readings. Item numbers, addresses and code are not named.
 2. The text is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in parts of at most
    1,200 characters at once, for the account owning the agent. The note is the section 「How words are said aloud」
@@ -306,6 +307,10 @@ shows it. It goes through one function (`src/chat/aloud.rs`) before the engine t
 3. An answer is held to the text as written: its figures keep their values, none added, and its item numbers their
    shape. Only figures of an address, code or a path may go, and one read two ways may stand as one of its readings.
    A figure or item number off is asked once more; a figure still wrong leaves the text as written.
+   Its speech is held too, by how the engine says each sentence closes (`closings`): where every sentence of the
+   whole text closes at one level, the narrator is told of it and an answer's sentence closing on no word of the
+   text has that level; each closing word of the text stays as often, and no sentence is said more often than the
+   text says it. An answer off in speech is asked once more, then the text stands as written.
 4. Where the answer holds letters the voice cannot read, or the engine refuses it, the narrator is asked once more
    over the answer.
 5. A line the engine refuses for want of reading rules has its figures spelled out, so the answer is read back into
@@ -317,9 +322,9 @@ it, leaving a fenced code block unsaid and taking web addresses out.
 
 The words of one message's text in one language are made by one work, which every road asking for them joins. It
 goes on where its askers leave, bounded by `aloud_made_within_ms` (`policy/voice-briefing.toml`). A briefing and a
-full reading wait `aloud_within_ms` for it and then take it as far as it has got; the sound button waits
-`button_within_ms` and then says the line as written. Words made whole are kept by message and by a hash of the
-text and language they were made from (`spoken_line_words`), so the briefing, the full reading and the sound
+full reading wait `aloud_within_ms` for it and then take it as far as it has got, as the sound button does after
+`button_within_ms`. Words made whole are kept by message and by a hash of the
+text and language they were made from and the edition of the rules they were made under (`spoken_line_words`), so the briefing, the full reading and the sound
 button say the same words and a text is worded once; an edited text is worded anew, and a deleted or edited
 message lets its words go.
 

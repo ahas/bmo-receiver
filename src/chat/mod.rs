@@ -50,6 +50,7 @@ pub mod round_log;
 pub mod runner;
 pub mod shape;
 pub mod situation;
+pub mod speech_kept;
 pub mod spoken;
 pub mod talk;
 pub mod talk_floor;

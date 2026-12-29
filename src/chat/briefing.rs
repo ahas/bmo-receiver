@@ -507,24 +507,19 @@ fn paragraph_ends(text: &str) -> Vec<usize> {
     .collect()
 }
 
-// The offset just past the last sentence that ends inside `head`.
-fn last_sentence_end(head: &str) -> Option<usize> {
-  let mut characters = head.char_indices().peekable();
-  let mut last = None;
-
-  while let Some((at, character)) = characters.next() {
+/// The offsets just past each sentence that ends inside the text: at a full-width end mark, or at another one
+/// followed by white space.
+pub fn sentence_ends(text: &str) -> impl Iterator<Item = usize> + '_ {
+  text.char_indices().filter_map(|(at, character)| {
+    let end = at + character.len_utf8();
     let ends = match character {
       '。' | '？' | '！' => true,
-      '.' | '?' | '!' | '…' => characters.peek().is_some_and(|(_, next)| next.is_whitespace()),
+      '.' | '?' | '!' | '…' => text[end..].starts_with(char::is_whitespace),
       _ => false,
     };
 
-    if ends {
-      last = Some(at + character.len_utf8());
-    }
-  }
-
-  last
+    ends.then_some(end)
+  })
 }
 
 /// The text in consecutive parts of at most `most` characters that join back into it: each cut at a blank line
@@ -550,7 +545,7 @@ pub fn cut(text: &str, most: usize) -> Vec<&str> {
       .find(|end| **end > start && **end <= start + limit)
       .map(|end| end - start)
       .or_else(|| head.rfind('\n').map(|at| at + 1))
-      .or_else(|| last_sentence_end(head))
+      .or_else(|| sentence_ends(head).last())
       .unwrap_or(limit);
 
     parts.push(&rest[..length]);
@@ -759,15 +754,11 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
   let text = match words {
     Words::Kept(kept) => kept,
     Words::ToMake(to_say) => {
-      let written = to_say.text.clone();
       let making = making(receiver, engine, (chat_id, message_id), to_say.clone());
 
       mark_asked(receiver, &making, (chat_id, message_id), &to_say);
 
-      tokio::time::timeout(receiver.button_within(), making.made()).await.unwrap_or_else(|_| {
-        eprintln!("chat {chat_id}: line {message_id} is said as written: its words took too long");
-        written
-      })
+      making.within(receiver.button_within()).await
     }
   };
 

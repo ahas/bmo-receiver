@@ -18,7 +18,8 @@ pub struct VoiceBriefing {
   pub aloud_within_ms: u64,
   /// How long the work making those words goes on, whoever still waits for them, in milliseconds.
   pub aloud_made_within_ms: u64,
-  /// How long the words a sound button asks for are waited for before the line is said as written, in milliseconds.
+  /// How long the words a sound button asks for are waited for before they are taken as far as they are worded,
+  /// in milliseconds.
   pub button_within_ms: u64,
   /// How many days after a sound button's press in a room the words of its new lines are made ahead.
   pub made_ahead_days: i64,
@@ -42,6 +43,12 @@ pub struct VoiceBriefing {
   pub read_back_note: String,
   /// The second asking's note on figures and item numbers an answer changed, `{words}` naming them.
   pub changed_note: String,
+  /// The note on a text whose sentences all speak politely.
+  pub polite_note: String,
+  /// The note on a text whose sentences all speak casually.
+  pub casual_note: String,
+  /// The second asking's note on an answer that changed how the text speaks, `{words}` naming where.
+  pub speech_note: String,
   /// What an agent is told once its spoken words were left written, `{reason}` saying why.
   pub unsaid_notice: String,
 }

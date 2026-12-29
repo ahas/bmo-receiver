@@ -165,6 +165,8 @@ pub struct StandInAgency {
   pub narrations: Mutex<std::collections::VecDeque<String>>,
   /// While it holds true, every ask of the narrator waits to be answered.
   pub narrator_held: tokio::sync::watch::Sender<bool>,
+  /// A text holding it is never answered, where a test sets one.
+  pub narrator_stuck_on: Mutex<Option<String>>,
   // Every session it was asked to end, in order.
   pub ends: Mutex<Vec<String>>,
   /// The events it keeps, as its page of kept events answers them.
@@ -246,6 +248,7 @@ impl StandInAgency {
       narrated: Mutex::default(),
       narrations: Mutex::default(),
       narrator_held: Default::default(),
+      narrator_stuck_on: Mutex::default(),
       ends: Mutex::default(),
       kept: Mutex::default(),
       streams: Mutex::default(),
@@ -416,8 +419,13 @@ impl Agency for StandInAgency {
     });
 
     let mut held = self.narrator_held.subscribe();
+    let stuck = self.narrator_stuck_on.lock().unwrap().as_ref().is_some_and(|on| text.contains(on));
 
     Box::pin(async move {
+      if stuck {
+        std::future::pending::<()>().await;
+      }
+
       // Its sender is this stand-in's own, which outlives the ask.
       let _ = held.wait_for(|held| !held).await;
       let answer = self.narrations.lock().unwrap().pop_front();
