@@ -13,6 +13,9 @@ use crate::{Fault, all};
 
 const MOST_CHARS: usize = 200;
 
+// The head of the name a file of the chat agent's own voice is kept under, which no person gave it.
+const OWN_NAME: &str = "bmo:";
+
 /// The newest conversation message of each of `rooms`, a room holding none left out. What it says is answered only
 /// where `account` is a member of that room.
 pub async fn read(
@@ -113,7 +116,7 @@ fn carried(row: &QueryResult, source: Option<&str>) -> Result<Option<Carried>, F
 
   Ok(Some(Carried {
     kind,
-    name: source.filter(|_| named).map(str::to_owned),
+    name: source.filter(|name| named && !name.starts_with(OWN_NAME)).map(str::to_owned),
   }))
 }
 
