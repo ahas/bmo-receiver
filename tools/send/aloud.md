@@ -96,9 +96,10 @@ at once, in the room `chat` names.
 - `laughs` (required), `cries` (required): every word of `text` and `spoken` that writes laughter or crying, as a
   sound or in letters, exactly as written there; `[]` where there is none. The voice never reads them out: a line of
   laughter alone is laughed where your voice can, and any other is left out of the sound. The room reads them all.
-- `about`: what the words are about, in a few words, saying so where they answer him. Needed where a live talk's
-  own session answers the room, which is handed the words and decides when to tell them; never written by that session itself, and ignored elsewhere.
-- `urgent`: with `about`, `true` where waiting costs him; default: `false`.
+- `about`: what the words are about, in a few words, saying so where they answer him. Optional: where a live talk's
+  own session answers the room, which is handed the words and decides when to tell them, it helps it decide;
+  never written by that session itself, and ignored elsewhere.
+- `urgent`: `true` where waiting costs him, so such a session is told at once; default: `false`.
 - `asIs`: phrases of the words that stay in the language they are in, a translation that was asked for or a quoted
   original, each written exactly as the words hold it; default: none.
 - `chat` (required): the room, by chat id, this round's own included.
@@ -115,11 +116,26 @@ at once, in the room `chat` names.
 2. The answer says the note went out, and under which message number. In a room whose own road is the record it comes as soon
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
    send them again.
-3. In a live talk the answer may say the words are held, because the person spoke before they sounded or said
-   something you had not read. They are kept, not refused: decide as the answer says, with `bmo/held_line` or a new
+3. In a live talk the answer may say the words are held (`held-line`), because the person spoke before they sounded
+   or said something you had not read. They are kept, not refused: decide by what came, with `bmo/held_line` or a new
    `speak`, and never send the same words again.
 
 A sound that is not you speaking (another voice, a sample) is no voice note: it goes out as a file, with `bmo/file`.
+
+### Stopped
+
+An answer without `isError` that opens `[held back: <code>]` was stopped on purpose. It is no failure, and
+nothing went out: never take it as sent. With `held-line` the words are kept, not dropped: they sound as they
+stand unless you decide otherwise, so never send them again.
+
+| Stopped | What to do |
+|---|---|
+| `[held back: held-line] Held, unheard: ...` | Decide by what came, with `bmo/held_line` or a new `speak`, and never send the same words again. |
+| `[held back: new-words] nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. In a live talk `speak` is seldom stopped this way: it is held instead. |
+| `[held back: overtaken] nothing was sent: <agent> was reset after this round began ...` | End the round. Make no other call. |
+| `[held back: quiet] this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
+| `[held back: closing] this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
+| `[held back: no-round] nothing was sent: no round of <agent> that can speak stands in the room <room> now ...` | Do not call again in this turn. End it, and say the words in your next round. |
 
 ### Refusals
 
@@ -127,11 +143,8 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 
 | Refusal | What to do |
 |---|---|
-| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. In a live talk `speak` is seldom refused this way: it is held, as above. |
-| `a live talk in this room is answered by its own session ...` | Call again with `about`. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as the words hold it, or drop it. |
-| `... was reset after this round began ...` | End the round. Make no other call. |
 | `... no reading rules, and the line holds what must be written out: ...` | Write the whole line in `spoken` as it sounds in that language, naming `language`, and call again. |
 | `no engine of the voice <name> can sound the language <tag>` | Answer in writing, and say plainly that your voice does not speak that language. |
 | `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as the conversion says it or in the language's own letters, and call again. |
@@ -144,9 +157,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `<agent> has no voice of its own ...`, `no voice engine is named ...` | Answer in writing, and say plainly that your voice is not available. |
 | `the road <road> does not perform ...` | This road carries no voice note. Answer in writing, and say plainly that this road does not carry your voice. |
 | `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | Your words stand in the room, without the sound or unseen by a chat service. Do not repeat them. Say what did not arrive and why. |
-| `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
-| `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
-| `nothing was sent: no round of <agent> that can speak stands in the room <room> now ...` | Do not call again in this turn. End it, and say the words in your next round. |
 | `ERROR: ...` | Answer in writing. |
 
 ## bmo/brief
@@ -210,6 +220,15 @@ Where your voice briefings are held to one language, write `text` and `title` in
 - Switched off: `The voice briefing is switched off, so no summary was made for message #<message>.` This is a
   normal answer: the line already went out, so say nothing about it in the room.
 
+### Stopped
+
+An answer without `isError` that opens `[held back: <code>]` was stopped on purpose. It is no failure, and
+no briefing was made.
+
+| Stopped | What to do |
+|---|---|
+| `[held back: overtaken] nothing was sent: <agent> was reset after this round began ...` | End the round. Make no other call. |
+
 ### Refusals
 
 An answer with `isError: true` is a refusal; its text says why, and no briefing was made except where it says one
@@ -226,7 +245,6 @@ is kept.
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as `text` holds it, or drop it. |
 | `the voice engine did not take the briefing: ...` naming nothing to say | `text` is only laughter or crying. Write the sentences the voice reads aloud. |
-| `... was reset after this turn began ...` | End the turn. Make no other call. |
 | `a briefing is made only in the agent's own round ...` | Call it only from your own round; a job, a shell or another room's turn cannot make one. |
 | `no line <message> of <agent> stands in chat <chat> to brief` | Use a line of your own with words, by its number in its room. |
 | `this account hears every notice whole ...` | Call again with `full` and the whole line written as a spoken script. |

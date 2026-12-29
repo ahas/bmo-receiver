@@ -44,12 +44,13 @@ pub async fn handed_down(
 ) -> Result<String, Fault> {
   let chat = room.to_string();
   let policy = &CHAT_ROUND.live_lane;
-  let about = told.about.split_whitespace().collect::<Vec<_>>().join(" ");
+  let named = told.about.split_whitespace().collect::<Vec<_>>().join(" ");
+  let about = if named.is_empty() { &policy.handed_unnamed } else { &named };
   let urgent = if told.urgent { &policy.handed_urgent } else { &policy.handed_can_wait };
   let marks = [
     ("room", &*chat),
     ("how", told.how),
-    ("about", &*about),
+    ("about", about.as_str()),
     ("urgent", urgent.as_str()),
     ("text", told.words),
   ];

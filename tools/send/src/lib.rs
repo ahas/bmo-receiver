@@ -27,7 +27,7 @@ const REACHES_OUT: &[(&str, bool)] = &[("open_world", true)];
 pub const ENTRIES: &[Entry] = &[
   Entry::bound(
     "say",
-    "Say words into a room: straight out into the room this round answers or any other room you answer; a room another supervisor answers gets them as a handed order. Always name the room with `chat`, this round's own included. Where a live talk's own session answers the room, name `about`.",
+    "Say words into a room: straight out into the room this round answers or any other room you answer; a room another supervisor answers gets them as a handed order. Always name the room with `chat`, this round's own included. Where a live talk's own session answers the room, `about` helps it and may be left out.",
     "say.json",
     input_schema::<SayInput>,
     REACHES_OUT,
@@ -55,7 +55,7 @@ pub const ENTRIES: &[Entry] = &[
   ),
   Entry::bound(
     "speak",
-    "Say your own words aloud as a voice note in your own voice. The manual says how words are written for the ear and when `spoken` and `language` are sent. Where a live talk's own session answers the room and you are not that session, name `about`; that session never writes it.",
+    "Say your own words aloud as a voice note in your own voice. The manual says how words are written for the ear and when `spoken` and `language` are sent. Where a live talk's own session answers the room and you are not that session, `about` helps it and may be left out; that session never writes it.",
     "speak.json",
     input_schema::<SpeakInput>,
     REACHES_OUT,

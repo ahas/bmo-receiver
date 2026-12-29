@@ -22,19 +22,27 @@ Put an emoji reaction on a message, or clear your own reaction.
   answer is `Handed to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call,
   so do not send it again.`
 
+## Stopped
+
+An answer without `isError` that opens `[held back: <code>]` was stopped on purpose. It is no failure, and
+nothing went out: never take it as sent.
+
+| Stopped | What to do |
+|---|---|
+| `[held back: overtaken] nothing was sent: <agent> was reset after this round began ...` | End the round. Make no other call. |
+| `[held back: quiet] this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
+| `[held back: closing] this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
+
 ## Refusals
 
 An answer with `isError: true` is a refusal; its text says why, and nothing was sent.
 
 | Refusal | What to do |
 |---|---|
-| `... was reset after this round began ...` | End the round. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `the road <road> does not perform ...` | That road carries no reactions. Pass `via` with another road that reaches the room, or leave the reaction out. |
 | the road's own sentence (an unknown message, an emoji it does not take) | Correct `message` or pick another emoji, and call again. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Leave the reaction out. |
 | `<road> cannot send under the name of <agent>`, `<road> gave <agent> no number ...` | The road cannot act as you there. Leave the reaction out. |
-| `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
-| `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | It may still have gone. Do not call again for the same message. |

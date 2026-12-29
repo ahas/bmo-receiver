@@ -1198,26 +1198,35 @@ async fn what_the_working_session_says_into_the_talk_s_room_is_told_there_once_b
 }
 
 #[tokio::test]
-async fn words_for_the_talk_s_session_that_name_no_matter_are_refused_and_queue_nothing() {
+async fn words_for_the_talk_s_session_that_name_no_matter_are_handed_to_it_as_written() {
   let talk = talking(answering(), apart(), HELD, HELD).await;
 
   talk.open().await;
   talk.reaches(OPENS).await;
   talk.rests().await;
 
-  let queued = talk.ever_queued().await;
-  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": MAIN });
+  for (tool, input, words) in [
+    ("say", json!({ "text": "the bench is done" }), "the bench is done"),
+    (
+      "speak",
+      json!({ "text": "the chart is ready", "about": " ", "urgent": true }),
+      "the chart is ready",
+    ),
+  ] {
+    let answer = talk.sends_with(MAIN, tool, input).await;
 
-  for (tool, input) in
-    [("say", json!({ "text": "done" })), ("speak", json!({ "text": "done", "about": " " }))]
-  {
-    let body = json!({ "asker": asker, "tool": tool, "input": input });
-    let (_, answer) = post(&talk.front, "/sends", body).await;
+    assert!(answer["lines"][0].as_str().unwrap().contains("not in the room yet"), "{answer}");
 
-    assert_eq!(answer["refusal"], CHAT_ROUND.live_lane.about_missing.as_str(), "{answer}");
+    talk.pass().await;
+    talk.reaches(words).await;
+    talk.rests().await;
+
+    assert_eq!(talk.handed(words), [LIVE]);
+    assert_eq!(talk.lines_saying(words).await, 0);
   }
 
-  assert_eq!(talk.ever_queued().await, queued);
+  assert_eq!(talk.handed(&CHAT_ROUND.live_lane.handed_unnamed), [LIVE, LIVE]);
+  assert_eq!(talk.handed(&CHAT_ROUND.live_lane.handed_urgent), [LIVE]);
 }
 
 #[tokio::test]

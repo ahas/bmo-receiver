@@ -960,3 +960,51 @@ fn a_program_that_only_names_its_tool_is_in_that_tool_s_state() {
   assert_eq!(doing.state, "command");
   assert!(doing.tools.is_empty());
 }
+
+#[test]
+fn a_send_stopped_on_purpose_ends_its_call_held_or_stopped_and_a_failed_one_stays_failed() {
+  let asked = |call: &str| item(json!({ "type": "function_call", "name": "say", "call_id": call }));
+  let answered = |call: &str, output: &str| {
+    item(json!({ "type": "function_call_output", "call_id": call, "output": output }))
+  };
+  let working = read_all(
+    RunProgress::default(),
+    &[
+      asked("call-1"),
+      answered("call-1", "[held back: new-words] nothing was sent"),
+      asked("call-2"),
+      answered("call-2", "[held back: held-line] these words are held"),
+      asked("call-3"),
+      answered("call-3", "[held back: quiet] this is a quiet round"),
+      asked("call-4"),
+      answered("call-4", "Said to chat 1 as message 2."),
+    ],
+  );
+  let states: Vec<_> = tools(&working).into_iter().map(|(_, state)| state).collect();
+
+  assert_eq!(states, [Some("held"), Some("held"), Some("stopped"), Some("succeeded")]);
+
+  let failed = read_all(
+    RunProgress::default(),
+    &[
+      call("call-5", "say"),
+      json!({ "type": "user", "message": { "content": [{
+        "type": "tool_result", "tool_use_id": "call-5", "is_error": true,
+        "content": "[held back: new-words] nothing was sent",
+      }] } }),
+    ],
+  );
+
+  assert_eq!(tools(&failed), [(Some("say"), Some("failed"))]);
+
+  let filed = filed_all(
+    RunProgress::default(),
+    &[
+      json!({ "id": 1, "kind": "tool", "name": "say", "ref": "call-6", "text": "{}" }),
+      json!({ "id": 2, "kind": "tool-result", "ref": "call-6", "state": "unverified",
+        "text": "[held back: closing] this send closes the session" }),
+    ],
+  );
+
+  assert_eq!(tools(&filed), [(Some("say"), Some("stopped"))]);
+}

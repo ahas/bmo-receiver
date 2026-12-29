@@ -4,6 +4,7 @@
 //! few things it did — what it was handed and each call with how it ended — and the one line it wrote for the
 //! step it is on, so a room watching the console sees the round as it goes.
 
+use receiver_codes::held_back;
 use receiver_policy::chat_round::CHAT_ROUND;
 use serde::Serialize;
 
@@ -247,9 +248,15 @@ impl RunProgress {
       })
   }
 
-  // The picture with one call's result written onto the call it answers; none where nothing changed.
-  fn with_result(&self, reference: &str, state: Option<&str>) -> Option<Self> {
-    let ended = if state == Some("failed") { "failed" } else { "succeeded" };
+  // The picture with one call's result written onto the call it answers; none where nothing changed. A result
+  // that did not fail and opens with the mark of a send stopped on purpose ends the call held or stopped.
+  fn with_result(&self, reference: &str, state: Option<&str>, text: &str) -> Option<Self> {
+    let ended = match (state, held_back(text)) {
+      (Some("failed"), _) => "failed",
+      (_, Some("new-words" | "held-line")) => "held",
+      (_, Some(_)) => "stopped",
+      (_, None) => "succeeded",
+    };
     let mut changed = self.clone();
     let mut found = false;
 
@@ -382,7 +389,7 @@ impl RunProgress {
           request,
         ))
       }
-      "tool-result" => self.with_result(reference?, word("state")),
+      "tool-result" => self.with_result(reference?, word("state"), text),
       _ => None,
     }
   }
@@ -511,7 +518,9 @@ impl RunProgress {
         .into_iter()
         .find(|line| line.kind == "tool-result" && line.reference.is_some())?;
 
-      return self.with_result(answered.reference.as_deref().unwrap_or_default(), answered.state);
+      let reference = answered.reference.as_deref().unwrap_or_default();
+
+      return self.with_result(reference, answered.state, &answered.text);
     }
 
     if event.get("type").and_then(Json::as_str) != Some("assistant") {
@@ -625,7 +634,7 @@ impl RunProgress {
       "function_call_output" | "custom_tool_call_output" => {
         let answered = lines.first()?;
 
-        self.with_result(answered.reference.as_deref()?, answered.state)
+        self.with_result(answered.reference.as_deref()?, answered.state, &answered.text)
       }
       _ => None,
     }

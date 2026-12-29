@@ -347,7 +347,7 @@ between_lines_ms = 800
 held = "[live-talk] Held, unheard: {lines}"
 held_item = "message {message}: {words}"
 held_draft = "not in the room yet: {words}"
-held_call = "Held, unheard: {lines}\nWhat came: {words}"
+held_call = "[held back: held-line] Held, unheard: {lines}\nWhat came: {words}"
 held_kept = "Kept."
 held_dropped = "Dropped."
 held_none = "Nothing of yours is held: it has sounded, was let go or was taken back."
@@ -386,7 +386,7 @@ report_asked = "[live-talk] The live talk in chat {room} hands you this to do ({
 handed_down = "[live-talk] Written by the working session for chat {room} with {how}, about: {about} ({urgent}), not in the room yet:\n{text}"
 handed_urgent = "urgent: waiting costs him"
 handed_can_wait = "not urgent"
-about_missing = "a live talk in this room is answered by its own session, which needs to know what these words are about: call again with about, adding urgent only where waiting costs him; nothing was handed"
+handed_unnamed = "no topic named"
 handed_down_line = "room {room}: handed to the live talk's own session to tell; it is not in the room yet"
 handed_sent = "[live-talk] The working session already sent {what} into chat {room}, not urgent:\n{text}"
 # Where the working session stands, told with a send of the talk's session where it changed.

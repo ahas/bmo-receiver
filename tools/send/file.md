@@ -55,16 +55,27 @@ Plain text lines:
   are handed to the room's supervisor instead, and the answer is `Handed to <agent>, the supervisor of chat <room>
   (order <id>); nothing went out on this call, so do not send it again.`
 
+## Stopped
+
+An answer without `isError` that opens `[held back: <code>]` was stopped on purpose. It is no failure, and
+nothing went out: never take it as sent.
+
+| Stopped | What to do |
+|---|---|
+| `[held back: new-words] nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
+| `[held back: overtaken] nothing was sent: <agent> was reset after this round began ...` | End the round. Make no other call. |
+| `[held back: quiet] this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
+| `[held back: closing] this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
+| `[held back: no-round] nothing was sent: no round of <agent> that can speak stands in the room <room> now ...` | Do not call again in this turn. End it, and say the words in your next round. |
+
 ## Refusals
 
 An answer with `isError: true` is a refusal; its text says why, and nothing more was sent.
 
 | Refusal | What to do |
 |---|---|
-| `nothing was sent into the room <room>: these words came there that you had not read ...` | Answer them together with what you were saying, once. Where they have nothing to do with it, make the same call again unchanged. |
 | `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`; code and commands go in backticks. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the caption holds it, or drop it. |
-| `... was reset after this round began ...` | End the round. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | `a file to send and the room to send it to` | Pass at least one `path` that is not empty. |
 | `<path> is no file on this machine ...` | Check the path with `ls`, then call again with the right one. |
@@ -83,8 +94,5 @@ An answer with `isError: true` is a refusal; its text says why, and nothing more
 | `message <id> did not arrive whole: ...; it already stands in the room, so do not send the whole of it again` | The message stands without a file, or a chat service did not take it. Do not repeat the call. Say in your answer what did not arrive and why. |
 | `no file was sent`, after the `not sent as files` lines | Read why each failed; mend those files, or say in your answer that they could not be sent. |
 | `<messenger>: nothing was sent.`, followed by a line for each file | The messenger took none of them. Each line names a file and why; mend what it names, or say in your answer which files could not be sent and why. |
-| `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
-| `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
-| `nothing was sent: no round of <agent> that can speak stands in the room <room> now ...` | Do not call again in this turn. End it, and say the words in your next round. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | The files may still have gone. Look at the room before calling again. |

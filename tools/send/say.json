@@ -34,14 +34,14 @@
       "type": "array"
     },
     "about": {
-      "description": "What the words are about, in a few words, saying so where they answer him. Needed where a live talk's own\nsession answers the room, which decides by it when to tell them; ignored elsewhere.",
+      "description": "What the words are about, in a few words, saying so where they answer him. Optional: it helps a live talk's\nown session, which is handed the words, decide when to tell them; ignored elsewhere.",
       "type": [
         "string",
         "null"
       ]
     },
     "urgent": {
-      "description": "With `about`: waiting costs him, so they are told at once.",
+      "description": "Waiting costs him, so a live talk's own session is told at once.",
       "type": "boolean"
     }
   },

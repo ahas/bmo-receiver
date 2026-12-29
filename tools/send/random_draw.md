@@ -42,19 +42,27 @@ Outside your own round (a job, a worker) the draw is handed to the room's superv
 `Handed to <agent>, the supervisor of chat <room> (order <id>); nothing went out on this call, so do not send it
 again.` Nothing was drawn on that call.
 
+## Stopped
+
+An answer without `isError` that opens `[held back: <code>]` was stopped on purpose. It is no failure, and
+nothing went out: never take it as sent.
+
+| Stopped | What to do |
+|---|---|
+| `[held back: overtaken] nothing was sent: <agent> was reset after this round began ...` | End the round. Make no other call. |
+| `[held back: quiet] this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
+| `[held back: closing] this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
+
 ## Refusals
 
 An answer with `isError: true` is a refusal; its text says why.
 
 | Refusal | What to do |
 |---|---|
-| `... was reset after this round began ...` | End the round. Make no other call. |
 | `name the room with chat: a send goes to no room by default, not even this round's own` | Call again with `chat`. |
 | a sentence naming a field (`a dice draw needs sides`, `... not belong to a <shape> draw`, a value out of its limits) | Fix that field and call again. Nothing was drawn. |
 | `draw <id> is recorded, but its line did not go out ...`, or `... no sentence in the rooms' language could be made of its line ...` | The draw is kept: do not draw again. Give the result from the line the refusal shows above it, where it shows one; otherwise say that the draw's line did not go out. |
 | `the road <road> does not perform ...` | That road carries no text line, so nothing was drawn. Pass `via` with another road that reaches the room, or say so in your answer. |
 | `another agent answers this room ...`, `the role of <agent> gives no sending`, `... is read-only ...`, `... has its avatar switch off ...`, `... is archived and locked ...` | Nothing of yours goes into that room. Say so in your answer. |
-| `this is a quiet round ...` | Send nothing into this room. Act on the instructions with your other tools, then say nothing. |
-| `this send closes the session ...` | Send nothing into this room. Finish the work with your other tools, then say nothing. |
 | `ERROR: invalid arguments: ...` | Fix the argument it names and call again. |
 | `ERROR: ...` (the receiver did not answer, or its time passed) | The draw may have been made. Do not draw again; look at the room for its line. |

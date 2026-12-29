@@ -685,10 +685,6 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     && let Some(told) = words_to_tell(&asked.act)
     && let Some((room, agent)) = asked.asker.room.zip(asked.asker.agent_name.as_deref())
   {
-    if told.about.is_empty() {
-      return answered(json!({ "lines": [], "refusal": CHAT_ROUND.live_lane.about_missing }));
-    }
-
     return answered(match talk_handdown::handed_down(&receiver, room, agent.trim(), told).await {
       Ok(line) => json!({ "lines": [line] }),
       Err(why) => json!({ "lines": [], "refusal": why.detail }),

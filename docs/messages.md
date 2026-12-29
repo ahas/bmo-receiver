@@ -330,7 +330,7 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
 - **Asked work, a correction or a cancel** the talk's session answers that it takes on as its own, then calls
   `bmo/talk_report`. It goes at once, into a round the working session is in wherever that round works.
 - **The working session's `say` and `speak` into the talk's room** are handed to the talk's session to tell, each
-  naming what it is about (`about`, refused without it) and whether waiting costs the person (`urgent`). A picture,
+  naming what it is about where the session says (`about`) and whether waiting costs the person (`urgent`). A picture,
   a file or a voice note goes out, and the talk's session is told it did.
 - **A talk that pauses** wakes the session answering it where it may hold news: with no words being heard, no line
   held for a decision, no round of its working and the latest words of either side over for the policy's `pause_ms`,
