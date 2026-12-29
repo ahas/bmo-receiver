@@ -16,8 +16,12 @@ pub struct VoiceBriefing {
   pub translate_within_ms: u64,
   /// How long the words a text is said in are waited for before it is read as it stands, in milliseconds.
   pub aloud_within_ms: u64,
+  /// How long the work making those words goes on, whoever still waits for them, in milliseconds.
+  pub aloud_made_within_ms: u64,
   /// How long the words a sound button asks for are waited for before the line is said as written, in milliseconds.
   pub button_within_ms: u64,
+  /// How many days after a sound button's press in a room the words of its new lines are made ahead.
+  pub made_ahead_days: i64,
   /// The first asking's note on a written text's words the voice cannot read, `{words}` naming them.
   pub first_unread_note: String,
   /// The first asking's note on a written text the engine refused, `{why}` in the engine's sentence.

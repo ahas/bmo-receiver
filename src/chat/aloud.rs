@@ -2,6 +2,9 @@
 //! asked of the agency's narrator in the writing rules of the `speak` and `brief` manual with the words the engine
 //! cannot read named, and asked once more where the answer still cannot stand.
 
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
 use futures_util::future::join_all;
 use receiver_policy::fill_marks;
 use receiver_policy::scripts::{SCRIPTS, holds_any};
@@ -61,40 +64,62 @@ pub fn unread(conversion: &Conversion) -> Vec<&str> {
     .collect()
 }
 
-/// The words a text came to, and whether every part of it was worded, so they are worth keeping.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Worded {
-  pub text: String,
-  pub whole: bool,
+/// The words a text has come to so far, part by part, which whoever stops waiting for the rest is answered with.
+#[derive(Debug, Clone)]
+pub struct Draft(Arc<Mutex<Vec<String>>>);
+
+impl Draft {
+  pub fn new(text: &str) -> Self {
+    Self(Arc::new(Mutex::new(vec![text.to_owned()])))
+  }
+
+  pub fn text(&self) -> String {
+    self.parts().concat()
+  }
+
+  fn parts(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+    self.0.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  // A part's words replaced, the white space around them kept.
+  fn put(&self, at: usize, words: &str) {
+    let part = &mut self.parts()[at];
+    let lead = part.len() - part.trim_start().len();
+    let tail = part.trim_end().len();
+    *part = format!("{}{words}{}", &part[..lead], &part[tail..]);
+  }
 }
 
-/// The text the engine is to be handed for `unsaid`, part by part; a part no answer came for within the bound
-/// stands as it was written.
-pub async fn worded(receiver: &Receiver, engine: &dyn SpeechEngine, unsaid: Unsaid<'_>) -> Worded {
+/// The text the engine is to be handed for `unsaid`, put into `draft` part by part; whether every part of it was
+/// worded, so it is worth keeping. A part no answer came for within the bound of the work stands as it was written.
+pub async fn worded(
+  receiver: &Receiver,
+  engine: &dyn SpeechEngine,
+  unsaid: Unsaid<'_>,
+  draft: &Draft,
+) -> bool {
   let owner = match concerned_with(receiver, unsaid.agent).await {
     Concerned::Account(account) => Some(account),
     Concerned::Administrator => None,
   };
-  let parts = cut(unsaid.text, PART);
-  let mut said: Vec<String> = parts.iter().map(|part| (*part).to_owned()).collect();
+  let parts: Vec<String> = cut(unsaid.text, PART).into_iter().map(str::to_owned).collect();
+
+  draft.parts().clone_from(&parts);
+
   let work = join_all(
-    said
-      .iter_mut()
-      .filter(|part| !part.trim().is_empty())
-      .map(|part| word(receiver, engine, unsaid, owner, part)),
+    parts
+      .iter()
+      .enumerate()
+      .filter(|(_, part)| !part.trim().is_empty())
+      .map(|(at, part)| word(receiver, engine, unsaid, owner, part.trim(), (draft, at))),
   );
 
-  let whole = match tokio::time::timeout(receiver.aloud_within(), work).await {
+  match tokio::time::timeout(Duration::from_millis(VOICE_BRIEFING.aloud_made_within_ms), work).await {
     Ok(parts) => parts.into_iter().all(|whole| whole),
     Err(_) => {
       eprintln!("a line of {} is said as far as it was worded: the bound passed", unsaid.agent);
       false
     }
-  };
-
-  Worded {
-    text: said.concat(),
-    whole,
   }
 }
 
@@ -128,22 +153,22 @@ async fn read(engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Read
   }
 }
 
-// One part worded in place, in two askings of the narrator at the most; whether it was. An answer that can be said
-// is put in place at once, so it stands where the bound passes during the second asking.
+// One part worded into its place in the draft, in two askings of the narrator at the most; whether it was. An
+// answer that can be said is put there at once, so it stands for whoever stops waiting during the second asking.
 async fn word(
   receiver: &Receiver,
   engine: &dyn SpeechEngine,
   unsaid: Unsaid<'_>,
   owner: Option<i64>,
-  part: &mut String,
+  written: &str,
+  (draft, at): (&Draft, usize),
 ) -> bool {
-  let written = part.trim().to_owned();
-  let first = read(engine, unsaid, &written).await;
+  let first = read(engine, unsaid, written).await;
   // Words already said aloud are not held to the shape of their item numbers.
-  let numbered = if unsaid.spoken { vec![] } else { items(&written) };
+  let numbered = if unsaid.spoken { vec![] } else { items(written) };
   let (mend, may_go) = match &first {
     Reading::Read(words) => {
-      let named = outside(&written, &numbered, words);
+      let named = outside(written, &numbered, words);
 
       if named.is_empty() {
         if unsaid.spoken {
@@ -158,7 +183,7 @@ async fn word(
           &VOICE_BRIEFING.first_unread_note
         };
 
-        (Some(fill_marks(note, &[("words", &named.join(", "))])), digits_of(&written, &named))
+        (Some(fill_marks(note, &[("words", &named.join(", "))])), digits_of(written, &named))
       }
     }
     Reading::Refused(why) => {
@@ -175,26 +200,26 @@ async fn word(
     Reading::Unchecked => (None, vec![]),
   };
   let note = noted(mend.as_deref());
-  let Some(answer) = narrate(receiver, unsaid, owner, &written, &note).await else {
+  let Some(answer) = narrate(receiver, unsaid, owner, written, &note).await else {
     return false;
   };
-  let off = strayed(&written, &answer, &numbered, &may_go);
+  let off = strayed(written, &answer, &numbered, &may_go);
 
   if !off.is_nothing() {
     let can_stand = off.figures.is_empty();
 
     if can_stand {
-      put(part, &answer);
+      draft.put(at, &answer);
     }
 
     let changed = [off.figures, off.items].concat().join(", ");
     let changed = fill_marks(&VOICE_BRIEFING.changed_note, &[("words", &changed)]);
-    let again = narrate(receiver, unsaid, owner, &written, &format!("{note}\n\n{changed}"))
+    let again = narrate(receiver, unsaid, owner, written, &format!("{note}\n\n{changed}"))
       .await
-      .filter(|again| strayed(&written, again, &numbered, &may_go).figures.is_empty());
+      .filter(|again| strayed(written, again, &numbered, &may_go).figures.is_empty());
 
     if let Some(again) = &again {
-      put(part, again);
+      draft.put(at, again);
     } else if !can_stand {
       eprintln!(
         "a line of {} is not worded for the ear: the answer's figures are not the text's",
@@ -209,7 +234,7 @@ async fn word(
       || !matches!(read(engine, unsaid, kept).await, Reading::Refused(_));
   }
 
-  put(part, &answer);
+  draft.put(at, &answer);
 
   let (mend, may_go, answer_stands) = match read(engine, unsaid, &answer).await {
     Reading::Read(words) => {
@@ -239,7 +264,7 @@ async fn word(
 
   match again {
     Some(again) => {
-      put(part, &again);
+      draft.put(at, &again);
       true
     }
     None => answer_stands,
@@ -280,13 +305,6 @@ async fn narrate(
   }
 
   Some(answer.to_owned())
-}
-
-// The part's words replaced, the white space around them kept.
-fn put(part: &mut String, words: &str) {
-  let lead = part.len() - part.trim_start().len();
-  let tail = part.trim_end().len();
-  *part = format!("{}{words}{}", &part[..lead], &part[tail..]);
 }
 
 // Whether an answer stands in the language held, or, where none is, holds Hangul just where its text does.

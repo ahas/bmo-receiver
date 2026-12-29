@@ -296,25 +296,35 @@ spoken, and the agent writes what is said with the `brief` tool.
 A line nobody scripted (a summary's opening, a line read whole, a chip's full reading) is not read as the screen
 shows it. It goes through one function (`src/chat/aloud.rs`) before the engine takes it:
 
-1. A text written for the eye is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in
-   parts of at most 1,200 characters at once, for the account owning the agent. The note is the section 「How words
-   are said aloud」 of the `speak` and `brief` manual (`tools/send/aloud.md`), the one place the writing rules
-   stand. A line that went out as a voice note is already said aloud and skips this.
-2. The engine converts each part (`POST /spoken-conversions`).
-3. Where words are left that the voice cannot read (those holding a letter, and in Korean those holding a figure),
-   or the engine answers `spoken-needed`, the narrator is asked once more with them in the note.
+1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). The words left that
+   the voice cannot read (those holding a letter, and in Korean those holding a figure or a letter that is not
+   Hangul; item numbers stay as written), or the sentence of a `spoken-needed` refusal, go with the first asking.
+2. The text is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in parts of at most
+   1,200 characters at once, for the account owning the agent. The note is the section 「How words are said aloud」
+   of the `speak` and `brief` manual (`tools/send/aloud.md`), the one place the writing rules stand. A line that
+   went out as a voice note is already said aloud: it is asked only of words the engine cannot read.
+3. An answer that adds a figure to the text, drops one or changes an item number is asked once more with those
+   named. Leading zeros do not tell figures apart, and figures of a web address, those written together with
+   Latin letters and those of the words named may go. A figure still wrong leaves the text as written; an item
+   number's shape alone does not.
+4. Where the answer holds new words the voice cannot read, or the engine refuses it, the narrator is asked once
+   more over the answer.
 
-The words go to the engine as the briefing's `text`; the line on screen is unchanged. The whole of it is bounded by
-`aloud_within_ms` (`policy/voice-briefing.toml`). A part whose narration fails, is empty, is in another language or
-comes too late is said as it was written, and the engine's own conversion reads it, leaving a fenced code block
-unsaid and taking web addresses out. So is a part whose answer adds a figure to it or drops one, the runs of
-digits of numbers, item numbers and dates compared; the second asking may drop those of the words it was asked
-to write out.
+The words go to the engine as the briefing's `text`; the line on screen is unchanged. A part whose narration fails,
+is empty, is in another language or comes too late is said as it was written, and the engine's own conversion reads
+it, leaving a fenced code block unsaid and taking web addresses out.
 
-Words made whole are kept by message and by a hash of the text and language they were made from
-(`spoken_line_words`), so the briefing, the full reading and the sound button say the same words and a text is
-worded once; an edited text is worded anew, and a deleted or edited message lets its words go. The sound button
-waits `button_within_ms`, then says the line as written.
+The words of one message's text in one language are made by one work, which every road asking for them joins. It
+goes on where its askers leave, bounded by `aloud_made_within_ms` (`policy/voice-briefing.toml`). A briefing and a
+full reading wait `aloud_within_ms` for it and then take it as far as it has got; the sound button waits
+`button_within_ms` and then says the line as written. Words made whole are kept by message and by a hash of the
+text and language they were made from (`spoken_line_words`), so the briefing, the full reading and the sound
+button say the same words and a text is worded once; an edited text is worded anew, and a deleted or edited
+message lets its words go.
+
+The kept words note when the sound button last asked for them (`asked_at`). In a room where it did within
+`made_ahead_days`, the words of each new line an agent wrote no script for are made as the line goes out: one line
+at a time, and a line whose turn comes while a talk stands is left to its button.
 
 ### The switches
 
@@ -396,7 +406,7 @@ waits `button_within_ms`, then says the line as written.
 - **Every line of an agent with a voice can be read out whole,** in that agent's voice, through
   `POST /rooms/{roomId}/messages/{messageId}/reading`. The line is a message the receiver archived as an agent's
   send, with words of its own; any other message is `not-found`.
-- **Nothing is made before it is asked for.** The receiver asks the engine for the line's full reading
+- **No reading is launched before it is asked for.** The receiver asks the engine for the line's full reading
   (`GET /briefings` by room, line and kind): one waiting or speaking answers `making`, one done answers `ready`.
   Where there is none, or the last one failed or was stopped, it words the line's own words for the ear
   (「The words a text is said in」; a spoken line's without the voice mark), calls `POST /briefings` of kind `full`

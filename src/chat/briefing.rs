@@ -8,18 +8,22 @@ use pulldown_cmark::{Event, Parser, Tag};
 use receiver_codes::{SendRefusal, VoiceFact, VoiceRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
+use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::Answer;
 use receiver_ports::speech::{Briefing, MOST_CHARACTERS, NewBriefing, NewConversion, SpeechEngine};
 use sea_orm::ConnectionTrait;
+use std::sync::Arc;
+use tokio::task::JoinHandle;
 
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{Asker, BriefInput, BriefKind};
 
-use super::aloud::{Unsaid, worded};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, spoken_code, translated};
 use super::spoken::{NOTHING_SAID, SPEECH, checked, given};
+use super::talk_lane;
+use super::wording::{ToSay, making, mark_asked};
 use crate::Fault;
 use crate::accounts::{Concerned, concerned_with};
 use crate::receiver::{Inbound, NotReceived, Receiver, hearing, line_words};
@@ -373,15 +377,15 @@ pub async fn speak_summary(
   let (receiver, agent) = (receiver.clone(), agent.to_owned());
 
   tokio::spawn(async move {
-    let unsaid = Unsaid {
-      agent: &agent,
-      text: &text,
+    let to_say = ToSay {
+      agent: agent.clone(),
+      text,
       language,
       spoken,
-      voice: &voice,
+      voice: voice.clone(),
     };
 
-    match ear_words(&receiver, engine.as_ref(), (chat_id, message_id), unsaid).await {
+    match ear_words(&receiver, &engine, (chat_id, message_id), to_say).await {
       Ok(text) => {
         let briefing = NewBriefing {
           title,
@@ -407,62 +411,19 @@ async fn said_as_speech(engine: &dyn SpeechEngine, chat_id: i64, message_id: i64
   }
 }
 
-// The words a line's text is said in: those kept for it, else worded now and kept where all of it was.
-async fn line_words_of(
-  receiver: &Receiver,
-  engine: &dyn SpeechEngine,
-  line: (i64, i64),
-  unsaid: Unsaid<'_>,
-) -> String {
-  let kept = || line_words::kept(receiver.db(), line, unsaid.language, unsaid.text);
-  let unkept =
-    |why: crate::Fault| eprintln!("chat {}: the words of line {} are not kept: {why}", line.0, line.1);
-
-  match kept().await {
-    Ok(Some(words)) => return words,
-    Ok(None) => {}
-    Err(why) => unkept(why),
-  }
-
-  let made = worded(receiver, engine, unsaid).await;
-
-  if !made.whole {
-    return made.text;
-  }
-
-  if let Err(why) = line_words::keep(receiver.db(), line, unsaid.language, unsaid.text, &made.text).await {
-    unkept(why);
-  }
-
-  // Another road may have kept its own meanwhile, and that one stands.
-  kept().await.ok().flatten().unwrap_or(made.text)
-}
-
 // The words a line nobody scripted is read in: put into the briefing language where it is not in it, then worded
 // for the ear.
 async fn ear_words(
   receiver: &Receiver,
-  engine: &dyn SpeechEngine,
+  engine: &Arc<dyn SpeechEngine>,
   line: (i64, i64),
-  unsaid: Unsaid<'_>,
+  mut to_say: ToSay,
 ) -> Result<String, String> {
-  let text = match unsaid.language {
-    Some(language) => translated(receiver, language, unsaid.text).await?,
-    None => unsaid.text.to_owned(),
-  };
+  if let Some(language) = to_say.language {
+    to_say.text = translated(receiver, language, &to_say.text).await?;
+  }
 
-  Ok(
-    line_words_of(
-      receiver,
-      engine,
-      line,
-      Unsaid {
-        text: &text,
-        ..unsaid
-      },
-    )
-    .await,
-  )
+  Ok(making(receiver, engine.clone(), line, to_say).within(receiver.aloud_within()).await)
 }
 
 // Each line read whole from its own words, one after another so their order holds, behind the round's end; a line
@@ -496,14 +457,14 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
         return;
       }
 
-      let unsaid = Unsaid {
-        agent: &agent,
-        text: &line,
+      let to_say = ToSay {
+        agent: agent.clone(),
+        text: line,
         language,
         spoken,
-        voice: &voice,
+        voice: voice.clone(),
       };
-      let text = match ear_words(&receiver, engine.as_ref(), (chat_id, message_id), unsaid).await {
+      let text = match ear_words(&receiver, &engine, (chat_id, message_id), to_say).await {
         Ok(text) => text,
         Err(why) => {
           eprintln!("notice round in {chat_id}: message {message_id} is not read: {why}");
@@ -713,9 +674,20 @@ pub struct LineWords {
   pub language: Option<String>,
 }
 
-/// The words a line is to be said in by a caller that makes its sound itself: those the voice engine kept of the
-/// line's own speech, else what its sound said or its written words worded for the ear.
-pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<LineWords, Unread> {
+// What a line is said in: the words its own speech kept, else the text they are to be made from.
+struct Saying {
+  engine: Arc<dyn SpeechEngine>,
+  voice_language: Option<Language>,
+  words: Words,
+}
+
+enum Words {
+  Kept(String),
+  ToMake(ToSay),
+}
+
+// Read the one way by every road that says a line as it stands, so all find the same words kept.
+async fn saying(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Saying, Unread> {
   let Line {
     text,
     transcript,
@@ -734,53 +706,111 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
     .of_line(chat_id, message_id, SPEECH)
     .await
     .map_err(|why| unreachable(why.to_string()))?;
-  let voice_language = output_language::of(receiver, &agent).await.voice;
-  let named = |text: String| LineWords {
-    language: spoken_code(voice_language, &text),
-    text,
-  };
+  let languages = output_language::of(receiver, &agent).await;
   let kept = speeches
     .iter()
     .filter_map(|one| one.spoken.as_ref())
     .find(|words| !words.trim().is_empty())
     .cloned();
+  let words = match kept {
+    Some(kept) => Words::Kept(kept),
+    None => {
+      let (said, spoken) = match (transcript, text) {
+        (Some(transcript), _) => (transcript, true),
+        (None, Some(text)) => {
+          let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
+            .await
+            .map_err(NotReceived::from)?;
+          // A speech kept with no words of its own said the written ones.
+          let spoken = said != text || !speeches.is_empty();
 
-  if let Some(kept) = kept {
-    return Ok(named(kept));
-  }
+          (said, spoken)
+        }
+        (None, None) => return Err(Unread::NoLine),
+      };
+      // Named as the full reading names it, where the line stands in it, so both find the same words kept.
+      let language = languages.briefing.filter(|held| foreign(*held, &said, &[]).is_none());
 
-  let (said, spoken) = match (transcript, text) {
-    (Some(transcript), _) => (transcript, true),
-    (None, Some(text)) => {
-      let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
-        .await
-        .map_err(NotReceived::from)?;
-      // A speech kept with no words of its own said the written ones.
-      let spoken = said != text || !speeches.is_empty();
-
-      (said, spoken)
+      Words::ToMake(ToSay {
+        agent,
+        text: said,
+        language,
+        spoken,
+        voice,
+      })
     }
-    (None, None) => return Err(Unread::NoLine),
   };
-  // Named as the full reading names it, where the line stands in it, so both find the same words kept.
-  let language = output_language::of(receiver, &agent)
-    .await
-    .briefing
-    .filter(|held| foreign(*held, &said, &[]).is_none());
-  let unsaid = Unsaid {
-    agent: &agent,
-    text: &said,
-    language,
-    spoken,
-    voice: &voice,
-  };
-  let asked = line_words_of(receiver, engine.as_ref(), (chat_id, message_id), unsaid);
-  let words = tokio::time::timeout(receiver.button_within(), asked).await.unwrap_or_else(|_| {
-    eprintln!("chat {chat_id}: line {message_id} is said as written: its words took too long");
-    said.clone()
-  });
 
-  Ok(named(words))
+  Ok(Saying {
+    engine,
+    voice_language: languages.voice,
+    words,
+  })
+}
+
+/// The words a line is to be said in by a caller that makes its sound itself: those the voice engine kept of the
+/// line's own speech, else what its sound said or its written words worded for the ear.
+pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<LineWords, Unread> {
+  let Saying {
+    engine,
+    voice_language,
+    words,
+  } = saying(receiver, chat_id, message_id).await?;
+  let text = match words {
+    Words::Kept(kept) => kept,
+    Words::ToMake(to_say) => {
+      let written = to_say.text.clone();
+      let making = making(receiver, engine, (chat_id, message_id), to_say.clone());
+
+      mark_asked(receiver, &making, (chat_id, message_id), &to_say);
+
+      tokio::time::timeout(receiver.button_within(), making.made()).await.unwrap_or_else(|_| {
+        eprintln!("chat {chat_id}: line {message_id} is said as written: its words took too long");
+        written
+      })
+    }
+  };
+
+  Ok(LineWords {
+    language: spoken_code(voice_language, &text),
+    text,
+  })
+}
+
+/// The words of a line just said made ahead of its sound button, where one was pressed in the room of late: one
+/// line at a time, and none while a talk stands. All of it goes on behind the send, ending as the handle does.
+pub fn make_ahead(receiver: &Receiver, chat_id: i64, message_id: i64) -> JoinHandle<()> {
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move {
+    let since = crate::now_ms() - VOICE_BRIEFING.made_ahead_days * 86_400_000;
+
+    match line_words::asked_since(receiver.db(), chat_id, since).await {
+      Ok(true) => {}
+      Ok(false) => return,
+      Err(why) => {
+        eprintln!("chat {chat_id}: the words of line {message_id} are not made ahead: {why}");
+        return;
+      }
+    }
+
+    let turn = receiver.wordings().ahead.clone();
+    let _turn = turn.lock().await;
+    let Ok(Saying {
+      engine,
+      words: Words::ToMake(to_say),
+      ..
+    }) = saying(&receiver, chat_id, message_id).await
+    else {
+      return;
+    };
+
+    if talk_lane::standing(&receiver, crate::now_ms()) > 0 {
+      return;
+    }
+
+    making(&receiver, engine, (chat_id, message_id), to_say).made().await;
+  })
 }
 
 /// A line's full reading: answered as it stands in the engine where one is waiting, speaking or done, made from
@@ -815,23 +845,21 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
   let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
     .await
     .map_err(NotReceived::from)?;
-  let unsaid = Unsaid {
-    agent: &agent,
-    text: &said,
-    language,
+  let to_say = ToSay {
     spoken: said != text || said_as_speech(engine.as_ref(), chat_id, message_id).await,
-    voice: &voice,
+    agent: agent.clone(),
+    text: said,
+    language,
+    voice: voice.clone(),
   };
   // Only a translation fails: a line not worded for the ear is read as it stands.
-  let text = ear_words(receiver, engine.as_ref(), (chat_id, message_id), unsaid)
-    .await
-    .map_err(|why| {
-      eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
+  let text = ear_words(receiver, &engine, (chat_id, message_id), to_say).await.map_err(|why| {
+    eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
 
-      Unread::Refused(VoiceRefusal::Untranslated {
-        language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
-      })
-    })?;
+    Unread::Refused(VoiceRefusal::Untranslated {
+      language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
+    })
+  })?;
   let briefing = NewBriefing {
     voice_name: voice,
     language: language.map(|held| held.code().to_owned()),

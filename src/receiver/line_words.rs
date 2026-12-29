@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 
 use crate::{Fault, now_ms, one, run};
 
-fn said_hash(language: Option<Language>, text: &str) -> String {
+/// What tells one text said in one language from another.
+pub fn said_hash(language: Option<Language>, text: &str) -> String {
   let mut hasher = Sha256::new();
 
   hasher.update(language.map_or("", Language::code));
@@ -60,6 +61,36 @@ pub async fn keep(
   )
   .await
   .map(drop)
+}
+
+/// Marks the words kept for `text` as asked for by a sound button pressed at `at`.
+pub async fn asked(
+  db: &DatabaseConnection,
+  (room, message): (i64, i64),
+  language: Option<Language>,
+  text: &str,
+  at: i64,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "spoken_line_words" SET "asked_at" = GREATEST("asked_at", $4)
+       WHERE "chat_id" = $1 AND "message_id" = $2 AND "said_hash" = $3"#,
+    vec![room.into(), message.into(), said_hash(language, text).into(), at.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// Whether a sound button asked for words of the room's at `since` or later.
+pub async fn asked_since(db: &DatabaseConnection, room: i64, since: i64) -> Result<bool, Fault> {
+  let row = one(
+    db,
+    r#"SELECT 1 FROM "spoken_line_words" WHERE "chat_id" = $1 AND "asked_at" >= $2 LIMIT 1"#,
+    vec![room.into(), since.into()],
+  )
+  .await?;
+
+  Ok(row.is_some())
 }
 
 /// Lets go of the words kept for a message, as its words change or it is deleted.

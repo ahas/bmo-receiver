@@ -1306,6 +1306,10 @@ impl Conversations {
 
     target.restart_window(chat_id).await;
 
+    if outgoing.spoken.is_none() {
+      drop(super::briefing::make_ahead(&receiver, chat_id, message_id));
+    }
+
     // A talk's session writes no note: the room's note is the working session's.
     if receiver.situation_updates()
       && target.live_room().is_none()

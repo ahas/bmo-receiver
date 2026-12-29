@@ -163,8 +163,8 @@ pub struct StandInAgency {
   pub narrated: Mutex<Vec<Narration>>,
   /// What the narrator answers, in the order asked; with none left it answers as an agency that is down.
   pub narrations: Mutex<std::collections::VecDeque<String>>,
-  /// Whether an ask of the narrator is never answered.
-  pub narrator_hangs: std::sync::atomic::AtomicBool,
+  /// While it holds true, every ask of the narrator waits to be answered.
+  pub narrator_held: tokio::sync::watch::Sender<bool>,
   // Every session it was asked to end, in order.
   pub ends: Mutex<Vec<String>>,
   /// The events it keeps, as its page of kept events answers them.
@@ -245,7 +245,7 @@ impl StandInAgency {
       loads_forgotten: Mutex::default(),
       narrated: Mutex::default(),
       narrations: Mutex::default(),
-      narrator_hangs: Default::default(),
+      narrator_held: Default::default(),
       ends: Mutex::default(),
       kept: Mutex::default(),
       streams: Mutex::default(),
@@ -415,14 +415,18 @@ impl Agency for StandInAgency {
       owner,
     });
 
-    if self.narrator_hangs.load(Ordering::SeqCst) {
-      return Box::pin(std::future::pending());
-    }
+    let mut held = self.narrator_held.subscribe();
 
-    match self.narrations.lock().unwrap().pop_front() {
-      Some(answer) => Box::pin(std::future::ready(Ok(answer))),
-      None => agency_down("translation-runs"),
-    }
+    Box::pin(async move {
+      // Its sender is this stand-in's own, which outlives the ask.
+      let _ = held.wait_for(|held| !held).await;
+      let answer = self.narrations.lock().unwrap().pop_front();
+
+      match answer {
+        Some(answer) => Ok(answer),
+        None => agency_down("translation-runs").await,
+      }
+    })
   }
 
   fn supervisors(&self) -> BoxFuture<'_, Answer<Agents>> {

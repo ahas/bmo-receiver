@@ -15,9 +15,11 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::briefing::{SWITCH, choose_whole, cut, line_opening, speak_summary, spoken_words};
+use bmo_receiver::chat::briefing::{
+  SWITCH, choose_whole, cut, line_opening, make_ahead, reading, speak_summary, spoken_words,
+};
 use bmo_receiver::chat::conversation::Timings;
-use bmo_receiver::chat::live::Talk;
+use bmo_receiver::chat::live::{Spans, Talk};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::spoken::tell_agent;
 use bmo_receiver::chat::talk_lane;
@@ -2273,11 +2275,11 @@ async fn words_with_sounds_a_voice_engine_does_not_know_go_out_once_written() {
 
 // A live talk of `supervisor`'s held in that room.
 fn talks(owner: &Owner, supervisor: &str) {
-  talks_in(owner, ROOM, supervisor);
+  talks_in(&owner.standing, ROOM, supervisor);
 }
 
-fn talks_in(owner: &Owner, room: i64, supervisor: &str) {
-  owner.standing.receiver.live_talks().open(
+fn talks_in(standing: &Standing, room: i64, supervisor: &str) {
+  standing.receiver.live_talks().open(
     1,
     Talk {
       key: String::new(),
@@ -2950,7 +2952,7 @@ async fn said_with_speak(written: &str, narrator: &[&str], live: bool) -> (Said,
   narrating(&owner.standing, narrator);
 
   if live {
-    talks_in(&owner, OWNER, AGENT);
+    talks_in(&owner.standing, OWNER, AGENT);
   }
 
   let answer = sent(&owner, OWNER, speak(written, None)).await;
@@ -3098,12 +3100,12 @@ async fn a_line_s_words_are_made_once_for_every_road_and_anew_once_it_is_edited(
 
   let hurried = front.standing.receiver.clone().button_wording_within(Duration::from_millis(200));
 
-  front.standing.agency.narrator_hangs.store(true, Ordering::SeqCst);
+  front.standing.agency.narrator_held.send_replace(true);
 
   let late = spoken_words(&hurried, ROOM, 11).await.expect("the line as written");
 
   assert_eq!(late.text, LINE);
-  front.standing.agency.narrator_hangs.store(false, Ordering::SeqCst);
+  front.standing.agency.narrator_held.send_replace(false);
 
   let (_, first) = post(&front, &at, json!({})).await;
   let (_, again) = post(&front, &at, json!({})).await;
@@ -3113,7 +3115,7 @@ async fn a_line_s_words_are_made_once_for_every_road_and_anew_once_it_is_edited(
   assert_eq!(first["text"], json!("Disk one is full."));
   assert_eq!(again, first);
   assert_eq!(front.standing.voice.briefed()[0].text, "Disk one is full.");
-  assert_eq!(asked(), 2, "the hurried ask and one more");
+  assert_eq!(asked(), 1, "the work the hurried press began went on");
 
   written("| disk | state |\n| --- | --- |\n| two | full |").await;
 
@@ -3138,7 +3140,7 @@ async fn words_left_unread_refuse_a_brief_and_a_voice_message_and_pass_in_a_live
   assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
   assert!(speeches(&owner).is_empty());
 
-  talks_in(&owner, OWNER, AGENT);
+  talks_in(&owner.standing, OWNER, AGENT);
 
   let heard = sent(&owner, OWNER, speak(LINE, None)).await;
 
@@ -3183,4 +3185,148 @@ async fn a_line_said_with_no_words_of_its_own_is_not_worded_again() {
 
   assert_eq!(words.text, written);
   assert!(owner.standing.agency.narrated.lock().unwrap().is_empty());
+}
+
+// When a sound button last asked for words of the room's, as the store keeps it.
+async fn asked_at(scratch: &Scratch) -> Vec<String> {
+  scratch
+    .texts(r#"SELECT "asked_at"::text FROM "spoken_line_words" WHERE "asked_at" IS NOT NULL"#)
+    .await
+}
+
+#[tokio::test]
+async fn a_press_is_noted_on_the_words_even_when_they_come_late_and_a_briefing_notes_none() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let kept = || scratch.texts(r#"SELECT "words" FROM "spoken_line_words""#);
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  narrating(&front.standing, &["Disk one is full."]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  launch(&front, 11, 1).await;
+
+  assert_eq!(kept().await.len(), 1);
+  assert!(asked_at(&scratch).await.is_empty());
+
+  scratch.run(r#"DELETE FROM "spoken_line_words""#, vec![]).await;
+  narrating(&front.standing, &["Disk one is full."]);
+  front.standing.agency.narrator_held.send_replace(true);
+
+  let hurried = front.standing.receiver.clone().button_wording_within(Duration::from_millis(200));
+
+  spoken_words(&hurried, ROOM, 11).await.expect("the line as written");
+  front.standing.agency.narrator_held.send_replace(false);
+
+  noted(&scratch).await;
+}
+
+async fn noted(scratch: &Scratch) {
+  tokio::time::timeout(Duration::from_secs(20), async {
+    while asked_at(scratch).await.is_empty() {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the press noted");
+}
+
+#[tokio::test]
+async fn a_new_line_s_words_are_made_ahead_in_a_room_the_button_was_pressed_in() {
+  let owner = speaking_round().await;
+  let narrated = || owner.standing.agency.narrated.lock().unwrap().len();
+
+  narrating(&owner.standing, &["The first.", "The second."]);
+
+  let first = said(&owner, "| one |").await;
+
+  spoken_words(&owner.standing.receiver, OWNER, first)
+    .await
+    .expect("the first line's words");
+  noted(&owner.scratch).await;
+
+  let second = said(&owner, "| two |").await;
+
+  until("the second line's words made", || narrated() == 2).await;
+
+  let words = spoken_words(&owner.standing.receiver, OWNER, second).await.expect("the words made");
+
+  assert_eq!(words.text, "The second.");
+  assert_eq!(narrated(), 2);
+  owner.session.let_go();
+}
+
+#[tokio::test]
+async fn nothing_is_made_ahead_unpressed_long_after_a_press_or_while_a_talk_stands() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let narrated = || front.standing.agency.narrated.lock().unwrap().len();
+  let ahead = || make_ahead(&front.standing.receiver, ROOM, 12);
+  let pressed = |at: i64| {
+    scratch.run(
+      r#"UPDATE "spoken_line_words" SET "asked_at" = $1 WHERE "message_id" = 11"#,
+      vec![at.into()],
+    )
+  };
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  narrating(&front.standing, &["One.", "Two."]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  line(&scratch, 12, Some(AGENT), "Agent A").await;
+  launch(&front, 11, 1).await;
+  ahead().await.unwrap();
+
+  assert_eq!(narrated(), 1, "no press in the room");
+
+  let day = 86_400_000;
+
+  pressed(now_ms() - 15 * day).await;
+  ahead().await.unwrap();
+
+  assert_eq!(narrated(), 1, "pressed too long ago");
+
+  pressed(now_ms() - day).await;
+  talks_in(&front.standing, ROOM + 1, AGENT);
+  ahead().await.unwrap();
+
+  assert_eq!(narrated(), 1, "a talk stands");
+
+  let receiver = &front.standing.receiver;
+  let at_once = Spans {
+    grace: 0,
+    ..talk_lane::spans(receiver)
+  };
+
+  receiver.live_talks().close(ROOM + 1, 1, 42, false, at_once);
+  ahead().await.unwrap();
+
+  assert_eq!(narrated(), 2);
+}
+
+#[tokio::test]
+async fn a_reading_stops_waiting_for_late_words_and_they_are_kept_once_they_come() {
+  let scratch = Scratch::new().await;
+  let front = stood(&scratch, OWNER).await;
+  let kept = || scratch.texts(r#"SELECT "words" FROM "spoken_line_words""#);
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  narrating(&front.standing, &["Disk one is full."]);
+  line(&scratch, 11, Some(AGENT), "Agent A").await;
+  front.standing.agency.narrator_held.send_replace(true);
+
+  let hurried = front.standing.receiver.clone().wording_within(Duration::from_millis(200));
+
+  reading(&hurried, ROOM, 11).await.expect("a reading of the line as written");
+
+  assert_eq!(front.standing.voice.briefed()[0].text, "The backup finished. Nothing else changed.");
+  front.standing.agency.narrator_held.send_replace(false);
+
+  tokio::time::timeout(Duration::from_secs(20), async {
+    while kept().await != ["Disk one is full."] {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the late words kept");
+
+  assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 1);
 }

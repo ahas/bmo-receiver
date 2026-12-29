@@ -1,10 +1,9 @@
 //! The words a text is said in: what the narrator is asked, what the engine could not read asked once more, and a
 //! text the narrator does not answer for said as it stands.
 
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use bmo_receiver::chat::aloud::{Unsaid, rules, worded};
+use bmo_receiver::chat::aloud::{Draft, Unsaid, rules, worded};
 use receiver_ports::speech::SpeechEngine;
 use room_calls::output_language::Language;
 
@@ -29,7 +28,7 @@ async fn said(front: &Front, text: &str, spoken: bool, within: Duration) -> Stri
 }
 
 async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, within: Duration) -> String {
-  let receiver = front.standing.receiver.clone().wording_within(within);
+  let receiver = &front.standing.receiver;
   let engine: &dyn SpeechEngine = front.standing.voice.as_ref();
   let unsaid = Unsaid {
     agent: AGENT,
@@ -39,7 +38,12 @@ async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, wi
     voice: "voice-a",
   };
 
-  worded(&receiver, engine, unsaid).await.text
+  let draft = Draft::new(text);
+
+  // Stopped waiting for, it has come as far as its draft says.
+  let _ = tokio::time::timeout(within, worded(receiver, engine, unsaid, &draft)).await;
+
+  draft.text()
 }
 
 const LONG: Duration = Duration::from_secs(20);
@@ -104,7 +108,6 @@ async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_a
     .unwrap()
     .push_back("The build is nightly.".to_owned());
 
-  let receiver = front.standing.receiver.clone().wording_within(LONG);
   let unsaid = Unsaid {
     agent: AGENT,
     text: "build: done",
@@ -112,9 +115,10 @@ async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_a
     spoken: false,
     voice: "voice-a",
   };
-  let made = worded(&receiver, front.standing.voice.as_ref(), unsaid).await;
+  let draft = Draft::new(unsaid.text);
+  let whole = worded(&front.standing.receiver, front.standing.voice.as_ref(), unsaid, &draft).await;
 
-  assert_eq!((made.text.as_str(), made.whole), ("The build is nightly.", true));
+  assert_eq!((draft.text().as_str(), whole), ("The build is nightly.", true));
 }
 
 #[derive(serde::Deserialize)]
@@ -167,16 +171,6 @@ async fn a_text_the_narrator_fails_or_answers_in_another_language_is_said_as_it_
 
     assert_eq!(said_in(language, &front, WRITTEN, false, LONG).await, WRITTEN, "{answer}");
   }
-}
-
-#[tokio::test]
-async fn a_text_the_narrator_does_not_answer_within_the_bound_is_said_as_it_stands() {
-  let scratch = Scratch::new().await;
-  let front = front(&scratch, &[]).await;
-
-  front.standing.agency.narrator_hangs.store(true, Ordering::SeqCst);
-
-  assert_eq!(said(&front, WRITTEN, false, Duration::from_millis(200)).await, WRITTEN);
 }
 
 #[tokio::test]

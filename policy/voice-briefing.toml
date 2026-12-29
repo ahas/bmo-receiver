@@ -20,8 +20,16 @@ translate_within_ms = 60000
 # milliseconds, before the text is read as it stands (docs/voiced-notices.md, 「The words a text is said in」).
 aloud_within_ms = 30000
 
+# How long the work making those words goes on once begun, in milliseconds: past every wait for them, so words
+# that came too late for one asker are kept for the next.
+aloud_made_within_ms = 120000
+
 # How long a person who pressed a line's sound button waits for its words before the line is said as written.
-button_within_ms = 8000
+button_within_ms = 20000
+
+# How many days after a sound button was pressed in a room the words of each new line there that no agent wrote a
+# script for are made ahead (docs/voiced-notices.md, 「The words a text is said in」).
+made_ahead_days = 14
 
 # What the narrator is told after the writing rules. `first_unread_note` and `first_refused_note` go with the first
 # asking of a written text: the words the voice cannot read (`{words}`), or why the engine refused the line

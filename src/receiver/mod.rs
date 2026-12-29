@@ -62,6 +62,7 @@ use crate::Fault;
 use crate::chat::conversation::{Look, Talking, Touching, Typing};
 use crate::chat::output_language::OutputLanguages;
 use crate::chat::talk::Standing;
+use crate::chat::wording;
 use crate::data_root::DataRoot;
 use crate::now_ms;
 use crate::roads::{Road, Roads};
@@ -551,6 +552,7 @@ pub struct Receiver {
   listed_agents: Arc<std::sync::Mutex<std::collections::HashMap<i64, Vec<String>>>>,
   admin_senders: Arc<crate::relations::AdminSenders>,
   word_times: word_times::UnderWay,
+  wordings: wording::UnderWay,
   // How permissions are judged, read once as the service starts (`crate::platform_mode`).
   platform_mode: crate::platform_mode::PlatformMode,
   // The agents whose voice notes are heard with notification sounds.
@@ -767,6 +769,7 @@ impl Receiver {
       listed_agents: Arc::default(),
       admin_senders: Arc::default(),
       word_times: word_times::UnderWay::default(),
+      wordings: wording::UnderWay::default(),
       platform_mode: crate::platform_mode::PlatformMode::default(),
       alert_agents: Arc::default(),
       limit_told_in_rooms: false,
@@ -1350,6 +1353,11 @@ impl Receiver {
   /// Where the rooms given another number stand.
   pub fn moves(&self) -> &Arc<crate::room_moves::Moves> {
     &self.moves
+  }
+
+  /// The words being made (`chat::wording`).
+  pub(crate) fn wordings(&self) -> &wording::UnderWay {
+    &self.wordings
   }
 
   /// The word timings under way (`word_times`).
