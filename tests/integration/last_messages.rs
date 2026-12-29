@@ -213,13 +213,7 @@ async fn words_stand_as_one_plain_line_and_what_was_carried_is_named() {
       "",
       json!(["audio", "song.mp3"]),
     ),
-    (
-      String::new(),
-      r#""kind" = NULL"#,
-      Some(("audio", "bmo:12")),
-      "",
-      json!(["audio", null]),
-    ),
+    (String::new(), r#""kind" = NULL"#, Some(("audio", "bmo:12")), "", json!(["audio", null])),
     (
       ROADS.marks.voice.clone(),
       r#""transcript" = 'what was said'"#,
