@@ -1,6 +1,6 @@
 //! Words handed to the room's supervisor (docs/messages.md, 「Words handed to the room's supervisor」): the agent's
 //! own round says its words straight into the room its round works in or any other room the agent answers, and
-//! a live talk's session says them into its own room while the talk stands, in a round or not, and
+//! a live talk's session says them into its own room, in a round or not, written once the talk is over, and
 //! every other send — words for another supervisor's room, a command at a shell, a job, a worker, a unit's
 //! process, a script — is queued as an order for the room's supervisor carrying what was asked, which that
 //! supervisor's round there takes up in its own round, or lets go.

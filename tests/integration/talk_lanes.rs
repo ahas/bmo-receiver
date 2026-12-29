@@ -2560,10 +2560,11 @@ async fn a_talk_s_session_is_heard_in_its_own_room_between_its_rounds() {
 }
 
 #[tokio::test]
-async fn a_talk_s_session_is_refused_in_its_own_room_once_the_talk_is_over() {
+async fn a_talk_s_session_writes_its_words_in_its_own_room_once_the_talk_is_over() {
   let talk = talking(answering(), speaking(), SOON, HELD).await;
   let receiver = talk.front.receiver();
 
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
   talk.open().await;
   talk.reaches(OPENS).await;
   talk.rests().await;
@@ -2571,19 +2572,28 @@ async fn a_talk_s_session_is_refused_in_its_own_room_once_the_talk_is_over() {
   until("the talk gone", || !receiver.talk_lanes().stands(ROOM)).await;
   talk.rests().await;
   let queued = talk.ever_queued().await;
+
+  for (tool, words) in [("speak", "the bus has left"), ("say", "the train is late")] {
+    let answer = talk.asks_outside_a_round(LIVE, tool, words).await;
+
+    assert_eq!((&answer["refusal"], &answer["handed"]), (&Value::Null, &Value::Null), "{answer}");
+    assert_eq!(talk.lines_saying(words).await, 1, "{answer}");
+  }
+
   let refused = SendRefusal::NoRound {
     agent: AGENT.to_owned(),
     room: ROOM,
   };
+  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": LIVE });
+  let body = json!({ "asker": asker, "tool": "voice", "input": { "path": "note.ogg" } });
+  let (_, answer) = post(&talk.front, "/sends", body).await;
 
-  for tool in ["speak", "say"] {
-    let answer = talk.asks_outside_a_round(LIVE, tool, "the bus has left").await;
+  assert_eq!(answer["refusal"], refused.to_string(), "{answer}");
 
-    assert_eq!(answer["refusal"], refused.to_string(), "{answer}");
-  }
+  let speeches = talk.front.standing.voice.briefed().into_iter().filter(|one| one.kind == "speech");
 
+  assert_eq!(speeches.count(), 0);
   assert_eq!(talk.ever_queued().await, queued);
-  assert_eq!(talk.lines_saying("the bus has left").await, 0);
 }
 
 #[tokio::test]

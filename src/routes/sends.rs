@@ -8,8 +8,8 @@
 //! its agent's own round for the room its round works in or any other room the agent answers goes straight there
 //! through the round's own gates, and every other send is handed to the room's supervisor as an order, whose round
 //! there takes it up in its own round, and nothing goes out on that call. A live talk's session asking into its own
-//! room needs no round: its words go straight there while the talk stands, and once it is over a send outside a
-//! round is refused and a round's `speak` goes out written. A send an agent asks into a room its
+//! room needs no round: its words go straight there while the talk stands. Once it is over, a `say` or `speak`
+//! goes out written and any other send outside a round is refused. A send an agent asks into a room its
 //! quiet round works in is refused before any of these, which no room's words opened and which holds only
 //! agent-only rows. A send the round puts straight into a room, words or a picture or a file, is held while words
 //! a person said there are unread by the round's program, refused with their lines; a `speak` whose line a live
@@ -673,8 +673,10 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let own_talk = handed::own_talk(&asked.asker);
   let talk_over = own_talk.is_some_and(|room| !spoken::said_live(&receiver, room));
 
+  // Words nothing else takes up once their talk is over still go out, written.
   if !own_round
     && talk_over
+    && !matches!(asked.act, Act::Say(_) | Act::Speak(_))
     && let Some((room, agent)) = own_talk.zip(asked.asker.agent_name.as_deref())
   {
     let refusal = SendRefusal::NoRound {
@@ -685,7 +687,7 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     return answered(json!({ "lines": [], "refusal": refusal.to_string() }));
   }
 
-  // A standing talk's session says its words without a round, as if its room had set the send off.
+  // A talk's session says its words without a round, as if its room had set the send off.
   let talking = own_talk.filter(|_| !own_round && asked.act.holds_words() && says_words(&asked.act));
 
   if let Some(room) = talking {

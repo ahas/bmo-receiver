@@ -1183,13 +1183,13 @@ impl Conversations {
   /// the round's orders (docs/messages.md, 「What an agent can send back」).
   /// `round_chat` is the room the asking round works in, whose conversations these are; `target` holds the room the
   /// words go into, `chat_id` — the same room wherever the call named none. A live talk's lane says them into its
-  /// own room with no round too, while the talk stands.
+  /// own room with no round too, unsounded once the talk is over.
   pub async fn say(
     &self,
     target: &Conversations,
     round_chat: i64,
     chat_id: i64,
-    said: Saying,
+    mut said: Saying,
   ) -> Result<Sent, String> {
     let receiver = self.receiver();
     let agent = self.agent().to_owned();
@@ -1199,16 +1199,22 @@ impl Conversations {
       .get(&round_chat)
       .filter(|conv| conv.has_round())
       .and_then(|conv| conv.working.clone());
-    let talking =
-      chat_id == round_chat && self.live_room() == Some(chat_id) && spoken::said_live(&receiver, chat_id);
+    let own_talk = chat_id == round_chat && self.live_room() == Some(chat_id);
+    let talking = own_talk && spoken::said_live(&receiver, chat_id);
+    let written = own_talk && said.send.is_none();
 
-    if working.is_none() && !talking {
+    if working.is_none() && !talking && !written {
       let refusal = SendRefusal::NoRound {
         agent,
         room: round_chat,
       };
 
       return Err(refusal.to_string());
+    }
+
+    // The talk may have ended since the words were voiced.
+    if working.is_none() && !talking {
+      said.spoken = None;
     }
 
     let verb = send_verb(&said);
