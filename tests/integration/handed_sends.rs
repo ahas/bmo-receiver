@@ -384,8 +384,9 @@ impl Rooms for Delivered {
 }
 
 // A send made after its turn closed goes back to the supervisor that sent it, and is delivered to it; one from a
-// supervisor that does not answer the room goes to the room's.
-async fn a_late_send_returns_to_its_supervisor(members_listed: bool) {
+// supervisor that does not answer the room goes to `voice`, the room's. `recorded` is none where the members are
+// listed, else the accounts whose words are all a room never listed has to be read by.
+async fn a_late_send_returns_to_its_supervisor(recorded: Option<&[i64]>, voice: &str) {
   let scratch = Scratch::new().await;
   let data = tempfile::tempdir().unwrap();
   let road = Arc::new(
@@ -396,15 +397,15 @@ async fn a_late_send_returns_to_its_supervisor(members_listed: bool) {
       .membering(GROUP, vec![member(DEFAULT_ACCOUNT, "Agent A"), member(CALLED_ACCOUNT, "Agent B")]),
   );
 
-  if !members_listed {
+  if let Some(recorded) = recorded {
     road.denying_members(503, ErrorCode::NotReady, "The stand-in is not ready.");
 
-    for (message, account) in [(1, DEFAULT_ACCOUNT), (2, CALLED_ACCOUNT)] {
+    for (message, &account) in (1_i64..).zip(recorded) {
       scratch
         .run(
           r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
              VALUES ($1, $2, $3, 'tester', 0, 'hello', 'road-a')"#,
-          vec![GROUP.into(), i64::from(message).into(), account.into()],
+          vec![GROUP.into(), message.into(), account.into()],
         )
         .await;
     }
@@ -443,7 +444,7 @@ async fn a_late_send_returns_to_its_supervisor(members_listed: bool) {
 
   let taken: Vec<String> = orders(&scratch).await.into_iter().map(|order| order.0).collect();
 
-  assert_eq!(taken, [CALLED, AGENT]);
+  assert_eq!(taken, [CALLED, voice]);
 
   let delivered = Delivered::default();
 
@@ -454,15 +455,23 @@ async fn a_late_send_returns_to_its_supervisor(members_listed: bool) {
   let mut to = delivered.0.lock().unwrap().clone();
 
   to.sort();
-  assert_eq!(to, [(AGENT.to_owned(), GROUP), (CALLED.to_owned(), GROUP)]);
+  let mut expected = [(voice.to_owned(), GROUP), (CALLED.to_owned(), GROUP)].to_vec();
+
+  expected.sort();
+  assert_eq!(to, expected);
 }
 
 #[tokio::test]
 async fn a_send_after_its_turn_returns_to_its_supervisor_in_a_listed_room() {
-  a_late_send_returns_to_its_supervisor(true).await;
+  a_late_send_returns_to_its_supervisor(None, AGENT).await;
 }
 
 #[tokio::test]
 async fn a_send_after_its_turn_returns_to_its_supervisor_in_a_room_never_listed() {
-  a_late_send_returns_to_its_supervisor(false).await;
+  a_late_send_returns_to_its_supervisor(Some(&[DEFAULT_ACCOUNT, CALLED_ACCOUNT]), AGENT).await;
+}
+
+#[tokio::test]
+async fn an_outsiders_send_reaches_the_only_supervisor_a_room_never_listed_is_read_to_hold() {
+  a_late_send_returns_to_its_supervisor(Some(&[CALLED_ACCOUNT]), CALLED).await;
 }

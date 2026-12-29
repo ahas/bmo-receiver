@@ -163,7 +163,7 @@ pub async fn supervisor(receiver: &Receiver, asker: &Asker, chat_id: i64) -> Res
     return Ok(agent.to_owned());
   }
 
-  agents::voice_of(receiver, chat_id, crate::listings::Asked::By("a line handed to the room")).await
+  agents::voice_of(receiver, chat_id, crate::listings::Asked::Send).await
 }
 
 /// The words handed to `agent` as an order in the room they are for, which opens a round there and never rides.

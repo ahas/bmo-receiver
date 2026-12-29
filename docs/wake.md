@@ -27,7 +27,8 @@ its rounds.
   service that cannot list its members adds no supervisor. Where a room's members were never listed at all the wake
   reads the room off its own record, the people whose words it keeps there on that road, a set wider than any list
   of the room's members, since it holds whoever spoke there and has since left. Only the wake and the send
-  answering there, words it hands over and their delivery among them, read a room so: what the record names leads no room, governs none and reads none. The send judges
+  answering there, words it hands over and their delivery among them, read a room so: what the record names leads
+  no room, governs none and reads none. The send judges
   itself by that same evidence, so a supervisor the wake called in by its account answers in that account and not
   the owner's (`docs/receiver.md`, 「A room's chat providers」). Once a listing has stood and its asks have then gone
   on bringing nothing across `listing_stale_seconds`, the record answers nothing either, and the room stays shut

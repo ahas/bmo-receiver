@@ -108,10 +108,9 @@ impl Asked {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holds {
   /// The people the room's own record keeps words of on that road answer a room never listed, so a first message
-  /// in it is not lost. Only a reading that carries words into the room holds this, the wake, the send and the delivery
-  /// of handed words: what the
-  /// record names leads no room, governs none and reads none, and it answers nothing of a room whose listing has
-  /// stood and whose road has since gone quiet past the bound the policy names.
+  /// in it is not lost. Only a reading that carries words into the room holds this, the wake, the send and the
+  /// delivery of handed words: what the record names leads no room, governs none and reads none, and it answers
+  /// nothing of a room whose listing has stood and whose road has since gone quiet past the bound the policy names.
   Record,
   /// What stands kept answers, up to the bound past which no listing answers at all, and nobody answers where none
   /// stands.
