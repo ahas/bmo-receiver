@@ -155,11 +155,15 @@ impl Runner {
     };
     let taken = receiver.talk_lanes().takes(room, agent, word)?;
 
-    if taken.woke {
-      super::talk_lane::reopened(receiver, room).await;
+    if receiver.talk_lanes().grouped(room, agent) {
+      crate::group_talk::took(receiver, room, agent, message.message_id);
     }
 
-    super::talk_lane::idle_clock(receiver.clone(), room, taken.talk, taken.count);
+    if taken.woke {
+      super::talk_lane::reopened(receiver, room, agent).await;
+    }
+
+    super::talk_lane::idle_clock(receiver.clone(), room, agent, taken.talk, taken.count);
 
     Some(self.of(&Lane::live(agent, room).key()))
   }
@@ -171,7 +175,7 @@ impl Runner {
     let lanes = receiver.talk_lanes();
     let chat_id = words.first().map_or(0, |word| word.chat_id);
     let _routing = lanes.routing().await;
-    let setup = lanes.beside(chat_id, agent).filter(|_| lanes.answers(chat_id));
+    let setup = lanes.beside(chat_id, agent).filter(|_| lanes.answers(chat_id, agent));
     let mut talk = Vec::new();
     let mut others = Vec::new();
 
@@ -197,7 +201,7 @@ impl Runner {
     {
       let conversations = self.of(&Lane::live(agent, chat_id).key());
 
-      super::talk_lane::idle_clock(receiver.clone(), chat_id, taken.talk, taken.count);
+      super::talk_lane::idle_clock(receiver.clone(), chat_id, agent, taken.talk, taken.count);
       conversations.wake(talk, room).await;
       woken.push(conversations);
     } else {
@@ -365,6 +369,14 @@ impl crate::receiver::Runner for Runner {
         true => self.talking(agent, message).await,
         false => None,
       };
+      let receiver = &self.0.receiver;
+
+      if talking.is_some() && receiver.talk_lanes().grouped(message.chat_id, agent) {
+        for file in files {
+          crate::group_talk::took(receiver, message.chat_id, agent, file.message_id);
+        }
+      }
+
       let conversations = match talking {
         Some(conversations) => conversations,
         None => self.in_room(agent, message.chat_id).await,

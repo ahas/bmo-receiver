@@ -1010,9 +1010,14 @@ pub async fn answer_first(
   messages: &[Inbound],
 ) -> Result<Option<String>, Fault> {
   for message in messages.iter().rev() {
-    if let Some(Line::Part(Part { more: false, .. })) =
+    if let Some(Line::Part(Part { more, .. })) =
       line_of(receiver.db(), message.chat_id, message.message_id).await?
+      && (!more || receiver.group_talks().seats(message.chat_id, agent))
     {
+      if let Some(line) = crate::group_talk::turn_line(receiver, message.chat_id, agent) {
+        return Ok(Some(line));
+      }
+
       let talk = receiver.live_talks().talk_in(message.chat_id, agent);
 
       return Ok(Some(asked_of(talk.as_deref())));
@@ -1191,6 +1196,53 @@ impl Talks {
     self.held.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
+  /// The talk of one seat of a talk of several, under the name given. The cap on talks held lets none of them go.
+  pub fn open_grouped(&self, name: &str, mut talk: Talk) {
+    let now = now_ms();
+    let mut talks = self.held();
+
+    if let Some(before) = talks.open.iter().find(|open| open.name == name) {
+      talk.floor = before.talk.floor.clone();
+      talk.order = before.talk.order.clone();
+    }
+
+    name.clone_into(&mut talk.key);
+    talks.open.retain(|open| open.name != name);
+    talks.open.push_back(Open {
+      name: name.to_owned(),
+      talk: Arc::new(talk),
+      renewed: now,
+      said: now,
+    });
+  }
+
+  /// The talk named let go, with nothing owed at its end.
+  pub fn drop_named(&self, name: &str) {
+    self.held().open.retain(|open| open.name != name);
+  }
+
+  /// The listener of the named talk is still there.
+  pub fn touch(&self, name: &str, account: i64, now: i64) {
+    if let Some(open) = self
+      .held()
+      .open
+      .iter_mut()
+      .find(|open| open.name == name && open.talk.account == account)
+    {
+      open.renewed = now;
+    }
+  }
+
+  /// When the named talk's listener was last said to be there, or a word in it.
+  pub fn touched(&self, name: &str) -> Option<i64> {
+    self
+      .held()
+      .open
+      .iter()
+      .find(|open| open.name == name)
+      .map(|open| open.renewed.max(open.said))
+  }
+
   /// When a talk last stood, none while an open one stands at `now`.
   pub fn quiet_since(&self, now: i64, spans: Spans) -> Option<i64> {
     let held = self.held();
@@ -1241,7 +1293,10 @@ impl Talks {
       said: now,
     });
 
-    let evicted = (talks.open.len() > TALKS).then(|| talks.open.pop_front()).flatten();
+    let of_one = |open: &Open| !open.talk.supervisor.is_empty();
+    let over = talks.open.iter().filter(|open| of_one(open)).count() > TALKS;
+    let oldest = over.then(|| talks.open.iter().position(of_one)).flatten();
+    let evicted = oldest.and_then(|at| talks.open.remove(at));
     let evicted = evicted.map(|open| {
       let emptied = !talks.open.iter().any(|held| held.talk.room == open.talk.room);
 

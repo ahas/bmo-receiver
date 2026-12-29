@@ -808,6 +808,19 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   `not-their-part` otherwise, 404 `no-part` for a part the running service no longer holds, 409 `unjudged` where the
   voice was not judged and 409 `not-saved` where it was not saved.
 
+### The talk of several
+
+The behaviour is `docs/messages.md`'s 「The talk of several」. A seat is `{seat, name, agentName, muted, out, mine}`,
+and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-off` or `voiceless`.
+
+| Route | Body | Answers |
+|---|---|---|
+| `GET /rooms/{roomId}/group-talks?account=` | | `groupTalk` or null, and `opens`, whether the account could open one |
+| `POST /rooms/{roomId}/group-talks` | `account`, `name` | `talk`, the name the seat's parts are posted under to `live-parts`, `seat`, `names`, `kept`, `betweenLinesMs`, `groupTalk`. `talk-standing`, `talk-alone`, `group-talk-open`, `not-room-person` |
+| `POST /rooms/{roomId}/group-talks/{talkId}/seats` | `account`, `name` | as the opening |
+| `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `muted?`, `removed?` (a supervisor's seat) | `groupTalk`; with neither, the seat's web still there. `not-own-seat`; `no-talk` where a person's seat is no longer held, which the web answers by joining again |
+| `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `lost?` | nothing; a person's seat left, at once or once a lost connection is waited for no longer |
+
 ## Sends
 
 | Route | Body or query | Answers |

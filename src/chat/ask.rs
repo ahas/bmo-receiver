@@ -622,7 +622,7 @@ impl Carry {
     };
 
     // The talk's kept session is started again and the send made once more on what the start answers.
-    self.receiver.talk_lanes().forget_session(room);
+    self.receiver.talk_lanes().forget_session(room, &agent_of(&held.lane));
     self.carried(asking, held, follower, &mut false).await
   }
 
@@ -1051,7 +1051,7 @@ impl Carry {
       .unwrap_or(Delivery::Delivered);
 
     if let Some(room) = Lane::of_key(agent).live_room() {
-      receiver.talk_lanes().entered(room);
+      receiver.talk_lanes().entered(room, &agent_of(agent));
     }
 
     // A session's first send opens it as the agency carries the send; a state it has not answered for
@@ -1133,7 +1133,7 @@ impl Carry {
       }
     }
 
-    let mut note = super::talk_lane::note(receiver, room, started.resumed, &unhanded)
+    let mut note = super::talk_lane::note(receiver, room, &agent_of(agent), started.resumed, &unhanded)
       .await
       .map_err(|why| Failure::Failed(why.detail))?;
 

@@ -358,6 +358,22 @@ With `liveExchange` off nothing passes either way: `talk_report` is refused, no 
 session says into the room goes out written, `speak` among it. The talk's session files items and does short work
 itself, with the exchange or without it.
 
+## The talk of several
+
+Several people of a room and several supervisors talk in one room (`docs/api.md`, 「The talk of several」). A talk of
+one person stands beside it unchanged, and a room holds only one of the two.
+
+- **Every person and supervisor has one seat,** muted, taken out or left only by its own account; a supervisor's is
+  its owner's. Only the room's people open and join. Opening seats every supervisor answering the room that can
+  talk, and names each other one with why.
+- **A seat's words are one `live` line,** kept as a part under the seat's own talk name.
+- **One supervisor is chosen to answer it:** those called by name; nobody where another person is named; the one the
+  speaker was talking with; else, once nobody speaks on, one candidate, which answers only what is put to a
+  supervisor. A supervisor set to speak up at pauses or freely (`liveForwardness`) is offered more.
+- **Every seated supervisor hears the rest with its next turn,** once, with who came and went.
+- **The talk survives a restart** and ends once no person sits in it, or nothing is heard of any for as long as a
+  quiet talk of one is held.
+
 ## Where the work stands
 
 An agent's items are read off bmo-job (those carrying its `ordered-by` label) and joined to the agency's jobs by

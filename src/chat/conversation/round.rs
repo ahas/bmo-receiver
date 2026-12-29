@@ -517,7 +517,8 @@ impl Conversations {
     let reply = asked?;
 
     if talking {
-      receiver.talk_lanes().told(chat_id);
+      receiver.talk_lanes().told(chat_id, self.agent());
+      crate::group_talk::told(&receiver, chat_id, self.agent()).await;
     }
 
     // The session answered what the round took, whether or not it was ever seen to take it.
@@ -632,7 +633,7 @@ impl Conversations {
     // again before its next send.
     match self.live_room() {
       Some(room) if crate::chat::fold::past_fold(held.session.as_deref(), ratio, fold_at) => {
-        receiver.talk_lanes().forget_session(room);
+        receiver.talk_lanes().forget_session(room, self.agent());
       }
       Some(_) => {}
       None => self.maybe_fold(chat_id, held.session.as_deref(), ratio, fold_at, folds_itself).await,

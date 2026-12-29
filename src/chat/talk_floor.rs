@@ -349,6 +349,11 @@ impl Floor {
     self.hearing.send_replace(Some(Hearing { since, until }));
   }
 
+  /// Whether words are being heard that have not yet been handed on.
+  pub fn hears(&self) -> bool {
+    self.hearing.borrow().is_some_and(|hearing| hearing.until > Instant::now())
+  }
+
   /// Nothing comes of what was heard.
   pub fn unheard(&self) {
     self.hearing.send_replace(None);

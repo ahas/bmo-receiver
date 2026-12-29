@@ -33,6 +33,7 @@ mod federation_hostless;
 mod federation_rooms;
 mod federation_routes;
 mod fixed_line_languages;
+mod group_talks;
 mod handed_sends;
 mod handoff_lines;
 mod handoffs;

@@ -15,7 +15,7 @@ impl Conversations {
     match self.live_room() {
       Some(room) => room == chat_id,
       None => {
-        !receiver.talk_lanes().answers(chat_id)
+        !receiver.talk_lanes().answers(chat_id, self.agent())
           && receiver.live_talks().talk_in(chat_id, self.agent()).is_some()
       }
     }
@@ -224,7 +224,7 @@ impl Conversations {
     let asked = self.carry_quietly(&asking, &held).await;
 
     // Cleared under the round's lock, so no send before the summary is told the talk is on again.
-    self.0.receiver.talk_lanes().untold(chat_id);
+    self.0.receiver.talk_lanes().untold(chat_id, self.agent());
 
     self.close_idle(chat_id).await;
 

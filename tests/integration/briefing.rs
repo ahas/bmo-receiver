@@ -2345,9 +2345,9 @@ async fn while_a_talk_s_reconnect_is_awaited_no_words_are_heard_after_an_opening
 
       match stands {
         Stands::Answered => {}
-        Stands::Resting => until("the rest", || !lanes.answers(ROOM)).await,
+        Stands::Resting => until("the rest", || !lanes.answers(ROOM, OTHER)).await,
         Stands::LeftToTheWorkingLane => {
-          assert_eq!([lanes.failed(ROOM), lanes.failed(ROOM)], [Some(true), Some(false)]);
+          assert_eq!([lanes.failed(ROOM, OTHER), lanes.failed(ROOM, OTHER)], [Some(true), Some(false)]);
         }
       }
 

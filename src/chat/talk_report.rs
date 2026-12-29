@@ -16,7 +16,7 @@ use crate::store::settings;
 use crate::{Fault, now_ms, one, run};
 use std::collections::{BTreeSet, HashSet};
 
-// What a room's report is kept under.
+// What a supervisor's report of a room is kept under.
 const KEPT: &str = "talk_report:";
 
 /// What the talk's session hands over beside the talk's lines.
@@ -49,24 +49,24 @@ struct Gathered {
   speakers: BTreeSet<Option<i64>>,
 }
 
-fn key(room: i64) -> String {
-  format!("{KEPT}{room}")
+fn key(room: i64, agent: &str) -> String {
+  format!("{KEPT}{room}:{agent}")
 }
 
-async fn gathered(db: &DatabaseConnection, room: i64) -> Result<Gathered, Fault> {
-  let value = settings::get(db, &key(room)).await?;
+async fn gathered(db: &DatabaseConnection, room: i64, agent: &str) -> Result<Gathered, Fault> {
+  let value = settings::get(db, &key(room, agent)).await?;
 
   Ok(value.and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default())
 }
 
-async fn keep(db: &DatabaseConnection, room: i64, gathered: &Gathered) -> Result<(), Fault> {
+async fn keep(db: &DatabaseConnection, room: i64, agent: &str, gathered: &Gathered) -> Result<(), Fault> {
   let value = serde_json::to_string(gathered).map_err(|why| Fault::new(why.to_string()))?;
 
-  settings::set(db, &key(room), &value).await
+  settings::set(db, &key(room, agent), &value).await
 }
 
 /// The room's report begun anew after the line named: nothing before it is told.
-pub async fn begin(receiver: &Receiver, room: i64, after: Option<i64>) -> Result<(), Fault> {
+pub async fn begin(receiver: &Receiver, room: i64, agent: &str, after: Option<i64>) -> Result<(), Fault> {
   let _writing = receiver.talk_lanes().reporting().await;
   let fresh = Gathered {
     row: None,
@@ -75,7 +75,7 @@ pub async fn begin(receiver: &Receiver, room: i64, after: Option<i64>) -> Result
     speakers: BTreeSet::new(),
   };
 
-  keep(receiver.db(), room, &fresh).await
+  keep(receiver.db(), room, agent, &fresh).await
 }
 
 // Whether no round has taken the row yet.
@@ -104,10 +104,10 @@ async fn taken_back(db: &DatabaseConnection, row: i64) -> Result<bool, Fault> {
 }
 
 /// The gathering row let go, where no round has taken it: its lines are handed over another way.
-pub async fn dropped(receiver: &Receiver, room: i64) -> Result<(), Fault> {
+pub async fn dropped(receiver: &Receiver, room: i64, agent: &str) -> Result<(), Fault> {
   let _writing = receiver.talk_lanes().reporting().await;
 
-  if let Some(row) = gathered(receiver.db(), room).await?.row {
+  if let Some(row) = gathered(receiver.db(), room, agent).await?.row {
     taken_back(receiver.db(), row).await?;
   }
 
@@ -123,7 +123,7 @@ pub async fn report(
 ) -> Result<(), Fault> {
   let _writing = receiver.talk_lanes().reporting().await;
   let db = receiver.db();
-  let kept = gathered(db, room).await?;
+  let kept = gathered(db, room, agent).await?;
   // A gathering row no round has taken is written again with what came since, and let go only once the new one
   // stands, so a write that fails loses no line.
   let pending = match kept.row {
@@ -223,6 +223,7 @@ pub async fn report(
   keep(
     db,
     room,
+    agent,
     &Gathered {
       row: matches!(sending, Sending::Gather).then_some(row),
       from,

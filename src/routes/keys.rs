@@ -97,6 +97,7 @@ pub fn kind_of(method: &Method, path: &str) -> Kind {
     | ["handoffs", ..]
     | ["handovers", ..]
     | ["lines", ..] => Kind::Send,
+    ["rooms", _, "group-talks", ..] => Kind::Words,
     ["rooms", _, "live-parts", _, "claim"] | ["rooms", _, "talk-reports" | "held-lines"] => Kind::Send,
     ["rooms", _, "words" | "word-files" | "live-talks" | "live-parts" | "live-sounds"]
     | ["rooms", _, "live-hearing" | "live-rests"]

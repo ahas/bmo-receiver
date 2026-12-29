@@ -19,6 +19,8 @@ use super::notices::Voiced;
 use super::relaunch::{Deployed, deployment};
 use super::runner::Runner;
 use crate::accounts::{Concerned, concerned_rooms};
+use crate::chat::live;
+use crate::group_talk;
 use crate::receiver::wake::{self, rest, standing};
 use crate::receiver::{Inbound, Receiver, Room, rows};
 use crate::store::{Fault, settings};
@@ -415,6 +417,13 @@ async fn left_unread(receiver: &Receiver, chat_id: i64) -> Option<Left> {
     let sender = message.sender_id;
 
     if agents.contains(&message.message_id) {
+      continue;
+    }
+
+    // A part of a talk of several was judged for turns as it came, so no restart wakes an agent on it.
+    if let Ok(Some(live::Line::Part(part))) = live::line_of(db, chat_id, message.message_id).await
+      && group_talk::holds_name(&part.talk)
+    {
       continue;
     }
 

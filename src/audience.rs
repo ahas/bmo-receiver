@@ -28,6 +28,44 @@ struct Seated {
   people: Vec<i64>,
 }
 
+/// Whether `account` is one of the room's people: a private room's own account, a member, or one a chat service
+/// lists there.
+pub async fn sits(receiver: &Receiver, room: i64, account: i64) -> Result<bool, String> {
+  match accounts::privacy(receiver, room).await.map_err(|why| why.to_string())? {
+    Privacy::Of(owner) => return Ok(owner == account),
+    Privacy::Sealed => return Ok(false),
+    Privacy::Shared => {}
+  }
+
+  let members = accounts::members(receiver.db(), room).await.map_err(|why| why.detail)?;
+
+  if members.iter().any(|member| member.account == account) {
+    return Ok(true);
+  }
+
+  let speaking = accounts::speaker(receiver, account).await.map_err(|why| why.to_string())?;
+  let seated = seated(receiver, room).await.map_err(|why| why.0)?;
+
+  Ok(seated.is_some_and(|seated| seated.people.contains(&speaking)))
+}
+
+/// Whether a person beside `account` could sit in the room's talk.
+pub async fn others_sit(receiver: &Receiver, room: i64, account: i64) -> Result<bool, String> {
+  if !matches!(accounts::privacy(receiver, room).await.map_err(|why| why.to_string())?, Privacy::Shared) {
+    return Ok(false);
+  }
+
+  let speaking = accounts::speaker(receiver, account).await.map_err(|why| why.to_string())?;
+  let Some(seated) = seated(receiver, room).await.map_err(|why| why.0)? else {
+    return Ok(true);
+  };
+
+  Ok(
+    seated.accounts.iter().any(|other| *other != account)
+      || seated.people.iter().any(|person| *person != speaking),
+  )
+}
+
 /// A room's audience for a supervisor, read afresh. A failure to read who sits there or where they stand reads
 /// external, and the journal says why.
 pub async fn audience(receiver: &Receiver, room: i64, agent: &str) -> Audience {

@@ -277,6 +277,10 @@ async fn serve(config: &Config) -> Result<(), String> {
   }
 
   // Before any route serves, so no web's reconnect writes over a talk the last process left open.
+  if let Err(why) = bmo_receiver::group_talk::recover(&standing.receiver).await {
+    eprintln!("bmo-receiver: the talks of several left open were not read: {}", why.detail);
+  }
+
   if let Err(why) = bmo_receiver::chat::talk_lane::recover(&standing.receiver).await {
     eprintln!("bmo-receiver: the talks left open were not handed over: {}", why.detail);
   }

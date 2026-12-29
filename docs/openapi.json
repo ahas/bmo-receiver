@@ -10770,6 +10770,341 @@
         ]
       }
     },
+    "/rooms/{roomId}/group-talks": {
+      "get": {
+        "operationId": "groupTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, not-room-person, upstream-failed, failed"
+          }
+        },
+        "summary": "The room's open talk of several as groupTalk, or null and whether the account could open one as opens.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "not-room-person",
+          "upstream-failed",
+          "failed"
+        ]
+      },
+      "post": {
+        "operationId": "startGroupTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-room-person, talk-standing, talk-alone, group-talk-open, no-route, room-archived"
+          }
+        },
+        "summary": "A talk of several opened in the room, its body account and name, answered with the talk name the opener's parts are posted under, its seat and the talk.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "upstream-failed",
+          "failed",
+          "not-room-person",
+          "talk-standing",
+          "talk-alone",
+          "group-talk-open",
+          "no-route",
+          "room-archived"
+        ]
+      }
+    },
+    "/rooms/{roomId}/group-talks/{talkId}/seats": {
+      "post": {
+        "operationId": "joinGroupTalk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "talkId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-room-person, no-talk"
+          }
+        },
+        "summary": "The account seated in the open talk, its body account and name, answered as the opening is.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "upstream-failed",
+          "failed",
+          "not-room-person",
+          "no-talk"
+        ]
+      }
+    },
+    "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}": {
+      "delete": {
+        "operationId": "leaveGroupSeat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "talkId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "seatId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-own-seat, no-talk, no-seat"
+          }
+        },
+        "summary": "The account's own seat left, its body account and lost.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "upstream-failed",
+          "failed",
+          "not-own-seat",
+          "no-talk",
+          "no-seat"
+        ]
+      },
+      "put": {
+        "operationId": "changeGroupSeat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "talkId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "seatId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-room-person, not-own-seat, no-talk, no-seat"
+          }
+        },
+        "summary": "A seat of the account's own muted, taken out or put back, its body account, muted and removed; with neither, its web still there.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "upstream-failed",
+          "failed",
+          "not-room-person",
+          "not-own-seat",
+          "no-talk",
+          "no-seat"
+        ]
+      }
+    },
     "/rooms/{roomId}/held-lines": {
       "put": {
         "operationId": "decideHeldLines",

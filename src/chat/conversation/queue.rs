@@ -444,7 +444,7 @@ impl Conversations {
 
     let receiver = self.receiver();
 
-    if receiver.talk_lanes().failed(chat_id) == Some(true) {
+    if receiver.talk_lanes().failed(chat_id, self.agent()) == Some(true) {
       if let Err(why) = receiver.units().agency.end(self.lane()).await {
         eprintln!("chat {chat_id}: the failed talk's session was not ended: {why}");
       }
@@ -471,13 +471,14 @@ impl Conversations {
   // What a round of a talk's lane answered, gathered for the working session where the two exchange words.
   async fn report_talk(&self, chat_id: i64) {
     let receiver = self.receiver();
-    let Some((agent, setup)) = receiver.talk_lanes().standing_in(chat_id) else { return };
+    let agent = self.agent();
+    let Some(setup) = receiver.talk_lanes().standing_in(chat_id, agent) else { return };
 
-    if !setup.exchange || agent != self.agent() {
+    if !setup.exchange {
       return;
     }
 
-    if let Err(why) = talk_report::report(&receiver, chat_id, &agent, Sending::Gather).await {
+    if let Err(why) = talk_report::report(&receiver, chat_id, agent, Sending::Gather).await {
       eprintln!("chat {chat_id}: what the talk said was not gathered for {agent}: {}", why.detail);
     }
   }

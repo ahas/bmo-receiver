@@ -1,0 +1,344 @@
+//! A talk of several in one room (docs/messages.md, 「The talk of several」): who may change a seat, that a line said
+//! is kept once and answered by one, and what a supervisor given no turn hears with its next.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+use bmo_receiver::accounts::let_in;
+use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::{restart, talk_lane};
+use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::group_talk;
+use bmo_receiver::receiver::rows;
+use receiver_ports::agency::Said;
+
+use crate::integration::common::Scratch;
+use crate::integration::common::helpers::{said_in, timings, until};
+use crate::integration::common::queue::{Front, TOKEN, front_of, get, post, put};
+use crate::integration::common::session::StandInSession;
+use crate::integration::common::units::{
+  AGENT, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
+};
+
+const ROOM: i64 = -700;
+const OTHER: &str = "agent-b";
+const GUEST: i64 = 2;
+const STRANGER: i64 = 3;
+// A wait no test sits out, and one it does.
+const NEVER: Duration = Duration::from_secs(600);
+const SOON: Duration = Duration::from_millis(100);
+
+struct Talk {
+  scratch: Scratch,
+  front: Front,
+  session: Arc<StandInSession>,
+  runner: Runner,
+}
+
+// A shared room of two accounts, each with one supervisor answering there and able to talk.
+async fn talk(ask: Duration) -> Talk {
+  talk_idle(ask, NEVER).await
+}
+
+async fn talk_idle(ask: Duration, idle: Duration) -> Talk {
+  let scratch = Scratch::new().await;
+
+  crate::integration::common::session::no_stages(scratch.db()).await;
+
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a"));
+  let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
+
+  standing.receiver = standing.receiver.keeping_talks_for(NEVER, idle).asking_after(ask);
+
+  let receiver = standing.receiver.clone();
+  let session = Arc::new(StandInSession::new(AGENT, "ready"));
+  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+  let supervisors =
+    [(AGENT, "Ari", OWNERS_ACCOUNT), (OTHER, "Ben", GUEST)].map(|(name, label, account)| {
+      let mut agent = registration(name, label, vec![], None);
+
+      for (key, value) in
+        [("liveOn", json!(true)), ("voice", json!("tester")), ("ownerAccount", json!(account))]
+      {
+        agent.row.insert(key.to_owned(), value);
+      }
+
+      agent
+    });
+
+  standing.agency.registering(supervisors.to_vec());
+  standing.agency.carrying_on(session.clone());
+  *standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  receiver.hold_runner(Arc::new(runner.clone()));
+  rows::allow_chat(scratch.db(), ROOM).await.unwrap();
+  rows::save_message(scratch.db(), &said_in(ROOM, 1, "hello"), None, None).await.unwrap();
+
+  for account in [OWNERS_ACCOUNT, GUEST] {
+    let_in(scratch.db(), ROOM, account, OWNERS_ACCOUNT).await.unwrap();
+  }
+
+  for name in [AGENT, OTHER] {
+    scratch
+      .run(
+        r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+        vec![ROOM.into(), name.into()],
+      )
+      .await;
+  }
+
+  Talk {
+    front: front_of(data, standing),
+    scratch,
+    session,
+    runner,
+  }
+}
+
+impl Talk {
+  async fn start(&self, account: i64, name: &str) -> Value {
+    let body = json!({ "account": account, "name": name });
+    let (status, answer) = post(&self.front, &format!("/rooms/{ROOM}/group-talks"), body).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    answer
+  }
+
+  async fn join(&self, talk: &Value, account: i64, name: &str) -> (StatusCode, Value) {
+    let path = format!("/rooms/{ROOM}/group-talks/{}/seats", talk["groupTalk"]["talkId"]);
+
+    post(&self.front, &path, json!({ "account": account, "name": name })).await
+  }
+
+  fn seat_path(&self, talk: &Value, seat: &Value) -> String {
+    format!("/rooms/{ROOM}/group-talks/{}/seats/{seat}", talk["groupTalk"]["talkId"])
+  }
+
+  async fn leave(&self, talk: &Value, account: i64, seat: &Value) -> StatusCode {
+    let request = Request::builder()
+      .method(Method::DELETE)
+      .uri(self.seat_path(talk, seat))
+      .header("authorization", format!("Bearer {TOKEN}"))
+      .header("content-type", "application/json")
+      .body(Body::from(json!({ "account": account }).to_string()))
+      .unwrap();
+
+    self.front.routes.clone().oneshot(request).await.unwrap().status()
+  }
+
+  // One part said to its end by the person whose talk is `joined`.
+  async fn part(&self, joined: &Value, id: u64, text: &str) {
+    let part = |name: &str, value: &str| {
+      format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+    };
+    let heard = json!({ "type": "part", "id": id, "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
+    let body = format!(
+      "{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
+       content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
+      part("talk", joined["talk"].as_str().unwrap()),
+      part("part", &heard.to_string()),
+    );
+    let request = Request::post(format!("/rooms/{ROOM}/live-parts"))
+      .header("authorization", format!("Bearer {TOKEN}"))
+      .header("content-type", "multipart/form-data; boundary=line")
+      .body(Body::from(body))
+      .unwrap();
+    let response = self.front.routes.clone().oneshot(request).await.unwrap();
+
+    let status = response.status();
+    let answer = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&answer));
+  }
+
+  // The prompts of `agent`'s talk sessions that hold `words`.
+  fn carried(&self, agent: &str, words: &str) -> Vec<String> {
+    let session = format!("{agent}@live-{ROOM}");
+    let sent = self.session.carried().into_iter();
+
+    sent
+      .filter(|(to, prompt)| *to == session && prompt.contains(words))
+      .map(|(_, prompt)| prompt)
+      .collect()
+  }
+
+  async fn rests(&self) {
+    until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
+  }
+
+  async fn lines_saying(&self, words: &str) -> i64 {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT COUNT(*) AS "lines" FROM "messages" WHERE "chat_id" = $1 AND "transcript" = $2"#,
+      [ROOM.into(), words.into()],
+    );
+
+    self.scratch.db().query_one(asked).await.unwrap().unwrap().try_get("", "lines").unwrap()
+  }
+}
+
+#[tokio::test]
+async fn a_seat_is_changed_by_its_own_account_alone_and_one_leaving_leaves_the_rest() {
+  let talk = talk(NEVER).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let (status, theirs) = talk.join(&mine, GUEST, "Evan").await;
+
+  assert_eq!(status, StatusCode::OK, "{theirs}");
+  assert_eq!(talk.join(&mine, STRANGER, "Finn").await.0, StatusCode::FORBIDDEN);
+
+  let ari = &mine["groupTalk"]["seats"][0];
+
+  assert_eq!(ari["agentName"], AGENT);
+
+  for change in [json!({ "muted": true }), json!({ "removed": true })] {
+    let mut body = change;
+
+    body["account"] = json!(GUEST);
+
+    let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &ari["seat"]), body).await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+  }
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "muted": true });
+  let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &ari["seat"]), body).await;
+
+  assert_eq!((status, &answer["groupTalk"]["seats"][0]["muted"]), (StatusCode::OK, &json!(true)));
+  assert_eq!(talk.leave(&mine, GUEST, &theirs["seat"]).await, StatusCode::OK);
+
+  let (_, state) = get(&talk.front, &format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}")).await;
+  let out: Vec<bool> = state["groupTalk"]["seats"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|seat| seat["out"].as_bool().unwrap())
+    .collect();
+
+  assert_eq!(out, [false, false, false, true], "{state}");
+
+  let lanes = talk.front.receiver().talk_lanes().clone();
+
+  assert!(lanes.answers(ROOM, AGENT) && lanes.answers(ROOM, OTHER), "neither pushed the other out");
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "removed": true });
+  let (status, _) = put(&talk.front, &talk.seat_path(&mine, &ari["seat"]), body).await;
+
+  assert_eq!(status, StatusCode::OK);
+  until("the seat given up", || !lanes.answers(ROOM, AGENT)).await;
+  assert!(lanes.answers(ROOM, OTHER));
+  assert_eq!(talk_lane::standing(&talk.front.receiver(), bmo_receiver::now_ms()), 1);
+}
+
+#[tokio::test]
+async fn a_line_is_kept_once_and_the_one_called_is_given_the_one_turn() {
+  let talk = talk(NEVER).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let words = "Ben, what is left to do";
+
+  talk.rests().await;
+  talk.part(&mine, 1, words).await;
+  until(words, || !talk.carried(OTHER, words).is_empty()).await;
+  talk.rests().await;
+  talk.part(&mine, 1, words).await;
+  talk.rests().await;
+
+  assert_eq!(talk.lines_saying(words).await, 1);
+  assert_eq!(talk.carried(OTHER, words).len(), 1);
+  assert_eq!(talk.carried(AGENT, words), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_line_given_no_turn_is_told_once_with_the_next_turn() {
+  let talk = talk(NEVER).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let missed = "Dana, shall we eat first";
+
+  talk.rests().await;
+  talk.part(&theirs, 1, missed).await;
+  talk.rests().await;
+  assert_eq!(talk.carried(AGENT, missed), Vec::<String>::new());
+
+  talk.part(&mine, 2, "Ari, note that down").await;
+  until("the turn", || !talk.carried(AGENT, "note that down").is_empty()).await;
+  talk.rests().await;
+  talk.part(&mine, 3, "Ari, and one more thing").await;
+  until("the next turn", || !talk.carried(AGENT, "one more thing").is_empty()).await;
+  talk.rests().await;
+
+  assert_eq!(talk.carried(AGENT, missed).len(), 1);
+
+  let later = talk.carried(AGENT, "one more thing");
+
+  assert!(
+    !later[0].contains("note that down"),
+    "a line handed as words is not told again: {}",
+    later[0]
+  );
+}
+
+#[tokio::test]
+async fn words_to_nobody_wake_one_supervisor_once_nobody_speaks_on() {
+  let talk = talk(SOON).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let words = "what a long day";
+
+  talk.rests().await;
+  talk.part(&mine, 1, words).await;
+  until(words, || !talk.carried(AGENT, words).is_empty()).await;
+  talk.rests().await;
+
+  assert_eq!(talk.carried(AGENT, words).len(), 1, "the speaker's own");
+  assert_eq!(talk.carried(OTHER, words), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_restart_keeps_the_talk_and_wakes_nobody_on_a_line_given_no_turn() {
+  let talk = talk(NEVER).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let words = "Evan, are you there";
+
+  talk.join(&mine, GUEST, "Evan").await;
+  talk.rests().await;
+  talk.part(&mine, 1, words).await;
+  talk.rests().await;
+
+  let receiver = talk.front.receiver();
+  let unread = r#"INSERT INTO "chat_reads" ("chat_id", "last_read_message_id") VALUES ($1, 0)
+       ON CONFLICT ("chat_id") DO UPDATE SET "last_read_message_id" = 0"#;
+
+  talk.scratch.run(unread, vec![ROOM.into()]).await;
+  receiver.group_talks().forget(ROOM);
+  receiver.talk_lanes().forget(ROOM);
+  group_talk::recover(&receiver).await.unwrap();
+  talk_lane::recover(&receiver).await.unwrap();
+
+  let after = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+
+  restart::resume_backlog(&receiver, &after).await.unwrap();
+  until("nothing left working", || after.idle() && !talk.session.working()).await;
+
+  assert_eq!(talk.carried(AGENT, words), Vec::<String>::new());
+  assert_eq!(talk.carried(OTHER, words), Vec::<String>::new());
+  assert_eq!(receiver.group_talks().state(ROOM).map(|state| state.seats.len()), Some(4));
+  assert!(receiver.talk_lanes().stands(ROOM));
+}
+
+#[tokio::test]
+async fn a_talk_nothing_is_heard_of_ends_and_leaves_the_room_free() {
+  let talk = talk_idle(NEVER, SOON).await;
+  let receiver = talk.front.receiver();
+
+  talk.start(OWNERS_ACCOUNT, "Dana").await;
+  until("the talk's end", || !receiver.group_talks().stands(ROOM)).await;
+  until("the seats given up", || !receiver.talk_lanes().stands(ROOM)).await;
+  talk.start(OWNERS_ACCOUNT, "Dana").await;
+}

@@ -1,0 +1,313 @@
+//! The turns a person's words give: judged once they are said to the end, and, where nobody is called or talked
+//! with, only after nobody has spoken on.
+
+use std::collections::HashMap;
+
+use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
+use serde_json::Value;
+
+use super::addressed::{self, Exchange, Forwardness, Line, Seated};
+use crate::receiver::wake::{self, agents::Designated};
+use crate::receiver::{Inbound, Receiver, Room};
+use crate::{all, now_ms};
+
+fn policy() -> &'static GroupLane {
+  &CHAT_ROUND.group_lane
+}
+
+// A supervisor's turn on words a person said.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+  Asked,
+  Chance,
+}
+
+// Who a person last talked with: the seat of the person, the supervisor, the line it was given and when.
+#[derive(Clone)]
+struct Talked {
+  seat: u32,
+  agent: String,
+  after: i64,
+  at: i64,
+}
+
+/// What of the talk's words waits to be judged or answered.
+#[derive(Default)]
+pub(super) struct Waiting {
+  // A seat's parts said with more to come.
+  pending: HashMap<u32, Vec<Inbound>>,
+  talked: Option<Talked>,
+  // A supervisor offered words to nobody, which it is talking with only once it has answered.
+  offered: Option<Talked>,
+  turns: HashMap<String, Turn>,
+}
+
+/// The line under the words `agent` was given a turn on, none where it sits in no talk of the room.
+pub fn turn_line(receiver: &Receiver, room: i64, agent: &str) -> Option<String> {
+  let groups = receiver.group_talks();
+
+  if !groups.seats(room, agent) {
+    return None;
+  }
+
+  let turn = groups.with(room, |group| group.words.turns.get(agent).copied())?;
+
+  Some(match turn {
+    Some(Turn::Chance) => policy().chance.clone(),
+    _ => policy().turn.clone(),
+  })
+}
+
+pub(super) async fn forwardness_of(receiver: &Receiver, agent: &str) -> Forwardness {
+  let listed = receiver.agents().await.ok();
+  let row = listed.as_ref().and_then(|listed| listed.agents.iter().find(|one| one.name == agent));
+
+  Forwardness::of(row.and_then(|row| row.row.get("liveForwardness")).and_then(Value::as_str))
+}
+
+/// A part of `seat`'s person kept in the room as `message`, judged now unless more is coming.
+pub async fn said(receiver: &Receiver, room: i64, seat: u32, message: Inbound, facts: Room, more: bool) {
+  let groups = receiver.group_talks();
+  let ready = groups.with(room, |group| {
+    group.parts += 1;
+
+    // Another person speaking ends what the one before was in the middle of with a supervisor.
+    if group.words.talked.as_ref().is_some_and(|talked| talked.seat != seat) {
+      group.words.talked = None;
+    }
+
+    if group.words.offered.as_ref().is_some_and(|talked| talked.seat != seat) {
+      group.words.offered = None;
+    }
+
+    group.words.pending.entry(seat).or_default().push(message);
+
+    !more
+  });
+
+  if ready == Some(true) {
+    judge(receiver, room, seat, facts).await;
+  }
+}
+
+/// Nobody has spoken since `seat`'s person said a part with more to come: what was waiting is all of it.
+pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
+  let Ok(facts) = receiver.roads().room_facts(room).await else { return false };
+
+  judge(receiver, room, seat, facts).await
+}
+
+async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
+  let groups = receiver.group_talks();
+  let Some(parts) = groups.with(room, |group| group.words.pending.remove(&seat)).flatten() else {
+    return false;
+  };
+  let Some((last, earlier)) = parts.split_last() else { return false };
+  let Some(state) = groups.state(room) else { return false };
+  let words = parts.iter().filter_map(|part| part.transcript.as_deref()).collect::<Vec<_>>().join(" ");
+
+  if words.is_empty() {
+    return false;
+  }
+
+  let speaker = state.seat(seat).and_then(|seat| seat.account);
+  let listed = receiver.agents().await.ok();
+  let mut seats = Vec::new();
+
+  for held in state.seats.iter().filter(|seat| seat.sits()) {
+    let Some(agent) = &held.agent else { continue };
+    let found = listed.as_ref().and_then(|listed| listed.agents.iter().find(|one| &one.name == agent));
+    let Some(found) = found else { continue };
+
+    seats.push(Seated {
+      agent: Designated::of(found, ""),
+      forwardness: Forwardness::of(found.row.get("liveForwardness").and_then(Value::as_str)),
+      muted: held.muted,
+      speakers_own: speaker.is_some() && held.account == speaker,
+    });
+  }
+
+  let people: Vec<String> =
+    state.people().filter(|one| one.id != seat).map(|one| one.name.clone()).collect();
+  let exchange = exchanged(receiver, room, seat).await;
+  let spoke_last = last_agent_line(receiver, room, state.opened_after, &seats).await;
+  let now = now_ms();
+  let turns = addressed::turns(
+    &Line {
+      words: &words,
+      people: &people,
+      exchange: exchange.as_ref().map(|(agent, at)| Exchange { agent, at: *at }),
+      spoke_last: spoke_last.as_deref(),
+      at: now,
+      follow_ms: policy().follow_ms,
+    },
+    &seats,
+  );
+  let talked = |agent: &String| Talked {
+    seat,
+    agent: agent.clone(),
+    after: last.message_id,
+    at: now,
+  };
+
+  if let Some(first) = turns.asked.first() {
+    groups.with(room, |group| {
+      group.words.talked = Some(talked(first));
+      group.words.offered = None;
+    });
+  }
+
+  for agent in &turns.asked {
+    hand(receiver, room, agent, Turn::Asked, last, earlier, facts).await;
+  }
+
+  for agent in &turns.free {
+    hand(receiver, room, agent, Turn::Chance, last, earlier, facts).await;
+  }
+
+  if turns.candidate.is_some() || !turns.pausing.is_empty() {
+    let heard = groups.with(room, |group| group.parts).unwrap_or_default();
+
+    groups.with(room, |group| {
+      if turns.asked.is_empty() {
+        group.words.talked = None;
+      }
+
+      group.words.offered = turns.candidate.as_ref().map(talked);
+    });
+    later(receiver.clone(), room, heard, turns, (last.clone(), earlier.to_vec()), facts);
+  }
+
+  true
+}
+
+// The turns given where nobody speaks on: waited for while anyone is being heard.
+fn later(
+  receiver: Receiver,
+  room: i64,
+  heard: u64,
+  turns: addressed::Turns,
+  (last, earlier): (Inbound, Vec<Inbound>),
+  facts: Room,
+) {
+  tokio::spawn(async move {
+    loop {
+      tokio::time::sleep(receiver.ask_wait()).await;
+
+      let Some(state) = receiver.group_talks().state(room) else { return };
+      let talks = receiver.live_talks();
+      let speaking = state
+        .people()
+        .filter_map(|seat| talks.named(&super::talk_name(room, state.id, seat.id)))
+        .any(|talk| talk.floor.hears());
+
+      if speaking {
+        continue;
+      }
+
+      break;
+    }
+
+    let order = receiver.group_talks().with(room, |group| group.order.clone());
+    let Some(order) = order else { return };
+    let _ordered = order.lock().await;
+
+    if receiver.group_talks().with(room, |group| group.parts) != Some(heard) {
+      return;
+    }
+
+    if let Some(agent) = &turns.candidate {
+      hand(&receiver, room, agent, Turn::Asked, &last, &earlier, facts).await;
+    }
+
+    for agent in &turns.pausing {
+      hand(&receiver, room, agent, Turn::Chance, &last, &earlier, facts).await;
+    }
+  });
+}
+
+async fn hand(
+  receiver: &Receiver,
+  room: i64,
+  agent: &str,
+  turn: Turn,
+  message: &Inbound,
+  files: &[Inbound],
+  facts: Room,
+) {
+  match wake::standing::is_muted(receiver, room, message.sender_id.unwrap_or_default()).await {
+    Ok(false) => {}
+    Ok(true) => return,
+    Err(why) => {
+      eprintln!("chat {room}: whether the speaker is muted was not read: {why}");
+      return;
+    }
+  }
+
+  receiver
+    .group_talks()
+    .with(room, |group| group.words.turns.insert(agent.to_owned(), turn));
+
+  let rest_gated = wake::rest::resting(receiver).await.unwrap_or(true);
+  let handed = wake::hand(receiver, agent, message, files, false, false, facts, rest_gated).await;
+
+  if let Err(why) = handed {
+    eprintln!("chat {room}: {agent} was not given its turn on message {}: {why}", message.message_id);
+  }
+}
+
+// The supervisor `seat`'s person is in the middle of talking with, and when either of the two last spoke.
+async fn exchanged(receiver: &Receiver, room: i64, seat: u32) -> Option<(String, i64)> {
+  let groups = receiver.group_talks();
+  let (talked, offered) =
+    groups.with(room, |group| (group.words.talked.clone(), group.words.offered.clone()))?;
+
+  if let Some(offered) = offered.filter(|offered| offered.seat == seat)
+    && let Some(at) = spoke_after(receiver, room, &offered.agent, offered.after).await
+  {
+    return Some((offered.agent, at));
+  }
+
+  let talked = talked.filter(|talked| talked.seat == seat)?;
+  let answered = spoke_after(receiver, room, &talked.agent, talked.after).await;
+
+  Some((talked.agent, answered.map_or(talked.at, |at| at.max(talked.at))))
+}
+
+// When `agent` last said a line in the room after the one named.
+async fn spoke_after(receiver: &Receiver, room: i64, agent: &str, after: i64) -> Option<i64> {
+  let read = all(
+    receiver.db(),
+    r#"SELECT "sent_at" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" = $2 AND "deleted_at" IS NULL
+         AND "rowid" > (SELECT "rowid" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $3 LIMIT 1)
+       ORDER BY "rowid" DESC LIMIT 1"#,
+    vec![room.into(), agent.into(), after.into()],
+  )
+  .await;
+
+  read.ok()?.first()?.try_get("", "sent_at").ok()
+}
+
+// The seated supervisor whose line is the latest of the talk.
+async fn last_agent_line(
+  receiver: &Receiver,
+  room: i64,
+  opened_after: Option<i64>,
+  seats: &[Seated],
+) -> Option<String> {
+  let rows = all(
+    receiver.db(),
+    r#"SELECT "agent_name" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL
+         AND "deleted_at" IS NULL
+         AND "rowid" > COALESCE((SELECT "rowid" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 LIMIT 1), 0)
+       ORDER BY "rowid" DESC LIMIT 20"#,
+    vec![room.into(), opened_after.into()],
+  )
+  .await
+  .ok()?;
+
+  rows
+    .iter()
+    .filter_map(|row| row.try_get::<String>("", "agent_name").ok())
+    .find(|name| seats.iter().any(|seat| &seat.agent.name == name))
+}

@@ -605,7 +605,7 @@ async fn a_reconnect_goes_on_the_same_talk_and_a_lost_one_does_not_keep_the_room
   talk.reaches(OPENS).await;
   let receiver = talk.front.receiver();
 
-  until("the room handed back", || !receiver.talk_lanes().answers(ROOM)).await;
+  until("the room handed back", || !receiver.talk_lanes().answers(ROOM, AGENT)).await;
   talk.written(ROOM, 900, "written long after").await;
   talk.reaches("written long after").await;
 
@@ -619,7 +619,7 @@ async fn a_talk_reconnected_after_a_rest_and_dropped_again_gives_the_room_back()
 
   for _ in 0..2 {
     talk.open().await;
-    until("the room handed back", || !receiver.talk_lanes().answers(ROOM)).await;
+    until("the room handed back", || !receiver.talk_lanes().answers(ROOM, AGENT)).await;
   }
 
   talk.written(ROOM, 900, "written long after").await;
@@ -820,7 +820,7 @@ async fn a_talk_an_earlier_release_left_open_is_handed_over_at_the_start() {
 
   let older = r#"UPDATE "settings" SET "value" = ("value"::jsonb - 'since')::text WHERE "key" = $1"#;
 
-  talk.scratch.run(older, vec![format!("live_talk:{ROOM}").into()]).await;
+  talk.scratch.run(older, vec![format!("live_talk:{ROOM}:{AGENT}").into()]).await;
   restarted(&talk).await;
 
   let rows = talk.rows().await;
@@ -1616,7 +1616,7 @@ async fn a_talk_in_a_linked_room_names_the_room_whose_settings_it_reads() {
 
   assert!(program_room::set(db, ROOM, WORK, None, 3).await.unwrap());
   archived::set(db, WORK, "90", true, 4).await.unwrap();
-  talk.front.receiver().talk_lanes().forget_session(ROOM);
+  talk.front.receiver().talk_lanes().forget_session(ROOM, AGENT);
   say(3, "while the other room is archived").await;
   assert_eq!(named(), None);
 }

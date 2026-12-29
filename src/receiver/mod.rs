@@ -635,6 +635,9 @@ pub struct Receiver {
   unsaid_told: crate::chat::spoken::UnsaidTold,
   held_once: crate::chat::spoken::HeldOnce,
   talk_pauses: crate::chat::talk_review::pause::Pauses,
+  // The talks of several, and how long words to nobody wait for someone to speak on.
+  group_talks: crate::group_talk::Groups,
+  ask_wait: Duration,
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_away: Duration,
@@ -837,6 +840,8 @@ impl Receiver {
       held_once: Default::default(),
       talk_pauses: Default::default(),
       talk_lanes: Default::default(),
+      group_talks: Default::default(),
+      ask_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.group_lane.ask_ms),
       note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
       talk_away: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.away_ms),
       talk_pace: (
@@ -1169,6 +1174,22 @@ impl Receiver {
   /// How long after a round a room's note for live talks is renewed, so rounds close together share one note.
   pub fn note_wait(&self) -> Duration {
     self.note_wait
+  }
+
+  /// The same receiver, giving the turn on words to nobody once `wait` passes with no one speaking on.
+  pub fn asking_after(mut self, wait: Duration) -> Self {
+    self.ask_wait = wait;
+    self
+  }
+
+  /// How long words to nobody wait for someone to speak on.
+  pub fn ask_wait(&self) -> Duration {
+    self.ask_wait
+  }
+
+  /// The talks of several.
+  pub fn group_talks(&self) -> &crate::group_talk::Groups {
+    &self.group_talks
   }
 
   /// The same receiver, holding a talk whose connection was lost for `away`; set after `keeping_talks_for`.

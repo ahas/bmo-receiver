@@ -425,8 +425,29 @@ pub struct Typed {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct GroupLane {
+  pub follow_ms: i64,
+  pub ask_ms: u64,
+  pub intro: String,
+  pub rules: String,
+  pub forward_asked: String,
+  pub forward_pauses: String,
+  pub forward_free: String,
+  pub person: String,
+  pub supervisor: String,
+  pub supervisor_of: String,
+  pub heard_head: String,
+  pub joined: String,
+  pub left: String,
+  pub turn: String,
+  pub chance: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ChatRound {
   pub live_lane: LiveLane,
+  pub group_lane: GroupLane,
   pub recent_messages: u64,
   pub archived_messages: u64,
   pub voice: Voice,

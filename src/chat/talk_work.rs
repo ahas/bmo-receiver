@@ -38,7 +38,7 @@ pub async fn lines(
   }
 
   // Only a talk's first send waits on the items, bounded; a later one tells what was last read and reads behind it.
-  let kept = receiver.talk_lanes().work_items(room);
+  let kept = receiver.talk_lanes().work_items(room, agent);
   let reading = {
     let receiver = receiver.clone();
     let agent = agent.to_owned();
@@ -120,7 +120,7 @@ async fn read_items(receiver: &Receiver, room: i64, agent: &str) -> Option<Optio
   };
   let line = worded(standing);
 
-  receiver.talk_lanes().keep_work_items(room, &line);
+  receiver.talk_lanes().keep_work_items(room, agent, &line);
 
   Some(line)
 }

@@ -40,7 +40,7 @@ struct Offering {
 // A talk's session is told its settings room as it starts, so one kept from before a link changed starts again.
 pub(super) fn talks_start_again(receiver: &Receiver, rooms: &[i64]) {
   for room in rooms {
-    receiver.talk_lanes().forget_session(*room);
+    receiver.talk_lanes().forget_sessions(*room);
   }
 }
 

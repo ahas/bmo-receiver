@@ -16,6 +16,7 @@ pub mod events;
 pub mod federation;
 pub mod form;
 pub mod ground;
+pub mod group_talk;
 pub mod hearing;
 pub mod kept;
 pub mod listings;

@@ -28,6 +28,7 @@ use crate::chat::prompt;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, Kind, Trace, pause};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
+use crate::group_talk;
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::{self, Handed};
@@ -68,6 +69,14 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
   }
 
   locked(&receiver, room).await?;
+
+  if receiver.group_talks().stands(room) {
+    return Err(refused(
+      StatusCode::CONFLICT,
+      "group-talk-open",
+      "A talk of several is open in this room",
+    ));
+  }
 
   let supervisor = talked_to(&receiver, room, account).await?;
   let speaking = speaker(&receiver, account, name).await?;
@@ -853,6 +862,7 @@ async fn heard(
   let said = live::last_said(receiver.db(), room, &name).await.map_err(|why| why.detail)?;
   // One over before the speaker stopped, only told of since, is no answer to what was said.
   noise.woke = !noise.background()
+    && receiver.group_talks().seat_of(room, &name).is_none()
     && said.is_some_and(|at| ended >= at && began - at <= CHAT_ROUND.live_lane.sound_wake_ms);
   let text = fill_marks(&CHAT_ROUND.shape.sound, &[("names", &noise.names().join(", "))]);
   let message = Inbound {
@@ -1023,32 +1033,39 @@ async fn taken(
   );
 
   let kept_ms = started.elapsed().as_millis() as i64;
-  talk.floor.asked(message, !more);
-  receiver.news().think_rounds(talk.room, talk.floor.thinks());
-  // Before the room is woken, so the agent hears the words and what they hold at once.
-  let newly = talk.floor.came(talk_floor::Came {
-    message,
-    words: if heard.unsure() { &CHAT_ROUND.shape.voice_unsure } else { &heard.text },
-    more,
-    holds,
-    cut: spoken_over,
-    at: now_ms(),
-  });
+  let lines = if let Some(seat) = receiver.group_talks().seat_of(talk.room, &name) {
+    group_talk::said(&receiver, talk.room, seat, kept.clone(), facts, more).await;
+    live::lately_said(receiver.db(), &talk).await
+  } else {
+    talk.floor.asked(message, !more);
+    receiver.news().think_rounds(talk.room, talk.floor.thinks());
+    // Before the room is woken, so the agent hears the words and what they hold at once.
+    let newly = talk.floor.came(talk_floor::Came {
+      message,
+      words: if heard.unsure() { &CHAT_ROUND.shape.voice_unsure } else { &heard.text },
+      more,
+      holds,
+      cut: spoken_over,
+      at: now_ms(),
+    });
 
-  talk_lane::tell_held(&receiver, talk.room, &newly, true);
+    talk_lane::tell_held(&receiver, talk.room, &newly, true);
 
-  if let Some(said_over) = spoken_over {
-    talk_lane::stop_spoken_over(&receiver, talk.room, said_over);
-  }
+    if let Some(said_over) = spoken_over {
+      talk_lane::stop_spoken_over(&receiver, talk.room, said_over);
+    }
 
-  // The last lines are read beside the waking: the listener posts the next part only once this one is answered.
-  let (woke, lines) =
-    tokio::join!(woken(&receiver, &kept, &context, facts), live::lately_said(receiver.db(), &talk));
+    // The last lines are read beside the waking: the listener posts the next part only once this one is answered.
+    let (woke, lines) =
+      tokio::join!(woken(&receiver, &kept, &context, facts), live::lately_said(receiver.db(), &talk));
 
-  if let Err(why) = woke {
-    eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
-    talk_lane::keep_lines(&receiver, &talk);
-  }
+    if let Err(why) = woke {
+      eprintln!("chat {}: live part {message} did not wake the room: {why}", talk.room);
+      talk_lane::keep_lines(&receiver, &talk);
+    }
+
+    lines
+  };
 
   talk.floor.handed();
 
@@ -1180,6 +1197,10 @@ pub async fn rest(State(served): State<Served>, writable: WritableRoom) -> Answe
   writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
 
   let _ordered = talk.order.lock().await;
+
+  if let Some(seat) = receiver.group_talks().seat_of(room, &asked.talk) {
+    return answered(json!({ "woke": group_talk::rested(&receiver, room, seat).await }));
+  }
 
   talk.floor.after_quiet(asked.message_id, false);
   receiver.news().think_rounds(room, talk.floor.thinks());
@@ -1472,7 +1493,8 @@ pub async fn held_lines(State(served): State<Served>, writable: WritableRoom) ->
   }
 
   // While the talk is answered apart, its own session alone answers it.
-  let apart = receiver.talk_lanes().answers(room) && receiver.talk_lanes().beside(room, agent).is_some();
+  let apart =
+    receiver.talk_lanes().answers(room, agent) && receiver.talk_lanes().beside(room, agent).is_some();
   let lane = asked.asker.session.as_deref().and_then(|session| Lane::of_session(agent, session));
 
   if apart && lane.is_none_or(|lane| lane.live_room() != Some(room)) {
@@ -1568,11 +1590,7 @@ pub async fn talk_report(State(served): State<Served>, writable: WritableRoom) -
     return Err(not_talking());
   }
 
-  let (_, setup) = receiver
-    .talk_lanes()
-    .standing_in(room)
-    .filter(|(held, _)| held == agent)
-    .ok_or_else(not_talking)?;
+  let setup = receiver.talk_lanes().standing_in(room, agent).ok_or_else(not_talking)?;
 
   if !setup.exchange {
     return Err(refused(

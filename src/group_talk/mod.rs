@@ -1,0 +1,756 @@
+//! A talk of several in one room (docs/messages.md, 「The talk of several」): its people and supervisors, each on a
+//! seat only its own account changes, kept across a restart until no person sits in it.
+
+pub mod addressed;
+mod told;
+mod words;
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use receiver_policy::chat_round::CHAT_ROUND;
+use sea_orm::DatabaseConnection;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::chat::{live, talk_floor, talk_lane, voices};
+use crate::receiver::wake::agents::{self, Designated};
+use crate::receiver::{Receiver, rows};
+use crate::roads::providers::SaidBy;
+use crate::{Fault, accounts, all, audience, now_ms, one, run};
+
+pub use told::{opening, told, took, unheard};
+pub use words::{rested, said, turn_line};
+
+/// A person's or a supervisor's place in the talk.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Seat {
+  pub id: u32,
+  /// The person's account, or the account that owns the supervisor.
+  pub account: Option<i64>,
+  pub name: String,
+  /// The supervisor's registration name; none for a person.
+  pub agent: Option<String>,
+  /// The shown name of the account that owns the supervisor.
+  #[serde(default)]
+  pub owner: Option<String>,
+  pub muted: bool,
+  /// A supervisor taken out, or a person who left.
+  pub out: bool,
+  /// The room's last line as a supervisor's session was last told the talk, and the lines after it handed to
+  /// the session as words.
+  #[serde(default)]
+  heard: Option<i64>,
+  #[serde(default)]
+  handed: BTreeSet<i64>,
+  /// How many of the talk's comings and goings the session has been told.
+  #[serde(default)]
+  events_heard: usize,
+}
+
+impl Seat {
+  fn sits(&self) -> bool {
+    !self.out
+  }
+}
+
+/// A supervisor of the room that was not seated, and why.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Absent {
+  pub agent: String,
+  pub reason: String,
+}
+
+/// An open talk as it is kept.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State {
+  #[serde(skip)]
+  pub id: i64,
+  #[serde(skip)]
+  pub room: i64,
+  pub seats: Vec<Seat>,
+  pub absent: Vec<Absent>,
+  /// The room's last line as the talk opened.
+  opened_after: Option<i64>,
+  /// The sender of who opened it.
+  opener: i64,
+  /// Comings and goings, a line each.
+  events: Vec<String>,
+}
+
+impl State {
+  fn seat(&self, id: u32) -> Option<&Seat> {
+    self.seats.iter().find(|seat| seat.id == id)
+  }
+
+  fn person(&self, account: i64) -> Option<&Seat> {
+    self.seats.iter().find(|seat| seat.agent.is_none() && seat.account == Some(account))
+  }
+
+  fn supervisor(&self, agent: &str) -> Option<&Seat> {
+    self.seats.iter().find(|seat| seat.agent.as_deref() == Some(agent))
+  }
+
+  fn supervisor_mut(&mut self, agent: &str) -> Option<&mut Seat> {
+    self.seats.iter_mut().find(|seat| seat.agent.as_deref() == Some(agent))
+  }
+
+  fn people(&self) -> impl Iterator<Item = &Seat> {
+    self.seats.iter().filter(|seat| seat.agent.is_none() && seat.sits())
+  }
+
+  fn next_seat(&self) -> u32 {
+    self.seats.iter().map(|seat| seat.id).max().map_or(1, |last| last + 1)
+  }
+}
+
+// What a supervisor's session heard that no send has yet carried into it.
+#[derive(Clone)]
+struct Composed {
+  mark: Option<i64>,
+  lines: Vec<i64>,
+  events: usize,
+}
+
+// An open talk and what of it a restart need not keep.
+struct Group {
+  state: State,
+  // Held while a part is kept and judged, so the talk's words go in one at a time.
+  order: Arc<tokio::sync::Mutex<()>>,
+  // How many parts have come, by which a waiting turn learns that someone spoke on.
+  parts: u64,
+  words: words::Waiting,
+  // What each supervisor's next send will have told it.
+  composed: HashMap<String, Composed>,
+  // Which leaving of each seat is the latest, so only that one empties it.
+  leaving: HashMap<u32, u64>,
+  // The people's seats waited for after their connection was lost.
+  away: BTreeSet<u32>,
+}
+
+impl Group {
+  fn of(state: State) -> Self {
+    Group {
+      state,
+      order: Arc::default(),
+      parts: 0,
+      words: words::Waiting::default(),
+      composed: HashMap::new(),
+      leaving: HashMap::new(),
+      away: BTreeSet::new(),
+    }
+  }
+}
+
+/// Every room's talk of several, cloned freely.
+#[derive(Clone, Default)]
+pub struct Groups {
+  open: Arc<Mutex<HashMap<i64, Group>>>,
+  // Held across opening, joining and leaving, so two never make two talks or two seats of one person.
+  changing: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Groups {
+  fn held(&self) -> MutexGuard<'_, HashMap<i64, Group>> {
+    self.open.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  fn with<T>(&self, room: i64, read: impl FnOnce(&mut Group) -> T) -> Option<T> {
+    self.held().get_mut(&room).map(read)
+  }
+
+  pub fn state(&self, room: i64) -> Option<State> {
+    self.held().get(&room).map(|group| group.state.clone())
+  }
+
+  pub fn stands(&self, room: i64) -> bool {
+    self.held().contains_key(&room)
+  }
+
+  pub fn rooms(&self) -> Vec<i64> {
+    self.held().keys().copied().collect()
+  }
+
+  /// The rooms where a talk waits for someone whose connection was lost.
+  pub fn awaited_rooms(&self) -> Vec<i64> {
+    self
+      .held()
+      .iter()
+      .filter(|(_, group)| !group.away.is_empty())
+      .map(|(room, _)| *room)
+      .collect()
+  }
+
+  /// The person's seat the talk name holds, none for a talk of one.
+  pub fn seat_of(&self, room: i64, talk: &str) -> Option<u32> {
+    let held = self.held();
+    let state = &held.get(&room)?.state;
+
+    state
+      .people()
+      .find(|seat| talk_name(room, state.id, seat.id) == talk)
+      .map(|seat| seat.id)
+  }
+
+  /// Whether `agent` sits in the room's talk.
+  pub fn seats(&self, room: i64, agent: &str) -> bool {
+    self
+      .held()
+      .get(&room)
+      .is_some_and(|group| group.state.supervisor(agent).is_some_and(Seat::sits))
+  }
+
+  pub fn forget(&self, room: i64) {
+    self.held().remove(&room);
+  }
+}
+
+/// The name a person's parts are posted under.
+pub fn talk_name(room: i64, talk: i64, seat: u32) -> String {
+  format!("{room}-g{talk}-s{seat}")
+}
+
+/// Whether a talk's name is that of a talk of several.
+pub fn holds_name(name: &str) -> bool {
+  name.contains("-g")
+}
+
+/// Why something asked of a talk of several was not done.
+#[derive(Debug)]
+pub enum Refused {
+  NotInRoom,
+  /// A talk of one person stands in the room.
+  TalkStanding,
+  /// Nobody and one supervisor at most could sit beside the asker, who talks to it alone.
+  Alone,
+  Open,
+  NoTalk,
+  NoSeat,
+  NotOwnSeat,
+  Unread(String),
+  Store(Fault),
+}
+
+impl From<Fault> for Refused {
+  fn from(why: Fault) -> Self {
+    Refused::Store(why)
+  }
+}
+
+/// What a person who opened or joined a talk is given.
+pub struct Joined {
+  pub state: State,
+  pub seat: u32,
+  pub talk: String,
+}
+
+async fn save(db: &DatabaseConnection, state: &State) -> Result<(), Fault> {
+  let kept = serde_json::to_string(state).map_err(|why| Fault::new(why.to_string()))?;
+
+  run(
+    db,
+    r#"UPDATE "group_talks" SET "state" = $2 WHERE "id" = $1"#,
+    vec![state.id.into(), kept.into()],
+  )
+  .await
+  .map(drop)
+}
+
+/// The talk opened in the room by `account`, every supervisor of the room that can talk seated in it from the
+/// start.
+pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result<Joined, Refused> {
+  let groups = receiver.group_talks().clone();
+  let _changing = groups.changing.lock().await;
+
+  sits_in(receiver, room, account).await?;
+
+  if groups.stands(room) {
+    return Err(Refused::Open);
+  }
+
+  let (supervisors, absent) = seatable(receiver, room, account).await?;
+
+  let speaking = accounts::speaker(receiver, account)
+    .await
+    .map_err(|why| Refused::Unread(why.to_string()))?;
+  let opened_after = rows::mark_of(receiver.db(), room, None).await?;
+  let mut state = State {
+    id: 0,
+    room,
+    seats: Vec::new(),
+    absent,
+    opened_after,
+    opener: speaking,
+    events: Vec::new(),
+  };
+
+  for supervisor in supervisors {
+    let owner = match supervisor.owner_account {
+      Some(account) => Some(voices::name_of(receiver, account).await),
+      None => None,
+    };
+
+    state.seats.push(Seat {
+      owner,
+      id: state.next_seat(),
+      account: supervisor.owner_account,
+      name: supervisor.call_names.first().unwrap_or(&supervisor.name).clone(),
+      agent: Some(supervisor.name),
+      muted: false,
+      out: false,
+      heard: opened_after,
+      handed: BTreeSet::new(),
+      events_heard: 0,
+    });
+  }
+
+  let row = one(
+    receiver.db(),
+    r#"INSERT INTO "group_talks" ("chat_id", "state", "opened_at") VALUES ($1, '{}', $2) RETURNING "id""#,
+    vec![room.into(), now_ms().into()],
+  )
+  .await?
+  .ok_or_else(|| Fault::new("the talk was not written down"))?;
+
+  state.id = row.try_get("", "id").map_err(Fault::from)?;
+  save(receiver.db(), &state).await?;
+  groups.held().insert(room, Group::of(state.clone()));
+
+  let joined = sat(receiver, room, account, name).await?;
+
+  idle_watch(receiver.clone(), room, state.id);
+
+  for agent in state.seats.iter().filter_map(|seat| seat.agent.as_deref()) {
+    talk_lane::seated(receiver, room, agent, state.id, speaking).await;
+  }
+
+  Ok(joined)
+}
+
+/// The supervisors a talk `account` opened in the room now would seat, and those it would not, or why none opens.
+pub async fn seatable(
+  receiver: &Receiver,
+  room: i64,
+  account: i64,
+) -> Result<(Vec<Designated>, Vec<Absent>), Refused> {
+  if receiver.talk_lanes().stands(room) || receiver.live_talks().held_in(room) {
+    return Err(Refused::TalkStanding);
+  }
+
+  let (supervisors, absent) = supervisors_of(receiver, room).await?;
+
+  if supervisors.len() < 2 && !others_sit(receiver, room, account).await? {
+    return Err(Refused::Alone);
+  }
+
+  Ok((supervisors, absent))
+}
+
+/// `account` seated in the room's talk, on the seat it had where it had one.
+pub async fn join(
+  receiver: &Receiver,
+  room: i64,
+  talk: i64,
+  account: i64,
+  name: &str,
+) -> Result<Joined, Refused> {
+  let groups = receiver.group_talks().clone();
+  let _changing = groups.changing.lock().await;
+
+  sits_in(receiver, room, account).await?;
+  standing_talk(&groups, room, talk)?;
+
+  sat(receiver, room, account, name).await
+}
+
+// The person seated, the talk their parts are posted to held open.
+async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result<Joined, Refused> {
+  let groups = receiver.group_talks();
+  let sender = accounts::speaker(receiver, account)
+    .await
+    .map_err(|why| Refused::Unread(why.to_string()))?;
+
+  accounts::name_identity(receiver.db(), sender, name).await?;
+
+  let (state, seat, order) = groups
+    .with(room, |group| {
+      let (seat, came) = match group.state.person(account).map(|seat| (seat.id, seat.out)) {
+        Some((id, out)) => (id, out),
+        None => (group.state.next_seat(), true),
+      };
+
+      if let Some(known) = group.state.seats.iter_mut().find(|one| one.id == seat) {
+        known.out = false;
+        name.clone_into(&mut known.name);
+      } else {
+        group.state.seats.push(Seat {
+          id: seat,
+          account: Some(account),
+          name: name.to_owned(),
+          agent: None,
+          owner: None,
+          muted: false,
+          out: false,
+          heard: None,
+          handed: BTreeSet::new(),
+          events_heard: 0,
+        });
+      }
+
+      if came {
+        group
+          .state
+          .events
+          .push(receiver_policy::fill_marks(&CHAT_ROUND.group_lane.joined, &[("name", name)]));
+      }
+
+      *group.leaving.entry(seat).or_default() += 1;
+      group.away.remove(&seat);
+
+      (group.state.clone(), seat, group.order.clone())
+    })
+    .ok_or(Refused::NoTalk)?;
+
+  save(receiver.db(), &state).await?;
+
+  let talk = talk_name(room, state.id, seat);
+  let called = called_in(receiver, &state).await;
+
+  receiver.live_talks().open_grouped(
+    &talk,
+    live::Talk {
+      key: talk.clone(),
+      room,
+      account,
+      supervisor: String::new(),
+      sender_id: sender,
+      name: name.to_owned(),
+      said_by: SaidBy::Account {
+        account,
+        name: name.to_owned(),
+      },
+      called,
+      heard_last: None,
+      order,
+      floor: talk_floor::Floor::new(false),
+    },
+  );
+  Ok(Joined { state, seat, talk })
+}
+
+/// What the seated supervisors are called by.
+pub async fn called_in(receiver: &Receiver, state: &State) -> Vec<String> {
+  let mut called = Vec::new();
+
+  for agent in state.seats.iter().filter(|seat| seat.sits()).filter_map(|seat| seat.agent.as_deref()) {
+    if let Ok(Some(designated)) = agents::registered(receiver, agent).await {
+      called.extend(designated.call_names);
+    }
+  }
+
+  called
+}
+
+fn standing_talk(groups: &Groups, room: i64, talk: i64) -> Result<State, Refused> {
+  groups.state(room).filter(|state| state.id == talk).ok_or(Refused::NoTalk)
+}
+
+pub async fn sits_in(receiver: &Receiver, room: i64, account: i64) -> Result<(), Refused> {
+  match audience::sits(receiver, room, account).await {
+    Ok(true) => Ok(()),
+    Ok(false) => Err(Refused::NotInRoom),
+    Err(why) => Err(Refused::Unread(why)),
+  }
+}
+
+// Whether someone beside `account` could sit in a talk of the room: a room of one person's own has nobody.
+async fn others_sit(receiver: &Receiver, room: i64, account: i64) -> Result<bool, Refused> {
+  audience::others_sit(receiver, room, account).await.map_err(Refused::Unread)
+}
+
+// The supervisors answering the room that can talk, and why each other one cannot.
+async fn supervisors_of(receiver: &Receiver, room: i64) -> Result<(Vec<Designated>, Vec<Absent>), Refused> {
+  let unread = |why: String| Refused::Unread(why);
+  let facts = receiver.roads().room_facts(room).await.map_err(unread)?;
+  let (answering, _) = agents::room_designated(receiver, room, facts, crate::listings::Asked::Wake)
+    .await
+    .map_err(|why| unread(why.to_string()))?;
+  let listed = receiver.agents().await.map_err(|why| unread(why.to_string()))?;
+  let (mut seated, mut absent) = (Vec::new(), Vec::new());
+
+  for supervisor in answering {
+    let row = listed.agents.iter().find(|one| one.name == supervisor.name).map(|one| &one.row);
+    let on = row.and_then(|row| row.get("liveOn")).and_then(Value::as_bool) == Some(true);
+    let voice = row.and_then(|row| row.get("voice")).and_then(Value::as_str);
+    let reason = match (on, voice.is_some_and(|voice| !voice.trim().is_empty())) {
+      (false, _) => Some("live-off"),
+      (true, false) => Some("voiceless"),
+      _ => None,
+    };
+
+    match reason {
+      Some(reason) => absent.push(Absent {
+        agent: supervisor.name,
+        reason: reason.to_owned(),
+      }),
+      None => seated.push(supervisor),
+    }
+  }
+
+  Ok((seated, absent))
+}
+
+/// A change to a supervisor's seat, or to a person's own muting of theirs.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub struct Change {
+  pub muted: Option<bool>,
+  pub removed: Option<bool>,
+}
+
+/// The seat changed by the account it belongs to.
+pub async fn change(
+  receiver: &Receiver,
+  room: i64,
+  talk: i64,
+  seat: u32,
+  account: i64,
+  change: Change,
+) -> Result<State, Refused> {
+  let groups = receiver.group_talks().clone();
+  let _changing = groups.changing.lock().await;
+
+  sits_in(receiver, room, account).await?;
+
+  let before = standing_talk(&groups, room, talk)?;
+  let held = before.seat(seat).ok_or(Refused::NoSeat)?.clone();
+
+  if held.account != Some(account) {
+    return Err(Refused::NotOwnSeat);
+  }
+
+  // A person leaves their seat; only a supervisor is taken out of one and put back.
+  if change.removed.is_some() && held.agent.is_none() {
+    return Err(Refused::NotOwnSeat);
+  }
+
+  let renewing = change.muted.is_none() && change.removed.is_none();
+
+  if renewing && held.agent.is_none() && receiver.live_talks().named(&talk_name(room, talk, seat)).is_none()
+  {
+    return Err(Refused::NoTalk);
+  }
+
+  let state = groups
+    .with(room, |group| {
+      if let Some(seat) = group.state.seats.iter_mut().find(|one| one.id == seat) {
+        seat.muted = change.muted.unwrap_or(seat.muted);
+        seat.out = change.removed.unwrap_or(seat.out);
+      }
+
+      group.state.clone()
+    })
+    .ok_or(Refused::NoTalk)?;
+
+  save(receiver.db(), &state).await?;
+
+  if let Some(agent) = &held.agent {
+    match change.removed {
+      Some(true) if held.sits() => talk_lane::unseated(receiver, room, agent),
+      Some(false) if held.out => {
+        talk_lane::seated(receiver, room, agent, state.id, state.opener).await;
+      }
+      _ => {}
+    }
+  }
+
+  Ok(state)
+}
+
+/// The account's own seat left: at once, or, its connection `lost`, once it is waited for no longer.
+pub async fn leave(
+  receiver: &Receiver,
+  room: i64,
+  talk: i64,
+  seat: u32,
+  account: i64,
+  lost: bool,
+) -> Result<(), Refused> {
+  let groups = receiver.group_talks().clone();
+  let _changing = groups.changing.lock().await;
+  let state = standing_talk(&groups, room, talk)?;
+  let held = state.seat(seat).filter(|seat| seat.agent.is_none()).ok_or(Refused::NoSeat)?;
+
+  if held.account != Some(account) {
+    return Err(Refused::NotOwnSeat);
+  }
+
+  let (grace, _) = receiver.talk_pace();
+
+  left(receiver, room, seat, if lost { receiver.talk_away() } else { Duration::ZERO }, grace);
+
+  if !lost {
+    emptied(receiver, room, seat).await?;
+  }
+
+  Ok(())
+}
+
+// The seat left once `away` passes with no return, and the talk over once `grace` passes with no person in it.
+fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Duration) {
+  let groups = receiver.group_talks().clone();
+  let Some(leaving) = groups.with(room, |group| {
+    if !away.is_zero() {
+      group.away.insert(seat);
+    }
+
+    let count = group.leaving.entry(seat).or_default();
+
+    *count += 1;
+    *count
+  }) else {
+    return;
+  };
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move {
+    tokio::time::sleep(away).await;
+
+    let _changing = groups.changing.lock().await;
+    let still = groups.with(room, |group| group.leaving.get(&seat) == Some(&leaving));
+
+    if still != Some(true) {
+      return;
+    }
+
+    if !away.is_zero()
+      && let Err(why) = emptied(&receiver, room, seat).await
+    {
+      eprintln!("chat {room}: a seat left was not written down: {why:?}");
+    }
+
+    drop(_changing);
+    tokio::time::sleep(grace).await;
+
+    let _changing = groups.changing.lock().await;
+    let over = groups.with(room, |group| group.state.people().next().is_none());
+
+    if over == Some(true)
+      && let Err(why) = ended(&receiver, room).await
+    {
+      eprintln!("chat {room}: the talk's end was not written down: {}", why.detail);
+    }
+  });
+}
+
+async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refused> {
+  let Some((state, name)) = receiver.group_talks().with(room, |group| {
+    group.away.remove(&seat);
+
+    let found = group.state.seats.iter_mut().find(|one| one.id == seat && one.sits());
+
+    if let Some(found) = found {
+      found.out = true;
+      let line = receiver_policy::fill_marks(&CHAT_ROUND.group_lane.left, &[("name", &found.name)]);
+
+      group.state.events.push(line);
+    }
+
+    (group.state.clone(), talk_name(room, group.state.id, seat))
+  }) else {
+    return Ok(());
+  };
+
+  receiver.live_talks().drop_named(&name);
+  save(receiver.db(), &state).await?;
+
+  Ok(())
+}
+
+async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
+  let Some(group) = receiver.group_talks().held().remove(&room) else { return Ok(()) };
+
+  for seat in &group.state.seats {
+    match &seat.agent {
+      Some(agent) => talk_lane::unseated(receiver, room, agent),
+      None => receiver.live_talks().drop_named(&talk_name(room, group.state.id, seat.id)),
+    }
+  }
+
+  run(
+    receiver.db(),
+    r#"UPDATE "group_talks" SET "ended_at" = $2 WHERE "id" = $1"#,
+    vec![group.state.id.into(), now_ms().into()],
+  )
+  .await
+  .map(drop)
+}
+
+// A talk nobody's web has said anything of for as long as a quiet talk of one is held is over.
+fn idle_watch(receiver: Receiver, room: i64, talk: i64) {
+  let (_, idle) = receiver.talk_pace();
+
+  tokio::spawn(async move {
+    loop {
+      tokio::time::sleep(idle).await;
+
+      let groups = receiver.group_talks().clone();
+      let _changing = groups.changing.lock().await;
+      let Some(state) = groups.state(room).filter(|state| state.id == talk) else { return };
+      let since = now_ms() - i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
+      let heard = state
+        .people()
+        .filter_map(|seat| receiver.live_talks().touched(&talk_name(room, talk, seat.id)))
+        .any(|at| at >= since);
+
+      if !heard && groups.awaited_rooms().iter().all(|awaited| *awaited != room) {
+        if let Err(why) = ended(&receiver, room).await {
+          eprintln!("chat {room}: the talk's end was not written down: {}", why.detail);
+        }
+
+        return;
+      }
+    }
+  });
+}
+
+/// The talks a stopped process left open, every person in them awaited as one whose connection was lost.
+pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
+  let rows = all(
+    receiver.db(),
+    r#"SELECT "id", "chat_id", "state" FROM "group_talks" WHERE "ended_at" IS NULL"#,
+    vec![],
+  )
+  .await?;
+  let (grace, _) = receiver.talk_pace();
+
+  for row in &rows {
+    let kept: String = row.try_get("", "state")?;
+    let mut state: State = match serde_json::from_str(&kept) {
+      Ok(state) => state,
+      Err(why) => {
+        eprintln!("bmo-receiver: a talk of several could not be read: {why}");
+        continue;
+      }
+    };
+
+    state.id = row.try_get("", "id")?;
+    state.room = row.try_get("", "chat_id")?;
+
+    let room = state.room;
+    let people: Vec<u32> = state.people().map(|seat| seat.id).collect();
+
+    let talk = state.id;
+
+    receiver.group_talks().held().insert(room, Group::of(state));
+    idle_watch(receiver.clone(), room, talk);
+
+    for seat in people {
+      left(receiver, room, seat, receiver.talk_away(), grace);
+    }
+  }
+
+  Ok(())
+}

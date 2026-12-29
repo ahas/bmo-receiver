@@ -18,6 +18,7 @@ mod federation;
 mod figures;
 mod file_fills;
 mod grants;
+mod group_talks;
 mod handoffs;
 mod handovers;
 mod hooks;
@@ -463,6 +464,23 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "PUT",
       "/rooms/{roomId}/live-lines/{messageId}/voice-faults",
       persons_words(put(live_talks::voice_fault)),
+    ),
+    ("GET", "/rooms/{roomId}/group-talks", persons_words(get(group_talks::state))),
+    ("POST", "/rooms/{roomId}/group-talks", persons_words(post(group_talks::start))),
+    (
+      "POST",
+      "/rooms/{roomId}/group-talks/{talkId}/seats",
+      persons_words(post(group_talks::join)),
+    ),
+    (
+      "PUT",
+      "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}",
+      persons_words(put(group_talks::change)),
+    ),
+    (
+      "DELETE",
+      "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}",
+      persons_words(delete(group_talks::leave)),
     ),
     ("POST", "/rooms/{roomId}/talk-reports", post(live_talks::talk_report)),
     ("PUT", "/rooms/{roomId}/held-lines", put(live_talks::held_lines)),
