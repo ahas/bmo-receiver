@@ -1473,6 +1473,8 @@ is kept.
   The answer is written before the ask is let go, so the next reading never starts a second ask for what is
   already kept. The same holds of the sender a person's messenger account attaches as, which is asked beside the
   call that reads the account and whose failure is kept with it (「A person's messenger account」).
+- **Whose agent account stands in a room is read off its member list only where an agent holds an account on the
+  room's chat service;** elsewhere no wake, send or route asks for the list to tell it.
 - **No chat service is waited on without a bound.** One listing ask runs `listing_ask_seconds` and no longer; past
   that the service is read as not answering and the ask is let go. A reading waits for a listing only where it
   cannot answer without it: the first listing a room ever had, a new one where the reading answers off a listing of

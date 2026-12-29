@@ -1189,7 +1189,7 @@ pub async fn speaking(
 
   // An agent with an account on the service speaks through it where that stands among the room's members, and
   // where the members are not known: it goes in a person's account only where its own is known not to be there.
-  let holds_one = designated.accounts.iter().any(|(service, _)| service == key);
+  let holds_one = designated.holds_on(key);
 
   match crate::receiver::wake::agents::account_in_room(receiver, key, agent, chat_id, asked).await? {
     Some(true) => return Ok(Speaking::Own),

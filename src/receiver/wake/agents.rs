@@ -211,6 +211,11 @@ impl Designated {
     })
   }
 
+  /// Whether it holds an account on the chat service under `service`.
+  pub fn holds_on(&self, service: &str) -> bool {
+    self.accounts.iter().any(|(key, _)| key == service)
+  }
+
   /// Whether one of its accounts is the account numbered `number` on the chat service under `service`.
   pub fn holds(&self, service: &str, number: i64) -> bool {
     self.stands_among(service, &[number])
@@ -851,10 +856,10 @@ pub fn numbers_of(members: &bmo_chat_client::ChatMembers) -> Vec<i64> {
   people
 }
 
-/// Whether an agent's own account stands in a room on the service under `service`: none where the agent holds no
-/// account at all, so its words go as they always have; else whether one of its accounts is among the members that
+/// Whether an agent's own account stands in a room on the service under `service`: none, with no member list read,
+/// where the agent holds no account on that service; else whether one of its accounts is among the members the
 /// service lists (docs/wake.md, 「Who reaches the session」). To a receiver reading strictly, members the service
-/// did not list are an error where the agent holds an account on it.
+/// did not list are an error.
 pub async fn account_in_room(
   receiver: &Receiver,
   service: &str,
@@ -866,16 +871,16 @@ pub async fn account_in_room(
     return Ok(None);
   };
 
-  if designated.accounts.is_empty() {
+  if !designated.holds_on(service) {
     return Ok(None);
   }
 
   let members = if receiver.roads().is_strict() {
     match members_read_on(receiver, service, chat_id, asked).await {
-      Some(None) if designated.accounts.iter().any(|(held, _)| held == service) => {
+      Some(None) => {
         return Err(format!("room {chat_id}: whether {agent}'s own account stands there was not read"));
       }
-      read => read.map(Option::unwrap_or_default),
+      read => read.flatten(),
     }
   } else {
     members_listed_on(receiver, service, chat_id, asked).await
@@ -920,14 +925,20 @@ async fn accounts_in(
     return Ok(Accounted::default());
   }
 
-  let listed = if receiver.roads().is_strict() {
-    members_if_read(receiver, chat_id, asked).await?
-  } else {
-    room_members(receiver, chat_id, asked)
-      .await?
-      .map(|(service, members)| (service, Some(members)))
+  let Some(crate::roads::Road::Service(service)) = receiver.roads().own(chat_id).await? else {
+    return Ok(Accounted::default());
   };
-  let Some((service, members)) = listed else {
+
+  if !awake.iter().any(|agent| agent.holds_on(&service)) {
+    return Ok(Accounted::default());
+  }
+
+  let members = if receiver.roads().is_strict() {
+    members_read_on(receiver, &service, chat_id, asked).await
+  } else {
+    members_listed_on(receiver, &service, chat_id, asked).await.map(Some)
+  };
+  let Some(members) = members else {
     return Ok(Accounted::default());
   };
   // In a one-to-one the service's own account, the room's identity, is in every person's private chat with it, so
@@ -948,29 +959,15 @@ async fn accounts_in(
     None => Accounted {
       standing: vec![],
       unread: callable
-        .filter(|agent| agent.accounts.iter().any(|(key, _)| *key == service))
+        .filter(|agent| agent.holds_on(&service))
         .map(|agent| agent.name.clone())
         .collect(),
     },
   })
 }
 
-// The room's chat service and the numbers of the members it lists, none within where the service has not answered
-// who they are; none at all where the room is on no chat service or its service refuses to list them.
-async fn members_if_read(
-  receiver: &Receiver,
-  chat_id: i64,
-  asked: Asked,
-) -> Result<Option<(String, Option<Vec<i64>>)>, String> {
-  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await? else {
-    return Ok(None);
-  };
-  let members = members_read_on(receiver, &key, chat_id, asked).await;
-
-  Ok(members.map(|members| (key, members)))
-}
-
-// What `members_if_read` reads of a room on the service under `key`.
+// The numbers of the members the service under `key` lists of a room, none within where it has not answered who
+// they are; none at all where it refuses to list them.
 async fn members_read_on(
   receiver: &Receiver,
   key: &str,

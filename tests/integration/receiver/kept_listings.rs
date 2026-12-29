@@ -1169,6 +1169,30 @@ async fn a_send_answering_a_room_never_listed_goes_out_in_the_agents_own_account
   );
 }
 
+#[tokio::test]
+async fn an_agent_with_no_account_on_the_rooms_service_sends_without_listing_its_members() {
+  let scratch = Scratch::new().await;
+  let quiet = Arc::new(StandInChat::new(ROAD).holding(&[ROOM]).canning(LISTS).listing_silent());
+  let front = front(&scratch, quiet.clone(), spans()).await;
+  let mut elsewhere = registration(ACCOUNTED, "Accounted", vec![ACCOUNTED], None);
+
+  elsewhere.row.insert("ownerAccount".to_owned(), json!(72));
+  elsewhere
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": "chat-b", "number": ACCOUNT.to_string() }]));
+  // The stand-in's default answerer holds every service's own account unless it is registered naming its own.
+  let mut answerer = registration(AGENT, SENDER, vec![AGENT], None);
+
+  answerer.row.insert("accounts".to_owned(), json!([]));
+  front.standing.agency.registering(vec![answerer, elsewhere]);
+  front.receiver().forget_agents();
+  bmo_receiver::roads::avatar::set(scratch.db(), ROOM, true, 0).await.unwrap();
+
+  assert_eq!(answerers(&front).await, Vec::<String>::new());
+  assert_eq!(spoken_as(&front, ACCOUNTED).await, (Some(ChatVoice::HumanAvatar), None));
+  assert!(quiet.members_asked.lock().unwrap().is_empty());
+}
+
 // Who answers the room, and whose standing there was not read, as the telling of a rest reads both.
 async fn answering_if_read(receiver: &Receiver) -> Result<(Vec<String>, Vec<String>), NotReceived> {
   let room = receiver.roads().room_facts(ROOM).await?;
