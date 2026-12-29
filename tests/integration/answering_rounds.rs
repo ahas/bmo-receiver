@@ -634,6 +634,7 @@ async fn a_console_talk_is_recorded_as_the_speaker_s_own_words() {
         head: vec![],
         messages: vec![],
         said: "what does this say".into(),
+        room: None,
       })
       .await
   });

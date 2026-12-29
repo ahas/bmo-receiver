@@ -28,7 +28,7 @@ use super::other_work;
 use super::progress::{RunProgress, Told};
 use super::prompt::{self, Round};
 use super::reply::{OutgoingReply, Sender};
-use super::talk::{TalkFailure, TalkRequest};
+use super::talk::{TalkFailure, TalkRequest, TalkRoom};
 use super::touch::TouchAnswer;
 use super::turnover::Noter;
 use crate::Fault;
@@ -1900,22 +1900,29 @@ impl Conversations {
     Ok(super::typed::context(text, at_ms))
   }
 
-  /// A round of a console talk (docs/unified-bmo.md, 「Console conversation in the private chat」): the owner
-  /// speaking, so a round of his private chat on the session that chat resumes — his tools, his room's context,
-  /// waiting its place behind whatever round is running or fold under way — whose answer is handed back rather
-  /// than sent: no output gate reads it, no room sees it, and no room's window, read mark or typing moves for it.
+  /// A round of a console talk (docs/unified-bmo.md, 「Console conversation in the private chat」): its speaker
+  /// talking, so a round of the talk's room, or of the owner's private chat where it names none, on the session that
+  /// room resumes — the speaker's tools, the room's context, waiting its place behind whatever round is running or
+  /// fold under way — whose answer is handed back rather than sent: no output gate reads it, no room sees it, and no
+  /// room's window or read mark moves for it.
   pub async fn talk(&self, request: &TalkRequest) -> Result<Option<String>, TalkFailure> {
     let _lock = self.round_clear_of("a talk", |state| !state.folding.is_empty()).await;
 
-    // The talk is one person's words, his own, in his own room, so it is carried as his round: the speaker is the
-    // one the room's words are his under, and his tools stand open to it for as long as it runs.
-    let owners = self
-      .own_account_room()
-      .await
-      .ok_or_else(|| TalkFailure::Other("the account the agent belongs to has no private room".into()))?;
-    let _answering = self.begin_answering(Answering::of(owners).holding([self.owner()]), Vec::new());
+    let held_in = match request.room {
+      Some(held_in) => held_in,
+      None => TalkRoom {
+        room: self.own_account_room().await.ok_or_else(|| {
+          TalkFailure::Other("the account the agent belongs to has no private room".into())
+        })?,
+        speaker: self.owner(),
+      },
+    };
+    // The talk is one person's words, so it is carried as that person's round: their tools stand open to it for as
+    // long as it runs.
+    let _answering =
+      self.begin_answering(Answering::of(held_in.room).holding([held_in.speaker]), Vec::new());
 
-    super::talk::answer(self, request).await
+    super::talk::answer(self, request, held_in).await
   }
 
   /// The conversations' own clock: the failure orders nobody took up looked over on the health policy's

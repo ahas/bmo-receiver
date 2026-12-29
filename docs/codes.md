@@ -57,7 +57,8 @@ family. No code carries a sentence in a room's language.
 | Code | Status | Fields | When |
 |---|---|---|---|
 | `busy` | 409 | | the agent is still answering the talk's last words |
-| `resting` | 409 | | the rest closes the default answerer's road |
+| `resting` | 409 | | the rest closes the answering agent's road |
+| `no-answerer` | 409 | | no agent of the talk's room can answer now |
 | `limit` | 429 | | the provider's usage limit is reached |
 | `outage` | 503 | | the provider is out |
 | `silent` | 502 | | the agent said nothing |

@@ -22,20 +22,31 @@ pub struct TalkMessage {
   pub text: String,
 }
 
+/// The room a talk is held in and the sender whose words it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TalkRoom {
+  pub room: i64,
+  pub speaker: i64,
+}
+
 /// One message asked: the head the subject opens on, whose first entry is the tags its line stands under and the rest
-/// the notes beside it, the messages before this one and what he says now.
+/// the notes beside it, the messages before this one, what is said now, and the room it is said in; with no room, it
+/// is the owner's, in his private chat.
 #[derive(Clone, Debug)]
 pub struct TalkRequest {
   pub head: Vec<String>,
   pub messages: Vec<TalkMessage>,
   pub said: String,
+  pub room: Option<TalkRoom>,
 }
 
 /// Why a message came back with nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TalkFailure {
-  /// The rest closes the default answerer's road.
+  /// The rest closes the answering agent's road.
   Resting,
+  /// No agent of the talk's room can answer now.
+  NoAnswerer,
   Other(String),
 }
 
@@ -188,6 +199,7 @@ pub fn item_request(item: &ItemTopic, messages: Vec<TalkMessage>, said: String) 
     ],
     messages,
     said,
+    room: None,
   }
 }
 
@@ -241,6 +253,7 @@ pub fn document_request(topic: &DocumentTopic, messages: Vec<TalkMessage>, said:
     head,
     messages,
     said,
+    room: None,
   }
 }
 
@@ -270,6 +283,7 @@ pub fn general_request(
     head,
     messages,
     said,
+    room: None,
   }
 }
 
@@ -284,32 +298,31 @@ fn failure_of(failure: Failure) -> TalkFailure {
   }
 }
 
-/// A talk's round as the default answerer's conversations take it: the round restated and asked of the session
-/// the owner's chat resumes, whose answer is handed back rather than sent. The conversations hold their round
-/// around it.
+/// A talk's round as an agent's conversations take it: the round restated and asked of the session the talk's room
+/// resumes, whose answer is handed back rather than sent. The conversations hold their round around it.
 pub async fn answer(
   conversations: &Conversations,
   request: &TalkRequest,
+  held_in: TalkRoom,
 ) -> Result<Option<String>, TalkFailure> {
-  // Every use here is the private room of the account the agent belongs to: the talk runs as a round of it.
-  let owners = conversations
-    .own_account_room()
-    .await
-    .ok_or_else(|| TalkFailure::Other("the account the agent belongs to has no private room".into()))?;
+  let TalkRoom { room, speaker } = held_in;
   let receiver = conversations.receiver();
 
-  // The talk is a round of the owner's chat, so the rest is read off the default answerer's own road: a round on
-  // a road the rest closes could only fail, and the talk keeps no words to answer once it lifts.
+  // The rest is read off the answering agent's own road: a round on a road the rest closes could only fail, and
+  // the talk keeps no words to answer once it lifts.
   if conversations.road_rests().await {
     return Err(TalkFailure::Resting);
   }
 
   let said = request.said.clone();
-  let names = (receiver.owner_name(owners).await, agent_label(&receiver, conversations.agent()).await);
+  let names = (
+    receiver.sender_name(room, speaker).await,
+    agent_label(&receiver, conversations.agent()).await,
+  );
   let written = prompt(&request.head, &request.messages, &said, &names.0, &names.1, now_ms());
-  let held = conversations.held_session(owners).await;
+  let held = conversations.held_session(room).await;
   let asking = Asking {
-    chat_id: owners,
+    chat_id: room,
     session: held.session.clone().unwrap_or_default(),
     prompt: written,
     via: None,
@@ -321,7 +334,7 @@ pub async fn answer(
     handoff: false,
     going: None,
   };
-  let follower = Follower::new(conversations, owners);
+  let follower = Follower::new(conversations, room);
   let carried = Carry::new(receiver).carries(&asking, &held, &follower).await;
 
   Ok(match carried {
@@ -332,7 +345,7 @@ pub async fn answer(
   })
 }
 
-// The default answerer's conversations take a talk's rounds, behind whatever round is running.
+// An agent's conversations take a talk's rounds, behind whatever round is running.
 impl Talking for Conversations {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>> {
     Box::pin(Conversations::talk(self, request))

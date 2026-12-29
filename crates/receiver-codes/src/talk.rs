@@ -11,6 +11,8 @@ pub enum TalkRefusal {
   Busy,
   #[error("the agent is resting, so these words were not answered")]
   Resting,
+  #[error("no agent of the room can answer these words now")]
+  NoAnswerer,
   #[error("the provider's usage limit is reached, so these words were not answered")]
   Limit,
   #[error("the provider is not answering, so these words were not answered")]
@@ -24,7 +26,7 @@ pub enum TalkRefusal {
 impl TalkRefusal {
   fn answers(&self) -> StatusCode {
     match self {
-      Self::Busy | Self::Resting => StatusCode::CONFLICT,
+      Self::Busy | Self::Resting | Self::NoAnswerer => StatusCode::CONFLICT,
       Self::Limit => StatusCode::TOO_MANY_REQUESTS,
       Self::Outage => StatusCode::SERVICE_UNAVAILABLE,
       Self::Silent | Self::Unanswered => StatusCode::BAD_GATEWAY,

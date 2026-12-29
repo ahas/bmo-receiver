@@ -20,11 +20,12 @@ use super::conversation::{
   BoxFuture, Conversations, Failure, GoingRun, Hooks, Talking, Timings, Touching, Typing,
 };
 use super::lane::Lane;
-use super::talk::{TalkFailure, TalkRequest};
+use super::talk::{TalkFailure, TalkRequest, TalkRoom};
 use super::talk_lane::Word;
 use super::touch::TouchAnswer;
 use crate::Fault;
 use crate::now_ms;
+use crate::receiver::wake::room_answerer;
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::room_record::RoomForget;
 use crate::room_record::forget::Forgetting;
@@ -521,11 +522,21 @@ impl crate::receiver::Runner for Runner {
   }
 }
 
-// A talk goes to the default answerer's conversations as the setting stands when it comes, on its main lane, the
-// owner's private chat's.
+// A talk held in a room goes to the lane of the agent answering there; one in no room to the default answerer's
+// main lane as the setting stands when it comes.
 impl Talking for Runner {
   fn talk<'a>(&'a self, request: &'a TalkRequest) -> BoxFuture<'a, Result<Option<String>, TalkFailure>> {
-    Box::pin(async move { self.answering_unnamed().talk(request).await })
+    Box::pin(async move {
+      let Some(TalkRoom { room, .. }) = request.room else {
+        return self.answering_unnamed().talk(request).await;
+      };
+      let agent = room_answerer(&self.0.receiver, room)
+        .await
+        .map_err(|why| TalkFailure::Other(why.to_string()))?
+        .ok_or(TalkFailure::NoAnswerer)?;
+
+      self.in_room(&agent, room).await.talk(request).await
+    })
   }
 }
 

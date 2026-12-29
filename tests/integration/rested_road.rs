@@ -237,6 +237,7 @@ async fn a_talk_while_the_rest_closes_the_default_road_is_refused_as_resting_wit
     head: vec!["A document".to_owned()],
     messages: vec![],
     said: "what does this say".to_owned(),
+    room: None,
   };
   let conversations = rested.runner.default_answerer();
 

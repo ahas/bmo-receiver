@@ -66,6 +66,7 @@ mod room_moves;
 mod room_record;
 mod room_removal;
 mod room_round;
+mod room_talks;
 mod routes;
 mod session_generation;
 mod session_replacement;

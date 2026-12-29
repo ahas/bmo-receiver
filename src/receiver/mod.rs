@@ -1425,20 +1425,24 @@ impl Receiver {
     rooms
   }
 
-  /// The name the owner goes by in a room: the one the room's own service last showed him by there, never one
-  /// his console rows carry; else his registered name, the user the account model links his number to; and his
-  /// number where neither stands (docs/unified-bmo.md, 「The cases」).
+  /// The name the owner goes by in a room (`sender_name`).
   pub async fn owner_name(&self, chat_id: i64) -> String {
-    let owner = self.owner_id();
+    self.sender_name(chat_id, self.owner_id()).await
+  }
 
-    if let Some(shown) = rows::shown_name(&self.db, chat_id, owner, Road::Record.key()).await.ok().flatten()
+  /// The name a sender goes by in a room: the one the room's own service last showed them by there, never one
+  /// their console rows carry; else their registered name, the user the account model links their number to; and
+  /// their number where neither stands (docs/unified-bmo.md, 「The cases」).
+  pub async fn sender_name(&self, chat_id: i64, sender: i64) -> String {
+    if let Some(shown) =
+      rows::shown_name(&self.db, chat_id, sender, Road::Record.key()).await.ok().flatten()
     {
       return shown;
     }
 
-    let registered = self.units.web.user_of_sender(owner).await.ok().flatten();
+    let registered = self.units.web.user_of_sender(sender).await.ok().flatten();
 
-    registered.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| owner.to_string())
+    registered.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| sender.to_string())
   }
 
   pub fn roads(&self) -> &Roads {

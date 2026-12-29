@@ -20,8 +20,12 @@ use receiver_policy::wake::WAKE;
 use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows};
 use crate::answer_watches;
 use crate::chat::shape::line_sender;
+use crate::listings::Asked;
+use crate::receiver::figures;
 use crate::roads::{Road, providers};
-use agents::{Designated, group_room, holds_own, owned_by, room_designated, window_until};
+use agents::{
+  Designated, group_room, holds_own, named_designated, owned_by, room_designated, voice_of, window_until,
+};
 use rest::{resting, road_answers};
 
 /// How a message is woken on: the words its call is read from, a file's caption where it carries one, and
@@ -513,6 +517,27 @@ async fn wakes_nobody(receiver: &Receiver, chat_id: i64) -> Result<Option<&'stat
   let read_only = providers::read_only(receiver.db(), receiver.roads(), chat_id).await?;
 
   Ok(read_only.then_some("the room is read-only"))
+}
+
+/// The agent that answers a console talk held in a room: the one voicing it (`agents::voice_of`), where the room
+/// wakes it at all; none where nobody there can answer now, never another agent in its place.
+pub async fn room_answerer(receiver: &Receiver, chat_id: i64) -> Result<Option<String>, NotReceived> {
+  if wakes_nobody(receiver, chat_id).await?.is_some() {
+    return Ok(None);
+  }
+
+  // With every agent the room records asleep or turned off, the default answerer would stand in for them.
+  if named_designated(receiver, chat_id, Asked::Wake).await?.is_empty()
+    && !figures::answerers(receiver.db(), chat_id).await?.is_empty()
+  {
+    return Ok(None);
+  }
+
+  let voice = voice_of(receiver, chat_id, Asked::Wake).await?;
+  let room = receiver.roads().room_facts(chat_id).await?;
+  let (answering, _) = room_designated(receiver, chat_id, room, Asked::Wake).await?;
+
+  Ok(answering.iter().any(|agent| agent.name == voice).then_some(voice))
 }
 
 /// What weighing a message for one designated agent of its room came to.

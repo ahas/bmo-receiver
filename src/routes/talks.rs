@@ -57,6 +57,7 @@ struct Message {
 fn talk_refusal(failure: TalkFailure) -> TalkRefusal {
   match failure {
     TalkFailure::Resting => TalkRefusal::Resting,
+    TalkFailure::NoAnswerer => TalkRefusal::NoAnswerer,
     TalkFailure::Other(_) => TalkRefusal::Unanswered,
   }
 }
