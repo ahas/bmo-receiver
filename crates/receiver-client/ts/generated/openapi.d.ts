@@ -1569,6 +1569,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rooms/{roomId}/live-sounds/{messageId}/spoken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** A device's speech of a live talk said again as its account's words, its body account and service: the recording heard, kept as a part with the room woken and the sound taken out, answered with messageId, talk and voice. */
+        put: operations["restoreLiveSound"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/rooms/{roomId}/live-talks": {
         parameters: {
             query?: never;
@@ -8419,6 +8436,42 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-route, no-talk, room-archived, private-room, unkept, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    restoreLiveSound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-route, room-archived, private-room, not-own-sound, no-sound, no-recording, no-words, unkept, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

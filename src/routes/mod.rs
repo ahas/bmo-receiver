@@ -447,6 +447,11 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "/rooms/{roomId}/live-sounds",
       persons_words(taking_files(post(live_talks::sound))),
     ),
+    (
+      "PUT",
+      "/rooms/{roomId}/live-sounds/{messageId}/spoken",
+      persons_words(put(live_talks::restore)),
+    ),
     ("PUT", "/rooms/{roomId}/live-hearing", persons_words(put(live_talks::hearing))),
     ("POST", "/rooms/{roomId}/live-rests", persons_words(post(live_talks::rest))),
     (

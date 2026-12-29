@@ -318,6 +318,8 @@ async fn words_of_another_room_an_agents_line_and_a_talks_sound_hold_nothing() {
       code: "door".to_owned(),
       score: 0.9,
     }],
+    voice: None,
+    restored: None,
     woke: true,
     id: None,
     span: None,

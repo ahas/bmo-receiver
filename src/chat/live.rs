@@ -31,6 +31,9 @@ pub const SOUND: &str = "live-sound";
 /// The kind of an agent's line taken back before it was heard, its words kept and marked deleted.
 pub const TAKEN_BACK: &str = "live-taken-back";
 
+// The code of a sound that is a device's speech.
+const BACKGROUND_SPEECH: &str = "speech";
+
 // The kind older rows of a live talk were handed on under.
 const LIVE_HANDED: &str = "live-handed";
 
@@ -143,6 +146,12 @@ pub struct Label {
 pub struct Noise {
   pub talk: String,
   pub sounds: Vec<Label>,
+  /// The talk's number for the voice, where it is a device's speech.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub voice: Option<i64>,
+  /// The message its words were restored as.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub restored: Option<i64>,
   /// Whether it woke the room as it came; one that did not waits for the talk's next part.
   pub woke: bool,
   /// The hearing's number for it, as a part's.
@@ -163,6 +172,16 @@ impl Noise {
   pub fn names(&self) -> Vec<String> {
     self.sounds.iter().map(|label| label.name.clone()).collect()
   }
+
+  /// Whether it is a device's speech, which is nobody's words and wakes nobody.
+  pub fn background(&self) -> bool {
+    background(&self.sounds)
+  }
+}
+
+/// Whether a sound of these labels is a device's speech.
+pub fn background(sounds: &[Label]) -> bool {
+  sounds.iter().any(|label| label.code == BACKGROUND_SPEECH)
 }
 
 /// A sound that waits to be told: its message and the names of its labels.
@@ -399,7 +418,7 @@ pub async fn rest(
 }
 
 /// The room's sounds that woke nobody and were kept after its last part was, oldest first: those of `talk` and after
-/// its last part, where one is named.
+/// its last part, where one is named. A device's speech is none of them.
 pub async fn held_sounds(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -433,7 +452,7 @@ pub async fn held_sounds(
   for row in &rows {
     let noise: Noise = read(&row.try_get::<String>("", "live")?)?;
 
-    if !noise.woke {
+    if !noise.woke && !noise.background() {
       held.push(Unheard {
         message_id: row.try_get("", "message_id")?,
         names: noise.names(),
@@ -553,7 +572,8 @@ pub async fn kept_part(
 }
 
 /// The message the talk already keeps this sound as: one of the same number, or one of a same name that lies over
-/// its span, which is the same sound heard again.
+/// its span, which is the same sound heard again. Two devices' voices may speak over one another, so a device's
+/// speech is known by its number alone.
 pub async fn kept_sound(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -573,6 +593,7 @@ pub async fn kept_sound(
     let kept: Noise = read(&row.try_get::<String>("", "live")?)?;
     let numbered = noise.id.is_some() && kept.id == noise.id;
     let over = matches!((noise.span, kept.span), (Some((from, to)), Some((began, ended))) if from < ended && began < to)
+      && !noise.background()
       && kept.names().iter().any(|name| names.contains(name));
 
     if numbered || over {
@@ -912,6 +933,8 @@ pub struct Closed {
 #[derive(Clone)]
 pub struct Talks {
   held: Arc<Mutex<Held>>,
+  // Held while a sound's words are written, so one sound is restored once.
+  restoring: Arc<tokio::sync::Mutex<()>>,
   // When a talk was last let go; the process's start until one is, since what stood before it is unknown.
   let_go: Arc<AtomicI64>,
 }
@@ -920,6 +943,7 @@ impl Default for Talks {
   fn default() -> Self {
     Talks {
       held: Arc::default(),
+      restoring: Arc::default(),
       let_go: Arc::new(AtomicI64::new(now_ms())),
     }
   }
@@ -999,6 +1023,10 @@ impl Talks {
       talk,
       evicted,
     }
+  }
+
+  pub async fn restoring(&self) -> tokio::sync::MutexGuard<'_, ()> {
+    self.restoring.lock().await
   }
 
   pub fn named(&self, name: &str) -> Option<Arc<Talk>> {

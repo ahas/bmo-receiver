@@ -195,6 +195,13 @@ pub struct WordMark {
   pub end_ms: u64,
 }
 
+/// What the engine hears in a recording: its words and how long it runs.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Words {
+  pub text: String,
+  pub seconds: f64,
+}
+
 #[derive(Serialize)]
 struct Aligning<'a> {
   audio: String,
@@ -237,6 +244,11 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait SpeechEngine: Send + Sync {
+  /// What is heard in `sound`, a WAV, for `account`: by the registered speech service named, else by the engine's own
+  /// server. Its caller has a person waiting, so a refused connection is not waited for.
+  fn hear<'a>(&'a self, sound: Vec<u8>, service: Option<i64>, account: i64)
+  -> BoxFuture<'a, Answer<Words>>;
+
   /// When each word of `text` is said in `sound`, a WAV or an OGG/Opus; none where this sound can give no times,
   /// which asking again does not change. A failure is the engine not answering now, so a refused connection is
   /// not waited for.
@@ -310,6 +322,29 @@ impl HttpSpeech {
 }
 
 impl SpeechEngine for HttpSpeech {
+  fn hear<'a>(
+    &'a self,
+    sound: Vec<u8>,
+    service: Option<i64>,
+    account: i64,
+  ) -> BoxFuture<'a, Answer<Words>> {
+    Box::pin(async move {
+      let once = Patience {
+        every: Duration::ZERO,
+        ..Patience::default()
+      };
+      let query: Vec<_> = service.map(|service| ("service", service.to_string())).into_iter().collect();
+      let headers = [("owner-key", account.to_string())];
+
+      self
+        .caller
+        .clone()
+        .with_patience(once)
+        .post_bytes(&["hearings"], &query, "audio/wav", sound, &headers)
+        .await
+    })
+  }
+
   fn align<'a>(&'a self, sound: &'a [u8], text: &'a str) -> BoxFuture<'a, Answer<Option<Vec<WordMark>>>> {
     Box::pin(async move {
       let once = Patience {

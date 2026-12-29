@@ -11,6 +11,10 @@ pub type Learned = (String, String, Vec<u64>, Option<String>);
 /// state the test gives it, else in the state the test sets for all; a stop ends every briefing of its kind not yet
 /// ended, once the stops the test makes fail have failed. A briefing is taken only once the test lets go of `taking`.
 pub struct StandInVoice {
+  /// What the next recording is heard to say; none where the engine is away.
+  pub words: Mutex<Option<String>>,
+  /// Every recording asked to be heard, by the service named and the account.
+  pub hearings: Mutex<Vec<(Option<i64>, i64)>>,
   /// Every learning asked, in order.
   pub learnings: Mutex<Vec<Learned>>,
   /// The prints it keeps, each by its key as the seconds it holds and when its person consented.
@@ -91,6 +95,8 @@ pub fn stand_in_sound(briefing_id: i64) -> Vec<u8> {
 impl StandInVoice {
   pub fn new() -> Self {
     Self {
+      words: Mutex::default(),
+      hearings: Mutex::default(),
       learnings: Mutex::default(),
       letting_go: AtomicBool::default(),
       prints: Mutex::default(),
@@ -172,6 +178,27 @@ impl StandInVoice {
 }
 
 impl SpeechEngine for StandInVoice {
+  fn hear<'a>(
+    &'a self,
+    _sound: Vec<u8>,
+    service: Option<i64>,
+    account: i64,
+  ) -> BoxFuture<'a, Answer<Words>> {
+    Box::pin(async move {
+      self.hearings.lock().unwrap().push((service, account));
+      // Another press comes while this one is being heard.
+      tokio::task::yield_now().await;
+
+      match self.words.lock().unwrap().clone() {
+        Some(text) => Ok(Words { text, seconds: 1.0 }),
+        None => Err(PortFailure::Transport {
+          url: "http://voice/hearings".to_owned(),
+          why: "the stand-in engine is away".to_owned(),
+        }),
+      }
+    })
+  }
+
   fn align<'a>(&'a self, _sound: &'a [u8], text: &'a str) -> BoxFuture<'a, Answer<Option<Vec<WordMark>>>> {
     Box::pin(async move {
       self.aligned.lock().unwrap().push(text.to_owned());

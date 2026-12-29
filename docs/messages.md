@@ -413,7 +413,14 @@ whose lines the engine does not answer for is tried again for a day.
 ## Sounds
 
 - **A sound that is no speech is a message of its own,** of kind `live-sound`, holding its recording, its labels and
-  the line `sound: {names}`. It is carried to none of the room's other providers and is never transcribed.
+  the line `sound: {names}`. It is carried to none of the room's other providers and is transcribed only where it is
+  restored.
+- **A device's speech,** a sound of the label code `speech`, is nobody's words: it keeps its voice's number, wakes
+  nobody, ends no wait for the words being heard, is named under no part or summary, and is known as heard again by
+  its number alone.
+- **A device's speech that was its person's words is restored:** the voice engine hears its recording, the words are
+  kept as a part said now, which wakes the room as any part does and, unlike the sound, reaches the room's other
+  providers, and the sound is deleted. Where its talk is no longer held, the part stands under the sound's sender.
 - **It wakes the room only where it lasted to the end of a part of its talk or past it and began shortly after**
   (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
 - **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one

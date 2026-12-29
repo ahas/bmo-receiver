@@ -101,7 +101,7 @@ async fn bare(front: &Front, path: &str) -> (StatusCode, Value) {
 }
 
 // The routes that file a person's words, each its method and a path naming a room and a message.
-const PERSONS_WORDS: [(&str, &str); 9] = [
+const PERSONS_WORDS: [(&str, &str); 10] = [
   ("POST", "/rooms/42/words"),
   ("POST", "/rooms/42/word-files"),
   ("PATCH", "/rooms/42/messages/21"),
@@ -111,6 +111,7 @@ const PERSONS_WORDS: [(&str, &str); 9] = [
   ("PUT", "/rooms/42/live-talks"),
   ("POST", "/rooms/42/live-parts"),
   ("POST", "/rooms/42/live-sounds"),
+  ("PUT", "/rooms/42/live-sounds/7/spoken"),
 ];
 
 /// A request asked of routes under a bearer, with an empty JSON body where the method carries one.

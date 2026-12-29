@@ -11246,6 +11246,78 @@
         ]
       }
     },
+    "/rooms/{roomId}/live-sounds/{messageId}/spoken": {
+      "put": {
+        "operationId": "restoreLiveSound",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "messageId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, no-route, room-archived, private-room, not-own-sound, no-sound, no-recording, no-words, unkept, upstream-failed, failed"
+          }
+        },
+        "summary": "A device's speech of a live talk said again as its account's words, its body account and service: the recording heard, kept as a part with the room woken and the sound taken out, answered with messageId, talk and voice.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "no-route",
+          "room-archived",
+          "private-room",
+          "not-own-sound",
+          "no-sound",
+          "no-recording",
+          "no-words",
+          "unkept",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
     "/rooms/{roomId}/live-talks": {
       "delete": {
         "operationId": "closeLiveTalk",

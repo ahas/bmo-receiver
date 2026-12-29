@@ -30,11 +30,11 @@ use crate::chat::talk_review::{self, Kind, Trace, pause};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
 use crate::listings::Asked;
 use crate::now_ms;
-use crate::receiver::files::Handed;
-use crate::receiver::incoming::Incoming;
+use crate::receiver::files::{self, Handed};
+use crate::receiver::incoming::{Arriving, Incoming};
 use crate::receiver::wake::agents;
-use crate::receiver::{Context, Inbound, Receiver, Room};
-use crate::roads::providers::Carried;
+use crate::receiver::{Context, Inbound, Receiver, Room, reads};
+use crate::roads::providers::{Carried, SaidBy};
 use crate::roads::{Road, record};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
@@ -302,6 +302,8 @@ fn heard_at(received: i64, lag: Option<i64>, ago: Option<u64>) -> i64 {
 struct Sounded {
   sounds: Vec<live::Label>,
   #[serde(default)]
+  voice: Option<i64>,
+  #[serde(default)]
   id: Option<i64>,
   // Where its sound begins and ends, as samples of all the talk's sound.
   #[serde(default)]
@@ -428,6 +430,7 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   let posted = Posted {
     heard,
     span: (began, ended),
+    hands_on: Some(ended),
     cut,
     holds,
     file,
@@ -524,8 +527,11 @@ pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answ
   let name = form.talk.unwrap_or_default();
   let began = heard_at(received, form.lag, sounded.began_ms);
   let ended = heard_at(received, form.lag, sounded.quiet_ms);
-  // A sound is no speech, so what was heard up to its end brings no words.
-  talk.floor.heard(ended);
+  // A sound is no speech, so what was heard up to its end brings no words. A device's speech says nothing of
+  // what its person is saying.
+  if !live::background(&sounded.sounds) {
+    talk.floor.heard(ended);
+  }
   let sent = sounded.at_ms.map_or(began, |ago| heard_at(received, form.lag, Some(ago)));
 
   let taken = tokio::spawn(heard(receiver, name, talk, sounded, Timed { began, ended, sent }, file));
@@ -535,6 +541,252 @@ pub async fn sound(State(served): State<Served>, writable: WritableRoom) -> Answ
   })?;
 
   answered(json!({ "messageId": message }))
+}
+
+#[derive(Deserialize)]
+struct Restoring {
+  // The registered speech service the words are heard by, where the account chose one.
+  #[serde(default)]
+  service: Option<i64>,
+}
+
+/// `PUT /rooms/{roomId}/live-sounds/{messageId}/spoken`: `account` and `service?`, a device's speech that was its
+/// account's own words. Its recording is heard and said as a part, the sound taken out; answered with `messageId`, the
+/// `talk` the sound was heard in and `voice`, its number there.
+pub async fn restore(
+  State(served): State<Served>,
+  Path((_, message)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let room = writable.room;
+  let asked = read::<Restoring>(writable.writer.body())?;
+  let account = writable
+    .writer
+    .account()
+    .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "account is required"))?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  if !known(&receiver, room).await? {
+    return Err(refused(StatusCode::NOT_FOUND, "no-route", &format!("unknown chat {room}")));
+  }
+
+  locked(&receiver, room).await?;
+
+  // Its own task, so a caller that lets go never leaves the words written and the sound standing.
+  let restoring = tokio::spawn(restored(receiver, (room, message), account, asked.service));
+
+  restoring.await.map_err(|why| store(Fault::new(why.to_string())))?
+}
+
+// A device's speech the account may restore.
+struct Kept {
+  noise: live::Noise,
+  sender_id: i64,
+  sender_name: String,
+  deleted: bool,
+}
+
+async fn background_sound(receiver: &Receiver, (room, message): (i64, i64)) -> Result<Kept, Refusal> {
+  let none = || refused(StatusCode::NOT_FOUND, "no-sound", "No device's speech is kept under that message");
+  let page = reads::message_of(receiver.db(), room, message).await.map_err(store)?.ok_or_else(none)?;
+  let line = live::line_of(receiver.db(), room, message).await.map_err(store)?;
+  let Some(live::Line::Sound(noise)) = line else {
+    return Err(none());
+  };
+
+  if !noise.background() {
+    return Err(none());
+  }
+
+  Ok(Kept {
+    noise,
+    sender_id: page.sender_id.ok_or_else(none)?,
+    sender_name: page.sender_name,
+    deleted: page.deleted_at.is_some(),
+  })
+}
+
+async fn restored(
+  receiver: Receiver,
+  (room, message): (i64, i64),
+  account: i64,
+  service: Option<i64>,
+) -> Answered {
+  let _restoring = receiver.live_talks().restoring().await;
+  let kept = background_sound(&receiver, (room, message)).await?;
+
+  // The words are written as their speaker's, so nobody restores another's.
+  if speaker(&receiver, account, "").await?.sender_id != kept.sender_id {
+    return Err(refused(
+      StatusCode::FORBIDDEN,
+      "not-own-sound",
+      "Only the talk's own account restores its sound",
+    ));
+  }
+
+  let answer =
+    |part: i64| answered(json!({ "messageId": part, "talk": kept.noise.talk, "voice": kept.noise.voice }));
+
+  if let Some(part) = kept.noise.restored {
+    return answer(part);
+  }
+
+  if kept.deleted {
+    return Err(refused(StatusCode::NOT_FOUND, "no-sound", "The sound was deleted"));
+  }
+
+  let (file, heard) = words_of(&receiver, (room, message), account, service, &kept.noise).await?;
+  let part = said_again(&receiver, room, account, &kept, heard, file).await.map_err(|why| {
+    eprintln!("chat {room}: the words of live sound {message} were not kept: {why}");
+    refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The words were not kept")
+  })?;
+  let noise = live::Noise {
+    restored: Some(part),
+    ..kept.noise.clone()
+  };
+
+  live::keep_sound(receiver.db(), room, message, &noise).await.map_err(store)?;
+
+  let resends = receiver.data_root().resends();
+
+  record::act(receiver.db(), room, message, record::Act::Delete { resends: &resends })
+    .await
+    .map_err(store)?;
+  live::forget_recordings(&receiver, room, message).await;
+  receiver.news().publish(&crate::events::message_changed(room, message));
+
+  answer(part)
+}
+
+// The sound's recording, copied so it outlasts the sound's removal, and the part its words make.
+async fn words_of(
+  receiver: &Receiver,
+  (room, message): (i64, i64),
+  account: i64,
+  service: Option<i64>,
+  noise: &live::Noise,
+) -> Result<(Incoming, Heard), Refusal> {
+  let gone = || refused(StatusCode::CONFLICT, "no-recording", "The sound's recording is kept no longer");
+  let path = files::voice_path(receiver.db(), room, message).await.map_err(store)?.ok_or_else(gone)?;
+  let sound = tokio::fs::read(path).await.map_err(|_| gone())?;
+  let unheard = |why: &str| refused(StatusCode::BAD_GATEWAY, "upstream-failed", why);
+  let engine = receiver
+    .units()
+    .speech_engine()
+    .await
+    .ok_or_else(|| unheard("no speech service is attached"))?;
+  let file = copied(receiver, &sound).await.map_err(|why| store(Fault::new(why.to_string())))?;
+  let words = engine.hear(sound, service, account).await.map_err(|why| unheard(&why.to_string()))?;
+
+  if words.text.trim().is_empty() {
+    return Err(refused(
+      StatusCode::UNPROCESSABLE_ENTITY,
+      "no-words",
+      "No words were heard in the sound",
+    ));
+  }
+
+  let heard = Heard {
+    // The hearing numbers parts and sounds alike in one row, so the part under the sound's number is its words.
+    id: noise.id,
+    end: None,
+    text: words.text,
+    from: 0,
+    to: (words.seconds * live::SAMPLE_RATE as f64) as u64,
+    more: false,
+    speaks_on: None,
+    began_ms: None,
+    quiet_ms: None,
+    after_ms: None,
+    timings: Value::Null,
+    speaker: None,
+    pauses: Vec::new(),
+  };
+
+  Ok((file, heard))
+}
+
+async fn copied(receiver: &Receiver, sound: &[u8]) -> std::io::Result<Incoming> {
+  let mut arriving = Arriving::begun(receiver.data_root()).await?;
+
+  arriving.taken(sound).await?;
+  arriving.done("sound.wav".to_owned(), "audio/wav".to_owned()).await
+}
+
+// The words said now: as a part of the sound's talk where that is still held, else kept under the sound's sender and
+// the room woken on them.
+async fn said_again(
+  receiver: &Receiver,
+  room: i64,
+  account: i64,
+  sound: &Kept,
+  heard: Heard,
+  file: Incoming,
+) -> Result<i64, String> {
+  let name = sound.noise.talk.clone();
+  let now = now_ms();
+  let open = receiver.live_talks().named(&name).filter(|talk| talk.room == room);
+
+  if let Some(talk) = open {
+    let posted = Posted {
+      heard,
+      span: (now, now),
+      hands_on: None,
+      cut: None,
+      holds: true,
+      file,
+    };
+
+    receiver.live_talks().said(&name, now);
+
+    return Ok(taken(receiver.clone(), name, talk, posted).await?.message);
+  }
+
+  if let Some(id) = heard.id
+    && let Some(part) = live::kept_part(receiver.db(), room, &name, id).await.map_err(|why| why.detail)?
+  {
+    return Ok(part.message_id);
+  }
+
+  let said_by = SaidBy::Account {
+    account,
+    name: sound.sender_name.clone(),
+  };
+  let talk = live::Talk {
+    key: String::new(),
+    room,
+    account,
+    supervisor: String::new(),
+    sender_id: sound.sender_id,
+    name: sound.sender_name.clone(),
+    said_by: said_by.clone(),
+    called: Vec::new(),
+    heard_last: None,
+    order: Default::default(),
+    floor: talk_floor::Floor::new(false),
+  };
+  let file = file.as_kind(ChatFileKind::VoiceNote);
+  let (part, context, facts, _) = kept(receiver, &name, &talk, &heard, (now, now), None, &file).await?;
+  let message = part.message_id;
+
+  receiver.news().publish(&crate::events::message_changed(room, message));
+
+  if let Err(why) = woken(receiver, &part, &context, facts).await {
+    eprintln!("chat {room}: restored words {message} did not wake the room: {why}");
+  }
+
+  let carrying = receiver.clone();
+
+  tokio::spawn(async move {
+    let carried = Carried::Voice {
+      audio: file.body(),
+      caption: String::new(),
+    };
+
+    carried_after_keeping(&carrying, &part, said_by, carried).await;
+  });
+
+  Ok(message)
 }
 
 // When a sound began and was last heard, and when its line is sent.
@@ -561,6 +813,8 @@ async fn heard(
     at: sounded.placed_at(),
     within: None,
     sounds: sounded.sounds,
+    voice: sounded.voice,
+    restored: None,
     woke: false,
     id: sounded.id,
     span: sounded.start.zip(sounded.end),
@@ -572,7 +826,8 @@ async fn heard(
 
   let said = live::last_said(receiver.db(), room, &name).await.map_err(|why| why.detail)?;
   // One over before the speaker stopped, only told of since, is no answer to what was said.
-  noise.woke = said.is_some_and(|at| ended >= at && began - at <= CHAT_ROUND.live_lane.sound_wake_ms);
+  noise.woke = !noise.background()
+    && said.is_some_and(|at| ended >= at && began - at <= CHAT_ROUND.live_lane.sound_wake_ms);
   let text = fill_marks(&CHAT_ROUND.shape.sound, &[("names", &noise.names().join(", "))]);
   let message = Inbound {
     text,
@@ -669,6 +924,8 @@ struct Labelled {
 struct Posted {
   heard: Heard,
   span: (i64, i64),
+  // Up to when the words being heard are handed on with it; none for words restored from a kept sound.
+  hands_on: Option<i64>,
   cut: Option<live::Cut>,
   holds: bool,
   file: Incoming,
@@ -676,11 +933,13 @@ struct Posted {
 
 // The part kept and handed to the room's agents, the talk's parts one at a time, and the one line it leaves in the
 // log.
-struct HeardOut<'a>(&'a live::Talk, i64);
+struct HeardOut<'a>(&'a live::Talk, Option<i64>);
 
 impl Drop for HeardOut<'_> {
   fn drop(&mut self) {
-    self.0.floor.heard(self.1);
+    if let Some(ended) = self.1 {
+      self.0.floor.heard(ended);
+    }
   }
 }
 
@@ -693,6 +952,7 @@ async fn taken(
   let Posted {
     heard,
     span,
+    hands_on,
     cut,
     holds,
     file,
@@ -701,7 +961,7 @@ async fn taken(
   let _ordered = talk.order.lock().await;
   let queued_ms = queued.elapsed().as_millis() as i64;
   // Heard out however this ends, the part handed to the room by then where it is kept at all.
-  let _heard = HeardOut(&talk, span.1);
+  let _heard = HeardOut(&talk, hands_on);
 
   // Posted again, its answer lost: the line it left stands, and whoever it was to wake has been or is by a restart.
   if let Some(id) = heard.id

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
+use futures_util::FutureExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -1258,4 +1259,136 @@ async fn a_sound_stands_at_the_pause_of_its_part_whichever_of_the_two_came_first
   assert_eq!(shape(&front, late).await["within"], within);
   assert_eq!(shape(&front, outside).await["within"], Value::Null);
   assert_eq!(lines(&scratch).await.len(), 4);
+}
+
+// A device's speech in the room's talk, under the voice's number.
+async fn device_speech(front: &Front, voice: i64) -> i64 {
+  let sound = json!({
+    "type": "sound", "id": numbered(), "voice": voice, "from": 0, "to": 16_000, "start": 0, "end": 16_000,
+    "sounds": [{ "name": "Background speech", "code": "speech", "score": 1 }],
+  })
+  .to_string();
+  let talk = format!("{ROOM}-0");
+  let (status, answer) = posted(front, ROOM, "live-sounds", &talk, &[("sound", &sound)]).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  answer["messageId"].as_i64().expect("a kept sound")
+}
+
+async fn restored(front: &Front, room: i64, message: i64, account: i64) -> (StatusCode, Value) {
+  let path = format!("/rooms/{room}/live-sounds/{message}/spoken");
+
+  put(front, &path, json!({ "account": account, "service": 7 })).await
+}
+
+fn hears(front: &Front, words: Option<&str>) {
+  *front.standing.voice.words.lock().unwrap() = words.map(str::to_owned);
+}
+
+// Whether words of the room's talk are still being heard.
+fn still_hearing(front: &Front) -> bool {
+  let talk = front.receiver().live_talks().named(&format!("{ROOM}-0")).expect("a held talk");
+
+  talk.floor.heard_out().now_or_never().is_none()
+}
+
+async fn speaking(front: &Front) {
+  let body = json!({ "talk": format!("{ROOM}-0"), "on": true });
+
+  assert_eq!(put(front, &format!("/rooms/{ROOM}/live-hearing"), body).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_devices_speech_wakes_nobody_ends_no_hearing_and_goes_under_no_part() {
+  let (scratch, front) = front().await;
+
+  part(&front, ROOM, said("one", None)).await;
+  speaking(&front).await;
+
+  // Two voices over one another are two sounds.
+  assert_ne!(device_speech(&front, 2).await, device_speech(&front, 3).await);
+  assert!(still_hearing(&front));
+  assert_eq!(front.standing.waking.woken().len(), 1);
+  assert_eq!(lines(&scratch).await.len(), 3);
+
+  let next = part(&front, ROOM, said("two", None)).await;
+
+  assert!(!session_line(&front, next).await.contains("sound heard"));
+}
+
+#[tokio::test]
+async fn a_restored_sound_is_said_once_as_its_persons_words_and_wakes_the_room() {
+  let (scratch, front) = front().await;
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let sound = device_speech(&front, 2).await;
+
+  hears(&front, Some("turn it off"));
+  speaking(&front).await;
+
+  let (first, second) = tokio::join!(
+    restored(&front, ROOM, sound, OWNERS_ACCOUNT),
+    restored(&front, ROOM, sound, OWNERS_ACCOUNT)
+  );
+
+  assert_eq!(first.0, StatusCode::OK, "{}", first.1);
+  assert_eq!(first, second);
+  assert_eq!((&first.1["talk"], &first.1["voice"]), (&json!(format!("{ROOM}-0")), &json!(2)));
+  assert_eq!(lines(&scratch).await, ["turn it off|live"]);
+  assert_eq!(front.standing.waking.woken().len(), 1);
+  assert_eq!(*front.standing.voice.hearings.lock().unwrap(), [(Some(7), OWNERS_ACCOUNT)]);
+  assert!(still_hearing(&front), "words said now are not the ones restored");
+}
+
+#[tokio::test]
+async fn a_sound_of_an_ended_talk_is_restored_under_its_sender() {
+  let (scratch, front) = front().await;
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let sound = device_speech(&front, 2).await;
+
+  assert_eq!(deleted(&front, ROOM, OWNERS_ACCOUNT, 0).await, StatusCode::OK);
+  hears(&front, Some("turn it off"));
+
+  let (status, answer) = restored(&front, ROOM, sound, OWNERS_ACCOUNT).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(restored(&front, ROOM, sound, OWNERS_ACCOUNT).await.1, answer);
+  assert_eq!(lines(&scratch).await, ["turn it off|live"]);
+  assert_eq!(front.standing.waking.woken().len(), 1);
+}
+
+#[tokio::test]
+async fn a_sound_stays_where_its_words_cannot_be_had_or_are_not_the_accounts() {
+  let (scratch, front) = front().await;
+
+  assert_eq!(opened(&front, ROOM).await.0, StatusCode::OK);
+
+  let sound = device_speech(&front, 2).await;
+  let knock = heard_sound(&front, &["Knock"]).await;
+  let refused = async |room: i64, message: i64, account: i64| {
+    let (status, answer) = restored(&front, room, message, account).await;
+
+    (status, answer["code"].as_str().unwrap_or_default().to_owned())
+  };
+
+  another_account(&scratch).await;
+  hears(&front, None);
+  assert_eq!(refused(ROOM, sound, OWNERS_ACCOUNT).await.0, StatusCode::BAD_GATEWAY);
+  hears(&front, Some(" "));
+  assert_eq!(refused(ROOM, sound, OWNERS_ACCOUNT).await.1, "no-words");
+  hears(&front, Some("turn it off"));
+  assert_eq!(refused(ROOM, sound, 7).await.1, "not-own-sound");
+  assert_eq!(refused(ROOM, knock, OWNERS_ACCOUNT).await.1, "no-sound");
+  assert_eq!(refused(OTHER, sound, OWNERS_ACCOUNT).await.1, "no-sound");
+  kept_private_to(&front.receiver(), OTHER, OWNERS_ACCOUNT + 1).await;
+  assert_eq!(refused(OTHER, sound, OWNERS_ACCOUNT).await.1, "private-room");
+  assert_eq!(
+    lines(&scratch).await,
+    ["sound: Background speech|live-sound", "sound: Knock|live-sound"]
+  );
+  assert!(front.standing.waking.woken().is_empty());
 }
