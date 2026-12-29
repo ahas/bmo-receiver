@@ -5,7 +5,7 @@ use super::talk_floor;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -842,6 +842,25 @@ pub async fn sound_lines(
   lines_of(db, chat_id, messages, &[SOUND]).await
 }
 
+/// The lines among `messages` of one room that are a device's speech, which no hand-over of a talk tells.
+pub async fn background_lines(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  messages: &[Inbound],
+) -> Result<HashSet<i64>, Fault> {
+  let mut background = HashSet::new();
+
+  for message_id in sound_lines(db, chat_id, messages).await? {
+    if let Some(Line::Sound(noise)) = line_of(db, chat_id, message_id).await?
+      && noise.background()
+    {
+      background.insert(message_id);
+    }
+  }
+
+  Ok(background)
+}
+
 async fn lines_of(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -933,8 +952,8 @@ pub struct Closed {
 #[derive(Clone)]
 pub struct Talks {
   held: Arc<Mutex<Held>>,
-  // Held while a sound's words are written, so one sound is restored once.
-  restoring: Arc<tokio::sync::Mutex<()>>,
+  // Held by room and message while a sound's words are written, so one sound is restored once.
+  restoring: Arc<Mutex<HashMap<(i64, i64), Weak<tokio::sync::Mutex<()>>>>>,
   // When a talk was last let go; the process's start until one is, since what stood before it is unknown.
   let_go: Arc<AtomicI64>,
 }
@@ -1025,8 +1044,20 @@ impl Talks {
     }
   }
 
-  pub async fn restoring(&self) -> tokio::sync::MutexGuard<'_, ()> {
-    self.restoring.lock().await
+  pub async fn restoring(&self, sound: (i64, i64)) -> tokio::sync::OwnedMutexGuard<()> {
+    let lock = {
+      let mut locks = self.restoring.lock().unwrap_or_else(PoisonError::into_inner);
+
+      locks.retain(|_, lock| lock.strong_count() > 0);
+      locks.get(&sound).and_then(Weak::upgrade).unwrap_or_else(|| {
+        let lock = Arc::default();
+
+        locks.insert(sound, Arc::downgrade(&lock));
+        lock
+      })
+    };
+
+    lock.lock_owned().await
   }
 
   pub fn named(&self, name: &str) -> Option<Arc<Talk>> {

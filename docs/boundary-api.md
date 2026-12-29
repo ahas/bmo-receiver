@@ -507,7 +507,7 @@ as a call that did not reach.
 Whoever fills `receiver/speech`, read off the list of attachments and called under the receiver's key; with nobody,
 nothing is spoken and nothing is called. It is called in camelCase: `POST /voiceprints/{key}/learnings` with `talk`, `utterances` and, for a claim,
 `consent`, which takes what the talk heard into the key's print; `POST /hearings` with a WAV as its body, `service?` in
-the query and the account as `Owner-Key`, offered once, answered with the `text` heard and the sound's `seconds`; `POST /alignments` with `audio`, a recording in base64, and its
+the query, and with it the account as `Owner-Key`, offered once, answered with the `text` heard and the sound's `seconds`; `POST /alignments` with `audio`, a recording in base64, and its
 `text`, answered with `marks`, offered once, a 422 `unreadable-sound` being a sound that gives no times; `GET /voiceprints/{key}`, of which the receiver reads
 `seconds` and `consentedAt` (404 where none is kept), and `DELETE /voiceprints/{key}` (a 404 is no failure); `POST /briefings` with `voiceName`, `text`, `chatId`, `messageId`, `kind`, `title?`,
 `emotion?`, `plays`, `key?`, `askedBy`, for words said aloud while the agent holds a live talk in the room `talkAccount`, that talk's account, for an answer said aloud in such a talk in the engine's own voice `talk`, the talk's name, and `aheadOf`, the briefings of the lines held unsounded that it goes ahead of, and, where the agent's row also names `liveVoice`, `service` with that account as `Owner-Key`: a notice round's summary, a line's full reading or an answer said aloud

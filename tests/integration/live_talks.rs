@@ -1392,3 +1392,19 @@ async fn a_sound_stays_where_its_words_cannot_be_had_or_are_not_the_accounts() {
   );
   assert!(front.standing.waking.woken().is_empty());
 }
+
+#[tokio::test]
+async fn a_talks_hand_over_tells_no_devices_speech() {
+  let (scratch, front) = front().await;
+  let receiver = front.receiver();
+
+  part(&front, ROOM, said("turn the light on", None)).await;
+  device_speech(&front, 2).await;
+  heard_sound(&front, &["Knock"]).await;
+  talk_report::report(&receiver, ROOM, AGENT, Sending::End(&[])).await.unwrap();
+
+  let told = scratch.texts(r#"SELECT "text" FROM "instructions""#).await.join("\n");
+
+  assert!(told.contains("turn the light on") && told.contains("Knock"), "{told}");
+  assert!(!told.contains("Background speech"), "{told}");
+}

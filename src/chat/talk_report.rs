@@ -158,6 +158,10 @@ pub async fn report(
     lines.retain(|line| !handed_on.contains(&line.message_id));
   }
 
+  let background = live::background_lines(db, room, &lines).await?;
+
+  lines.retain(|line| !background.contains(&line.message_id));
+
   // A sound alone opens no round of the working session's.
   let sounds = live::sound_lines(db, room, &lines).await?;
   let said = lines

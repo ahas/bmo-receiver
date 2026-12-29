@@ -1180,7 +1180,9 @@ async fn handed_over(
 
   let mut said = since(receiver, room, first).await?;
 
-  said.retain(|line| !left_out.contains(&line.message_id));
+  let background = live::background_lines(receiver.db(), room, &said).await?;
+
+  said.retain(|line| !left_out.contains(&line.message_id) && !background.contains(&line.message_id));
 
   let own = rows::agent_message_ids(receiver.db(), room, &said).await?;
   let speakers = talk_report::speakers_of(&said, &own).collect();

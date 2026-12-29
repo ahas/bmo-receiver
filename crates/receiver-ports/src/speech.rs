@@ -244,8 +244,8 @@ struct Stop<'a> {
 
 /// Every call the receiver makes on the voice engine.
 pub trait SpeechEngine: Send + Sync {
-  /// What is heard in `sound`, a WAV, for `account`: by the registered speech service named, else by the engine's own
-  /// server. Its caller has a person waiting, so a refused connection is not waited for.
+  /// What is heard in `sound`, a WAV: by the registered speech service named, which `account` uses, else by the
+  /// engine's own server. Its caller has a person waiting, so a refused connection is not waited for.
   fn hear<'a>(&'a self, sound: Vec<u8>, service: Option<i64>, account: i64)
   -> BoxFuture<'a, Answer<Words>>;
 
@@ -334,7 +334,7 @@ impl SpeechEngine for HttpSpeech {
         ..Patience::default()
       };
       let query: Vec<_> = service.map(|service| ("service", service.to_string())).into_iter().collect();
-      let headers = [("owner-key", account.to_string())];
+      let headers: Vec<_> = service.map(|_| ("owner-key", account.to_string())).into_iter().collect();
 
       self
         .caller

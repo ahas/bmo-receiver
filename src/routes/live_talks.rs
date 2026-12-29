@@ -612,7 +612,7 @@ async fn restored(
   account: i64,
   service: Option<i64>,
 ) -> Answered {
-  let _restoring = receiver.live_talks().restoring().await;
+  let _restoring = receiver.live_talks().restoring((room, message)).await;
   let kept = background_sound(&receiver, (room, message)).await?;
 
   // The words are written as their speaker's, so nobody restores another's.
