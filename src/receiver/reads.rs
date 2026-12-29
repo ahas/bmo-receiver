@@ -670,7 +670,7 @@ const LINKED: &str =
 // whitespace set aside, open with the receiver's voice mark, bound as `$3`, or its sound came with no name of its own
 // and stands under the name the receiver gives such a sound, bound as `$5` (`files::named`): a recording, where a
 // sound somebody sent as a file carries its own name.
-const VOICE_NOTE: &str = r#"("m"."voice_state" IS NOT NULL
+pub(super) const VOICE_NOTE: &str = r#"("m"."voice_state" IS NOT NULL
      OR starts_with(regexp_replace("m"."text", '^\s+', ''), $3)
      OR EXISTS (SELECT 1 FROM "collected_items" "v"
        WHERE "v"."chat_id" = "m"."chat_id" AND "v"."message_id" = "m"."message_id" AND "v"."kind" = 'audio'

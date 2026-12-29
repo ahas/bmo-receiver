@@ -519,6 +519,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/last-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last message of each of many rooms, its words only for an account that is a member of the room. */
+        get: operations["lastMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lines/{agentName}": {
         parameters: {
             query?: never;
@@ -3063,6 +3080,14 @@ export interface components {
          * @enum {string}
          */
         BriefingReading: "summary" | "whole";
+        /** @description What a message carried besides its words. */
+        Carried: {
+            kind: components["schemas"]["CarriedKind"];
+            /** @description A file's or a sound's own name. */
+            name: string | null;
+        };
+        /** @enum {string} */
+        CarriedKind: "picture" | "sticker" | "video" | "voice" | "audio" | "file";
         /** @description `PUT /rooms/{roomId}/archive`: whether a room is to stand archived. */
         ChangeRoomArchive: {
             archived: boolean;
@@ -3432,6 +3457,24 @@ export interface components {
             longitude: number;
             /** @description The place's name, where the chat service names it. */
             title?: string | null;
+        };
+        /** @description The newest conversation message of one room. */
+        LastMessage: {
+            /**
+             * Format: int64
+             * @description When it was sent, in epoch milliseconds.
+             */
+            at: number;
+            /** @description What it says, none where the call names no account or one that is no member of the room. */
+            message: components["schemas"]["LastWords"] | null;
+            /** Format: int64 */
+            room: number;
+        };
+        /** @description What a room's last message says, as one line with no formatting mark. */
+        LastWords: {
+            carried: components["schemas"]["Carried"] | null;
+            /** @description Empty where the message carried something and said nothing. */
+            words: string;
         };
         /** @description `PUT /rooms/{roomId}/accounts/{account}`: the account letting another in. */
         LetIn: {
@@ -3932,6 +3975,11 @@ export interface components {
         };
         /** @description A page of a collection: its members, and whether anything stands past the last of them. */
         Page15: {
+            items: components["schemas"]["LastMessage"][];
+            more: boolean;
+        };
+        /** @description A page of a collection: its members, and whether anything stands past the last of them. */
+        Page16: {
             items: components["schemas"]["LinkableProgramRoom"][];
             more: boolean;
         };
@@ -5977,6 +6025,38 @@ export interface operations {
             };
         };
     };
+    lastMessages: {
+        parameters: {
+            query: {
+                rooms: string;
+                account?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page15"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
     keepLine: {
         parameters: {
             query?: never;
@@ -6411,7 +6491,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page15"];
+                    "application/json": components["schemas"]["Page16"];
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, failed */

@@ -925,6 +925,37 @@
         ],
         "type": "string"
       },
+      "Carried": {
+        "description": "What a message carried besides its words.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CarriedKind"
+          },
+          "name": {
+            "description": "A file's or a sound's own name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CarriedKind": {
+        "enum": [
+          "picture",
+          "sticker",
+          "video",
+          "voice",
+          "audio",
+          "file"
+        ],
+        "type": "string"
+      },
       "ChangeRoomArchive": {
         "description": "`PUT /rooms/{roomId}/archive`: whether a room is to stand archived.",
         "properties": {
@@ -1881,6 +1912,61 @@
           "latitude",
           "longitude",
           "live"
+        ],
+        "type": "object"
+      },
+      "LastMessage": {
+        "description": "The newest conversation message of one room.",
+        "properties": {
+          "at": {
+            "description": "When it was sent, in epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastWords"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it says, none where the call names no account or one that is no member of the room."
+          },
+          "room": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "room",
+          "at",
+          "message"
+        ],
+        "type": "object"
+      },
+      "LastWords": {
+        "description": "What a room's last message says, as one line with no formatting mark.",
+        "properties": {
+          "carried": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Carried"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "words": {
+            "description": "Empty where the message carried something and said nothing.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words",
+          "carried"
         ],
         "type": "object"
       },
@@ -3072,6 +3158,25 @@
         "type": "object"
       },
       "Page15": {
+        "description": "A page of a collection: its members, and whether anything stands past the last of them.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LastMessage"
+            },
+            "type": "array"
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
+      "Page16": {
         "description": "A page of a collection: its members, and whether anything stands past the last of them.",
         "properties": {
           "items": {
@@ -7110,6 +7215,60 @@
         ]
       }
     },
+    "/last-messages": {
+      "get": {
+        "operationId": "lastMessages",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "rooms",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page15"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "The last message of each of many rooms, its words only for an account that is a member of the room.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "failed"
+        ]
+      }
+    },
     "/lines/{agentName}": {
       "post": {
         "operationId": "keepLine",
@@ -7759,7 +7918,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Page15"
+                  "$ref": "#/components/schemas/Page16"
                 }
               }
             },

@@ -33,6 +33,10 @@ export type ProgramRoomLink = Schemas["ProgramRoomLink"];
 export type LinkedProgramRoom = Schemas["LinkedProgramRoom"];
 export type LinkableProgramRoom = Schemas["LinkableProgramRoom"];
 export type RoomSpeaking = Schemas["RoomSpeaking"];
+export type LastMessage = Schemas["LastMessage"];
+export type LastWords = Schemas["LastWords"];
+export type Carried = Schemas["Carried"];
+export type CarriedKind = Schemas["CarriedKind"];
 export type Answerers = Schemas["Answerers"];
 export type OwnerVoice = Schemas["OwnerVoice"];
 export type Message = Schemas["Message"];
@@ -488,6 +492,13 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /program-rooms`: the rooms the account may link to a program. */
     async linkableProgramRooms(by: number) {
       return answered(await client.GET("/program-rooms", { params: { query: { by } } }));
+    },
+
+    /** `GET /last-messages`: the rooms' ids joined by commas. */
+    async lastMessages(rooms: number[], account?: number) {
+      return answered(
+        await client.GET("/last-messages", { params: { query: { rooms: rooms.join(","), account } } }),
+      );
     },
 
     /** `GET /rooms/{roomId}/speaking`. */

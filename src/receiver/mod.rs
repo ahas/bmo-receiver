@@ -15,6 +15,7 @@ pub mod handover;
 pub mod hearing;
 pub mod incoming;
 pub mod labels;
+pub mod last_messages;
 pub mod line_mends;
 pub mod line_words;
 pub mod listening;

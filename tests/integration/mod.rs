@@ -40,6 +40,7 @@ mod instruction_lines;
 mod kept;
 mod kept_lines;
 mod keys;
+mod last_messages;
 mod listed_rooms;
 mod live_talks;
 mod loops;

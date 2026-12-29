@@ -276,6 +276,46 @@ pub struct LinkableProgramRoom {
   pub title: Option<String>,
 }
 
+/// The newest conversation message of one room.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LastMessage {
+  pub room: i64,
+  /// When it was sent, in epoch milliseconds.
+  pub at: i64,
+  /// What it says, none where the call names no account or one that is no member of the room.
+  pub message: Option<LastWords>,
+}
+
+/// What a room's last message says, as one line with no formatting mark.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LastWords {
+  /// Empty where the message carried something and said nothing.
+  pub words: String,
+  pub carried: Option<Carried>,
+}
+
+/// What a message carried besides its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Carried {
+  pub kind: CarriedKind,
+  /// A file's or a sound's own name.
+  pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum CarriedKind {
+  Picture,
+  Sticker,
+  Video,
+  Voice,
+  Audio,
+  File,
+}
+
 /// Whose words the rounds carried in a room hold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -326,6 +326,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/rooms/{roomId}/program-room", delete(program_room::unlink)),
     ("GET", "/rooms/{roomId}/program-rooms", get(program_room::linking)),
     ("GET", "/program-rooms", get(program_room::linkable)),
+    ("GET", "/last-messages", get(console::last_messages)),
     ("GET", "/rooms/{roomId}/speaking", get(speaking::speaking)),
     ("GET", "/providers/{key}/contacts", get(rooms::contacts)),
     ("GET", "/providers/{key}/people", get(rooms::people)),

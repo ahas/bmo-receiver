@@ -570,6 +570,15 @@ impl ReceiverClient {
     self.answered(self.request(Method::GET, &["program-rooms"]).query(&[("by", by)])).await
   }
 
+  /// `GET /last-messages`: the last message of each of `rooms`, its words for `account` where it is a member.
+  pub async fn last_messages(&self, rooms: &[i64], account: Option<i64>) -> Answer<Page<LastMessage>> {
+    let rooms = rooms.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let mut given = vec![("rooms", rooms)];
+
+    given.extend(account.map(|account| ("account", account.to_string())));
+    self.answered(self.request(Method::GET, &["last-messages"]).query(&given)).await
+  }
+
   /// `GET /rooms/{roomId}/speaking`: of every supervisor's rounds there where none is named, and of the one who
   /// said `message` where it is named.
   pub async fn room_speaking(

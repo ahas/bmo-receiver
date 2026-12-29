@@ -539,6 +539,18 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "GET",
+    "/last-messages",
+    "lastMessages",
+    "Rooms",
+    "The last message of each of many rooms, its words only for an account that is a member of the room.",
+    vec![parameter("rooms", "string", true), parameter("account", "integer", false)],
+    None,
+    vec![(200, json_answer::<Page<LastMessage>>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "failed"]
+  );
+  add!(
+    document,
+    "GET",
     "/program-rooms",
     "linkableProgramRooms",
     "Rooms",

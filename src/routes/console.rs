@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
   extract::{Path, RawQuery, State},
-  http::StatusCode,
+  http::{HeaderMap, StatusCode},
 };
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 use sea_orm::DatabaseConnection;
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::message_files::type_of;
 use super::rooms::{Known, room_view};
-use super::writable::Writer;
+use super::writable::{Writer, keyed_account};
 use super::{Answered, Refusal, Served, answered, query, read, refused, room_unread, store};
 use crate::accounts::{self, Privacy};
 use crate::chat::live;
@@ -25,7 +25,7 @@ use crate::data_root::{inside, room_path};
 use crate::receiver::listening::Standing;
 use crate::receiver::reads::PictureWalk;
 use crate::receiver::wake::agents;
-use crate::receiver::{NotReceived, Receiver, metadata, pinned, reads, rows};
+use crate::receiver::{NotReceived, Receiver, last_messages as last_read, metadata, pinned, reads, rows};
 use crate::roads::Road;
 use crate::{Fault, now_ms};
 
@@ -81,6 +81,17 @@ pub struct MessageQuery {
   /// What the page's messages hold: media, files, music, voice notes or links, walked by `before` alone.
   #[serde(default)]
   holding: Option<reads::Holding>,
+}
+
+// How many rooms one call for their last messages names at most.
+const MOST_LAST_MESSAGES: usize = 200;
+
+#[derive(Deserialize)]
+pub struct LastAsked {
+  /// The rooms' ids, joined by commas.
+  rooms: String,
+  #[serde(default)]
+  account: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +241,37 @@ pub async fn title(State(served): State<Served>, Path(room): Path<i64>) -> Answe
     .map(|title| json!({ "title": title }))
     .map_err(store)
     .and_then(answered)
+}
+
+/// `GET /last-messages?rooms=&account=`: the last message of each room named.
+pub async fn last_messages(State(served): State<Served>, headers: HeaderMap, raw: RawQuery) -> Answered {
+  let asked = query::<LastAsked>(raw)?;
+  let bad = |why: &str| refused(StatusCode::BAD_REQUEST, "bad-request", why);
+  let mut rooms = BTreeSet::new();
+
+  for id in asked.rooms.split(',').filter(|id| !id.is_empty()) {
+    rooms.insert(id.parse::<i64>().map_err(|_| bad("rooms names rooms by their numbers"))?);
+
+    if rooms.len() > MOST_LAST_MESSAGES {
+      return Err(bad("rooms names at most 200 rooms"));
+    }
+  }
+
+  // The key was checked for the account `Owner-Key` names, so no other account's words are read under it.
+  if keyed_account(&headers)?.is_some_and(|keyed| asked.account.is_some_and(|named| named != keyed)) {
+    return Err(bad("a call names one account, in its query or Owner-Key alike"));
+  }
+
+  let rooms: Vec<i64> = rooms.into_iter().collect();
+  // The database's own error is neither logged nor answered, as it may quote what was said.
+  let items = last_read::read(served.receiver.db(), &rooms, asked.account).await.map_err(|_| {
+    let count = rooms.len();
+
+    eprintln!("bmo-receiver: the last messages of {count} rooms could not be read (500)");
+    refused(StatusCode::INTERNAL_SERVER_ERROR, "failed", "the last messages could not be read")
+  })?;
+
+  answered(json!({ "items": items, "more": false }))
 }
 
 /// One room's line: the messages a person said, a stretch an agent has read or has not, those carrying a text or
