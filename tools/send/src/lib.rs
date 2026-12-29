@@ -128,14 +128,27 @@ fn said(answered: Result<Vec<String>, Unsent>) -> Answer {
 }
 
 /// One send asked of the running receiver as the call's line, in the room the call names, on
-/// the road the round names for that room alone.
-async fn send(receiver: &Service, line: &Line, chat: Option<i64>, via: Option<String>, act: Act) -> Answer {
+/// the road the round names for that room alone. A line naming no agent is asked as the session's holder, in no
+/// round.
+async fn send(
+  receiver: &Service,
+  line: &Line,
+  holder: &str,
+  chat: Option<i64>,
+  via: Option<String>,
+  act: Act,
+) -> Answer {
   let Some(chat) = chat else { return Answer::refusal(UNNAMED_ROOM) };
   let room = line.room(chat);
   let mut asker = Asker::of_line(line, Some(&room));
 
   if via.is_some() {
     asker.via = via;
+  }
+
+  if asker.agent_name.is_none() && !holder.is_empty() {
+    asker.agent_name = Some(holder.to_owned());
+    asker.by = None;
   }
 
   said(ask(receiver, &room_calls::sends::Asked { asker, act }).await)
@@ -152,27 +165,27 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
       "say" => {
         let input: SayInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::Say(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::Say(input)).await
       }
       "photo" => {
         let input: PhotoInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::Photo(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::Photo(input)).await
       }
       "file" => {
         let input: FileInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::File(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::File(input)).await
       }
       "voice" => {
         let input: VoiceInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::Voice(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::Voice(input)).await
       }
       "speak" => {
         let input: SpeakInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::Speak(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::Speak(input)).await
       }
       "voice_claim" => {
         let input: VoiceClaimInput = tool_call::arguments(name, arguments)?;
@@ -207,27 +220,43 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
       "brief" => {
         let input: BriefInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, None, Act::Brief(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, None, Act::Brief(input)).await
       }
       "react" => {
         let input: ReactInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::React(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::React(input)).await
       }
       "pin" => {
         let input: PinInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::Pin(input)).await
+        send(&receiver, &line, &session.holder_name, input.chat, input.via.clone(), Act::Pin(input)).await
       }
       "sticker" => {
         let input: StickerInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::Sticker(input)).await
+        send(
+          &receiver,
+          &line,
+          &session.holder_name,
+          input.chat,
+          input.via.clone(),
+          Act::Sticker(input),
+        )
+        .await
       }
       "random_draw" => {
         let input: RandomDrawInput = tool_call::arguments(name, arguments)?;
 
-        send(&receiver, &line, input.chat, input.via.clone(), Act::RandomDraw(input)).await
+        send(
+          &receiver,
+          &line,
+          &session.holder_name,
+          input.chat,
+          input.via.clone(),
+          Act::RandomDraw(input),
+        )
+        .await
       }
       other => Answer::failure(format!("this executable holds no entry {other}")),
     })

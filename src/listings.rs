@@ -89,8 +89,9 @@ impl Asked {
   pub fn holds(&self) -> Holds {
     match self {
       // Whom a message reaches is judged even in a room whose members were never listed, so its first message is
-      // not lost, and the send that carries an answer back out judges itself by that same evidence, so a
-      // supervisor the wake called in by its account answers there in its own account and not the owner's.
+      // not lost, and the send that carries an answer back out or hands it over, with the delivery of those handed
+      // words, judges by that same evidence, so a supervisor the wake called in by its account answers there in its
+      // own account and not the owner's.
       Self::Wake | Self::Send => Holds::Record,
       // Who hears a round, and who governs the room, are not judged off a list that has passed its span.
       Self::Audience | Self::Governing => Holds::Current,
@@ -107,7 +108,8 @@ impl Asked {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holds {
   /// The people the room's own record keeps words of on that road answer a room never listed, so a first message
-  /// in it is not lost. Only a reading that carries words into the room holds this, the wake and the send: what the
+  /// in it is not lost. Only a reading that carries words into the room holds this, the wake, the send and the delivery
+  /// of handed words: what the
   /// record names leads no room, governs none and reads none, and it answers nothing of a room whose listing has
   /// stood and whose road has since gone quiet past the bound the policy names.
   Record,

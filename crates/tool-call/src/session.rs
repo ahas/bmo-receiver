@@ -21,6 +21,9 @@ pub struct Session {
   /// The run's own variables, for a run spawned for itself.
   #[serde(default)]
   pub run_variables: BTreeMap<String, String>,
+  /// Whose session it is, which stands where the line names no agent.
+  #[serde(default)]
+  pub holder_name: String,
   /// The issuer's labels, where the tool host's record carries the place.
   #[serde(default)]
   pub labels: serde_json::Map<String, Value>,

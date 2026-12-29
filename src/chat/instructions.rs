@@ -818,9 +818,14 @@ async fn deliverable(receiver: &Receiver, row: &Row, now_ms: i64) -> Result<bool
       None => return Ok(false),
     }
   } else {
-    wake::agents::takes(receiver, &row.agent, row.chat_id, crate::listings::Asked::Instruction)
-      .await
-      .unwrap_or(false)
+    // Handed words are judged as they were when the send chose their agent.
+    let asked = if row.sort.as_deref() == Some(CHAT_ROUND.handed.sort.as_str()) {
+      crate::listings::Asked::Send
+    } else {
+      crate::listings::Asked::Instruction
+    };
+
+    wake::agents::takes(receiver, &row.agent, row.chat_id, asked).await.unwrap_or(false)
   };
 
   if !answers {

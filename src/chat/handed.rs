@@ -158,8 +158,7 @@ pub fn relay_dropped() -> String {
 /// otherwise.
 pub async fn supervisor(receiver: &Receiver, asker: &Asker, chat_id: i64) -> Result<String, NotReceived> {
   if let Some(agent) = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty())
-    && agents::answers(receiver, agent, chat_id, crate::listings::Asked::By("a line handed to the room"))
-      .await?
+    && agents::answers(receiver, agent, chat_id, crate::listings::Asked::Send).await?
   {
     return Ok(agent.to_owned());
   }

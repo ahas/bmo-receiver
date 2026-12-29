@@ -146,6 +146,40 @@ async fn say_is_asked_of_the_receivers_sends_route_with_the_line_as_its_asker() 
 }
 
 #[tokio::test]
+async fn a_say_whose_run_names_no_agent_is_asked_as_the_sessions_holder() {
+  let book = Book::default();
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  let place = tempdir().unwrap();
+  write_env(data.path(), base);
+  let session = Session {
+    data_root: data.path().to_path_buf(),
+    place: Some(place.path().to_path_buf()),
+    holder_name: "agent-b".to_owned(),
+    ..Session::default()
+  };
+  let write_run = |person: bool| {
+    let env = line_of("agent-a", ROOM, "road-a", 1_000);
+
+    std::fs::write(place.path().join("run.json"), json!({ "person": person, "env": env }).to_string())
+      .unwrap();
+  };
+
+  write_run(true);
+  call(&session, "say", json!({ "chat": ROOM, "text": "late words" })).await;
+
+  assert_eq!(asked_of(&book).1["asker"], json!({ "room": ROOM, "agentName": "agent-b" }));
+
+  write_run(false);
+  call(&session, "say", json!({ "chat": ROOM, "text": "a round's words" })).await;
+
+  assert_eq!(
+    asked_of(&book).1["asker"],
+    json!({ "room": ROOM, "via": "road-a", "agentName": "agent-a", "began": 1_000, "by": format!("chat:{ROOM}") }),
+  );
+}
+
+#[tokio::test]
 async fn a_send_carries_the_reply_target_the_tool_names() {
   let book = Book::default();
   let base = stood(book.clone()).await;

@@ -5,18 +5,22 @@
 //! is queued as an order for the room's supervisor, and nothing reaches the room on that call.
 
 use bmo_app_testing::alone;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::{Router, http::StatusCode};
+use bmo_chat_client::{ChatCapability, ErrorCode};
+use receiver_ports::gate::SituationEvent;
 use sea_orm::ConnectionTrait;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::asked;
+use crate::integration::common::helpers::{asked, member};
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, registration, standing,
 };
+use bmo_receiver::chat::conversation::BoxFuture;
+use bmo_receiver::chat::instructions::{Addressed, Destination, Rooms, deliver_pending};
 use bmo_receiver::chat::relays;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::routes::routes;
@@ -26,6 +30,12 @@ use room_calls::sends::{Act, Asked, SayInput};
 const TOKEN: &str = "the-token";
 const ROOM: i64 = -100;
 const OTHER: i64 = -200;
+const GROUP: i64 = -300;
+// Two supervisors standing in `GROUP` by their accounts, and one that does not answer it.
+const CALLED: &str = "agent-b";
+const OUTSIDER: &str = "agent-c";
+const DEFAULT_ACCOUNT: i64 = 7_001;
+const CALLED_ACCOUNT: i64 = 7_002;
 
 // A receiver over a scratch database, its rounds standing as working everywhere, reaching one road that holds
 // the room, with the default answerer registered. The default answerer answers `ROOM`, the owner's one-to-one;
@@ -340,4 +350,119 @@ async fn a_spoken_talk_is_handed_as_its_words_wherever_it_is_asked() {
     text.contains("Its spoken words, what the voice says: Three items closed, spoken."),
     "{text}"
   );
+}
+
+/// Rooms keeping whom each row was handed to.
+#[derive(Default)]
+struct Delivered(Mutex<Vec<(String, i64)>>);
+
+impl Rooms for Delivered {
+  fn instruct(
+    &self,
+    agent: &str,
+    to: Destination,
+    _text: String,
+    _id: i64,
+    _via: Option<String>,
+    _events: Vec<SituationEvent>,
+  ) -> BoxFuture<'_, ()> {
+    self.0.lock().unwrap().push((agent.to_owned(), to.chat_id));
+    Box::pin(async {})
+  }
+
+  fn is_active(&self, _agent: &str, _lane: Addressed, _chat_id: i64) -> bool {
+    false
+  }
+
+  fn busy(&self, _agent: &str) -> bool {
+    false
+  }
+
+  fn road_rests(&self, _agent: &str) -> BoxFuture<'_, bool> {
+    Box::pin(async { false })
+  }
+}
+
+// A send made after its turn closed goes back to the supervisor that sent it, and is delivered to it; one from a
+// supervisor that does not answer the room goes to the room's.
+async fn a_late_send_returns_to_its_supervisor(members_listed: bool) {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let road = Arc::new(
+    StandInChat::new("road-a")
+      .holding(&[GROUP])
+      .owners(OWNER)
+      .canning(&[ChatCapability::MemberList])
+      .membering(GROUP, vec![member(DEFAULT_ACCOUNT, "Agent A"), member(CALLED_ACCOUNT, "Agent B")]),
+  );
+
+  if !members_listed {
+    road.denying_members(503, ErrorCode::NotReady, "The stand-in is not ready.");
+
+    for (message, account) in [(1, DEFAULT_ACCOUNT), (2, CALLED_ACCOUNT)] {
+      scratch
+        .run(
+          r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_id", "sender_name", "sent_at", "text", "via")
+             VALUES ($1, $2, $3, 'tester', 0, 'hello', 'road-a')"#,
+          vec![GROUP.into(), i64::from(message).into(), account.into()],
+        )
+        .await;
+    }
+  }
+
+  let standing = standing(scratch.db(), DataRoot::new(data.path()), [road].to_vec());
+  let mut agents = Vec::new();
+
+  for (name, account) in [(AGENT, Some(DEFAULT_ACCOUNT)), (CALLED, Some(CALLED_ACCOUNT)), (OUTSIDER, None)]
+  {
+    let mut agent = registration(name, name, vec![name], None);
+
+    agent.row.insert("role".to_owned(), json!("chat"));
+
+    if let Some(number) = account {
+      let accounts = json!([{ "service": "road-a", "number": number.to_string() }]);
+
+      agent.row.insert("accounts".to_owned(), accounts);
+    }
+
+    agents.push(agent);
+  }
+
+  standing.agency.registering(agents);
+  standing.taken.standing_idle();
+
+  let port = routes(standing.receiver.clone(), TOKEN);
+
+  for name in [CALLED, OUTSIDER] {
+    let (status, answer) =
+      asked(&port, "/sends", say(json!({ "room": GROUP, "agentName": name }), "Done.")).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer:?}");
+    assert!(answer["handed"].as_i64().is_some(), "{answer:?}");
+  }
+
+  let taken: Vec<String> = orders(&scratch).await.into_iter().map(|order| order.0).collect();
+
+  assert_eq!(taken, [CALLED, AGENT]);
+
+  let delivered = Delivered::default();
+
+  deliver_pending(&standing.receiver, &delivered, &mut 0, bmo_receiver::now_ms(), 0)
+    .await
+    .unwrap();
+
+  let mut to = delivered.0.lock().unwrap().clone();
+
+  to.sort();
+  assert_eq!(to, [(AGENT.to_owned(), GROUP), (CALLED.to_owned(), GROUP)]);
+}
+
+#[tokio::test]
+async fn a_send_after_its_turn_returns_to_its_supervisor_in_a_listed_room() {
+  a_late_send_returns_to_its_supervisor(true).await;
+}
+
+#[tokio::test]
+async fn a_send_after_its_turn_returns_to_its_supervisor_in_a_room_never_listed() {
+  a_late_send_returns_to_its_supervisor(false).await;
 }

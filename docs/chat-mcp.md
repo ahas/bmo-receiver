@@ -72,7 +72,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   where the tool host's record carries it; the line's variables are then read off that place's `run.json`.
 - **Every entry but `voice_claim`, `talk_report` and `held_line` asks the receiver for the send:** `POST /sends` with the entry's name as `tool`, its arguments as
   `input`, and the asker (the room, the road the round names for it, the round's agent, the moment the round took its
-  words as `began`, the chat that set it off as `by`, and whether a job asks). Where that agent's round is working
+  words as `began`, the chat that set it off as `by`, and whether a job asks). Where the line names no agent, the
+  session record's `holderName` is sent as the agent with no `by`. Where that agent's round is working
   in the room that set it off and the act holds no words, the receiver carries the act as that agent, on its own
   lines, and answers the lines it said, or those lines with the refusal it ended in; an act holding words asked
   in that round for the room its round works in or any other room the agent answers goes out as the agent's own
@@ -116,7 +117,7 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 - **When it is read.** Every call reads the context afresh, never once when the tool starts.
 - **Outside a round.** A call made while no run is going (a person typing in the pane, a keepalive touch) reads no
   room. A send there is refused unless it names one, as in a round; it never falls back to the room that
-  launched last or to the owner's chat.
+  launched last or to the owner's chat. It is asked as the session's holder.
 
 ## One list in every room
 

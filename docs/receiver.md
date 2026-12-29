@@ -1501,7 +1501,7 @@ is kept.
   cannot answer right now, being busy, still reading, asked too often or fallen over, is read as the road answering
   nothing at all, and what stands kept goes on answering within the bound below.
 - **Where a room's members were never listed, the wake reads it off the room's own record, and so does the send
-  answering there.** That is the people whose words its record keeps there on that road, a set wider than the
+  answering there, words it hands over and their delivery among them.** That is the people whose words its record keeps there on that road, a set wider than the
   service's list, since it holds whoever spoke there and has since left. Only a reading that carries words into the
   room reads it so, so that the first message in a room never listed is not lost and the supervisor the wake called
   in by its account answers there in that account rather than the owner's; the record calls nobody in to lead a
