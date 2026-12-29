@@ -18,10 +18,16 @@ pub struct VoiceBriefing {
   pub aloud_within_ms: u64,
   /// How long the words a sound button asks for are waited for before the line is said as written, in milliseconds.
   pub button_within_ms: u64,
-  /// The second pass's note on words the conversion left, `{words}` naming them.
+  /// The first asking's note on a written text's words the voice cannot read, `{words}` naming them.
+  pub first_unread_note: String,
+  /// The first asking's note on a written text the engine refused, `{why}` in the engine's sentence.
+  pub first_refused_note: String,
+  /// The note on unread words of a line said aloud or of an answer, `{words}` naming them.
   pub unread_note: String,
-  /// The second pass's note on a line the engine refused, `{why}` in the engine's sentence.
+  /// The note on a refused line said aloud or a refused answer, `{why}` in the engine's sentence.
   pub refused_note: String,
+  /// The second asking's note on figures and item numbers an answer changed, `{words}` naming them.
+  pub changed_note: String,
   /// What an agent is told once its spoken words were left written, `{reason}` saying why.
   pub unsaid_notice: String,
 }

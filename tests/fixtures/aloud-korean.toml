@@ -1,0 +1,4 @@
+# Made-up lines the narration is tried on in Korean: words in Hangul alone that the engine leaves as written.
+written = "이번 일은 Task#12 에서 끝났어."
+answer = "이번 일은 Task#12 에서 다 끝났어."
+left = ["이번", "Task"]

@@ -63,23 +63,81 @@ async fn a_written_text_is_worded_by_the_narrator_under_the_manual_s_rules_for_i
 }
 
 #[tokio::test]
-async fn words_the_engine_could_not_read_are_asked_of_the_narrator_once_more() {
+async fn words_the_engine_cannot_read_are_named_in_the_one_asking() {
   let scratch = Scratch::new().await;
-  let front = front(&scratch, &["The build is v1.2.3.", "The build is v one two three."]).await;
+  let front = front(&scratch, &["The build is v one two three."]).await;
 
-  *front.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned(), "one".to_owned()];
+  *front.standing.voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned()];
 
   assert_eq!(said(&front, "build: v1.2.3", false, LONG).await, "The build is v one two three.");
 
   let asked = front.standing.agency.narrated.lock().unwrap().clone();
 
-  assert_eq!(asked.len(), 2);
-  assert_eq!(asked[1].text, "The build is v1.2.3.");
+  assert_eq!(asked.len(), 1);
   assert!(
-    asked[1].note.starts_with(rules()) && asked[1].note.contains("v1.2.3"),
+    asked[0].note.starts_with(rules()) && asked[0].note.contains("v1.2.3"),
     "{}",
-    asked[1].note
+    asked[0].note
   );
+}
+
+#[tokio::test]
+async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_answer_stands_without_it() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["The build is nightly.", "The build is for the night."]).await;
+
+  *front.standing.voice.unread.lock().unwrap() = vec!["nightly".to_owned()];
+
+  assert_eq!(said(&front, "build: done", false, LONG).await, "The build is for the night.");
+
+  let asked = front.standing.agency.narrated.lock().unwrap().clone();
+
+  assert_eq!(asked.len(), 2);
+  assert_eq!(asked[1].text, "The build is nightly.");
+  assert!(asked[1].note.contains("nightly"), "{}", asked[1].note);
+
+  front
+    .standing
+    .agency
+    .narrations
+    .lock()
+    .unwrap()
+    .push_back("The build is nightly.".to_owned());
+
+  let receiver = front.standing.receiver.clone().wording_within(LONG);
+  let unsaid = Unsaid {
+    agent: AGENT,
+    text: "build: done",
+    language: Some(Language::English),
+    spoken: false,
+    voice: "voice-a",
+  };
+  let made = worded(&receiver, front.standing.voice.as_ref(), unsaid).await;
+
+  assert_eq!((made.text.as_str(), made.whole), ("The build is nightly.", true));
+}
+
+#[derive(serde::Deserialize)]
+struct Korean {
+  written: String,
+  answer: String,
+  left: Vec<String>,
+}
+
+#[tokio::test]
+async fn hangul_left_as_written_and_the_word_of_an_item_number_ask_nothing_more() {
+  let lines: Korean = toml::from_str(include_str!("../fixtures/aloud-korean.toml")).unwrap();
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[&lines.answer]).await;
+
+  *front.standing.voice.unread.lock().unwrap() = lines.left;
+
+  assert_eq!(said_in(Language::Korean, &front, &lines.written, false, LONG).await, lines.answer);
+
+  let asked = front.standing.agency.narrated.lock().unwrap().clone();
+
+  assert_eq!(asked.len(), 1);
+  assert_eq!(asked[0].note, rules());
 }
 
 #[tokio::test]
@@ -137,25 +195,68 @@ async fn a_line_the_engine_needs_written_out_is_asked_again_with_the_engine_s_se
 }
 
 #[tokio::test]
-async fn an_answer_that_drops_or_adds_a_figure_leaves_the_text_as_it_stands() {
+async fn an_answer_that_drops_or_adds_a_figure_is_asked_once_more_and_then_leaves_the_text_as_it_stands() {
   const LINE: &str = "1. Item 12 closed on 2026-03-04 with 1,200 rows, see https://example.test/7";
   let scratch = Scratch::new().await;
   let front = front(&scratch, &[]).await;
   let asked = |answer: &str| {
     front.standing.agency.narrations.lock().unwrap().push_back(answer.to_owned());
   };
+  let askings = || front.standing.agency.narrated.lock().unwrap().len();
 
   for answer in [
     "Item closed on 2026-03-04 with 1,200 rows.",
     "Item 12 closed on 2026-03-04 with 1,200 rows in 3 tables.",
   ] {
     asked(answer);
+    asked(answer);
+    let before = askings();
 
     assert_eq!(said(&front, LINE, false, LONG).await, LINE, "{answer}");
+    assert_eq!(askings() - before, 2);
   }
 
-  let kept = "Item 12 closed on 2026-03-04 with 1200 rows.";
+  let kept = "Item 12 closed on 2026-3-4 with 1200 rows at 7.";
+  asked("Item closed.");
   asked(kept);
 
   assert_eq!(said(&front, LINE, false, LONG).await, kept);
+
+  let last = front.standing.agency.narrated.lock().unwrap().last().cloned().unwrap();
+
+  assert_eq!(last.text, LINE);
+  assert!(last.note.contains("12") && last.note.contains("1,200"), "{}", last.note);
+}
+
+#[tokio::test]
+async fn figures_joined_to_latin_letters_may_go_and_a_fraction_keeps_its_zeros() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["The new build keeps logs for ninety days."]).await;
+
+  assert_eq!(
+    said(&front, "v2.4.1 keeps 40GB of logs for 90d.", false, LONG).await,
+    "The new build keeps logs for ninety days."
+  );
+  assert_eq!(front.standing.agency.narrated.lock().unwrap().len(), 1);
+
+  front
+    .standing
+    .agency
+    .narrations
+    .lock()
+    .unwrap()
+    .push_back("It took 1.5 seconds.".to_owned());
+
+  assert_eq!(said(&front, "It took 1.05 seconds.", false, LONG).await, "It took 1.05 seconds.");
+}
+
+#[tokio::test]
+async fn an_item_number_written_another_way_is_asked_once_more_and_its_answer_still_said() {
+  const LINE: &str = "Task#12 is done.";
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["Task 12 is done.", "Task#12 is now done.", "Task 12 is done."]).await;
+
+  assert_eq!(said(&front, LINE, false, LONG).await, "Task#12 is now done.");
+  assert!(front.standing.agency.narrated.lock().unwrap()[1].note.contains("Task#12"));
+  assert_eq!(said(&front, LINE, false, LONG).await, "Task 12 is done.");
 }
