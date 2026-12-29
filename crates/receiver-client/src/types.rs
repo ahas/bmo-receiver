@@ -1928,6 +1928,13 @@ pub struct SupervisorRoom {
   pub alone: bool,
 }
 
+/// The rooms that hold every message asked about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AskedRooms {
+  pub rooms: Vec<i64>,
+}
+
 /// The default answerer setting: the supervisor that answers every room naming none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

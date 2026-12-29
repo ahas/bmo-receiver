@@ -4,13 +4,15 @@
 //! field the agency refuses comes back as the receiver's code with nothing written; a reset is handed the rooms
 //! that name the supervisor alone and beside another; a room's list and the default answerer setting are read
 //! and written; one supervisor is named in a room or taken off it, the others left as they are; and a
-//! supervisor's answer watches are opened, listed and closed.
+//! supervisor's answer watches are opened, listed and closed; and the rooms holding the messages a filing names are
+//! found.
 
 use std::sync::Arc;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
+use bmo_receiver::chat::conversation::HeardMessage;
 use receiver_ports::agency::{Agent, FieldRefusal, Repository};
 
 use crate::integration::common::Scratch;
@@ -419,6 +421,69 @@ async fn a_reset_is_handed_the_rooms_that_name_the_supervisor_alone_and_beside_a
   let (status, answer) = post(&front, "/supervisors/agent-z/resets", json!({ "person": true })).await;
 
   assert_eq!((status, answer["code"].clone()), (StatusCode::NOT_FOUND, json!("unknown-supervisor")));
+}
+
+#[tokio::test]
+async fn the_rooms_holding_the_messages_named_are_the_rounds_own_first_and_else_those_answered() {
+  let scratch = Scratch::new().await;
+  let front = bench(&scratch).await;
+
+  front
+    .standing
+    .agency
+    .registering(vec![agent(AGENT, "Agent A"), agent(ADDED, "Agent D")]);
+  front.standing.taken.standing_idle();
+
+  for (room, supervisor) in [(-31, ADDED), (-32, ADDED), (-33, AGENT)] {
+    let path = format!("/rooms/{room}/supervisors");
+    let (status, answer) = put(&front, &path, json!({ "supervisors": [supervisor] })).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+  }
+
+  for (room, message) in [(-31, 5), (-32, 5), (-32, 7), (-33, 9)] {
+    scratch
+      .run(
+        r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text")
+           VALUES ($1, $2, 'someone', 0, 'words')"#,
+        vec![i64::from(room).into(), i64::from(message).into()],
+      )
+      .await;
+  }
+
+  let asked = async |query: &str| {
+    let (status, answer) = get(&front, &format!("/supervisors/{ADDED}/asked-rooms?{query}")).await;
+
+    assert_eq!(status, StatusCode::OK, "{query}: {answer}");
+
+    answer["rooms"].clone()
+  };
+
+  assert_eq!(asked("messages=5&room=-31").await, json!([-32, -31]), "held by no round");
+  assert_eq!(asked("messages=5&room=-31&in=-31").await, json!([-31]));
+  assert_eq!(asked("messages=5,7&room=-31").await, json!([-32]));
+  assert_eq!(asked("messages=7,9&room=-31").await, json!([]), "numbers of two rooms");
+  assert_eq!(asked("messages=9&room=-31").await, json!([]), "a room not answered");
+  assert_eq!(asked("messages=9&room=-33").await, json!([-33]), "the round's own room");
+  assert_eq!(asked("messages=&in=-31").await, json!([-31]));
+  assert_eq!(asked("messages=&in=-33").await, json!([]));
+  assert_eq!(asked("messages=").await, json!([]));
+
+  let held = HeardMessage {
+    room: -31,
+    message_id: 5,
+    sender: OWNER,
+  };
+
+  front.standing.taken.hearing(-31, vec![held]);
+
+  assert_eq!(asked("messages=5&room=-31").await, json!([-31]), "the round holds it there");
+  assert_eq!(asked("messages=5&room=-31&in=-32").await, json!([-32]), "the room named wins");
+  assert_eq!(asked("messages=5,7&room=-31").await, json!([]), "held in a room without the other");
+
+  let (status, answer) = get(&front, &format!("/supervisors/{ADDED}/asked-rooms?messages=5,x")).await;
+
+  assert_eq!((status, answer["code"].clone()), (StatusCode::BAD_REQUEST, json!("bad-request")));
 }
 
 #[tokio::test]

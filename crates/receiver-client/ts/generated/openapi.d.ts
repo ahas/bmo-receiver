@@ -2570,6 +2570,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/supervisors/{supervisorName}/asked-rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rooms holding every message named: those the round holds them in, else its room and the rooms answered. */
+        get: operations["askedRooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/supervisors/{supervisorName}/resets": {
         parameters: {
             query?: never;
@@ -3016,6 +3033,10 @@ export interface components {
         AnsweringSet: {
             agentName: string;
             on: boolean;
+        };
+        /** @description The rooms that hold every message asked about. */
+        AskedRooms: {
+            rooms: number[];
         };
         /** @description Who asks a send. */
         Asker: {
@@ -10997,6 +11018,42 @@ export interface operations {
                 content?: never;
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, not-found, conflict, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    askedRooms: {
+        parameters: {
+            query?: {
+                messages?: string;
+                room?: number;
+                session?: string;
+                in?: number;
+            };
+            header?: never;
+            path: {
+                supervisorName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskedRooms"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

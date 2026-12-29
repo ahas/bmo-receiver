@@ -104,6 +104,7 @@ export type SupervisorAdded = Schemas["SupervisorAdded"];
 export type AddedRoom = Schemas["AddedRoom"];
 export type SupervisorReset = Schemas["SupervisorReset"];
 export type SupervisorRoom = Schemas["SupervisorRoom"];
+export type AskedRooms = Schemas["AskedRooms"];
 export type DefaultAnswerer = Schemas["DefaultAnswerer"];
 export type ActingAccount = Schemas["ActingAccount"];
 export type ActingGround = Schemas["ActingGround"];
@@ -801,6 +802,18 @@ export function receiverClient(options: ReceiverOptions) {
     async supervisorRooms(supervisorName: string): Promise<Page<SupervisorRoom>> {
       return answered(
         await client.GET("/supervisors/{supervisorName}/rooms", { params: { path: { supervisorName } } }),
+      );
+    },
+
+    /** `GET /supervisors/{supervisorName}/asked-rooms`: the rooms holding every message of `messages`. */
+    async askedRooms(
+      supervisorName: string,
+      query: { messages?: string; room?: number; session?: string; in?: number },
+    ): Promise<AskedRooms> {
+      return answered(
+        await client.GET("/supervisors/{supervisorName}/asked-rooms", {
+          params: { path: { supervisorName }, query },
+        }),
       );
     },
 

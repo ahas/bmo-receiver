@@ -497,6 +497,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/supervisors/{supervisorName}", delete(supervisors::remove)),
     ("POST", "/supervisors/{supervisorName}/resets", post(supervisors::reset)),
     ("GET", "/supervisors/{supervisorName}/rooms", get(supervisors::rooms)),
+    ("GET", "/supervisors/{supervisorName}/asked-rooms", get(supervisors::asked_rooms)),
     ("GET", "/supervisors/{supervisorName}/watches", get(answer_watches::list)),
     ("POST", "/supervisors/{supervisorName}/watches", post(answer_watches::open)),
     (

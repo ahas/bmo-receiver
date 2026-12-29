@@ -430,8 +430,8 @@ pub trait Runner: Send + Sync {
     Vec::new()
   }
 
-  /// Each round being carried in `room`, of the named agent's or of every agent's where none is named: whose words
-  /// it answers and the people's messages it holds.
+  /// Each round being carried that answers in `room` or holds words said there, of the named agent's or of every
+  /// agent's where none is named: whose words it answers there and the people's messages it holds.
   fn carried_in(
     &self,
     _agent: Option<&str>,

@@ -5,6 +5,8 @@
 //! supervisors, one named or taken off, or the whole list. A supervisor's row, its settings and its place are the
 //! agency's, and go through it; its gate options are the gate's, copied from the default answerer's as they stand.
 
+use std::collections::BTreeSet;
+
 use axum::{
   body::Bytes,
   extract::{Extension, Path, RawQuery, State},
@@ -23,6 +25,7 @@ use sea_orm::DatabaseConnection;
 
 use crate::accounts::{self, Privacy};
 use crate::ground;
+use crate::listings::Asked;
 use crate::presence::taken;
 use crate::receiver::wake::agents;
 use crate::receiver::{NotReceived, Receiver, agent_pictures, figures, reads, rows};
@@ -689,6 +692,125 @@ pub async fn rooms(State(served): State<Served>, Path(name): Path<String>) -> An
   }
 
   answered(json!({ "items": items, "more": false }))
+}
+
+#[derive(Deserialize, Default)]
+pub struct Asking {
+  #[serde(default)]
+  messages: String,
+
+  #[serde(default)]
+  room: Option<i64>,
+
+  #[serde(default)]
+  session: Option<String>,
+
+  #[serde(default, rename = "in")]
+  within: Option<i64>,
+}
+
+/// `GET /supervisors/{supervisorName}/asked-rooms`: the rooms that hold every one of the messages named. Where the
+/// round answering in `room` holds any of them, only the rooms it holds those in are judged; otherwise `room` and
+/// the rooms the supervisor answers are. `in` looks at that room alone, and names it where no message is named and
+/// the supervisor answers there.
+pub async fn asked_rooms(
+  State(served): State<Served>,
+  Path(name): Path<String>,
+  raw: RawQuery,
+) -> Answered {
+  let asked = query::<Asking>(raw)?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  registered(&receiver, &name).await?;
+
+  let chosen = message_numbers(&asked.messages)?;
+
+  if chosen.is_empty() {
+    let rooms = match asked.within {
+      Some(room) if answers_asked(&receiver, &name, room).await? => vec![room],
+      _ => vec![],
+    };
+
+    return answered(json!({ "rooms": rooms }));
+  }
+
+  let session = asked.session.as_deref().filter(|session| !session.is_empty());
+  let held: BTreeSet<i64> = asked
+    .room
+    .zip(receiver.runner())
+    .map(|(room, runner)| runner.heard(&name, session, room))
+    .unwrap_or_default()
+    .into_iter()
+    .filter(|said| {
+      chosen.contains(&said.message_id) && asked.within.is_none_or(|within| within == said.room)
+    })
+    .map(|said| said.room)
+    .collect();
+  let found = holding_all(receiver.db(), &chosen, asked.within).await.map_err(store)?;
+  let mut rooms = Vec::new();
+
+  for room in found {
+    let candidate = if !held.is_empty() {
+      held.contains(&room)
+    } else {
+      asked.room == Some(room) || answers_asked(&receiver, &name, room).await?
+    };
+
+    if candidate {
+      rooms.push(room);
+    }
+  }
+
+  answered(json!({ "rooms": rooms }))
+}
+
+fn message_numbers(listed: &str) -> Result<BTreeSet<i64>, Refusal> {
+  listed
+    .split(',')
+    .map(str::trim)
+    .filter(|one| !one.is_empty())
+    .map(|one| {
+      one.parse().map_err(|_| {
+        let why = format!("`messages` holds `{one}`, which is no message number.");
+
+        refused(StatusCode::BAD_REQUEST, "bad-request", &why)
+      })
+    })
+    .collect()
+}
+
+async fn answers_asked(receiver: &Receiver, agent: &str, room: i64) -> Result<bool, Refusal> {
+  agents::answers(receiver, agent, room, Asked::By("an asked room's answerers"))
+    .await
+    .map_err(reached)
+}
+
+// The rooms whose record holds every one of the numbers, `within` alone where it is named.
+async fn holding_all(
+  db: &DatabaseConnection,
+  numbers: &BTreeSet<i64>,
+  within: Option<i64>,
+) -> Result<Vec<i64>, Fault> {
+  let listed = (1..=numbers.len()).map(|at| format!("${at}")).collect::<Vec<_>>().join(", ");
+  let mut values: Vec<sea_orm::Value> = numbers.iter().map(|number| (*number).into()).collect();
+  let mut narrowed = String::new();
+
+  if let Some(room) = within {
+    values.push(room.into());
+    narrowed = format!(r#" AND "chat_id" = ${}"#, values.len());
+  }
+
+  let statement = format!(
+    r#"SELECT "chat_id" FROM "messages" WHERE "message_id" IN ({listed}){narrowed}
+       GROUP BY "chat_id" HAVING COUNT(*) = {} ORDER BY "chat_id""#,
+    numbers.len()
+  );
+
+  all(db, &statement, values)
+    .await?
+    .iter()
+    .map(|row| row.try_get("", "chat_id").map_err(Fault::from))
+    .collect()
 }
 
 /// `GET /supervisors/{supervisorName}/rooms/{roomId}/messages`: a group room's messages as a supervisor reads

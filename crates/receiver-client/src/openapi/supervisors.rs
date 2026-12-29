@@ -55,6 +55,24 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "GET",
+    "/supervisors/{supervisorName}/asked-rooms",
+    "askedRooms",
+    "Supervisors",
+    "The rooms holding every message named: those the round holds them in, else its room and the rooms answered.",
+    vec![
+      name_parameter("supervisorName"),
+      parameter("messages", "string", false),
+      parameter("room", "integer", false),
+      parameter("session", "string", false),
+      parameter("in", "integer", false)
+    ],
+    None,
+    vec![(200, json_answer::<AskedRooms>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "not-found", "upstream-failed", "failed"]
+  );
+  add!(
+    document,
+    "GET",
     "/supervisors/{supervisorName}/watches",
     "answerWatches",
     "Supervisors",

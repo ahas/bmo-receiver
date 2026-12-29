@@ -412,7 +412,10 @@ async fn the_messages_a_round_holds_are_kept_until_it_ends() {
   }
 
   assert_eq!(carried(Some(AGENT), OWNER), [], "another supervisor carries none");
-  assert_eq!(carried(None, GROUP), []);
+  // Asked by the group, the owner's round answers with the group's word and its speaker alone.
+  let brought: Vec<_> = vec![(Answering::of(OWNER).holding([MEMBER]), vec![heard(GROUP, 2, MEMBER)])];
+
+  assert_eq!(carried(None, GROUP), brought);
 
   rounds.session.let_go();
   rounds.settled().await;

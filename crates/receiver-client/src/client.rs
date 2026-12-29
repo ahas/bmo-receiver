@@ -977,6 +977,30 @@ impl ReceiverClient {
     self.answered(self.request(Method::GET, &["supervisors", name, "rooms"])).await
   }
 
+  /// `GET /supervisors/{supervisorName}/asked-rooms`: the rooms holding every one of `messages`, judged for the
+  /// round answering in `room` under `session`, and `within` alone where it is named.
+  pub async fn asked_rooms(
+    &self,
+    name: &str,
+    messages: &[i64],
+    room: Option<i64>,
+    session: Option<&str>,
+    within: Option<i64>,
+  ) -> Answer<AskedRooms> {
+    let listed = messages.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let query: Vec<(&str, String)> = [
+      ("messages", Some(listed)),
+      ("room", room.map(|room| room.to_string())),
+      ("session", session.map(str::to_owned)),
+      ("in", within.map(|room| room.to_string())),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| Some((name, value?)))
+    .collect();
+
+    self.answered(self.get(&["supervisors", name, "asked-rooms"], &query)).await
+  }
+
   /// `GET /supervisors/{supervisorName}/watches`: every room's, or one room's where one is named.
   pub async fn answer_watches(&self, name: &str, chat: Option<i64>) -> Answer<Page<AnswerWatch>> {
     let query: Vec<(&str, String)> = chat.map(|chat| ("chat", chat.to_string())).into_iter().collect();
