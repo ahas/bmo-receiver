@@ -3,7 +3,7 @@
 //! laid on white, brought inside the largest side and written as JPEG. A picture that cannot be redrawn is kept as
 //! it came. A picture that moves, an animated WebP or a GIF of more than one frame, is told apart so a sticker or an
 //! animation is kept as it came, and a still sticker keeps its transparency as PNG or as the PNG or WebP it came as.
-//! The pictures read are JPEG, PNG, GIF, WebP and TIFF.
+//! The pictures read are JPEG, PNG, GIF, WebP and TIFF, each drawn upright by the orientation mark it carries.
 
 use std::io::Cursor;
 
@@ -13,7 +13,11 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::codecs::webp::WebPDecoder;
 use image::imageops::FilterType;
-use image::{DynamicImage, ImageEncoder, ImageFormat, ImageReader, RgbImage, Rgba32FImage, RgbaImage};
+use image::metadata::Orientation;
+use image::{
+  DynamicImage, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits, RgbImage, Rgba32FImage,
+  RgbaImage,
+};
 
 /// Why bytes are no picture this reads.
 #[derive(Debug, thiserror::Error)]
@@ -40,7 +44,7 @@ pub fn is_jpeg(bytes: &[u8]) -> bool {
   bytes.starts_with(&[0xff, 0xd8, 0xff])
 }
 
-/// The picture the bytes draw, of the formats this reads.
+/// The picture the bytes draw, of the formats this reads, turned as its orientation mark says.
 pub fn decode(bytes: &[u8]) -> Result<DynamicImage, NotAPicture> {
   match image::guess_format(bytes) {
     Ok(
@@ -49,9 +53,24 @@ pub fn decode(bytes: &[u8]) -> Result<DynamicImage, NotAPicture> {
       | ImageFormat::Gif
       | ImageFormat::WebP
       | ImageFormat::Tiff),
-    ) => ImageReader::with_format(Cursor::new(bytes), format).decode().map_err(failed),
+    ) => upright(bytes, format).map_err(failed),
     _ => Err(failed("unsupported image format")),
   }
+}
+
+fn upright(bytes: &[u8], format: ImageFormat) -> image::ImageResult<DynamicImage> {
+  let mut decoder = ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+  // The decoder alone does not count the pixel buffer against the limits.
+  let mut limits = Limits::default();
+  limits.reserve(decoder.total_bytes())?;
+  decoder.set_limits(limits)?;
+  // A mark that cannot be read turns nothing; the picture itself may still be whole.
+  let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+  let mut picture = DynamicImage::from_decoder(decoder)?;
+
+  picture.apply_orientation(orientation);
+
+  Ok(picture)
 }
 
 /// The extension a picture that moves is filed under, `webp` for an animated WebP and `gif` for a GIF of more than

@@ -22,6 +22,18 @@ crate::room_holding!(RoomHolding::Goes {
   why: "the picture a room wears is part of its registration",
 });
 
+crate::room_holding!(RoomHolding::Goes {
+  rows: Rows {
+    table: "avatar_sets",
+    condition: "kind = 'room' AND subject_id = $1",
+    room: As::Number,
+    reads: &[],
+  },
+  column: None,
+  files: Some("path"),
+  why: "the picture set on a room is part of its registration",
+});
+
 // The largest number a room is told apart by without losing a digit on any reader of the database.
 const SAFE_INTEGER: i64 = (1 << 53) - 1;
 

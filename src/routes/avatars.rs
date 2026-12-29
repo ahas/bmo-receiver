@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::writable::Writer;
 use super::{Answered, Refusal, Served, answered, code, store, unit};
 use crate::receiver::{Receiver, agent_pictures, avatars};
+use crate::roads::held;
 use crate::store::Fault;
 use crate::{now_ms, one, run};
 
@@ -69,7 +70,8 @@ enum Subject<'a> {
 // Whether the write's caller may set or let go the subject's picture (docs/pictures.md, 「Profile pictures」): the
 // account the write names, as `account` or the relay's `Owner-Key`, where the relation store says it governs the
 // room, or may edit the person the sender is linked to or the supervisor or agent by its registration name, as each
-// one's owner does. A write naming no account is the deployment's own platform grant.
+// one's owner does; a room a unit holds takes none from any account. A write naming no account is the deployment's
+// own platform grant.
 async fn allowed(
   receiver: &Receiver,
   writer: &Writer,
@@ -81,7 +83,10 @@ async fn allowed(
   };
   let by = account.to_string();
   let governs = match subject {
-    Subject::Room(room) => super::governs_room(receiver, &by, room).await?,
+    Subject::Room(room) => {
+      held::holder(receiver.db(), room).await.map_err(store)?.is_none()
+        && super::governs_room(receiver, &by, room).await?
+    }
     Subject::Person(person) => match receiver.units().web.user_of_sender(person).await.map_err(unit)? {
       Some(linked) => {
         let linked = linked.trim();

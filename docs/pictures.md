@@ -187,8 +187,9 @@ receiver keeps the pictures and decides what a session is shown.
   `agency/supervisor:<name>`, another agent's on `agency/agent:<name>`, which its owner holds, as do its editors
   and whoever governs it; a person's by whoever holds `editor` on `receiver/person:<account>`, the account the web
   unit links the person's sender to, which that account holds on itself, as does whoever governs it, and a person
-  linked to no account by nobody. Anyone else is refused 403 `picture-forbidden`. A call naming no account is the deployment's own platform grant and is judged by no
-  standing.
+  linked to no account by nobody. A room a unit holds (`docs/receiver.md`) takes its picture from that unit alone:
+  a picture set or let go by any account is refused. Anyone else is refused 403 `picture-forbidden`. A call naming
+  no account is the deployment's own platform grant, the holder's road, and is judged by no standing.
 
 ## Whether an agent looks
 

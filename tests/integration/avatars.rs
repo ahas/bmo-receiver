@@ -13,7 +13,7 @@ use axum::{
   http::StatusCode,
 };
 use bmo_receiver::receiver::agent_pictures::People;
-use bmo_receiver::roads::record;
+use bmo_receiver::roads::{held, record};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -30,6 +30,20 @@ fn png() -> Vec<u8> {
 
   picture.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
   bytes.into_inner()
+}
+
+// A landscape JPEG, red on its left and blue on its right, marked to be shown turned a quarter clockwise.
+fn turned_jpeg() -> Vec<u8> {
+  let picture = image::RgbImage::from_fn(32, 16, |x, _| image::Rgb(if x < 16 { [255, 0, 0] } else { [0, 0, 255] }));
+  let mut bytes = std::io::Cursor::new(Vec::new());
+
+  picture.write_to(&mut bytes, image::ImageFormat::Jpeg).unwrap();
+
+  let mut marked = bytes.into_inner();
+  let mark: &[u8] = b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+
+  marked.splice(2..2, mark.iter().copied());
+  marked
 }
 
 // A form with the bytes under the field named.
@@ -727,4 +741,62 @@ async fn a_picture_past_the_frameworks_two_mebibytes_is_set() {
   let (status, answer) = put(&front, "/avatars/person/55", form("picture", &large)).await;
 
   assert_eq!(status, StatusCode::OK, "{answer}");
+}
+
+#[tokio::test]
+async fn a_picture_marked_as_turned_is_kept_upright() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+
+  let (status, answer) = put(&front, "/avatars/room/-100", form("picture", &turned_jpeg())).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let kept = image::load_from_memory(&bytes_of(&front, "/rooms/-100/avatar").await.1).unwrap().to_rgb8();
+
+  assert_eq!(kept.dimensions(), (16, 32));
+  assert!(kept.get_pixel(8, 4).0[0] > 200, "the left side is on top");
+  assert!(kept.get_pixel(8, 28).0[2] > 200, "the right side is at the bottom");
+}
+
+#[tokio::test]
+async fn a_held_rooms_picture_is_set_and_let_go_by_its_holder_alone() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch).await;
+  let room = "/avatars/room/-100";
+
+  let (status, answer) = put(&front, room, form("picture", &png())).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let before = bytes_of(&front, "/rooms/-100/avatar").await;
+
+  held::set(front.standing.receiver.db(), -100, "unit-a", 1).await.unwrap();
+
+  let (status, refused) = put(&front, room, form("picture", &turned_jpeg())).await;
+
+  assert_eq!((status, &refused["code"]), (StatusCode::FORBIDDEN, &json!("picture-forbidden")));
+
+  let (status, refused) = delete(&front, room).await;
+
+  assert_eq!((status, &refused["code"]), (StatusCode::FORBIDDEN, &json!("picture-forbidden")));
+  assert_eq!(bytes_of(&front, "/rooms/-100/avatar").await, before, "a refusal changes nothing");
+
+  // The holder names no account.
+  let asked = Request::put(room)
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("content-type", "multipart/form-data; boundary=own")
+    .body(Body::from(form("picture", &turned_jpeg())))
+    .unwrap();
+
+  assert_eq!(front.routes.clone().oneshot(asked).await.unwrap().status(), StatusCode::OK);
+  assert_ne!(bytes_of(&front, "/rooms/-100/avatar").await, before);
+
+  let asked = Request::delete(room)
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .body(Body::empty())
+    .unwrap();
+
+  assert_eq!(front.routes.clone().oneshot(asked).await.unwrap().status(), StatusCode::OK);
+  assert_eq!(bytes_of(&front, "/rooms/-100/avatar").await.0, StatusCode::NOT_FOUND);
 }

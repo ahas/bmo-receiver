@@ -365,6 +365,37 @@ async fn a_declared_holder_is_asked_at_its_address_and_its_holdings_are_shown() 
 }
 
 #[tokio::test]
+async fn a_removed_room_takes_the_picture_set_on_it_and_leaves_a_persons_under_the_same_number() {
+  let (scratch, front, _events) = bench().await;
+  let data = front.data.path().to_path_buf();
+
+  fill(&scratch, &data, ROOM).await;
+
+  let [of_room, of_person] = ["room", "person"].map(|kind| data.join(format!("set-{kind}.jpg")));
+
+  for (kind, file) in [("room", &of_room), ("person", &of_person)] {
+    std::fs::write(file, b"set").unwrap();
+    scratch
+      .run(
+        r#"INSERT INTO "avatar_sets" ("kind", "subject_id", "path", "set_at") VALUES ($1, $2, $3, 1)"#,
+        vec![kind.into(), ROOM.into(), file.to_string_lossy().into_owned().into()],
+      )
+      .await;
+  }
+
+  let (status, removed) = remove(&front, &format!("/rooms/{ROOM}?by={ADMIN}")).await;
+
+  assert_eq!(status, StatusCode::OK, "{removed}");
+  assert_eq!(
+    scratch.texts(r#"SELECT "kind" FROM "avatar_sets""#).await,
+    vec!["person".to_owned()],
+    "the room's row goes and the person's stays"
+  );
+  assert!(!of_room.exists());
+  assert!(of_person.exists());
+}
+
+#[tokio::test]
 async fn anyone_but_the_administrator_is_refused_and_nothing_is_written() {
   let (scratch, front, _news) = bench().await;
   let data = front.data.path().to_path_buf();
