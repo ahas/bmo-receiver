@@ -317,7 +317,7 @@ tag = "live-talk"
 opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
 rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it."
 # The last line under a part said to its end, as a round or a working send is handed it.
-answer_first = "[live-talk] He is listening and waiting. If what he just said was to you, without weighing it, first speak one short sentence that meets it and promises nothing, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing."
+answer_first = "[live-talk] He is listening and waiting. If what he just said was to you, without weighing it, first speak one short sentence that meets it and promises nothing, in your own words and no stock phrase; look up what needs looking up only after that, and do not repeat what you have said. If it was not, say nothing. Answer directly without deliberating."
 # How long a send of the talk's agent waits for words still being heard or turned into text.
 hearing_wait_ms = 6000
 # The pause a talk's listener leaves between two lines of the agent's own that would otherwise touch, long enough
@@ -332,7 +332,7 @@ held_call = "These words are held and he has heard none of them, as he spoke bef
 held_kept = "Kept: the held lines sound as they stand. Do not say their content again."
 held_dropped = "Dropped: the held lines are taken back and nothing of them sounds."
 held_none = "Nothing of yours is held: it has sounded, was let go or was taken back."
-answer_new = "[live-talk] He is listening and waiting, and you have spoken to him already. If what he just said only agrees with what you said or repeats it, take it in a word or two or say nothing; answer only what it adds, and do not say the same thing again. If it was not to you, say nothing."
+answer_new = "[live-talk] He is listening and waiting. If what he just said was to you, first speak one short sentence that meets it and promises nothing, in your own words and no stock phrase, and look up what needs looking up only after that. Where he only agrees with you, a word or two is enough. Do not repeat what you have said. If it was not to you, say nothing. Answer directly without deliberating."
 # How long after a line of the talk was said it may still be told as heard.
 sounded_within_ms = 600000
 # A session handed instructions while its talk stands is asked once, `pause_ms` after the latest words ended, for
