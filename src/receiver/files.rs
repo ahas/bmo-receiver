@@ -19,6 +19,7 @@ use sea_orm::DatabaseConnection;
 use tokio::io::AsyncWriteExt;
 
 use super::Inbound;
+use super::last_messages::OWN_NAME;
 use super::pictures::{self, Keeping};
 use crate::data_root::{DataRoot, room_path};
 use crate::roads::record::mark_sticker;
@@ -518,7 +519,7 @@ pub struct KeptUnder {
 }
 
 /// The files kept under a message, in the order they were kept: an inline emoticon, which is set among the words, and
-/// a record of the agent's own are none of them.
+/// a record or a voice recording of an agent's own are none of them.
 pub async fn kept_under(db: &DatabaseConnection, room: i64, message: i64) -> Result<Vec<KeptUnder>, Fault> {
   let rows = all(
     db,
@@ -533,7 +534,9 @@ pub async fn kept_under(db: &DatabaseConnection, room: i64, message: i64) -> Res
     let kind: String = row.try_get("", "kind")?;
     let name: String = row.try_get("", "source")?;
 
-    if kind == "sticker" && name.starts_with(&ROADS.gathering.inline_emoticon_prefix) {
+    if name.starts_with(OWN_NAME)
+      || (kind == "sticker" && name.starts_with(&ROADS.gathering.inline_emoticon_prefix))
+    {
       continue;
     }
 

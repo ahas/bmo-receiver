@@ -772,6 +772,7 @@ async fn a_forwarded_message_takes_the_files_kept_under_it_and_names_one_that_is
     (6, "1", "photo.png", Some("png two")),
     (6, "2", "notes.txt", Some("words two")),
     (6, "3", "gone.pdf", None),
+    (6, "4", "bmo:said", Some("a recording")),
   ] {
     let path = folder.join(format!("{message}-{name}"));
 

@@ -794,6 +794,9 @@ pub async fn forward(
         .await
         .map_err(store)?;
     }
+
+    // A screen may have drawn the copy before its files were filed: it reads it again.
+    receiver.news().publish(&crate::events::message_changed(asked.to, copy));
   }
 
   crate::run(

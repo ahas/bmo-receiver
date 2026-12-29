@@ -14,7 +14,7 @@ use crate::{Fault, all};
 const MOST_CHARS: usize = 200;
 
 // The head of the name a file of the chat agent's own voice is kept under, which no person gave it.
-const OWN_NAME: &str = "bmo:";
+pub const OWN_NAME: &str = "bmo:";
 
 /// The newest conversation message of each of `rooms`, a room holding none left out. What it says is answered only
 /// where `account` is a member of that room.

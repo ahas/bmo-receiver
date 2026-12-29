@@ -957,7 +957,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   room's providers as every kept message is, so it goes out on the room's own road. It wakes nobody. Its picture and
   the files kept under it are kept again under the copy and go on with it, each file under its kept name, typed as a
   file send types it, carried as a send of files is (`docs/receiver.md`, 「Words from the console」); a spoken line's
-  recording, an inline emoticon and an agent's own record stay behind. A file whose bytes are no longer kept stands on the copy by its name alone, and
+  recording, an inline emoticon and an agent's own record or voice recording stay behind. A file whose bytes are no longer kept stands on the copy by its name alone, and
   one a road does not take is said as any kept message's is. A message or a room the receiver does not hold is
   refused 404 `not-found`, a forward that names no account or into the room it stands in 400 `bad-request`, a deleted
   message 409 `conflict`, and a forward out of or into another account's private room 403 `private-room`.
