@@ -3,18 +3,20 @@
 //! agency's `docs/account-isolation.md`, 「A hosted entry's path」).
 //!
 //! Two units keep the ground: the agency keeps the account's isolation home and the work folder of every
-//! agent it owns, and this unit keeps the folders of the rooms the account stands in. The route hands the
+//! agent it owns, and this unit keeps the folders of the rooms the account stands in, in the console or on a
+//! messenger. The route hands the
 //! whole to whoever asks, so a unit never gathers folders of its own.
 
 use receiver_ports::agency::RunGround;
 
-use crate::accounts::{private_rooms_of, rooms_of};
+use crate::accounts::{messenger_rooms_of, private_rooms_of, rooms_of};
 use crate::chat_ids;
 use crate::receiver::{NotReceived, Receiver};
 
 /// The folders an account may open on this machine: what the agency answers of it, its isolation home and
-/// the work folder of each of its agents, then every room it stands in, in room order, each with the three
-/// folders of its kept files, its pictures and its outbox in store order.
+/// the work folder of each of its agents, then every room it stands in, its messenger rooms among them
+/// ([`messenger_rooms_of`]), in room order, each with the three folders of its kept files, its pictures and its
+/// outbox in store order.
 ///
 /// A folder is answered whether or not it stands yet. The ground says where an account's work may stand,
 /// not that a folder already does, and the opening of a path decides by walking beneath the folder.
@@ -24,6 +26,7 @@ pub async fn folders(receiver: &Receiver, account: i64) -> Result<Vec<String>, N
   let mut rooms: Vec<i64> = rooms_of(receiver.db(), account).await?;
 
   rooms.extend(private_rooms_of(receiver, account).await?);
+  rooms.extend(messenger_rooms_of(receiver, account).await);
   rooms.sort_unstable();
   rooms.dedup();
 

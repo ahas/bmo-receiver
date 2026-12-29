@@ -286,11 +286,20 @@ async fn the_relation_calls_go_out_in_the_account_services_shape() {
 
   unit.answer("POST /relations/check", 200, json!({ "allowed": true }));
   unit.answer("POST /relations/subjects", 200, json!({ "subjects": ["user:7", "unit:3"] }));
+  unit.answer(
+    "POST /relations/objects",
+    200,
+    json!({ "every": false, "objects": ["receiver/room:-1001"] }),
+  );
   unit.answer_empty("PUT /relations", 204);
   unit.answer_empty("DELETE /relations", 204);
 
   assert!(web.relation_allowed(&room).await.unwrap());
   assert_eq!(web.relation_holders("admin", "platform:root").await.unwrap(), ["user:7", "unit:3"]);
+  assert_eq!(
+    web.relation_objects("user:7", "owner", "receiver/room").await.unwrap(),
+    ["receiver/room:-1001"]
+  );
   web.relation_written(&room).await.unwrap();
   web.relation_removed(&room).await.unwrap();
 
@@ -304,6 +313,11 @@ async fn the_relation_calls_go_out_in_the_account_services_shape() {
         "POST /relations/subjects",
         "",
         Some(json!({ "relation": "admin", "object": "platform:root" }))
+      ),
+      call(
+        "POST /relations/objects",
+        "",
+        Some(json!({ "subject": "user:7", "relation": "owner", "kind": "receiver/room" }))
       ),
       call("PUT /relations", "", Some(tuple.clone())),
       call("DELETE /relations", "", Some(tuple)),
@@ -328,6 +342,7 @@ async fn a_relation_call_with_no_token_is_not_made_and_refuses() {
 
   assert!(matches!(web.relation_allowed(&room).await, Err(PortFailure::NoToken { .. })));
   assert!(web.relation_holders("owner", "receiver/room:-1001").await.is_err());
+  assert!(web.relation_objects("user:7", "owner", "receiver/room").await.is_err());
   assert!(web.relation_written(&room).await.is_err());
   assert!(web.relation_removed(&room).await.is_err());
   assert_eq!(unit.took(), [], "no call goes out without a token");

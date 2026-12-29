@@ -351,6 +351,35 @@ impl Web for StandInWeb {
     Box::pin(async move { Ok(held) })
   }
 
+  fn relation_objects<'a>(
+    &'a self,
+    subject: &'a str,
+    relation: &'a str,
+    kind: &'a str,
+  ) -> BoxFuture<'a, Answer<Vec<String>>> {
+    if *self.down.lock().unwrap() {
+      return Box::pin(async move { Err(unanswered("relations/objects")) });
+    }
+
+    if *self.relations_unserved.lock().unwrap() {
+      return Box::pin(async move { Err(unserved("relations/objects")) });
+    }
+
+    let prefix = format!("{kind}:");
+    let held = self
+      .relations
+      .lock()
+      .unwrap()
+      .iter()
+      .filter(|held| {
+        held.subject == subject && held.relation == relation && held.object.starts_with(&prefix)
+      })
+      .map(|held| held.object.clone())
+      .collect();
+
+    Box::pin(async move { Ok(held) })
+  }
+
   fn relation_written<'a>(&'a self, relation: &'a Relation) -> BoxFuture<'a, Answer<()>> {
     self.relations.lock().unwrap().insert(relation.clone());
 

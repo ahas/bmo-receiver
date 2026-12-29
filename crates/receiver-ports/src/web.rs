@@ -91,6 +91,19 @@ struct Holders {
   subjects: Vec<String>,
 }
 
+/// The objects asked for: those of one kind a subject holds a relation on.
+#[derive(Serialize)]
+struct HeldBy<'a> {
+  subject: &'a str,
+  relation: &'a str,
+  kind: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Held {
+  objects: Vec<String>,
+}
+
 /// Every call the receiver makes on the web unit.
 pub trait Web: Send + Sync {
   /// The user a sender is linked to, or none where none is linked.
@@ -162,6 +175,17 @@ pub trait Web: Send + Sync {
     &'a self,
     _relation: &'a str,
     _object: &'a str,
+  ) -> BoxFuture<'a, Answer<Vec<String>>> {
+    Box::pin(async { Ok(Vec::new()) })
+  }
+
+  /// The objects of one kind (`<service>/<kind>`) the subject holds the relation on, each by its whole name; a
+  /// subject holding it on the whole kind is answered none. None from a web unit that keeps no relations.
+  fn relation_objects<'a>(
+    &'a self,
+    _subject: &'a str,
+    _relation: &'a str,
+    _kind: &'a str,
   ) -> BoxFuture<'a, Answer<Vec<String>>> {
     Box::pin(async { Ok(Vec::new()) })
   }
@@ -448,6 +472,26 @@ impl Web for HttpWeb {
         self.caller.post(&["relations", "subjects"], &HoldersOf { relation, object }).await?;
 
       Ok(held.subjects)
+    })
+  }
+
+  fn relation_objects<'a>(
+    &'a self,
+    subject: &'a str,
+    relation: &'a str,
+    kind: &'a str,
+  ) -> BoxFuture<'a, Answer<Vec<String>>> {
+    Box::pin(async move {
+      self.caller.token_given()?;
+
+      let asked = HeldBy {
+        subject,
+        relation,
+        kind,
+      };
+      let held: Held = self.caller.post(&["relations", "objects"], &asked).await?;
+
+      Ok(held.objects)
     })
   }
 

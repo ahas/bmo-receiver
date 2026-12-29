@@ -161,6 +161,28 @@ pub async fn owns_room(receiver: &Receiver, account: i64, chat: i64) -> Result<b
   on_room(receiver, account, OWNER, chat).await
 }
 
+/// Every room the store names the account `owner` of; in standalone mode every registered room.
+pub async fn rooms_owned(receiver: &Receiver, account: i64) -> Result<Vec<i64>, String> {
+  if !judged(receiver) {
+    return crate::receiver::rows::registered_rooms(receiver.db()).await.map_err(|why| why.detail);
+  }
+
+  let kind = "receiver/room";
+  let objects = receiver
+    .units()
+    .web
+    .relation_objects(&user(account), OWNER, kind)
+    .await
+    .map_err(|why| why.to_string())?;
+
+  Ok(
+    objects
+      .iter()
+      .filter_map(|object| object.strip_prefix(kind)?.strip_prefix(':')?.parse().ok())
+      .collect(),
+  )
+}
+
 /// The agents the room names as its answerers, awake and not turned off there, as the agency answers them now.
 async fn room_answerers(
   receiver: &Receiver,

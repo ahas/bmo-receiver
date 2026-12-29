@@ -691,19 +691,25 @@ pub async fn members_of(
   Ok(members_on(receiver, &key, chat_id, asked, wait).await.map(|listed| (key, listed)))
 }
 
+/// A room's last kept member list, read off the store alone with no chat service asked. None for a listing never
+/// kept or no longer standing, and a room on no chat service.
+pub async fn kept_members(
+  receiver: &Receiver,
+  chat_id: i64,
+) -> Result<Option<bmo_chat_client::ChatMembers>, String> {
+  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await? else {
+    return Ok(None);
+  };
+
+  Ok(receiver.listings().standing("members", &key, &format!("room {chat_id}")).await)
+}
+
 /// The two people a room's last kept member list holds, in the order the road lists them, where it holds exactly two
 /// and each has a number: who a one-to-one on a chat service is between. It reads the store alone and asks no chat
 /// service, so a screen drawing every room costs the services nothing. None for a room of any other count, a
 /// listing never kept or no longer standing, and a room on no chat service.
 pub async fn kept_pair(receiver: &Receiver, chat_id: i64) -> Result<Option<[i64; 2]>, String> {
-  let Some(crate::roads::Road::Service(key)) = receiver.roads().own(chat_id).await? else {
-    return Ok(None);
-  };
-  let Some(members) = receiver
-    .listings()
-    .standing::<bmo_chat_client::ChatMembers>("members", &key, &format!("room {chat_id}"))
-    .await
-  else {
+  let Some(members) = kept_members(receiver, chat_id).await? else {
     return Ok(None);
   };
 

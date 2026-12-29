@@ -5,17 +5,25 @@
 //! whether the round it carries now answers that account's own words and nobody else's, read off the record
 //! `tests/integration/answering_rounds.rs` follows.
 
+use std::sync::Arc;
+
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 
 use receiver_ports::agency::{Agent, TypedLine};
 use receiver_ports::web::{EntryAct, EntryCheck};
 
+use bmo_chat_client::ChatCapability;
 use bmo_receiver::chat::conversation::{Answering, HeardMessage};
+use bmo_receiver::listings::Asked;
+use bmo_receiver::receiver::wake::agents;
+use bmo_receiver::relations;
+use bmo_receiver::roads::providers;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::queue::{Front, get, stood};
-use crate::integration::common::units::{AGENT, OWNER};
+use crate::integration::common::helpers::member;
+use crate::integration::common::queue::{Front, get, stood, stood_on};
+use crate::integration::common::units::{AGENT, OWNER, StandInChat};
 
 const OWNED: &str = "agent-e";
 
@@ -664,4 +672,144 @@ async fn a_worker_running_a_job_stands_on_the_ground_of_the_account_its_run_acts
 
   assert_eq!(status, StatusCode::CONFLICT, "{none}");
   assert_eq!(none["code"], "no-agent");
+}
+
+const ROAD: &str = "chat-a";
+
+// Reads the room's members until the list kept of them holds exactly `people`.
+async fn listed(front: &Front, people: &[i64]) {
+  let receiver = front.receiver();
+
+  for _ in 0..500 {
+    agents::room_members(&receiver, GROUP, Asked::Audience).await.unwrap();
+
+    let kept = agents::kept_members(&receiver, GROUP).await.unwrap();
+
+    if kept.is_some_and(|members| agents::numbers_of(&members) == people) {
+      return;
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+  }
+
+  panic!("the room's member list never held {people:?}");
+}
+
+// The store naming the account the group's owner.
+fn owning(front: &Front) {
+  front.standing.web.relating(relations::tuple(
+    relations::user(ACCOUNT),
+    relations::OWNER,
+    relations::room(GROUP),
+  ));
+}
+
+// A messenger group whose kept member list holds `HIS`, a sender linked to the account.
+async fn messenger_group(scratch: &Scratch) -> (Front, Arc<StandInChat>) {
+  let chat = Arc::new(
+    StandInChat::new(ROAD)
+      .holding(&[GROUP])
+      .canning(&[ChatCapability::MemberList])
+      .membering(GROUP, vec![member(HIS, "Person One")]),
+  );
+  let front = stood_on(scratch, OWNER, vec![chat.clone()]).await;
+
+  scratch
+    .run(
+      &format!(r#"INSERT INTO "chat_titles" ("chat_id", "title") VALUES ({GROUP}, 'Listed Room')"#),
+      vec![],
+    )
+    .await;
+  providers::choose(scratch.db(), GROUP, &[ROAD.to_owned()]).await.unwrap();
+  supervisor(&front);
+  front.standing.web.linking(HIS, ACCOUNT.to_string());
+  listed(&front, &[HIS]).await;
+
+  (front, chat)
+}
+
+// Whether the account's ground holds the room's three folders; it never holds a part of them.
+async fn ground_holds(front: &Front, room: i64) -> bool {
+  let (status, answer) = ground_of(front, OWNED).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let folders = answer["folders"].as_array().unwrap();
+  let held = ["collected", "images", "outbox"]
+    .iter()
+    .filter(|store| folders.contains(&json!(front.data.path().join(store).join(room.to_string()))))
+    .count();
+
+  assert!(held == 0 || held == 3, "{answer}");
+
+  held == 3
+}
+
+#[tokio::test]
+async fn a_messenger_room_is_ground_where_the_account_owns_it_and_stands_in_it() {
+  let scratch = Scratch::new().await;
+  let (front, _chat) = messenger_group(&scratch).await;
+
+  assert!(!ground_holds(&front, GROUP).await, "listed, but the store names no owner");
+
+  owning(&front);
+  assert!(ground_holds(&front, GROUP).await);
+
+  front.standing.web.unlinking(HIS);
+  assert!(!ground_holds(&front, GROUP).await, "owned, but no sender of the account is listed");
+}
+
+#[tokio::test]
+async fn a_messenger_room_the_account_s_person_left_is_no_longer_its_ground() {
+  let scratch = Scratch::new().await;
+  let (front, chat) = messenger_group(&scratch).await;
+
+  owning(&front);
+  scratch.message(GROUP, 1, HIS).await;
+  assert!(ground_holds(&front, GROUP).await);
+
+  chat.relisting(GROUP, vec![member(THEIRS, "Person Two")]);
+  scratch
+    .run(r#"UPDATE "chat_listings" SET "listed_at" = "listed_at" - 3600000"#, vec![])
+    .await;
+  listed(&front, &[THEIRS]).await;
+
+  assert!(!ground_holds(&front, GROUP).await, "an old message keeps no one in the room");
+}
+
+#[tokio::test]
+async fn a_messenger_room_kept_private_to_another_or_sealed_is_not_ground() {
+  let scratch = Scratch::new().await;
+  let (front, _chat) = messenger_group(&scratch).await;
+
+  owning(&front);
+  assert!(ground_holds(&front, GROUP).await);
+
+  private_to(&front, GROUP, 99).await;
+  // Keeping the room private rewrote its owners; only the privacy is to close it.
+  owning(&front);
+  assert!(!ground_holds(&front, GROUP).await, "private to another account");
+
+  scratch
+    .run(
+      r#"UPDATE "private_rooms" SET "account" = NULL WHERE "chat_id" = $1"#,
+      vec![GROUP.into()],
+    )
+    .await;
+  assert!(!ground_holds(&front, GROUP).await, "sealed");
+}
+
+#[tokio::test]
+async fn a_web_unit_down_leaves_the_messenger_rooms_out_and_the_console_rooms_in() {
+  let scratch = Scratch::new().await;
+  let (front, _chat) = messenger_group(&scratch).await;
+
+  owning(&front);
+  member_of(&scratch, -913, ACCOUNT).await;
+  assert!(ground_holds(&front, GROUP).await);
+
+  front.standing.web.going_down();
+
+  assert!(!ground_holds(&front, GROUP).await);
+  assert!(ground_holds(&front, -913).await);
 }

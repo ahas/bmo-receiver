@@ -1294,7 +1294,10 @@ it for every server; the owner cannot be taken out.
   administrator's as any other's. They are what the agency answers of the account, its isolation home and the work folder of every
   agent whose owner account it is (its `GET /person-ground/{ownerAccount}`), and beside them the three folders of
   every room the account stands in here, its kept files, its pictures and its outbox, each named by the room's
-  number. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.
+  number. It stands in the console rooms it is a member of, in the private rooms kept as its own, and in a
+  messenger room where the relation store names it `owner` and a sender linked to it is in the room's kept member
+  list; a private or sealed room is never ground that second way, no chat service is asked, and where the store,
+  the web unit or the list does not answer, those messenger rooms are left out. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.
   A unit opening a path a caller names hands these to the one opening of bmo-app-transport (`Ground`) and judges
   the path by nothing of its own (the agency's `docs/account-isolation.md`, 「A hosted entry's path」).
 - **Whose ground an agent stands on** (`GET /acting-ground`) is read the same way for every agent, and no agent

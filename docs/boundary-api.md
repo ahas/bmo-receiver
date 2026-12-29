@@ -487,6 +487,8 @@ Its relation store, the one place the receiver learns who may do what (`docs/rec
 each call under the receiver's token with its key in `Caller-Key`: `POST /relations/check` with `subject`, `relation` and `object`, read for
 `allowed`; `POST /relations/subjects`
 with `relation` and `object`, read for `subjects`, the subjects holding it by a tuple of their own and by no rule;
+`POST /relations/objects` with `subject`, `relation` and `kind` (`receiver/room`), read for `objects`, the whole
+names of the objects of that kind the subject holds it on;
 and `PUT` and `DELETE /relations` with one tuple, answering 204. A platform administrator is a `user:<account>`
 holding `admin` on `platform:root`. The receiver asks `admin` on `receiver/room:<chat>` (the chat id signed as the
 record keeps it), `agency/supervisor:<name>`, `agency/agent:<name>` and `receiver/person:<account>`. It writes

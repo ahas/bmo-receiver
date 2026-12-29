@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 
-use crate::receiver::wake::agents::Designated;
+use crate::receiver::wake::agents::{self, Designated};
 use crate::receiver::{NotReceived, Receiver};
 use crate::roads::Road;
 use crate::roads::record::{keep_sender_mark, next_sender};
@@ -874,6 +874,49 @@ pub async fn private_rooms_of(receiver: &Receiver, account: i64) -> Result<Vec<i
       .filter_map(|(room, privacy)| (privacy == Privacy::Of(account)).then_some(room))
       .collect(),
   )
+}
+
+/// The messenger rooms that are an account's ground: the relation store names it the room's `owner` and a sender
+/// linked to it stands in the room's kept member list. A private or sealed room is left to [`private_rooms_of`], no
+/// chat service is asked, and what cannot be read leaves its rooms out, logged.
+pub async fn messenger_rooms_of(receiver: &Receiver, account: i64) -> Vec<i64> {
+  owned_and_listed(receiver, account).await.unwrap_or_else(|why| {
+    println!("account {account}: its messenger rooms were not read, so none is its ground: {why}");
+    Vec::new()
+  })
+}
+
+async fn owned_and_listed(receiver: &Receiver, account: i64) -> Result<Vec<i64>, String> {
+  let mut owned = crate::relations::rooms_owned(receiver, account).await?;
+  let private = kept_private_rooms(receiver.db()).await.map_err(|why| why.detail)?;
+
+  owned.retain(|room| !private.contains_key(room));
+
+  if owned.is_empty() {
+    return Ok(owned);
+  }
+
+  let senders = receiver
+    .units()
+    .web
+    .senders_of_user(&account.to_string())
+    .await
+    .map_err(|why| why.to_string())?;
+  let mut listed = Vec::new();
+
+  for room in owned {
+    match agents::kept_members(receiver, room).await {
+      Ok(Some(members)) if agents::numbers_of(&members).iter().any(|person| senders.contains(person)) => {
+        listed.push(room);
+      }
+      Ok(_) => {}
+      Err(why) => {
+        println!("chat {room}: its kept member list was not read, so it is no one's ground: {why}")
+      }
+    }
+  }
+
+  Ok(listed)
 }
 
 /// The sender an account's words in the console stand under: the owner's own sender for the account the web unit
