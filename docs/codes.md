@@ -110,6 +110,7 @@ family. No code carries a sentence in a room's language.
 | `may-have-gone` | 502 | `road`, `why` | a chat service did not say whether it took a send's files |
 | `other-rooms-file` | 403 | `room` | a file of another room's folder |
 | `job-sends-room-file` | 403 | | a job asked to send a room's file |
+| `overtaken` | 409 | `agent` | a send of a round the agent's reset overtook |
 | `quiet` | 409 | `agent`, `room` | the agent's session asked a send into the room while its quiet round works there: a round no room's words opened that holds only agent-only rows, of which nothing goes into the room |
 | `closing` | 409 | `agent`, `room` | the agent's session asked a send into the room from the send that closes it (a handoff, or a clean close), of which nothing goes into the room |
 | `no-round` | 409 | `agent`, `room` | a send was asked for a round of the agent's that no longer stands in the room or holds nothing yet to speak with; nothing went, and calling again in the turn does not help |

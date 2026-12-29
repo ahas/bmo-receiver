@@ -207,14 +207,13 @@ async fn react(room: &OwnersChat) -> Value {
   serde_json::from_slice(&to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap()
 }
 
-fn quiet_refusal() -> Value {
-  Value::String(
-    SendRefusal::Quiet {
-      agent: AGENT.to_owned(),
-      room: OWNER,
-    }
-    .to_string(),
-  )
+fn quiet_stop() -> Value {
+  let stop = SendRefusal::Quiet {
+    agent: AGENT.to_owned(),
+    room: OWNER,
+  };
+
+  serde_json::json!([stop.to_string()])
 }
 
 #[tokio::test]
@@ -241,8 +240,8 @@ async fn a_send_into_the_room_from_a_quiet_round_is_refused_and_one_after_it_is_
 
   let quiet = react(&room).await;
 
-  assert_eq!(quiet["refusal"], quiet_refusal(), "{quiet}");
-  assert_eq!(quiet["lines"], serde_json::json!([]));
+  assert_eq!((&quiet["stopped"], &quiet["refusal"]), (&"quiet".into(), &Value::Null), "{quiet}");
+  assert_eq!(quiet["lines"], quiet_stop());
 
   room.session.let_go();
   room.over(2).await;
@@ -251,8 +250,7 @@ async fn a_send_into_the_room_from_a_quiet_round_is_refused_and_one_after_it_is_
   let after = react(&room).await;
 
   assert_ne!(
-    after["refusal"],
-    quiet_refusal(),
+    after["stopped"], "quiet",
     "a send outside a quiet round is judged as any send is: {after}"
   );
 }

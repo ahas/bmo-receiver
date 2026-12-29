@@ -82,8 +82,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
   (`docs/messages.md`, 「Words handed to the room's supervisor」).
 - **An overtaken round sends nothing.** The receiver reads the agent's reset point from the agency's reset-point read as
   each send asks, beside the one it keeps from the agency's cut-off (`docs/wake.md`, 「An agent's
-  reset」), and refuses a send whose `began` is at or before that point, before anything else is
-  read, the refusal telling the round to end without another call.
+  reset」), and stops a send whose `began` is at or before that point as `overtaken`, before anything else is
+  read, its sentence telling the round to end without another call.
 - **Where each unit is found:** the receiver's address and token from the call's environment
   (`RECEIVER_ADDRESS`, `RECEIVER_TOKEN`), else from `env/receiver.env` under the data root, which the receiver's
   `tool-env` verb writes as it is deployed. The data root is the record's `dataRoot` where it names one, else the
@@ -133,6 +133,8 @@ and an entry that road cannot carry is refused at the call and sends nothing.
 - **A room on the record performs the same entries** a messenger does where they take a room: `react`, `pin` and
   `sticker` are kept by the record on its own messages, as an edit and a delete the receiver makes are
   (`docs/messages.md`, 「What an agent can send back」), so a call names no other entry for a record room.
+- **A send stopped on purpose** (`docs/api.md`, 「Sends」) answers its lines with no `isError`, the last opening
+  `[held back: <code>]`; nothing was sent.
 - **A sending entry called for a road that cannot carry its verb** answers with that road's own one-sentence
   refusal and sends nothing.
 

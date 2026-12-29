@@ -12,7 +12,7 @@
 //! goes out written and any other send outside a round is refused. A send an agent asks into a room its
 //! quiet round works in is refused before any of these, which no room's words opened and which holds only
 //! agent-only rows. A send the round puts straight into a room, words or a picture or a file, is held while words
-//! a person said there are unread by the round's program, refused with their lines; a `speak` whose line a live
+//! a person said there are unread by the round's program, stopped with their lines; a `speak` whose line a live
 //! talk can hold is held instead and answered with them.
 
 use std::sync::Arc;
@@ -24,16 +24,16 @@ use axum::{
 };
 use bmo_chat_client::ChatSend;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
-use receiver_codes::{SendRefusal, SupervisorRefusal};
+use receiver_codes::{SendRefusal, SupervisorRefusal, held_back};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use room_calls::line::NO_ROOM;
 use room_calls::reach::Reach;
 use room_calls::sends::{Act, Asked, Asker};
 
-use super::{Answered, Served, answered, query, read, refused};
+use super::{Answered, Served, query, read, refused};
 use crate::chat::conversation::Look;
 use crate::chat::conversation::Saying;
 use crate::chat::cut_off;
@@ -80,15 +80,21 @@ async fn asking(
   }
 }
 
-// Holds a send of the asker's round into `chat` while words a person said there are unread by its program: the
+// Holds a send of the asker's round into `chat`, asked at `asked_at`, while words a person said there are unread by its program: the
 // refusal, those words in the lines a push shows them as.
-async fn unread_there(receiver: &Receiver, asker: &Asker, chat: i64) -> Result<(), Unspoken> {
+async fn unread_there(
+  receiver: &Receiver,
+  asker: &Asker,
+  chat: i64,
+  asked_at: i64,
+) -> Result<(), Unspoken> {
   let agent = asker.agent_name.as_deref().map(str::trim).filter(|agent| !agent.is_empty());
   let (Some(runner), Some(agent), Some(round_chat)) = (receiver.runner(), agent, handed::round_room(asker))
   else {
     return Ok(());
   };
-  let words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat, Look::Send).await;
+  let look = Look::Send { asked_at };
+  let words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat, look).await;
 
   if words.is_empty() {
     return Ok(());
@@ -138,19 +144,19 @@ async fn met_unread(
 }
 
 // The sends of a picture or a file that holds no words, held as words are.
-fn held_for_unread(sends: Sends, receiver: &Receiver, asker: &Asker, chat: i64) -> Sends {
+fn held_for_unread(sends: Sends, receiver: &Receiver, asker: &Asker, chat: i64, asked_at: i64) -> Sends {
   let (receiver, asker) = (receiver.clone(), asker.clone());
 
   sends.held_by(Arc::new(move || {
     let (receiver, asker) = (receiver.clone(), asker.clone());
 
-    Box::pin(async move { unread_there(&receiver, &asker, chat).await.map_err(|why| why.why) })
+    Box::pin(async move { unread_there(&receiver, &asker, chat, asked_at).await.map_err(|why| why.why) })
   }))
 }
 
 // One send that holds no words carried as its asker, answering the lines it said, or those lines with the refusal
 // it ended in.
-async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, VerbError> {
+async fn carried(receiver: &Receiver, asked: &Asked, asked_at: i64) -> Result<Vec<String>, VerbError> {
   let Asked { asker, act } = asked;
   let chat = asker.room.ok_or_else(|| VerbError::Refused(NO_ROOM.to_owned()))?;
   let sends = Sends::new(receiver.clone(), asker.agent_name.clone(), asker.via.clone());
@@ -170,7 +176,7 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let asking = asking(receiver, asker, chat, input.owner_message, input.item).await;
 
-      let sends = held_for_unread(sends, receiver, asker, chat);
+      let sends = held_for_unread(sends, receiver, asker, chat, asked_at);
 
       messages::photo(&reach, &sends, receiver.data_root(), chat, &pictures, input.reply_to, &asking).await
     }
@@ -188,7 +194,7 @@ async fn carried(receiver: &Receiver, asked: &Asked) -> Result<Vec<String>, Verb
 
       let asking = asking(receiver, asker, chat, input.owner_message, input.item).await;
 
-      let sends = held_for_unread(sends, receiver, asker, chat);
+      let sends = held_for_unread(sends, receiver, asker, chat, asked_at);
 
       messages::file(&reach, &sends, receiver.data_root(), chat, &files, input.reply_to, &asking).await
     }
@@ -396,7 +402,7 @@ async fn said(
   let (unread, came) = match &talk {
     Some(talk) => met_unread(receiver, asker, chat, talk, called_at).await?,
     None => {
-      unread_there(receiver, asker, chat).await?;
+      unread_there(receiver, asker, chat, called_at).await?;
       Default::default()
     }
   };
@@ -600,6 +606,26 @@ async fn handed(receiver: &Receiver, asked: &Asked) -> Result<serde_json::Value,
   Ok(json!({ "lines": lines, "handed": handing.id }))
 }
 
+// Every answer of a send leaves through here: one stopped on purpose is no refusal, its sentence the last line.
+fn answered(mut said: Value) -> Answered {
+  let stopped = said["refusal"]
+    .as_str()
+    .and_then(|why| Some((why.to_owned(), held_back(why)?.to_owned())));
+
+  if let Some((why, code)) = stopped
+    && let Some(answer) = said.as_object_mut()
+  {
+    answer.remove("refusal");
+    answer.insert("stopped".to_owned(), code.into());
+
+    if let Some(lines) = answer.get_mut("lines").and_then(Value::as_array_mut) {
+      lines.push(why.into());
+    }
+  }
+
+  super::answered(said)
+}
+
 pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
   let received = crate::now_ms();
   let mut asked = read::<Asked>(&body)?;
@@ -754,7 +780,7 @@ pub async fn sends(State(served): State<Served>, body: Bytes) -> Answered {
     });
   }
 
-  let said = match carried(&receiver, &asked).await {
+  let said = match carried(&receiver, &asked, received).await {
     Ok(lines) => json!({ "lines": lines }),
     Err(VerbError::Partly { lines, refusal }) => json!({ "lines": lines, "refusal": refusal }),
     Err(why) => json!({ "lines": [], "refusal": why.to_string() }),
@@ -775,7 +801,7 @@ pub async fn can(State(served): State<Served>, Path(room): Path<i64>, raw: RawQu
   let sends = Sends::new(receiver.clone(), None, asked.via.clone());
 
   match sends.answering_can(room).await {
-    Ok(can) => answered(json!({ "items": can, "more": false })),
+    Ok(can) => super::answered(json!({ "items": can, "more": false })),
     Err(VerbError::Refused(why)) => Err(refused(StatusCode::CONFLICT, "conflict", &why)),
     Err(why) => Err(refused(StatusCode::CONFLICT, "conflict", &why.to_string())),
   }

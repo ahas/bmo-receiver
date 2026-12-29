@@ -49,7 +49,10 @@ pub async fn ask(data_root: &Path, asker: Asker, act: Act) -> Result<Vec<String>
 pub fn said(answer: Result<Vec<String>, Unsent>) -> Result<Vec<String>, VerbError> {
   answer.map_err(|unsent| match unsent {
     Unsent::Unreached(why) => VerbError::Refused(why),
-    untaken @ Unsent::Untaken(_) => VerbError::Refused(untaken.lines().join("\n")),
+    // A shell command that sent nothing ends non-zero, stopped on purpose or not.
+    untaken @ (Unsent::Untaken(_) | Unsent::Stopped { .. }) => {
+      VerbError::Refused(untaken.lines().join("\n"))
+    }
     Unsent::Refused { lines, refusal } if lines.is_empty() => VerbError::Refused(refusal),
     Unsent::Refused { lines, refusal } => VerbError::Partly { lines, refusal },
   })

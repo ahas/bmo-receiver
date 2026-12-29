@@ -361,7 +361,7 @@ fields: a cut-off names the `point` alone, a reset names its `ranges`.
 
 - **The reset point is the agency's.** The agency answers it as `resetPoint` at its read of the supervisor's
   reset point (`docs/boundary-api.md`, 「The agency」), and a send asked in a round that began at or before
-  it is refused (`docs/chat-mcp.md`, 「Call context」). Each such ask reads the agent's reset point afresh and
+  it is stopped as `overtaken` (`docs/chat-mcp.md`, 「Call context」). Each such ask reads the agent's reset point afresh and
   judges the round by the later of that point and the one the receiver keeps (`docs/store.md`, 「The settings」),
   keeping the point it read; the kept point alone stands where the agency does not answer or holds no supervisor
   of the name. A reset the receiver did not hear, published while its stream was down and no longer kept by the

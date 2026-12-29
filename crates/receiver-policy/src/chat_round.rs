@@ -310,13 +310,12 @@ pub struct Pushing {
   pub look_ms: u64,
 }
 
-/// When a working round's send is held for words its program has not read: the holds in a row for new words, how
-/// long told words hold again, and how long a push under way and the agency's answer are waited for.
+/// When a working round's send is held for words its program has not read: the holds in a row for new words, and
+/// how long a push under way and the agency's answer are waited for.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unread {
   pub limit: u32,
-  pub again_ms: i64,
   pub settle_ms: u64,
   pub ask_ms: u64,
 }

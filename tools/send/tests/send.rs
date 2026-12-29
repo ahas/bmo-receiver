@@ -1,7 +1,6 @@
 //! The send tool as the tool host calls it (docs/chat-mcp.md, 「How a call runs」): the manifest held to the
 //! executable and every entry's schema file, each entry asked of the route it goes out on with the round it
-//! is made in and the moment it began, the receiver's refusal of a round its agent's reset overtook passed
-//! back, and the executable answering one request on its standard streams.
+//! is made in and the moment it began, the receiver's stop and its refusal passed back, and the executable answering one request on its standard streams.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -555,25 +554,39 @@ async fn a_draw_is_asked_with_its_shape_and_its_label() {
 }
 
 #[tokio::test]
-async fn a_round_its_agent_reset_after_it_began_comes_back_refused_by_the_receiver() {
+async fn a_send_the_receiver_stopped_is_no_failure_and_one_it_refused_is() {
   let book = Book::default();
   let base = stood(book.clone()).await;
   let data = tempdir().unwrap();
   write_env(data.path(), base);
   let session = record(data.path(), "agent-a", ROOM, "road-a", 1_000);
 
-  book.answers.lock().unwrap().insert(
-    "/sends".to_string(),
-    json!({ "lines": [], "refusal": "agent-a was reset after this round began, so nothing the round does is kept any more" }),
-  );
+  let stopped = "[held back: overtaken] nothing was sent: agent-a was reset after this round began";
+
+  book
+    .answers
+    .lock()
+    .unwrap()
+    .insert("/sends".to_string(), json!({ "lines": [stopped], "stopped": "overtaken" }));
 
   let answered = call(&session, "say", json!({ "chat": ROOM, "text": "late" })).await;
   let (_, body) = asked_of(&book);
 
-  assert!(answered.is_error);
-  assert!(answered.plain().contains("reset after this round began"));
+  assert!(!answered.is_error, "a send stopped on purpose is no failure");
+  assert_eq!(answered.plain(), stopped);
   assert_eq!(body["asker"]["began"], 1_000, "the moment goes with the send");
   assert_eq!(routes_of(&book), Vec::from(["/sends"]), "no other unit is asked");
+
+  book
+    .answers
+    .lock()
+    .unwrap()
+    .insert("/sends".to_string(), json!({ "lines": [], "refusal": "nobody answers there" }));
+
+  let failed = call(&session, "say", json!({ "chat": ROOM, "text": "late" })).await;
+
+  assert!(failed.is_error);
+  assert!(failed.plain().contains("nobody answers there"));
 }
 
 #[tokio::test]

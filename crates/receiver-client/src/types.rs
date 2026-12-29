@@ -1643,12 +1643,15 @@ pub struct Asker {
   pub session: Option<String>,
 }
 
-/// What a send came to: carried, refused, or handed to the room's supervisor as the order `handed` numbers.
+/// What a send came to: carried, stopped on purpose, refused, or handed to the room's supervisor as the order `handed` numbers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SendAnswer {
   pub lines: Vec<String>,
   pub refusal: Option<String>,
+  /// The code of a send stopped on purpose, with nothing sent and no refusal: its sentence is the last line.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub stopped: Option<String>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub handed: Option<i64>,
 }

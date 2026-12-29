@@ -364,6 +364,7 @@ impl Talking {
     let (status, answer) = post(&self.front, "/sends", body).await;
 
     assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+    assert_eq!(answer["stopped"], Value::Null, "{answer}");
 
     answer
   }
@@ -3011,9 +3012,15 @@ async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent
     drop(taking);
   });
 
-  assert!(answer["refusal"].as_str().unwrap_or_default().contains("no, the other one"), "{answer}");
+  assert_eq!(answer["stopped"], "new-words", "{answer}");
+  assert!(answer["lines"].to_string().contains("no, the other one"), "{answer}");
   assert_eq!(talk.aloud("the bench is free").await, None);
   assert_eq!(traces(&talk.scratch).await, ["refused|new-words||{}"]);
+
+  // The same call made again goes, the words it was stopped for now shown.
+  let again = talk.asks_to_speak("the bench is free").await;
+
+  assert_eq!((&again["refusal"], &again["stopped"]), (&Value::Null, &Value::Null), "{again}");
 
   talk.session.let_go();
   talk.rests().await;
@@ -3122,22 +3129,14 @@ async fn a_voiced_lifting_held_back_for_newer_words_is_said_once_by_its_round() 
     drop(taking);
   });
 
-  assert!(answer["refusal"].as_str().unwrap_or_default().contains("are you there"), "{answer}");
+  assert_eq!(answer["stopped"], "new-words", "{answer}");
+  assert!(answer["lines"].to_string().contains("are you there"), "{answer}");
   assert_eq!(talk.aloud("I am back").await, None);
 
   *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
-  // The words may still be on their way into the round, which holds the same call again until they are in.
-  let mut again = talk.asks_to_speak_as(MAIN, "I am back").await;
+  let again = talk.asks_to_speak_as(MAIN, "I am back").await;
 
-  for _ in 0..2 {
-    if again["refusal"].is_null() {
-      break;
-    }
-
-    again = talk.asks_to_speak_as(MAIN, "I am back").await;
-  }
-
-  assert!(again["refusal"].is_null(), "{again}");
+  assert_eq!((&again["refusal"], &again["stopped"]), (&Value::Null, &Value::Null), "{again}");
   talk.session.let_go();
   talk.rests().await;
   talk.pass().await;

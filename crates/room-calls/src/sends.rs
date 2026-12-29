@@ -804,6 +804,8 @@ pub enum Unsent {
   Untaken(u16),
   /// It was refused, after the lines the receiver said of what it did first.
   Refused { lines: Vec<String>, refusal: String },
+  /// The receiver stopped it on purpose, so nothing of it went; the last line says why and what to do.
+  Stopped { lines: Vec<String> },
 }
 
 impl Unsent {
@@ -816,6 +818,7 @@ impl Unsent {
         lines.push(refusal);
         lines
       }
+      Self::Stopped { lines } => lines,
     }
   }
 }
@@ -916,7 +919,7 @@ pub async fn decide_held(
   })
 }
 
-/// What the receiver's answer to a send says of it: the lines it said, and the refusal it ended in.
+/// What the receiver's answer to a send says of it: the lines it said, and the stop or the refusal it ended in.
 pub fn answered(path: &str, status: u16, said: &Value) -> Result<Vec<String>, Unsent> {
   let text = |value: &Value| value.as_str().map(str::to_owned);
   let lines: Vec<String> = said
@@ -930,6 +933,10 @@ pub fn answered(path: &str, status: u16, said: &Value) -> Result<Vec<String>, Un
       Some(refusal) => Unsent::Refused { lines, refusal },
       None => Unsent::Untaken(status),
     });
+  }
+
+  if said.get("stopped").and_then(text).is_some() {
+    return Err(Unsent::Stopped { lines });
   }
 
   match said.get("refusal").and_then(text) {

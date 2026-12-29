@@ -172,7 +172,7 @@ that session without the room hearing it.
   list's notes, a failure order of a broken run, a run past its clock and a document reload are marked so; a
   notice meant for the room is not, and a round carrying one sends its answer as any room notice does. A round
   that also read a room's words answers those words, with the agent-only record read as part of the round. While
-  such a quiet round works, a send its agent asks into the room is refused (`quiet`), until a push puts words
+  such a quiet round works, a send its agent asks into the room is stopped (`quiet`), until a push puts words
   into it.
 - **A round no room's words opened answers its instructions alone.** It carries none of the room's words that
   called nobody, which wait past the read mark for the next round somebody's words open; a send of it that opens

@@ -857,14 +857,13 @@ async fn held_closing(session: &StandInSession) -> SendAsk {
   send
 }
 
-fn closing_refusal(room: i64) -> serde_json::Value {
-  json!(
-    SendRefusal::Closing {
-      agent: AGENT.to_owned(),
-      room,
-    }
-    .to_string()
-  )
+fn closing_stop(room: i64) -> serde_json::Value {
+  let stop = SendRefusal::Closing {
+    agent: AGENT.to_owned(),
+    room,
+  };
+
+  json!([stop.to_string()])
 }
 
 async fn orders(scratch: &Scratch) -> i64 {
@@ -893,17 +892,18 @@ async fn a_closing_send_says_nothing_into_its_idle_room_and_nothing_else_is_refu
   let before = orders(&scratch).await;
   let said = say_from(&receiver, OWNER, &send, send.began).await;
 
-  assert_eq!(said["refusal"], closing_refusal(OWNER), "{said}");
+  assert_eq!(said["lines"], closing_stop(OWNER), "{said}");
+  assert_eq!(said["stopped"], "closing", "{said}");
   assert_eq!(orders(&scratch).await, before, "no order is queued from it");
   assert_eq!(said_lines(&scratch).await, 0);
 
   let elsewhere = say_from(&receiver, ELSEWHERE, &send, send.began).await;
 
-  assert_ne!(elsewhere["refusal"], closing_refusal(ELSEWHERE), "{elsewhere}");
+  assert_ne!(elsewhere["stopped"], "closing", "{elsewhere}");
 
   let another = say_from(&receiver, OWNER, &send, send.began.map(|began| began + 1)).await;
 
-  assert_ne!(another["refusal"], closing_refusal(OWNER), "{another}");
+  assert_ne!(another["stopped"], "closing", "{another}");
 
   session.let_go();
   closing.await.unwrap();
@@ -937,7 +937,8 @@ async fn a_closing_send_says_nothing_into_a_room_a_persons_round_holds() {
 
   let said = say_from(&receiver, OWNER, &send, send.began).await;
 
-  assert_eq!(said["refusal"], closing_refusal(OWNER), "{said}");
+  assert_eq!(said["lines"], closing_stop(OWNER), "{said}");
+  assert_eq!(said["stopped"], "closing", "{said}");
   assert_eq!(said_lines(&scratch).await, 0);
 
   session.let_go();

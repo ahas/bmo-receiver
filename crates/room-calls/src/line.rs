@@ -50,13 +50,6 @@ pub fn overtakes(point: Option<i64>, began: i64) -> bool {
   point.is_some_and(|point| began <= point)
 }
 
-/// The words a call of an overtaken round is refused with.
-pub fn overtaken_refusal(agent: &str) -> String {
-  format!(
-    "{agent} was reset after this round began, so nothing the round does is kept any more: end the round without another call"
-  )
-}
-
 /// What a call reads of its line: the agent it is, the moment it took its words, the room it answers and the road
 /// it answers on, the messages it answers, the run it keeps its records under, and whether a job runs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

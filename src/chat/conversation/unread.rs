@@ -10,8 +10,8 @@ use tokio::time::Instant;
 /// What a look at a round's unread words is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {
-  /// A send, refused for them.
-  Send,
+  /// A send asked at `asked_at`, stopped for them.
+  Send { asked_at: i64 },
   /// A `speak` whose line is held for them, so no limit lets it by; words still heard are waited for where the
   /// line, once sent, cannot be held.
   Speak { wait_heard: bool },
@@ -68,7 +68,7 @@ impl Unread {
       .cloned()
       .collect();
     let new: Vec<Key> = unread.iter().map(key).filter(|key| !self.told.contains_key(key)).collect();
-    if look != Look::Send {
+    let Look::Send { asked_at } = look else {
       if look == Look::Keep {
         unread.retain(|message| new.contains(&key(message)));
       }
@@ -77,12 +77,13 @@ impl Unread {
       unread.sort_by_key(|message| (message.sent_at, message.message_id));
 
       return unread;
-    }
+    };
 
+    // A word told after this send was asked is one its call was written without.
     let holds = if new.is_empty() {
       unread
         .iter()
-        .any(|message| self.told.get(&key(message)).is_some_and(|told| now - told < policy.again_ms))
+        .any(|message| self.told.get(&key(message)).is_some_and(|&told| asked_at < told))
     } else {
       self.held.get(&room).copied().unwrap_or_default() < policy.limit
     };
@@ -181,7 +182,7 @@ impl Conversations {
     let asked = self.state().places_as_asked(round_chat, room);
 
     // Words still being heard in a talk are waited for, and judged as any others once they are handed on.
-    let waits = matches!(look, Look::Send | Look::Speak { wait_heard: true });
+    let waits = matches!(look, Look::Send { .. } | Look::Speak { wait_heard: true });
 
     if waits && let Some(talk) = self.0.receiver.live_talks().talk_in(room, self.agent()) {
       talk.floor.heard_out().await;
@@ -260,13 +261,33 @@ impl Conversations {
       standing.extend(undecided.into_iter().filter(|(_, message)| queued.contains(message)));
     }
 
+    let shown = self.shown_in_talk(room, &looked, look);
+
     // One lock decides, so two sends judged together do not let each other by.
     let mut state = self.state();
 
     match state.unread_of(round_chat) {
-      Some(unread) => unread.judge(room, looked, &standing, now_ms(), look),
+      Some(unread) => {
+        unread.read.extend(shown);
+        unread.judge(room, looked, &standing, now_ms(), look)
+      }
       None => Vec::new(),
     }
+  }
+
+  // The words of `looked` that a call's answer had shown the agent by the time a send was asked, in the talk of
+  // the room.
+  fn shown_in_talk(&self, room: i64, looked: &[Inbound], look: Look) -> Vec<Key> {
+    let Look::Send { asked_at } = look else { return Vec::new() };
+    let Some(talk) = self.0.receiver.live_talks().floor_in(room, self.agent()) else {
+      return Vec::new();
+    };
+
+    looked
+      .iter()
+      .filter(|word| talk.floor.was_printed(word.message_id, Some(asked_at)))
+      .map(key)
+      .collect()
   }
 
   // Waits for the pushes to bring `awaited` into the round, for as long as the policy gives them. One a push

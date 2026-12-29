@@ -463,7 +463,7 @@ async fn words_that_come_while_the_touch_works_go_into_it_and_open_no_round() {
 
   let early = two.say("too early").await;
 
-  assert!(early["refusal"].is_string(), "a quiet send says nothing into its room: {early}");
+  assert_eq!(early["stopped"], "quiet", "a quiet send says nothing into its room: {early}");
 
   let room = Room {
     identity: Some(IDENTITY),

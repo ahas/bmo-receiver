@@ -612,13 +612,13 @@ that room's supervisor, whose round there takes them up, or lets them go.
 - **Words for a room the same agent answers go straight there.** The same acts asked in the agent's own round for
   another room it answers go out at once through that room's own gates. A `reply` asked with them does nothing: that
   room's answer reaches the agent as the room's words. Only another supervisor's room is handed, as below.
-- **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows refuses a send its agent
+- **Nor is a quiet round.** A round no room's words opened that holds only agent-only rows stops a send its agent
   asks into that room, `quiet` (`docs/bmo-window.md`, 「Quiet instruction」).
-- **Nor is the send that closes a session.** What it asks into the room it is attached to is refused `closing`
+- **Nor is the send that closes a session.** What it asks into the room it is attached to is stopped as `closing`
   (`docs/api.md`, 「Sends」).
 - **Nor is one past words its round has not read.** A `say`, `speak`, `voice`, `photo` or `file` the round puts
   straight into a room is judged once, right before it goes: where a person said words there that the round's
-  program has not read, nothing goes and nothing is recorded, and the call is refused `new-words` with their lines
+  program has not read, nothing goes and nothing is recorded, and the call is stopped as `new-words` with their lines
   (a `speak` into a talk that can hold its line is held instead, `docs/messages.md`, 「The live talk」).
   Words the receiver still holds or a push is carrying are waited for up to `settle_ms`. Unread are the words the
   receiver held as the send was asked, those that came after it was asked, and words pushed in that stand queued
@@ -627,7 +627,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   at once, so the send was written without it. A send asked after a live line went in was written past it, and is
   held by it only while it still stands queued. Other rooms' words, agents' lines, a live talk's sounds and quiet
   instructions do not count. A room's sends are held at most `limit` times in a row for new words; words already
-  told hold another call only while they stand unread and for `again_ms`. An agency that does not answer in
+  told hold another call only while they stand unread and only one asked before they were told, and words a
+  talk's answer showed the agent before a call was asked hold it not at all. An agency that does not answer in
   `ask_ms` names none (`chat-round.toml`, `[unread]`).
 - **Every other send is handed over, and nothing reaches the room on that call.** A command at a shell, a job's
   run, a worker, a runner, a unit's own process, a script or a round's tool call that failed over to the shell asks

@@ -1,4 +1,5 @@
 //! A send refused before anything went (docs/messages.md, 「What an agent can send back」; docs/chat-mcp.md).
+//! One stopped on purpose, for the state of its round, opens its sentence with a mark that `held_back` reads.
 
 use bmo_chat_client::ChatCapability;
 use http::StatusCode;
@@ -73,7 +74,7 @@ pub enum SendRefusal {
   /// The agent's session asked a send into a room while its quiet round works there: a round no room's words
   /// opened that holds only agent-only rows, of which nothing goes into the room.
   #[error(
-    "this is a quiet round of {agent} in the room {room}: no one in the room called you, and the instructions it \
+    "[held back: quiet] this is a quiet round of {agent} in the room {room}: no one in the room called you, and the instructions it \
      carries are for you alone, so nothing is sent into the room from it; act on them with your other tools and \
      put no words in the room"
   )]
@@ -81,21 +82,27 @@ pub enum SendRefusal {
   /// The agent's session asked a send into the room it is being closed in, from the send that closes it, of which
   /// nothing goes into the room.
   #[error(
-    "this send closes the session of {agent}, so nothing is sent into the room {room} from it; finish the work \
+    "[held back: closing] this send closes the session of {agent}, so nothing is sent into the room {room} from it; finish the work \
      with your other tools and put no words in the room"
   )]
   Closing { agent: String, room: i64 },
   /// A send asked for a round that no longer stands, or holds nothing yet to speak with.
   #[error(
-    "nothing was sent: no round of {agent} that can speak stands in the room {room} now, so calling again in \
+    "[held back: no-round] nothing was sent: no round of {agent} that can speak stands in the room {room} now, so calling again in \
     this turn will not help; end this turn, and say it in your next round, which opens with what is still \
     waiting for you"
   )]
   NoRound { agent: String, room: i64 },
+  /// A send of a round its agent's reset overtook.
+  #[error(
+    "[held back: overtaken] nothing was sent: {agent} was reset after this round began, so nothing the round \
+     does is kept any more: end the round without another call"
+  )]
+  Overtaken { agent: String },
   /// The agent's round asked a send into a room where a person said words its program has not read; `words` are
   /// their lines.
   #[error(
-    "nothing was sent into the room {room}: these words came there that you had not read:\n{words}\nThey may \
+    "[held back: new-words] nothing was sent into the room {room}: these words came there that you had not read:\n{words}\nThey may \
      show once more as new messages. Answer them together with what you were saying, once; where they have nothing \
      to do with it, make the same call again unchanged"
   )]
@@ -166,6 +173,12 @@ pub enum SendRefusal {
   NoiseAbsent { list: String, phrase: String },
 }
 
+/// The code of a send stopped on purpose, read from the mark its sentence opens with; none for a refusal, which
+/// the send failed on.
+pub fn held_back(said: &str) -> Option<&str> {
+  said.strip_prefix("[held back: ")?.split_once("] ").map(|(code, _)| code)
+}
+
 // A message as a refusal names it, by its number where it has one.
 fn numbered(message: &Option<i64>) -> String {
   message.map_or_else(|| "the message".to_owned(), |number| format!("message {number}"))
@@ -195,6 +208,7 @@ impl SendRefusal {
       | Self::Quiet { .. }
       | Self::Closing { .. }
       | Self::NoRound { .. }
+      | Self::Overtaken { .. }
       | Self::NewWords { .. }
       | Self::SpeakVoiceless { .. }
       | Self::SpeakNoEngine

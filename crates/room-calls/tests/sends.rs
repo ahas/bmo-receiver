@@ -373,6 +373,12 @@ fn the_receivers_answer_says_the_lines_the_refusal_or_that_nothing_came_back() {
       refusal: "nobody answers there".to_owned(),
     },),
   );
+  assert_eq!(
+    answered(SENDS_PATH, 200, &json!({ "lines": ["held: read this first"], "stopped": "new-words" })),
+    Err(Unsent::Stopped {
+      lines: vec!["held: read this first".to_owned()],
+    }),
+  );
   assert_eq!(answered(SENDS_PATH, 502, &Value::Null), Err(Unsent::Untaken(502)));
   assert!(matches!(answered(SENDS_PATH, 200, &json!({})), Err(Unsent::Unreached(_))));
 }

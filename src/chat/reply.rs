@@ -261,7 +261,10 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
               });
             }
           }
-        } else if let Some((_, words)) = talk.floor.newer_than(parts, called) {
+        } else if let Some((part, words)) = talk.floor.newer_than(parts, called) {
+          // The refusal shows the agent these words, so they stop no call it makes from now on.
+          talk.floor.printed(&[part], now_ms());
+
           // A listener that tells no sounding has nothing held for it: asked once more with nothing sent yet.
           if let Some(engine) = receiver.units().speech_engine().await
             && let Err(why) = engine.stop_in(chat_id, spoken::SPEECH).await

@@ -16,6 +16,7 @@ use bmo_receiver::chat::live::{Label, Noise, Talk, keep_sound};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::talk_floor::Floor;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Context, Inbound, Runner as _, rows};
 use bmo_receiver::roads::providers::SaidBy;
 use image::{ImageFormat, Rgb, RgbImage};
@@ -224,18 +225,25 @@ fn say(text: &str) -> Act {
 }
 
 fn assert_held(answer: &Value, words: &str) {
-  let refusal = answer["refusal"].as_str().unwrap_or_default();
+  let stop = answer["lines"][0].as_str().unwrap_or_default();
 
-  assert!(refusal.starts_with("nothing was sent into the room"), "{answer}");
-  assert!(refusal.contains(words), "the new line stands in the refusal: {answer}");
+  assert_eq!(
+    (&answer["stopped"], &answer["refusal"]),
+    (&json!("new-words"), &Value::Null),
+    "{answer}"
+  );
+  assert!(stop.starts_with("[held back: new-words] nothing was sent into the room"), "{answer}");
+  assert!(stop.contains(words), "the new line stands in the stop: {answer}");
 }
 
 fn assert_went(answer: &Value) {
-  assert_eq!((&answer["refusal"], &answer["handed"]), (&Value::Null, &Value::Null), "{answer}");
+  let ended = (&answer["refusal"], &answer["stopped"], &answer["handed"]);
+
+  assert_eq!(ended, (&Value::Null, &Value::Null, &Value::Null), "{answer}");
 }
 
 #[tokio::test]
-async fn a_send_past_unread_words_leaves_nothing_behind_and_goes_once_they_are_read() {
+async fn a_send_past_unread_words_leaves_nothing_behind_and_goes_when_made_again() {
   let room = Working::new().await;
   let kept = r#"SELECT COUNT(*)::text FROM "messages""#;
 
@@ -254,7 +262,7 @@ async fn a_send_past_unread_words_leaves_nothing_behind_and_goes_once_they_are_r
   let first = room.sends(say(ANSWER)).await;
 
   assert_held(&first, SECOND);
-  assert!(first["refusal"].as_str().unwrap().contains("[message:2]"), "{first}");
+  assert!(first["lines"][0].as_str().unwrap().contains("[message:2]"), "{first}");
   assert!(room.chat.sent().is_empty());
   assert_eq!(room.scratch.texts(kept).await, before);
   assert!(room.front.standing.heard.events("sent").is_empty());
@@ -266,10 +274,13 @@ async fn a_send_past_unread_words_leaves_nothing_behind_and_goes_once_they_are_r
     ["1"]
   );
 
-  // Another call of the same response, written before the words were read.
-  assert_held(&room.sends(say("a second line")).await, SECOND);
+  // A call that came in before the words were shown was written without them.
+  let lane = room.runner.of(AGENT);
+  let written_before = lane.unread_words(OWNER, OWNER, Look::Send { asked_at: 0 }).await;
 
-  room.queued(Some(&[]));
+  assert_eq!(numbers(&written_before), [2]);
+
+  // Made again at once, it goes, though the words still stand queued.
   assert_went(&room.sends(say(ANSWER)).await);
   assert_eq!(room.chat.sent().len(), 1);
   room.over().await;
@@ -338,7 +349,7 @@ async fn words_of_another_room_an_agents_line_and_a_talks_sound_hold_nothing() {
 
   assert_went(&room.sends(say(ANSWER)).await);
   assert_eq!(room.asked_of_the_agency(), 0, "none of them is asked about");
-  let other = room.runner.of(AGENT).unread_words(OWNER, WORK, Look::Send).await;
+  let other = room.runner.of(AGENT).unread_words(OWNER, WORK, Look::Send { asked_at: now_ms() }).await;
 
   assert_eq!(
     other.iter().map(|word| word.message_id).collect::<Vec<_>>(),
@@ -378,7 +389,7 @@ async fn words_still_gathering_are_waited_for_and_held_on_without_asking_the_age
 
   room.hear(2, SECOND).await;
 
-  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send { asked_at: now_ms() }));
 
   // Polled once, the judgement has taken its look and waits for the push to bring the words.
   assert!(pending(judged.as_mut()).await, "the send is not judged before the words are in");
@@ -415,7 +426,7 @@ async fn words_a_push_was_carrying_as_the_send_was_asked_hold_it_only_while_they
     room.pushed(SECOND).await;
     room.queued(Some(&queued));
 
-    let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
+    let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send { asked_at: now_ms() }));
 
     assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
     release.notify_one();
@@ -436,7 +447,7 @@ async fn words_that_come_and_go_in_while_a_send_waits_hold_it() {
 
   room.queued(Some(&[]));
 
-  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send { asked_at: now_ms() }));
 
   assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
   room.hear(2, SECOND).await;
@@ -462,7 +473,7 @@ async fn words_of_a_push_given_up_on_are_still_known_as_carried_when_a_later_sen
 
   room.queued(Some(&[]));
 
-  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send));
+  let mut judged = pin!(lane.unread_words(OWNER, OWNER, Look::Send { asked_at: now_ms() }));
 
   assert!(pending(judged.as_mut()).await, "the send waits for the words being heard");
   release.notify_one();
@@ -532,7 +543,7 @@ async fn a_send_goes_once_an_agency_that_never_answers_has_had_its_time() {
 }
 
 #[tokio::test]
-async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
+async fn every_direct_send_is_held_once_for_new_words_and_goes_when_made_again() {
   let room = Working::new().await;
   let picture = room.data.join("drawing.png");
   let note = room.data.join("note.ogg");
@@ -614,16 +625,16 @@ async fn every_direct_send_is_held_and_each_goes_once_the_words_are_read() {
 
   // A speech the engine has made, so an answer said aloud goes out at once.
   *room.front.standing.voice.state.lock().unwrap() = "done".to_owned();
-  room.hear(2, SECOND).await;
-  room.queued(Some(&[2]));
-  for act in sends() {
-    assert_held(&room.sends(act).await, SECOND);
-  }
-  assert!(room.chat.sent().is_empty());
+  let mut queued = Vec::new();
 
-  room.queued(Some(&[]));
-  for act in sends() {
-    assert_went(&room.sends(act).await);
+  for (number, (first, again)) in (2..).zip(sends().into_iter().zip(sends())) {
+    let words = format!("new words {number}");
+
+    room.hear(number, &words).await;
+    queued.push(number);
+    room.queued(Some(&queued));
+    assert_held(&room.sends(first).await, &words);
+    assert_went(&room.sends(again).await);
   }
   let sent = room.chat.sent();
 

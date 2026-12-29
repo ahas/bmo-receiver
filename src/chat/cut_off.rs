@@ -4,8 +4,9 @@
 //! read afresh beside the kept one (docs/chat-mcp.md, 「How a call runs」).
 
 use futures_util::future::BoxFuture;
+use receiver_codes::SendRefusal;
 use receiver_ports::agency::Event;
-use room_calls::line::{overtaken_refusal, overtakes, reset_point_key};
+use room_calls::line::{overtakes, reset_point_key};
 use room_calls::sends::Asker;
 use sea_orm::ConnectionTrait;
 use serde_json::Value;
@@ -70,7 +71,12 @@ pub async fn overtaken(receiver: &Receiver, asker: &Asker) -> Option<String> {
   let began = asker.began?;
   let point = reset_point(receiver, agent).await;
 
-  overtakes(point, began).then(|| overtaken_refusal(agent))
+  overtakes(point, began).then(|| {
+    SendRefusal::Overtaken {
+      agent: agent.to_owned(),
+    }
+    .to_string()
+  })
 }
 
 /// The kind a reset's move of the point is published under.

@@ -70,7 +70,7 @@ pub use room_addition::RoomAdditionRefusal;
 pub use room_members::RoomMembersRefusal;
 pub use room_reads::RoomReadRefusal;
 pub use room_removal::{RemovalLeft, RoomRemovalRefusal, RoomRemovalWarning};
-pub use sends::SendRefusal;
+pub use sends::{SendRefusal, held_back};
 pub use settings::SettingFact;
 pub use supervisors::{SupervisorFact, SupervisorRefusal};
 pub use talk::TalkRefusal;

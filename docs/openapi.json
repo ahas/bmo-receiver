@@ -4898,7 +4898,7 @@
         "type": "object"
       },
       "SendAnswer": {
-        "description": "What a send came to: carried, refused, or handed to the room's supervisor as the order `handed` numbers.",
+        "description": "What a send came to: carried, stopped on purpose, refused, or handed to the room's supervisor as the order `handed` numbers.",
         "properties": {
           "handed": {
             "format": "int64",
@@ -4914,6 +4914,13 @@
             "type": "array"
           },
           "refusal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stopped": {
+            "description": "The code of a send stopped on purpose, with nothing sent and no refusal: its sentence is the last line.",
             "type": [
               "string",
               "null"

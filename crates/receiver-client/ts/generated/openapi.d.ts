@@ -4689,12 +4689,14 @@ export interface components {
             /** @default null */
             order: string | null;
         };
-        /** @description What a send came to: carried, refused, or handed to the room's supervisor as the order `handed` numbers. */
+        /** @description What a send came to: carried, stopped on purpose, refused, or handed to the room's supervisor as the order `handed` numbers. */
         SendAnswer: {
             /** Format: int64 */
             handed?: number | null;
             lines: string[];
             refusal: string | null;
+            /** @description The code of a send stopped on purpose, with nothing sent and no refusal: its sentence is the last line. */
+            stopped?: string | null;
         };
         /** @description A send asked of the receiver. */
         SendRequest: {

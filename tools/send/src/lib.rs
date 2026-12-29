@@ -118,10 +118,12 @@ pub const ENTRIES: &[Entry] = &[
   ),
 ];
 
-// What the receiver said of a send: its lines, or those it said before the refusal with the refusal last.
+// What the receiver said of a send: its lines, those of one stopped on purpose, or those it said before the
+// refusal with the refusal last.
 fn said(answered: Result<Vec<String>, Unsent>) -> Answer {
   match answered {
     Ok(lines) => Answer::text(lines.join("\n")),
+    Err(Unsent::Stopped { lines }) => Answer::text(lines.join("\n")),
     Err(Unsent::Unreached(why)) => Answer::failure(why),
     Err(unsent) => Answer::refusal(unsent.lines().join("\n")),
   }

@@ -811,7 +811,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /sends` | `asker` (`room?`, `via?`, `agentName?`, `began?`, `by?`, `session?`, `job`, `from?`), `tool`, `input`; the `say`, `photo`, `file`, `voice`, `sticker` and `talk` acts take an optional `replyTo`, the message in the room the send replies to; `photo` and `file` take an optional `ownerMessage` (「A photo send」) | `lines`, what the act said, and `refusal` where it ended in one; `handed`, the instruction's number, where it was handed to the room's supervisor. A `say` or `speak` of a working session into a room whose live talk another session answers is handed to that session (`docs/messages.md`, 「The live talk」) |
+| `POST /sends` | `asker` (`room?`, `via?`, `agentName?`, `began?`, `by?`, `session?`, `job`, `from?`), `tool`, `input`; the `say`, `photo`, `file`, `voice`, `sticker` and `talk` acts take an optional `replyTo`, the message in the room the send replies to; `photo` and `file` take an optional `ownerMessage` (「A photo send」) | `lines`, what the act said, and `refusal` where it ended in one; `stopped`, its code, where the send was stopped on purpose (`new-words`, `quiet`, `closing`, `no-round`, `overtaken`): nothing was sent, `refusal` is absent and the last line, opening `[held back: <code>]`, says why and what to do; `handed`, the instruction's number, where it was handed to the room's supervisor. A `say` or `speak` of a working session into a room whose live talk another session answers is handed to that session (`docs/messages.md`, 「The live talk」) |
 | `GET /rooms/{roomId}/send-verbs` | `via` | a page of the verbs of the road a send naming `via` goes out on in the room |
 | `POST /rooms/{roomId}/words` | `account`, `name` (the account's shown name), `text`, `replyTo?`, `mentions?` (people the text names, each `{ offset, length, person }`: a span of `text` as written, in UTF-16 units, and the person's number; the spans are moved to the trimmed text, one that falls outside it or is empty is dropped, and the rest go to the room's chat services as the send's mentions), `quotedPassage?` (the part of the message `replyTo` names that the words quote, one passage; refused 400 `bad-request` without `replyTo`, a blank one is none; the row keeps it as `quotedPassage`, and a chat service that declares `quote` is handed it as the quote of its answer where it holds the message, any other has it put before the words as a block quote, one `> ` line to each line. More quotes than that one stand in `text` as block quotes of their own) | 201, `id`, the message kept |
 | `POST /rooms/{roomId}/word-files` | a form: `account`, `name`, `text?` (the caption), `replyTo?`, up to ten `file` fields, and `voice?` (`true` to send the one file as a voice note) | `id`, `sent` (each `name`, `id`), `checking`, `failed` (each `name` and `reason`, a `FileUnsent` of `docs/codes.md`) |
@@ -856,14 +856,14 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   nothing of whether the file stands, and a supervisor the agency registers with no owner account is refused the
   send outright (`docs/codes.md`, `SupervisorRefusal`).
 - **`began`** is the moment the asking round took its words, in epoch milliseconds. A send whose
-  `began` is at or before its agent's reset point, the agency's as the receiver reads it then, is refused before
-  anything else, its `refusal` (code `overtaken`, 409) telling the round to end (`docs/wake.md`,
+  `began` is at or before its agent's reset point, the agency's as the receiver reads it then, is stopped before
+  anything else as `overtaken`, telling the round to end (`docs/wake.md`,
   「An agent's reset」).
 - **A quiet round sends nothing.** While a round of an agent works in a room that no room's words opened and that
-  holds only agent-only rows, a send that agent asks into that room, of any act and from no job, is refused
+  holds only agent-only rows, a send that agent asks into that room, of any act and from no job, is stopped as
   `quiet` (`docs/bmo-window.md`, 「Quiet instruction」). Words a push puts into its send make it a room's round.
 - **A closing send says nothing into its room.** A send the session's closing send asks into the room it is
-  attached to (the asker's `session` and `began` are that send's), of any act and from no job, is refused
+  attached to (the asker's `session` and `began` are that send's), of any act and from no job, is stopped as
   `closing`; what it sends to another room goes as ever.
 - **A `say` that does not go straight out** is handed. With `reply`, asked from a round of another room,
   the room it is handed to is armed to relay its answer back once the round carrying it has sent its message
