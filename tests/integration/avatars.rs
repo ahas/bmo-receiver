@@ -34,13 +34,15 @@ fn png() -> Vec<u8> {
 
 // A landscape JPEG, red on its left and blue on its right, marked to be shown turned a quarter clockwise.
 fn turned_jpeg() -> Vec<u8> {
-  let picture = image::RgbImage::from_fn(32, 16, |x, _| image::Rgb(if x < 16 { [255, 0, 0] } else { [0, 0, 255] }));
+  let picture =
+    image::RgbImage::from_fn(32, 16, |x, _| image::Rgb(if x < 16 { [255, 0, 0] } else { [0, 0, 255] }));
   let mut bytes = std::io::Cursor::new(Vec::new());
 
   picture.write_to(&mut bytes, image::ImageFormat::Jpeg).unwrap();
 
   let mut marked = bytes.into_inner();
-  let mark: &[u8] = b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+  let mark: &[u8] =
+    b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
 
   marked.splice(2..2, mark.iter().copied());
   marked
@@ -752,7 +754,9 @@ async fn a_picture_marked_as_turned_is_kept_upright() {
 
   assert_eq!(status, StatusCode::OK, "{answer}");
 
-  let kept = image::load_from_memory(&bytes_of(&front, "/rooms/-100/avatar").await.1).unwrap().to_rgb8();
+  let kept = image::load_from_memory(&bytes_of(&front, "/rooms/-100/avatar").await.1)
+    .unwrap()
+    .to_rgb8();
 
   assert_eq!(kept.dimensions(), (16, 32));
   assert!(kept.get_pixel(8, 4).0[0] > 200, "the left side is on top");
