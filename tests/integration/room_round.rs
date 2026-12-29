@@ -2138,14 +2138,24 @@ async fn a_send_whose_program_compacted_the_session_lets_go_of_what_the_session_
 }
 
 // The round's own text goes into no room: it stands only in the round log, the read mark moves and the room is
-// answered, and the window stays as it was until the agent's own say speaks (docs/messages.md, 「What an agent
-// can send back」).
+// answered, and the window the words opened ends where it did until the agent's own say speaks (docs/messages.md,
+// 「What an agent can send back」).
 #[tokio::test]
 async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_alone() {
   let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
 
   round.hear(1, FIRST).await;
   until("the round's send", || round.session.working()).await;
+
+  let window_end = || async {
+    let sql = format!(
+      r#"SELECT COALESCE(MAX("open_until"), 0) FROM "room_windows" WHERE "chat_id" = {OWNER} AND "agent" = '{AGENT}'"#
+    );
+
+    round.scratch.count(&sql, vec![]).await
+  };
+  let opened = window_end().await;
+
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 
@@ -2157,17 +2167,8 @@ async fn a_rounds_own_text_goes_out_as_no_message_and_is_kept_in_the_round_log_a
     .await;
 
   assert_eq!(kept, [ANSWER.to_owned()], "the round log keeps the text the room never heard");
-  assert_eq!(
-    round
-      .scratch
-      .count(
-        &format!(r#"SELECT COUNT(*) FROM "room_windows" WHERE "chat_id" = {OWNER} AND "agent" = '{AGENT}' AND "open_until" > 0"#),
-        vec![]
-      )
-      .await,
-    0,
-    "a round that said nothing leaves the window closed"
-  );
+  assert!(opened > 0, "words said to the supervisor alone open its window");
+  assert_eq!(window_end().await, opened, "a round that said nothing moves no end");
 }
 
 // A `say` of the working round goes straight into the room it answers, pinned to the message the call names and,
