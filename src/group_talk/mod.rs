@@ -917,7 +917,7 @@ fn idle_watch(receiver: Receiver, room: i64, talk: i64) {
       let Some(state) = groups.state(room).filter(|state| state.id == talk) else { return };
       let since = now_ms() - i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
       let heard = state
-        .people()
+        .hosts()
         .filter_map(|seat| receiver.live_talks().touched(&talk_name(room, talk, seat.id)))
         .any(|at| at >= since);
 

@@ -18,7 +18,7 @@ use super::intake::NotTaken;
 use super::{Federation, governance, profiles, store};
 use crate::accounts;
 use crate::chat::live;
-use crate::group_talk::{mesh, outside};
+use crate::group_talk::{links, mesh, outside};
 use crate::now_ms;
 use crate::receiver::files::{Handed, Source, placed};
 use crate::receiver::{Context, Inbound, Receiver, Room, ownership, rows};
@@ -157,7 +157,19 @@ async fn delete(receiver: &Receiver, chat: i64, message: i64) -> Result<(), Faul
 }
 
 // The number a message is kept under, and its line where it is one of a talk to be judged.
-type Shown = (i64, Option<(mesh::Arrived, Room)>);
+// What showing an event came to: the message it is kept as, a talk's line to judge, and what the outside messenger
+// is owed of it.
+type Shown = (i64, Option<(mesh::Arrived, Room)>, Option<Abroad>);
+
+// Another server's line of a talk in a room with an outside messenger.
+struct Abroad {
+  line: (ServerName, i64),
+  message: i64,
+  name: String,
+  words: String,
+  // Whether the server that said it carries it there itself.
+  carries: bool,
+}
 
 // Another server's message kept in the room as words that arrived in it, and the agents it calls for woken.
 async fn arrived(
@@ -198,10 +210,14 @@ async fn arrived(
     return Ok(None);
   }
   // A guest's words come as its link maker's, and stand under a number of the guest's own.
-  let guest = plaintext.live.as_ref().and_then(|line| line.guest.clone());
+  let guest = plaintext.live.as_ref().and_then(|line| {
+    let name = links::named(line.guest.as_deref()?).ok()?.to_owned();
+
+    Some((line.seat, name))
+  });
   let (sender, name) = match guest {
-    Some(name) => {
-      let key = format!("federation:guest:{}:{name}", event.body.origin);
+    Some((seat, name)) => {
+      let key = format!("federation:guest:{room}:{}:{seat}", event.body.origin);
       let sender = crate::accounts::numbered(receiver.db(), &key).await?;
 
       (sender, name)
@@ -242,9 +258,13 @@ async fn arrived(
   if let Some(talk) = plaintext.live.as_ref().and_then(|line| line.invite) {
     let server = event.body.origin.to_string();
 
-    invited(receiver, &inbound, talk, &server).await?;
+    if let Err(why) = invited(receiver, &inbound, talk, &server).await {
+      store::unclaim(receiver.db(), room, id).await?;
 
-    return Ok(Some((message, None)));
+      return Err(why);
+    }
+
+    return Ok(Some((message, None, None)));
   }
   let context = Context {
     carries_file: file.is_some(),
@@ -280,9 +300,15 @@ async fn arrived(
       )
     });
 
-    carried_out(receiver, chat, &event.body.origin, line, message, (&sender_name, &plaintext.text)).await?;
+    let abroad = Abroad {
+      line: (event.body.origin.clone(), line.number),
+      message,
+      name: sender_name,
+      words: plaintext.text.clone(),
+      carries: line.carries,
+    };
 
-    return Ok(Some((message, talk_line)));
+    return Ok(Some((message, talk_line, Some(abroad))));
   }
   // Another server's supervisor wakes nobody where the room's supervisors do not answer each other.
   let silent = matches!(event.body.sender.local(), Local::Supervisor(_))
@@ -293,30 +319,24 @@ async fn arrived(
     receiver.message_woken(&kept.unwrap_or(inbound), facts).await.map_err(shown)?;
   }
 
-  Ok(Some((message, None)))
+  Ok(Some((message, None, None)))
 }
 
-// Another server's line of a talk in a room with an outside messenger: carried by the server that said it where it
-// holds that room, else by the one that started the talk.
-async fn carried_out(
-  receiver: &Receiver,
-  chat: i64,
-  origin: &ServerName,
-  line: &::federation::crypto::Live,
-  message: i64,
-  (name, words): (&str, &str),
-) -> Result<(), NotTaken> {
-  let Some((_, maker)) = store::bound_room(receiver.db(), chat).await? else {
-    return Ok(());
-  };
+// Carried there by the server that said it where it holds that room, else by the one that started the talk, which
+// tells the others its numbers; a server holding the room waits for them either way.
+async fn carried_out(receiver: &Receiver, chat: i64, abroad: Abroad) {
+  let Ok(Some((_, maker))) = store::bound_room(receiver.db(), chat).await else { return };
 
-  if line.carries {
-    mesh::carries(receiver, chat, (origin.clone(), line.number));
-  } else if maker {
-    outside::carry(receiver, chat, message, (name, words)).await?;
+  if abroad.carries || !maker {
+    mesh::carries(receiver, chat, abroad.line, abroad.message).await;
+
+    return;
   }
 
-  Ok(())
+  match outside::carry(receiver, chat, abroad.message, (&abroad.name, &abroad.words)).await {
+    Ok(()) => mesh::carried_for(receiver, chat, abroad.line, abroad.message).await,
+    Err(why) => eprintln!("chat {chat}: words said abroad were not carried: {}", why.detail),
+  }
 }
 
 // Another server's invitation, kept as one of this room's, waking nobody.
@@ -341,6 +361,7 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
   let Some(federation) = receiver.federation() else { return Ok(()) };
   let one_at_a_time = federation.showing.lock().await;
   let mut said = Vec::new();
+  let mut abroad = Vec::new();
   // A room bound for a talk alone brings its talk's words, and changes nothing of the room it is bound to.
   let own = store::chat_of(receiver.db(), room).await?;
   let Some(chat) = store::talk_chat_of(receiver.db(), room).await? else { return Ok(()) };
@@ -375,11 +396,12 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
         }
         let reply_to = plaintext.reply_to.and_then(|replied| mapped.get(&replied).copied());
         let kept = (*id, *event);
-        if let Some((message, line)) =
+        if let Some((message, line, owed)) =
           arrived(receiver, federation, (room, &known), chat, kept, plaintext, reply_to).await?
         {
           mapped.insert(*id, message);
           said.extend(line);
+          abroad.extend(owed);
         }
       }
       Kind::Redact => {
@@ -400,6 +422,10 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
 
   // Judging a talk's line wakes its supervisors, which holds back no other event.
   drop(one_at_a_time);
+  // The waiting for a copy's number is in place before the line is judged, and no messenger holds back an event.
+  for owed in abroad {
+    carried_out(receiver, chat, owed).await;
+  }
   for (line, facts) in said {
     mesh::heard(receiver, chat, line, facts).await;
   }

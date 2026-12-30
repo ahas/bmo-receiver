@@ -4,6 +4,7 @@
 
 use ::federation::ids::{RoomId, ServerName};
 use ::federation::tokens::InviteCode;
+use receiver_policy::roads::ROADS;
 
 use super::{Joined, Refused, join, kept_seat, links, mesh, policy, sits_in, start};
 use crate::federation::{room, store, supervisors, talks};
@@ -77,9 +78,7 @@ pub async fn move_code(receiver: &Receiver, link: links::Open) -> Result<String,
       None => made(receiver, link).await?,
     }
   };
-  let (code, ..) = room::invite_code(receiver, room, link.account, None, CODE_HOURS)
-    .await
-    .map_err(unmade)?;
+  let code = room::code_of_member(receiver, room, CODE_HOURS).await.map_err(unmade)?;
 
   Ok(code)
 }
@@ -89,16 +88,7 @@ async fn made(receiver: &Receiver, link: links::Open) -> Result<RoomId, Refused>
     return Err(Refused::NoMove);
   }
 
-  let title = one(
-    receiver.db(),
-    r#"SELECT "title" FROM "chat_titles" WHERE "chat_id" = $1"#,
-    vec![link.room.into()],
-  )
-  .await?
-  .map(|row| row.try_get::<String>("", "title"))
-  .transpose()
-  .map_err(Fault::from)?
-  .unwrap_or_default();
+  let title = title_of(receiver, link.room).await?;
   let room = room::make(receiver, link.account, &title).await.map_err(unmade)?;
 
   store::bind(receiver.db(), link.room, room, true).await?;
@@ -106,6 +96,14 @@ async fn made(receiver: &Receiver, link: links::Open) -> Result<RoomId, Refused>
   mesh::opened(receiver, link.room).await?;
 
   Ok(room)
+}
+
+/// The title the room under `chat` goes by here, empty where it has none.
+pub async fn title_of(receiver: &Receiver, chat: i64) -> Result<String, Fault> {
+  let sql = r#"SELECT "title" FROM "chat_titles" WHERE "chat_id" = $1"#;
+  let row = one(receiver.db(), sql, vec![chat.into()]).await?;
+
+  Ok(row.map(|row| row.try_get::<String>("", "title")).transpose()?.unwrap_or_default())
 }
 
 /// `account` of this server come by `code` into another server's talk: in this server's record of the same
@@ -127,26 +125,49 @@ pub async fn arrive(
 
   talk.ok_or(Refused::NoTalk)?;
 
-  let chat = match store::talk_chat_of(receiver.db(), room).await? {
-    Some(chat) => chat,
+  let (chat, bound) = match store::talk_chat_of(receiver.db(), room).await? {
+    Some(chat) => (chat, false),
     None => match same_room(receiver, account, outside).await? {
       Some(chat) => {
         store::bind(receiver.db(), chat, room, false).await?;
 
-        chat
+        (chat, true)
       }
-      None => {
-        let chat = room::open(receiver, room, account).await.map_err(unmade)?;
-
-        supervisors::bring(receiver, room, chat, account)
-          .await
-          .map_err(|why| Refused::Unread(why.to_string()))?;
-
-        chat
-      }
+      None => (opened(receiver, room, account).await?, false),
     },
   };
 
+  match seated(receiver, room, (chat, bound), account, name).await {
+    Ok(joined) => Ok((chat, joined)),
+    Err(why) => {
+      // A binding with no one of this server in its talk would take the next talk's words.
+      if bound {
+        store::unbind(receiver.db(), chat).await?;
+      }
+
+      Err(why)
+    }
+  }
+}
+
+async fn opened(receiver: &Receiver, room: RoomId, account: i64) -> Result<i64, Refused> {
+  let chat = room::open(receiver, room, account).await.map_err(unmade)?;
+
+  supervisors::bring(receiver, room, chat, account)
+    .await
+    .map_err(|why| Refused::Unread(why.to_string()))?;
+
+  Ok(chat)
+}
+
+// The person seated in this server's talk for the room, one already standing connected to the others.
+async fn seated(
+  receiver: &Receiver,
+  room: RoomId,
+  (chat, bound): (i64, bool),
+  account: i64,
+  name: &str,
+) -> Result<Joined, Refused> {
   crate::federation::profiles::offer(receiver, room, account)
     .await
     .map_err(|why| Refused::Unread(why.to_string()))?;
@@ -154,12 +175,16 @@ pub async fn arrive(
     .await
     .map_err(|why| Refused::Unread(why.to_string()))?;
 
-  let joined = match receiver.group_talks().state(chat) {
-    Some(state) => join(receiver, chat, state.id, account, name).await?,
-    None => start(receiver, chat, account, name).await?,
+  let Some(state) = receiver.group_talks().state(chat) else {
+    return Ok(start(receiver, chat, account, name).await?);
   };
+  let joined = join(receiver, chat, state.id, account, name).await?;
 
-  Ok((chat, joined))
+  if bound {
+    mesh::opened(receiver, chat).await?;
+  }
+
+  Ok(joined)
 }
 
 // This server's record of the outside room another server names, where `account` sits in it.
@@ -170,8 +195,12 @@ async fn same_room(
 ) -> Result<Option<i64>, Refused> {
   let Some(outside) = outside else { return Ok(None) };
   let ours = links::messengers(receiver, outside.chat).await?;
+  let numbered_here = (ROADS.record.rooms_from..=ROADS.record.rooms_to).contains(&outside.chat);
 
-  if !ours.iter().any(|key| outside.providers.contains(key))
+  if numbered_here
+    || outside.title.is_empty()
+    || title_of(receiver, outside.chat).await? != outside.title
+    || !ours.iter().any(|key| outside.providers.contains(key))
     || store::room_of(receiver.db(), outside.chat).await?.is_some()
     || sits_in(receiver, outside.chat, account).await.is_err()
   {

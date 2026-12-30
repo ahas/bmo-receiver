@@ -138,6 +138,8 @@ struct Answer {
 pub struct Outside {
   pub chat: i64,
   pub providers: Vec<String>,
+  #[serde(default)]
+  pub title: String,
 }
 
 /// The talk `server` has open for the room, and the outside room it is bound to there.

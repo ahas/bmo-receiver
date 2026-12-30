@@ -12,7 +12,7 @@ use super::{
 use crate::chat::{live, talk_floor};
 use crate::receiver::Receiver;
 use crate::roads::Road;
-use crate::roads::providers::{self, Carried, Delivery, SaidBy};
+use crate::roads::providers::{self, ActCarriage, Carriage, Carried, Delivery, SaidBy};
 use crate::{accounts, now_ms, one};
 
 /// A link as its maker is told it, once.
@@ -107,8 +107,26 @@ pub(super) async fn post(
     quoted_passage: None,
   };
 
+  let mut held_back = vec![];
+
   for key in messengers {
-    providers::carry_to(receiver.db(), receiver.roads(), &delivery, key, false).await;
+    let took = providers::carry_to(receiver.db(), receiver.roads(), &delivery, key, false).await;
+
+    if took != Carriage::Carried {
+      held_back.push(ActCarriage {
+        provider: key.clone(),
+        took,
+      });
+    }
+  }
+
+  if held_back.is_empty() {
+    return;
+  }
+
+  match providers::keep_undelivered(receiver.db(), (room, message), &held_back).await {
+    Ok(()) => receiver.news().publish(&crate::events::message_changed(room, message)),
+    Err(why) => eprintln!("chat {room}: why the link did not go was not kept: {}", why.detail),
   }
 }
 
@@ -197,7 +215,7 @@ pub async fn open(receiver: &Receiver, token: &str) -> Result<Open, Refused> {
 }
 
 // A name goes into the lines a supervisor reads, so it is one short line.
-fn named(name: &str) -> Result<&str, Refused> {
+pub fn named(name: &str) -> Result<&str, Refused> {
   let name = name.trim();
   let fits = !name.is_empty()
     && name.chars().count() <= policy().guest_name_most

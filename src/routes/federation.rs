@@ -25,7 +25,7 @@ use super::{Refusal, code, read, store as failed};
 use crate::federation::intake::{self, NotTaken};
 use crate::federation::talks::{self, Pipe};
 use crate::federation::{Federation, store};
-use crate::group_talk::{links, mesh};
+use crate::group_talk::{links, mesh, outside};
 use crate::now_ms;
 use crate::receiver::Receiver;
 
@@ -325,6 +325,7 @@ async fn talk_join(
   let outside = match bound {
     Some(chat) => Some(json!({
       "chat": chat,
+      "title": outside::title_of(&receiver, chat).await.map_err(failed)?,
       "providers": links::messengers(&receiver, chat).await.map_err(|why| failed(crate::Fault::new(format!("{why:?}"))))?,
     })),
     None => None,

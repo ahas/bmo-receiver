@@ -316,6 +316,28 @@ pub async fn come(receiver: &Receiver, account: i64, code: &str) -> Result<RoomI
   Ok(room)
 }
 
+/// A code into the room given by a member of this server that may invite, for one who may invite in turn: the
+/// people of the server that comes in bring their own.
+pub async fn code_of_member(receiver: &Receiver, room: RoomId, hours: u32) -> Result<String, Unmade> {
+  let federation = federation(receiver)?;
+  let known = known(receiver, room).await?;
+  let inviter = known.state.members.keys().find_map(|member| match member.local() {
+    Local::Account(inviter)
+      if *member.server() == federation.name
+        && known.state.permissions(member).contains(&Permission::Invite) =>
+    {
+      Some(*inviter)
+    }
+    _ => None,
+  });
+  let mut grants: BTreeSet<Permission> = INVITED.into();
+  grants.insert(Permission::Invite);
+  let (code, ..) =
+    invite_code(receiver, room, inviter.ok_or(NotTaken::Denied)?, Some(grants), hours).await?;
+
+  Ok(code)
+}
+
 /// `account`, a person of this server, made a member of a room this server is in, on a code one of its own
 /// members may give.
 pub async fn take_in(receiver: &Receiver, room: RoomId, account: i64) -> Result<(), Unmade> {
@@ -327,16 +349,7 @@ pub async fn take_in(receiver: &Receiver, room: RoomId, account: i64) -> Result<
     return Ok(());
   }
 
-  let inviter = known.state.members.keys().find_map(|member| match member.local() {
-    Local::Account(inviter)
-      if *member.server() == federation.name
-        && known.state.permissions(member).contains(&Permission::Invite) =>
-    {
-      Some(*inviter)
-    }
-    _ => None,
-  });
-  let (code, ..) = invite_code(receiver, room, inviter.ok_or(NotTaken::Denied)?, None, 1).await?;
+  let code = code_of_member(receiver, room, 1).await?;
 
   come(receiver, account, &code).await?;
   profiles::offer(receiver, room, account).await?;

@@ -1357,7 +1357,8 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
     && !providers.iter().any(|key| key == Road::Federation.key())
     && crate::group_talk::outside::speaks_on(db, chat_id, &delivery.said_by).await
   {
-    providers.push(Road::Federation.key().to_owned());
+    // The other servers are told before the messenger, whose copy they must know for one.
+    providers.insert(0, Road::Federation.key().to_owned());
   }
 
   for key in providers {
