@@ -218,7 +218,11 @@ async fn a_seat_is_changed_by_its_own_account_alone_and_one_leaving_leaves_the_r
   assert_eq!(ari["agentName"], AGENT);
   assert_eq!(ari["owner"], "Dana");
 
-  let person = theirs["groupTalk"]["seats"].as_array().unwrap().iter().find(|seat| seat["name"] == "Evan");
+  let person = theirs["groupTalk"]["seats"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|seat| seat["name"] == "Evan");
 
   assert_eq!(person.unwrap()["account"], json!(GUEST));
 
