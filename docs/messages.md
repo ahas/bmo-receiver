@@ -456,6 +456,10 @@ one person stands beside it unchanged, and a room holds only one of the two.
   speak offered after it.
 - **What comes while a talk's session is opened goes into its first send** (the agency's `docs/agent-control.md`),
   and the paragraphs pushed meanwhile say the turn line once.
+- **The screens are told who cannot answer,** from a failed round until one succeeds (`unable`).
+- **A talk that ends puts its session to rest** (the agency's `docs/supervisors.md`, 「The live talk's own
+  session」), once the end has been handed on; a silent one that only gave the room back does not. A session that
+  cannot answer is asked no summary.
 
 ## Where the work stands
 

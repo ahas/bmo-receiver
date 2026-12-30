@@ -75,6 +75,7 @@ fn shape(receiver: &Receiver, room: i64, own: u32) -> Value {
         "muted": seat.muted,
         "deafened": seat.deafened,
         "mine": seat.id == own,
+        "unable": seat.agent.as_ref().is_some_and(|agent| receiver.talk_lanes().unable(room, agent)),
       })
     })
     .collect();
@@ -87,6 +88,7 @@ fn shape(receiver: &Receiver, room: i64, own: u32) -> Value {
       "muted": far.theirs.muted,
       "deafened": far.theirs.deafened,
       "mine": false,
+      "unable": far.theirs.unable,
     })
   }));
 

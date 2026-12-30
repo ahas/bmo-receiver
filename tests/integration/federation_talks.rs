@@ -464,6 +464,7 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
       account: Some(second.account),
       agent: supervisor.agent.clone(),
       owner: None,
+      unable: false,
       called: Vec::new(),
       forwardness: None,
       muted: true,

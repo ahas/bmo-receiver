@@ -2355,13 +2355,22 @@
           "rounds": {
             "items": true,
             "type": "array"
+          },
+          "unable": {
+            "default": [],
+            "description": "The supervisors whose live talk cannot answer now.",
+            "items": {
+              "$ref": "#/components/schemas/Unable"
+            },
+            "type": "array"
           }
         },
         "required": [
           "at",
           "rounds",
           "compacting",
-          "queued"
+          "queued",
+          "unable"
         ],
         "type": "object"
       },
@@ -5353,6 +5362,23 @@
         "required": [
           "owner",
           "text"
+        ],
+        "type": "object"
+      },
+      "Unable": {
+        "description": "A supervisor whose live talk in a room cannot answer now.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "chatId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chatId",
+          "agent"
         ],
         "type": "object"
       },

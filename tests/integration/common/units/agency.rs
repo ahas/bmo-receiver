@@ -178,6 +178,8 @@ pub struct StandInAgency {
   pub picker_held: tokio::sync::watch::Sender<bool>,
   // Every session it was asked to end, in order.
   pub ends: Mutex<Vec<String>>,
+  /// Every session it was asked to put to rest, in order.
+  pub rests: Mutex<Vec<String>>,
   /// The events it keeps, as its page of kept events answers them.
   pub kept: Mutex<Vec<Event>>,
   /// The streams it opens in their order where a test scripts them: each carries its events and then ends, as a
@@ -263,6 +265,7 @@ impl StandInAgency {
       picks: Mutex::default(),
       picker_held: Default::default(),
       ends: Mutex::default(),
+      rests: Mutex::default(),
       kept: Mutex::default(),
       streams: Mutex::default(),
       outputs: Mutex::default(),
@@ -313,6 +316,11 @@ impl StandInAgency {
   /// The events it keeps once its output is next read, replacing those it keeps now.
   pub fn keeping_after_output(&self, events: Vec<Event>) {
     *self.kept_after_output.lock().unwrap() = Some(events);
+  }
+
+  /// Every session it was asked to put to rest, in order.
+  pub fn rested(&self) -> Vec<String> {
+    self.rests.lock().unwrap().clone()
   }
 
   /// Every session it was asked to end, in order.
@@ -729,6 +737,11 @@ impl Agency for StandInAgency {
       standing.let_go();
     }
 
+    Box::pin(async { Ok(()) })
+  }
+
+  fn rest_session<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
+    self.rests.lock().unwrap().push(session.to_owned());
     Box::pin(async { Ok(()) })
   }
 

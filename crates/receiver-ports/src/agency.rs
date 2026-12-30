@@ -754,6 +754,9 @@ pub trait Agency: Send + Sync {
 
   fn end<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
+  /// A live talk's session put to rest: the agency takes its program down a while after, the session kept.
+  fn rest_session<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
+
   /// Every session the agency keeps.
   fn sessions(&self) -> BoxFuture<'_, Answer<Vec<Session>>>;
 
@@ -1157,6 +1160,12 @@ impl Agency for HttpAgency {
 
   fn end<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async move { self.caller.without(Method::DELETE, &["sessions", session]).await })
+  }
+
+  fn rest_session<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(
+      async move { self.caller.done(Method::POST, &["sessions", session, "rests"], &Nothing {}).await },
+    )
   }
 
   fn sessions(&self) -> BoxFuture<'_, Answer<Vec<Session>>> {

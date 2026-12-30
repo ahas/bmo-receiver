@@ -584,11 +584,33 @@ impl Lanes {
     self.held().of(room, agent).is_some_and(|apart| apart.missed || !apart.told)
   }
 
+  /// Whether `agent`'s talk in the room cannot answer now: a round of it failed and none has succeeded since.
+  pub fn unable(&self, room: i64, agent: &str) -> bool {
+    self.held().of(room, agent).is_some_and(|apart| apart.unable && !apart.closing)
+  }
+
+  // The supervisors whose talk in the room cannot answer now.
+  fn unable_in(&self, room: i64) -> Vec<String> {
+    let held = self.held();
+    let theirs = held
+      .lanes
+      .iter()
+      .filter(|((of, _), apart)| *of == room && apart.unable && !apart.closing);
+
+    theirs.map(|((_, agent), _)| agent.clone()).collect()
+  }
+
   // The try after the failure numbered `failures` taken up, where it is still the one waited on.
   fn due(&self, room: i64, agent: &str, talk: u64, failures: u32) -> Due {
     let mut held = self.held();
     let waited = |apart: &&mut Apart| apart.talk == talk && apart.retrying == Some(failures);
     let Some(apart) = held.of_mut(room, agent).filter(waited) else { return Due::Never };
+
+    // Its talk is over, so no session is opened under its wind-down.
+    if apart.closing && apart.resting {
+      apart.retrying = None;
+      return Due::Never;
+    }
 
     // A talk of one is tried at once though its web let it go, as its reconnect finds the lane either way.
     if apart.closing && apart.grouped {
@@ -668,6 +690,7 @@ struct Ending {
   unheard: bool,
   first: Option<i64>,
   fallen: bool,
+  unable: bool,
 }
 
 impl Ending {
@@ -680,6 +703,7 @@ impl Ending {
       unheard: apart.unheard,
       first: apart.first,
       fallen: apart.fallen,
+      unable: apart.unable,
     }
   }
 }
@@ -760,6 +784,24 @@ pub fn standing(receiver: &Receiver, now: i64) -> usize {
   rooms.len()
 }
 
+/// What the screens are told of the room's supervisors that cannot answer now.
+pub fn told_unable(receiver: &Receiver, room: i64) {
+  receiver.news().unable(room, &receiver.talk_lanes().unable_in(room));
+}
+
+// The talk's session asked to rest, where no talk of `agent`'s stands in the room again.
+async fn rest(receiver: &Receiver, room: i64, agent: &str) {
+  if receiver.talk_lanes().held().of(room, agent).is_some() {
+    return;
+  }
+
+  let session = Lane::live(agent, room).key();
+
+  if let Err(why) = receiver.units().agency.rest_session(&session).await {
+    eprintln!("chat {room}: {agent}'s talk session was not put to rest: {why}");
+  }
+}
+
 /// A talk opened in the room with `agent`, named by its web as begun at `since`: answered apart where its settings say so, its session made ready at once
 /// by a round that says nothing.
 pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, speaker: i64) {
@@ -778,7 +820,11 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
     spawn_wind_down(receiver.clone(), room, before, ending);
   }
 
-  let talk = match lanes.stand(room, agent, since, setup, speaker) {
+  let stood = lanes.stand(room, agent, since, setup, speaker);
+
+  told_unable(receiver, room);
+
+  let talk = match stood {
     Stood::New(talk) => talk,
     Stood::Again(talk, taken) => {
       reopened(receiver, room, agent).await;
@@ -1232,6 +1278,8 @@ fn closed_one(receiver: &Receiver, room: i64, agent: String, wait: Duration) {
   let Some((talk, close)) = receiver.talk_lanes().closing(room, &agent) else { return };
   let receiver = receiver.clone();
 
+  told_unable(&receiver, room);
+
   tokio::spawn(async move {
     tokio::time::sleep(wait).await;
 
@@ -1241,6 +1289,7 @@ fn closed_one(receiver: &Receiver, room: i64, agent: String, wait: Duration) {
 
     wind_down(&receiver, room, &agent, ending).await;
     lanes.gone(room, &agent, talk);
+    rest(&receiver, room, &agent).await;
   });
 }
 
@@ -1255,8 +1304,10 @@ async fn closed_now(receiver: &Receiver, room: i64) {
       continue;
     };
 
+    told_unable(receiver, room);
     wind_down(receiver, room, &agent, ending).await;
     lanes.gone(room, &agent, talk);
+    rest(receiver, room, &agent).await;
   }
 }
 
@@ -1289,12 +1340,15 @@ pub fn idle_clock(receiver: Receiver, room: i64, agent: &str, talk: u64, taken: 
 }
 
 fn spawn_wind_down(receiver: Receiver, room: i64, agent: String, ending: Ending) {
-  tokio::spawn(async move { wind_down(&receiver, room, &agent, ending).await });
+  tokio::spawn(async move {
+    wind_down(&receiver, room, &agent, ending).await;
+    rest(&receiver, room, &agent).await;
+  });
 }
 
 // The end of a talk in its one order: the round working is waited on, the words it did not read go to the working
-// lane, and the working session is told what was said. The talk's session is left to rest, which asks nothing of
-// the agency.
+// lane, and the working session is told what was said. Where the talk is over, not merely idle, its session is
+// asked to rest after this.
 async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) {
   let Some(runner) = receiver.runner() else { return };
   let Some(talking) = runner.lane(&Lane::live(agent, room).key()) else { return };
@@ -1305,6 +1359,9 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
   }
 
   let lanes = receiver.talk_lanes();
+
+  // A session that cannot answer is asked no summary.
+  let unable = lanes.held().of(room, agent).map_or(ending.unable, |apart| apart.unable);
 
   // The words the talk did not read, which nothing reports as answered there.
   let handed_on;
@@ -1351,7 +1408,10 @@ async fn wind_down(receiver: &Receiver, room: i64, agent: &str, ending: Ending) 
   }
 
   if tells && sums {
-    let summary = talking.talk_summary(room, &policy().summary_ask).await;
+    let summary = match unable {
+      true => None,
+      false => talking.talk_summary(room, &policy().summary_ask).await,
+    };
     let summed = summary.is_some();
 
     match handed_over(receiver, room, agent, ending.first, summary, &handed_on).await {

@@ -60,6 +60,9 @@ pub struct Theirs {
   /// False where the server's word carries none.
   #[serde(default)]
   pub deafened: bool,
+  /// Whether the supervisor's talk there cannot answer now; absent from a server of an earlier release.
+  #[serde(default)]
+  pub unable: bool,
 }
 
 /// The words a person of the sending server is saying now.
@@ -1519,6 +1522,7 @@ async fn tell(receiver: &Receiver, chat: i64) {
       forwardness,
       muted: seat.muted,
       deafened: seat.deafened,
+      unable: seat.agent.as_ref().is_some_and(|agent| receiver.talk_lanes().unable(chat, agent)),
     });
   }
 

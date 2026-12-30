@@ -3985,6 +3985,11 @@ export interface components {
             compacting: components["schemas"]["Compacting"][];
             queued: components["schemas"]["QueuedMessage"][];
             rounds: unknown[];
+            /**
+             * @description The supervisors whose live talk cannot answer now.
+             * @default []
+             */
+            unable: components["schemas"]["Unable"][];
         };
         /** @description A member's rights as they now stand, answered after a grant. */
         MemberGrants: {
@@ -5178,6 +5183,12 @@ export interface components {
         TalkMessage: {
             owner: boolean;
             text: string;
+        };
+        /** @description A supervisor whose live talk in a room cannot answer now. */
+        Unable: {
+            agent: string;
+            /** Format: int64 */
+            chatId: number;
         };
         /**
          * @description One file of a message that a chat service did not take: the name the person wrote for it and the file's

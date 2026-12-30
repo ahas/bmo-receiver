@@ -465,7 +465,8 @@ at those moments and tells the brain of a fold it asks of the session itself.
 - **The talk's lane takes no replacement, handoff, forced reset or cache warming.** A talk left by its web is held
   for the grace time, or longer where its connection was lost, a silent one gives the room back after the idle time
   (`policy/chat-round.toml`, `live_lane`), and a talk's session that fails twice in a row leaves the talk of one
-  to the working lane.
+  to the working lane. A talk that ends asks the agency to rest its session; one that only gave the room back
+  does not.
 - **A failed round keeps its words for the next try** (`docs/messages.md`, 「A talk session that cannot answer」).
 
 ## A room with a program of its own

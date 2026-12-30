@@ -822,6 +822,15 @@ async fn words_a_failing_talk_session_could_not_take_are_answered_in_one_send_on
     talk.part(&mine, number, words).await;
   }
 
+  let shown = async || {
+    let path = format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}");
+    let (_, state) = get(&talk.front, &path).await;
+    let seats = state["groupTalk"]["seats"].as_array().unwrap();
+
+    seats.iter().find(|seat| seat["agentName"] == AGENT).unwrap()["unable"].clone()
+  };
+
+  assert_eq!(shown().await, json!(true));
   until("the third try", || tried() == 3).await;
 
   let third = talk.carried(AGENT, "").pop().unwrap();
@@ -840,6 +849,7 @@ async fn words_a_failing_talk_session_could_not_take_are_answered_in_one_send_on
 
   assert_eq!(answering.matches(TURN).count(), 1, "{answering}");
   assert_eq!(tried(), 4);
+  assert_eq!(shown().await, json!(false));
 
   let elsewhere: Vec<_> = talk
     .session
@@ -867,10 +877,18 @@ async fn a_talk_that_ended_is_not_tried_again() {
 
   let removed = json!({ "account": OWNERS_ACCOUNT, "removed": true });
 
+  for (number, words) in (1..).zip(CALLS) {
+    talk.part(&mine, number, words).await;
+  }
+
   put(&talk.front, &talk.seat_path(&mine, ari), removed).await;
   until("the seat given up", || lanes.standing_in(ROOM, AGENT).is_none()).await;
+  until("its session put to rest", || {
+    talk.front.standing.agency.rested() == [format!("{AGENT}@live-{ROOM}")]
+  })
+  .await;
   tokio::time::sleep(retry * 2).await;
   talk.rests().await;
 
-  assert_eq!(talk.carried(AGENT, "").len(), 2);
+  assert!(talk.carried(AGENT, "The talk is over").is_empty(), "no summary is asked of it");
 }

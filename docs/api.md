@@ -814,7 +814,8 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 The behaviour is `docs/messages.md`'s 「The talk of several」. A seat is
 `{seat, name, agentName, account, owner, guest, muted, deafened, out, mine}`: `account` a person's own, `owner` the
 name of the person whose supervisor it is, `guest` true for one come by link, `deafened` true for a person who hears
-nothing of the talk. Another server's seat is `{seat, name, agentName, owner, muted, deafened, out, mine, server}`,
+nothing of the talk, and
+`unable` while a supervisor's talk cannot answer. Another server's seat is `{seat, name, agentName, owner, muted, deafened, out, unable, mine, server}`,
 and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-off` or `voiceless`.
 
 | Route | Body | Answers |
@@ -824,14 +825,14 @@ and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-
 | `POST /rooms/{roomId}/group-talks/{talkId}/seats` | `account`, `name` | as the opening |
 | `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `muted?`, `deafened?` (a person's seat), `removed?` (a supervisor's seat) | `groupTalk`; with none of the three, the seat's web still there. `not-own-seat`; `no-talk` where a person's seat is no longer held, which the web answers by joining again |
 | `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `lost?`, `chosen?` (its person asked to leave) | nothing; a person's seat left, at once or once a lost connection is waited for no longer. The last person's `chosen` leaving ends the talk at once |
-| `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=` | a websocket, of a person's seat by its own account | both ways. Binary: the speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit mono samples; the number's highest bit says the frame carries a voice, as its sender marked it, and the number is in the bits below; the seat and number a sender states are replaced, its mark kept. Text from the seat: `{words}`, what its person is saying now, empty once nothing. Text to the seat: `{seat, words}` as what a seat is saying changes, its own included, `{seat, messageId, on}` as a supervisor's line starts and stops sounding, and `{seats: [{seat, muted, deafened}], speaking: [seat]}` whenever who sits, who is muted or deafened or which people are heard changes |
+| `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=` | a websocket, of a person's seat by its own account | both ways. Binary: the speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit mono samples; the number's highest bit says the frame carries a voice, as its sender marked it, and the number is in the bits below; the seat and number a sender states are replaced, its mark kept. Text from the seat: `{words}`, what its person is saying now, empty once nothing. Text to the seat: `{seat, words}` as what a seat is saying changes, its own included, `{seat, messageId, on}` as a supervisor's line starts and stops sounding, and `{seats: [{seat, muted, deafened, unable}], speaking: [seat]}` whenever who sits, who is muted or deafened, who cannot answer or which people are heard changes |
 | `POST /rooms/{roomId}/group-talks/{talkId}/invites` | `account`, `address?` (the console's own) | `messageId`, the invitation, a message of kind `live-invite` whose line is `{code, fields: {talkId, name, server?}}`; `link` as `{linkId, token}` in a room with an outside messenger, else null. `not-seated`, `address-required` |
 | `POST /rooms/{roomId}/live-invites/{messageId}/seats` | `account`, `name` | as the opening; `no-talk` once the talk the invitation names is over |
 | `POST /rooms/{roomId}/group-talks/{talkId}/links` | `account` | `linkId` and `token`; the page a guest opens is the console's `/talk/{token}`. `not-seated` |
 | `DELETE /rooms/{roomId}/group-talks/{talkId}/links/{linkId}` | `account` | nothing; `no-link` |
 
 A guest's routes are a console's own, relayed for someone with no account. The seat's secret goes in the
-`talk-seat` header, and a guest's `groupTalk` is `{talkId, seats: [{seat, name, supervisor, muted, deafened, mine}]}`.
+`talk-seat` header, and a guest's `groupTalk` is `{talkId, seats: [{seat, name, supervisor, muted, deafened, mine, unable}]}`.
 
 | Route | Body | Answers |
 |---|---|---|
@@ -1029,7 +1030,7 @@ A guest's routes are a console's own, relayed for someone with no account. The s
 |---|---|---|
 | `GET /events` | `after`, `run`, `kinds`, `roomId` | a server-sent stream |
 | `POST /events` | `kind`, `data` | 204, the event published |
-| `GET /live` | | the live board: `at`, `rounds`, `compacting`, `queued` |
+| `GET /live` | | the live board: `at`, `rounds`, `compacting`, `queued`, and `unable`, a `{chatId, agent}` for each supervisor whose live talk cannot answer |
 
 - **The stream** opens with `event: run`, replays the ring of the last 500 events after the cursor, a reader
   naming no run being handed none and starting at the present, then the picture and each working round's present

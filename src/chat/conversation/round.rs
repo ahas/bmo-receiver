@@ -568,6 +568,7 @@ impl Conversations {
       let words = !record.took.is_empty() || !pushed.is_empty();
 
       receiver.talk_lanes().answered(chat_id, self.agent(), words);
+      crate::chat::talk_lane::told_unable(&receiver, chat_id);
     }
 
     // The session answered what the round took, whether or not it was ever seen to take it.

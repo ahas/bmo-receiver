@@ -2156,6 +2156,17 @@ pub struct Live {
   pub rounds: Vec<Value>,
   pub compacting: Vec<Compacting>,
   pub queued: Vec<QueuedMessage>,
+  /// The supervisors whose live talk cannot answer now.
+  #[serde(default)]
+  pub unable: Vec<Unable>,
+}
+
+/// A supervisor whose live talk in a room cannot answer now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Unable {
+  pub chat_id: i64,
+  pub agent: String,
 }
 
 /// A room whose session is folding.

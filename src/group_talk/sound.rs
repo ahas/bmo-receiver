@@ -410,11 +410,15 @@ pub fn standing(receiver: &Receiver, room: i64) -> Option<String> {
     .seats
     .iter()
     .filter(|seat| !seat.out)
-    .map(|seat| (seat.id, seat.muted, seat.deafened))
-    .chain(far.iter().map(|far| (far.seat, far.theirs.muted, far.theirs.deafened)))
-    .map(
-      |(seat, muted, deafened)| serde_json::json!({ "seat": seat, "muted": muted, "deafened": deafened }),
-    )
+    .map(|seat| {
+      let unable = seat.agent.as_ref().is_some_and(|agent| receiver.talk_lanes().unable(room, agent));
+
+      (seat.id, seat.muted, seat.deafened, unable)
+    })
+    .chain(far.iter().map(|far| (far.seat, far.theirs.muted, far.theirs.deafened, far.theirs.unable)))
+    .map(|(seat, muted, deafened, unable)| {
+      serde_json::json!({ "seat": seat, "muted": muted, "deafened": deafened, "unable": unable })
+    })
     .collect();
 
   Some(serde_json::json!({ "seats": seats, "speaking": speaking }).to_string())

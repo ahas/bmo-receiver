@@ -913,7 +913,8 @@ and `external` otherwise.
     The ring is there so a screen whose stream dropped picks up where it was, so a cursor is read only against
     the run it was taken in: one from another run is handed the whole ring, and a reader naming no run has
     nothing to pick up and starts at the present, with no replay;
-  - `event: live` with the picture as it stands, after the replay and with no id;
+  - `event: live` with the picture as it stands, after the replay and with no id; it names in `unable` the
+    supervisors whose live talk cannot answer;
   - the present picture of each round that works (`run-progress`), which stands until the round ends or a newer
     one takes its place: a reader starting at the present is handed every one after the picture, which names
     their rounds; a reader with a cursor is handed, ahead of the replay, those after its cursor that the ring no

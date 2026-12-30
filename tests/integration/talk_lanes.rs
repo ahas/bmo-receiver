@@ -621,6 +621,7 @@ async fn a_reconnect_goes_on_the_same_talk_and_a_lost_one_does_not_keep_the_room
 
   assert_eq!(talk.handed("said after the reconnect"), [LIVE]);
   assert_eq!(talk.handed(OPENS).len(), 1, "no second opening");
+  assert!(talk.front.standing.agency.rested().is_empty(), "a talk that goes on is not put to rest");
 
   // Never closed: once nothing is heard for the idle span, what is written goes on to the working session.
   let talk = talking(answering(), apart(), HELD, SOON).await;
@@ -671,7 +672,8 @@ async fn a_talk_s_end_hands_its_summary_over_once_and_leaves_its_session_resting
   assert!(talk.handed(AGAIN).is_empty(), "the ask to sum up opens nothing");
   talk.rests().await;
   assert_eq!(talk.rows().await.len(), 1);
-  assert!(talk.front.standing.agency.ended().is_empty(), "the session rests");
+  assert!(talk.front.standing.agency.ended().is_empty(), "the session is kept");
+  until("the session put to rest", || talk.front.standing.agency.rested() == [LIVE]).await;
 
   // The next talk of a session kept is told only what passed since.
   let receiver = talk.front.receiver();
@@ -680,6 +682,32 @@ async fn a_talk_s_end_hands_its_summary_over_once_and_leaves_its_session_resting
   talk.open().await;
   talk.reaches(AGAIN).await;
   assert_eq!(talk.handed(OPENS).len(), 1);
+}
+
+#[tokio::test]
+async fn an_idle_talk_is_put_to_rest_only_once_it_ends() {
+  let talk = talking(answering(), apart(), SOON, SOON).await;
+  let receiver = talk.front.receiver();
+
+  talk.open().await;
+  until("the room handed back", || !receiver.talk_lanes().answers(ROOM, AGENT)).await;
+  talk.rests().await;
+  assert!(talk.front.standing.agency.rested().is_empty(), "its web still holds the talk");
+
+  talk.close().await;
+  until("the session put to rest", || talk.front.standing.agency.rested() == [LIVE]).await;
+}
+
+#[tokio::test]
+async fn a_talk_that_cannot_answer_is_shown_so_until_the_working_session_answers() {
+  let (talk, events) = talking_on_screen(answering().failing_at("@live-")).await;
+  let unable = || events.picture()["unable"].clone();
+
+  talk.open().await;
+  until("the talk shown unable", || unable() == json!([{ "chatId": ROOM, "agent": AGENT }])).await;
+  talk.part(1, "are you there").await;
+  talk.reaches("are you there").await;
+  until("the mark let go", || unable() == json!([])).await;
 }
 
 #[tokio::test]

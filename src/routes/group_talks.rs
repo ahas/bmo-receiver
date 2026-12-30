@@ -83,7 +83,9 @@ fn account_of(writable: &WritableRoom) -> Result<i64, Refusal> {
     .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "account is required"))
 }
 
-fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
+fn shape(receiver: &Receiver, room: i64, talk: &Talk, far: &[Far], account: i64) -> Value {
+  let unable =
+    |agent: &Option<String>| agent.as_ref().is_some_and(|agent| receiver.talk_lanes().unable(room, agent));
   let mut seats: Vec<Value> = talk
     .seats
     .iter()
@@ -105,6 +107,7 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
         "muted": seat.muted,
         "deafened": seat.deafened,
         "out": seat.out,
+        "unable": unable(&seat.agent),
         "mine": seat.account == Some(account),
       })
     })
@@ -119,6 +122,7 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
       "muted": far.theirs.muted,
       "deafened": far.theirs.deafened,
       "out": false,
+      "unable": far.theirs.unable,
       "mine": false,
       "server": far.server.to_string(),
     })
@@ -139,7 +143,7 @@ pub(super) async fn joined(receiver: &Receiver, room: i64, account: i64, joined:
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
     "silenceMs": CHAT_ROUND.group_lane.silence_ms,
     "patienceMs": CHAT_ROUND.group_lane.patience_ms,
-    "groupTalk": shape(&joined.state, &receiver.group_talks().far(room), account),
+    "groupTalk": shape(receiver, room, &joined.state, &receiver.group_talks().far(room), account),
   }))
 }
 
@@ -155,7 +159,7 @@ pub async fn state(State(served): State<Served>, Path(room): Path<i64>, raw: Raw
 
   if let Some(talk) = receiver.group_talks().state(room) {
     return answered(
-      json!({ "groupTalk": shape(&talk, &receiver.group_talks().far(room), account), "opens": false }),
+      json!({ "groupTalk": shape(&receiver, room, &talk, &receiver.group_talks().far(room), account), "opens": false }),
     );
   }
 
@@ -227,7 +231,9 @@ pub async fn change(
     .live_talks()
     .touch(&group_talk::talk_name(room, talk, seat), account, crate::now_ms());
 
-  answered(json!({ "groupTalk": shape(&state, &receiver.group_talks().far(room), account) }))
+  answered(
+    json!({ "groupTalk": shape(&receiver, room, &state, &receiver.group_talks().far(room), account) }),
+  )
 }
 
 /// `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}`: `account`, `lost?` and `chosen?`, the account's

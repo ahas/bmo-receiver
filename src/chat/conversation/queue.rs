@@ -445,7 +445,11 @@ impl Conversations {
 
     let receiver = self.receiver();
 
-    match receiver.talk_lanes().failed(chat_id, self.agent(), !words.is_empty()) {
+    let next = receiver.talk_lanes().failed(chat_id, self.agent(), !words.is_empty());
+
+    talk_lane::told_unable(&receiver, chat_id);
+
+    match next {
       Some(Next::Retry {
         talk,
         failures,

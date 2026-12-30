@@ -238,10 +238,13 @@ pub trait News: Send + Sync {
 
   fn think_rounds(&self, _chat_id: i64, _on: bool) {}
 
+  /// The supervisors whose talk in the room cannot answer now, all of them.
+  fn unable(&self, _chat_id: i64, _agents: &[String]) {}
+
   fn end_round(&self, _id: u64) {}
 
   fn picture(&self) -> Value {
-    json!({ "at": now_ms() / 1000, "rounds": [], "compacting": [], "queued": [] })
+    json!({ "at": now_ms() / 1000, "rounds": [], "compacting": [], "queued": [], "unable": [] })
   }
 
   fn held(&self) -> Vec<Value> {

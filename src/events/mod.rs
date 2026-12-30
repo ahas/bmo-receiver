@@ -46,6 +46,8 @@ struct Hub {
   compacting: std::collections::BTreeMap<i64, i64>,
   // The last message each room queued for a round of this process's that no round has taken yet.
   queued: std::collections::BTreeMap<i64, Value>,
+  // The supervisors whose talk in a room cannot answer now.
+  unable: std::collections::BTreeMap<i64, Vec<String>>,
   // The events that stand for a screen connecting later, by the slot their publisher names.
   standing: std::collections::BTreeMap<u64, Value>,
   // What stands of the present, a typing mark or a presence, by the key its teller names: told with no id and
@@ -75,6 +77,7 @@ impl Events {
         next_round: 1,
         compacting: std::collections::BTreeMap::new(),
         queued: std::collections::BTreeMap::new(),
+        unable: std::collections::BTreeMap::new(),
         standing: std::collections::BTreeMap::new(),
         present: std::collections::BTreeMap::new(),
         listeners: Vec::new(),
@@ -246,6 +249,23 @@ impl Events {
     }
   }
 
+  /// The supervisors whose talk in the room cannot answer now; the picture goes out again where they changed.
+  pub fn unable(&self, chat_id: i64, agents: &[String]) {
+    let mut hub = self.hub();
+    let mut agents = agents.to_vec();
+
+    agents.sort();
+
+    let before = match agents.is_empty() {
+      true => hub.unable.remove(&chat_id),
+      false => hub.unable.insert(chat_id, agents.clone()),
+    };
+
+    if before.unwrap_or_default() != agents {
+      hub.redraw();
+    }
+  }
+
   /// A round of this process's own over.
   pub fn end_round(&self, id: u64) {
     self.let_go(|hub| hub.rounds.remove(&id).is_some());
@@ -284,8 +304,9 @@ impl Events {
   pub fn forget_room(&self, chat_id: i64) {
     self.let_go(|hub| {
       let folding = hub.compacting.remove(&chat_id).is_some();
+      let unable = hub.unable.remove(&chat_id).is_some();
 
-      hub.queued.remove(&chat_id).is_some() || folding
+      hub.queued.remove(&chat_id).is_some() || folding || unable
     });
   }
 
@@ -422,12 +443,18 @@ impl Hub {
       .iter()
       .map(|(chat, since)| json!({ "chatId": chat, "since": since }))
       .collect();
+    let unable: Vec<Value> = self
+      .unable
+      .iter()
+      .flat_map(|(chat, agents)| agents.iter().map(move |agent| json!({ "chatId": chat, "agent": agent })))
+      .collect();
 
     json!({
       "at": now_ms() / 1000,
       "rounds": self.rounds.values().cloned().collect::<Vec<_>>(),
       "compacting": folds,
       "queued": self.queued.values().cloned().collect::<Vec<_>>(),
+      "unable": unable,
     })
   }
 
@@ -644,6 +671,10 @@ impl News for Events {
 
   fn think_rounds(&self, chat_id: i64, on: bool) {
     self.think_rounds(chat_id, on)
+  }
+
+  fn unable(&self, chat_id: i64, agents: &[String]) {
+    self.unable(chat_id, agents)
   }
 
   fn end_round(&self, id: u64) {
