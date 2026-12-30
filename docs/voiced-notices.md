@@ -513,8 +513,8 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   voice mark, stays written and is carried on as text. A stop of the service waits for a sound under way.
 - **A line of a talk of several stands first too,** whatever road answers the room: a supervisor seated in the room's
   talk answers `speak` at once, the talk hears the sound as it is made, and the room's providers are carried the voice
-  note once it is whole. A provider that does not take it is named in the journal, not to the caller. The other
-  servers of the talk are carried the words at once, and no sound after them.
+  note once it is whole. The other servers of
+  the talk are carried the words at once, and no sound after them.
 - **On every other road the words are spoken as the note goes out,** since such a road takes a voice note only with
   its sound.
 - **In a live talk the live voice says it.** Where the room holds a live talk of the agent's (`docs/api.md`, 「The live

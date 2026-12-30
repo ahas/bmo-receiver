@@ -657,7 +657,7 @@ async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_c
   let session = format!("{AGENT}@live-{}", ann.room);
   let asker =
     json!({ "room": ann.room, "agentName": AGENT, "session": session, "by": format!("chat:{}", ann.room) });
-  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": words } });
+  let body = json!({ "asker": asker.clone(), "tool": "speak", "input": { "text": words } });
   let ear = bea.ear();
   let (status, answer) = post(&ann.on, "/sends", body).await;
 
@@ -686,7 +686,20 @@ async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_c
 
   assert_eq!(counted(&bea.on, cut).await, 1);
   until("the making stopped where it was made", || !voice.stopped().is_empty()).await;
-  tokio::time::sleep(SOON * 3).await;
+  ann.on.receiver.sends().done().await;
   ann.on.delivers().await;
   assert_eq!(bea.transcribed(words).await, 1);
+
+  // A line whose sound is made to its end goes no second time either.
+  let whole = "The harbour office opens after lunch.";
+
+  *voice.state.lock().unwrap() = "done".to_owned();
+
+  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": whole } });
+  let (status, answer) = post(&ann.on, "/sends", body).await;
+
+  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  ann.on.receiver.sends().done().await;
+  ann.on.delivers().await;
+  assert_eq!(bea.transcribed(whole).await, 1);
 }
