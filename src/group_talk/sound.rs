@@ -377,8 +377,8 @@ pub fn purge(receiver: &Receiver, room: i64, seat: u32) {
   });
 }
 
-/// Who sits in the room's talk here and on the other servers, who of them is muted, and which people are being
-/// heard: what a seat's socket is told whenever it changes.
+/// Who sits in the room's talk here and on the other servers, who of them is muted or deafened, and which people
+/// are being heard: what a seat's socket is told whenever it changes.
 pub fn standing(receiver: &Receiver, room: i64) -> Option<String> {
   let state = receiver.group_talks().state(room)?;
   let (far, far_heard) =
@@ -396,9 +396,11 @@ pub fn standing(receiver: &Receiver, room: i64) -> Option<String> {
     .seats
     .iter()
     .filter(|seat| !seat.out)
-    .map(|seat| (seat.id, seat.muted))
-    .chain(far.iter().map(|far| (far.seat, far.theirs.muted)))
-    .map(|(seat, muted)| serde_json::json!({ "seat": seat, "muted": muted }))
+    .map(|seat| (seat.id, seat.muted, seat.deafened))
+    .chain(far.iter().map(|far| (far.seat, far.theirs.muted, far.theirs.deafened)))
+    .map(
+      |(seat, muted, deafened)| serde_json::json!({ "seat": seat, "muted": muted, "deafened": deafened }),
+    )
     .collect();
 
   Some(serde_json::json!({ "seats": seats, "speaking": speaking }).to_string())

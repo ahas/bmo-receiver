@@ -218,12 +218,22 @@ async fn a_guest_speaks_on_its_own_seat_and_reaches_no_other() {
     StatusCode::OK
   );
 
-  // Another seat, with the guest's own secret.
   let secret = guest["secret"].as_str().unwrap();
+  let own = format!("/talk-links/{token}/seats/{}", guest["seat"]);
+  let deafened = json!({ "deafened": true });
+  let (status, answer) = asked(&on, Method::PUT, &own, secret, deafened.clone()).await;
+  let seats = answer["groupTalk"]["seats"].as_array().unwrap_or_else(|| panic!("{status} {answer}"));
+  let deaf: Vec<&Value> = seats.iter().filter(|seat| seat["deafened"] == true).collect();
+
+  assert_eq!(deaf.len(), 1, "{answer}");
+  assert_eq!((&deaf[0]["seat"], &deaf[0]["muted"]), (&guest["seat"], &json!(false)), "{answer}");
+
+  // Another seat, with the guest's own secret.
   let other = format!("/talk-links/{token}/seats/{}", open["seat"]);
   let muted = json!({ "muted": true });
 
   assert_eq!(asked(&on, Method::PUT, &other, secret, muted.clone()).await.0, StatusCode::FORBIDDEN);
+  assert_eq!(asked(&on, Method::PUT, &other, secret, deafened).await.0, StatusCode::FORBIDDEN);
   assert_eq!(asked(&on, Method::DELETE, &other, secret, json!({})).await.0, StatusCode::FORBIDDEN);
 
   let supervisor = open["groupTalk"]["seats"]

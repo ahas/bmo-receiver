@@ -11524,7 +11524,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-room-person, not-own-seat, no-talk, no-seat"
           }
         },
-        "summary": "A seat of the account's own muted, taken out or put back, its body account, muted and removed; with neither, its web still there.",
+        "summary": "A seat of the account's own muted, deafened, taken out or put back, its body account, muted, deafened and removed; with none of the last three, its web still there.",
         "tags": [
           "Sends"
         ],
@@ -17475,7 +17475,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat, no-talk"
           }
         },
-        "summary": "The guest's own seat muted or heard, by the secret in the talk-seat header; with no muted, its web still there.",
+        "summary": "The guest's own seat muted or deafened, by the secret in the talk-seat header; with neither muted nor deafened, its web still there.",
         "tags": [
           "Sends"
         ],

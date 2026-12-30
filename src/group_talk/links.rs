@@ -282,6 +282,7 @@ pub async fn sit(receiver: &Receiver, token: &str, name: &str, held: Option<&str
           agent: None,
           owner: None,
           muted: false,
+          deafened: false,
           out: false,
           left: false,
           heard: None,
@@ -352,20 +353,21 @@ pub async fn seat(receiver: &Receiver, token: &str, seat: u32, secret: &str) -> 
   Ok(link)
 }
 
-/// The guest's own seat muted or heard again, and its web marked as still there.
+/// The guest's own seat muted or deafened, or either lifted, and its web marked as still there.
 pub async fn change(
   receiver: &Receiver,
   token: &str,
   seat_id: u32,
   secret: &str,
   muted: Option<bool>,
+  deafened: Option<bool>,
 ) -> Result<Open, Refused> {
   let groups = receiver.group_talks().clone();
   let _changing = groups.changing.lock().await;
   let link = seat(receiver, token, seat_id, secret).await?;
   let name = talk_name(link.room, link.talk, seat_id);
 
-  if muted.is_none() && receiver.live_talks().named(&name).is_none() {
+  if muted.is_none() && deafened.is_none() && receiver.live_talks().named(&name).is_none() {
     return Err(Refused::NoTalk);
   }
 
@@ -373,6 +375,7 @@ pub async fn change(
     .with(link.room, |group| {
       if let Some(held) = group.state.seats.iter_mut().find(|one| one.id == seat_id) {
         held.muted = muted.unwrap_or(held.muted);
+        held.deafened = deafened.unwrap_or(held.deafened);
       }
 
       if muted == Some(true) {

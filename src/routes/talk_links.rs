@@ -33,6 +33,7 @@ struct Sitting {
 #[derive(Deserialize)]
 struct Changing {
   muted: Option<bool>,
+  deafened: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +73,7 @@ fn shape(receiver: &Receiver, room: i64, own: u32) -> Value {
         "name": seat.name,
         "supervisor": seat.agent.is_some(),
         "muted": seat.muted,
+        "deafened": seat.deafened,
         "mine": seat.id == own,
       })
     })
@@ -83,6 +85,7 @@ fn shape(receiver: &Receiver, room: i64, own: u32) -> Value {
       "name": far.theirs.name,
       "supervisor": far.theirs.agent.is_some(),
       "muted": far.theirs.muted,
+      "deafened": far.theirs.deafened,
       "mine": false,
     })
   }));
@@ -160,7 +163,8 @@ pub async fn sit(
   }))
 }
 
-/// `PUT /talk-links/{token}/seats/{seatId}`: `muted?`, the guest's own seat; with nothing, its web still there.
+/// `PUT /talk-links/{token}/seats/{seatId}`: `muted?` and `deafened?`, the guest's own seat; with neither,
+/// its web still there.
 pub async fn change(
   State(served): State<Served>,
   Path((token, seat)): Path<(String, u32)>,
@@ -169,7 +173,7 @@ pub async fn change(
 ) -> Answered {
   let asked = read::<Changing>(writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
-  let link = links::change(&receiver, &token, seat, brought(&headers)?, asked.muted)
+  let link = links::change(&receiver, &token, seat, brought(&headers)?, asked.muted, asked.deafened)
     .await
     .map_err(refusal)?;
 

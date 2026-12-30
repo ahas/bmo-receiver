@@ -16,6 +16,7 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{restart, talk_lane};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::group_talk;
+use bmo_receiver::group_talk::sound;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{rows, standings};
 use receiver_ports::agency::Said;
@@ -255,6 +256,7 @@ async fn a_seat_is_changed_by_its_own_account_alone_and_one_leaving_leaves_the_r
   let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &ari["seat"]), body).await;
 
   assert_eq!((status, &answer["groupTalk"]["seats"][0]["muted"]), (StatusCode::OK, &json!(true)));
+
   assert_eq!(talk.leave(&mine, GUEST, &theirs["seat"]).await, StatusCode::OK);
 
   let (_, state) = get(&talk.front, &format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}")).await;
@@ -285,6 +287,44 @@ async fn a_seat_is_changed_by_its_own_account_alone_and_one_leaving_leaves_the_r
   assert_eq!(status, StatusCode::OK);
   until("the supervisor back with its owner", || lanes.answers(ROOM, OTHER)).await;
   assert_eq!(talk_lane::standing(&talk.front.receiver(), bmo_receiver::now_ms()), 1);
+}
+
+#[tokio::test]
+async fn a_person_s_seat_alone_is_deafened_by_its_own_account_and_the_others_are_told() {
+  let talk = talk(NEVER).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let (status, theirs) = talk.join(&mine, GUEST, "Evan").await;
+
+  assert_eq!(status, StatusCode::OK, "{theirs}");
+
+  let ari = &mine["groupTalk"]["seats"][0];
+
+  let deafened = |account: i64| json!({ "account": account, "deafened": true });
+
+  // A supervisor hears no sound, and another's seat is not the owner's to deafen.
+  for seat in [&ari["seat"], &theirs["seat"]] {
+    let path = talk.seat_path(&mine, seat);
+    let (status, answer) = put(&talk.front, &path, deafened(OWNERS_ACCOUNT)).await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+  }
+
+  let path = talk.seat_path(&mine, &theirs["seat"]);
+  let (status, answer) = put(&talk.front, &path, deafened(GUEST)).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+
+  let (_, state) = get(&talk.front, &format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}")).await;
+  let seats = state["groupTalk"]["seats"].as_array().unwrap();
+  let evan = seats.iter().find(|seat| seat["seat"] == theirs["seat"]).unwrap();
+
+  assert_eq!((&evan["deafened"], &evan["muted"]), (&json!(true), &json!(false)), "{state}");
+
+  let told = sound::standing(&talk.front.receiver(), ROOM).unwrap();
+  let told: Value = serde_json::from_str(&told).unwrap();
+  let deaf = json!({ "seat": theirs["seat"], "muted": false, "deafened": true });
+
+  assert!(told["seats"].as_array().unwrap().contains(&deaf), "{told}");
 }
 
 #[tokio::test]

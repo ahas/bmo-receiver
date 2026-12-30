@@ -57,6 +57,9 @@ pub struct Theirs {
   pub called: Vec<String>,
   pub forwardness: Option<String>,
   pub muted: bool,
+  /// False where the server's word carries none.
+  #[serde(default)]
+  pub deafened: bool,
 }
 
 /// The words a person of the sending server is saying now.
@@ -1381,6 +1384,7 @@ async fn tell(receiver: &Receiver, chat: i64) {
       called: designated.map(|one| one.call_names).unwrap_or_default(),
       forwardness,
       muted: seat.muted,
+      deafened: seat.deafened,
     });
   }
 

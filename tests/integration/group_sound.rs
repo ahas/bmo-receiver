@@ -270,7 +270,10 @@ async fn a_seat_s_socket_is_its_own_account_s_and_its_frames_carry_its_own_seat(
   let told = told.unwrap();
   let seats = told["seats"].as_array().unwrap();
 
-  assert!(seats.contains(&json!({ "seat": seat_of(&mine), "muted": false })), "{told}");
+  assert!(
+    seats.contains(&json!({ "seat": seat_of(&mine), "muted": false, "deafened": false })),
+    "{told}"
+  );
 
   assert_eq!(u32::from_le_bytes(heard[..4].try_into().unwrap()), seat_of(&mine));
   assert_eq!(heard[12..], frame[12..]);

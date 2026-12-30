@@ -57,6 +57,9 @@ pub struct Seat {
   #[serde(default)]
   pub owner: Option<String>,
   pub muted: bool,
+  /// A person who hears nothing of the talk, as they chose for their own seat.
+  #[serde(default)]
+  pub deafened: bool,
   /// A supervisor taken out, or a person who left.
   pub out: bool,
   /// Whether a supervisor is out because the person who owns it left, so it comes back with them.
@@ -445,6 +448,7 @@ pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> 
       name: supervisor.call_names.first().unwrap_or(&supervisor.name).clone(),
       agent: Some(supervisor.name),
       muted: false,
+      deafened: false,
       out: false,
       left: false,
       heard: opened_after,
@@ -559,6 +563,7 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
           agent: None,
           owner: None,
           muted: false,
+          deafened: false,
           out: false,
           left: false,
           heard: None,
@@ -657,6 +662,7 @@ fn bring(state: &mut State, account: i64, brought: &[(Designated, String)]) -> V
       agent: Some(supervisor.name.clone()),
       owner: Some(owner.clone()),
       muted: false,
+      deafened: false,
       out: false,
       left: false,
       heard: state.opened_after,
@@ -736,10 +742,11 @@ async fn supervisors_of(receiver: &Receiver, room: i64) -> Result<(Vec<Designate
   Ok((seated, absent))
 }
 
-/// A change to a supervisor's seat, or to a person's own muting of theirs.
+/// A change to a supervisor's seat, or to a person's own muting or deafening of theirs.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct Change {
   pub muted: Option<bool>,
+  pub deafened: Option<bool>,
   pub removed: Option<bool>,
 }
 
@@ -769,7 +776,12 @@ pub async fn change(
     return Err(Refused::NotOwnSeat);
   }
 
-  let renewing = change.muted.is_none() && change.removed.is_none();
+  // Only a person hears the talk's sound, so only theirs is deafened.
+  if change.deafened.is_some() && held.agent.is_some() {
+    return Err(Refused::NotOwnSeat);
+  }
+
+  let renewing = change.muted.is_none() && change.deafened.is_none() && change.removed.is_none();
 
   if renewing && held.agent.is_none() && receiver.live_talks().named(&talk_name(room, talk, seat)).is_none()
   {
@@ -780,6 +792,7 @@ pub async fn change(
     .with(room, |group| {
       if let Some(seat) = group.state.seats.iter_mut().find(|one| one.id == seat) {
         seat.muted = change.muted.unwrap_or(seat.muted);
+        seat.deafened = change.deafened.unwrap_or(seat.deafened);
         seat.out = change.removed.unwrap_or(seat.out);
         seat.left &= change.removed.is_none();
       }

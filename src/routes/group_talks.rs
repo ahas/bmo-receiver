@@ -103,6 +103,7 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
         "owner": owner,
         "guest": seat.guest.is_some(),
         "muted": seat.muted,
+        "deafened": seat.deafened,
         "out": seat.out,
         "mine": seat.account == Some(account),
       })
@@ -116,6 +117,7 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
       "agentName": far.theirs.agent,
       "owner": far.theirs.owner,
       "muted": far.theirs.muted,
+      "deafened": far.theirs.deafened,
       "out": false,
       "mine": false,
       "server": far.server.to_string(),
@@ -206,8 +208,8 @@ fn named(asked: &Seating) -> Result<&str, Refusal> {
     .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "account and name are required"))
 }
 
-/// `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}`: `account`, `muted?` and `removed?`, a seat of the
-/// account's own changed; with neither, its person's web still there.
+/// `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}`: `account`, `muted?`, `deafened?` and `removed?`, a
+/// seat of the account's own changed; with none of the three, its person's web still there.
 pub async fn change(
   State(served): State<Served>,
   Path((_, talk, seat)): Path<(i64, i64, u32)>,

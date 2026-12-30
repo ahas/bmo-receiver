@@ -371,8 +371,8 @@ Several people of a room and several supervisors talk in one room (`docs/api.md`
 one person stands beside it unchanged, and a room holds only one of the two.
 
 - **Every person and supervisor has one seat,** muted, taken out or left only by its own account; a supervisor's is
-  its owner's. Only the room's people open and join. Opening seats every supervisor answering the room that can
-  talk, and names each other one with why.
+  its owner's. A person also deafens their own seat, which the others see. Only the room's people open and join.
+  Opening seats every supervisor answering the room that can talk, and names each other one with why.
 - **The talk ends at once when the last person with an account leaves by choice** and nobody who left otherwise is
   still waited for; one who did not choose to leave may come back while the talk is held.
 - **A seat's words are one `live` line,** kept as a part under the seat's own talk name.

@@ -15,6 +15,7 @@ use bmo_receiver::federation::{outbox, store, talks};
 use bmo_receiver::group_talk::mesh::{self, Note, Theirs};
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
 use bmo_receiver::group_talk::turns;
+use bmo_receiver::group_talk::{self, Change};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers::{Carried, Delivery, SaidBy};
@@ -433,6 +434,23 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
   let [first, second, third] = by_name(three().await);
   let mine = second.on.receiver.group_talks().state(second.room).unwrap().seats;
   let supervisor = mine.iter().find(|seat| seat.agent.is_some()).unwrap();
+  let talk = second.joined["groupTalk"]["talkId"].as_i64().unwrap();
+  let deafen = Change {
+    deafened: Some(true),
+    ..Change::default()
+  };
+  let receiver = &second.on.receiver;
+
+  group_talk::change(receiver, second.room, talk, second.seat(), second.account, deafen)
+    .await
+    .unwrap();
+  until("the deafened seat known on another server", || {
+    let far = first.on.receiver.group_talks().far(first.room);
+
+    far.iter().any(|one| one.theirs.deafened)
+  })
+  .await;
+
   let forged = Note::State {
     seats: vec![Theirs {
       seat: supervisor.id,
@@ -443,6 +461,7 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
       called: Vec::new(),
       forwardness: None,
       muted: true,
+      deafened: true,
     }],
     hearing: Vec::new(),
     voiced: None,
@@ -452,6 +471,17 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
     playing: false,
     used: None,
   };
+
+  // A server from before seats were deafened says nothing of it.
+  let mut older = serde_json::to_value(&forged).unwrap();
+
+  older["seats"][0].as_object_mut().unwrap().remove("deafened");
+
+  let Note::State { seats, .. } = serde_json::from_value(older).unwrap() else {
+    panic!("another note")
+  };
+
+  assert!(!seats[0].deafened);
 
   mesh::noted(&second.on.receiver, second.room, &third.on.name, forged).await;
 
@@ -828,6 +858,7 @@ async fn another_server_s_words_are_taken_for_its_own_people_alone() {
       called: Vec::new(),
       forwardness: None,
       muted: false,
+      deafened: false,
     })
     .collect();
   let said = |seat: u32| mesh::Words {

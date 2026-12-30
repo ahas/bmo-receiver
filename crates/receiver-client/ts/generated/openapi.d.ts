@@ -1561,7 +1561,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A seat of the account's own muted, taken out or put back, its body account, muted and removed; with neither, its web still there. */
+        /** A seat of the account's own muted, deafened, taken out or put back, its body account, muted, deafened and removed; with none of the last three, its web still there. */
         put: operations["changeGroupSeat"];
         post?: never;
         /** The account's own seat left, its body account, lost and chosen. */
@@ -2921,7 +2921,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** The guest's own seat muted or heard, by the secret in the talk-seat header; with no muted, its web still there. */
+        /** The guest's own seat muted or deafened, by the secret in the talk-seat header; with neither muted nor deafened, its web still there. */
         put: operations["changeGuestSeat"];
         post?: never;
         /** The guest's own seat left, its body lost, by the secret in the talk-seat header. */
