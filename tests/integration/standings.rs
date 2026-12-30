@@ -11,11 +11,12 @@ use bmo_chat_client::{
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::receiver::{Room, figures, rows, standings};
+use bmo_receiver::roads::{Road, Roads, providers};
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
-  ADDRESS, AGENT, StandInChat, Standing, owned_by, registration, standing, woken,
+  ADDRESS, AGENT, StandInChat, Standing, deployment, owned_by, registration, standing, unrun_over, woken,
 };
 
 const ROOM: i64 = -180;
@@ -42,7 +43,10 @@ impl Stood {
     let scratch = Scratch::new().await;
     let data = tempfile::tempdir().unwrap();
     let chat = Arc::new(chat.holding(&[ROOM]));
-    let standing = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()]));
+    let roads = |services| Roads::new(services).waiting_within(Duration::from_millis(200));
+    let given = deployment();
+    let standing =
+      woken(unrun_over(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], given, roads));
     let mut agent = owned_by(registration(SUPERVISOR, "Agent B", vec![SUPERVISOR], None), 86);
 
     if let Some(account) = account {
@@ -186,6 +190,51 @@ async fn a_supervisor_speaking_as_its_owner_leaves_by_a_line_and_never_by_a_list
   assert!(stood.named().await.is_empty());
 
   stood.hand_over(2, MessageOrigin::Live, came(OWNERS_NUMBER)).await;
+  assert_eq!(stood.named().await, [SUPERVISOR]);
+}
+
+#[tokio::test]
+async fn a_service_silent_about_the_room_takes_nobody_off_it() {
+  let stood = Stood::with(Some(OWN), false).await;
+
+  standings::record_stood(stood.scratch.db(), ROOM, SUPERVISOR, ROAD, 1).await.unwrap();
+  stood.chat.hush();
+  stood.listed(&[], bmo_receiver::now_ms()).await;
+
+  assert_eq!(stood.named().await, [SUPERVISOR]);
+}
+
+// An owner's presence is no record of the supervisor's own account, so one registered later leaves it named.
+#[tokio::test]
+async fn an_owner_listed_does_not_stand_for_an_account_registered_later() {
+  let stood = Stood::with(None, false).await;
+
+  bmo_receiver::roads::avatar::set(stood.scratch.db(), ROOM, true, 0).await.unwrap();
+  stood.listed(&[OWNERS_NUMBER], 100).await;
+
+  let mut agent = owned_by(registration(SUPERVISOR, "Agent B", vec![SUPERVISOR], None), 86);
+
+  agent
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": ROAD, "number": OWN.to_string() }]));
+  stood
+    .standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), agent]);
+  stood.standing.receiver.forget_agents();
+  stood.listed(&[OWNERS_NUMBER], 200).await;
+
+  assert_eq!(stood.named().await, [SUPERVISOR]);
+}
+
+#[tokio::test]
+async fn a_road_that_is_not_the_rooms_own_takes_nobody_off_it() {
+  let stood = Stood::with(Some(OWN), false).await;
+  let chosen = [Road::Record.key().to_owned(), ROAD.to_owned()];
+
+  providers::choose(stood.scratch.db(), ROOM, &chosen).await.unwrap();
+  stood.hand_over(1, MessageOrigin::Live, went(OWN)).await;
+
   assert_eq!(stood.named().await, [SUPERVISOR]);
 }
 

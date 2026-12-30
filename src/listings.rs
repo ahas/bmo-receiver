@@ -342,7 +342,8 @@ type Ask = Box<dyn FnOnce(Arc<dyn Chat>) -> BoxFuture<'static, Result<Value, Den
 /// The ask running for one listing, which every reading waiting on it is told the end of. One ask stands per
 /// listing: a reading that joins the one already running waits no longer than it said it would, rather than
 /// starting a second ask or answering without the list that comes a moment later.
-type Ends = Arc<tokio::sync::watch::Sender<bool>>;
+/// Its end says whether the service answered, with a list or a refusal it means; none while it runs.
+type Ends = Arc<tokio::sync::watch::Sender<Option<bool>>>;
 
 /// The listings of every chat service, kept in the store, each asked at most once at a time.
 #[derive(Clone)]
@@ -459,15 +460,9 @@ impl Listings {
 
     self.settled(asking.key, asking.road, asking.subject).await;
 
-    let since = now_ms();
-    let mut ended = self.start(&asking, key.clone(), service, kept_as_json(ask));
-    // An ask whose sender is gone has ended too.
-    let _ = ended.wait_for(|listed| *listed).await;
+    let mut ended = self.start(&asking, key, service, kept_as_json(ask));
 
-    self.row(&key).await.is_some_and(|row| {
-      row.listed_at >= since
-        || (row.failed_at >= since && row.refusal().is_some_and(|denial| denial.lasting()))
-    })
+    ended.wait_for(Option::is_some).await.is_ok_and(|end| *end == Some(true))
   }
 
   /// What stands kept of a listing that is read of no messenger account, read off the store alone: nobody is asked
@@ -496,7 +491,7 @@ impl Listings {
 
     if let Some(mut ended) = ended {
       // An ask whose sender is gone has ended too.
-      let _ = ended.wait_for(|listed| *listed).await;
+      let _ = ended.wait_for(Option::is_some).await;
     }
   }
 
@@ -623,7 +618,7 @@ impl Listings {
 
     // A reading waits for the listing no longer than it said it would, and no reading waits twice for one ask.
     if !wait.is_zero() {
-      let _ = tokio::time::timeout(wait, ended.wait_for(|listed| *listed)).await;
+      let _ = tokio::time::timeout(wait, ended.wait_for(Option::is_some)).await;
     }
   }
 
@@ -635,7 +630,7 @@ impl Listings {
     key: String,
     service: Arc<dyn Chat>,
     ask: Ask,
-  ) -> tokio::sync::watch::Receiver<bool> {
+  ) -> tokio::sync::watch::Receiver<Option<bool>> {
     let (started, ends) = self.claim(&key);
     let ended = ends.subscribe();
 
@@ -651,19 +646,23 @@ impl Listings {
       tokio::spawn(async move {
         let outcome = tokio::time::timeout(listings.spans.ask, ask(service)).await;
 
-        match outcome {
-          Ok(Ok(answer)) => listings.wrote(&key, &road, room, answer).await,
-          Ok(Err(denial)) => listings.failed(&key, &road, room, &denial).await,
-          Err(_) => {
-            listings.failed(&key, &road, room, &Denial::outlasted(listings.spans.ask)).await;
+        let outcome = outcome.unwrap_or_else(|_| Err(Denial::outlasted(listings.spans.ask)));
+        let answered = match outcome {
+          Ok(answer) => {
+            listings.wrote(&key, &road, room, answer).await;
+            true
           }
-        }
+          Err(denial) => {
+            listings.failed(&key, &road, room, &denial).await;
+            denial.lasting()
+          }
+        };
 
         // The claim is let go only once the row stands written, so no reading claims an ask of what is already
         // kept, and no second ask runs behind the one that just answered.
         listings.let_go(&key);
 
-        let _ = ends.send(true);
+        let _ = ends.send(Some(answered));
       });
     }
 
@@ -678,7 +677,7 @@ impl Listings {
       return (false, ends.clone());
     }
 
-    let (ends, _) = tokio::sync::watch::channel(false);
+    let (ends, _) = tokio::sync::watch::channel(None);
     let ends = Arc::new(ends);
 
     running.insert(key.to_owned(), ends.clone());

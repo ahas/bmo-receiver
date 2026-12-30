@@ -1,8 +1,9 @@
 //! The record of where a supervisor's account stood in a room and went from it (docs/wake.md, 「Who reaches the
 //! session」): one row for each room, supervisor and chat service, with when it was last seen standing there, when
 //! it left, and whether the room named it as it left. A leaving and a return are carried out here, told by a line
-//! a chat service hands over or by what it lists of a room's members. Only a room's own road tells them, or one
-//! that no longer knows the room and leaves it none.
+//! a chat service hands over or by what it lists of a room's members. Only a room's own road tells them, or, where
+//! no list of providers was chosen, one that answers for a room left with none. Only a supervisor's own account is
+//! recorded as standing; one speaking as its owner is recorded while it is gone alone.
 
 use std::time::Duration;
 
@@ -112,14 +113,15 @@ pub async fn left(
   Ok(())
 }
 
-/// A supervisor's account standing in a room as seen at `at`: one recorded as gone before then is back, named
-/// again where the room named it as it left. What the room turned off of it stays off.
+/// A supervisor standing in a room as seen at `at`, by its own account where `own`: one recorded as gone before
+/// then is back, named again where the room named it as it left. What the room turned off of it stays off.
 pub async fn joined(
   receiver: &Receiver,
   chat_id: i64,
   supervisor: &str,
   service: &str,
   at: i64,
+  own: bool,
 ) -> Result<(), String> {
   let said = |why: Fault| why.detail;
   let change = receiver.db().begin().await.map_err(|why| why.to_string())?;
@@ -132,13 +134,25 @@ pub async fn joined(
   .await
   .map_err(said)?;
   let Some(back) = back else {
-    record_stood(&change, chat_id, supervisor, service, at).await.map_err(said)?;
+    if own {
+      record_stood(&change, chat_id, supervisor, service, at).await.map_err(said)?;
+    }
 
     return change.commit().await.map_err(|why| why.to_string());
   };
 
   if back.try_get::<bool>("", "named").map_err(|why| why.to_string())? {
     rows::add_supervisor(&change, chat_id, supervisor).await.map_err(said)?;
+  }
+
+  if !own {
+    run(
+      &change,
+      r#"DELETE FROM "supervisor_standings" WHERE "chat_id" = $1 AND "supervisor" = $2 AND "service" = $3"#,
+      vec![chat_id.into(), supervisor.into(), service.into()],
+    )
+    .await
+    .map_err(said)?;
   }
 
   change.commit().await.map_err(|why| why.to_string())?;
@@ -209,10 +223,42 @@ async fn standing_on(receiver: &Receiver, chat_id: i64, service: &str) -> Result
   Ok(standing)
 }
 
-// Whether what the service under `service` tells of a room is judged: not where another service is the room's own
-// road.
+// Whether what the service under `service` tells of a room is judged: it is the room's own road, or the room's
+// providers were never chosen, it has no road of a chat service and `service` answers what it says of the room.
 async fn judged(receiver: &Receiver, chat_id: i64, service: &str) -> Result<bool, String> {
-  Ok(!matches!(receiver.roads().own(chat_id).await?, Some(Road::Service(key)) if key != service))
+  let roads = receiver.roads();
+
+  Ok(match roads.own(chat_id).await? {
+    Some(Road::Service(key)) => key == service,
+    Some(_) | None => {
+      roads.chosen(chat_id).await?.is_none() && roads.room_now(service, chat_id).await.is_some()
+    }
+  })
+}
+
+/// The supervisors recorded as gone from a room as it stands: on its own chat service, or on any where its
+/// providers were never chosen and no service's road is left to it.
+pub async fn gone_here(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, String> {
+  let roads = receiver.roads();
+
+  if let Some(Road::Service(key)) = roads.own(chat_id).await? {
+    return gone(receiver.db(), chat_id, &key).await.map_err(|why| why.detail);
+  }
+
+  if roads.chosen(chat_id).await?.is_some() {
+    return Ok(Vec::new());
+  }
+
+  all(
+    receiver.db(),
+    r#"SELECT DISTINCT "supervisor" FROM "supervisor_standings" WHERE "chat_id" = $1 AND "left_at" IS NOT NULL"#,
+    vec![chat_id.into()],
+  )
+  .await
+  .map_err(|why| why.detail)?
+  .iter()
+  .map(|row| row.try_get("", "supervisor").map_err(|why| why.to_string()))
+  .collect()
 }
 
 #[derive(Deserialize)]
@@ -260,7 +306,7 @@ pub async fn heard(
     }
 
     if came {
-      joined(receiver, chat_id, &standing.supervisor, service, at).await?;
+      joined(receiver, chat_id, &standing.supervisor, service, at, standing.own).await?;
     } else {
       left(receiver, chat_id, &standing.supervisor, service, at).await?;
     }
@@ -312,9 +358,12 @@ pub async fn members_listed(
 
   for standing in standing_on(receiver, chat_id, service).await? {
     let mut present = standing.numbers.iter().any(|number| members.contains(number));
+    let stood = standing.own && stands(receiver, chat_id, &standing.supervisor, service).await?;
+    let kept_identity = kept.is_some_and(|kept| standing.numbers.contains(&kept));
 
-    // The room's identity is asked afresh, since what stands kept may still name an account that went out.
-    if !present && standing.own && kept.is_some_and(|kept| standing.numbers.contains(&kept)) {
+    // The room is asked afresh: what stands kept may still name an account that went out, and a service that did
+    // not answer says nothing of who the identity is.
+    if !present && standing.own && (stood || kept_identity) {
       if now.is_none() {
         now = Some(receiver.roads().room_now(service, chat_id).await);
       }
@@ -328,8 +377,8 @@ pub async fn members_listed(
     }
 
     if present {
-      joined(receiver, chat_id, &standing.supervisor, service, asked_at).await?;
-    } else if standing.own && stands(receiver, chat_id, &standing.supervisor, service).await? {
+      joined(receiver, chat_id, &standing.supervisor, service, asked_at, standing.own).await?;
+    } else if stood {
       left(receiver, chat_id, &standing.supervisor, service, asked_at).await?;
     }
   }

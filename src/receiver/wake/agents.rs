@@ -1058,16 +1058,6 @@ async fn gone_from(receiver: &Receiver, chat_id: i64, service: &str) -> Result<V
   standings::gone(receiver.db(), chat_id, service).await.map_err(|why| why.detail)
 }
 
-// The supervisors recorded as gone from a room on its own chat service.
-async fn gone_here(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, NotReceived> {
-  match receiver.roads().own(chat_id).await? {
-    Some(crate::roads::Road::Service(service)) => {
-      standings::gone(receiver.db(), chat_id, &service).await.map_err(NotReceived::from)
-    }
-    Some(_) | None => Ok(Vec::new()),
-  }
-}
-
 // The numbers of the members the service under `key` lists of a room, none within where it has not answered who
 // they are; none at all where it refuses to list them.
 async fn members_read_on(
@@ -1162,7 +1152,7 @@ async fn designated_with(
   }
 
   let private = private.await?;
-  let gone = gone_here(receiver, chat_id).await?;
+  let gone = standings::gone_here(receiver, chat_id).await?;
 
   if let Some(user) = private.as_deref() {
     if let Some(owner) = owned_by(receiver, user).await?.filter(|owner| !gone.contains(&owner.name)) {
@@ -1298,7 +1288,7 @@ pub async fn answers(
   let named = named_designated(receiver, chat_id, asked).await?;
 
   if named.is_empty() {
-    let gone = gone_here(receiver, chat_id).await?;
+    let gone = standings::gone_here(receiver, chat_id).await?;
 
     if gone.iter().any(|name| name == agent) {
       return Ok(false);
