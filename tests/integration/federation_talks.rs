@@ -837,6 +837,7 @@ async fn another_server_s_words_are_taken_for_its_own_people_alone() {
   let forged = Note::State {
     seats,
     hearing: Vec::new(),
+    voiced: None,
     // Another server's seat, a supervisor's and the person's own.
     words: vec![said(first.seat() + 100), said(supervisor), said(person)],
     floor: None,
