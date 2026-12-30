@@ -7,6 +7,7 @@ use receiver_policy::roads::ROADS;
 use receiver_ports::models::Verdict;
 
 use super::addressed::Exchange;
+use super::mesh::LineName;
 use super::{Group, mesh, policy, turns, words};
 use crate::all;
 use crate::chat::live;
@@ -45,10 +46,27 @@ struct Voice {
 /// What words said over a line did.
 #[derive(Default)]
 pub struct Judged {
-  /// The supervisor they stopped, by the key it is known by.
-  pub stopped: Option<String>,
+  /// The supervisor they stopped.
+  pub stopped: Option<Stopped>,
   /// The line cut, where it still played.
   pub cut: Option<live::Cut>,
+}
+
+/// A supervisor words stopped.
+pub struct Stopped {
+  /// The key it is known by here.
+  pub key: String,
+  // Its line as every server names it, and the moment the words were said, for the other servers.
+  told: Option<((LineName, u32), (i64, i64))>,
+}
+
+/// The words that stopped `stopped` kept as the message `words`: the other servers told under that number.
+pub fn kept_as(receiver: &Receiver, room: i64, stopped: &Stopped, words: i64) {
+  if let Some((stops, span)) = &stopped.told {
+    receiver
+      .group_talks()
+      .with(room, |group| mesh::stopped(group, stops, *span, Some(words)));
+  }
 }
 
 /// The words `seat`'s person said from `began` to `ended`, judged, and the line of the talk they stop stopped. None
@@ -73,10 +91,18 @@ pub async fn spoken_over(
     Some(_) => mesh::cut(receiver, room, of, aimed.began),
   };
 
-  receiver.group_talks().with(room, |group| mesh::stopped(group, seat, of, span));
+  let told = receiver.group_talks().with(room, |group| {
+    let stops = mesh::stops_of(group, of)?;
+
+    mesh::stopped(group, &stops, span, None);
+    Some((stops, span))
+  });
 
   Some(Judged {
-    stopped: Some(speaker.key.clone()),
+    stopped: Some(Stopped {
+      key: speaker.key.clone(),
+      told: told.flatten(),
+    }),
     cut,
   })
 }

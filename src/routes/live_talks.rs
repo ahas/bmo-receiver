@@ -1003,7 +1003,7 @@ struct Posted {
   hands_on: Option<i64>,
   cut: Option<live::Cut>,
   // The supervisor of a talk of several the words stopped.
-  stopped: Option<String>,
+  stopped: Option<meant::Stopped>,
   holds: bool,
   file: Incoming,
 }
@@ -1089,7 +1089,13 @@ async fn taken(
   let kept_ms = started.elapsed().as_millis() as i64;
   let lines = if let Some(seat) = receiver.group_talks().seat_of(talk.room, &name) {
     group_talk::carried(&receiver, seat, &kept, &talk.said_by, more).await;
-    group_talk::said(&receiver, talk.room, seat, (kept.clone(), stopped), facts, more).await;
+    let by = stopped.as_ref().map(|stopped| stopped.key.clone());
+
+    if let Some(stopped) = &stopped {
+      meant::kept_as(&receiver, talk.room, stopped, kept.message_id);
+    }
+
+    group_talk::said(&receiver, talk.room, seat, (kept.clone(), by), facts, more).await;
     live::lately_said(receiver.db(), &talk).await
   } else {
     talk.floor.asked(message, !more);

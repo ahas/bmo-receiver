@@ -1,7 +1,7 @@
 //! The turns a person's words give: judged once they are said to the end, and, where nobody is called or talked
 //! with, only after nobody has spoken on.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use serde_json::Value;
@@ -49,6 +49,21 @@ pub(super) struct Waiting {
   // What was taken off a stopped supervisor of this server, until its turn says so.
   cuts: HashMap<String, Cutting>,
   stops: u64,
+  // Whom other servers' words stopped, by the words' name, until those are judged.
+  stopped_far: VecDeque<(LineName, String)>,
+  // The words judged here and whom each was put to, for a stop told after its words.
+  judged: VecDeque<(i64, Vec<String>)>,
+}
+
+// How many of either are remembered.
+const RECENT: usize = 32;
+
+fn remember<T>(recent: &mut VecDeque<T>, one: T) {
+  recent.push_back(one);
+
+  if recent.len() > RECENT {
+    recent.pop_front();
+  }
 }
 
 /// Where a supervisor's line was cut, and its lines not to be heard.
@@ -202,6 +217,48 @@ pub(super) fn pending(group: &Group, seat: u32) -> Vec<Inbound> {
   group.words.pending.get(&seat).cloned().unwrap_or_default()
 }
 
+/// Another server's words, named as it keeps them, stopped `stops`: told to the deciding server, which gives that
+/// supervisor its turn now where the words were judged without it.
+pub(super) async fn stopped_elsewhere(
+  receiver: &Receiver,
+  room: i64,
+  words: LineName,
+  (line, by): &(LineName, u32),
+) {
+  let order = receiver.group_talks().with(room, |group| group.order.clone());
+  let Some(order) = order else { return };
+  let _ordered = order.lock().await;
+  let missed = receiver.group_talks().with(room, |group| {
+    if !group.mesh.decides() {
+      return None;
+    }
+
+    let key = match group.mesh.me() == Some(&line.0) {
+      true => group.state.seat(*by)?.agent.clone()?,
+      false => format!("{}/{by}", line.0),
+    };
+    let kept = group.mesh.named(&words).map(|kept| kept.message.clone());
+    let judged = kept.and_then(|kept| {
+      let (_, asked) = group.words.judged.iter().find(|(message, _)| *message == kept.message_id)?;
+
+      Some((kept, asked.contains(&key)))
+    });
+
+    match judged {
+      Some((_, true)) => None,
+      Some((kept, false)) => Some((key, kept)),
+      None => {
+        remember(&mut group.words.stopped_far, (words.clone(), key));
+        None
+      }
+    }
+  });
+  let Some((key, message)) = missed.flatten() else { return };
+  let Ok(facts) = receiver.roads().room_facts(room).await else { return };
+
+  give(receiver, room, &key, Turn::Asked, &message, &[], facts).await;
+}
+
 /// Nobody has spoken since `seat`'s person said a part with more to come: what was waiting is all of it.
 pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
   let told = receiver.group_talks().with(room, |group| {
@@ -243,7 +300,15 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
     return false;
   };
 
-  let stopped = groups.with(room, |group| group.words.stopped.remove(&seat)).flatten();
+  let stopped = groups.with(room, |group| {
+    let named: Vec<LineName> =
+      parts.iter().filter_map(|part| group.mesh.name_of(part.message_id)).collect();
+    let far = group.words.stopped_far.iter().position(|(words, _)| named.contains(words));
+    let far = far.and_then(|at| group.words.stopped_far.remove(at)).map(|(_, key)| key);
+
+    group.words.stopped.remove(&seat).or(far)
+  });
+  let stopped = stopped.flatten();
 
   if !decides {
     // A last part nobody made out is carried to no server, so that it was the last is told by itself.
@@ -331,6 +396,12 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
       group.words.offered = None;
     });
   }
+
+  groups.with(room, |group| {
+    for part in &parts {
+      remember(&mut group.words.judged, (part.message_id, turns.asked.clone()));
+    }
+  });
 
   // One the words stopped that is asked nothing has its lines back at once.
   if let Some(agent) = stopped.as_ref().filter(|agent| !turns.asked.contains(agent)) {

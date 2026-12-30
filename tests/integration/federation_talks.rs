@@ -292,7 +292,7 @@ impl Talking {
 }
 
 // The next sound `ear` is sent: the seat it is from and its first sample.
-async fn hears(ear: &Listener) -> (u32, u8) {
+pub(super) async fn hears(ear: &Listener) -> (u32, u8) {
   loop {
     let next = tokio::time::timeout(Duration::from_secs(10), ear.next()).await.expect("sound");
 

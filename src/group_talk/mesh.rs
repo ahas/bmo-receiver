@@ -108,11 +108,12 @@ pub enum Note {
   Cut {
     began_ago: i64,
     ended_ago: i64,
-    /// The speaker's seat as the sender numbers it, and the supervisor's line the words stopped.
+    /// The supervisor's line the words stopped, and its seat as the server owning the line numbers it.
     #[serde(default)]
-    seat: Option<u32>,
+    stops: Option<(LineName, u32)>,
+    /// The number of the words on the sender, told once they are kept, for the server that decides.
     #[serde(default)]
-    line: Option<LineName>,
+    words: Option<i64>,
   },
   Rested {
     seat: u32,
@@ -404,7 +405,7 @@ impl Mesh {
     }
   }
 
-  fn named(&self, name: &LineName) -> Option<&Kept> {
+  pub(super) fn named(&self, name: &LineName) -> Option<&Kept> {
     self.lines.iter().find(|line| line.name == *name)
   }
 
@@ -942,14 +943,17 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
     Note::Cut {
       began_ago,
       ended_ago,
-      seat,
-      line,
+      stops,
+      words,
     } => {
       let now = now_ms();
       let span = (now - began_ago.max(0), now - ended_ago.max(0));
 
-      match line {
-        Some(line) => stopped_noted(receiver, chat, server, seat, &line, span),
+      match stops {
+        Some(stops) => match words {
+          Some(number) => words::stopped_elsewhere(receiver, chat, (server.clone(), number), &stops).await,
+          None => stopped_noted(receiver, chat, &stops, span),
+        },
         // A server that names no line stops the one sounding when the person began.
         None => drop(super::turns::cut_here(receiver, chat, None, span)),
       }
@@ -1359,71 +1363,49 @@ pub(super) fn cut(receiver: &Receiver, chat: i64, of: i64, began: i64) -> Option
   cut.flatten()
 }
 
-/// The words of the person on `seat` here stopped the line numbered `of` among the echoes: every other server
-/// told, so that the one playing it stops it and the deciding one knows whom they stopped.
-pub(super) fn stopped(group: &mut Group, seat: u32, of: i64, (began, ended): (i64, i64)) {
-  let Some(me) = group.mesh.me().cloned() else { return };
-  // One playing may sound before its words reached this server.
-  let playing = || {
-    let playing = group.mesh.playing.as_ref()?;
-    let alias = *group.mesh.aliases.get(&(playing.server.clone(), playing.seat))?;
+/// The line numbered `of` among the echoes, as every server names it, and its supervisor's seat there.
+pub(super) fn stops_of(group: &Group, of: i64) -> Option<(LineName, u32)> {
+  if of > 0 {
+    let (by, _) = group.echoes.said_of(of)?;
 
-    (echo_of(alias, playing.line) == of).then(|| (playing.server.clone(), playing.line))
-  };
-  let kept = || {
-    let kept = group.mesh.lines.iter().find(|line| echo_of(line.seat, line.name.1) == of)?;
+    return Some(((group.mesh.me()?.clone(), of), by));
+  }
 
-    Some(kept.name.clone())
-  };
-  let line = if of > 0 { Some((me, of)) } else { playing().or_else(kept) };
-  let Some(line) = line else { return };
+  // Read off the number itself, so a line over or never kept here is still named.
+  let alias = u32::try_from(-of >> 40).ok()?;
+  let ((server, seat), _) = group.mesh.aliases.iter().find(|(_, one)| **one == alias)?;
+
+  Some(((server.clone(), -of & ((1 << 40) - 1)), *seat))
+}
+
+/// A person's words here stopped `stops`: every other server told, first as they are judged so that the one playing
+/// it stops it, then with the number they were kept under so that the deciding one knows whom they stopped.
+pub(super) fn stopped(
+  group: &mut Group,
+  stops: &(LineName, u32),
+  (began, ended): (i64, i64),
+  words: Option<i64>,
+) {
   let now = now_ms();
 
   group.mesh.note(&Note::Cut {
     began_ago: now - began,
     ended_ago: now - ended,
-    seat: Some(seat),
-    line: Some(line),
+    stops: Some(stops.clone()),
+    words,
   });
 }
 
-// What another server told of a supervisor's line its person stopped.
-fn stopped_noted(
-  receiver: &Receiver,
-  chat: i64,
-  server: &ServerName,
-  seat: Option<u32>,
-  line: &LineName,
-  span: (i64, i64),
-) {
-  let found = receiver.group_talks().with(chat, |group| {
-    let (number, mine) = (line.1, group.mesh.me() == Some(&line.0));
-    // The supervisor's seat, under the number this room gives it.
-    let by = match mine {
-      true => group.echoes.said_of(number).map(|(by, _)| by),
-      // One playing may sound before its words reached this server.
-      false => group.mesh.named(line).map(|kept| kept.seat).or_else(|| {
-        let playing =
-          group.mesh.playing.as_ref().filter(|one| (&one.server, one.line) == (&line.0, line.1))?;
+// Another server's person stopped a line: cut here where it is this server's.
+fn stopped_noted(receiver: &Receiver, chat: i64, (line, by): &(LineName, u32), span: (i64, i64)) {
+  let agent = receiver.group_talks().with(chat, |group| {
+    let mine = group.mesh.me() == Some(&line.0);
 
-        group.mesh.aliases.get(&(playing.server.clone(), playing.seat)).copied()
-      }),
-    }?;
-    let key = match mine {
-      true => group.state.seat(by).and_then(|seat| seat.agent.clone()),
-      false => group.mesh.far().into_iter().find(|one| one.seat == by).map(|one| one.key()),
-    }?;
-    let speaker = seat.and_then(|seat| group.mesh.aliases.get(&(server.clone(), seat)).copied());
-
-    if let Some(speaker) = speaker.filter(|_| group.mesh.decides()) {
-      group.words.stopped(speaker, key.clone());
-    }
-
-    mine.then_some((key, number))
+    group.state.seat(*by).filter(|_| mine).and_then(|seat| seat.agent.clone())
   });
 
-  if let Some((agent, number)) = found.flatten() {
-    super::turns::stop(receiver, chat, &agent, number, span);
+  if let Some(Some(agent)) = agent {
+    super::turns::stop(receiver, chat, &agent, line.1, span);
   }
 }
 

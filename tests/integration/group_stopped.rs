@@ -4,6 +4,7 @@
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Value, json};
 
+use bmo_receiver::group_talk::mesh::{self, Note};
 use bmo_receiver::group_talk::sound::{self, Out};
 use receiver_ports::models::Verdict;
 
@@ -93,6 +94,38 @@ async fn words_that_stop_a_line_but_give_its_supervisor_no_turn_let_its_waiting_
   assert_eq!(noted(&listener).await, (seat, true));
 }
 
+// The deciding server told of a stop only after it judged the words, the line it names over and never kept there.
+#[tokio::test]
+async fn a_stop_told_after_its_words_were_judged_still_gives_the_turn() {
+  let servers = federation_talks::three().await;
+  let names = [(0, "Ari"), (1, "Cleo"), (2, "Dune")].map(|(at, name)| (servers[at].on.name.clone(), name));
+  let [first, second, third] = federation_talks::by_name(servers);
+  let called = names.iter().find(|(server, _)| *server == first.on.name).unwrap().1;
+  // It calls the deciding server's own supervisor, whose turn shows the words were judged.
+  let words = format!("{called}, hold on a moment");
+  let words = words.as_str();
+
+  second.says(1, words).await;
+  until("the words judged", || first.carried(AGENT, words) == 1).await;
+  assert_eq!(third.carried(AGENT, words), 0);
+
+  let said = Statement::from_sql_and_values(
+    DbBackend::Postgres,
+    r#"SELECT "message_id" FROM "messages" WHERE "transcript" = $1 OR "text" = $1"#,
+    [words.into()],
+  );
+  let row = second.on.receiver.db().query_one(said).await.unwrap().unwrap();
+  let note = Note::Cut {
+    began_ago: 2_000,
+    ended_ago: 1_000,
+    stops: Some(((third.on.name.clone(), 900), supervisor_seat(&third.joined, AGENT).try_into().unwrap())),
+    words: Some(row.try_get("", "message_id").unwrap()),
+  };
+
+  mesh::noted(&first.on.receiver, first.room, &second.on.name, note).await;
+  until("its turn", || third.carried(AGENT, words) == 1).await;
+}
+
 #[tokio::test]
 async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
   // The first by name decides, the second speaks over the third's line.
@@ -106,6 +139,8 @@ async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
     .answers_over(&third.on.receiver, AGENT, 900, "Here is what I found about it.")
     .await;
   assert!(federation_talks::noted(&ear).await);
+  // Its sound there, which is what words are said over.
+  federation_talks::hears(&ear).await;
   second.on.standing.models.answering(Verdict::Stop);
   second.says(1, words).await;
   until("its turn", || third.carried(AGENT, words) == 1).await;
