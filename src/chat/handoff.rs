@@ -573,14 +573,47 @@ pub async fn keep_clean(receiver: &Receiver, agent: &str, room: Option<i64>) {
   if let Err(why) = crate::store::settings::set(db, &clean_key(agent, room), "clean").await {
     eprintln!("{agent}: the mark to start its fresh session clean was not kept: {}", why.detail);
   }
+
+  mark_unsent(receiver, agent, room).await;
 }
 
-/// Whether something is kept for the agent's next fresh session that no send has taken: the word to start clean,
-/// or, for the one session across rooms (`room` none), its handoff, the transcript or the word that nothing was
+// Where the mark that no send has been delivered since something was kept for the next fresh session stands. A
+// note kept while a send is out is not taken by it, so the note alone does not say the session was told nothing.
+fn unsent_key(agent: &str, room: Option<i64>) -> String {
+  match room {
+    Some(chat_id) => format!("{agent}_handoff_unsent:{chat_id}"),
+    None => format!("{agent}_handoff_unsent"),
+  }
+}
+
+/// Something kept just now for the agent's next fresh session: its one session, or its session of `room`.
+pub async fn mark_unsent(receiver: &Receiver, agent: &str, room: Option<i64>) {
+  let key = unsent_key(agent, room);
+
+  if let Err(why) = crate::store::settings::set(receiver.db(), &key, "unsent").await {
+    eprintln!("{agent}: the mark that nothing was sent since was not kept: {}", why.detail);
+  }
+}
+
+/// A send of the agent's was delivered, into its one session or its session of `room`.
+pub async fn sent(receiver: &Receiver, agent: &str, room: i64) {
+  for key in [unsent_key(agent, None), unsent_key(agent, Some(room))] {
+    if let Err(why) = crate::store::settings::take(receiver.db(), &key).await {
+      eprintln!("{agent}: the mark that nothing was sent since was not let go: {}", why.detail);
+    }
+  }
+}
+
+/// Whether something is kept for the agent's next fresh session with no send delivered since: the word to start
+/// clean, or, for the one session across rooms (`room` none), its handoff, the transcript or the word that nothing was
 /// recovered. Those three are kept by agent alone, so they say nothing of a room's own session.
 pub async fn kept_for_next(receiver: &Receiver, agent: &str, room: Option<i64>) -> bool {
   let db = receiver.db();
   let held = async |key: String| crate::store::settings::get(db, &key).await.ok().flatten().is_some();
+
+  if !held(unsent_key(agent, room)).await {
+    return false;
+  }
 
   if held(clean_key(agent, room)).await {
     return true;
@@ -644,6 +677,8 @@ pub async fn keep_pending(receiver: &Receiver, agent: &str, note: &Note) {
   if let Err(why) = kept {
     eprintln!("{agent}: the note for its fresh session was not kept: {}", why.detail);
   }
+
+  mark_unsent(receiver, agent, None).await;
 }
 
 /// The last asking of one kind for an agent: when it was made, and how many have come in a row since within the

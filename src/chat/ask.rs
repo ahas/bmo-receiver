@@ -105,11 +105,17 @@ async fn owed_notes(receiver: &Receiver, agent: &str, session: &str) {
   runner.owed_notes(agent, session).await;
 }
 
-// Whether the session's successor already has what it opens on: something kept for it that no send has taken, or
-// the agency opening it with no handoff. Either way the session was told nothing that a note would carry.
+// Whether the session's successor already has what it opens on: something kept for it with no send since, or the
+// agency opening it with no handoff while no send has opened it. A cooled session the agency is about to skip is
+// named `handoffLost` too, and still holds its work.
 async fn provided(receiver: &Receiver, agent: &str, session: &str, room: Option<i64>) -> bool {
   handoff::kept_for_next(receiver, agent, room).await
-    || receiver.units().agency.state(session).await.is_ok_and(|state| state.handoff_lost)
+    || receiver
+      .units()
+      .agency
+      .state(session)
+      .await
+      .is_ok_and(|state| state.handoff_lost && state.unopened)
 }
 
 // What a session about to be replaced leaves behind.
@@ -683,6 +689,7 @@ impl Carry {
     )
     .await
     .map_err(|why| Failure::Failed(why.detail))?;
+    handoff::mark_unsent(receiver, agent, None).await;
 
     Ok(Some(handed))
   }
@@ -1402,6 +1409,7 @@ impl Carry {
 
     if delivered == Delivery::Delivered {
       let _ = remember_room(receiver, &session.id, chat_id).await;
+      handoff::sent(receiver, agent, Lane::of_key(agent).kept_room(chat_id)).await;
 
       // A send whose program compacted the session inside it left what it was handed, and what the session held
       // before, as a summary alone: the record of what it holds is let go as after a fold, so the next send hands

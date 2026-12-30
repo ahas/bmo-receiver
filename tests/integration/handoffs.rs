@@ -15,7 +15,7 @@ use bmo_receiver::chat::cache::{
   Route, force_key, force_reset, owe_replacement, owed_replacement, set_active_route,
 };
 use bmo_receiver::chat::conversation::{Asking as RoundAsking, Held, Timings, Touching};
-use bmo_receiver::chat::handoff::{self, Asking, carried_key, clean_key, lost_key, pending_key};
+use bmo_receiver::chat::handoff::{self, Asking, Note, carried_key, clean_key, lost_key, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound};
@@ -836,7 +836,13 @@ async fn a_replacement_owed_by_a_session_whose_handoff_is_kept_ends_and_asks_not
   };
 
   std::fs::write(&kept, NOTE).unwrap();
-  settings::set(scratch.db(), &pending_key(AGENT), &kept.to_string_lossy()).await.unwrap();
+
+  let note = Note::Handed(handoff::Handoff {
+    path: kept,
+    text: NOTE.to_owned(),
+  });
+
+  handoff::keep_pending(&standing.receiver, AGENT, &note).await;
   set_active_route(scratch.db(), AGENT, &route).await.unwrap();
   owe_replacement(scratch.db(), AGENT, SessionReason::Prefix).await.unwrap();
 
@@ -858,6 +864,7 @@ async fn a_session_the_agency_opened_with_no_handoff_is_asked_for_none_and_a_cle
   let routes = || routes(standing.receiver.clone(), TOKEN);
 
   session.handoff_lost(true);
+  session.unopened(true);
 
   let (status, _) = posted_to(routes(), "/handoffs/agent-a", json!({ "reason": "a fresh session" })).await;
 
@@ -877,6 +884,57 @@ async fn a_session_the_agency_opened_with_no_handoff_is_asked_for_none_and_a_cle
   assert!(settings::get(scratch.db(), &clean_key(AGENT, None)).await.unwrap().is_some());
   assert_eq!(settings::get(scratch.db(), &carried_key(AGENT)).await.unwrap(), None);
   assert_eq!(settings::get(scratch.db(), &lost_key(AGENT)).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_cooled_session_the_agency_would_skip_is_still_asked_for_a_handover_a_person_wants() {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "unused").acting(writing_handoff(NOTE)));
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+  let route = Route {
+    session: Some("agent-a@agent".to_owned()),
+    ..Route::default()
+  };
+
+  session.handoff_lost(true);
+  session.handoff_skipped(true);
+  set_active_route(scratch.db(), AGENT, &route).await.unwrap();
+  owe_replacement(scratch.db(), AGENT, SessionReason::Asked).await.unwrap();
+
+  assert!(runner.settle_owed(&standing.receiver, AGENT).await);
+  assert_eq!(session.prompts().len(), 1, "it is asked: {:#?}", session.prompts());
+  assert_eq!(standing.agency.ended(), ["agent-a@agent"]);
+}
+
+#[tokio::test]
+async fn a_handoff_kept_while_a_send_was_out_does_not_stand_for_the_work_that_send_did() {
+  let session = Arc::new(
+    StandInSession::new("agent-a@agent", "the answer")
+      .acting(writing_handoff(NOTE))
+      .holding_send(1),
+  );
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+
+  standing
+    .receiver
+    .message(&worded(1, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until_that("the round's send", || session.working()).await;
+
+  let (status, body) = asked_handoff(&standing).await.unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  session.let_go();
+  until_sends(&runner, &session, 2).await;
+
+  let last = format!("{AGENT}_last_handoff");
+
+  settings::set(scratch.db(), &last, r#"{"at":0,"times":1}"#).await.unwrap();
+
+  let (status, body) = asked_handoff(&standing).await.unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  assert_eq!(session.prompts().len(), 3, "the used session is asked again: {:#?}", session.prompts());
 }
 
 // A say the agent's session asks into a room, as the send of it that began at `began` asks.

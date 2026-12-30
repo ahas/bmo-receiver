@@ -135,6 +135,11 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
       .acting(writing_handoff(NOTE)),
   );
   let stood = Stood::new(session.clone(), true).await;
+  let db = stood.scratch.db();
+
+  // A transcript and the word of a lost memory kept for the fresh session before are let go by a clean asking.
+  settings::set(db, &carried_key(AGENT), "agent-a (room 1): an old answer").await.unwrap();
+  settings::set(db, &lost_key(AGENT), "lost").await.unwrap();
 
   let sent = stood.chat.sent().len();
   let (status, body) = stood
@@ -190,7 +195,7 @@ async fn a_clean_asking_consolidates_with_no_handoff_keeps_nothing_and_the_fresh
   let first = &session.prompts()[1];
 
   assert!(session_words(first).is_none(), "the first send opens on a note: {first}");
-
+  assert!(!first.contains("an old answer"), "no transcript rides the first send: {first}");
   assert_eq!(stood.kept(&clean_key(AGENT, None)).await, None, "the mark is taken once");
   assert!(
     stood
