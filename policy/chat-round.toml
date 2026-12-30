@@ -448,6 +448,9 @@ chance = "[group-talk] You were not called. Speak only if you have something wor
 # Guests sitting at once by link, and the longest name one may write.
 guests_most = 8
 guest_name_most = 40
+# The pauses a seat with no supervisor of its own is heard by: after a finished line, and after an unfinished one.
+silence_ms = 300
+patience_ms = 1200
 invite = "{name} invites you to the live talk."
 invite_link = "{name} invites you to the live talk: {url}"
 guest_said = "{name}, a guest in the live talk:"

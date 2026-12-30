@@ -17170,7 +17170,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link"
           }
         },
-        "summary": "The account a link's guests are heard at the cost of, while the link lets one in.",
+        "summary": "The account a link's guests are heard at the cost of and the talk it lets into, while the link lets one in.",
         "tags": [
           "Sends"
         ],
@@ -17408,6 +17408,74 @@
           }
         },
         "summary": "The guest's own seat muted or heard, by the secret in the talk-seat header; with no muted, its web still there.",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "upstream-failed",
+          "failed",
+          "no-link",
+          "no-seat",
+          "not-own-seat",
+          "no-talk"
+        ]
+      }
+    },
+    "/talk-links/{token}/seats/{seatId}/hearing": {
+      "put": {
+        "operationId": "guestLiveHearing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "seatId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat, no-talk"
+          }
+        },
+        "summary": "Whether words of the guest's are being heard, its body on and agoMs, so no supervisor speaks over them.",
         "tags": [
           "Sends"
         ],

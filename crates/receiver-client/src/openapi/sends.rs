@@ -423,7 +423,7 @@ pub(super) fn add(document: &mut Document) {
     "/talk-links/{token}",
     "talkLink",
     "Sends",
-    "The account a link's guests are heard at the cost of, while the link lets one in.",
+    "The account a link's guests are heard at the cost of and the talk it lets into, while the link lets one in.",
     vec![path_parameter("token")],
     None,
     vec![(200, json_answer::<Value>(&mut document.generator))],
@@ -535,6 +535,28 @@ pub(super) fn add(document: &mut Document) {
       "not-own-seat",
       "no-talk",
       "unkept"
+    ]
+  );
+  add!(
+    document,
+    "PUT",
+    "/talk-links/{token}/seats/{seatId}/hearing",
+    "guestLiveHearing",
+    "Sends",
+    "Whether words of the guest's are being heard, its body on and agoMs, so no supervisor speaks over them.",
+    vec![path_parameter("token"), path_parameter("seatId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-seat",
+      "not-own-seat",
+      "no-talk"
     ]
   );
   add!(

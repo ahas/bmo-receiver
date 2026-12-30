@@ -2852,7 +2852,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The account a link's guests are heard at the cost of, while the link lets one in. */
+        /** The account a link's guests are heard at the cost of and the talk it lets into, while the link lets one in. */
         get: operations["talkLink"];
         put?: never;
         post?: never;
@@ -2909,6 +2909,23 @@ export interface paths {
         post?: never;
         /** The guest's own seat left, its body lost, by the secret in the talk-seat header. */
         delete: operations["leaveGuestSeat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/talk-links/{token}/seats/{seatId}/hearing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Whether words of the guest's are being heard, its body on and agoMs, so no supervisor speaks over them. */
+        put: operations["guestLiveHearing"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -12134,6 +12151,42 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    guestLiveHearing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: number;
+                seatId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat, no-talk */
             default: {
                 headers: {
                     [name: string]: unknown;

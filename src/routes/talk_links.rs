@@ -12,10 +12,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::group_talks::{HEAD, carry, joined, refusal};
-use super::live_talks::part_of;
+use super::live_talks::{heard_is, part_of};
 use super::say::{files_form, sendable};
 use super::writable::Writer;
-use super::{Answered, Refusal, Served, answered, read, refused};
+use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::chat::live;
 use crate::group_talk::{self, Refused, links, outside, talk_name};
 use crate::now_ms;
@@ -90,11 +90,12 @@ fn shape(receiver: &Receiver, room: i64, own: u32) -> Value {
   json!({ "talkId": talk.id, "seats": seats })
 }
 
-/// `GET /talk-links/{token}`: the account the link's guests are heard at the cost of, while the link lets one in.
+/// `GET /talk-links/{token}`: the account the link's guests are heard at the cost of, and the talk it lets into, while
+/// the link lets one in.
 pub async fn state(State(served): State<Served>, Path(token): Path<String>) -> Answered {
   let link = links::open(&served.receiver, &token).await.map_err(refusal)?;
 
-  answered(json!({ "account": link.account }))
+  answered(json!({ "account": link.account, "roomId": link.room, "talkId": link.talk }))
 }
 
 /// `POST /talk-links/{token}/moves`: a code the link's holder joins the talk from their own server with.
@@ -143,6 +144,7 @@ pub async fn sit(
   let sat = links::sit(&receiver, &token, &asked.name, secret_in(&headers)).await.map_err(refusal)?;
   let room = sat.joined.state.room;
   let names = group_talk::called_in(&receiver, &sat.joined.state).await;
+  let kept = live::kept_to(receiver.db(), room, &sat.joined.talk).await.map_err(store)?;
 
   answered(json!({
     "talk": sat.joined.talk,
@@ -150,7 +152,10 @@ pub async fn sit(
     "secret": sat.secret,
     "account": sat.account,
     "names": names,
+    "kept": kept,
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
+    "silenceMs": CHAT_ROUND.group_lane.silence_ms,
+    "patienceMs": CHAT_ROUND.group_lane.patience_ms,
     "groupTalk": shape(&receiver, room, sat.joined.seat),
   }))
 }
@@ -236,6 +241,32 @@ pub async fn part(
   let message: HashMap<&str, &Value> = HashMap::from([("messageId", &answer.0["messageId"])]);
 
   answered(json!(message))
+}
+
+#[derive(Deserialize)]
+struct Heard {
+  on: bool,
+  #[serde(default, rename = "agoMs")]
+  ago_ms: Option<u64>,
+}
+
+/// `PUT /talk-links/{token}/seats/{seatId}/hearing`: `on` and `agoMs?`, as a person's `live-hearing`, so no supervisor
+/// begins to speak over the guest.
+pub async fn hearing(
+  State(served): State<Served>,
+  Path((token, seat)): Path<(String, u32)>,
+  headers: HeaderMap,
+  writer: Writer,
+) -> Answered {
+  let received = now_ms();
+  let Heard { on, ago_ms } = read::<Heard>(writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let link = links::seat(&receiver, &token, seat, brought(&headers)?).await.map_err(refusal)?;
+  let talk = held(&receiver, link.room, &talk_name(link.room, link.talk, seat))?;
+
+  heard_is(&talk, on, ago_ms, received);
+
+  answered(json!({}))
 }
 
 /// `POST /talk-links/{token}/seats/{seatId}/rests`: nobody has spoken since a part told with more to come.

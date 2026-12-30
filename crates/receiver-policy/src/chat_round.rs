@@ -467,6 +467,8 @@ pub struct GroupLane {
   pub chance: String,
   pub guests_most: usize,
   pub guest_name_most: usize,
+  pub silence_ms: u64,
+  pub patience_ms: u64,
   pub invite: String,
   pub invite_link: String,
   pub guest_said: String,

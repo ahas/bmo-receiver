@@ -1,6 +1,8 @@
 //! A talk of several in a room (docs/api.md, 「The talk of several」): opened and joined by the room's people, each
 //! seat changed only by its own account.
 
+use std::time::Duration;
+
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
@@ -114,6 +116,8 @@ pub(super) async fn joined(receiver: &Receiver, room: i64, account: i64, joined:
     "names": names,
     "kept": kept,
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
+    "silenceMs": CHAT_ROUND.group_lane.silence_ms,
+    "patienceMs": CHAT_ROUND.group_lane.patience_ms,
     "groupTalk": shape(&joined.state, &receiver.group_talks().far(room), account),
   }))
 }
@@ -372,8 +376,22 @@ pub(super) async fn carry(
     }
   });
   let mut sends = sends;
+  let told = async {
+    let mut last = String::new();
+    let mut look = tokio::time::interval(Duration::from_millis(CHAT_ROUND.group_lane.turn_look_ms));
+
+    loop {
+      look.tick().await;
+
+      if let Some(standing) = sound::standing(&receiver, room).filter(|standing| *standing != last) {
+        last.clone_from(&standing);
+        listener.note(standing);
+      }
+    }
+  };
 
   tokio::select! {
+    () = told => {}
     () = &mut hearing => {}
     _ = &mut sends => {}
     () = receiver.stopped() => {}

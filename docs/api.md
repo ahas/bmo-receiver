@@ -816,11 +816,11 @@ and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-
 | Route | Body | Answers |
 |---|---|---|
 | `GET /rooms/{roomId}/group-talks?account=` | | `groupTalk` or null, and `opens`, whether the account could open one |
-| `POST /rooms/{roomId}/group-talks` | `account`, `name` | `talk`, the name the seat's parts are posted under to `live-parts`, `seat`, `names`, `kept`, `betweenLinesMs`, `groupTalk`. `talk-standing`, `talk-alone`, `group-talk-open`, `not-room-person` |
+| `POST /rooms/{roomId}/group-talks` | `account`, `name` | `talk`, the name the seat's parts are posted under to `live-parts`, `seat`, `names`, `kept`, `betweenLinesMs`, `silenceMs` and `patienceMs` (the waits of a seat with no supervisor of its own), `groupTalk`. `talk-standing`, `talk-alone`, `group-talk-open`, `not-room-person` |
 | `POST /rooms/{roomId}/group-talks/{talkId}/seats` | `account`, `name` | as the opening |
 | `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `muted?`, `removed?` (a supervisor's seat) | `groupTalk`; with neither, the seat's web still there. `not-own-seat`; `no-talk` where a person's seat is no longer held, which the web answers by joining again |
 | `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `lost?` | nothing; a person's seat left, at once or once a lost connection is waited for no longer |
-| `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=` | a websocket, of a person's seat by its own account | binary both ways: the speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit mono samples; the seat and number a sender states are replaced. Text to the seat: `{seat, messageId, on}` as a supervisor's line starts and stops sounding |
+| `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=` | a websocket, of a person's seat by its own account | binary both ways: the speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit mono samples; the seat and number a sender states are replaced. Text to the seat: `{seat, messageId, on}` as a supervisor's line starts and stops sounding, and `{seats: [{seat, muted}], speaking: [seat]}` whenever who sits, who is muted or which people are heard changes |
 | `POST /rooms/{roomId}/group-talks/{talkId}/invites` | `account`, `address?` (the console's own) | `messageId`, the invitation, a message of kind `live-invite` whose line is `{code, fields: {talkId, name, server?}}`; `link` as `{linkId, token}` in a room with an outside messenger, else null. `not-seated`, `address-required` |
 | `POST /rooms/{roomId}/live-invites/{messageId}/seats` | `account`, `name` | as the opening; `no-talk` once the talk the invitation names is over |
 | `POST /rooms/{roomId}/group-talks/{talkId}/links` | `account` | `linkId` and `token`; the page a guest opens is the console's `/talk/{token}`. `not-seated` |
@@ -831,13 +831,14 @@ A guest's routes are a console's own, relayed for someone with no account. The s
 
 | Route | Body | Answers |
 |---|---|---|
-| `GET /talk-links/{token}` | | `account`, what the guests' speech is put to; `no-link` |
-| `POST /talk-links/{token}/seats` | `name` | `talk`, `seat`, `secret`, `account`, `names`, `betweenLinesMs`, `groupTalk`. `bad-name`, `talk-full` |
+| `GET /talk-links/{token}` | | `account`, what the guests' speech is put to, `roomId` and `talkId`, none of them for the guest; `no-link` |
+| `POST /talk-links/{token}/seats` | `name` | `talk`, `seat`, `secret`, `account`, `names`, `kept`, `betweenLinesMs`, `silenceMs`, `patienceMs`, `groupTalk`. `bad-name`, `talk-full` |
 | `PUT /talk-links/{token}/seats/{seatId}` | `muted?` | `groupTalk`; with nothing, the seat's web still there |
 | `DELETE /talk-links/{token}/seats/{seatId}` | `lost?` | nothing |
 | `GET /talk-links/{token}/seats/{seatId}/sound` | a websocket | as a person's seat |
 | `POST /talk-links/{token}/seats/{seatId}/parts` | a form: `part`, the sound | `messageId` |
 | `POST /talk-links/{token}/seats/{seatId}/rests` | `messageId` | `woke` |
+| `PUT /talk-links/{token}/seats/{seatId}/hearing` | `on`, `agoMs?` | nothing; as a person's `live-hearing` |
 | `POST /talk-links/{token}/moves` | | `code`, by which the link's holder joins from their own server; `no-move` |
 | `POST /live-joins` | `account`, `code`, `name` | as a talk's opening, with `roomId`, the room's number here |
 

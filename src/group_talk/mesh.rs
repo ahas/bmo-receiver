@@ -242,6 +242,20 @@ impl Mesh {
       .collect()
   }
 
+  /// The other servers' people being heard, by their numbers here.
+  pub(super) fn far_heard(&self) -> Vec<u32> {
+    self
+      .peers
+      .iter()
+      .flat_map(|(server, peer)| {
+        peer
+          .hearing
+          .iter()
+          .filter_map(|seat| self.aliases.get(&(server.clone(), *seat)).copied())
+      })
+      .collect()
+  }
+
   pub(super) fn far_hears(&self) -> bool {
     self.peers.values().any(|peer| !peer.hearing.is_empty())
   }

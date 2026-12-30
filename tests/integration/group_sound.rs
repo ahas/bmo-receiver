@@ -167,18 +167,33 @@ async fn a_seat_s_socket_is_its_own_account_s_and_its_frames_carry_its_own_seat(
 
   frame.extend_from_slice(&[1; 480]);
 
+  let (mut told, mut got) = (None, None);
   let heard = tokio::time::timeout(Duration::from_secs(20), async {
     loop {
       // Sent until the other socket is up to hear it.
       speaking.send(Message::Binary(frame.clone().into())).await.unwrap();
 
       if let Ok(Some(message)) = tokio::time::timeout(Duration::from_millis(50), hearing.next()).await {
-        break message.unwrap().into_data();
+        match message.unwrap() {
+          Message::Text(note) => told = Some(serde_json::from_str::<Value>(&note).unwrap()),
+          message => got = Some(message.into_data()),
+        }
+      }
+
+      if told.is_some()
+        && let Some(sound) = got.take()
+      {
+        break sound;
       }
     }
   })
   .await
   .unwrap();
+  // A socket is told who sits and is muted as it opens.
+  let told = told.unwrap();
+  let seats = told["seats"].as_array().unwrap();
+
+  assert!(seats.contains(&json!({ "seat": seat_of(&mine), "muted": false })), "{told}");
 
   assert_eq!(u32::from_le_bytes(heard[..4].try_into().unwrap()), seat_of(&mine));
   assert_eq!(heard[12..], frame[12..]);

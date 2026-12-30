@@ -1448,12 +1448,17 @@ pub async fn hearing(State(served): State<Served>, writable: WritableRoom) -> An
 
   writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
 
-  match asked.on {
-    true => talk.floor.hearing(heard_at(received, None, asked.ago_ms)),
-    false => talk.floor.unheard(),
-  }
+  heard_is(&talk, asked.on, asked.ago_ms, received);
 
   answered(json!({}))
+}
+
+// Words are being heard in the talk, begun `ago_ms` before `received`, or no longer.
+pub(super) fn heard_is(talk: &live::Talk, on: bool, ago_ms: Option<u64>, received: i64) {
+  match on {
+    true => talk.floor.hearing(heard_at(received, None, ago_ms)),
+    false => talk.floor.unheard(),
+  }
 }
 
 #[derive(Deserialize)]

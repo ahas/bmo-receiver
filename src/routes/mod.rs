@@ -516,6 +516,11 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("DELETE", "/talk-links/{token}/seats/{seatId}", persons_words(delete(talk_links::leave))),
     ("GET", "/talk-links/{token}/seats/{seatId}/sound", persons_words(get(talk_links::sound))),
     (
+      "PUT",
+      "/talk-links/{token}/seats/{seatId}/hearing",
+      persons_words(put(talk_links::hearing)),
+    ),
+    (
       "POST",
       "/talk-links/{token}/seats/{seatId}/parts",
       persons_words(taking_files(post(talk_links::part))),

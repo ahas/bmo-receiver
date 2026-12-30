@@ -8,7 +8,7 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use super::{Group, mesh};
+use super::{Group, mesh, talk_name};
 
 use crate::receiver::Receiver;
 
@@ -64,6 +64,11 @@ impl Listener {
     }
 
     self.came.notify_one();
+  }
+
+  /// A note for this seat alone.
+  pub fn note(&self, note: String) {
+    self.hear(0, 0, Out::Note(note));
   }
 
   // The sound of `from` not yet sent dropped.
@@ -207,6 +212,33 @@ pub fn purge(receiver: &Receiver, room: i64, seat: u32) {
       listener.purge(seat);
     }
   });
+}
+
+/// Who sits in the room's talk here and on the other servers, who of them is muted, and which people are being
+/// heard: what a seat's socket is told whenever it changes.
+pub fn standing(receiver: &Receiver, room: i64) -> Option<String> {
+  let state = receiver.group_talks().state(room)?;
+  let (far, far_heard) =
+    receiver.group_talks().with(room, |group| (group.mesh.far(), group.mesh.far_heard()))?;
+  let talks = receiver.live_talks();
+  let heard =
+    |seat: u32| talks.named(&talk_name(room, state.id, seat)).is_some_and(|talk| talk.floor.hears());
+  let speaking: Vec<u32> = state
+    .people()
+    .filter(|seat| !seat.out && !seat.muted && heard(seat.id))
+    .map(|seat| seat.id)
+    .chain(far_heard)
+    .collect();
+  let seats: Vec<serde_json::Value> = state
+    .seats
+    .iter()
+    .filter(|seat| !seat.out)
+    .map(|seat| (seat.id, seat.muted))
+    .chain(far.iter().map(|far| (far.seat, far.theirs.muted)))
+    .map(|(seat, muted)| serde_json::json!({ "seat": seat, "muted": muted }))
+    .collect();
+
+  Some(serde_json::json!({ "seats": seats, "speaking": speaking }).to_string())
 }
 
 /// A note told to every listening seat.

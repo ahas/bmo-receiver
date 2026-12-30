@@ -195,6 +195,16 @@ async fn a_guest_speaks_on_its_own_seat_and_reaches_no_other() {
 
   assert_eq!(on.scratch.texts(theirs).await, ["1"]);
 
+  // A guest being heard holds the supervisors' voices back, and only its own secret says so.
+  let heard = format!("/talk-links/{token}/seats/{}/hearing", guest["seat"]);
+  let on_air = json!({ "on": true });
+
+  assert_eq!(asked(&on, Method::PUT, &heard, "wrong", on_air.clone()).await.0, StatusCode::FORBIDDEN);
+  assert_eq!(
+    asked(&on, Method::PUT, &heard, guest["secret"].as_str().unwrap(), on_air).await.0,
+    StatusCode::OK
+  );
+
   // Another seat, with the guest's own secret.
   let secret = guest["secret"].as_str().unwrap();
   let other = format!("/talk-links/{token}/seats/{}", open["seat"]);
