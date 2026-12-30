@@ -13,9 +13,10 @@ use tokio::sync::Notify;
 use tower::ServiceExt;
 
 use bmo_receiver::accounts::let_in;
-use bmo_receiver::chat::aloud::{Draft, Unsaid, worded};
+use bmo_receiver::chat::aloud::{Unsaid, worded};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
+use bmo_receiver::chat::draft::Draft;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::reply::ready_line_as;
 use bmo_receiver::chat::runner::Runner;
@@ -3721,7 +3722,7 @@ async fn an_answer_goes_out_in_the_language_last_surely_heard_in_its_talk() {
     spoken: true,
     voice: "voice-a",
   };
-  worded(&talk.front.standing.receiver, engine, unsaid, &Draft::new(unsaid.text)).await;
+  worded(&talk.front.standing.receiver, engine, unsaid, &Draft::default()).await;
   let checked = talk.front.standing.voice.converted();
   assert_eq!(checked.last().expect("a check").language.as_deref(), Some("de"));
 
