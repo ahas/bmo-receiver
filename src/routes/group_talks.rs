@@ -80,10 +80,20 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
     .seats
     .iter()
     .map(|seat| {
+      let person = seat.agent.is_none() && seat.guest.is_none();
+      let owner = seat.agent.as_ref().and_then(|_| {
+        let sitting = talk.seats.iter().find(|one| one.agent.is_none() && one.account == seat.account);
+
+        sitting.map(|one| &one.name).or(seat.owner.as_ref())
+      });
+
       json!({
         "seat": seat.id,
         "name": seat.name,
         "agentName": seat.agent,
+        "account": seat.account.filter(|_| person),
+        "owner": owner,
+        "guest": seat.guest.is_some(),
         "muted": seat.muted,
         "out": seat.out,
         "mine": seat.account == Some(account),
@@ -96,6 +106,7 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
       "seat": far.seat,
       "name": far.theirs.name,
       "agentName": far.theirs.agent,
+      "owner": far.theirs.owner,
       "muted": far.theirs.muted,
       "out": false,
       "mine": false,

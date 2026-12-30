@@ -810,7 +810,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 
 ### The talk of several
 
-The behaviour is `docs/messages.md`'s 「The talk of several」. A seat is `{seat, name, agentName, muted, out, mine}`,
+The behaviour is `docs/messages.md`'s 「The talk of several」. A seat is `{seat, name, agentName, account, owner, guest, muted, out, mine}`: `account` a person's
+own, `owner` the name of the person whose supervisor it is, `guest` true for one come by link. Another server's seat
+is `{seat, name, agentName, owner, muted, out, mine, server}`,
 and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-off` or `voiceless`.
 
 | Route | Body | Answers |
