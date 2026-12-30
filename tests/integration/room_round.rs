@@ -21,7 +21,7 @@ use room_calls::sends::{Act, Asked, Asker, SayInput};
 
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Timings;
-use bmo_receiver::chat::instructions::{Pass, Queued, Rooms, queue};
+use bmo_receiver::chat::instructions::{Pass, Queued, Rooms, plain, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::events::Events;
@@ -29,6 +29,7 @@ use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::roads::Road;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
+use receiver_policy::handover::HANDOVER;
 use receiver_ports::agency::{Agent, Said};
 use serde_json::{Value, json};
 
@@ -1756,7 +1757,8 @@ async fn folds_after_a_round(folds_itself: bool, refuses: bool) -> Folded {
   let chat = Arc::new(StandInChat::new("road-a").owners(OWNER));
 
   let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
-  let consolidate = bmo_receiver::chat::consolidation::instruction();
+  // The end of the consolidation line: its head carries the minute it was made in.
+  let consolidate = format!("]: {}", HANDOVER.chat.consolidate);
   let folds_before = Arc::new(std::sync::Mutex::new(None));
   let seen = folds_before.clone();
   let agency = standing.agency.clone();
@@ -1835,6 +1837,7 @@ async fn a_refused_consolidation_send_never_holds_the_fold() {
 #[tokio::test]
 async fn words_that_come_while_the_consolidation_works_go_into_it_or_wait_for_the_fold() {
   for (said_of_push, sends) in [(Said::Delivered, 2), (Said::Refused, 4)] {
+    let before = bmo_receiver::now_ms();
     let folds_at_round = Arc::new(std::sync::Mutex::new(None));
     let agency =
       Arc::new(std::sync::OnceLock::<Arc<crate::integration::common::units::StandInAgency>>::new());
@@ -1878,7 +1881,14 @@ async fn words_that_come_while_the_consolidation_works_go_into_it_or_wait_for_th
     let prompts = round.session.prompts();
 
     assert_eq!(round.standing.agency.folds.lock().unwrap().first().map(String::as_str), Some(SESSION));
-    assert_eq!(prompts[1], bmo_receiver::chat::consolidation::instruction(), "{prompts:#?}");
+    let after = bmo_receiver::now_ms();
+    let lines: Vec<String> = (before..after)
+      .step_by(60_000)
+      .chain([after])
+      .map(|at| plain(&HANDOVER.chat.tag, &HANDOVER.chat.consolidate, at))
+      .collect();
+
+    assert!(lines.contains(&prompts[1]), "{prompts:#?}");
 
     // The words the push did not take open their round once the fold was asked.
     if said_of_push == Said::Refused {

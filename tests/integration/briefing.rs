@@ -546,15 +546,12 @@ async fn a_notice_round_of_the_owners_chat_has_its_lines_opening_spoken_once_its
   .expect("the say answers while the notice round works, asking the session for no round of its own");
 
   assert!(said.get("refusal").is_none(), "the notice round says its line: {said}");
-  owner.session.let_go();
-  owner.over(1).await;
+  let briefed = ended(&owner, 1).await;
   assert_eq!(owner.session.refused(), 0);
 
   let prompts = owner.session.prompts();
 
   assert_eq!(prompts.len(), 1, "no summary round is asked of the session: {prompts:#?}");
-
-  let briefed = owner.standing.voice.briefed();
 
   assert_eq!(briefed.len(), 1);
   assert_eq!(briefed[0].kind, "summary");
@@ -686,8 +683,7 @@ async fn a_notice_round_whose_new_messages_hold_only_the_services_own_line_is_su
   let said = sent(&owner, OWNER, say("I am back.")).await;
 
   assert!(said.get("refusal").is_none(), "the notice round says its line: {said}");
-  owner.session.let_go();
-  owner.over(1).await;
+  let briefed = ended(&owner, 1).await;
 
   let prompts = owner.session.prompts();
 
@@ -697,8 +693,6 @@ async fn a_notice_round_whose_new_messages_hold_only_the_services_own_line_is_su
     "the service's line is one of the round's new messages: {}",
     prompts[0]
   );
-
-  let briefed = owner.standing.voice.briefed();
 
   assert_eq!(briefed.len(), 1, "the service's own line is nobody speaking");
   assert_eq!(briefed[0].kind, "summary");
@@ -979,13 +973,7 @@ async fn a_summary_brief_is_refused_for_an_unknown_emotion_a_line_of_another_and
   );
   assert!(owner.standing.voice.briefed().is_empty());
 
-  owner.session.let_go();
-  owner.over(1).await;
-  assert_eq!(
-    owner.standing.voice.briefed().len(),
-    1,
-    "a refused summary left the round-end opening to speak"
-  );
+  assert_eq!(ended(&owner, 1).await.len(), 1, "a refused summary left the round-end opening to speak");
 }
 
 #[tokio::test]
@@ -1138,9 +1126,11 @@ async fn said(owner: &Owner, text: &str) -> i64 {
   last_message(owner).await
 }
 
-async fn ended(owner: &Owner) -> Vec<NewBriefing> {
+// The briefings once the round has ended and `count` of them, made after its end, are handed over.
+async fn ended(owner: &Owner, count: usize) -> Vec<NewBriefing> {
   owner.session.let_go();
   owner.over(1).await;
+  until("the round's briefings handed over", || owner.standing.voice.briefed().len() >= count).await;
 
   owner.standing.voice.briefed()
 }
@@ -1163,7 +1153,7 @@ async fn in_whole_mode_a_full_brief_of_any_line_plays_as_a_summary_and_is_not_re
 
   assert!(answer.get("refusal").is_none(), "{answer}");
 
-  let briefed = ended(&owner).await;
+  let briefed = ended(&owner, 2).await;
   let read: Vec<(Option<i64>, &str, &str, bool)> = briefed
     .iter()
     .map(|one| (one.message_id, one.kind.as_str(), one.text.as_str(), one.plays))
@@ -1189,7 +1179,7 @@ async fn lines_left_unscripted_in_whole_mode_are_each_read_whole_in_order() {
   said(&owner, second).await;
   narrating(&owner.standing, &["Every disk is backed up.", "Half of the disk is used."]);
 
-  let read: Vec<String> = ended(&owner).await.into_iter().map(|one| one.text).collect();
+  let read: Vec<String> = ended(&owner, 2).await.into_iter().map(|one| one.text).collect();
 
   assert_eq!(read, ["Every disk is backed up.", "Half of the disk is used."]);
 }
@@ -1212,7 +1202,7 @@ async fn a_changed_choice_applies_to_the_next_brief_and_another_accounts_choice_
 
   said(&owner, later).await;
 
-  let read: Vec<String> = ended(&owner).await.into_iter().map(|one| one.text).collect();
+  let read: Vec<String> = ended(&owner, 2).await.into_iter().map(|one| one.text).collect();
 
   assert_eq!(read, ["All is well.".to_owned(), line_opening(later)], "a summary, not the line whole");
 }
@@ -1224,7 +1214,7 @@ async fn with_the_whole_switch_off_a_whole_choice_reads_nothing() {
   bmo_receiver::store::settings::set(owner.scratch.db(), SWITCH, "off").await.unwrap();
   said(&owner, "The backup finished.").await;
 
-  assert!(ended(&owner).await.is_empty());
+  assert!(ended(&owner, 0).await.is_empty());
 }
 
 #[tokio::test]
