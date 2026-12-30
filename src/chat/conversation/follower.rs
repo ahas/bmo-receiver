@@ -298,8 +298,8 @@ impl Follower {
 
   /// The run carrying the round asked to stop, where the agent has left the room and a run is named.
   pub fn stop_if_left(&self) {
-    if let Some((session, _)) = self.run().filter(|_| self.leaving()) {
-      self.conversations.stop_run(self.chat_id, session);
+    if self.run().is_some() {
+      self.conversations.ask_stop(&mut self.conversations.state(), self.chat_id);
     }
   }
 

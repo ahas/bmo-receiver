@@ -455,6 +455,8 @@ impl Conversations {
     let asked = self.ended_in(chat_id, asked);
     let carried = follower.finish();
 
+    self.stop_answered(chat_id).await;
+
     if self.answers_talk(chat_id) {
       let pushed = carried
         .as_ref()
@@ -824,6 +826,8 @@ impl Conversations {
     };
     let asked = self.ended_in(chat_id, asked);
     let carried = follower.finish();
+
+    self.stop_answered(chat_id).await;
 
     if let Some(carried) = carried {
       self.settle_quiet(chat_id, &round, carried, asked.as_ref().err()).await;

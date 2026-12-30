@@ -119,6 +119,8 @@ struct Conv {
   quiet: Option<String>,
   // Set while a round standing here is to end as stopped, the agent's account having left the room.
   leaving: bool,
+  // The ask to stop the leaving round's run, the last one made.
+  stopping: Option<JoinHandle<()>>,
   took: Took,
   window_until: i64,
   timer: Option<JoinHandle<()>>,
@@ -328,6 +330,7 @@ impl Conv {
       in_flight: false,
       quiet: None,
       leaving: false,
+      stopping: None,
       took: Took::default(),
       window_until: 0,
       timer: None,
@@ -501,7 +504,6 @@ impl State {
 
       if let Some(carried) = conv.carried.as_mut() {
         carried.open = false;
-        quit.session = carried.session.clone();
       }
     } else {
       quit.closed = self.active.remove(&chat_id);
@@ -600,8 +602,6 @@ impl State {
 struct Quit {
   // The rows of the quiet instructions no round is to carry.
   rows: Vec<i64>,
-  // The session whose run is working on the room's answer.
-  session: Option<String>,
   // The conversation let go with no round standing in it.
   closed: Option<Conv>,
 }
@@ -873,14 +873,16 @@ impl Conversations {
   /// waits for a round there is dropped, its quiet instructions let go, and a round working there is to end as
   /// stopped, its run asked to stop without its end being waited for. Every other room is left as it stands.
   pub async fn quit_room(&self, chat_id: i64) {
-    let quit = self.state().quit(chat_id);
+    let quit = {
+      let mut state = self.state();
+      let quit = state.quit(chat_id);
+
+      self.ask_stop(&mut state, chat_id);
+      quit
+    };
 
     self.0.pushed.notify_waiters();
     self.0.receiver.news().drop_queued(chat_id);
-
-    if let Some(session) = quit.session {
-      self.stop_run(chat_id, session);
-    }
 
     if let Some(mut conv) = quit.closed {
       if let Some(timer) = conv.timer.take() {
@@ -903,7 +905,7 @@ impl Conversations {
 
   // Whether the round standing in the room is to end as stopped, the agent having left it.
   fn leaving(&self, chat_id: i64) -> bool {
-    self.state().active.get(&chat_id).is_some_and(|conv| conv.leaving)
+    self.state().active.get(&chat_id).is_some_and(|conv| conv.has_round() && conv.leaving)
   }
 
   // How a round of a room left ends: a failure of its is the stop asked of it, which gives nothing back.
@@ -911,15 +913,38 @@ impl Conversations {
     ended.map_err(|why| if self.leaving(chat_id) { Failure::Stopped } else { why })
   }
 
-  // The session's run asked to stop on a task of its own, so no caller waits on the agency's answer.
-  fn stop_run(&self, chat_id: i64, session: String) {
+  // The leaving round's run asked to stop, where its session is named and no ask of it is under way. The ask goes on
+  // a task of its own, so no caller waits on the agency's answer.
+  fn ask_stop(&self, state: &mut State, chat_id: i64) {
+    let Some(conv) = state.active.get_mut(&chat_id).filter(|conv| conv.has_round() && conv.leaving) else {
+      return;
+    };
+    let Some(session) = conv.carried.as_ref().and_then(|carried| carried.session.clone()) else {
+      return;
+    };
+
+    if conv.stopping.as_ref().is_some_and(|asked| !asked.is_finished()) {
+      return;
+    }
+
     let agency = self.0.receiver.units().agency.clone();
 
-    tokio::spawn(async move {
+    conv.stopping = Some(tokio::spawn(async move {
       if let Err(why) = agency.interrupt(&session).await {
         eprintln!("chat {chat_id}: the round of the room left was not stopped yet: {why}");
       }
-    });
+    }));
+  }
+
+  // The last ask to stop waited for as its round's send ends, while the lane's round is still held: the session is
+  // the agent's across rooms, so an ask answered later would stop another room's run.
+  async fn stop_answered(&self, chat_id: i64) {
+    let asked = self.state().active.get_mut(&chat_id).and_then(|conv| conv.stopping.take());
+    let Some(mut asked) = asked else { return };
+
+    if tokio::time::timeout(self.0.receiver.answer_within(), &mut asked).await.is_err() {
+      asked.abort();
+    }
   }
 
   /// Whether a conversation stands in the room.
@@ -1799,7 +1824,8 @@ impl Conversations {
       }
 
       for (room, waiting) in groups {
-        if let Some(conv) = state.active.get_mut(&room) {
+        // A room being left takes nothing back.
+        if let Some(conv) = state.active.get_mut(&room).filter(|conv| !(conv.has_round() && conv.leaving)) {
           conv.buffer.splice(0..0, waiting);
 
           if room != chat_id && !conv.has_round() {

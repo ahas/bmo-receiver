@@ -908,7 +908,7 @@ impl Carry {
               )));
             }
             Step::Unnamed => {
-              if follower.leaving() {
+              if sent_done && follower.leaving() {
                 return Err(Failure::Stopped);
               }
 
