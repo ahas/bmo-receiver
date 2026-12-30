@@ -50,6 +50,7 @@ use crate::integration::common::{Scratch, kept_private_to};
 mod outside;
 mod pauses;
 mod speech;
+mod unsure;
 
 // The owner's private chat, so everything said in it is for his agent.
 pub(super) const ROOM: i64 = OWNER;
