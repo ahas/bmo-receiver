@@ -126,7 +126,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   let mut since = None;
   let mut due = Instant::now();
   let mut rate = 0;
-  // How much must stand before the next frame goes out, beyond that one frame.
+  // How much must stand before the next frame goes out, never less than that frame.
   let mut gather = policy().gather_first_ms;
 
   'line: loop {
