@@ -28,7 +28,7 @@ use crate::chat::lane::Lane;
 use crate::chat::prompt;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, Kind, Trace, pause};
-use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
+use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, unsure, voices};
 use crate::group_talk;
 use crate::group_talk::meant;
 use crate::listings::Asked;
@@ -1253,7 +1253,7 @@ async fn kept(
   // Asked before the part is in the room, so it does not count itself.
   let unwoken = heard.unsure()
     && receiver.group_talks().seat_of(room, name).is_none()
-    && !live::wakes_unsure(receiver.db(), room, name, now_ms())
+    && !unsure::wakes_unsure(receiver.db(), room, name, now_ms())
       .await
       .map_err(|why| why.detail)?;
   let message = Inbound {

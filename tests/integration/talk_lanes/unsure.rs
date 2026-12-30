@@ -191,4 +191,9 @@ async fn a_part_that_wakes_nobody_holds_no_line_not_yet_heard() {
   assert!(!talk.woke_nobody(first).await);
   assert!(talk.woke_nobody(second).await);
   assert_eq!(talk.held_told(), [(line, true), (line, false)]);
+
+  // The line could still be held: words made out do hold it.
+  talk.told_words(1_000_000, "wait a moment").await;
+
+  assert_eq!(talk.held_told().get(2), Some(&(line, true)));
 }
