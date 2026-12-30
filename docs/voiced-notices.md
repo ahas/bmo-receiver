@@ -499,7 +499,8 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   conversion leaves words the engine marks `unread` is
   refused `speak-unread`, naming them, except where the room holds a live talk or one whose web may come back: a
   refusal there would hold back the talk's first sound. A word the conversion gives two readings for is refused so
-  everywhere, a live talk too, named with both: its wrong reading says something else. Where the check could not be made
+  everywhere, a live talk too, named with both: its wrong reading says something else. A live talk holds a line
+  back so only once: the next `speak` of that round into the room goes out as the conversion reads it. Where the check could not be made
   otherwise, a call with `spoken` is refused in a sentence of its own and one with none goes on unchecked. The
   language the check was given and the checked `spoken` go to the engine as the speech's `language` and `spoken`.
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs

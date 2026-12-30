@@ -21,7 +21,7 @@ use room_calls::sends::{Asker, BriefInput, BriefKind};
 use super::handed;
 use super::notices::{Voiced, queue_notice};
 use super::output_language::{self, named_to, of_line, translated};
-use super::spoken::{NOTHING_SAID, SPEECH, checked, given};
+use super::spoken::{Holds, NOTHING_SAID, SPEECH, checked, given};
 use super::talk_lane;
 use super::wording::{ToSay, making, mark_asked};
 use crate::Fault;
@@ -1108,7 +1108,7 @@ pub async fn briefed(
       return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
     }
 
-    checked(engine.as_ref(), &mut asked, named.is_some(), inferred, true)
+    checked(engine.as_ref(), &mut asked, named.is_some(), inferred, Holds::All)
       .await
       .map_err(|why| why.why)?;
 
@@ -1175,7 +1175,7 @@ pub async fn briefed(
       )]);
     }
 
-    checked(engine.as_ref(), &mut asked, named.is_some(), inferred, true)
+    checked(engine.as_ref(), &mut asked, named.is_some(), inferred, Holds::All)
       .await
       .map_err(|why| why.why)?;
 

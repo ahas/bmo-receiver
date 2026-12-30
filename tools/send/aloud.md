@@ -37,11 +37,12 @@ language:
 
 Some figures can be said in two ways, and only what the sentence means tells which. Where `text` holds one, send
 `spoken` with the first call, that figure written in words as the sentence means it. This holds in a live talk too:
-such a line with no `spoken` is refused, naming both readings.
+such a line with no `spoken` is refused, naming both readings. There it is refused only once: your next `speak`
+into that room in the same round goes out as the conversion reads it, so give it `spoken`.
 
 A briefing, and a voice note outside a live talk, sent with no `spoken` while the conversion leaves a word the
 voice cannot read is refused, naming every such word. In a live talk such a line is said as the conversion made it,
-those words and all; only a figure with two readings is refused there.
+those words and all.
 
 ### The line's language
 

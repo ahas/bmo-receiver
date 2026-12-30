@@ -3,7 +3,7 @@
 //! kind `speech`, the agent speaking as itself, which a listener showing the speaker plays, and the note goes out
 //! on the room's road with the words beside it, the same send every other `say` of the round makes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -240,9 +240,50 @@ impl From<String> for Unspoken {
   }
 }
 
+/// Which words of a converted line keep it from going out without spoken words.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Holds {
+  /// Those the voice cannot read and those the engine reads two ways.
+  All,
+  /// Those the engine reads two ways.
+  TwoWays,
+  Nothing,
+}
+
+/// The round a send is asked in: its session and the moment it took its words.
+pub type Round = (Option<String>, Option<i64>);
+
+/// The rounds whose live talk line was held for a word read two ways and has not been said since, by room and
+/// agent.
+#[derive(Clone, Default)]
+pub struct HeldOnce(Arc<Mutex<HashMap<(i64, String), Round>>>);
+
+impl HeldOnce {
+  fn holds(&self, chat_id: i64, agent: &str, round: &Round) -> bool {
+    let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+
+    held.get(&(chat_id, agent.to_owned())) == Some(round)
+  }
+
+  fn hold(&self, chat_id: i64, agent: &str, round: Round) {
+    self
+      .0
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .insert((chat_id, agent.to_owned()), round);
+  }
+
+  fn let_go(&self, chat_id: i64, agent: &str) {
+    self
+      .0
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .remove(&(chat_id, agent.to_owned()));
+  }
+}
+
 /// A line put to the engine's check before it goes out: refused in the engine's own sentence where it cannot be said
-/// as given, or, with no spoken words, where the conversion leaves a word the engine reads two ways or, with
-/// `hold_unread`, one the voice cannot read.
+/// as given, or, with no spoken words, where the conversion leaves a word that `holds` names.
 /// `named` is whether the caller named the line's language, `inferred` whether the language `asked` names is a
 /// guess, which is left out of `asked` where the voice cannot sound it. A check that fails otherwise stops only a line with
 /// spoken words, which nothing else has held to the written ones.
@@ -251,11 +292,11 @@ pub async fn checked(
   asked: &mut NewConversion,
   named: bool,
   inferred: bool,
-  hold_unread: bool,
+  holds: Holds,
 ) -> Result<(), Unspoken> {
   let why = match converted(engine, asked, inferred).await {
     Ok(conversion) => {
-      let left = held_back(&conversion, hold_unread);
+      let left = held_back(&conversion, holds);
 
       if asked.spoken.is_none() && !left.is_empty() {
         return Err(
@@ -293,15 +334,19 @@ pub async fn checked(
   Ok(())
 }
 
-// The words of a converted line that keep it from going out without spoken words, each named once: every one read
-// two ways, with both readings, since the voice would pick one unasked, and with `unread` those it cannot read.
-fn held_back(conversion: &Conversion, unread: bool) -> Vec<String> {
+// The words of a converted line that `holds` keeps it back for, each named once, one read two ways with both
+// readings.
+fn held_back(conversion: &Conversion, holds: Holds) -> Vec<String> {
   let mut named = vec![];
+
+  if holds == Holds::Nothing {
+    return named;
+  }
 
   for left in &conversion.left {
     let name = if !left.readings.is_empty() {
       format!("{} ({})", left.written, left.readings.join(" / "))
-    } else if unread && left.unread {
+    } else if holds == Holds::All && left.unread {
       left.written.clone()
     } else {
       continue;
@@ -325,6 +370,7 @@ pub async fn said_aloud(
   chat_id: i64,
   input: &SpeakInput,
   language: Option<Language>,
+  round: Round,
 ) -> Result<Spoken, Unspoken> {
   let emotion = emotion_of(input)?;
   let engine = receiver.units().speech_engine().await.ok_or(SendRefusal::SpeakNoEngine)?;
@@ -357,11 +403,32 @@ pub async fn said_aloud(
     voice_name: live_service(receiver, agent, chat_id).await.is_none().then_some(voice),
   };
 
-  // A refusal would hold back a live talk's first sound, so a line heard there goes out as the conversion reads it,
-  // a two-way word aside: its wrong reading says something else.
-  let hold_unread = !said_live(receiver, chat_id);
+  // A refusal holds back a live talk's first sound, so there only a two-way word, whose wrong reading says
+  // something else, holds a line, and only once: the round's next line goes out as the conversion reads it.
+  let live = said_live(receiver, chat_id);
+  let holds = match live {
+    false => Holds::All,
+    true if receiver.held_once().holds(chat_id, agent, &round) => Holds::Nothing,
+    true => Holds::TwoWays,
+  };
 
-  checked(engine.as_ref(), &mut asked, named.is_some(), inferred, hold_unread).await?;
+  if let Err(why) = checked(engine.as_ref(), &mut asked, named.is_some(), inferred, holds).await {
+    if live
+      && why.code
+        == Some(
+          SendRefusal::SpeakUnread {
+            words: String::new(),
+          }
+          .code(),
+        )
+    {
+      receiver.held_once().hold(chat_id, agent, round);
+    }
+
+    return Err(why);
+  }
+
+  receiver.held_once().let_go(chat_id, agent);
 
   Ok(Spoken {
     emotion,

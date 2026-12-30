@@ -3453,7 +3453,7 @@ async fn a_summary_with_a_reading_open_is_not_handed_to_the_engine() {
 }
 
 #[tokio::test]
-async fn a_word_read_two_ways_is_refused_in_and_out_of_a_live_talk_and_other_unread_words_pass_there() {
+async fn a_two_way_word_holds_a_live_talk_line_once_a_round_and_any_other_line_every_time() {
   const TWO_WAYS: &str = "Zed 4qa and 4qa.";
   const UNREAD: &str = "The v1.2.3 build is out.";
 
@@ -3472,20 +3472,42 @@ async fn a_word_read_two_ways_is_refused_in_and_out_of_a_live_talk_and_other_unr
     .insert("4qa".to_owned(), vec!["foru".to_owned(), "vieru".to_owned()]);
   *voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned()];
 
-  let refused = sent(&owner, OWNER, speak(TWO_WAYS, None)).await;
+  for _ in 0..2 {
+    let refused = sent(&owner, OWNER, speak(TWO_WAYS, None)).await;
 
-  assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+    assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+  }
 
   talks_in(&owner.standing, OWNER, AGENT);
 
-  let refused = sent(&owner, OWNER, speak(TWO_WAYS, None)).await;
+  let asked_at = |began: i64, text: &str| {
+    let asker = Asker {
+      room: Some(OWNER),
+      via: Some("road-a".to_owned()),
+      agent_name: Some(AGENT.to_owned()),
+      by: Some(format!("chat:{OWNER}")),
+      began: Some(began),
+      ..Asker::default()
+    };
 
-  assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
-  assert!(speeches(&owner).is_empty());
+    sent_with(&owner, asker, speak(text, None))
+  };
 
-  let heard = sent(&owner, OWNER, speak(UNREAD, None)).await;
+  for (began, said_before) in [(1, 0), (2, 1)] {
+    let refused = asked_at(began, TWO_WAYS).await;
+
+    assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+    assert_eq!(speeches(&owner).len(), said_before);
+
+    let heard = asked_at(began, "Zed 4qa once more, and 4qa.").await;
+
+    assert!(heard.get("refusal").is_none(), "{heard}");
+    until("the second try taken", || speeches(&owner).len() == said_before + 1).await;
+  }
+
+  let heard = asked_at(3, UNREAD).await;
 
   assert!(heard.get("refusal").is_none(), "{heard}");
-  until("the speech taken", || speeches(&owner).len() == 1).await;
+  until("the line with an unread word taken", || speeches(&owner).len() == 3).await;
   owner.session.let_go();
 }
