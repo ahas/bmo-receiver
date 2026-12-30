@@ -1,6 +1,6 @@
 //! The folders that are an account's own ground on this machine, which the acting-account and account-ground
-//! routes answer and a unit opening a path a caller names judges that path against (docs/api.md, 「Supervisors」; the
-//! agency's `docs/account-isolation.md`, 「A hosted entry's path」).
+//! routes answer and a unit opening a path a caller names judges that path against (docs/api.md,
+//! 「Supervisors」; the agency's `docs/account-isolation.md`, 「A hosted entry's path」).
 //!
 //! Two units keep the ground: the agency keeps the account's isolation home and the work folder of every
 //! agent it owns, and this unit keeps the folders of the rooms the account stands in, in the console or on a
