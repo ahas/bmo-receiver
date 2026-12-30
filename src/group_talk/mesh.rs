@@ -260,8 +260,7 @@ impl Mesh {
         to: server,
         link: &link.ticket,
       };
-      let grant =
-        Grant::new(way, self.generation, servers.clone(), &key, &link.sealing, drawn(), secret);
+      let grant = Grant::new(way, self.generation, servers.clone(), &key, &link.sealing, drawn(), secret);
 
       match grant.map(|grant| serde_json::to_string(&grant)) {
         Ok(Ok(written)) => link.out.hear(0, 0, Out::Note(written)),
@@ -307,9 +306,19 @@ impl Mesh {
 
   /// When the seat numbered `seat` here last said a line after the one kept as `after`.
   pub(super) fn said_after(&self, seat: u32, after: i64) -> Option<i64> {
-    let from = self.lines.iter().position(|line| line.message.message_id == after).map_or(0, |at| at + 1);
+    let from = self
+      .lines
+      .iter()
+      .position(|line| line.message.message_id == after)
+      .map_or(0, |at| at + 1);
 
-    self.lines.iter().skip(from).rev().find(|line| line.seat == seat).map(|line| line.message.sent_at)
+    self
+      .lines
+      .iter()
+      .skip(from)
+      .rev()
+      .find(|line| line.seat == seat)
+      .map(|line| line.message.sent_at)
   }
 
   pub(super) fn latest_of(&self, seats: &[u32]) -> Option<(u32, i64)> {
@@ -361,9 +370,9 @@ impl Mesh {
     states.insert(me.clone(), (wants, playing, self.used.clone()));
 
     if let Some(floor) = self.floor.clone() {
-      let done = states.get(&floor.0).is_none_or(|(wants, playing, used)| {
-        !playing && (used.as_ref() == Some(&floor) || !wants)
-      });
+      let done = states
+        .get(&floor.0)
+        .is_none_or(|(wants, playing, used)| !playing && (used.as_ref() == Some(&floor) || !wants));
 
       if done || floor.0 == me && self.used.as_ref() == Some(&floor) && !playing {
         self.floor = None;
@@ -640,7 +649,9 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
   let Some((head, samples)) = plain.split_first_chunk::<4>() else { return };
   let rate = u32::from_le_bytes(*head);
   let Some(peer) = group.mesh.peers.get_mut(server) else { return };
-  let Some(theirs) = peer.seats.iter().find(|one| one.seat == seat && !one.muted) else { return };
+  let Some(theirs) = peer.seats.iter().find(|one| one.seat == seat && !one.muted) else {
+    return;
+  };
   let supervisor = theirs.agent.is_some();
   let Some(millis) = sound::framed(rate, samples) else { return };
 
@@ -648,7 +659,9 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
     return;
   }
 
-  let Some(alias) = group.mesh.aliases.get(&(server.clone(), seat)).copied() else { return };
+  let Some(alias) = group.mesh.aliases.get(&(server.clone(), seat)).copied() else {
+    return;
+  };
 
   if let Some(playing) = group.mesh.playing.as_mut()
     && playing.server == *server
@@ -657,7 +670,9 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
     let now = now_ms();
     let since = *playing.since.get_or_insert(now);
 
-    group.echoes.line(echo_of(alias, playing.line), &playing.words, since, now + policy().frame_ms as i64);
+    group
+      .echoes
+      .line(echo_of(alias, playing.line), &playing.words, since, now + policy().frame_ms as i64);
   }
 
   sound::shared(group, alias, rate, samples);
@@ -733,8 +748,15 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       });
       due(receiver, chat).await;
     }
-    Note::Sounding { seat, line, words, on } => {
-      receiver.group_talks().with(chat, |group| sounding_noted(group, server, seat, line, words, on));
+    Note::Sounding {
+      seat,
+      line,
+      words,
+      on,
+    } => {
+      receiver
+        .group_talks()
+        .with(chat, |group| sounding_noted(group, server, seat, line, words, on));
     }
     Note::Cut {
       began_ago,

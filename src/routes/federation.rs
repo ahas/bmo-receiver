@@ -312,7 +312,9 @@ async fn talk_join(
   let (_, known) = held(&receiver, room).await?;
   member(&known, &asker.server)?;
   let ticket = match mesh::standing(&receiver, room).await.map_err(failed)? {
-    Some(_) => Some(federation(&receiver)?.tickets.give(asker.server, room, CHAT_ROUND.group_lane.ticket_ms)),
+    Some(_) => {
+      Some(federation(&receiver)?.tickets.give(asker.server, room, CHAT_ROUND.group_lane.ticket_ms))
+    }
     None => None,
   };
 

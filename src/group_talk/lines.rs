@@ -18,7 +18,13 @@ pub async fn keep(db: &DatabaseConnection, chat: i64, message: i64, line: &Line)
     db,
     r#"INSERT INTO "group_talk_lines" ("chat_id", "message_id", "seat", "more", "said_at")
          VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING"#,
-    vec![chat.into(), message.into(), i64::from(line.seat).into(), line.more.into(), line.at.into()],
+    vec![
+      chat.into(),
+      message.into(),
+      i64::from(line.seat).into(),
+      line.more.into(),
+      line.at.into(),
+    ],
   )
   .await
   .map(drop)

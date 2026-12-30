@@ -106,7 +106,10 @@ impl Client {
       builder
     };
     // It fails only where the machine has no TLS roots or resolver; a default client would refuse no address.
-    let http = builder().timeout(Duration::from_secs(30)).build().expect("the federation client is built");
+    let http = builder()
+      .timeout(Duration::from_secs(30))
+      .build()
+      .expect("the federation client is built");
     let streams = builder().http1_only().build().expect("the federation client is built");
 
     Self {

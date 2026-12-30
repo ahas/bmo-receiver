@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use serde_json::Value;
 
+use super::Group;
 use super::addressed::{self, Exchange, Forwardness, Line, Seated};
 use super::mesh::{self, Kept, LineName};
-use super::Group;
 use crate::receiver::wake::{self, agents::Designated};
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::{all, now_ms};
@@ -127,7 +127,10 @@ pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
 
 // What a part says: a voice's words where they were made out, a written line's own.
 fn words_of(part: &Inbound) -> Option<&str> {
-  part.transcript.as_deref().or_else(|| part.voice_state.is_none().then_some(part.text.as_str()))
+  part
+    .transcript
+    .as_deref()
+    .or_else(|| part.voice_state.is_none().then_some(part.text.as_str()))
 }
 
 async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {

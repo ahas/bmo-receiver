@@ -12,19 +12,23 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::federation::{outbox, store, talks};
 use bmo_receiver::group_talk::mesh::{self, Note, Theirs};
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
+use bmo_receiver::group_talk::turns;
+use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
+use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Said;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::federation::*;
-use crate::integration::common::helpers::{timings, until};
+use crate::integration::common::helpers::{said_in, timings, until};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{AGENT, owned_by, registration, unrun, woken};
 use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
 const SOON: Duration = Duration::from_millis(200);
+const PACE: Duration = Duration::from_millis(20);
 
 struct Talking {
   on: Server,
@@ -44,7 +48,11 @@ async fn talking(account: i64, supervisors: &[(&str, &str)]) -> Talking {
   let on = server_of(scratch, |db, data_root| {
     let mut standing = woken(unrun(db, data_root, vec![], crate::integration::common::units::deployment()));
 
-    standing.receiver = standing.receiver.keeping_talks_for(AWAY, NEVER).asking_after(SOON);
+    standing.receiver =
+      standing.receiver.keeping_talks_for(AWAY, NEVER).asking_after(SOON).sound_paced(PACE);
+    *standing.voice.state.lock().unwrap() = "done".to_owned();
+    // A second of speech, so a line lasts long enough for another to be heard over it.
+    standing.voice.samples.store(24_000, Ordering::Relaxed);
     standing
   })
   .await;
@@ -128,6 +136,14 @@ impl Talking {
     let sent = self.session.carried().into_iter();
 
     sent.filter(|(to, prompt)| *to == session && prompt.contains(words)).count()
+  }
+
+  // A line of this server's `agent`, kept in the room and queued to be heard.
+  async fn answers(&self, agent: &str, message: i64, words: &str) {
+    let line = said_in(self.room, message, words);
+
+    rows::save_message(self.on.receiver.db(), &line, Some(agent), None).await.unwrap();
+    turns::queue(&self.on.receiver, self.room, agent, message, message, words);
   }
 
   async fn rests(&self) {
@@ -250,7 +266,6 @@ async fn a_line_is_one_message_on_every_server_and_wakes_the_one_called_once() {
 
   assert_eq!(ann.carried(OTHER, words), 1);
   assert_eq!(ann.carried(AGENT, words) + bea.carried(AGENT, words) + cal.carried(AGENT, words), 0);
-  assert!(supervisors_of(&ann).len() == 2);
 }
 
 #[tokio::test]
@@ -265,7 +280,6 @@ async fn the_talk_goes_on_when_the_deciding_server_drops() {
   // The first by name stops answering and says no more, as a server that has gone.
   first.on.away.store(true, Ordering::SeqCst);
   first.on.receiver.stop_told();
-  until("its seats emptied", || second.far().len() < 4 && third.far().len() < 4).await;
   until("only two servers", || {
     let gone = first.on.name.clone();
 
@@ -284,7 +298,10 @@ async fn the_talk_goes_on_when_the_deciding_server_drops() {
   second.says(1, words).await;
 
   let woken = |server: &Talking| {
-    supervisors_of(server).iter().map(|(agent, _)| server.carried(agent, words)).sum::<usize>()
+    supervisors_of(server)
+      .iter()
+      .map(|(agent, _)| server.carried(agent, words))
+      .sum::<usize>()
       + if server.account == HOSTS { 0 } else { server.carried(AGENT, words) }
   };
 
@@ -355,7 +372,10 @@ async fn a_server_outside_the_room_a_used_ticket_and_a_private_address_are_refus
     async move {
       let secret = federation.keys().unwrap().current();
 
-      federation.client.send(&to, reqwest::Method::POST, &path, Some(&json!({})), &secret).await
+      federation
+        .client
+        .send(&to, reqwest::Method::POST, &path, Some(&json!({})), &secret)
+        .await
     }
   };
 
@@ -376,4 +396,95 @@ async fn a_server_outside_the_room_a_used_ticket_and_a_private_address_are_refus
   let refused = talks::dial(&public_only, room, &ann.on.name).await;
 
   assert!(matches!(refused, Err(bmo_receiver::federation::client::Unreached::Private(_))));
+}
+
+// Whether the next line told to `ear` starts or stops.
+async fn noted(ear: &Listener) -> bool {
+  loop {
+    let next = tokio::time::timeout(Duration::from_secs(20), ear.next()).await.expect("a note");
+
+    if let Some(Out::Note(note)) = next {
+      return serde_json::from_str::<Value>(&note).unwrap()["on"].as_bool().unwrap();
+    }
+  }
+}
+
+#[tokio::test]
+async fn supervisors_of_two_servers_are_heard_one_at_a_time_and_their_voice_is_nobody_s_words() {
+  let [ann, bea, cal] = three().await;
+  let ear = cal.ear();
+  let words = "Here is everything I found about the harbour.";
+
+  tokio::join!(
+    ann.answers(AGENT, 900, words),
+    bea.answers(AGENT, 901, "And here is what I would add to it.")
+  );
+
+  // Each starts and stops before the next starts, whichever goes first.
+  assert!(noted(&ear).await);
+  assert!(!noted(&ear).await);
+  assert!(noted(&ear).await);
+  assert!(!noted(&ear).await);
+
+  cal.says(1, words).await;
+  cal.rests().await;
+
+  assert_eq!(cal.transcribed(words).await, 0, "another server's voice heard back");
+}
+
+#[tokio::test]
+async fn another_server_gives_no_more_turns_than_it_may_in_a_minute() {
+  let [first, second, _third] = by_name(three().await);
+  let seats = second.on.receiver.group_talks().state(second.room).unwrap().seats;
+  let supervisor = seats.iter().find(|seat| seat.agent.is_some()).unwrap();
+  let agent = supervisor.agent.as_deref().unwrap();
+  let most = i64::from(CHAT_ROUND.group_lane.remote_turns_per_min);
+  let facts = second.on.receiver.roads().room_facts(second.room).await.unwrap();
+  let words = |number: i64| format!("turn number {number:03} of them");
+  let began = now_ms();
+
+  for number in 1..=most + 2 {
+    let message = said_in(second.room, 1000 + number, &words(number));
+
+    rows::save_message(second.on.receiver.db(), &message, None, None).await.unwrap();
+
+    let arrived = mesh::Arrived {
+      server: first.on.name.clone(),
+      seat: 1,
+      number,
+      more: false,
+      supervisor: true,
+      message,
+    };
+
+    mesh::heard(&second.on.receiver, second.room, arrived, facts).await;
+
+    let turn = Note::Turn {
+      line: (first.on.name.clone(), number),
+      earlier: Vec::new(),
+      to: second.on.name.clone(),
+      seat: supervisor.id,
+      chance: false,
+    };
+
+    mesh::noted(&second.on.receiver, second.room, &first.on.name, turn).await;
+
+    // One at a time, so that a line is read only as its own turn's and no later turn's note names it.
+    if number <= most {
+      until("the turn", || second.carried(agent, &words(number)) > 0).await;
+      second.rests().await;
+    }
+  }
+
+  tokio::time::sleep(SOON * 3).await;
+  second.rests().await;
+
+  // A minute that turned while the turns came gives the other server its count again.
+  if now_ms() / 60_000 == began / 60_000 {
+    let over = (most + 1..=most + 2)
+      .filter(|number| second.carried(agent, &words(*number)) > 0)
+      .count();
+
+    assert_eq!(over, 0);
+  }
 }

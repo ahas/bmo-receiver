@@ -143,10 +143,8 @@ pub async fn dial(
     })?
     .current();
   let path = format!("/federation/v1/talks/{room}/joins");
-  let answer: Answer = federation
-    .client
-    .ask(server, reqwest::Method::POST, &path, &json!({}), &secret)
-    .await?;
+  let answer: Answer =
+    federation.client.ask(server, reqwest::Method::POST, &path, &json!({}), &secret).await?;
   let Some(ticket) = answer.ticket else { return Ok(None) };
   // The ticket is another server's word, read as the digits it is before it names a path.
   if ticket.is_empty() || !ticket.bytes().all(|byte| byte.is_ascii_hexdigit()) {

@@ -112,7 +112,9 @@ pub async fn state(State(served): State<Served>, Path(room): Path<i64>, raw: Raw
   group_talk::sits_in(&receiver, room, account).await.map_err(refusal)?;
 
   if let Some(talk) = receiver.group_talks().state(room) {
-    return answered(json!({ "groupTalk": shape(&talk, &receiver.group_talks().far(room), account), "opens": false }));
+    return answered(
+      json!({ "groupTalk": shape(&talk, &receiver.group_talks().far(room), account), "opens": false }),
+    );
   }
 
   let opens = match group_talk::seatable(&receiver, room, account).await {
