@@ -60,6 +60,8 @@ pub struct Line<'a> {
   pub exchange: Option<Exchange<'a>>,
   /// The supervisor that spoke last in the talk.
   pub spoke_last: Option<&'a str>,
+  /// The supervisor these words stopped, asked whoever else they name.
+  pub stopped: Option<&'a str>,
   pub at: i64,
   pub follow_ms: i64,
 }
@@ -90,8 +92,16 @@ pub fn turns(line: &Line<'_>, seats: &[Seated]) -> Turns {
   let mut turns = Turns::default();
   let mut open = false;
 
-  if !called.is_empty() {
+  let stopped = line
+    .stopped
+    .and_then(|agent| seats.iter().filter(heard).find(|seat| seat.agent.name == agent));
+
+  if !called.is_empty() || stopped.is_some() {
     turns.asked = called.iter().map(|(_, seat)| *seat).filter(heard).map(name).collect();
+
+    if let Some(seat) = stopped.filter(|seat| !turns.asked.contains(&seat.agent.name)) {
+      turns.asked.push(name(seat));
+    }
   } else if !line.people.iter().any(|person| names_word(&words, &person.to_lowercase())) {
     let follows = line
       .exchange

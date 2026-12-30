@@ -499,12 +499,14 @@ pub(super) async fn part_of(
       Some(seat) => meant::spoken_over(&receiver, room, seat, &heard.text, span).await,
       None => None,
     };
+    // Where a line of the talk was judged, the judgement alone says whether it was cut.
+    let (cut, stopped) = judged.map_or((cut, None), |judged| (judged.cut, judged.stopped));
     let posted = Posted {
       heard,
       span,
       hands_on: Some(ended),
-      // Where a line of the talk was judged, the judgement alone says whether it was cut.
-      cut: judged.unwrap_or(cut),
+      cut,
+      stopped,
       holds,
       file,
     };
@@ -809,6 +811,7 @@ async fn said_again(
       span: (now, now),
       hands_on: None,
       cut: None,
+      stopped: None,
       holds: true,
       file,
     };
@@ -994,6 +997,8 @@ struct Posted {
   // Up to when the words being heard are handed on with it; none for words restored from a kept sound.
   hands_on: Option<i64>,
   cut: Option<live::Cut>,
+  // The supervisor of a talk of several the words stopped.
+  stopped: Option<String>,
   holds: bool,
   file: Incoming,
 }
@@ -1021,6 +1026,7 @@ async fn taken(
     span,
     hands_on,
     cut,
+    stopped,
     holds,
     file,
   } = posted;
@@ -1078,7 +1084,7 @@ async fn taken(
   let kept_ms = started.elapsed().as_millis() as i64;
   let lines = if let Some(seat) = receiver.group_talks().seat_of(talk.room, &name) {
     group_talk::carried(&receiver, seat, &kept, &talk.said_by, more).await;
-    group_talk::said(&receiver, talk.room, seat, kept.clone(), facts, more).await;
+    group_talk::said(&receiver, talk.room, seat, (kept.clone(), stopped), facts, more).await;
     live::lately_said(receiver.db(), &talk).await
   } else {
     talk.floor.asked(message, !more);

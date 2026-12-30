@@ -195,7 +195,7 @@ impl Talk {
   }
 
   // The prompts of `agent`'s talk sessions that hold `words`.
-  fn carried(&self, agent: &str, words: &str) -> Vec<String> {
+  pub(super) fn carried(&self, agent: &str, words: &str) -> Vec<String> {
     let session = format!("{agent}@live-{ROOM}");
     let sent = self.session.carried().into_iter();
 

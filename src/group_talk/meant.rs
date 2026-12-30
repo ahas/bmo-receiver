@@ -42,19 +42,43 @@ struct Voice {
   called: Option<Vec<String>>,
 }
 
-/// The words `seat`'s person said from `began` to `ended`, and the line of the talk they stopped. None where no line
-/// sounded as they spoke, so nothing was judged.
+/// What words said over a line did.
+#[derive(Default)]
+pub struct Judged {
+  /// The supervisor they stopped, by the key it is known by.
+  pub stopped: Option<String>,
+  /// The line cut, where it still played.
+  pub cut: Option<live::Cut>,
+}
+
+/// The words `seat`'s person said from `began` to `ended`, judged, and the line of the talk they stop stopped. None
+/// where no line sounded as they spoke, so nothing was judged.
 pub async fn spoken_over(
   receiver: &Receiver,
   room: i64,
   seat: u32,
   heard: &str,
   (began, ended): (i64, i64),
-) -> Option<Option<live::Cut>> {
+) -> Option<Judged> {
   let aimed = aimed(receiver, room, seat, heard, (began, ended)).await?;
-  let stops = stops(receiver, room, seat, &aimed).await;
 
-  Some(stops.then(|| turns::cut(receiver, room, aimed.line, (aimed.began, ended))).flatten())
+  if !stops(receiver, room, seat, &aimed).await {
+    return Some(Judged::default());
+  }
+
+  let span = (aimed.began, ended);
+  let (of, speaker) = (aimed.line, &aimed.speaker);
+  let cut = match speaker.called {
+    None => turns::stop(receiver, room, &speaker.key, of, span),
+    Some(_) => mesh::cut(receiver, room, of, aimed.began),
+  };
+
+  receiver.group_talks().with(room, |group| mesh::stopped(group, seat, of, span));
+
+  Some(Judged {
+    stopped: Some(speaker.key.clone()),
+    cut,
+  })
 }
 
 async fn aimed(

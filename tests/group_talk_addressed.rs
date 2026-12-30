@@ -34,6 +34,7 @@ fn line(words: &str) -> Line<'_> {
     people: &[],
     exchange: None,
     spoke_last: None,
+    stopped: None,
     at: 10_000,
     follow_ms: FOLLOW,
   }
@@ -126,4 +127,23 @@ fn a_forward_supervisor_is_given_more_lines_to_decide_on() {
 
   assert_eq!(called.pausing, Vec::<String>::new());
   assert_eq!(called.free, ["agent-c"]);
+}
+
+#[test]
+fn the_one_the_words_stopped_is_asked_after_those_called_whoever_else_they_name() {
+  let people = ["Dana".to_owned()];
+  let said = Line {
+    people: &people,
+    stopped: Some("agent-c"),
+    ..line("Dana, hold that thought")
+  };
+
+  assert_eq!(turns(&said, &seats()), asked(&["agent-c"]));
+
+  let called = Line {
+    words: "Ari, and you, stop",
+    ..said
+  };
+
+  assert_eq!(turns(&called, &seats()), asked(&["agent-a", "agent-c"]));
 }

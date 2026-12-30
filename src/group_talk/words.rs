@@ -9,6 +9,8 @@ use serde_json::Value;
 use super::Group;
 use super::addressed::{self, Exchange, Forwardness, Line, Seated};
 use super::mesh::{self, Kept, LineName};
+use super::turns;
+use crate::chat::{live, talk_lane};
 use crate::receiver::wake::{self, agents::Designated};
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::{all, now_ms};
@@ -42,6 +44,57 @@ pub(super) struct Waiting {
   // A supervisor offered words to nobody, which it is talking with only once it has answered.
   offered: Option<Talked>,
   turns: HashMap<String, Turn>,
+  // The supervisor a seat's words stopped, until those words are judged.
+  stopped: HashMap<u32, String>,
+  // What was taken off a stopped supervisor of this server, until its turn says so.
+  cuts: HashMap<String, Cutting>,
+}
+
+/// Where a supervisor's line was cut, and its lines not to be heard.
+#[derive(Default)]
+struct Cutting {
+  cut: Option<live::Cut>,
+  unheard: Vec<turns::Line>,
+}
+
+impl Waiting {
+  /// The words being said on `seat` stopped `agent`.
+  pub(super) fn stopped(&mut self, seat: u32, agent: String) {
+    self.stopped.insert(seat, agent);
+  }
+
+  /// `agent` of this server stopped, its line cut at `cut` and its waiting `lines` not to be heard.
+  pub(super) fn cut_off(&mut self, agent: &str, cut: Option<live::Cut>, lines: Vec<turns::Line>) {
+    let cutting = self.cuts.entry(agent.to_owned()).or_default();
+
+    cutting.cut = cut.or(cutting.cut.take());
+    cutting.unheard.extend(lines);
+  }
+
+  /// `line` of `agent`'s to wait its turn, unless the agent stands stopped, which keeps it with the unheard ones.
+  pub(super) fn unless_cut(&mut self, agent: &str, line: turns::Line) -> Option<turns::Line> {
+    match self.cuts.get_mut(agent) {
+      Some(cutting) => {
+        cutting.unheard.push(line);
+        None
+      }
+      None => Some(line),
+    }
+  }
+
+  /// The record of `agent`'s stop let go, answered with the lines it held.
+  pub(super) fn let_go(&mut self, agent: &str) -> Vec<turns::Line> {
+    self.cuts.remove(agent).map(|cutting| cutting.unheard).unwrap_or_default()
+  }
+}
+
+// The lines `agent` never said given up, as its turn goes out.
+fn give_up(receiver: &Receiver, room: i64, agent: &str) {
+  let lines = receiver.group_talks().with(room, |group| group.words.let_go(agent)).unwrap_or_default();
+
+  for line in lines {
+    talk_lane::stop_spoken_over(receiver, room, line.message);
+  }
 }
 
 /// The line under the words `agent` was given a turn on, none where it sits in no talk of the room.
@@ -53,6 +106,8 @@ pub fn turn_line(receiver: &Receiver, room: i64, agent: &str) -> Option<String> 
   }
 
   let turn = groups.with(room, |group| group.words.turns.get(agent).copied())?;
+
+  give_up(receiver, room, agent);
 
   Some(match turn {
     Some(Turn::Chance) => policy().chance.clone(),
@@ -67,8 +122,16 @@ pub(super) async fn forwardness_of(receiver: &Receiver, agent: &str) -> Forwardn
   Forwardness::of(row.and_then(|row| row.row.get("liveForwardness")).and_then(Value::as_str))
 }
 
-/// A part of `seat`'s person kept in the room as `message`, judged now unless more is coming.
-pub async fn said(receiver: &Receiver, room: i64, seat: u32, message: Inbound, facts: Room, more: bool) {
+/// A part of `seat`'s person kept in the room as `message`, judged now unless more is coming; `stopped` is the
+/// supervisor it stopped.
+pub async fn said(
+  receiver: &Receiver,
+  room: i64,
+  seat: u32,
+  (message, stopped): (Inbound, Option<String>),
+  facts: Room,
+  more: bool,
+) {
   let groups = receiver.group_talks();
   let ready = groups.with(room, |group| {
     if group.mesh.name_of(message.message_id).is_none()
@@ -95,6 +158,10 @@ pub async fn said(receiver: &Receiver, room: i64, seat: u32, message: Inbound, f
 
     group.words.pending.entry(seat).or_default().push(message);
 
+    if let Some(agent) = stopped {
+      group.words.stopped(seat, agent);
+    }
+
     !more
   });
 
@@ -115,6 +182,7 @@ pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
 
     if elsewhere {
       group.words.pending.remove(&seat);
+      group.words.stopped.remove(&seat);
       mesh::rested(group, seat);
     }
 
@@ -147,6 +215,8 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
   let Some((decides, far)) = groups.with(room, |group| (group.mesh.decides(), group.mesh.far())) else {
     return false;
   };
+
+  let stopped = groups.with(room, |group| group.words.stopped.remove(&seat)).flatten();
 
   if !decides {
     // A last part nobody made out is carried to no server, so that it was the last is told by itself.
@@ -215,6 +285,7 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
       people: &people,
       exchange: exchange.as_ref().map(|(agent, at)| Exchange { agent, at: *at }),
       spoke_last: spoke_last.as_deref(),
+      stopped: stopped.as_deref(),
       at: now,
       follow_ms: policy().follow_ms,
     },
@@ -391,10 +462,10 @@ async fn hand(
 ) {
   match wake::standing::is_muted(receiver, room, message.sender_id.unwrap_or_default()).await {
     Ok(false) => {}
-    Ok(true) => return,
+    Ok(true) => return turns::heard_after_all(receiver, room, agent),
     Err(why) => {
       eprintln!("chat {room}: whether the speaker is muted was not read: {why}");
-      return;
+      return turns::heard_after_all(receiver, room, agent);
     }
   }
 
@@ -408,6 +479,14 @@ async fn hand(
 
   if let Err(why) = handed {
     eprintln!("chat {room}: {agent} was not given its turn on message {}: {why}", message.message_id);
+    return turns::heard_after_all(receiver, room, agent);
+  }
+
+  // Another server's words are no live part here, so no turn line of theirs lets the record go.
+  let part = live::line_of(receiver.db(), room, message.message_id).await;
+
+  if !matches!(part, Ok(Some(live::Line::Part(_)))) {
+    give_up(receiver, room, agent);
   }
 }
 

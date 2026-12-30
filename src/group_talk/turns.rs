@@ -7,7 +7,8 @@ use std::time::Duration;
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use tokio::sync::watch;
 
-use super::{mesh, sound, talk_name, voice};
+use super::Group;
+use super::{sound, talk_name, voice};
 use crate::chat::{live, talk_lane};
 use crate::receiver::Receiver;
 
@@ -74,6 +75,14 @@ impl Air {
     }
   }
 
+  /// The lines of the supervisor on `seat` taken out of those waiting.
+  fn withdraw(&mut self, seat: u32) -> Vec<Line> {
+    let (mine, others) = std::mem::take(&mut self.waiting).into_iter().partition(|line| line.seat == seat);
+
+    self.waiting = others;
+    mine
+  }
+
   /// The line of this server that waits to be said again.
   pub(super) fn given_way(&self) -> Option<i64> {
     self.playing.as_ref().filter(|playing| playing.made_way).map(|playing| playing.message)
@@ -116,21 +125,66 @@ pub fn queue(receiver: &Receiver, room: i64, agent: &str, briefing: i64, message
     let seat = group.state.supervisor(agent).filter(|seat| !seat.out && !seat.muted)?.id;
     let order = group.air.order_of(agent);
 
-    group.air.waiting.push(Line {
+    let line = Line {
       seat,
       agent: agent.to_owned(),
       briefing,
       message,
       words: words.to_owned(),
       order,
-    });
+    };
+    let line = group.words.unless_cut(agent, line)?;
 
-    Some((!std::mem::replace(&mut group.air.player, true), group.state.id))
+    Some(waits(group, vec![line]))
   });
 
   if let Some(Some((true, talk))) = starts {
     tokio::spawn(player(receiver.clone(), room, talk));
   }
+}
+
+// `lines` set to wait, answered with whether a player is to be started for them, and in which talk.
+fn waits(group: &mut Group, lines: Vec<Line>) -> (bool, i64) {
+  group.air.waiting.extend(lines);
+
+  (!std::mem::replace(&mut group.air.player, true), group.state.id)
+}
+
+/// The lines taken off a stopped supervisor put back to wait, as its turn did not reach it.
+pub(super) fn heard_after_all(receiver: &Receiver, room: i64, agent: &str) {
+  let starts = receiver.group_talks().with(room, |group| {
+    let lines = group.words.let_go(agent);
+
+    (!lines.is_empty()).then(|| waits(group, lines))
+  });
+
+  if let Some(Some((true, talk))) = starts {
+    tokio::spawn(player(receiver.clone(), room, talk));
+  }
+}
+
+/// `agent` of this server stopped: its line `of` cut where it still plays, and those it had waiting held with the
+/// record of the cut. The line is answered as cut.
+pub(super) fn stop(
+  receiver: &Receiver,
+  room: i64,
+  agent: &str,
+  of: i64,
+  span: (i64, i64),
+) -> Option<live::Cut> {
+  // Taken off first, so that the player finds none of them as the cut ends the line.
+  let lines = receiver.group_talks().with(room, |group| {
+    let seat = group.state.supervisor(agent)?.id;
+
+    Some(group.air.withdraw(seat))
+  });
+  let cut = cut_here(receiver, room, Some(of), span);
+
+  receiver.group_talks().with(room, |group| {
+    group.words.cut_off(agent, cut.clone(), lines.flatten().unwrap_or_default());
+  });
+
+  cut
 }
 
 /// Whether a person seated in the room's talk is being heard.
@@ -223,12 +277,6 @@ pub(super) fn made_way(receiver: &Receiver, room: i64) {
   });
 }
 
-/// The line `of` a person spoke over, stopped for everyone where it is still the one playing, whichever server plays
-/// it.
-pub(super) fn cut(receiver: &Receiver, room: i64, of: i64, span: (i64, i64)) -> Option<live::Cut> {
-  cut_here(receiver, room, Some(of), span).or_else(|| mesh::cut(receiver, room, of, span))
-}
-
 /// This server's line a person spoke over, stopped, and how far it was heard: the line `of`, or with none named the
 /// one sounding when they began.
 pub(super) fn cut_here(
@@ -268,7 +316,7 @@ pub(super) fn cut_here(
 pub fn silence(receiver: &Receiver, room: i64, agent: &str) {
   let silenced = receiver.group_talks().with(room, |group| {
     let seat = group.state.supervisor(agent)?.id;
-    let mut messages = Vec::new();
+    let mut messages: Vec<i64> = group.words.let_go(agent).into_iter().map(|line| line.message).collect();
 
     group.air.waiting.retain(|line| {
       let kept = line.seat != seat;

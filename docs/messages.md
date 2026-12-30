@@ -378,7 +378,7 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **A seat's words are one `live` line,** kept as a part under the seat's own talk name.
 - **One supervisor is chosen to answer it:** those called by name; nobody where another person is named; the one the
   speaker was talking with; else, once nobody speaks on, one candidate, which answers only what is put to a
-  supervisor. A supervisor set to speak up at pauses or freely (`liveForwardness`) is offered more.
+  supervisor. The one the words stopped is asked at once, after any called by name and whoever else they name. A supervisor set to speak up at pauses or freely (`liveForwardness`) is offered more.
 - **Every seated supervisor hears the rest with its next turn,** once, with who came and went.
 - **Sound is shared by the receiver.** A person's seat holds a websocket: its microphone's frames go to every
   other seat, a slow seat losing its own old sound alone and a muted seat's sound going nowhere.
@@ -393,6 +393,9 @@ one person stands beside it unchanged, and a room holds only one of the two.
   it, and a call of another supervisor alone does not; the rest a model judges, with the parts of the sentence
   said before. Where no judgement comes within `judge_wait_ms`, it stops only where the speaker was in an exchange
   with that supervisor and names no other person. Where the line has ended by then, nothing is cut.
+- **A stopped supervisor's waiting lines are held,** with those it says before its turn reaches it. A turn that
+  does not reach it lets them be heard. The server playing it is told over the talk's own channel which line was
+  stopped and by whose seat, so the deciding server gives it the turn.
 - **The voice makes the lines in the order they are heard** (`docs/boundary-api.md`, 「The speech slot」), and a
   line is heard once `gather_first_ms` of it stands (`[group_lane]`, `policy/chat-round.toml`). Where the sound
   being made runs out, `gather_again_ms` more is gathered before it goes on; a line whose sound has ended goes out
