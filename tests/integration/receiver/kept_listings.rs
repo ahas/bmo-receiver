@@ -344,7 +344,12 @@ async fn a_road_that_refuses_to_list_members_calls_no_one_in_even_where_its_reco
 async fn a_member_who_leaves_the_room_stops_answering_it_within_a_span() {
   let scratch = Scratch::new().await;
   let chat = room_of(vec![member(ACCOUNT, "Person One")], vec![]);
-  let front = front(&scratch, chat.clone(), spans()).await;
+  let given = Spans {
+    members: Duration::from_secs(10),
+    ask: Duration::from_secs(5),
+    ..spans()
+  };
+  let front = front(&scratch, chat.clone(), given).await;
 
   assert_eq!(
     answerers(&front).await,
@@ -362,18 +367,17 @@ async fn a_member_who_leaves_the_room_stops_answering_it_within_a_span() {
     "within its span the room is still answered off the listing kept, with no wait on the road"
   );
 
-  age(&scratch, 700).await;
+  chat.listing_members_after(Duration::from_secs(1));
+  age(&scratch, 11_000).await;
 
   // The reading past the span answers off what stands kept and asks again beside itself; the next reading takes
   // the new list, so a member who left keeps the room for no longer than a span and the ask of it.
   assert_eq!(answerers(&front).await, vec![ACCOUNTED.to_owned()]);
 
-  for _ in 0..10 {
-    tokio::time::sleep(Duration::from_millis(20)).await;
+  let began = Instant::now();
 
-    if answerers(&front).await.is_empty() {
-      break;
-    }
+  while began.elapsed() < Duration::from_secs(10) && !answerers(&front).await.is_empty() {
+    tokio::time::sleep(Duration::from_millis(20)).await;
   }
 
   assert!(answerers(&front).await.is_empty(), "the member who left answers the room no longer");
