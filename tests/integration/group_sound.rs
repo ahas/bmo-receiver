@@ -1,0 +1,316 @@
+//! The sound of a talk of several (docs/messages.md, 「The talk of several」): who is sent whose frames, the
+//! supervisors heard one at a time and stopped when spoken over, and a voice heard back never kept as a person's.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use futures_util::{SinkExt, StreamExt};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
+use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+use bmo_receiver::accounts::let_in;
+use bmo_receiver::group_talk::decode::decode;
+use bmo_receiver::group_talk::sound::{self, Listener, Out};
+use bmo_receiver::group_talk::turns;
+use bmo_receiver::receiver::rows;
+use bmo_receiver::roads::providers;
+
+use crate::integration::common::helpers::said_in;
+use crate::integration::common::queue::{TOKEN, post, put};
+use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
+use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk};
+
+const FRAME: usize = 4800;
+
+// A talk whose supervisors' speech is whole at once and played as fast as the test goes.
+async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
+  let mut talk = talk(NEVER).await;
+
+  talk.front.standing.receiver = talk.front.receiver().sound_paced(pace);
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.front.standing.voice.samples.store(samples, Ordering::Relaxed);
+
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  talk.rests().await;
+
+  (talk, mine)
+}
+
+fn seat_of(joined: &Value) -> u32 {
+  u32::try_from(joined["seat"].as_u64().unwrap()).unwrap()
+}
+
+fn supervisor_seat(joined: &Value, agent: &str) -> u64 {
+  let seats = joined["groupTalk"]["seats"].as_array().unwrap();
+
+  seats.iter().find(|seat| seat["agentName"] == agent).unwrap()["seat"].as_u64().unwrap()
+}
+
+async fn next(listener: &Listener) -> Out {
+  tokio::time::timeout(Duration::from_secs(20), listener.next())
+    .await
+    .expect("something to hear")
+    .unwrap()
+}
+
+// The next note, the sound before it passed over.
+async fn noted(listener: &Listener) -> (u64, bool) {
+  loop {
+    if let Out::Note(note) = next(listener).await {
+      let note: Value = serde_json::from_str(&note).unwrap();
+
+      return (note["seat"].as_u64().unwrap(), note["on"].as_bool().unwrap());
+    }
+  }
+}
+
+async fn silent(listener: &Listener) -> bool {
+  tokio::time::timeout(Duration::from_millis(300), listener.next()).await.is_err()
+}
+
+impl Talk {
+  // A line of `agent`'s in the room, voiced by the briefing numbered as it and queued to be heard.
+  async fn says(&self, agent: &str, message: i64, words: &str) {
+    let line = said_in(ROOM, message, words);
+
+    rows::save_message(self.scratch.db(), &line, Some(agent), None).await.unwrap();
+    turns::queue(&self.front.receiver(), ROOM, agent, message, message, words);
+  }
+
+  async fn kept_of(&self, message: i64) -> (Option<String>, Option<String>) {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT "kind", "live" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+      [ROOM.into(), message.into()],
+    );
+    let row = self.scratch.db().query_one(asked).await.unwrap().unwrap();
+
+    (row.try_get("", "kind").unwrap(), row.try_get("", "live").unwrap())
+  }
+
+  async fn cut_of(&self, words: &str) -> Value {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT "live" FROM "messages" WHERE "chat_id" = $1 AND "transcript" = $2"#,
+      [ROOM.into(), words.into()],
+    );
+    let row = self.scratch.db().query_one(asked).await.unwrap().unwrap();
+    let live: String = row.try_get("", "live").unwrap();
+
+    serde_json::from_str::<Value>(&live).unwrap()["cut"].clone()
+  }
+}
+
+#[tokio::test]
+async fn a_slow_seat_loses_its_own_old_sound_alone_and_a_muted_seat_is_not_heard() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+
+  let_in(talk.scratch.db(), ROOM, STRANGER, OWNERS_ACCOUNT).await.unwrap();
+
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let (_, third) = talk.join(&mine, STRANGER, "Finn").await;
+  let receiver = talk.front.receiver();
+  let listen = |joined: &Value| sound::listen(&receiver, ROOM, seat_of(joined)).unwrap();
+  let (speaker, quick, slow) = (listen(&mine), listen(&theirs), listen(&third));
+  let number = |out: Out| match out {
+    Out::Sound(frame) => u32::from_le_bytes(frame[4..8].try_into().unwrap()),
+    Out::Note(note) => panic!("{note}"),
+  };
+
+  for sent in 0..50 {
+    sound::spread(&receiver, ROOM, seat_of(&mine), 24_000, &[0; FRAME]);
+    assert_eq!(number(next(&quick).await), sent);
+  }
+
+  // Two seconds of sound are kept waiting, a tenth of a second a frame.
+  assert_eq!(number(next(&slow).await), 30);
+  assert!(silent(&speaker).await, "a seat is not sent its own frames");
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "muted": true });
+  let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &mine["seat"]), body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  sound::spread(&receiver, ROOM, seat_of(&mine), 24_000, &[0; FRAME]);
+  assert!(silent(&quick).await);
+}
+
+#[tokio::test]
+async fn a_seat_s_socket_is_its_own_account_s_and_its_frames_carry_its_own_seat() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let listening = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = listening.local_addr().unwrap();
+  let routes = talk.front.routes.clone();
+
+  tokio::spawn(async move { axum::serve(listening, routes).await });
+
+  let connect = |seat: &Value, account: i64| {
+    let path = format!("ws://{address}{}/sound?account={account}", talk.seat_path(&mine, seat));
+    let mut request = path.into_client_request().unwrap();
+
+    request
+      .headers_mut()
+      .insert("authorization", format!("Bearer {TOKEN}").parse().unwrap());
+    tokio_tungstenite::connect_async(request)
+  };
+
+  assert!(connect(&mine["seat"], GUEST).await.is_err(), "another account's seat");
+
+  let (mut speaking, _) = connect(&mine["seat"], OWNERS_ACCOUNT).await.unwrap();
+  let (mut hearing, _) = connect(&theirs["seat"], GUEST).await.unwrap();
+  let mut frame = [99_u32, 7, 24_000].iter().flat_map(|part| part.to_le_bytes()).collect::<Vec<u8>>();
+
+  frame.extend_from_slice(&[1; 480]);
+
+  let heard = tokio::time::timeout(Duration::from_secs(20), async {
+    loop {
+      // Sent until the other socket is up to hear it.
+      speaking.send(Message::Binary(frame.clone().into())).await.unwrap();
+
+      if let Ok(Some(message)) = tokio::time::timeout(Duration::from_millis(50), hearing.next()).await {
+        break message.unwrap().into_data();
+      }
+    }
+  })
+  .await
+  .unwrap();
+
+  assert_eq!(u32::from_le_bytes(heard[..4].try_into().unwrap()), seat_of(&mine));
+  assert_eq!(heard[12..], frame[12..]);
+}
+
+#[tokio::test]
+async fn a_line_said_aloud_is_heard_by_the_seats_and_timed_by_when_it_sounded() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 4800).await;
+
+  providers::choose(talk.scratch.db(), ROOM, &["record".to_owned(), "road-a".to_owned()])
+    .await
+    .unwrap();
+
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": format!("{AGENT}@live-{ROOM}"),
+    "by": format!("chat:{ROOM}") });
+  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": "The bench is free today." } });
+  let (status, answer) = post(&talk.front, "/sends", body).await;
+
+  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+
+  let seat = supervisor_seat(&mine, AGENT);
+
+  assert_eq!(noted(&listener).await, (seat, true));
+
+  let Out::Sound(frame) = next(&listener).await else { panic!("no sound") };
+
+  assert_eq!(u64::from(u32::from_le_bytes(frame[..4].try_into().unwrap())), seat);
+  assert_eq!(frame.len(), 12 + FRAME);
+  assert_eq!(noted(&listener).await, (seat, false));
+
+  let briefed = talk.front.standing.voice.briefed().pop().unwrap();
+
+  assert_eq!((briefed.plays, briefed.talk_account), (false, Some(OWNERS_ACCOUNT)));
+}
+
+#[tokio::test]
+async fn supervisors_are_heard_one_at_a_time_and_only_so_many_before_a_person_speaks() {
+  let (talk, mine) = sounding(Duration::from_millis(5), 7200).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let (first, second) = (supervisor_seat(&mine, AGENT), supervisor_seat(&mine, OTHER));
+
+  for (at, agent) in [AGENT, OTHER, AGENT, OTHER, AGENT].into_iter().enumerate() {
+    talk.says(agent, 100 + at as i64, "Here is what I found about it.").await;
+  }
+
+  for seat in [first, second, first, second] {
+    assert_eq!(noted(&listener).await, (seat, true));
+    assert_eq!(noted(&listener).await, (seat, false), "the next waits for this one's end");
+  }
+
+  assert!(silent(&listener).await, "the fifth waits for a person");
+
+  talk.part(&mine, 1, "go on then, all of you").await;
+
+  assert_eq!(noted(&listener).await, (first, true));
+
+  let (kind, live) = talk.kept_of(104).await;
+
+  assert!(kind.is_some() && live.is_some(), "a heard line is timed");
+}
+
+#[tokio::test]
+async fn a_person_speaking_over_a_line_stops_it_and_how_far_it_was_heard_is_kept() {
+  let (talk, mine) = sounding(Duration::from_millis(20), FRAME * 100).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let seat = supervisor_seat(&mine, AGENT);
+  let line = "The afternoon train leaves from the second platform.";
+  let echoed = "train leaves from the second platform";
+
+  talk.says(AGENT, 100, line).await;
+  assert_eq!(noted(&listener).await, (seat, true));
+
+  talk.part(&mine, 1, echoed).await;
+  assert_eq!(talk.lines_saying(echoed).await, 0, "its own voice heard back is no one's words");
+
+  for _ in 0..3 {
+    assert!(matches!(next(&listener).await, Out::Sound(_)), "and it goes on");
+  }
+
+  let words = "wait, I meant tomorrow morning";
+
+  talk.part(&mine, 2, words).await;
+  assert_eq!(noted(&listener).await, (seat, false));
+  assert!(silent(&listener).await);
+  assert_eq!(talk.cut_of(words).await["messageId"], 100);
+}
+
+#[tokio::test]
+async fn another_microphone_s_copy_is_dropped_and_other_words_and_short_answers_are_kept() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let words = "shall we move the meeting to friday";
+
+  talk.part(&mine, 1, words).await;
+  talk.part(&theirs, 2, "move the meeting to friday").await;
+  talk.part(&theirs, 3, "I cannot make it on friday, sorry").await;
+  talk.part(&mine, 4, "yes").await;
+  talk.part(&theirs, 5, "yes").await;
+  talk.rests().await;
+
+  assert_eq!(talk.lines_saying(words).await, 1);
+  assert_eq!(talk.lines_saying("move the meeting to friday").await, 0);
+  assert_eq!(talk.lines_saying("I cannot make it on friday, sorry").await, 1);
+  assert_eq!(talk.lines_saying("yes").await, 2);
+}
+
+#[test]
+fn an_ogg_opus_speech_is_decoded_to_its_own_length() {
+  let mut encoder = opus_pure::OpusEncoder::new(24_000, 1, opus_pure::Application::Voip).unwrap();
+  let head = opus_pure::OpusHead::for_encoder(&encoder, 24_000);
+  let mut writer = opus_pure::OggOpusWriter::new(Vec::new(), head).unwrap();
+  let mut packet = vec![0_u8; 4000];
+
+  for _ in 0..50 {
+    let size = encoder.encode_s16(&[500; 480], 480, &mut packet).unwrap();
+
+    writer.write_packet(&packet[..size]).unwrap();
+  }
+
+  let ogg = writer.finish().unwrap();
+  let heard = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+  let counted = heard.clone();
+
+  decode("audio/ogg", ogg.as_slice(), move |rate, samples| {
+    assert_eq!(rate, 24_000);
+    counted.fetch_add(samples.len(), Ordering::Relaxed);
+    true
+  })
+  .unwrap();
+
+  let heard = heard.load(Ordering::Relaxed);
+
+  assert!((23_000..=24_000).contains(&heard), "{heard} samples of a second");
+}

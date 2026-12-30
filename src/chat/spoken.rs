@@ -467,10 +467,18 @@ fn instead_of(
   }
 }
 
+// The account an agent speaks for in the room: its seat's owner in a talk of several, else its talk of one's.
+fn speaking_for(receiver: &Receiver, chat_id: i64, agent: &str) -> Option<i64> {
+  match receiver.group_talks().owner_of(chat_id, agent) {
+    Some(owner) => owner,
+    None => receiver.live_talks().account_in(chat_id, agent),
+  }
+}
+
 // The speech service that says an agent's words in a live talk, with the talk's account: none where the room holds
 // no talk of the agent's or its registration names no live voice.
 async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<(i64, i64)> {
-  let account = receiver.live_talks().account_in(chat_id, agent)?;
+  let account = speaking_for(receiver, chat_id, agent)?;
   let agents = receiver.agents().await.ok()?;
   let registered = agents.agents.iter().find(|one| one.name == agent)?;
   let service = registered.row.get("liveVoice").and_then(serde_json::Value::as_i64)?;
@@ -544,12 +552,13 @@ pub async fn taken(
       kind: SPEECH.to_owned(),
       title: None,
       emotion: spoken.emotion.clone(),
-      plays: true,
+      // A talk of several plays its supervisors itself (`group_talk::turns`).
+      plays: receiver.group_talks().owner_of(chat_id, agent).is_none(),
       key,
       asked_by: agent.to_owned(),
       service: service.map(|(id, _)| id),
       service_account: service.map(|(_, account)| account),
-      talk_account: receiver.live_talks().account_in(chat_id, agent),
+      talk_account: speaking_for(receiver, chat_id, agent),
       talk: floor.map(|talk| talk.key.clone()),
       ahead_of: replaced.iter().map(|line| line.briefing).collect(),
       alerts,

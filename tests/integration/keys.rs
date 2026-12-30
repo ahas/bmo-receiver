@@ -275,6 +275,7 @@ async fn the_routes_that_file_a_persons_words_take_a_key_only_where_the_unit_hol
     ("POST", "/rooms/7/group-talks/1/seats"),
     ("PUT", "/rooms/7/group-talks/1/seats/1"),
     ("DELETE", "/rooms/7/group-talks/1/seats/1"),
+    ("GET", "/rooms/7/group-talks/1/seats/1/sound"),
     ("PUT", "/rooms/7/live-lines/21/sounded"),
     ("PUT", "/rooms/7/live-lines/21/voice-faults"),
   ] {

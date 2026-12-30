@@ -70,6 +70,7 @@ pub async fn said(receiver: &Receiver, room: i64, seat: u32, message: Inbound, f
   let groups = receiver.group_talks();
   let ready = groups.with(room, |group| {
     group.parts += 1;
+    group.air.person_spoke();
 
     // Another person speaking ends what the one before was in the middle of with a supervisor.
     if group.words.talked.as_ref().is_some_and(|talked| talked.seat != seat) {
@@ -248,9 +249,10 @@ async fn hand(
     }
   }
 
-  receiver
-    .group_talks()
-    .with(room, |group| group.words.turns.insert(agent.to_owned(), turn));
+  receiver.group_talks().with(room, |group| {
+    group.words.turns.insert(agent.to_owned(), turn);
+    group.air.called(agent);
+  });
 
   let rest_gated = wake::rest::resting(receiver).await.unwrap_or(true);
   let handed = wake::hand(receiver, agent, message, files, false, false, facts, rest_gated).await;

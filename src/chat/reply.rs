@@ -24,6 +24,7 @@ use super::talk_lane;
 use super::talk_review::{self, Kind, Trace};
 use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
+use crate::group_talk::turns;
 use crate::now_ms;
 use crate::receiver::chain::bars_agent;
 use crate::receiver::files::Unkept;
@@ -779,9 +780,11 @@ async fn carry(
       }
 
       spoken::name_line(receiver, chat_id, voiced.briefing, message_id).await;
+      turns::queue(receiver, chat_id, &agent, voiced.briefing, message_id, text);
     }
     (Some(Speech::Taken(taken, _)), Some(delivery)) => {
       spoken::name_line(receiver, chat_id, taken.id, message_id).await;
+      turns::queue(receiver, chat_id, &agent, taken.id, message_id, text);
       add_sound(receiver, agent.clone(), reply.via.clone(), taken, delivery, text.to_owned());
     }
     _ => {}

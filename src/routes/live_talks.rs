@@ -29,6 +29,7 @@ use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, Kind, Trace, pause};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
 use crate::group_talk;
+use crate::group_talk::turns;
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::{self, Handed};
@@ -432,15 +433,25 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   let began = heard_at(received, form.lag, heard.began_ms);
   let ended = heard_at(received, form.lag, heard.quiet_ms);
-
+  let name = form.talk.unwrap_or_default();
+  let seat = receiver.group_talks().seat_of(room, &name);
   let words = &receiver.deployment().words;
   let agreements = [form.agreements.as_slice(), &words.agreements].concat();
   // Bare agreement said over the agent's voice, which `cut` names, is not kept at all.
   let over: &[String] = if cut.is_some() { &words.agreements } else { &[] };
-  let passing = [form.passing.as_slice(), over].concat();
+  let dropped = [form.passing.as_slice(), over].concat();
+  let passing = !heard.unsure() && (heard.text.trim().is_empty() || only_passing(&heard.text, &dropped));
+  let echoed = seat
+    .filter(|_| !passing && !heard.unsure())
+    .is_some_and(|seat| group_talk::repeats(&receiver, room, seat, &heard.text, (began, ended)));
 
-  if !heard.unsure() && (heard.text.trim().is_empty() || only_passing(&heard.text, &passing)) {
+  if passing || echoed {
     talk.floor.heard(ended);
+
+    // The words before a repeat were all the speaker said.
+    if let Some(seat) = seat.filter(|_| echoed && !heard.more) {
+      group_talk::rested(&receiver, room, seat).await;
+    }
 
     let lines = live::lately_said(receiver.db(), &talk).await.map_err(store)?;
 
@@ -450,7 +461,6 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   }
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
-  let name = form.talk.unwrap_or_default();
   let holds = heard.unsure() || !only_passing(&heard.text, &agreements);
 
   // Bare agreement is too short to tell a language by.
@@ -459,6 +469,9 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   if let Some(code) = heard.language.as_deref().filter(|code| surely && *code != "und") {
     talk.floor.heard_in(code);
   }
+
+  // An answer of agreement leaves a supervisor's line sounding.
+  let cut = seat.filter(|_| holds).and_then(|_| turns::cut(&receiver, room, (began, ended))).or(cut);
   let posted = Posted {
     heard,
     span: (began, ended),

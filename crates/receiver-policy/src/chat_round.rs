@@ -426,6 +426,16 @@ pub struct Typed {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GroupLane {
+  pub supervisor_lines_most: u32,
+  pub turn_look_ms: u64,
+  pub frame_ms: u64,
+  pub frame_most_ms: u64,
+  pub sound_held_ms: u64,
+  pub sound_ahead_ms: u64,
+  pub echo_slack_ms: i64,
+  pub echo_kept_ms: i64,
+  pub echo_share: f64,
+  pub echo_least_letters: usize,
   pub follow_ms: i64,
   pub ask_ms: u64,
   pub intro: String,

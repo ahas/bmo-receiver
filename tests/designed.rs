@@ -177,6 +177,7 @@ fn a_route_is_judged_by_the_kind_its_path_is_about_and_a_read_asks_for_viewer_an
     ("POST", "/rooms/7/group-talks/1/seats", Kind::Words),
     ("PUT", "/rooms/7/group-talks/1/seats/1", Kind::Words),
     ("DELETE", "/rooms/7/group-talks/1/seats/1", Kind::Words),
+    ("GET", "/rooms/7/group-talks/1/seats/1/sound", Kind::Words),
     ("PUT", "/rooms/7/live-lines/21/sounded", Kind::Words),
     ("PUT", "/rooms/7/live-lines/21/voice-faults", Kind::Words),
     ("PUT", "/rooms/7/live-parts/21/claim", Kind::Send),

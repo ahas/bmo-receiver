@@ -638,6 +638,8 @@ pub struct Receiver {
   // The talks of several, and how long words to nobody wait for someone to speak on.
   group_talks: crate::group_talk::Groups,
   ask_wait: Duration,
+  // How long a frame of a supervisor's voice takes to be said.
+  sound_pace: Duration,
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
   talk_lanes: crate::chat::talk_lane::Lanes,
   talk_away: Duration,
@@ -842,6 +844,7 @@ impl Receiver {
       talk_lanes: Default::default(),
       group_talks: Default::default(),
       ask_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.group_lane.ask_ms),
+      sound_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.group_lane.frame_ms),
       note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
       talk_away: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.away_ms),
       talk_pace: (
@@ -1185,6 +1188,16 @@ impl Receiver {
   /// How long words to nobody wait for someone to speak on.
   pub fn ask_wait(&self) -> Duration {
     self.ask_wait
+  }
+
+  /// The same receiver, sending a frame of a supervisor's voice every `pace`.
+  pub fn sound_paced(mut self, pace: Duration) -> Self {
+    self.sound_pace = pace;
+    self
+  }
+
+  pub fn sound_pace(&self) -> Duration {
+    self.sound_pace
   }
 
   /// The talks of several.

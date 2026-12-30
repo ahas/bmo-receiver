@@ -306,6 +306,29 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
+    "GET",
+    "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound",
+    "groupSeatSound",
+    "Sends",
+    "The websocket of a person's seat, by its own account named in the query: its microphone's frames sent, the other seats' heard (docs/api.md, 「The talk of several」).",
+    vec![path_parameter("roomId"), path_parameter("talkId"), path_parameter("seatId")],
+    None,
+    vec![(101, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "private-room",
+      "upstream-failed",
+      "failed",
+      "not-room-person",
+      "not-own-seat",
+      "no-talk",
+      "no-seat"
+    ]
+  );
+  add!(
+    document,
     "POST",
     "/rooms/{roomId}/live-parts",
     "livePart",

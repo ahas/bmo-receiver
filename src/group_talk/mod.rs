@@ -2,7 +2,12 @@
 //! seat only its own account changes, kept across a restart until no person sits in it.
 
 pub mod addressed;
+pub mod decode;
+mod echo;
+pub mod sound;
 mod told;
+pub mod turns;
+mod voice;
 mod words;
 
 use std::collections::{BTreeSet, HashMap};
@@ -20,6 +25,7 @@ use crate::receiver::{Receiver, rows};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, accounts, all, audience, now_ms, one, run};
 
+pub use echo::repeats;
 pub use told::{opening, told, took, unheard};
 pub use words::{rested, said, turn_line};
 
@@ -129,6 +135,11 @@ struct Group {
   leaving: HashMap<u32, u64>,
   // The people's seats waited for after their connection was lost.
   away: BTreeSet<u32>,
+  // Who listens to each seat's ear, and the number of each seat's next frame.
+  listeners: HashMap<u32, Arc<sound::Listener>>,
+  frames: HashMap<u32, u32>,
+  air: turns::Air,
+  echoes: echo::Echoes,
 }
 
 impl Group {
@@ -141,6 +152,10 @@ impl Group {
       composed: HashMap::new(),
       leaving: HashMap::new(),
       away: BTreeSet::new(),
+      listeners: HashMap::new(),
+      frames: HashMap::new(),
+      air: turns::Air::default(),
+      echoes: echo::Echoes::default(),
     }
   }
 }
@@ -201,6 +216,14 @@ impl Groups {
       .held()
       .get(&room)
       .is_some_and(|group| group.state.supervisor(agent).is_some_and(Seat::sits))
+  }
+
+  /// The account that owns `agent` where it sits in the room's talk, none where it does not sit there.
+  pub fn owner_of(&self, room: i64, agent: &str) -> Option<Option<i64>> {
+    let held = self.held();
+    let seat = held.get(&room)?.state.supervisor(agent)?;
+
+    seat.sits().then_some(seat.account)
   }
 
   pub fn forget(&self, room: i64) {
@@ -572,6 +595,10 @@ pub async fn change(
   save(receiver.db(), &state).await?;
 
   if let Some(agent) = &held.agent {
+    if change.muted == Some(true) || change.removed == Some(true) {
+      turns::silence(receiver, room, agent);
+    }
+
     match change.removed {
       Some(true) if held.sits() => talk_lane::unseated(receiver, room, agent),
       Some(false) if held.out => {
@@ -679,6 +706,12 @@ async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refuse
   };
 
   receiver.live_talks().drop_named(&name);
+
+  if let Some(listener) = receiver.group_talks().with(room, |group| group.listeners.remove(&seat)).flatten()
+  {
+    listener.close();
+  }
+
   save(receiver.db(), &state).await?;
 
   Ok(())
@@ -686,6 +719,10 @@ async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refuse
 
 async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
   let Some(group) = receiver.group_talks().held().remove(&room) else { return Ok(()) };
+
+  for listener in group.listeners.values() {
+    listener.close();
+  }
 
   for seat in &group.state.seats {
     match &seat.agent {

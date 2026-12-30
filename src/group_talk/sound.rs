@@ -1,0 +1,163 @@
+//! The sound shared between the seats of a talk: a frame goes to every listening seat but the one it came from,
+//! each listener held back only by its own queue.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use receiver_policy::chat_round::CHAT_ROUND;
+use tokio::sync::Notify;
+
+use crate::receiver::Receiver;
+
+/// What a listener is sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Out {
+  /// The speaking seat, the frame's number among that seat's, the sampling rate and 16-bit samples, each number
+  /// little-endian.
+  Sound(Vec<u8>),
+  Note(String),
+}
+
+struct Queued {
+  from: u32,
+  millis: u64,
+  out: Out,
+}
+
+#[derive(Default)]
+struct Queue {
+  waiting: VecDeque<Queued>,
+  // How much sound waits, which alone is bounded: a note is never dropped.
+  millis: u64,
+  closed: bool,
+}
+
+/// One seat's ear on the talk.
+#[derive(Default)]
+pub struct Listener {
+  queue: Mutex<Queue>,
+  came: Notify,
+}
+
+impl Listener {
+  fn queue(&self) -> MutexGuard<'_, Queue> {
+    self.queue.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  fn hear(&self, from: u32, millis: u64, out: Out) {
+    {
+      let mut queue = self.queue();
+
+      queue.millis += millis;
+      queue.waiting.push_back(Queued { from, millis, out });
+
+      while queue.millis > CHAT_ROUND.group_lane.sound_held_ms {
+        let Some(oldest) = queue.waiting.iter().position(|one| one.millis > 0) else { break };
+
+        if let Some(dropped) = queue.waiting.remove(oldest) {
+          queue.millis -= dropped.millis;
+        }
+      }
+    }
+
+    self.came.notify_one();
+  }
+
+  // The sound of `from` not yet sent dropped.
+  fn purge(&self, from: u32) {
+    let mut queue = self.queue();
+
+    queue.waiting.retain(|one| one.from != from || one.millis == 0);
+    queue.millis = queue.waiting.iter().map(|one| one.millis).sum();
+  }
+
+  pub fn close(&self) {
+    self.queue().closed = true;
+    self.came.notify_one();
+  }
+
+  /// The next thing to send, none once the listener is closed.
+  pub async fn next(&self) -> Option<Out> {
+    loop {
+      {
+        let mut queue = self.queue();
+
+        if queue.closed {
+          return None;
+        }
+
+        if let Some(next) = queue.waiting.pop_front() {
+          queue.millis -= next.millis;
+
+          return Some(next.out);
+        }
+      }
+
+      self.came.notified().await;
+    }
+  }
+}
+
+/// `seat` listening from now, in place of any earlier connection of its own.
+pub fn listen(receiver: &Receiver, room: i64, seat: u32) -> Option<Arc<Listener>> {
+  receiver.group_talks().with(room, |group| {
+    let listener = Arc::new(Listener::default());
+
+    if let Some(before) = group.listeners.insert(seat, listener.clone()) {
+      before.close();
+    }
+
+    listener
+  })
+}
+
+pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listener>) {
+  receiver.group_talks().with(room, |group| {
+    if group.listeners.get(&seat).is_some_and(|held| Arc::ptr_eq(held, listener)) {
+      group.listeners.remove(&seat);
+    }
+  });
+}
+
+/// A frame of `from`'s spread to the other seats, dropped here where the seat is muted or given up.
+pub fn spread(receiver: &Receiver, room: i64, from: u32, rate: u32, samples: &[u8]) {
+  receiver.group_talks().with(room, |group| {
+    if !group.state.seats.iter().any(|seat| seat.id == from && !seat.muted && !seat.out) {
+      return;
+    }
+
+    let number = group.frames.entry(from).or_default();
+    let mut frame = Vec::with_capacity(12 + samples.len());
+
+    for part in [from, *number, rate] {
+      frame.extend_from_slice(&part.to_le_bytes());
+    }
+
+    *number = number.wrapping_add(1);
+    frame.extend_from_slice(samples);
+
+    let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
+
+    for (_, listener) in group.listeners.iter().filter(|(seat, _)| **seat != from) {
+      listener.hear(from, millis, Out::Sound(frame.clone()));
+    }
+  });
+}
+
+/// The sound of `seat` not yet sent to anyone dropped, as its line was stopped.
+pub fn purge(receiver: &Receiver, room: i64, seat: u32) {
+  receiver.group_talks().with(room, |group| {
+    for listener in group.listeners.values() {
+      listener.purge(seat);
+    }
+  });
+}
+
+/// A note told to every listening seat.
+pub fn tell(receiver: &Receiver, room: i64, note: &serde_json::Value) {
+  receiver.group_talks().with(room, |group| {
+    for listener in group.listeners.values() {
+      listener.hear(0, 0, Out::Note(note.to_string()));
+    }
+  });
+}

@@ -371,6 +371,14 @@ one person stands beside it unchanged, and a room holds only one of the two.
   speaker was talking with; else, once nobody speaks on, one candidate, which answers only what is put to a
   supervisor. A supervisor set to speak up at pauses or freely (`liveForwardness`) is offered more.
 - **Every seated supervisor hears the rest with its next turn,** once, with who came and went.
+- **Sound is shared by the receiver.** A person's seat holds a websocket: its microphone's frames go to every
+  other seat, a slow seat losing its own old sound alone and a muted seat's sound going nowhere.
+- **A supervisor's line said aloud is played by the receiver** as the voice engine makes it, one line at a time in
+  the order they were called, never begun while a person is being heard. After a few lines in a row the rest wait
+  for a person to speak. A part spoken over a line, other than an agreement, stops it for everyone and keeps how
+  far it was heard.
+- **What a microphone hears again is not kept:** words heard at the same time as a supervisor's line or another
+  seat's words, mostly the same as them and no short answer.
 - **The talk survives a restart** and ends once no person sits in it, or nothing is heard of any for as long as a
   quiet talk of one is held.
 

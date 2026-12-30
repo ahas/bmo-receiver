@@ -1,0 +1,218 @@
+//! A supervisor's line played to the talk as the voice engine makes it, at the pace it is said.
+
+use std::io::{self, Read};
+use std::sync::mpsc;
+
+use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
+use receiver_ports::speech::Coming;
+use serde_json::json;
+use tokio::sync::{mpsc as tokio_mpsc, watch};
+use tokio::time::Instant;
+
+use super::turns::{self, Line};
+use super::{decode, sound};
+use crate::chat::live;
+use crate::receiver::Receiver;
+use crate::{Fault, now_ms};
+
+fn policy() -> &'static GroupLane {
+  &CHAT_ROUND.group_lane
+}
+
+// The pieces the engine sends, read as one stream by the thread that decodes them.
+struct Pieces {
+  from: mpsc::Receiver<Result<Vec<u8>, String>>,
+  piece: Vec<u8>,
+  read: usize,
+}
+
+impl Read for Pieces {
+  fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+    while self.read == self.piece.len() {
+      match self.from.recv() {
+        Ok(Ok(piece)) => (self.piece, self.read) = (piece, 0),
+        Ok(Err(why)) => return Err(io::Error::other(why)),
+        Err(mpsc::RecvError) => return Ok(0),
+      }
+    }
+
+    let size = into.len().min(self.piece.len() - self.read);
+
+    into[..size].copy_from_slice(&self.piece[self.read..self.read + size]);
+    self.read += size;
+
+    Ok(size)
+  }
+}
+
+// The samples of the speech as they are decoded, their rate with each.
+fn decoded(room: i64, coming: Coming) -> tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)> {
+  let (out, samples) = tokio_mpsc::unbounded_channel();
+  let (pieces, from) = mpsc::channel();
+  let Coming { kind, mut chunks } = coming;
+
+  tokio::spawn(async move {
+    while let Some(chunk) = chunks.recv().await {
+      if pieces.send(chunk).is_err() {
+        break;
+      }
+    }
+  });
+  tokio::task::spawn_blocking(move || {
+    let source = Pieces {
+      from,
+      piece: Vec::new(),
+      read: 0,
+    };
+
+    if let Err(why) = decode::decode(&kind, source, |rate, samples| out.send((rate, samples)).is_ok()) {
+      eprintln!("chat {room}: a supervisor's speech was not heard whole: {why}");
+    }
+  });
+
+  samples
+}
+
+// The sound of the speech once any of it stands; none where it ends without one.
+async fn coming(receiver: &Receiver, room: i64, briefing: i64) -> Option<Coming> {
+  let engine = receiver.units().speech_engine().await?;
+  let began = Instant::now();
+
+  loop {
+    let standing = match engine.briefing(briefing).await {
+      Ok(standing) => standing,
+      Err(why) => {
+        eprintln!("chat {room}: speech {briefing} could not be read: {why}");
+        return None;
+      }
+    };
+
+    match standing.state.as_str() {
+      "failed" | "stopped" => return None,
+      state if state == "done" || standing.sound_bytes.is_some_and(|bytes| bytes > 0) => {
+        match engine.sound_coming(briefing).await {
+          Ok(coming) => return Some(coming),
+          Err(why) => eprintln!("chat {room}: the sound of speech {briefing} was not opened: {why}"),
+        }
+      }
+      _ => {}
+    }
+
+    if began.elapsed() >= receiver.speech_within() {
+      eprintln!("chat {room}: speech {briefing} made no sound in time");
+      return None;
+    }
+
+    tokio::time::sleep(receiver.sound_pace()).await;
+  }
+}
+
+/// The line heard by the talk until it ends or `stopped` says otherwise.
+pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stopped: watch::Receiver<bool>) {
+  let speech = tokio::select! {
+    speech = coming(receiver, room, line.briefing) => speech,
+    _ = stopped.changed() => None,
+  };
+  let Some(speech) = speech else { return };
+  let spoken = spoken_words(receiver, line).await;
+  let mut samples = decoded(room, speech);
+  let mut held: Vec<i16> = Vec::new();
+  let mut since = None;
+  let mut due = Instant::now();
+  let mut rate = 0;
+
+  loop {
+    let frame = (rate as u64 * policy().frame_ms / 1000) as usize;
+
+    if rate == 0 || held.len() < frame {
+      let came = tokio::select! {
+        came = samples.recv() => came,
+        _ = stopped.changed() => break,
+      };
+
+      if let Some((came_rate, mut more)) = came {
+        rate = came_rate;
+        held.append(&mut more);
+        continue;
+      }
+
+      if held.is_empty() {
+        break;
+      }
+    }
+
+    if since.is_none() {
+      // A person may have begun while the sound was waited for.
+      while turns::person_speaks(receiver, room) {
+        tokio::select! {
+          () = tokio::time::sleep(receiver.sound_pace()) => {}
+          _ = stopped.changed() => return,
+        }
+      }
+
+      due = Instant::now();
+    }
+
+    // A speech slower than it is said starts its pace again rather than rushing what was late.
+    due = due.max(Instant::now() - receiver.sound_pace());
+
+    tokio::select! {
+      () = tokio::time::sleep_until(due) => {}
+      _ = stopped.changed() => break,
+    }
+
+    let size = frame.min(held.len());
+    let bytes: Vec<u8> = held.drain(..size).flat_map(i16::to_le_bytes).collect();
+    let now = now_ms();
+
+    if since.is_none() {
+      since = Some(now);
+      turns::sounding(receiver, room, now);
+      began(receiver, room, line, now).await;
+    }
+
+    receiver.group_talks().with(room, |group| {
+      group
+        .echoes
+        .line(line.message, &spoken, since.unwrap_or(now), now + policy().frame_ms as i64);
+    });
+    sound::spread(receiver, room, line.seat, rate, &bytes);
+    due += receiver.sound_pace();
+  }
+
+  if since.is_some() {
+    sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": false }));
+  }
+}
+
+// What the voice says of the line, which a microphone hears.
+async fn spoken_words(receiver: &Receiver, line: &Line) -> String {
+  let standing = match receiver.units().speech_engine().await {
+    Some(engine) => engine.briefing(line.briefing).await.ok(),
+    None => None,
+  };
+
+  standing
+    .and_then(|standing| standing.spoken)
+    .map_or_else(|| line.words.clone(), |spoken| format!("{} {spoken}", line.words))
+}
+
+// The line timed by when it was first heard, then the talk told whose sound follows.
+async fn began(receiver: &Receiver, room: i64, line: &Line, at: i64) {
+  if let Err(why) = timed(receiver, room, line, at).await {
+    eprintln!("chat {room}: when a line was heard was not kept: {}", why.detail);
+  }
+
+  sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": true }));
+}
+
+async fn timed(receiver: &Receiver, room: i64, line: &Line, at: i64) -> Result<(), Fault> {
+  let found = live::said_line(receiver.db(), room, line.message, &line.agent).await?;
+
+  if let Some(sent) = found.map(|found| found.sent_at) {
+    live::keep_said(receiver.db(), room, line.message, at, &json!({ "spokeAt": sent })).await?;
+    receiver.news().publish(&crate::events::message_changed(room, line.message));
+  }
+
+  Ok(())
+}

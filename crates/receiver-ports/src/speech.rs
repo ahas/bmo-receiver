@@ -11,6 +11,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use futures_util::future::BoxFuture;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
 
 use crate::http::{Answer, Caller, Patience, Peer};
 
@@ -320,8 +321,18 @@ pub trait SpeechEngine: Send + Sync {
   /// A done briefing's sound, OGG/Opus.
   fn sound(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Vec<u8>>>;
 
+  /// A briefing's sound as it stands and as it is still made, OGG/Opus or WAV.
+  fn sound_coming(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Coming>>;
+
   /// A briefing's line named, the message it went out as.
   fn name_line(&self, briefing_id: i64, message_id: i64) -> BoxFuture<'_, Answer<Briefing>>;
+}
+
+/// A sound handed over piece by piece: its media type, and the pieces until it ends or breaks off.
+#[derive(Debug)]
+pub struct Coming {
+  pub kind: String,
+  pub chunks: mpsc::UnboundedReceiver<Result<Vec<u8>, String>>,
 }
 
 /// The voice engine over HTTP.
@@ -500,6 +511,38 @@ impl SpeechEngine for HttpSpeech {
       })?;
 
       Ok(bytes.to_vec())
+    })
+  }
+
+  fn sound_coming(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Coming>> {
+    Box::pin(async move {
+      let id = briefing_id.to_string();
+      let mut answer = self.caller.open(&["briefings", &id, "sound"], &[]).await?;
+      let kind = answer
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|kind| kind.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+      let (pieces, chunks) = mpsc::unbounded_channel();
+
+      // Read as fast as it comes, so the engine never waits on how fast it is played.
+      tokio::spawn(async move {
+        loop {
+          let piece = match answer.chunk().await {
+            Ok(Some(bytes)) => Ok(bytes.to_vec()),
+            Ok(None) => break,
+            Err(why) => Err(why.to_string()),
+          };
+          let broken = piece.is_err();
+
+          if pieces.send(piece).is_err() || broken {
+            break;
+          }
+        }
+      });
+
+      Ok(Coming { kind, chunks })
     })
   }
 

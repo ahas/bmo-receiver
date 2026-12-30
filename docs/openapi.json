@@ -11105,6 +11105,71 @@
         ]
       }
     },
+    "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound": {
+      "get": {
+        "operationId": "groupSeatSound",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "talkId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "seatId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-room-person, not-own-seat, no-talk, no-seat"
+          }
+        },
+        "summary": "The websocket of a person's seat, by its own account named in the query: its microphone's frames sent, the other seats' heard (docs/api.md, 「The talk of several」).",
+        "tags": [
+          "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "forbidden",
+          "bad-request",
+          "private-room",
+          "upstream-failed",
+          "failed",
+          "not-room-person",
+          "not-own-seat",
+          "no-talk",
+          "no-seat"
+        ]
+      }
+    },
     "/rooms/{roomId}/held-lines": {
       "put": {
         "operationId": "decideHeldLines",

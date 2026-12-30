@@ -27,23 +27,23 @@ use crate::integration::common::units::{
   AGENT, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
 };
 
-const ROOM: i64 = -700;
-const OTHER: &str = "agent-b";
-const GUEST: i64 = 2;
-const STRANGER: i64 = 3;
+pub const ROOM: i64 = -700;
+pub const OTHER: &str = "agent-b";
+pub const GUEST: i64 = 2;
+pub const STRANGER: i64 = 3;
 // A wait no test sits out, and one it does.
-const NEVER: Duration = Duration::from_secs(600);
+pub const NEVER: Duration = Duration::from_secs(600);
 const SOON: Duration = Duration::from_millis(100);
 
-struct Talk {
-  scratch: Scratch,
-  front: Front,
+pub struct Talk {
+  pub scratch: Scratch,
+  pub front: Front,
   session: Arc<StandInSession>,
   runner: Runner,
 }
 
 // A shared room of two accounts, each with one supervisor answering there and able to talk.
-async fn talk(ask: Duration) -> Talk {
+pub async fn talk(ask: Duration) -> Talk {
   talk_idle(ask, NEVER).await
 }
 
@@ -103,7 +103,7 @@ async fn talk_idle(ask: Duration, idle: Duration) -> Talk {
 }
 
 impl Talk {
-  async fn start(&self, account: i64, name: &str) -> Value {
+  pub async fn start(&self, account: i64, name: &str) -> Value {
     let body = json!({ "account": account, "name": name });
     let (status, answer) = post(&self.front, &format!("/rooms/{ROOM}/group-talks"), body).await;
 
@@ -112,13 +112,13 @@ impl Talk {
     answer
   }
 
-  async fn join(&self, talk: &Value, account: i64, name: &str) -> (StatusCode, Value) {
+  pub async fn join(&self, talk: &Value, account: i64, name: &str) -> (StatusCode, Value) {
     let path = format!("/rooms/{ROOM}/group-talks/{}/seats", talk["groupTalk"]["talkId"]);
 
     post(&self.front, &path, json!({ "account": account, "name": name })).await
   }
 
-  fn seat_path(&self, talk: &Value, seat: &Value) -> String {
+  pub fn seat_path(&self, talk: &Value, seat: &Value) -> String {
     format!("/rooms/{ROOM}/group-talks/{}/seats/{seat}", talk["groupTalk"]["talkId"])
   }
 
@@ -135,7 +135,7 @@ impl Talk {
   }
 
   // One part said to its end by the person whose talk is `joined`.
-  async fn part(&self, joined: &Value, id: u64, text: &str) {
+  pub async fn part(&self, joined: &Value, id: u64, text: &str) {
     let part = |name: &str, value: &str| {
       format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
     };
@@ -170,11 +170,11 @@ impl Talk {
       .collect()
   }
 
-  async fn rests(&self) {
+  pub async fn rests(&self) {
     until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
   }
 
-  async fn lines_saying(&self, words: &str) -> i64 {
+  pub async fn lines_saying(&self, words: &str) -> i64 {
     let asked = Statement::from_sql_and_values(
       DbBackend::Postgres,
       r#"SELECT COUNT(*) AS "lines" FROM "messages" WHERE "chat_id" = $1 AND "transcript" = $2"#,

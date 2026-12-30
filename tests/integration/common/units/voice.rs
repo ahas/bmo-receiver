@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 
-use receiver_ports::speech::Closing;
+use receiver_ports::speech::{Closing, Coming};
 
 use super::*;
 
@@ -68,6 +68,8 @@ pub struct StandInVoice {
   /// Every briefing stopped by its number, in order.
   pub stopped: Mutex<Vec<i64>>,
   /// The words of every sound put to the engine to be timed, in order.
+  /// How many samples of 24 kHz sound each speech is handed over as, piece by piece.
+  pub samples: AtomicUsize,
   pub aligned: Mutex<Vec<String>>,
   /// How the next alignments go.
   pub alignment: Mutex<Aligning>,
@@ -105,6 +107,19 @@ pub fn stand_in_sound(briefing_id: i64) -> Vec<u8> {
   format!("OggS briefing {briefing_id}").into_bytes()
 }
 
+// A WAV as the engine hands one over while it is made: its two lengths the largest there are.
+fn endless_wav(samples: usize) -> Vec<u8> {
+  let mut wav = b"RIFF\xff\xff\xff\xffWAVEfmt ".to_vec();
+
+  for part in [16_u32, 0x0001_0001, 24_000, 48_000, 0x0010_0002] {
+    wav.extend_from_slice(&part.to_le_bytes());
+  }
+
+  wav.extend_from_slice(b"data\xff\xff\xff\xff");
+  wav.resize(wav.len() + samples * 2, 1);
+  wav
+}
+
 impl StandInVoice {
   pub fn new() -> Self {
     Self {
@@ -136,6 +151,7 @@ impl StandInVoice {
       stops: Mutex::default(),
       lines: Mutex::default(),
       stopped: Mutex::default(),
+      samples: AtomicUsize::new(2400),
       aligned: Mutex::default(),
       alignment: Mutex::default(),
       aligning: tokio::sync::RwLock::default(),
@@ -526,6 +542,19 @@ impl SpeechEngine for StandInVoice {
 
   fn sound(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Vec<u8>>> {
     Box::pin(async move { Ok(stand_in_sound(briefing_id)) })
+  }
+
+  fn sound_coming(&self, _briefing_id: i64) -> BoxFuture<'_, Answer<Coming>> {
+    Box::pin(async move {
+      let (pieces, chunks) = tokio::sync::mpsc::unbounded_channel();
+
+      let _ = pieces.send(Ok(endless_wav(self.samples.load(Ordering::Relaxed))));
+
+      Ok(Coming {
+        kind: "audio/wav".to_owned(),
+        chunks,
+      })
+    })
   }
 
   fn name_line(&self, briefing_id: i64, message_id: i64) -> BoxFuture<'_, Answer<Briefing>> {

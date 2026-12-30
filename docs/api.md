@@ -820,6 +820,7 @@ and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-
 | `POST /rooms/{roomId}/group-talks/{talkId}/seats` | `account`, `name` | as the opening |
 | `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `muted?`, `removed?` (a supervisor's seat) | `groupTalk`; with neither, the seat's web still there. `not-own-seat`; `no-talk` where a person's seat is no longer held, which the web answers by joining again |
 | `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `lost?` | nothing; a person's seat left, at once or once a lost connection is waited for no longer |
+| `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=` | a websocket, of a person's seat by its own account | binary both ways: the speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit mono samples; the seat and number a sender states are replaced. Text to the seat: `{seat, messageId, on}` as a supervisor's line starts and stops sounding |
 
 ## Sends
 
