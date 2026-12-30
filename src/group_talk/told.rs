@@ -4,7 +4,7 @@
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use receiver_policy::fill_marks;
 
-use super::{Composed, Group, Seat, State, addressed::Forwardness};
+use super::{Composed, Far, Group, Seat, State, addressed::Forwardness};
 use crate::chat::shape::Reading;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::{Fault, all};
@@ -36,16 +36,29 @@ fn seat_line(state: &State, seat: &Seat) -> String {
   }
 }
 
+// Another server's seat, as this server's own are told.
+fn far_line(far: &Far) -> String {
+  let name = far.theirs.name.as_str();
+
+  match (&far.theirs.agent, &far.theirs.owner) {
+    (None, _) => fill_marks(&policy().person, &[("name", name)]),
+    (Some(_), Some(owner)) => fill_marks(&policy().supervisor_of, &[("name", name), ("owner", owner)]),
+    (Some(_), None) => fill_marks(&policy().supervisor, &[("name", name)]),
+  }
+}
+
 /// The lines a session new to the talk is opened with: the rules, who sits and how much this one speaks up.
 pub async fn opening(receiver: &Receiver, room: i64, agent: &str) -> Vec<String> {
   let Some(state) = receiver.group_talks().state(room) else { return Vec::new() };
   let forwardness = super::words::forwardness_of(receiver, agent).await;
-  let sits: Vec<String> = state
+  let mut sits: Vec<String> = state
     .seats
     .iter()
     .filter(|seat| seat.sits())
     .map(|seat| seat_line(&state, seat))
     .collect();
+
+  sits.extend(receiver.group_talks().far(room).iter().map(far_line));
   let said = policy();
   let speaks = match forwardness {
     Forwardness::Asked => &said.forward_asked,

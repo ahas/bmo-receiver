@@ -8,14 +8,13 @@ use axum::response::Response;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::time::Instant;
 
 use super::say::{known, locked};
 use super::writable::{WritableRoom, queried_account};
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::chat::live;
 use crate::group_talk::sound::{self, Out};
-use crate::group_talk::{self, Change, Joined, Refused, State as Talk, talk_name};
+use crate::group_talk::{self, Change, Far, Joined, Refused, State as Talk, talk_name};
 use crate::now_ms;
 use crate::receiver::Receiver;
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -57,8 +56,8 @@ fn account_of(writable: &WritableRoom) -> Result<i64, Refusal> {
     .ok_or_else(|| refused(StatusCode::BAD_REQUEST, "bad-request", "account is required"))
 }
 
-fn shape(talk: &Talk, account: i64) -> Value {
-  let seats: Vec<Value> = talk
+fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
+  let mut seats: Vec<Value> = talk
     .seats
     .iter()
     .map(|seat| {
@@ -73,6 +72,18 @@ fn shape(talk: &Talk, account: i64) -> Value {
     })
     .collect();
 
+  seats.extend(far.iter().map(|far| {
+    json!({
+      "seat": far.seat,
+      "name": far.theirs.name,
+      "agentName": far.theirs.agent,
+      "muted": far.theirs.muted,
+      "out": false,
+      "mine": false,
+      "server": far.server.to_string(),
+    })
+  }));
+
   json!({ "talkId": talk.id, "seats": seats, "absent": talk.absent })
 }
 
@@ -86,7 +97,7 @@ async fn joined(receiver: &Receiver, room: i64, account: i64, joined: Joined) ->
     "names": names,
     "kept": kept,
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
-    "groupTalk": shape(&joined.state, account),
+    "groupTalk": shape(&joined.state, &receiver.group_talks().far(room), account),
   }))
 }
 
@@ -101,7 +112,7 @@ pub async fn state(State(served): State<Served>, Path(room): Path<i64>, raw: Raw
   group_talk::sits_in(&receiver, room, account).await.map_err(refusal)?;
 
   if let Some(talk) = receiver.group_talks().state(room) {
-    return answered(json!({ "groupTalk": shape(&talk, account), "opens": false }));
+    return answered(json!({ "groupTalk": shape(&talk, &receiver.group_talks().far(room), account), "opens": false }));
   }
 
   let opens = match group_talk::seatable(&receiver, room, account).await {
@@ -172,7 +183,7 @@ pub async fn change(
     .live_talks()
     .touch(&group_talk::talk_name(room, talk, seat), account, crate::now_ms());
 
-  answered(json!({ "groupTalk": shape(&state, account) }))
+  answered(json!({ "groupTalk": shape(&state, &receiver.group_talks().far(room), account) }))
 }
 
 /// `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}`: `account` and `lost?`, the account's own seat
@@ -229,14 +240,11 @@ pub async fn sound(
 const HEAD: usize = 12;
 
 // The seat's own frame: its sampling rate and samples, whatever seat and number it claims.
-fn framed(message: &[u8]) -> Option<(u32, &[u8])> {
+fn framed(message: &[u8]) -> Option<(u32, &[u8], u64)> {
   let (head, samples) = message.split_at_checked(HEAD)?;
   let rate = u32::from_le_bytes(head[8..HEAD].try_into().ok()?);
-  let millis = samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1));
-  let whole = !samples.is_empty() && samples.len() % 2 == 0;
 
-  (whole && (8_000..=48_000).contains(&rate) && millis <= CHAT_ROUND.group_lane.frame_most_ms)
-    .then_some((rate, samples))
+  sound::framed(rate, samples).map(|millis| (rate, samples, millis))
 }
 
 async fn carry(receiver: Receiver, socket: WebSocket, room: i64, seat: u32, talk: String, account: i64) {
@@ -257,23 +265,16 @@ async fn carry(receiver: Receiver, socket: WebSocket, room: i64, seat: u32, talk
 
     let _ = sink.close().await;
   });
-  // How far ahead of the clock the seat's sound has run.
-  let began = Instant::now();
-  let mut said_ms = 0_u64;
+  let mut paced = sound::Paced::default();
   let mut hearing = std::pin::pin!(async {
     while let Some(Ok(message)) = source.next().await {
       let Message::Binary(message) = message else { continue };
-      let Some((rate, samples)) = framed(&message) else { continue };
-      let elapsed = began.elapsed().as_millis() as u64;
-      let millis = samples.len() as u64 / 2 * 1000 / u64::from(rate);
+      let Some((rate, samples, millis)) = framed(&message) else { continue };
 
-      said_ms = said_ms.max(elapsed.saturating_sub(CHAT_ROUND.group_lane.sound_ahead_ms));
-
-      if said_ms + millis > elapsed + CHAT_ROUND.group_lane.sound_ahead_ms {
+      if !paced.admits(millis) {
         continue;
       }
 
-      said_ms += millis;
       receiver.live_talks().touch(&talk, account, now_ms());
       sound::spread(&receiver, room, seat, rate, samples);
     }

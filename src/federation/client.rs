@@ -8,8 +8,11 @@ use ::federation::ids::ServerName;
 use ::federation::keys::{KeyDocument, ServerSecret};
 use ::federation::tokens::{Request, RequestSignature};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio_tungstenite::tungstenite::handshake::client::generate_key;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 
 /// Where a server answers the others, after its name: the console passes `…/api/federation/…` on to the
 /// receiver's `/federation/…`, the path the request is signed over.
@@ -85,26 +88,66 @@ pub struct Client {
   me: ServerName,
   private_peers: bool,
   http: reqwest::Client,
+  // Its own, over HTTP/1 alone and with no limit on how long a connection lasts.
+  streams: reqwest::Client,
 }
 
 impl Client {
   pub fn new(me: ServerName, private_peers: bool) -> Self {
-    let mut builder = reqwest::Client::builder()
-      .connect_timeout(Duration::from_secs(5))
-      .timeout(Duration::from_secs(30))
-      .redirect(reqwest::redirect::Policy::none())
-      .no_proxy();
-    if !private_peers {
-      builder = builder.dns_resolver(Arc::new(Public));
-    }
+    let builder = || {
+      let mut builder = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy();
+      if !private_peers {
+        builder = builder.dns_resolver(Arc::new(Public));
+      }
+
+      builder
+    };
     // It fails only where the machine has no TLS roots or resolver; a default client would refuse no address.
-    let http = builder.build().expect("the federation client is built");
+    let http = builder().timeout(Duration::from_secs(30)).build().expect("the federation client is built");
+    let streams = builder().http1_only().build().expect("the federation client is built");
 
     Self {
       me,
       private_peers,
       http,
+      streams,
     }
+  }
+
+  /// A connection to `path` turned into a websocket's, to the addresses a request may reach alone.
+  pub async fn upgrade(&self, server: &ServerName, path: &str) -> Result<reqwest::Upgraded, Unreached> {
+    let road = |why: String| Unreached::Road {
+      server: server.clone(),
+      why,
+    };
+    let key = generate_key();
+    let request = self
+      .streams
+      .get(self.url(server, path)?)
+      .header(header::CONNECTION, "Upgrade")
+      .header(header::UPGRADE, "websocket")
+      .header(header::SEC_WEBSOCKET_VERSION, "13")
+      .header(header::SEC_WEBSOCKET_KEY, &key)
+      .send();
+    let response = tokio::time::timeout(Duration::from_secs(10), request)
+      .await
+      .map_err(|why| road(why.to_string()))?
+      .map_err(|why| road(why.to_string()))?;
+    if response.status() != reqwest::StatusCode::SWITCHING_PROTOCOLS {
+      return Err(Unreached::Refused {
+        server: server.clone(),
+        status: response.status().as_u16(),
+      });
+    }
+    let accepted = response.headers().get(header::SEC_WEBSOCKET_ACCEPT);
+    if accepted.map(|value| value.as_bytes()) != Some(derive_accept_key(key.as_bytes()).as_bytes()) {
+      return Err(Unreached::Answer(server.clone()));
+    }
+
+    response.upgrade().await.map_err(|why| road(why.to_string()))
   }
 
   fn url(&self, server: &ServerName, path: &str) -> Result<reqwest::Url, Unreached> {
@@ -174,7 +217,7 @@ impl Client {
     let mut built = self
       .http
       .request(method.clone(), self.url(server, path)?)
-      .header(reqwest::header::AUTHORIZATION, signature.header());
+      .header(header::AUTHORIZATION, signature.header());
     if let Some(content) = content {
       built = built.json(content);
     }

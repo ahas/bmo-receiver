@@ -204,6 +204,21 @@ impl Designated {
     }
   }
 
+  /// An agent of another server, known by what it is called alone.
+  pub fn called(name: String, call_names: Vec<String>) -> Self {
+    Designated {
+      name,
+      call_names,
+      window_seconds: None,
+      owner_account: None,
+      owner_unit: None,
+      bound_room: None,
+      default_answerer: false,
+      name_tag: String::new(),
+      accounts: Vec::new(),
+    }
+  }
+
   /// Whether one of its accounts is a member a room's chat service lists, by the service's key and the member's
   /// number.
   pub fn stands_among(&self, service: &str, members: &[i64]) -> bool {

@@ -15,6 +15,7 @@ pub mod room;
 pub mod store;
 pub mod succession;
 pub mod supervisors;
+pub mod talks;
 
 use std::path::PathBuf;
 
@@ -64,6 +65,7 @@ pub struct Federation {
   pub folder: PathBuf,
   pub client: Client,
   pub rates: Rates,
+  pub tickets: talks::Tickets,
   /// Held while a join is taken in, so that two on one token are not both told they came in.
   pub accepting: tokio::sync::Mutex<()>,
   /// Held while a room's events are shown, so that none is shown twice.
@@ -77,6 +79,7 @@ impl Federation {
       name,
       folder,
       rates: Rates::default(),
+      tickets: talks::Tickets::default(),
       accepting: tokio::sync::Mutex::default(),
       showing: tokio::sync::Mutex::default(),
     }

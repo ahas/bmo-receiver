@@ -436,6 +436,19 @@ pub struct GroupLane {
   pub echo_kept_ms: i64,
   pub echo_share: f64,
   pub echo_least_letters: usize,
+  /// How often a talk shared between servers is looked over, its unconnected servers dialled and its state told
+  /// though nothing changed.
+  pub mesh_look_ms: u64,
+  pub mesh_dial_ms: u64,
+  pub mesh_beat_ms: u64,
+  /// How long a server's connection may say nothing before it is taken for lost.
+  pub link_silent_ms: u64,
+  /// How long a turn waits for the line it is for, and how many another server may give in a minute.
+  pub turn_wait_ms: u64,
+  pub remote_turns_per_min: u32,
+  pub far_seats_most: usize,
+  pub far_name_most: usize,
+  pub ticket_ms: i64,
   pub follow_ms: i64,
   pub ask_ms: u64,
   pub intro: String,

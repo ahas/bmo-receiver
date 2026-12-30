@@ -7,7 +7,7 @@ use std::time::Duration;
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use tokio::sync::watch;
 
-use super::{sound, talk_name, voice};
+use super::{mesh, sound, talk_name, voice};
 use crate::chat::{live, talk_lane};
 use crate::receiver::Receiver;
 
@@ -57,6 +57,20 @@ impl Air {
   pub(super) fn person_spoke(&mut self) {
     self.run = 0;
   }
+
+  /// A supervisor's line heard, counted among those since a person last spoke.
+  pub(super) fn heard_one(&mut self) {
+    self.run += 1;
+  }
+
+  /// Whether a line waits that may be played.
+  pub(super) fn wants(&self) -> bool {
+    !self.waiting.is_empty() && self.run < policy().supervisor_lines_most
+  }
+
+  pub(super) fn plays(&self) -> bool {
+    self.playing.is_some()
+  }
 }
 
 /// `agent`'s line `message`, voiced by `briefing`, to be heard in the room's talk in its turn.
@@ -92,6 +106,7 @@ pub(super) fn person_speaks(receiver: &Receiver, room: i64) -> bool {
     .filter(|seat| !seat.muted)
     .filter_map(|seat| talks.named(&talk_name(room, state.id, seat.id)))
     .any(|talk| talk.floor.hears())
+    || receiver.group_talks().with(room, |group| group.mesh.far_hears()) == Some(true)
 }
 
 enum Next {
@@ -114,7 +129,7 @@ fn next(receiver: &Receiver, room: i64, talk: i64) -> Next {
       return Next::Done;
     };
 
-    if speaks || air.run >= policy().supervisor_lines_most {
+    if speaks || air.run >= policy().supervisor_lines_most || !group.mesh.takes_floor() {
       return Next::Wait;
     }
 
@@ -158,8 +173,13 @@ pub(super) fn sounding(receiver: &Receiver, room: i64, at: i64) {
   });
 }
 
-/// The line a person spoke over, stopped for everyone: the one sounding when they began, and how far it was.
-pub fn cut(receiver: &Receiver, room: i64, (began, ended): (i64, i64)) -> Option<live::Cut> {
+/// The line a person spoke over, stopped for everyone, whichever server plays it.
+pub fn cut(receiver: &Receiver, room: i64, span: (i64, i64)) -> Option<live::Cut> {
+  cut_here(receiver, room, span).or_else(|| mesh::cut(receiver, room, span))
+}
+
+/// This server's line a person spoke over, stopped: the one sounding when they began, and how far it was.
+pub(super) fn cut_here(receiver: &Receiver, room: i64, (began, ended): (i64, i64)) -> Option<live::Cut> {
   let cut = receiver.group_talks().with(room, |group| {
     let playing = group.air.playing.as_ref()?;
     let since = playing.since.filter(|&since| since <= ended)?;

@@ -54,6 +54,7 @@ headers = "0.4.1"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 # The shapes a text is cut by: the scaffolding, the markers, a wrapped document, a recording verb's call. The
 # Unicode classes stand on because a digit class is read over any script's words.
+tokio-tungstenite = "0.29.0"
 whatlang = "0.18"
 # The script a language is written in, by the likely subtags of its code, and the script of a letter.
 icu_locale = "2"
@@ -188,6 +189,7 @@ toml.workspace = true
 # Keys taken out of the configuration with the rest of the file as it stood.
 toml_edit.workspace = true
 # A message's kept files and picture served to the console, each as HTTP serves a file.
+tokio-tungstenite.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 mime_guess.workspace = true
@@ -217,7 +219,6 @@ tempfile.workspace = true
 tokio.workspace = true
 toml.workspace = true
 # A seat's sound websocket asked as a web would ask it.
-tokio-tungstenite = "0.29.0"
 # The chat services' routes asked one request at a time, with no listener.
 tower.workspace = true
 

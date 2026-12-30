@@ -23,6 +23,14 @@ impl Forwardness {
       _ => Self::Asked,
     }
   }
+
+  pub fn word(self) -> &'static str {
+    match self {
+      Self::Asked => "asked",
+      Self::Pauses => "pauses",
+      Self::Free => "free",
+    }
+  }
 }
 
 /// A supervisor seated in the talk, in the order of its seat.

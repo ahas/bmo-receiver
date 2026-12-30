@@ -594,6 +594,8 @@ pub fn served() -> Vec<String> {
         "POST /federation/v1/rooms/{room}/missing",
         "POST /federation/v1/rooms/{room}/join",
         "GET /federation/v1/media/{hash}",
+        "POST /federation/v1/talks/{talk}/joins",
+        "GET /federation/v1/talks/{talk}/stream/{ticket}",
       ]
       .into_iter()
       .map(|name| name.to_owned()),

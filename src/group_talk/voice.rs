@@ -10,7 +10,7 @@ use tokio::sync::{mpsc as tokio_mpsc, watch};
 use tokio::time::Instant;
 
 use super::turns::{self, Line};
-use super::{decode, sound};
+use super::{decode, mesh, sound};
 use crate::chat::live;
 use crate::receiver::Receiver;
 use crate::{Fault, now_ms};
@@ -169,6 +169,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       since = Some(now);
       turns::sounding(receiver, room, now);
       began(receiver, room, line, now).await;
+      mesh::sounding(receiver, room, line.seat, line.message, &spoken, true);
     }
 
     receiver.group_talks().with(room, |group| {
@@ -182,6 +183,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
 
   if since.is_some() {
     sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": false }));
+    mesh::sounding(receiver, room, line.seat, line.message, "", false);
   }
 }
 

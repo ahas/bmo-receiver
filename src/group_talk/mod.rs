@@ -4,6 +4,7 @@
 pub mod addressed;
 pub mod decode;
 mod echo;
+pub mod mesh;
 pub mod sound;
 mod told;
 pub mod turns;
@@ -26,6 +27,7 @@ use crate::roads::providers::SaidBy;
 use crate::{Fault, accounts, all, audience, now_ms, one, run};
 
 pub use echo::{of_a_line, repeats};
+pub use mesh::Far;
 pub use told::{opening, told, took, unheard};
 pub use words::{rested, said, turn_line};
 
@@ -45,6 +47,9 @@ pub struct Seat {
   pub muted: bool,
   /// A supervisor taken out, or a person who left.
   pub out: bool,
+  /// Whether a supervisor is out because the person who owns it left, so it comes back with them.
+  #[serde(default)]
+  left: bool,
   /// The room's last line as a supervisor's session was last told the talk, and the lines after it handed to
   /// the session as words.
   #[serde(default)]
@@ -140,6 +145,7 @@ struct Group {
   frames: HashMap<u32, u32>,
   air: turns::Air,
   echoes: echo::Echoes,
+  mesh: mesh::Mesh,
 }
 
 impl Group {
@@ -156,6 +162,7 @@ impl Group {
       frames: HashMap::new(),
       air: turns::Air::default(),
       echoes: echo::Echoes::default(),
+      mesh: mesh::Mesh::default(),
     }
   }
 }
@@ -224,6 +231,11 @@ impl Groups {
     let seat = held.get(&room)?.state.supervisor(agent)?;
 
     seat.sits().then_some(seat.account)
+  }
+
+  /// The seats other servers have in the room's talk.
+  pub fn far(&self, room: i64) -> Vec<Far> {
+    self.held().get(&room).map(|group| group.mesh.far()).unwrap_or_default()
   }
 
   pub fn forget(&self, room: i64) {
@@ -324,6 +336,7 @@ pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> 
       agent: Some(supervisor.name),
       muted: false,
       out: false,
+      left: false,
       heard: opened_after,
       handed: BTreeSet::new(),
       events_heard: 0,
@@ -360,6 +373,7 @@ pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> 
   };
 
   idle_watch(receiver.clone(), room, state.id);
+  mesh::opened(receiver, room).await?;
 
   for agent in state.seats.iter().filter_map(|seat| seat.agent.as_deref()) {
     talk_lane::seated(receiver, room, agent, state.id, speaking).await;
@@ -413,7 +427,8 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
 
   accounts::name_identity(receiver.db(), sender, name).await?;
 
-  let (state, seat, order) = groups
+  let returning = supervisors_brought(receiver, room, account).await?;
+  let (state, seat, order, returned) = groups
     .with(room, |group| {
       let (seat, came) = match group.state.person(account).map(|seat| (seat.id, seat.out)) {
         Some((id, out)) => (id, out),
@@ -432,6 +447,7 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
           owner: None,
           muted: false,
           out: false,
+          left: false,
           heard: None,
           handed: BTreeSet::new(),
           events_heard: 0,
@@ -448,11 +464,17 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
       *group.leaving.entry(seat).or_default() += 1;
       group.away.remove(&seat);
 
-      (group.state.clone(), seat, group.order.clone())
+      let returned = bring(&mut group.state, account, &returning);
+
+      (group.state.clone(), seat, group.order.clone(), returned)
     })
     .ok_or(Refused::NoTalk)?;
 
   save(receiver.db(), &state).await?;
+
+  for agent in &returned {
+    talk_lane::seated(receiver, room, agent, state.id, state.opener).await;
+  }
 
   let talk = talk_name(room, state.id, seat);
   let called = called_in(receiver, &state).await;
@@ -479,6 +501,58 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
   Ok(Joined { state, seat, talk })
 }
 
+// The supervisors of the room that are `account`'s, with the name each is shown by, and its owner's.
+async fn supervisors_brought(
+  receiver: &Receiver,
+  room: i64,
+  account: i64,
+) -> Result<Vec<(Designated, String)>, Refused> {
+  let (supervisors, _) = supervisors_of(receiver, room).await?;
+  let owned: Vec<Designated> =
+    supervisors.into_iter().filter(|one| one.owner_account == Some(account)).collect();
+
+  if owned.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let owner = voices::name_of(receiver, account).await;
+
+  Ok(owned.into_iter().map(|one| (one, owner.clone())).collect())
+}
+
+// `account`'s supervisors seated beside it: those that left with it, and any the talk never had.
+fn bring(state: &mut State, account: i64, brought: &[(Designated, String)]) -> Vec<String> {
+  let mut came = Vec::new();
+
+  for seat in state.seats.iter_mut().filter(|seat| seat.left && seat.account == Some(account)) {
+    (seat.out, seat.left) = (false, false);
+    came.extend(seat.agent.clone());
+  }
+
+  for (supervisor, owner) in brought {
+    if state.supervisor(&supervisor.name).is_some() {
+      continue;
+    }
+
+    state.seats.push(Seat {
+      id: state.next_seat(),
+      account: Some(account),
+      name: supervisor.call_names.first().unwrap_or(&supervisor.name).clone(),
+      agent: Some(supervisor.name.clone()),
+      owner: Some(owner.clone()),
+      muted: false,
+      out: false,
+      left: false,
+      heard: state.opened_after,
+      handed: BTreeSet::new(),
+      events_heard: 0,
+    });
+    came.push(supervisor.name.clone());
+  }
+
+  came
+}
+
 /// What the seated supervisors are called by.
 pub async fn called_in(receiver: &Receiver, state: &State) -> Vec<String> {
   let mut called = Vec::new();
@@ -487,6 +561,10 @@ pub async fn called_in(receiver: &Receiver, state: &State) -> Vec<String> {
     if let Ok(Some(designated)) = agents::registered(receiver, agent).await {
       called.extend(designated.call_names);
     }
+  }
+
+  for far in receiver.group_talks().far(state.room) {
+    called.extend(far.theirs.called);
   }
 
   called
@@ -586,6 +664,7 @@ pub async fn change(
       if let Some(seat) = group.state.seats.iter_mut().find(|one| one.id == seat) {
         seat.muted = change.muted.unwrap_or(seat.muted);
         seat.out = change.removed.unwrap_or(seat.out);
+        seat.left &= change.removed.is_none();
       }
 
       group.state.clone()
@@ -688,7 +767,7 @@ fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Durati
 }
 
 async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refused> {
-  let Some((state, name)) = receiver.group_talks().with(room, |group| {
+  let Some((state, name, gone)) = receiver.group_talks().with(room, |group| {
     group.away.remove(&seat);
 
     let found = group.state.seats.iter_mut().find(|one| one.id == seat && one.sits());
@@ -700,12 +779,27 @@ async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refuse
       group.state.events.push(line);
     }
 
-    (group.state.clone(), talk_name(room, group.state.id, seat))
+    let account = group.state.seat(seat).and_then(|seat| seat.account);
+    let mut gone = Vec::new();
+
+    for held in group.state.seats.iter_mut().filter(|one| one.sits() && one.account == account) {
+      if let Some(agent) = held.agent.clone().filter(|_| account.is_some()) {
+        (held.out, held.left) = (true, true);
+        gone.push(agent);
+      }
+    }
+
+    (group.state.clone(), talk_name(room, group.state.id, seat), gone)
   }) else {
     return Ok(());
   };
 
   receiver.live_talks().drop_named(&name);
+
+  for agent in &gone {
+    turns::silence(receiver, room, agent);
+    talk_lane::unseated(receiver, room, agent);
+  }
 
   if let Some(listener) = receiver.group_talks().with(room, |group| group.listeners.remove(&seat)).flatten()
   {
@@ -723,6 +817,8 @@ async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
   for listener in group.listeners.values() {
     listener.close();
   }
+
+  group.mesh.close();
 
   for seat in &group.state.seats {
     match &seat.agent {
@@ -798,6 +894,7 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
 
     receiver.group_talks().held().insert(room, Group::of(state));
     idle_watch(receiver.clone(), room, talk);
+    mesh::opened(receiver, room).await?;
 
     for seat in people {
       left(receiver, room, seat, receiver.talk_away(), grace);

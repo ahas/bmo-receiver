@@ -11,18 +11,21 @@ use ::federation::tokens::{InviteToken, Request, RequestSignature};
 use axum::{
   Router,
   body::{Body, Bytes},
-  extract::{DefaultBodyLimit, Path, State},
+  extract::{DefaultBodyLimit, Path, State, ws::WebSocketUpgrade},
   http::{HeaderMap, Method, Uri, header},
   response::{IntoResponse, Json, Response},
   routing::{get, post, put},
 };
 use receiver_codes::FederationRefusal;
+use receiver_policy::chat_round::CHAT_ROUND;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Refusal, code, read, store as failed};
 use crate::federation::intake::{self, NotTaken};
+use crate::federation::talks::{self, Pipe};
 use crate::federation::{Federation, store};
+use crate::group_talk::mesh;
 use crate::now_ms;
 use crate::receiver::Receiver;
 
@@ -40,6 +43,8 @@ pub fn routes(receiver: Receiver) -> Router {
     .route("/federation/v1/rooms/{room}/missing", post(missing))
     .route("/federation/v1/rooms/{room}/join", post(join))
     .route("/federation/v1/media/{hash}", get(media))
+    .route("/federation/v1/talks/{talk}/joins", post(talk_join))
+    .route("/federation/v1/talks/{talk}/stream/{ticket}", get(talk_stream))
     .layer(DefaultBodyLimit::max(BODY_BYTES))
     .with_state(receiver)
 }
@@ -289,4 +294,45 @@ async fn media(
   let bytes = tokio::fs::read(path).await.map_err(|_| unknown())?;
 
   Ok(([(header::CONTENT_TYPE, "application/octet-stream")], Body::from(bytes)).into_response())
+}
+
+/// A server's way into the talk open here for a room both hold: its signed request is answered with a ticket
+/// that opens one connection, none where no talk is open.
+async fn talk_join(
+  State(receiver): State<Receiver>,
+  Path(talk): Path<String>,
+  method: Method,
+  uri: Uri,
+  headers: HeaderMap,
+  body: Bytes,
+) -> Result<Response, Refusal> {
+  let content = read::<Value>(&body)?;
+  let asker = signed(&receiver, &method, &uri, &headers, Some(&content)).await?;
+  let room: RoomId = talk.parse().map_err(|_| code(&FederationRefusal::FederationUnknown))?;
+  let (_, known) = held(&receiver, room).await?;
+  member(&known, &asker.server)?;
+  let ticket = match mesh::standing(&receiver, room).await.map_err(failed)? {
+    Some(_) => Some(federation(&receiver)?.tickets.give(asker.server, room, CHAT_ROUND.group_lane.ticket_ms)),
+    None => None,
+  };
+
+  Ok(Json(json!({ "ticket": ticket })).into_response())
+}
+
+/// The connection a ticket opens, once: it carries the talk's keys and, under them, its sound and state.
+async fn talk_stream(
+  State(receiver): State<Receiver>,
+  Path((talk, ticket)): Path<(String, String)>,
+  socket: WebSocketUpgrade,
+) -> Result<Response, Refusal> {
+  let unknown = || code(&FederationRefusal::FederationUnknown);
+  let room: RoomId = talk.parse().map_err(|_| unknown())?;
+  let server = federation(&receiver)?.tickets.take(&ticket, room).ok_or_else(unknown)?;
+  let (_, known) = held(&receiver, room).await?;
+  member(&known, &server)?;
+  let chat = mesh::standing(&receiver, room).await.map_err(failed)?.ok_or_else(unknown)?;
+
+  Ok(socket.max_message_size(talks::MESSAGE_BYTES).on_upgrade(move |socket| async move {
+    mesh::linked(&receiver, chat, server, ticket, Pipe::accepted(socket)).await;
+  }))
 }

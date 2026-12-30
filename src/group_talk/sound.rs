@@ -6,6 +6,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use receiver_policy::chat_round::CHAT_ROUND;
 use tokio::sync::Notify;
+use tokio::time::Instant;
+
+use super::{Group, mesh};
 
 use crate::receiver::Receiver;
 
@@ -44,7 +47,7 @@ impl Listener {
     self.queue.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  fn hear(&self, from: u32, millis: u64, out: Out) {
+  pub(super) fn hear(&self, from: u32, millis: u64, out: Out) {
     {
       let mut queue = self.queue();
 
@@ -119,28 +122,81 @@ pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listen
   });
 }
 
-/// A frame of `from`'s spread to the other seats, dropped here where the seat is muted or given up.
+/// How long a frame's sound lasts, none where it is no frame a seat may send.
+pub fn framed(rate: u32, samples: &[u8]) -> Option<u64> {
+  if !(8_000..=48_000).contains(&rate) || samples.is_empty() || samples.len() % 2 != 0 {
+    return None;
+  }
+
+  let millis = samples.len() as u64 / 2 * 1000 / u64::from(rate);
+
+  (millis <= CHAT_ROUND.group_lane.frame_most_ms).then_some(millis.max(1))
+}
+
+/// How far ahead of the clock a seat's sound has run.
+pub struct Paced {
+  began: Instant,
+  said_ms: u64,
+}
+
+impl Default for Paced {
+  fn default() -> Self {
+    Paced {
+      began: Instant::now(),
+      said_ms: 0,
+    }
+  }
+}
+
+impl Paced {
+  /// Whether `millis` more of sound is taken, which it is while the seat is not too far ahead.
+  pub fn admits(&mut self, millis: u64) -> bool {
+    let ahead = CHAT_ROUND.group_lane.sound_ahead_ms;
+    let elapsed = self.began.elapsed().as_millis() as u64;
+
+    self.said_ms = self.said_ms.max(elapsed.saturating_sub(ahead));
+
+    if self.said_ms + millis > elapsed + ahead {
+      return false;
+    }
+
+    self.said_ms += millis;
+
+    true
+  }
+}
+
+/// A frame of `from`'s handed to every listener here but its own.
+pub(super) fn shared(group: &mut Group, from: u32, rate: u32, samples: &[u8]) {
+  let number = group.frames.entry(from).or_default();
+  let mut frame = Vec::with_capacity(12 + samples.len());
+
+  for part in [from, *number, rate] {
+    frame.extend_from_slice(&part.to_le_bytes());
+  }
+
+  *number = number.wrapping_add(1);
+  frame.extend_from_slice(samples);
+
+  let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
+
+  for (_, listener) in group.listeners.iter().filter(|(seat, _)| **seat != from) {
+    listener.hear(from, millis, Out::Sound(frame.clone()));
+  }
+}
+
+/// A frame of this server's seat `from` spread to the other seats here and on the other servers, dropped where
+/// the seat is muted or given up.
 pub fn spread(receiver: &Receiver, room: i64, from: u32, rate: u32, samples: &[u8]) {
   receiver.group_talks().with(room, |group| {
     if !group.state.seats.iter().any(|seat| seat.id == from && !seat.muted && !seat.out) {
       return;
     }
 
-    let number = group.frames.entry(from).or_default();
-    let mut frame = Vec::with_capacity(12 + samples.len());
-
-    for part in [from, *number, rate] {
-      frame.extend_from_slice(&part.to_le_bytes());
-    }
-
-    *number = number.wrapping_add(1);
-    frame.extend_from_slice(samples);
-
     let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
 
-    for (_, listener) in group.listeners.iter().filter(|(seat, _)| **seat != from) {
-      listener.hear(from, millis, Out::Sound(frame.clone()));
-    }
+    shared(group, from, rate, samples);
+    mesh::spread(group, from, rate, samples, millis);
   });
 }
 
@@ -155,9 +211,11 @@ pub fn purge(receiver: &Receiver, room: i64, seat: u32) {
 
 /// A note told to every listening seat.
 pub fn tell(receiver: &Receiver, room: i64, note: &serde_json::Value) {
-  receiver.group_talks().with(room, |group| {
-    for listener in group.listeners.values() {
-      listener.hear(0, 0, Out::Note(note.to_string()));
-    }
-  });
+  receiver.group_talks().with(room, |group| told(group, note));
+}
+
+pub(super) fn told(group: &mut Group, note: &serde_json::Value) {
+  for listener in group.listeners.values() {
+    listener.hear(0, 0, Out::Note(note.to_string()));
+  }
 }

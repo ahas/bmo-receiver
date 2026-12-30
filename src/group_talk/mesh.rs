@@ -1,0 +1,1084 @@
+//! A talk of several shared between the servers of a federated room (docs/messages.md, 「The talk of several」):
+//! every two of them connected, none above the others. Each tells the rest of its own seats alone, and the
+//! connected server whose name comes first says who answers and whose supervisor speaks next.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::sync::Arc;
+use std::time::Duration;
+
+use ::federation::crypto::RoomKey;
+use ::federation::ids::{RoomId, ServerName};
+use ::federation::keys::{PublicKey, SealingKey, ServerSecret};
+use ::federation::resolve::resolve;
+use ::federation::talk::{Grant, Opener, Way, seal_frame};
+use futures_util::{SinkExt, StreamExt};
+use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
+use receiver_policy::fill_marks;
+use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
+
+use super::sound::{self, Listener, Out, Paced};
+use super::{Group, words};
+use crate::chat::live;
+use crate::federation::keys::drawn;
+use crate::federation::talks::{self, Pipe, Wire};
+use crate::federation::{Federation, store};
+use crate::receiver::wake::agents;
+use crate::receiver::{Inbound, Receiver, Room};
+use crate::{Fault, now_ms};
+
+fn policy() -> &'static GroupLane {
+  &CHAT_ROUND.group_lane
+}
+
+// Where the numbers of other servers' seats start here, above any this server gives its own.
+const FAR_SEATS: u32 = 1 << 20;
+// The lines and turns of the talk remembered.
+const REMEMBERED: usize = 64;
+
+/// A line by the server it was said on and its number there.
+pub type LineName = (ServerName, i64);
+
+/// A server's word on one of its own seats.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Theirs {
+  pub seat: u32,
+  pub name: String,
+  pub account: Option<i64>,
+  /// The supervisor's registration name there; none for a person.
+  pub agent: Option<String>,
+  pub owner: Option<String>,
+  pub called: Vec<String>,
+  pub forwardness: Option<String>,
+  pub muted: bool,
+}
+
+/// What one server of the talk tells another. Each speaks of the sender's own seats alone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "note", rename_all = "snake_case")]
+pub enum Note {
+  State {
+    seats: Vec<Theirs>,
+    /// The people's seats being heard.
+    hearing: Vec<u32>,
+    /// Whose supervisor may speak, as the sender sees it; heeded from the deciding server alone.
+    floor: Option<(ServerName, u64)>,
+    wants: bool,
+    playing: bool,
+    used: Option<(ServerName, u64)>,
+  },
+  Turn {
+    line: LineName,
+    earlier: Vec<LineName>,
+    to: ServerName,
+    seat: u32,
+    chance: bool,
+  },
+  Sounding {
+    seat: u32,
+    line: i64,
+    words: String,
+    on: bool,
+  },
+  Cut {
+    began_ago: i64,
+    ended_ago: i64,
+  },
+  Rested {
+    seat: u32,
+  },
+}
+
+struct Link {
+  out: Arc<Listener>,
+  opener: Option<Opener>,
+  ticket: String,
+  signing: PublicKey,
+  sealing: SealingKey,
+}
+
+#[derive(Default)]
+struct Peer {
+  seats: Vec<Theirs>,
+  hearing: Vec<u32>,
+  wants: bool,
+  playing: bool,
+  used: Option<(ServerName, u64)>,
+  lost: Option<Instant>,
+  paced: BTreeMap<u32, Paced>,
+}
+
+/// A line of the talk as it is kept here.
+#[derive(Clone)]
+pub(super) struct Kept {
+  pub name: LineName,
+  /// Its speaker's seat as numbered here.
+  pub seat: u32,
+  pub message: Inbound,
+}
+
+struct Pending {
+  from: ServerName,
+  line: LineName,
+  earlier: Vec<LineName>,
+  seat: u32,
+  chance: bool,
+  since: Instant,
+}
+
+#[derive(Clone)]
+struct FarPlaying {
+  server: ServerName,
+  seat: u32,
+  line: i64,
+  words: String,
+  since: Option<i64>,
+}
+
+/// A talk's share with other servers: nothing where its room is this server's alone.
+#[derive(Default)]
+pub(super) struct Mesh {
+  me: Option<(RoomId, ServerName)>,
+  secret: Option<Arc<ServerSecret>>,
+  links: BTreeMap<ServerName, Link>,
+  peers: BTreeMap<ServerName, Peer>,
+  key: Option<RoomKey>,
+  generation: u32,
+  number: u64,
+  aliases: BTreeMap<(ServerName, u32), u32>,
+  lines: VecDeque<Kept>,
+  pending: Vec<Pending>,
+  given: VecDeque<(LineName, u32)>,
+  floor: Option<(ServerName, u64)>,
+  floors: u64,
+  queue: Vec<ServerName>,
+  used: Option<(ServerName, u64)>,
+  playing: Option<FarPlaying>,
+  dialling: HashSet<ServerName>,
+}
+
+/// Another server's seat as this server shows and judges it.
+#[derive(Clone, Debug)]
+pub struct Far {
+  pub server: ServerName,
+  /// Its number here.
+  pub seat: u32,
+  pub theirs: Theirs,
+}
+
+impl Far {
+  /// What the seat is known by where supervisors are told apart by name.
+  pub fn key(&self) -> String {
+    format!("{}/{}", self.server, self.theirs.seat)
+  }
+}
+
+impl Mesh {
+  fn alias(&mut self, server: &ServerName, seat: u32) -> u32 {
+    let next = FAR_SEATS + self.aliases.len() as u32;
+
+    *self.aliases.entry((server.clone(), seat)).or_insert(next)
+  }
+
+  pub(super) fn me(&self) -> Option<&ServerName> {
+    self.me.as_ref().map(|(_, me)| me)
+  }
+
+  /// The connected server whose name comes first, which decides; this one where it is alone.
+  fn decider(&self) -> Option<&ServerName> {
+    let me = self.me()?;
+
+    Some(self.links.keys().next().filter(|first| *first < me).unwrap_or(me))
+  }
+
+  pub(super) fn decides(&self) -> bool {
+    self.decider() == self.me()
+  }
+
+  pub(super) fn far(&self) -> Vec<Far> {
+    self
+      .peers
+      .iter()
+      .flat_map(|(server, peer)| {
+        peer.seats.iter().filter_map(move |theirs| {
+          Some(Far {
+            server: server.clone(),
+            seat: *self.aliases.get(&(server.clone(), theirs.seat))?,
+            theirs: theirs.clone(),
+          })
+        })
+      })
+      .collect()
+  }
+
+  pub(super) fn far_hears(&self) -> bool {
+    self.peers.values().any(|peer| !peer.hearing.is_empty())
+  }
+
+  // Sealed once for every link, its number never given again.
+  fn send(&mut self, seat: u32, millis: u64, plain: &[u8]) {
+    let (Some((room, me)), Some(key)) = (&self.me, &self.key) else { return };
+
+    if self.links.is_empty() {
+      return;
+    }
+
+    self.number += 1;
+
+    match seal_frame(*room, me, key, self.generation, seat, self.number, plain) {
+      Ok(frame) => {
+        for link in self.links.values() {
+          link.out.hear(seat, millis, Out::Sound(frame.clone()));
+        }
+      }
+      Err(why) => eprintln!("bmo-receiver: a talk frame was not sealed: {why}"),
+    }
+  }
+
+  fn note(&mut self, note: &Note) {
+    match serde_json::to_vec(note) {
+      Ok(plain) => self.send(0, 0, &plain),
+      Err(why) => eprintln!("bmo-receiver: a talk note was not written: {why}"),
+    }
+  }
+
+  // A key of its own for the servers now connected, sent to each before anything sealed under it.
+  fn rekey(&mut self) {
+    let (Some((room, me)), Some(secret)) = (&self.me, &self.secret) else { return };
+    let key = RoomKey(drawn());
+
+    self.generation += 1;
+
+    let mut servers: BTreeSet<ServerName> = self.links.keys().cloned().collect();
+
+    servers.insert(me.clone());
+
+    for (server, link) in &self.links {
+      let way = Way {
+        room: *room,
+        from: me,
+        to: server,
+        link: &link.ticket,
+      };
+      let grant =
+        Grant::new(way, self.generation, servers.clone(), &key, &link.sealing, drawn(), secret);
+
+      match grant.map(|grant| serde_json::to_string(&grant)) {
+        Ok(Ok(written)) => link.out.hear(0, 0, Out::Note(written)),
+        _ => eprintln!("bmo-receiver: the talk's key was not sealed to {server}"),
+      }
+    }
+
+    self.key = Some(key);
+  }
+
+  pub(super) fn keep(&mut self, line: Kept) {
+    self.lines.push_back(line);
+
+    while self.lines.len() > REMEMBERED {
+      self.lines.pop_front();
+    }
+  }
+
+  fn named(&self, name: &LineName) -> Option<&Kept> {
+    self.lines.iter().find(|line| line.name == *name)
+  }
+
+  /// The name of the line kept here as `message`.
+  pub(super) fn name_of(&self, message: i64) -> Option<LineName> {
+    self
+      .lines
+      .iter()
+      .rev()
+      .find(|line| line.message.message_id == message)
+      .map(|line| line.name.clone())
+  }
+
+  /// The seat that said the line and the number it is kept under here.
+  pub(super) fn spoken(&self, name: &LineName) -> Option<(u32, i64)> {
+    self.named(name).map(|line| (line.seat, line.message.message_id))
+  }
+
+  pub(super) fn close(&self) {
+    for link in self.links.values() {
+      link.out.close();
+    }
+  }
+
+  /// When the seat numbered `seat` here last said a line after the one kept as `after`.
+  pub(super) fn said_after(&self, seat: u32, after: i64) -> Option<i64> {
+    let from = self.lines.iter().position(|line| line.message.message_id == after).map_or(0, |at| at + 1);
+
+    self.lines.iter().skip(from).rev().find(|line| line.seat == seat).map(|line| line.message.sent_at)
+  }
+
+  pub(super) fn latest_of(&self, seats: &[u32]) -> Option<(u32, i64)> {
+    self
+      .lines
+      .iter()
+      .rev()
+      .find(|line| seats.contains(&line.seat))
+      .map(|line| (line.seat, line.message.sent_at))
+  }
+
+  /// Whether this server's supervisor may begin a line now, the leave to do so spent where it may.
+  pub(super) fn takes_floor(&mut self) -> bool {
+    let Some(me) = self.me().cloned() else { return true };
+
+    if self.links.is_empty() {
+      return true;
+    }
+
+    match self.floor.clone() {
+      Some(floor) if floor.0 == me && self.used.as_ref() != Some(&floor) => {
+        self.used = Some(floor);
+
+        true
+      }
+      _ => false,
+    }
+  }
+
+  // Whose supervisor speaks next, settled by the deciding server alone: the holder until its line is over, then
+  // the longest waiting.
+  fn settle_floor(&mut self, wants: bool, playing: bool) {
+    let Some(me) = self.me().cloned() else { return };
+
+    if !self.decides() || self.links.is_empty() {
+      return;
+    }
+
+    let mut states: BTreeMap<ServerName, (bool, bool, Option<(ServerName, u64)>)> = self
+      .links
+      .keys()
+      .filter_map(|server| {
+        let peer = self.peers.get(server)?;
+
+        Some((server.clone(), (peer.wants, peer.playing, peer.used.clone())))
+      })
+      .collect();
+
+    states.insert(me.clone(), (wants, playing, self.used.clone()));
+
+    if let Some(floor) = self.floor.clone() {
+      let done = states.get(&floor.0).is_none_or(|(wants, playing, used)| {
+        !playing && (used.as_ref() == Some(&floor) || !wants)
+      });
+
+      if done || floor.0 == me && self.used.as_ref() == Some(&floor) && !playing {
+        self.floor = None;
+      }
+    }
+
+    self.queue.retain(|server| states.get(server).is_some_and(|state| state.0));
+
+    for (server, state) in &states {
+      if state.0 && !self.queue.contains(server) {
+        self.queue.push(server.clone());
+      }
+    }
+
+    // One still heard from an earlier deciding server's leave is waited out.
+    if self.floor.is_none() && !states.values().any(|state| state.1) && !self.queue.is_empty() {
+      self.floors = self.floors.max(u64::try_from(now_ms()).unwrap_or_default()) + 1;
+      self.floor = Some((self.queue.remove(0), self.floors));
+    }
+  }
+}
+
+fn federation(receiver: &Receiver) -> Option<Arc<Federation>> {
+  receiver.federation().cloned()
+}
+
+/// The room's talk shared from now with the other servers of its federated room, where it is one.
+pub async fn opened(receiver: &Receiver, chat: i64) -> Result<(), Fault> {
+  let Some(federation) = federation(receiver) else { return Ok(()) };
+  let Some(room) = store::room_of(receiver.db(), chat).await? else { return Ok(()) };
+  let secret = federation.keys()?.current();
+  let talk = receiver.group_talks().with(chat, |group| {
+    group.mesh.me = Some((room, federation.name.clone()));
+    group.mesh.secret = Some(Arc::new(secret));
+
+    group.state.id
+  });
+
+  if let Some(talk) = talk {
+    tokio::spawn(run(receiver.clone(), chat, room, talk));
+  }
+
+  Ok(())
+}
+
+/// The room number of the talk standing here for a federated room.
+pub async fn standing(receiver: &Receiver, room: RoomId) -> Result<Option<i64>, Fault> {
+  let chat = store::chat_of(receiver.db(), room).await?;
+
+  Ok(chat.filter(|chat| receiver.group_talks().stands(*chat)))
+}
+
+// The servers of the room now and the keys each is known by there.
+async fn servers(
+  receiver: &Receiver,
+  room: RoomId,
+) -> Option<BTreeMap<ServerName, (PublicKey, SealingKey)>> {
+  let events = store::events(receiver.db(), room).await.ok()?;
+  let known = resolve(room, &events).ok()?;
+
+  Some(
+    known
+      .state
+      .current_servers()
+      .into_iter()
+      .filter_map(|server| {
+        let keys = known.state.servers.get(server)?;
+
+        Some((server.clone(), (keys.signing, keys.sealing)))
+      })
+      .collect(),
+  )
+}
+
+async fn run(receiver: Receiver, chat: i64, room: RoomId, talk: i64) {
+  let look = Duration::from_millis(policy().mesh_look_ms);
+  let mut dialled: Option<Instant> = None;
+  let mut told: Option<(Note, Instant)> = None;
+
+  loop {
+    let stands = receiver.group_talks().state(chat).is_some_and(|state| state.id == talk);
+
+    if !stands || receiver.stopping() {
+      return;
+    }
+
+    if dialled.is_none_or(|at| at.elapsed() >= Duration::from_millis(policy().mesh_dial_ms)) {
+      dialled = Some(Instant::now());
+      dial(&receiver, chat, room).await;
+    }
+
+    expire(&receiver, chat).await;
+    tell(&receiver, chat, &mut told).await;
+    due(&receiver, chat).await;
+    tokio::time::sleep(look).await;
+  }
+}
+
+// Every server of the room not yet connected, asked whether the talk is open there.
+async fn dial(receiver: &Receiver, chat: i64, room: RoomId) {
+  let Some(federation) = federation(receiver) else { return };
+  let Some(servers) = servers(receiver, room).await else { return };
+  let wanted = receiver.group_talks().with(chat, |group| {
+    servers
+      .into_keys()
+      .filter(|server| federation.name < *server && !group.mesh.links.contains_key(server))
+      .filter(|server| group.mesh.dialling.insert(server.clone()))
+      .collect::<Vec<_>>()
+  });
+
+  for server in wanted.unwrap_or_default() {
+    let (receiver, federation) = (receiver.clone(), federation.clone());
+
+    tokio::spawn(async move {
+      let found = talks::dial(&federation, room, &server).await;
+
+      receiver.group_talks().with(chat, |group| group.mesh.dialling.remove(&server));
+
+      if let Ok(Some((ticket, pipe))) = found {
+        linked(&receiver, chat, server, ticket, pipe).await;
+      }
+    });
+  }
+}
+
+/// One connection with `server` for the room's talk, carried until it ends.
+pub async fn linked(receiver: &Receiver, chat: i64, server: ServerName, ticket: String, pipe: Pipe) {
+  let Some(federation) = federation(receiver) else { return };
+  let Ok(Some(room)) = store::room_of(receiver.db(), chat).await else { return };
+  let Some((signing, sealing)) = servers(receiver, room).await.and_then(|mut all| all.remove(&server))
+  else {
+    return;
+  };
+  let out = Arc::new(Listener::default());
+  let link = Link {
+    out: out.clone(),
+    opener: None,
+    ticket,
+    signing,
+    sealing,
+  };
+  let joined = receiver.group_talks().with(chat, |group| {
+    if let Some(before) = group.mesh.links.insert(server.clone(), link) {
+      before.out.close();
+    }
+
+    group.mesh.peers.entry(server.clone()).or_default().lost = None;
+    group.mesh.rekey();
+  });
+
+  if joined.is_none() {
+    return;
+  }
+
+  let Pipe { mut to, mut from } = pipe;
+  let writes = async {
+    while let Some(next) = out.next().await {
+      let wire = match next {
+        Out::Note(text) => Wire::Text(text),
+        Out::Sound(frame) => Wire::Binary(frame),
+      };
+
+      if to.send(wire).await.is_err() {
+        break;
+      }
+    }
+
+    let _ = to.close().await;
+  };
+  let reads = async {
+    let silent = Duration::from_millis(policy().link_silent_ms);
+
+    while let Ok(Some(wire)) = tokio::time::timeout(silent, from.next()).await {
+      if !took(receiver, &federation, chat, room, &server, &out, wire).await {
+        break;
+      }
+    }
+  };
+
+  tokio::select! {
+    () = writes => {}
+    () = reads => {}
+    () = receiver.stopped() => {}
+  }
+
+  out.close();
+  receiver.group_talks().with(chat, |group| {
+    let mesh = &mut group.mesh;
+
+    if !mesh.links.get(&server).is_some_and(|link| Arc::ptr_eq(&link.out, &out)) {
+      return;
+    }
+
+    mesh.links.remove(&server);
+
+    if let Some(peer) = mesh.peers.get_mut(&server) {
+      peer.lost = Some(Instant::now());
+      peer.hearing.clear();
+      (peer.wants, peer.playing) = (false, false);
+    }
+
+    if mesh.playing.as_ref().is_some_and(|playing| playing.server == server) {
+      mesh.playing = None;
+    }
+
+    mesh.rekey();
+  });
+}
+
+// What came over a connection; whether to go on with it.
+async fn took(
+  receiver: &Receiver,
+  federation: &Federation,
+  chat: i64,
+  room: RoomId,
+  server: &ServerName,
+  out: &Arc<Listener>,
+  wire: Wire,
+) -> bool {
+  let secret = match &wire {
+    Wire::Text(_) => federation.keys().ok().map(|held| held.current()),
+    Wire::Binary(_) => None,
+  };
+  let opened = receiver.group_talks().with(chat, |group| {
+    let link = group.mesh.links.get_mut(server).filter(|link| Arc::ptr_eq(&link.out, out))?;
+
+    match wire {
+      Wire::Text(text) => {
+        let grant: Grant = serde_json::from_str(&text).ok()?;
+        let way = Way {
+          room,
+          from: server,
+          to: &federation.name,
+          link: &link.ticket,
+        };
+        let key = grant.open(way, &link.signing, secret.as_ref()?).ok()?;
+
+        link.opener = Some(Opener::new(room, server.clone(), grant.generation, key));
+
+        Some(None)
+      }
+      Wire::Binary(frame) => link.opener.as_mut()?.open(&frame).ok().map(Some),
+    }
+  });
+
+  match opened.flatten() {
+    None => false,
+    Some(None) => true,
+    Some(Some((0, plain))) => match serde_json::from_slice::<Note>(&plain) {
+      Ok(note) => {
+        noted(receiver, chat, server, note).await;
+
+        true
+      }
+      Err(_) => false,
+    },
+    Some(Some((seat, plain))) => {
+      receiver.group_talks().with(chat, |group| heard_frame(group, server, seat, &plain));
+
+      true
+    }
+  }
+}
+
+// A frame of another server's seat, played to this server's listeners alone.
+fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) {
+  let Some((head, samples)) = plain.split_first_chunk::<4>() else { return };
+  let rate = u32::from_le_bytes(*head);
+  let Some(peer) = group.mesh.peers.get_mut(server) else { return };
+  let Some(theirs) = peer.seats.iter().find(|one| one.seat == seat && !one.muted) else { return };
+  let supervisor = theirs.agent.is_some();
+  let Some(millis) = sound::framed(rate, samples) else { return };
+
+  if !supervisor && !peer.paced.entry(seat).or_default().admits(millis) {
+    return;
+  }
+
+  let Some(alias) = group.mesh.aliases.get(&(server.clone(), seat)).copied() else { return };
+
+  if let Some(playing) = group.mesh.playing.as_mut()
+    && playing.server == *server
+    && playing.seat == seat
+  {
+    let now = now_ms();
+    let since = *playing.since.get_or_insert(now);
+
+    group.echoes.line(echo_of(alias, playing.line), &playing.words, since, now + policy().frame_ms as i64);
+  }
+
+  sound::shared(group, alias, rate, samples);
+}
+
+// Another server's line among the echoes, under a number none of this room's messages has.
+fn echo_of(seat: u32, line: i64) -> i64 {
+  -((i64::from(seat) << 40) | (line & ((1 << 40) - 1)))
+}
+
+/// What `server` told of its own seats, its turns and its speaking.
+pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: Note) {
+  match note {
+    Note::State {
+      mut seats,
+      hearing,
+      floor,
+      wants,
+      playing,
+      used,
+    } => {
+      seats.truncate(policy().far_seats_most);
+
+      for seat in &mut seats {
+        seat.name = seat.name.chars().take(policy().far_name_most).collect();
+      }
+
+      receiver.group_talks().with(chat, |group| state_noted(group, server, seats, hearing));
+      receiver.group_talks().with(chat, |group| {
+        let decides = group.mesh.decider() == Some(server);
+
+        if let Some(peer) = group.mesh.peers.get_mut(server) {
+          (peer.wants, peer.playing, peer.used) = (wants, playing, used);
+        }
+
+        if decides {
+          group.mesh.floor = floor;
+        }
+      });
+    }
+    Note::Turn {
+      line,
+      earlier,
+      to,
+      seat,
+      chance,
+    } => {
+      receiver.group_talks().with(chat, |group| {
+        if group.mesh.decider() != Some(server) {
+          return;
+        }
+
+        let pending = Pending {
+          from: server.clone(),
+          line,
+          earlier,
+          seat,
+          chance,
+          since: Instant::now(),
+        };
+
+        if group.mesh.me() == Some(&to) {
+          group.mesh.pending.push(pending);
+
+          if group.mesh.pending.len() > REMEMBERED {
+            group.mesh.pending.remove(0);
+          }
+        } else if !chance {
+          let key = format!("{to}/{seat}");
+
+          words::talked_with(group, &key, &pending.line);
+        }
+      });
+      due(receiver, chat).await;
+    }
+    Note::Sounding { seat, line, words, on } => {
+      receiver.group_talks().with(chat, |group| sounding_noted(group, server, seat, line, words, on));
+    }
+    Note::Cut {
+      began_ago,
+      ended_ago,
+    } => {
+      let now = now_ms();
+
+      super::turns::cut_here(receiver, chat, (now - began_ago.max(0), now - ended_ago.max(0)));
+    }
+    Note::Rested { seat } => {
+      let alias = receiver
+        .group_talks()
+        .with(chat, |group| group.mesh.aliases.get(&(server.clone(), seat)).copied())
+        .flatten();
+
+      if let Some(alias) = alias {
+        words::rested(receiver, chat, alias).await;
+      }
+    }
+  }
+}
+
+fn state_noted(group: &mut Group, server: &ServerName, seats: Vec<Theirs>, hearing: Vec<u32>) {
+  if !group.mesh.links.contains_key(server) {
+    return;
+  }
+
+  for seat in &seats {
+    group.mesh.alias(server, seat.seat);
+  }
+
+  let Some(peer) = group.mesh.peers.get_mut(server) else { return };
+  let came: Vec<String> = people_beside(&seats, &peer.seats);
+  let went: Vec<String> = people_beside(&peer.seats, &seats);
+
+  peer.hearing = hearing.into_iter().filter(|seat| seats.iter().any(|one| one.seat == *seat)).collect();
+  peer.seats = seats;
+
+  for (said, names) in [(&policy().joined, came), (&policy().left, went)] {
+    for name in names {
+      group.state.events.push(fill_marks(said, &[("name", &name)]));
+    }
+  }
+}
+
+// The people of `seats` that `other` does not seat.
+fn people_beside(seats: &[Theirs], other: &[Theirs]) -> Vec<String> {
+  seats
+    .iter()
+    .filter(|seat| seat.agent.is_none() && !other.iter().any(|one| one.seat == seat.seat))
+    .map(|seat| seat.name.clone())
+    .collect()
+}
+
+fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, words: String, on: bool) {
+  let supervisor = group
+    .mesh
+    .peers
+    .get(server)
+    .is_some_and(|peer| peer.seats.iter().any(|one| one.seat == seat && one.agent.is_some()));
+
+  if !supervisor {
+    return;
+  }
+
+  let alias = group.mesh.alias(server, seat);
+  let message = group.mesh.named(&(server.clone(), line)).map(|line| line.message.message_id);
+
+  if on {
+    group.air.heard_one();
+    group.mesh.playing = Some(FarPlaying {
+      server: server.clone(),
+      seat,
+      line,
+      words,
+      since: None,
+    });
+  } else {
+    group.mesh.playing = None;
+  }
+
+  let note = serde_json::json!({ "seat": alias, "messageId": message, "on": on });
+
+  sound::told(group, &note);
+}
+
+/// This server's own line starting or stopping, told to the others with its words.
+pub(super) fn sounding(receiver: &Receiver, chat: i64, seat: u32, line: i64, words: &str, on: bool) {
+  receiver.group_talks().with(chat, |group| {
+    group.mesh.note(&Note::Sounding {
+      seat,
+      line,
+      words: words.to_owned(),
+      on,
+    });
+  });
+}
+
+/// A person here spoke over the line another server is playing: that server told to stop it, and how far it was.
+pub(super) fn cut(receiver: &Receiver, chat: i64, (began, ended): (i64, i64)) -> Option<live::Cut> {
+  let cut = receiver.group_talks().with(chat, |group| {
+    let playing = group.mesh.playing.clone()?;
+    let since = playing.since.filter(|&since| since <= ended)?;
+    let now = now_ms();
+    let note = Note::Cut {
+      began_ago: now - began,
+      ended_ago: now - ended,
+    };
+    let message = group.mesh.named(&(playing.server.clone(), playing.line));
+    let message = message.map(|line| line.message.message_id);
+
+    group.mesh.note(&note);
+
+    Some(live::Cut {
+      message_id: message?,
+      seconds: (began - since).max(0) as f64 / 1000.0,
+    })
+  });
+
+  cut.flatten()
+}
+
+/// Sound of this server's own seat, passed to the other servers.
+pub(super) fn spread(group: &mut Group, seat: u32, rate: u32, samples: &[u8], millis: u64) {
+  if !group.mesh.links.is_empty() {
+    group.mesh.send(seat, millis, &[&rate.to_le_bytes(), samples].concat());
+  }
+}
+
+/// A part with more to come was the last one of a person here: told to the deciding server.
+pub(super) fn rested(group: &mut Group, seat: u32) {
+  group.mesh.note(&Note::Rested { seat });
+}
+
+/// A turn given by this server, told to every other.
+pub(super) fn turned(
+  group: &mut Group,
+  (to, seat): (ServerName, u32),
+  message: i64,
+  earlier: &[i64],
+  chance: bool,
+) {
+  let Some(me) = group.mesh.me().cloned() else { return };
+  let name = |message: i64| group.mesh.name_of(message).unwrap_or_else(|| (me.clone(), message));
+  let note = Note::Turn {
+    line: name(message),
+    earlier: earlier.iter().map(|message| name(*message)).collect(),
+    to,
+    seat,
+    chance,
+  };
+
+  group.mesh.note(&note);
+}
+
+// The seats of a server connected no longer than it is waited for are emptied.
+async fn expire(receiver: &Receiver, chat: i64) {
+  let away = receiver.talk_away();
+
+  receiver.group_talks().with(chat, |group| {
+    let gone: Vec<ServerName> = group
+      .mesh
+      .peers
+      .iter()
+      .filter(|(_, peer)| peer.lost.is_some_and(|lost| lost.elapsed() >= away))
+      .map(|(server, _)| server.clone())
+      .collect();
+
+    for server in gone {
+      let Some(peer) = group.mesh.peers.remove(&server) else { continue };
+
+      for name in people_beside(&peer.seats, &[]) {
+        group.state.events.push(fill_marks(&policy().left, &[("name", &name)]));
+      }
+    }
+  });
+}
+
+// This server's own seats as they stand, told when they change and now and then besides.
+async fn tell(receiver: &Receiver, chat: i64, told: &mut Option<(Note, Instant)>) {
+  let Some(state) = receiver.group_talks().state(chat) else { return };
+
+  if receiver.group_talks().with(chat, |group| group.mesh.links.is_empty()) != Some(false) {
+    *told = None;
+
+    return;
+  }
+
+  let mut seats = Vec::new();
+
+  for seat in state.seats.iter().filter(|seat| seat.sits()) {
+    let designated = match &seat.agent {
+      Some(agent) => agents::registered(receiver, agent).await.ok().flatten(),
+      None => None,
+    };
+    let forwardness = match &seat.agent {
+      Some(agent) => Some(words::forwardness_of(receiver, agent).await.word().to_owned()),
+      None => None,
+    };
+
+    seats.push(Theirs {
+      seat: seat.id,
+      name: seat.name.clone(),
+      account: seat.account,
+      agent: seat.agent.clone(),
+      owner: seat.owner.clone(),
+      called: designated.map(|one| one.call_names).unwrap_or_default(),
+      forwardness,
+      muted: seat.muted,
+    });
+  }
+
+  let talks = receiver.live_talks();
+  let hearing: Vec<u32> = state
+    .people()
+    .filter(|seat| !seat.muted)
+    .filter(|seat| {
+      talks
+        .named(&super::talk_name(chat, state.id, seat.id))
+        .is_some_and(|talk| talk.floor.hears())
+    })
+    .map(|seat| seat.id)
+    .collect();
+
+  receiver.group_talks().with(chat, |group| {
+    let wants = !hearing.is_empty() || group.mesh.far_hears();
+    let wants = !wants && group.air.wants();
+    let playing = group.air.plays();
+
+    group.mesh.settle_floor(wants, playing);
+
+    let note = Note::State {
+      seats,
+      hearing,
+      floor: group.mesh.floor.clone(),
+      wants,
+      playing,
+      used: group.mesh.used.clone(),
+    };
+    let beat = Duration::from_millis(policy().mesh_beat_ms);
+
+    if told.as_ref().is_none_or(|(before, at)| *before != note || at.elapsed() >= beat) {
+      group.mesh.note(&note);
+      *told = Some((note, Instant::now()));
+    }
+  });
+}
+
+// The turns given to this server whose lines have now arrived; those whose lines never do are let go.
+async fn due(receiver: &Receiver, chat: i64) {
+  let due = receiver.group_talks().with(chat, |group| {
+    let mesh = &mut group.mesh;
+    let wait = Duration::from_millis(policy().turn_wait_ms);
+    let mut due = Vec::new();
+
+    for pending in std::mem::take(&mut mesh.pending) {
+      let Some(line) = mesh.named(&pending.line).cloned() else {
+        if pending.since.elapsed() < wait {
+          mesh.pending.push(pending);
+        }
+
+        continue;
+      };
+      let once = (pending.line.clone(), pending.seat);
+
+      if mesh.given.contains(&once) {
+        continue;
+      }
+
+      mesh.given.push_back(once);
+
+      while mesh.given.len() > REMEMBERED {
+        mesh.given.pop_front();
+      }
+
+      let earlier: Vec<Inbound> = pending
+        .earlier
+        .iter()
+        .filter_map(|name| mesh.named(name).map(|line| line.message.clone()))
+        .collect();
+
+      due.push((pending, line, earlier));
+    }
+
+    due
+  });
+
+  for (turn, line, earlier) in due.unwrap_or_default() {
+    let Some(federation) = federation(receiver) else { return };
+    let allowed = federation.rates.take(
+      &format!("turns:{}:{chat}", turn.from),
+      policy().remote_turns_per_min,
+      now_ms(),
+    );
+
+    if !allowed {
+      continue;
+    }
+
+    let Ok(facts) = receiver.roads().room_facts(chat).await else { continue };
+
+    words::given(receiver, chat, turn.seat, turn.chance, (&line, &earlier), facts).await;
+  }
+}
+
+/// A line another server's person or supervisor said into the talk, as this server kept it.
+pub struct Arrived {
+  pub server: ServerName,
+  pub seat: u32,
+  pub number: i64,
+  pub more: bool,
+  pub supervisor: bool,
+  pub message: Inbound,
+}
+
+/// Another server's line kept in the room: nothing where no talk stands here.
+pub async fn heard(receiver: &Receiver, chat: i64, arrived: Arrived, facts: Room) {
+  let order = receiver.group_talks().with(chat, |group| group.order.clone());
+  let Some(order) = order else { return };
+  let _ordered = order.lock().await;
+  let Arrived {
+    server,
+    seat,
+    number,
+    more,
+    supervisor,
+    message,
+  } = arrived;
+  let alias = receiver.group_talks().with(chat, |group| {
+    let alias = group.mesh.alias(&server, seat);
+
+    group.mesh.keep(Kept {
+      name: (server.clone(), number),
+      seat: alias,
+      message: message.clone(),
+    });
+
+    if supervisor {
+      let at = message.sent_at;
+
+      group.echoes.line(echo_of(alias, number), &message.text, at, at);
+    }
+
+    alias
+  });
+
+  if let Some(alias) = alias
+    && !supervisor
+  {
+    words::said(receiver, chat, alias, message, facts, more).await;
+  }
+
+  due(receiver, chat).await;
+}
