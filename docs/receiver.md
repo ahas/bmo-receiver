@@ -142,8 +142,8 @@ flowchart TD
 - **Every message kept in a room goes to each of the room's providers,** whoever said it and whichever road it
   came in on: a person's words a chat service handed over, the owner's words from the console, an agent's
   answer, a line the receiver says itself. The rule is the same in every room and turns on nothing but the list,
-  with one exception: what a person or a guest said aloud in a live talk goes to no chat service, neither as
-  sound nor as words, and reaches the talk's other servers alone.
+  with one exception: what is said aloud in a live talk, by a person, a guest or a supervisor's `speak`, goes to
+  no chat service, neither as sound nor as words, and reaches the talk's other servers alone.
   - A provider the message already stands on is not handed it again: the road it came in on, and the road a
     line of the receiver's went out on, under whose number the record keeps it. The record holds every kept
     message by being the archive, so it is never sent anything.

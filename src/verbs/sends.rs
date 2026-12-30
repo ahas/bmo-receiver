@@ -216,6 +216,15 @@ impl Sends {
     })
   }
 
+  /// The gates of a line the room's record alone takes: the room stands open and the agent sends there as its own
+  /// name. No chat service carries it, so no road is asked and nothing bars one.
+  pub async fn on_record(&self, chat_id: i64) -> Result<(), VerbError> {
+    self.writable(chat_id).await?;
+    self.sender(chat_id).await?;
+
+    Ok(())
+  }
+
   /// The verbs the road that answers in a room performs, which says what a document read there may teach.
   pub async fn answering_can(&self, chat_id: i64) -> Result<Vec<String>, VerbError> {
     let Some(road) = self.receiver.roads().sending(chat_id, self.via.as_deref()).await? else {

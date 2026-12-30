@@ -1,7 +1,8 @@
 //! An answer said aloud (docs/voiced-notices.md, 「An answer said aloud」): an agent's round asks with `speak` that
 //! its own words go out as a voice note in the agent's own voice. The voice engine speaks them as a briefing of the
 //! kind `speech`, the agent speaking as itself, which a listener showing the speaker plays, and the note goes out
-//! on the room's road with the words beside it, the same send every other `say` of the round makes.
+//! on the room's road with the words beside it, the same send every other `say` of the round makes. Said in a
+//! live talk, it stays on the room's record and reaches no chat service.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -26,6 +27,7 @@ use super::talk_floor;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::group_talk::turns;
 use crate::receiver::Receiver;
+use crate::roads::Road;
 
 /// The kind of briefing an answer said aloud is: the agent speaking as itself in a room.
 pub const SPEECH: &str = "speech";
@@ -491,6 +493,29 @@ async fn live_service(receiver: &Receiver, agent: &str, chat_id: i64) -> Option<
 /// whose web may still come back to it.
 pub fn said_live(receiver: &Receiver, chat_id: i64) -> bool {
   receiver.live_talks().held_in(chat_id) || receiver.talk_lanes().awaited(chat_id)
+}
+
+/// Whether what `agent` says aloud in the room is said in a live talk: its own talk there, held or still awaited,
+/// or the room's talk of several it sits in.
+pub fn in_talk(receiver: &Receiver, room: i64, agent: &str) -> bool {
+  let lanes = receiver.talk_lanes();
+
+  receiver.live_talks().floor_in(room, agent).is_some()
+    || receiver.group_talks().seats(room, agent)
+    || (lanes.awaited(room) && lanes.standing_in(room, agent).is_some())
+}
+
+/// The road a line `agent` says aloud in a talk goes out on: the record, save for a talk of one in a room whose own
+/// road is the federation. A talk of several hears a line as it is made, which the record alone lets it.
+pub async fn talk_road(receiver: &Receiver, room: i64, agent: &str) -> Result<Road, String> {
+  if receiver.group_talks().seats(room, agent) {
+    return Ok(Road::Record);
+  }
+
+  Ok(match receiver.roads().answering(room, None).await? {
+    Some(Road::Federation) => Road::Federation,
+    _ => Road::Record,
+  })
 }
 
 // The sounds the words are heard with, as the engine takes them; a mark let go is told in the journal.

@@ -808,10 +808,15 @@ impl Conversations {
   // The room shown typing on its own road, or no longer, and the stream told the answerer's mark at the same moments
   // (docs/receiver.md, 「Typing and presence」).
   async fn shown_typing(&self, chat_id: i64, on: bool) {
+    self.marked_typing(chat_id, on);
+    self.0.hooks.typing(self.agent(), chat_id, on).await;
+  }
+
+  // The stream told the answerer's mark, the room's road shown nothing.
+  fn marked_typing(&self, chat_id: i64, on: bool) {
     let speaker = self.state().speakers.get(&chat_id).cloned();
 
     crate::presence::taken::answerer(&self.0.receiver, chat_id, self.agent(), speaker, on);
-    self.0.hooks.typing(self.agent(), chat_id, on).await;
   }
 
   // The speaker the agent's rounds in a room are shown as, read again as each round begins.
@@ -1456,6 +1461,9 @@ impl Conversations {
     }
 
     let verb = send_verb(&said);
+    // A line said aloud in a live talk stays on the record, whatever road the call or the round names.
+    let in_talk = said.spoken.is_some() && spoken::in_talk(&receiver, chat_id, &agent);
+    let on_record = in_talk && spoken::talk_road(&receiver, chat_id, &agent).await? == Road::Record;
     // The round's road is its own room's alone: any other room is spoken to on that room's own road.
     let mut via = match said.via {
       Some(named) => Some(named),
@@ -1467,31 +1475,41 @@ impl Conversations {
 
     // Words said aloud into a room whose own road is the record go out on it, whichever road the round was read on:
     // the record alone takes a message before its sound.
-    if said.spoken.is_some() && receiver.roads().answering(chat_id, None).await? == Some(Road::Record) {
+    if on_record
+      || said.spoken.is_some() && receiver.roads().answering(chat_id, None).await? == Some(Road::Record)
+    {
       via = Some(Road::Record.key().to_owned());
     }
 
-    // The room's gates, as the round's own answer stood before them: silence, and the chain keeping the agent's
-    // words off the service the room is answered on.
-    // The road performs the verb, the room stands open, and the agent sends there as its own name.
+    // The room's gates, as the round's own answer stood before them: silence, and, for a line a road carries, the
+    // chain keeping the agent's words off the service the room is answered on, the road performing the verb, the
+    // room standing open and the agent sending there as its own name.
     let sends = Sends::new(receiver.clone(), Some(agent.clone()), via.clone());
-    let (silenced, withheld, road) = tokio::join!(
-      target.silenced(chat_id),
-      target.withheld(&receiver, chat_id, via.as_deref().unwrap_or_default()),
-      sends.road(chat_id, verb),
-    );
+    let gates = async {
+      if on_record {
+        return sends.on_record(chat_id).await.map_err(|why| why.to_string());
+      }
+
+      let (withheld, road) = tokio::join!(
+        target.withheld(&receiver, chat_id, via.as_deref().unwrap_or_default()),
+        sends.road(chat_id, verb),
+      );
+
+      if let Some(why) = withheld.map_err(|failure| failure.reason())? {
+        println!("chat {chat_id}: the words of {agent} are withheld: {why}");
+
+        return Err(why);
+      }
+
+      road.map(drop).map_err(|why| why.to_string())
+    };
+    let (silenced, gates) = tokio::join!(target.silenced(chat_id), gates);
 
     if silenced {
       return Err(format!("chat {chat_id} has fallen silent for {agent}: nothing was sent there"));
     }
 
-    if let Some(why) = withheld.map_err(|failure| failure.reason())? {
-      println!("chat {chat_id}: the words of {agent} are withheld: {why}");
-
-      return Err(why);
-    }
-
-    road.map_err(|why| why.to_string())?;
+    gates?;
 
     // The line answers the message the call names, and no message where it names none.
     let asked_at = target.state().active.get(&chat_id).and_then(|conv| conv.asked_at);
@@ -1513,6 +1531,7 @@ impl Conversations {
       asked_at,
       answers_sender: self.answering().and_then(|answering| answering.sole_sender(chat_id)),
       spoken: said.spoken,
+      in_talk,
       speech_key,
       send: said.send,
       unread: said.unread,
@@ -1525,10 +1544,15 @@ impl Conversations {
       }),
     };
     // The room is shown typing while the words are on their way (docs/messages.md, 「Typing」).
-    let ((), sent) = tokio::join!(target.shown_typing(chat_id, true), target.send_tried(&outgoing));
+    // A line kept on the record shows typing to the screens alone.
+    let typing = async |on| match on_record {
+      true => target.marked_typing(chat_id, on),
+      false => target.shown_typing(chat_id, on).await,
+    };
+    let ((), sent) = tokio::join!(typing(true), target.send_tried(&outgoing));
 
     // The room is no longer shown typing once the send is over, whether the words went out or the send failed.
-    target.shown_typing(chat_id, false).await;
+    typing(false).await;
 
     let sent = sent?;
 

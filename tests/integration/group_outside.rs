@@ -2,9 +2,12 @@
 //! goes out there, and nothing said aloud does.
 
 use axum::http::StatusCode;
+use bmo_receiver::roads::providers;
+use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::units::OWNERS_ACCOUNT;
+use crate::integration::common::queue::post;
+use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
 use crate::integration::group_doors::{ADDRESS, invite, link, says, sits};
 use crate::integration::group_talks::{GUEST, NEVER, ROOM, talk};
 
@@ -69,6 +72,33 @@ async fn a_members_and_a_guests_words_go_to_no_chat_service_and_the_invitation_d
 
   assert!(invitation.contains("/talk/"), "{invitation}");
   assert_eq!(kept_said(&on.scratch, ROOM).await, ["the bench is free|1|0|0", "until noon|1|0|0"]);
+
+  on.rests().await;
+}
+
+#[tokio::test]
+async fn what_a_seated_supervisor_speaks_stays_in_the_room() {
+  let on = talk(NEVER).await;
+
+  *on.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  providers::choose(on.scratch.db(), ROOM, &["road-a".to_owned()]).await.unwrap();
+  on.start(OWNERS_ACCOUNT, "Dana").await;
+  on.rests().await;
+
+  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": format!("{AGENT}@live-{ROOM}"),
+    "by": format!("chat:{ROOM}") });
+  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": "the bench is free" } });
+  let (status, answer) = post(&on.front, "/sends", body).await;
+
+  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  on.front.receiver().sends().done().await;
+
+  assert!(on.chat.sent().is_empty(), "{:?}", on.chat.sent());
+  let kept = format!(
+    r#"SELECT "text" FROM "messages" WHERE "chat_id" = {ROOM} AND "text" LIKE '%the bench is free'"#
+  );
+
+  assert_eq!(on.scratch.texts(&kept).await.len(), 1);
 
   on.rests().await;
 }

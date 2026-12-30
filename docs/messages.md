@@ -251,7 +251,8 @@ talk」).
   `tellsSounded`, or once it has told one sounding.
 - **A `speak` that meets words its round has not read is held, not refused.** Its call is answered `held_call` with
   the held lines and what came. Words still being heard (`live-hearing`) are waited for only where the line, once
-  sent, could not be held, which is in a room whose own road is not the record; every other send waits for them
+  sent, could not be held, which is a talk for one in a room whose own road is the federation's; every other send
+  waits for them
   within `live_lane.hearing_wait_ms`.
 - **The agent decides on held lines:** a round that ends without speaking keeps them, a new `speak` takes the place
   of those it knew of, and `held_line` keeps or drops them. A `keep` that meets words no send was told of keeps
@@ -259,10 +260,12 @@ talk」).
 - **Events release a held line, never a clock:** the end of a round that read the latest words with nothing more
   waiting, those words said to their end or `live-rests` told; and, where no decision can come, a `live-rests` with
   no session of the talk's own, a failed or stopped round that hands nothing on, or an agent the rest silences.
-- **Where a line is held depends on whether it is in the room.** A room on the record keeps it unsounded, and it
-  is carried to the room's other providers only once it has sounded or been let go. A line voiced before it is sent
-  waits as a draft: kept, it is sent in the voice already made; given up, it is recorded and taken back at once. A line
-  taken back is marked deleted with the kind `live-taken-back`, its words kept for the talk's look back.
+- **Where a line is held depends on whether it is in the room.** A line said aloud in a talk is kept on the room's
+  record and goes to no chat service; a talk for one in a room whose own road is the federation's is the
+  exception to the first. On the record it is kept unsounded, and reaches the talk's other servers only once it
+  has sounded or been let go. A line voiced before it is sent waits as a draft: kept, it is sent in the voice
+  already made; given up, it is recorded and taken back at once. A line taken back is marked deleted with the kind
+  `live-taken-back`, its words kept for the talk's look back.
 - **A talk opened again under the same `since` keeps what it held.** Once a talk let go has waited out its
   reconnect, its held lines stay written and its drafts go out written, and a `speak` its own session still asks
   goes out written too: none sounds late.
@@ -546,8 +549,8 @@ A voice print is made from a live talk alone, out of what a person said in it (t
   message's words as its caption; a picture whose file is no longer there leaves the copy with the words alone.
 - **An edit (`POST /edited`) changes the archived text in place and wakes nobody.**
 - **A message kept in a room goes to each of the room's other chat providers** (`docs/receiver.md`, 「A room's
-  chat providers」); a message read back from a room's past goes nowhere, and what a person or a guest said
-  aloud in a live talk goes to no chat service.
+  chat providers」); a message read back from a room's past goes nowhere, and what is said aloud in a live
+  talk, by a person, a guest or a supervisor's `speak`, goes to no chat service.
 
 ## What an agent can send back
 

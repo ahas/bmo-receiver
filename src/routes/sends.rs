@@ -124,8 +124,8 @@ async fn met_unread(
   let (Some(runner), Some(round_chat)) = (receiver.runner(), handed::round_room(asker)) else {
     return Ok(Default::default());
   };
-  // A line already with a chat service cannot be held, so words still heard are waited for there.
-  let wait_heard = receiver.roads().answering(chat, None).await? != Some(Road::Record);
+  // A line already with the other servers cannot be held, so words still heard are waited for there.
+  let wait_heard = spoken::talk_road(receiver, chat, agent).await? != Road::Record;
   let look = Look::Speak { wait_heard };
   let mut words = runner.unread_words(agent, asker.session.as_deref(), round_chat, chat, look).await;
 

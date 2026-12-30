@@ -174,6 +174,7 @@ impl Talking {
       asked_at: None,
       answers_sender: None,
       spoken: None,
+      in_talk: false,
       speech_key: None,
       send: None,
       unread: Vec::new(),

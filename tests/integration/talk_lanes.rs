@@ -115,7 +115,7 @@ async fn talking_as(
     StandInChat::new("road-a")
       .owners(OWNER)
       .holding(&[WORK])
-      .canning(&[bmo_chat_client::ChatCapability::Voice]),
+      .canning(&[bmo_chat_client::ChatCapability::Voice, bmo_chat_client::ChatCapability::Document]),
   );
   let mut standing =
     woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
@@ -1840,6 +1840,21 @@ impl Talking {
     put(&self.front, &format!("/rooms/{ROOM}/held-lines"), json!({ "asker": asker, "act": act })).await
   }
 
+  async fn choose(&self, road: &str) {
+    providers::choose(self.scratch.db(), ROOM, &[road.to_owned()]).await.unwrap();
+  }
+
+  // The line with these words comes to stand in the room.
+  async fn stands(&self, words: &str) {
+    let stood = tokio::time::timeout(Duration::from_secs(20), async {
+      while self.aloud(words).await.is_none() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+    });
+
+    stood.await.expect("the line never stood in the room");
+  }
+
   async fn kind_of(&self, line: i64) -> String {
     let kinds = self
       .scratch
@@ -2717,7 +2732,9 @@ async fn an_answer_newer_words_reach_before_it_sounds_is_held_until_the_talk_say
   talk.rests().await;
   until("the line let go", || talk.held_told() == [(line, true), (line, false)]).await;
   talk.sounded(line, 0, 0).await;
-  until("the line carried on", || !talk.chat.sent().is_empty()).await;
+  talk.carried_on().await;
+  assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
+  assert!(talk.chat.sent().is_empty(), "{:?}", talk.chat.sent());
   assert_eq!(talk.taken_back().await, Vec::<String>::new());
 }
 
@@ -2969,11 +2986,12 @@ async fn a_speech_in_a_held_talk_names_the_talk_s_account_and_one_outside_names_
   talk.rests().await;
 }
 
-// A line a chat service carries cannot be held once sent, so words still being heard are waited for first.
+// A line the federation's road carries cannot be held once sent, so words still being heard are waited for first.
 #[tokio::test]
-async fn a_speak_a_chat_service_carries_waits_for_words_still_being_heard() {
+async fn a_speak_the_federation_carries_waits_for_words_still_being_heard() {
   let talk = talking_aloud().await;
 
+  talk.choose("federation").await;
   talk.open_telling().await;
 
   let path = format!("/rooms/{ROOM}/live-hearing");
@@ -2982,7 +3000,7 @@ async fn a_speak_a_chat_service_carries_waits_for_words_still_being_heard() {
 
   assert_eq!(status, StatusCode::OK, "{answer}");
 
-  let sending = talk.sends(LIVE, "speak", "right away");
+  let sending = talk.asks_to_speak("right away");
 
   tokio::pin!(sending);
   assert!(
@@ -3065,6 +3083,7 @@ async fn words_that_come_while_a_kept_line_s_voice_is_taken_in_hold_it_and_the_c
 async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent() {
   let talk = talking_aloud().await;
 
+  talk.choose("federation").await;
   talk.open().await;
   until("the opening send", || talk.session.working()).await;
 
@@ -3084,7 +3103,8 @@ async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent
   // The same call made again goes, the words it was stopped for now shown.
   let again = talk.asks_to_speak("the bench is free").await;
 
-  assert_eq!((&again["refusal"], &again["stopped"]), (&Value::Null, &Value::Null), "{again}");
+  assert_eq!(again["stopped"], Value::Null, "{again}");
+  assert!(talk.aloud("the bench is free").await.is_some());
 
   talk.session.let_go();
   talk.rests().await;
@@ -3094,6 +3114,7 @@ async fn words_that_come_while_an_answer_s_voice_is_made_keep_it_from_being_sent
 async fn a_speak_waiting_on_words_being_heard_is_held_with_them() {
   let talk = talking_aloud().await;
 
+  talk.choose("federation").await;
   talk.open_telling().await;
 
   let path = format!("/rooms/{ROOM}/live-hearing");
@@ -3178,6 +3199,7 @@ async fn a_voiced_lifting_held_back_for_newer_words_is_said_once_by_its_round() 
   };
 
   *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.choose("federation").await;
   talk.open().await;
   instructions::queue(talk.scratch.db(), AGENT, ROOM, "the limit has lifted", &row)
     .await
@@ -3200,7 +3222,7 @@ async fn a_voiced_lifting_held_back_for_newer_words_is_said_once_by_its_round() 
   *talk.front.standing.agency.unread_words.lock().unwrap() = Some(vec![]);
   let again = talk.asks_to_speak_as(MAIN, "I am back").await;
 
-  assert_eq!((&again["refusal"], &again["stopped"]), (&Value::Null, &Value::Null), "{again}");
+  assert_eq!(again["stopped"], Value::Null, "{again}");
   talk.session.let_go();
   talk.rests().await;
   talk.pass().await;
@@ -3373,7 +3395,9 @@ async fn a_speak_meeting_unread_words_is_held_in_place_of_the_one_before_and_kep
     .await;
 
   assert_eq!(kept, 1);
-  until("the kept line carried on", || !talk.chat.sent().is_empty()).await;
+  talk.carried_on().await;
+  assert_eq!(talk.aloud("it is taken after all").await, Some(second));
+  assert!(talk.chat.sent().is_empty(), "{:?}", talk.chat.sent());
   assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_none);
 
   talk.session.let_go();
@@ -3474,11 +3498,12 @@ async fn a_talk_opened_again_keeps_the_line_held_and_an_ended_one_leaves_it_writ
   assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
 }
 
-// A talk in the agent's own voice on a chat service's room, its listener telling what sounds.
-async fn talking_on_service(grace: Duration) -> Talking {
+// A talk in the agent's own voice on a room of the federation's road, its listener telling what sounds.
+async fn talking_on_federation(grace: Duration) -> Talking {
   let talk = talking(answering().holding_the_first(), speaking(), grace, HELD).await;
 
   *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.choose("federation").await;
 
   let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 0, "tellsSounded": true });
   let (status, answer) = post(&talk.front, &format!("/rooms/{ROOM}/live-talks"), body).await;
@@ -3507,7 +3532,7 @@ async fn drafted(talk: &Talking) -> Value {
 
 #[tokio::test]
 async fn a_draft_kept_is_sent_in_the_voice_it_was_made_in() {
-  let talk = talking_on_service(HELD).await;
+  let talk = talking_on_federation(HELD).await;
   let answer = drafted(&talk).await;
 
   assert!(
@@ -3515,7 +3540,7 @@ async fn a_draft_kept_is_sent_in_the_voice_it_was_made_in() {
     "{answer}"
   );
   assert_eq!(talk.decided("keep").await, CHAT_ROUND.live_lane.held_kept);
-  until("the draft sent", || !talk.chat.sent().is_empty()).await;
+  talk.stands("the bench is free").await;
 
   let briefing = talk.drafts_told()[0].0;
 
@@ -3528,7 +3553,7 @@ async fn a_draft_kept_is_sent_in_the_voice_it_was_made_in() {
 
 #[tokio::test]
 async fn a_draft_dropped_is_recorded_as_taken_back_and_sent_nowhere() {
-  let talk = talking_on_service(HELD).await;
+  let talk = talking_on_federation(HELD).await;
 
   drafted(&talk).await;
   assert_eq!(talk.decided("drop").await, CHAT_ROUND.live_lane.held_dropped);
@@ -3557,19 +3582,12 @@ async fn a_draft_dropped_is_recorded_as_taken_back_and_sent_nowhere() {
 
 #[tokio::test]
 async fn a_draft_left_as_the_talk_ends_goes_out_written() {
-  let talk = talking_on_service(SOON).await;
+  let talk = talking_on_federation(SOON).await;
 
   drafted(&talk).await;
   talk.close().await;
 
-  let kept = tokio::time::timeout(Duration::from_secs(20), async {
-    while talk.aloud("the bench is free").await.is_none() {
-      tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-  });
-
-  kept.await.expect("the words never went out");
-  assert!(!talk.chat.sent().is_empty());
+  talk.stands("the bench is free").await;
   assert_eq!(talk.drafts_told().len(), 1, "nothing tells a late line to sound");
 
   talk.session.let_go();
@@ -3598,7 +3616,7 @@ async fn a_speak_after_the_answer_that_told_the_words_goes_out_unheld() {
 
 #[tokio::test]
 async fn a_draft_is_kept_at_once_past_the_words_its_call_was_told() {
-  let talk = talking_on_service(HELD).await;
+  let talk = talking_on_federation(HELD).await;
   let voice = talk.front.standing.voice.clone();
   let taking = voice.taking.write().await;
   let (_, ()) = tokio::join!(talk.sends(LIVE, "speak", "the bench is free"), async {
@@ -3611,7 +3629,7 @@ async fn a_draft_is_kept_at_once_past_the_words_its_call_was_told() {
   });
 
   assert_eq!(talk.decided("keep").await, CHAT_ROUND.live_lane.held_kept);
-  until("the draft sent", || !talk.chat.sent().is_empty()).await;
+  talk.stands("the bench is free").await;
 
   talk.session.let_go();
   talk.rests().await;
@@ -3702,8 +3720,9 @@ async fn a_line_held_as_its_talk_ends_stays_written_and_is_told_no_release() {
 
   talk.part(1, "no wait").await;
   talk.close().await;
-  // Carried on to the other provider only once the talk's end lets it.
-  until("the line carried on", || !talk.chat.sent().is_empty()).await;
+  // The line is carried on only once the talk's end lets it.
+  talk.carried_on().await;
+  assert!(talk.chat.sent().is_empty(), "{:?}", talk.chat.sent());
 
   assert_eq!(talk.held_told(), [(line, true)]);
   assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());

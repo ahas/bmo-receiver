@@ -5,9 +5,10 @@
 //! none, folded only where the answer's own mark asks it (docs/wake.md, 「Folds」). Words go into a room only
 //! as a `say` of the agent's own round asks this send; the round's send text never goes out. An answer its
 //! round asked said aloud goes out as a voice note in the agent's own voice, its words beside it, where the
-//! voice engine spoke it, and written where it did not; in a room on the record alone, and for a line of a talk of
-//! several, the words stand at once and the sound is added to the same message once it is made
-//! (docs/voiced-notices.md, 「An answer said aloud」).
+//! voice engine spoke it, and written where it did not; in a room on the record alone, and for a line said aloud
+//! in a live talk, the words stand at once and the sound is added to the same message once it is made
+//! (docs/voiced-notices.md, 「An answer said aloud」). A talk for one in a room on the federation's road is the
+//! exception.
 //! What went out names the round that wrote it, is attached to the run the round's send opened at the
 //! agency, and the send's own verdict is written beside the round's.
 
@@ -61,6 +62,9 @@ pub struct OutgoingReply {
   /// How the answer goes out said aloud, where its round asked it with speak.
   #[serde(skip)]
   pub spoken: Option<Spoken>,
+  /// Whether the words are said aloud in a live talk, which keeps them off every chat service.
+  #[serde(skip)]
+  pub in_talk: bool,
   /// The speech's key, this line's own, so only a try of the same line again takes the same speech.
   #[serde(skip)]
   pub speech_key: Option<String>,
@@ -169,7 +173,15 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
 
   let started = now_ms();
   let text = outgoing(&stripped);
-  let road = match receiver.roads().answering(chat_id, reply.via.as_deref()).await {
+  let road = match reply.in_talk {
+    true => {
+      let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
+
+      spoken::talk_road(receiver, chat_id, &agent).await.map(Some)
+    }
+    false => receiver.roads().answering(chat_id, reply.via.as_deref()).await,
+  };
+  let road = match road {
     Ok(road) => road,
     Err(why) => {
       eprintln!("chat {chat_id}: the answer was not sent: {why}");
@@ -190,9 +202,6 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
 
         return carry(receiver, road, reply, &text, started, speech, None).await;
       }
-
-      // The talk of several hears a line as it is made, so nothing there waits for its whole sound.
-      let road = if said_in_group(receiver, reply) { Road::Record } else { road };
 
       // What the talk had been told when the answer was taken to be said aloud.
       let talk = reply.spoken.as_ref().and_then(|_| {
@@ -321,7 +330,7 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
 fn said_in_group(receiver: &Receiver, reply: &OutgoingReply) -> bool {
   let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
 
-  reply.spoken.is_some() && receiver.group_talks().seats(reply.chat_id, &agent)
+  reply.in_talk && receiver.group_talks().seats(reply.chat_id, &agent)
 }
 
 // A line of a talk of several is heard while its sound is made, and another server's person who speaks over it
@@ -621,7 +630,7 @@ async fn carry(
     line: None,
     // The files a send hands over are kept once the line stands.
     files_follow: !sent_files(&send, &[]).is_empty(),
-    aloud: false,
+    aloud: reply.in_talk,
   };
   // A message whose sound is still to come is kept and carried on only once it has come or failed.
   let mut uncarried = None;

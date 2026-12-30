@@ -96,6 +96,7 @@ async fn a_line_spoken_over_is_stopped_and_no_other() {
 async fn a_line_given_up_while_it_is_made_is_stopped_and_never_sent_as_words() {
   let talk = talking_aloud().await;
 
+  talk.choose("federation").await;
   talk.open_telling().await;
   *talk.front.standing.voice.state.lock().unwrap() = "waiting".to_owned();
 
