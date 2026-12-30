@@ -143,6 +143,12 @@ const EXEMPT: &[Exempt] = &[
   },
   Exempt {
     file: "chat-round.toml",
+    keys: &["group_lane.rules"],
+    rules: &[Long, Sentences],
+    why: "once as a session joins a talk of several, the rules of that talk alone",
+  },
+  Exempt {
+    file: "chat-round.toml",
     keys: &["live_lane.summary_ask"],
     rules: &[Long, Sentences],
     why: "a rare long procedure, once as a talk ends",
