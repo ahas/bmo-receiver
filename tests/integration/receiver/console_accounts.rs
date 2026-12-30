@@ -1276,7 +1276,24 @@ async fn a_forward_stands_under_the_account_that_forwards_it() {
 // The routes that change something and act for no account but a unit's own under the receiver's token, or for the
 // administrator alone by his standing, each with why no account's private room is judged there; every other write
 // names its room and is judged by the write guard.
-const UNIT_WRITES: [(&str, &str); 45] = [
+const UNIT_WRITES: [(&str, &str); 53] = [
+  ("POST /talk-links/{token}/moves", "a guest, who has no account: the link judges it"),
+  ("POST /live-joins", "a room come into by a code, as `POST /federation/joins`"),
+  ("POST /talk-links/{token}/seats", "a guest, who has no account: the link judges it"),
+  ("PUT /talk-links/{token}/seats/{seatId}", "a guest's own seat, judged by its secret"),
+  (
+    "PUT /talk-links/{token}/seats/{seatId}/hearing",
+    "a guest's own seat, judged by its secret",
+  ),
+  ("DELETE /talk-links/{token}/seats/{seatId}", "a guest's own seat, judged by its secret"),
+  (
+    "POST /talk-links/{token}/seats/{seatId}/parts",
+    "a guest's own seat, judged by its secret",
+  ),
+  (
+    "POST /talk-links/{token}/seats/{seatId}/rests",
+    "a guest's own seat, judged by its secret",
+  ),
   ("POST /federation/rooms", "a room made is no one's yet"),
   ("POST /federation/joins", "a room come into by a code, not one this side holds"),
   (
