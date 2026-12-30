@@ -107,6 +107,12 @@ const EXEMPT: &[Exempt] = &[
   },
   Exempt {
     file: "voice-briefing.toml",
+    keys: &["pick_note"],
+    rules: &[Long, Sentences, Lines],
+    why: "sent alone for one picking, only where a text holds a word read two ways, its words listed below it",
+  },
+  Exempt {
+    file: "voice-briefing.toml",
     keys: &["unsaid_notice"],
     rules: &[Long, Sentences],
     why: "rare, told once until words are heard there again",
