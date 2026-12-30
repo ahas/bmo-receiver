@@ -119,11 +119,11 @@ pub enum SendRefusal {
   /// The voice engine's check refused a line of `speak` or `brief`; the engine's sentence says what to mend.
   #[error("{found}")]
   SpeakUnconverted { found: String },
-  /// A line of `brief`, or of `speak` outside a live talk, sent with no spoken words though the conversion leaves
-  /// words the voice cannot read.
+  /// A line of `brief` or `speak` sent with no spoken words though the conversion leaves a word read two ways, or,
+  /// outside a live talk, words the voice cannot read.
   #[error(
     "the voice cannot read {words}: write the whole line in `spoken` as it is said, those words as they sound in \
-     the line's language, and call again"
+     the line's language and a word named with two readings as the one the sentence means, and call again"
   )]
   SpeakUnread { words: String },
   /// `brief` asked for a summary in a notice round whose account hears every line whole.

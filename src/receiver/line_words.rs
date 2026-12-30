@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use crate::{Fault, now_ms, one, run};
 
 // Raised where words made under earlier rules are not to be said again; their rows stay.
-const RULES_EDITION: u8 = 2;
+const RULES_EDITION: u8 = 3;
 
 /// What tells one text said in one language, under the rules now held, from another.
 pub fn said_hash(language: Option<Language>, text: &str) -> String {

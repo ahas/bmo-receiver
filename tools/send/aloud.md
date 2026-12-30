@@ -29,14 +29,19 @@ language:
 2. Where `text` holds no word the voice may not read (a foreign name, a code, an address, a path), send no `spoken`
    unless it takes a hesitation.
 3. Where it holds one, and a memory tells you a way to see the conversion first, use that before you send, and send
-   no `spoken` where it leaves no word unread.
-4. Only where a word is left unread, write the whole line as `spoken`: those words as they sound, in the letters of
-   the line's language, and everything else as the conversion says it. Where you saw the converted line, change only
-   the unread words in it. `speak` checks `spoken` when it is called, and a refusal names the word to mend.
+   no `spoken` where it leaves no word unread and none with two readings.
+4. Only where a word is left unread or with two readings, write the whole line as `spoken`: those words as they
+   sound, in the letters of the line's language, and everything else as the conversion says it. Where you saw the
+   converted line, change only those words in it. `speak` checks `spoken` when it is called, and a refusal names the
+   word to mend.
+
+Some figures can be said in two ways, and only what the sentence means tells which. Where `text` holds one, send
+`spoken` with the first call, that figure written in words as the sentence means it. This holds in a live talk too:
+such a line with no `spoken` is refused, naming both readings.
 
 A briefing, and a voice note outside a live talk, sent with no `spoken` while the conversion leaves a word the
 voice cannot read is refused, naming every such word. In a live talk such a line is said as the conversion made it,
-left words and all, so a line you did not look at is never refused for them there.
+those words and all; only a figure with two readings is refused there.
 
 ### The line's language
 
@@ -74,7 +79,7 @@ at once, in the room `chat` names.
   link. Write names and numbers as you would write them for the eye; the voice engine's mechanical conversion reads
   them for the ear.
 - `spoken`: the words the voice says in place of `text`; default: none, said as the conversion makes them. Only
-  where the conversion left a word it could not read (see "Sending the words"). A line you truly hesitate over takes
+  where the conversion left a word it could not read or a figure has two readings (see "Sending the words"). A line you truly hesitate over takes
   one too (see "A hesitation").
 - `language`: the language the words are said in (see "The line's language"). Name it wherever it is not the
   language of the conversation.
@@ -101,7 +106,7 @@ at once, in the room `chat` names.
 
 1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
    "spoken": "<the spoken words>", "laughs": [], "cries": [], "emotion": "<one of the set>"}'`; leave `spoken` out where the
-   conversion left nothing and you do not hesitate, and add `language` for a language other than the conversation's.
+   conversion left nothing, no figure has two readings and you do not hesitate, and add `language` for a language other than the conversation's.
 2. The answer says the note went out, and under which message number. In a room whose own road is the record it comes as soon
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
    send them again.
@@ -140,7 +145,7 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 | `what is said aloud here is in <language>, and this is not ...` | Write `spoken` in that language. A translation that was asked for or a quoted original goes in `asIs`. |
 | `what goes out here is written in <language> ...` | Write `text` in that language; `asIs` and backticks as above. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send no `spoken` or answer in writing. |
-| `the voice cannot read ...` | Write the whole line in `spoken`, the words it names as they sound in the line's language, and call again. |
+| `the voice cannot read ...` | Write the whole line in `spoken`, the words it names as they sound in the line's language, one named with two readings as the sentence means it, and call again. |
 | `<emotion> is not an emotion an answer is said with; name one of ...` | Call again with one of the emotions it names, or with none. |
 | `<agent> has no voice of its own ...`, `no voice engine is named ...` | Answer in writing, and say plainly that your voice is not available. |
 | `the road <road> does not perform ...` | This road carries no voice note. Answer in writing, and say plainly that this road does not carry your voice. |
@@ -227,7 +232,7 @@ is kept.
 | `the spoken words hold ...` and other sentences about the spoken words | Mend the word the sentence names, or write it in the language's own letters, and call again. |
 | `no engine of the voice <name> can sound the language <tag>` | Say plainly that your voice does not speak that language; no briefing is made. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone. |
-| `the voice cannot read ...` | Write the whole briefing in `spoken`, the words it names as they sound in the line's language, and call again. |
+| `the voice cannot read ...` | Write the whole briefing in `spoken`, the words it names as they sound in the line's language, one named with two readings as the sentence means it, and call again. |
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as `text` holds it, or drop it. |
 | `the voice engine did not take the briefing: ...` naming nothing to say | `text` is only laughter or crying. Write the sentences the voice reads aloud. |

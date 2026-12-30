@@ -18,7 +18,7 @@ use axum::http::StatusCode;
 use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::briefing::{
-  SWITCH, choose_whole, cut, line_opening, make_ahead, reading, speak_summary, spoken_words,
+  SWITCH, Unread, choose_whole, cut, line_opening, make_ahead, reading, speak_summary, spoken_words,
 };
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::live::{Spans, Talk};
@@ -30,7 +30,7 @@ use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Context, Inbound};
 use bmo_receiver::roads::providers::{self, SaidBy};
 use bmo_receiver::routes::routes;
-use receiver_codes::SendRefusal;
+use receiver_codes::{SendRefusal, VoiceRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::speech::{BriefingAlert, NewBriefing};
@@ -3364,4 +3364,128 @@ async fn words_kept_under_the_earlier_rules_are_made_anew_and_their_row_stands()
     scratch.texts(r#"SELECT "words" FROM "spoken_line_words" ORDER BY "at""#).await,
     ["Stale words.", "Disk one is full."]
   );
+}
+
+// A line holding one word read two ways, under made-up readings.
+async fn two_way_line(scratch: &Scratch) -> Front {
+  let front = stood(scratch, OWNER).await;
+  let voice = &front.standing.voice;
+
+  front.standing.agency.registering(vec![voiced(Some(VOICE))]);
+  line(scratch, 11, Some(AGENT), "Agent A").await;
+  scratch
+    .run(r#"UPDATE "messages" SET "text" = 'Zed 4qa.' WHERE "message_id" = 11"#, vec![])
+    .await;
+  *voice.unread.lock().unwrap() = vec!["4qa".to_owned()];
+  voice
+    .readings
+    .lock()
+    .unwrap()
+    .insert("4qa".to_owned(), vec!["foru".to_owned(), "vieru".to_owned()]);
+
+  front
+}
+
+#[tokio::test]
+async fn a_press_waits_past_its_bound_for_the_readings_and_is_never_given_the_written_word() {
+  let scratch = Scratch::new().await;
+  let front = two_way_line(&scratch).await;
+  let agency = &front.standing.agency;
+  let hurried = front.standing.receiver.clone().button_wording_within(Duration::from_millis(10));
+
+  agency.picks.lock().unwrap().push_back("1. vieru".to_owned());
+  agency.picker_held.send_replace(true);
+
+  let press = spoken_words(&hurried, ROOM, 11);
+
+  tokio::pin!(press);
+
+  assert!(tokio::time::timeout(Duration::from_millis(300), &mut press).await.is_err());
+  agency.picker_held.send_replace(false);
+
+  assert_eq!(press.await.expect("the picked words").text, "Zed vieru.");
+}
+
+#[tokio::test]
+async fn words_with_a_reading_open_are_refused_as_undecided_and_not_kept() {
+  let scratch = Scratch::new().await;
+  let front = two_way_line(&scratch).await;
+  let agency = &front.standing.agency;
+  let undecided = (StatusCode::BAD_GATEWAY, Some("undecided"));
+
+  agency.picker_held.send_replace(true);
+
+  let hurried = front
+    .standing
+    .receiver
+    .clone()
+    .button_wording_within(Duration::from_millis(10))
+    .settling_words_within(Duration::from_millis(100));
+  let late = spoken_words(&hurried, ROOM, 11).await;
+
+  assert!(matches!(late, Err(Unread::Refused(VoiceRefusal::Undecided))), "{late:?}");
+  agency.picker_held.send_replace(false);
+
+  for road in ["spoken-words", "reading"] {
+    let (status, answer) = post(&front, &format!("/rooms/{ROOM}/messages/11/{road}"), json!({})).await;
+
+    assert_eq!((status, answer["code"].as_str()), undecided, "{road}: {answer}");
+  }
+
+  assert!(front.standing.voice.briefed().is_empty());
+  assert!(scratch.texts(r#"SELECT "words" FROM "spoken_line_words""#).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_summary_with_a_reading_open_is_not_handed_to_the_engine() {
+  let scratch = Scratch::new().await;
+  let front = two_way_line(&scratch).await;
+  let summarise = |text: &'static str| speak_summary(&front.standing.receiver, AGENT, ROOM, 11, text, None);
+
+  summarise("Zed 4qa.").await;
+  until("the reading asked twice", || front.standing.agency.picked.lock().unwrap().len() == 2).await;
+  summarise("All done.").await;
+  until("the other summary taken", || !front.standing.voice.briefed().is_empty()).await;
+
+  let briefed = front.standing.voice.briefed();
+
+  assert_eq!(briefed.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["All done."]);
+}
+
+#[tokio::test]
+async fn a_word_read_two_ways_is_refused_in_and_out_of_a_live_talk_and_other_unread_words_pass_there() {
+  const TWO_WAYS: &str = "Zed 4qa and 4qa.";
+  const UNREAD: &str = "The v1.2.3 build is out.";
+
+  let owner = speaking_round().await;
+  let voice = &owner.standing.voice;
+  let refusal = SendRefusal::SpeakUnread {
+    words: "4qa (foru / vieru)".to_owned(),
+  };
+
+  // Readable to the engine, as a figure left with two readings may be.
+  *voice.left_readable.lock().unwrap() = vec!["4qa".to_owned(), "4qa".to_owned()];
+  voice
+    .readings
+    .lock()
+    .unwrap()
+    .insert("4qa".to_owned(), vec!["foru".to_owned(), "vieru".to_owned()]);
+  *voice.unread.lock().unwrap() = vec!["v1.2.3".to_owned()];
+
+  let refused = sent(&owner, OWNER, speak(TWO_WAYS, None)).await;
+
+  assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+
+  talks_in(&owner.standing, OWNER, AGENT);
+
+  let refused = sent(&owner, OWNER, speak(TWO_WAYS, None)).await;
+
+  assert_eq!(refused["refusal"], json!(refusal.to_string()), "{refused}");
+  assert!(speeches(&owner).is_empty());
+
+  let heard = sent(&owner, OWNER, speak(UNREAD, None)).await;
+
+  assert!(heard.get("refusal").is_none(), "{heard}");
+  until("the speech taken", || speeches(&owner).len() == 1).await;
+  owner.session.let_go();
 }

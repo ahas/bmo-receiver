@@ -28,6 +28,10 @@ aloud_made_within_ms = 120000
 # worded, the rest as written.
 button_within_ms = 20000
 
+# How long after its asking a text is still waited for while a word of it read two ways has no reading picked, past
+# the bounds above, before it is refused and not read, in milliseconds.
+settled_within_ms = 45000
+
 # How many days after a sound button was pressed in a room the words of each new line there that no agent wrote a
 # script for are made ahead (docs/voiced-notices.md, 「The words a text is said in」).
 made_ahead_days = 14
@@ -37,7 +41,8 @@ made_ahead_days = 14
 # with words already said aloud and with a second asking over an answer. A word the voice cannot read is named as
 # `shaped_word` writes it where it holds figures, each run of its letters as `sounded_letters`. `readings_note`
 # names the figures the engine reads two ways. `changed_note` goes with a second asking over the text, where an
-# answer did not keep its figures or item numbers (`{words}`). `polite_note` or `casual_note` goes with every
+# answer did not keep its figures or item numbers (`{words}`). `pick_note` goes alone with a text whose words the
+# engine reads two ways (`{words}`), to have the reading of each picked. `polite_note` or `casual_note` goes with every
 # asking over a text whose sentences all close one way, and `speech_note` with a second asking over the text where
 # an answer changed that, dropped a closing word or repeated a sentence (`{words}`).
 figures_note = "Figures: every figure stays in digits as the text writes it, one joined to letters too. Of such a word only the letters are written as they sound, a space between them and the figure where the letters come first: 24TB is 24 and the unit's name, H2.1 is the letter's name, a space and 2.1."
@@ -47,6 +52,7 @@ shaped_word = "{word} becomes {shape}"
 sounded_letters = "<{letters} as it sounds>"
 readings_note = "Each of these figures has two readings: {words}. Write the one the sentence means."
 changed_note = "An earlier answer did not keep these as the text writes them: {words}. Keep the value of every figure of the text and every item number, and add none the text does not hold."
+pick_note = "This run writes no text to be said. Some words of the text are read in two ways, and only what the sentence means tells which. Here they are in the order they stand in the text, each with both readings:\n{words}\nFor each of them, weigh what it means where it stands. Answer with one line for each, in that order: its number, a space and the reading meant, copied from the two. Write nothing else."
 
 polite_note = "Every sentence of the text is in polite speech, so every sentence you say is, one made from a heading, a table or a list too."
 casual_note = "Every sentence of the text is in casual speech, so every sentence you say is, one made from a heading, a table or a list too."

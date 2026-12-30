@@ -32,7 +32,7 @@
       "type": "string"
     },
     "spoken": {
-      "description": "The words the voice says in place of `text`. Only where the conversion of `text` leaves a word unread: the\nwhole briefing, that word as it sounds in the letters of the line's language.",
+      "description": "The words the voice says in place of `text`. Only where the conversion of `text` leaves a word unread, or a\nfigure can be said in two ways: the whole briefing, that word as it sounds in the letters of the line's language, the\nfigure as the sentence means it.",
       "type": [
         "string",
         "null"

@@ -1,6 +1,7 @@
 //! The stand-in for the agency.
 
 use super::*;
+use receiver_policy::voice_briefing::VOICE_BRIEFING;
 
 /// The default answerer as the stand-in agency registers it where a test registers it not: holding each stand-in
 /// chat service's own account.
@@ -169,6 +170,12 @@ pub struct StandInAgency {
   pub narrator_held: tokio::sync::watch::Sender<bool>,
   /// A text holding it is never answered, where a test sets one.
   pub narrator_stuck_on: Mutex<Option<String>>,
+  /// Every asking for the readings of a text's two-way words, in order.
+  pub picked: Mutex<Vec<Narration>>,
+  /// What those askings are answered, in the order asked; with none left as an agency that is down.
+  pub picks: Mutex<std::collections::VecDeque<String>>,
+  /// While it holds true, every asking for readings waits to be answered.
+  pub picker_held: tokio::sync::watch::Sender<bool>,
   // Every session it was asked to end, in order.
   pub ends: Mutex<Vec<String>>,
   /// The events it keeps, as its page of kept events answers them.
@@ -252,6 +259,9 @@ impl StandInAgency {
       narrations: Mutex::default(),
       narrator_held: Default::default(),
       narrator_stuck_on: Mutex::default(),
+      picked: Mutex::default(),
+      picks: Mutex::default(),
+      picker_held: Default::default(),
       ends: Mutex::default(),
       kept: Mutex::default(),
       streams: Mutex::default(),
@@ -414,12 +424,30 @@ impl Agency for StandInAgency {
     note: &'a str,
     owner: Option<i64>,
   ) -> BoxFuture<'a, Answer<String>> {
-    self.narrated.lock().unwrap().push(Narration {
+    let asked = Narration {
       language: language.to_owned(),
       text: text.to_owned(),
       note: note.to_owned(),
       owner,
-    });
+    };
+
+    if VOICE_BRIEFING.pick_note.lines().next().is_some_and(|opening| note.starts_with(opening)) {
+      self.picked.lock().unwrap().push(asked);
+      let mut held = self.picker_held.subscribe();
+
+      return Box::pin(async move {
+        // Its sender is this stand-in's own, which outlives the ask.
+        let _ = held.wait_for(|held| !held).await;
+        let answer = self.picks.lock().unwrap().pop_front();
+
+        match answer {
+          Some(answer) => Ok(answer),
+          None => agency_down("translation-runs").await,
+        }
+      });
+    }
+
+    self.narrated.lock().unwrap().push(asked);
 
     let mut held = self.narrator_held.subscribe();
     let stuck = self.narrator_stuck_on.lock().unwrap().as_ref().is_some_and(|on| text.contains(on));

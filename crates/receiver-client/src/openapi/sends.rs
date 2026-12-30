@@ -491,6 +491,7 @@ pub(super) fn add(document: &mut Document) {
       "not-found",
       "voiceless",
       "untranslated",
+      "undecided",
       "unreachable",
       "private-room",
       "upstream-failed"
@@ -515,6 +516,7 @@ pub(super) fn add(document: &mut Document) {
       "bad-request",
       "not-found",
       "voiceless",
+      "undecided",
       "unreachable",
       "private-room",
       "upstream-failed"

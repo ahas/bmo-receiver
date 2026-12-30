@@ -9,8 +9,10 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use receiver_ports::speech::SpeechEngine;
 use room_calls::output_language::Language;
+use tokio::time::Instant;
 
-use super::aloud::{Draft, Unsaid, worded};
+use super::aloud::{Unsaid, worded};
+use super::draft::Draft;
 use crate::Fault;
 use crate::receiver::{Receiver, line_words};
 
@@ -31,21 +33,34 @@ type Key = (i64, i64, String);
 #[derive(Clone)]
 pub struct Making {
   draft: Draft,
-  made: Shared<BoxFuture<'static, String>>,
+  made: Shared<BoxFuture<'static, Option<String>>>,
 }
 
 impl Making {
-  /// The words once the work has ended.
-  pub async fn made(&self) -> String {
+  /// The words once the work has ended; none where a reading stayed open.
+  pub async fn made(&self) -> Option<String> {
     self.made.clone().await
   }
 
-  /// The words the work came to within `bound`, else as far as it has got.
-  pub async fn within(&self, bound: Duration) -> String {
-    tokio::time::timeout(bound, self.made()).await.unwrap_or_else(|_| {
-      eprintln!("words took too long: they are taken as far as they are worded");
-      self.draft.text()
-    })
+  /// The words the work came to within `bound`, else as far as it has got. Where a reading is open then, they are
+  /// waited for until `settled_within` of this asking; none where it is open still.
+  pub async fn within(&self, bound: Duration, settled_within: Duration) -> Option<String> {
+    let asked = Instant::now();
+
+    if let Ok(words) = tokio::time::timeout(bound, self.made()).await {
+      return words;
+    }
+
+    eprintln!("words took too long: they are taken as far as they are worded, once no reading is open");
+
+    let settled = async {
+      tokio::select! {
+        words = self.made() => words,
+        words = self.draft.settled() => Some(words),
+      }
+    };
+
+    tokio::time::timeout_at(asked + settled_within, settled).await.unwrap_or_default()
   }
 }
 
@@ -98,7 +113,7 @@ pub fn making(
     .or_insert_with(|| {
       let works = works.clone();
       let receiver = receiver.clone();
-      let draft = Draft::new(&to_say.text);
+      let draft = Draft::default();
       let so_far = draft.clone();
       let task = tokio::spawn(async move {
         // Built in the task, so one dropped unpolled never takes the lock this spawn is made under.
@@ -123,12 +138,12 @@ async fn kept_or_made(
   line: (i64, i64),
   to_say: &ToSay,
   draft: &Draft,
-) -> String {
+) -> Option<String> {
   let kept = || line_words::kept(receiver.db(), line, to_say.language, &to_say.text);
   let unkept = |why: Fault| eprintln!("chat {}: the words of line {} are not kept: {why}", line.0, line.1);
 
   match kept().await {
-    Ok(Some(words)) => return words,
+    Ok(Some(words)) => return Some(words),
     Ok(None) => {}
     Err(why) => unkept(why),
   }
@@ -143,16 +158,17 @@ async fn kept_or_made(
     voice: &to_say.voice,
   };
 
-  if !worded(receiver, engine, unsaid, draft).await {
-    return draft.text();
-  }
+  let whole = worded(receiver, engine, unsaid, draft).await;
+  let made = draft.text()?;
 
-  let made = draft.text();
+  if !whole {
+    return Some(made);
+  }
 
   if let Err(why) = line_words::keep(receiver.db(), line, to_say.language, &to_say.text, &made).await {
     unkept(why);
   }
 
   // Another road may have kept its own meanwhile, and that one stands.
-  kept().await.ok().flatten().unwrap_or(made)
+  Some(kept().await.ok().flatten().unwrap_or(made))
 }

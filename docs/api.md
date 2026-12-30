@@ -1133,8 +1133,9 @@ it for every server; the owner cannot be taken out.
 - **A line's spoken words** are for a caller that makes the sound itself: those the voice engine kept of the
   line's own speech, else what its sound said or its written words worded for the ear (`docs/voiced-notices.md`,
   「The words a text is said in」). It is refused as a line's full reading is, `untranslated` aside: nothing is
-  translated. Words not made within `button_within_ms` are answered as the line is written, and their making goes on,
-  so a later ask answers them.
+  translated. Words not made within `button_within_ms` are answered as far as they are worded, and their making goes
+  on, so a later ask answers them. While a word read two ways has no reading picked, the answer waits for it up to
+  `settled_within_ms`, and then is 502 `undecided`.
 - **An account's choice** is its own, `summary` until it chooses; any other value of `reading`, or an account that
   is no number, is refused 400 `bad-request`.
 - **The switches** are the whole briefing's and whether a summary plays by itself (`docs/voiced-notices.md`, 「The
@@ -1148,11 +1149,12 @@ it for every server; the owner cannot be taken out.
   as it stands there, whichever way `on` stands. A reading standing is answered at once, with the engine's
   `briefingId` and `making` while the engine speaks it, or `ready` once it can be heard. One made anew answers
   once its words are worded for the ear (`docs/voiced-notices.md`, 「The words a text is said in」), which takes
-  at most `aloud_within_ms` beside any translation; no round writes a script. A line that holds nothing
+  at most `aloud_within_ms` beside any translation, or `settled_within_ms` while a reading is open; no round writes a script. A line that holds nothing
   to say answers `silent` with no `briefingId`. It is refused 409
   `voiceless` where the line's agent has no voice, 404 `not-found` where the message is no agent's line with
   words, 502 `unreachable` where no voice engine is configured or the engine did not answer, and 502 `untranslated`
-  where the line could not be put into the agent's briefing language. The sound is
+  where the line could not be put into the agent's briefing language, and 502 `undecided` where a word of it read two
+  ways has no reading picked. The sound is
   the engine's: the console reads it there by the briefing's id. Making one writes a briefing the engine keeps
   for the room in the line's room, so another account's ask in a private room is refused 403 `private-room`.
 

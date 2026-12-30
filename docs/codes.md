@@ -75,6 +75,7 @@ family. No code carries a sentence in a room's language.
 | `one-switch` | 400 | | a switch asked with no switch or no value |
 | `unreachable` | 502 | `reason` | no voice engine is configured, or the engine did not take the briefing |
 | `untranslated` | 502 | `language` | a line's full reading was not made: it could not be put into its agent's briefing language |
+| `undecided` | 502 | | a line is not read: a word of it has two readings and none was picked in time |
 
 ### RoomRemovalRefusal
 
@@ -118,7 +119,7 @@ family. No code carries a sentence in a room's language.
 | `speak-emotion` | 400 | `emotion`, `emotions` | `speak` named an emotion outside the set an answer is said with |
 | `speak-voiceless` | 409 | `agent` | `speak` was asked by an agent whose registration names no voice |
 | `speak-no-engine` | 409 | | `speak` was asked where no voice engine is named |
-| `speak-unread` | 422 | `words` | a line of `brief`, or of `speak` outside a live talk, sent with no `spoken` words though the engine's conversion leaves `words` the voice cannot read |
+| `speak-unread` | 422 | `words` | a line of `brief` or `speak` sent with no `spoken` words though the engine's conversion leaves `words` with two readings, or, outside a live talk, ones the voice cannot read |
 | `speak-unconverted` | 422 | `found` | the voice engine's check refused a line of `speak` or `brief`, with or without `spoken` words, `found` the engine's sentence saying what to mend |
 | `brief-emotion` | 400 | `emotion`, `emotions` | `brief` named an emotion outside the set a briefing is said with |
 | `brief-voiceless` | 409 | `agent` | `brief` was asked by an agent whose registration names no voice |

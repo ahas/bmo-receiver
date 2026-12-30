@@ -1,11 +1,11 @@
 //! The words a text is said in (docs/voiced-notices.md, 「The words a text is said in」): a text written for the eye
 //! asked of the agency's narrator in the writing rules of the `speak` and `brief` manual with the letters the engine
 //! cannot read named, and asked once more where the answer still cannot stand. No answer is kept whose figures or
-//! speech level are not the text's, and a part that can be said as written is not asked at all.
+//! speech level are not the text's, and a part that can be said as written is not asked at all. A word the engine
+//! reads two ways has its reading picked beside the narration.
 
 use std::collections::HashSet;
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::join_all;
@@ -18,8 +18,10 @@ use room_calls::writing::{main_writing, writing};
 use unicode_script::Script;
 
 use super::briefing::cut;
+use super::draft::Draft;
 use super::output_language::{converted, of_line};
 use super::speech_kept::{level_of, markup, speech_faults};
+use super::two_ways::{beside_pick, examined, one_way, put, stems};
 use crate::accounts::{Concerned, concerned_with};
 use crate::receiver::Receiver;
 
@@ -70,34 +72,9 @@ fn told_of(conversion: &Conversion) -> impl Iterator<Item = &LeftWord> {
   conversion.left.iter().filter(|left| left.unread || !left.readings.is_empty())
 }
 
-/// The words a text has come to so far, part by part, which whoever stops waiting for the rest is answered with.
-#[derive(Debug, Clone)]
-pub struct Draft(Arc<Mutex<Vec<String>>>);
-
-impl Draft {
-  pub fn new(text: &str) -> Self {
-    Self(Arc::new(Mutex::new(vec![text.to_owned()])))
-  }
-
-  pub fn text(&self) -> String {
-    self.parts().concat()
-  }
-
-  fn parts(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
-    self.0.lock().unwrap_or_else(PoisonError::into_inner)
-  }
-
-  // A part's words replaced, the white space around them kept.
-  fn put(&self, at: usize, words: &str) {
-    let part = &mut self.parts()[at];
-    let lead = part.len() - part.trim_start().len();
-    let tail = part.trim_end().len();
-    *part = format!("{}{words}{}", &part[..lead], &part[tail..]);
-  }
-}
-
 /// The text the engine is to be handed for `unsaid`, put into `draft` part by part; whether every part of it was
-/// worded, so it is worth keeping. A part no answer came for within the bound of the work stands as it was written.
+/// worded and no reading is open, so it is worth keeping. A part no answer came for within the bound of the work
+/// stands as it was written, its picked readings in it.
 pub async fn worded(
   receiver: &Receiver,
   engine: &dyn SpeechEngine,
@@ -109,38 +86,51 @@ pub async fn worded(
     Concerned::Administrator => None,
   };
   let parts: Vec<String> = cut(unsaid.text, PART).into_iter().map(str::to_owned).collect();
-
-  draft.parts().clone_from(&parts);
-
   let marked = markup(unsaid.text);
   let work = async {
     // The level is the whole text's; a text of one part reads it off that part.
-    let level = if parts.len() > 1 {
+    let level = async {
+      if parts.len() == 1 {
+        return None;
+      }
+
       match read(receiver, engine, unsaid, unsaid.text).await {
         Reading::Read { closings, .. } => Some(level_of(&closings)),
         _ => Some(None),
       }
-    } else {
-      None
     };
+    let readings = join_all(parts.iter().map(|part| async move {
+      match part.trim() {
+        "" => None,
+        said => Some(read(receiver, engine, unsaid, said).await),
+      }
+    }));
+    let (level, readings) = tokio::join!(level, readings);
+    draft.examined(examined(receiver, engine, unsaid, &parts, &readings).await);
+
     let mut end = 0;
-    let works = parts.iter().enumerate().filter_map(|(at, part)| {
+    let works = parts.iter().zip(readings).enumerate().filter_map(|(at, (part, reading))| {
       let start = end;
 
       end += part.len();
 
       let plain = !part.contains("://") && !marked.iter().any(|mark| mark.start < end && start < mark.end);
-      let whole = Whole { level, plain };
 
-      (!part.trim().is_empty())
-        .then(|| word(receiver, engine, unsaid, owner, part.trim(), whole, (draft, at)))
+      reading.map(|reading| {
+        let known = Known {
+          level,
+          plain,
+          reading,
+        };
+
+        word(receiver, engine, unsaid, owner, part.trim(), known, (draft, at))
+      })
     });
-
-    join_all(works).await
+    beside_pick(receiver, unsaid, owner, draft, join_all(works)).await
   };
 
   match tokio::time::timeout(Duration::from_millis(VOICE_BRIEFING.aloud_made_within_ms), work).await {
-    Ok(parts) => parts.into_iter().all(|whole| whole),
+    Ok(parts) => parts.into_iter().all(|whole| whole) && draft.text().is_some(),
     Err(_) => {
       eprintln!("a line of {} is said as far as it was worded: the bound passed", unsaid.agent);
       false
@@ -148,17 +138,18 @@ pub async fn worded(
   }
 }
 
-// What the whole text tells of one of its parts.
-#[derive(Clone, Copy)]
-struct Whole {
+// What is known of a part before it is worded.
+struct Known {
   // The speech level of the whole text, where it was read apart from the part.
   level: Option<Option<bool>>,
   // Whether the part holds no markup or address.
   plain: bool,
+  // What the engine made of the part as written.
+  reading: Reading,
 }
 
 // What the engine makes of a text before or after it is narrated, `left` being the words the narrator is told of.
-enum Reading {
+pub(super) enum Reading {
   Read {
     left: Vec<LeftWord>,
     closings: Vec<Closing>,
@@ -166,7 +157,12 @@ enum Reading {
   Unchecked,
 }
 
-async fn read(receiver: &Receiver, engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Reading {
+pub(super) async fn read(
+  receiver: &Receiver,
+  engine: &dyn SpeechEngine,
+  unsaid: Unsaid<'_>,
+  text: &str,
+) -> Reading {
   let named = of_line(receiver, unsaid.agent, unsaid.chat_id, unsaid.said, unsaid.language, text);
   let inferred = named.as_ref().is_some_and(|one| one.inferred);
   let mut asked = NewConversion {
@@ -233,14 +229,14 @@ async fn word(
   unsaid: Unsaid<'_>,
   owner: Option<i64>,
   written: &str,
-  whole: Whole,
+  known: Known,
   (draft, at): (&Draft, usize),
 ) -> bool {
   // Words already said aloud are not held to the shape of their item numbers.
   let numbered = if unsaid.spoken { vec![] } else { items(written) };
-  let (mend, left, closings) = match read(receiver, engine, unsaid, written).await {
+  let (mend, left, closings) = match known.reading {
     Reading::Read { left, closings } => {
-      if !unsaid.spoken && whole.plain && sayable(written, &numbered, &left) {
+      if !unsaid.spoken && known.plain && sayable(written, &numbered, &left) {
         return true;
       }
 
@@ -249,18 +245,19 @@ async fn word(
       } else {
         &VOICE_BRIEFING.first_unread_note
       };
-      let mend = mending(written, &numbered, &left, note);
-
-      if mend.is_none() && unsaid.spoken {
+      // A two-way word alone has its reading picked, not its sentence written again.
+      if unsaid.spoken && mending(written, &numbered, &one_way(&left), note).is_none() {
         return true;
       }
+
+      let mend = mending(written, &numbered, &left, note);
 
       (mend, left, closings)
     }
     Reading::Unchecked if unsaid.spoken => return false,
     Reading::Unchecked => (None, vec![], vec![]),
   };
-  let level = whole.level.unwrap_or_else(|| level_of(&closings));
+  let level = known.level.unwrap_or_else(|| level_of(&closings));
   let held = Held {
     written,
     numbered,
@@ -279,7 +276,7 @@ async fn word(
     let can_stand = off.holds_the_text() && held.judged(&taken);
 
     if can_stand {
-      draft.put(at, &answer);
+      put(receiver, engine, unsaid, (draft, at), &answer, &taken).await;
     }
 
     let mut note = note;
@@ -295,16 +292,18 @@ async fn word(
 
     let mut again = narrate(receiver, unsaid, owner, written, &note).await;
 
-    if let Some(said) = &again {
-      let taken = read(receiver, engine, unsaid, said).await;
+    let mut taken_again = Reading::Unchecked;
 
-      if !(held.judged(&taken) && held.strayed(said, &taken).holds_the_text()) {
+    if let Some(said) = &again {
+      taken_again = read(receiver, engine, unsaid, said).await;
+
+      if !(held.judged(&taken_again) && held.strayed(said, &taken_again).holds_the_text()) {
         again = None;
       }
     }
 
     if let Some(again) = &again {
-      draft.put(at, again);
+      put(receiver, engine, unsaid, (draft, at), again, &taken_again).await;
     } else if !can_stand {
       eprintln!(
         "a line of {} is not worded for the ear: the answer's figures or speech are not the text's",
@@ -317,13 +316,13 @@ async fn word(
   }
 
   if held.judged(&taken) {
-    draft.put(at, &answer);
+    put(receiver, engine, unsaid, (draft, at), &answer, &taken).await;
   }
 
   let (mend, answer_stands) = match taken {
     Reading::Read { left: unread, .. } => {
-      // A figure left in digits is the engine's to read; only letters are asked again.
-      let letters: Vec<LeftWord> = unread.into_iter().filter(|word| word.readings.is_empty()).collect();
+      // A figure left in digits takes its picked reading; only letters are asked again.
+      let letters = one_way(&unread);
       let Some(mend) = mending(&answer, &held.numbered, &letters, &VOICE_BRIEFING.unread_note) else {
         return true;
       };
@@ -337,7 +336,7 @@ async fn word(
     let taken = read(receiver, engine, unsaid, &again).await;
 
     if held.judged(&taken) && held.strayed(&again, &taken).is_nothing() {
-      draft.put(at, &again);
+      put(receiver, engine, unsaid, (draft, at), &again, &taken).await;
       return true;
     }
   }
@@ -345,11 +344,12 @@ async fn word(
   answer_stands
 }
 
-// Whether a part with no markup can be said as it is written: no word outside its item numbers is unread.
+// Whether a part with no markup can be said as it is written: no word outside its item numbers is unread, a
+// two-way one aside.
 fn sayable(written: &str, numbered: &[String], left: &[LeftWord]) -> bool {
   let rest = outside(written, numbered);
 
-  !left.iter().any(|word| rest.contains(word.written.as_str()))
+  !left.iter().any(|word| word.readings.is_empty() && rest.contains(word.written.as_str()))
 }
 
 // A text with its item numbers taken out.
@@ -487,12 +487,12 @@ fn same_language(held: Option<Language>, text: &str, answer: &str, closings: &st
   }
 }
 
-fn digits(text: &str) -> Vec<String> {
+pub(super) fn digits(text: &str) -> Vec<String> {
   figures(text).into_iter().map(|figure| figure.digits).collect()
 }
 
 // The words of a text, a link's label parted from its address.
-fn words(text: &str) -> impl Iterator<Item = &str> {
+pub(super) fn words(text: &str) -> impl Iterator<Item = &str> {
   text.split_whitespace().flat_map(|word| word.split("]("))
 }
 
@@ -554,16 +554,15 @@ fn strayed(text: &str, answer: &str, numbered: &[String], left: &[LeftWord]) -> 
   }
 
   let mut spoken = Spoken::new(answer);
-  let mut two_ways: Vec<(Vec<String>, &[String])> = left
+  let mut two_ways: Vec<(Vec<String>, Vec<String>)> = left
     .iter()
     .filter(|word| !word.readings.is_empty())
-    .map(|word| (digits(&word.written), word.readings.as_slice()))
+    .map(|word| (digits(&word.written), stems(&word.readings)))
     .collect();
-  let readings: HashSet<&str> =
-    two_ways.iter().flat_map(|(_, readings)| readings.iter()).map(String::as_str).collect();
+  let readings: HashSet<String> = two_ways.iter().flat_map(|(_, readings)| readings.clone()).collect();
 
   // A reading the text already says in words of its own covers no figure.
-  for reading in readings {
+  for reading in &readings {
     let mut own = Spoken::new(text);
 
     while own.take(reading) && spoken.take(reading) {}

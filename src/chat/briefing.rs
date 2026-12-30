@@ -396,7 +396,8 @@ pub async fn speak_summary(
     };
 
     match ear_words(&receiver, &engine, (chat_id, message_id), to_say).await {
-      Ok(text) => {
+      Ok(None) => eprintln!("notice round in {chat_id}: no summary is spoken: a reading is open"),
+      Ok(Some(text)) => {
         let briefing = NewBriefing {
           title,
           emotion,
@@ -436,18 +437,20 @@ async fn said_as_speech(
 }
 
 // The words a line nobody scripted is read in: put into the briefing language where it is not in it, then worded
-// for the ear.
+// for the ear; none where a reading stayed open.
 async fn ear_words(
   receiver: &Receiver,
   engine: &Arc<dyn SpeechEngine>,
   line: (i64, i64),
   mut to_say: ToSay,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
   if let Some(language) = to_say.language {
     to_say.text = translated(receiver, language, &to_say.text).await?;
   }
 
-  Ok(making(receiver, engine.clone(), line, to_say).within(receiver.aloud_within()).await)
+  let making = making(receiver, engine.clone(), line, to_say);
+
+  Ok(making.within(receiver.aloud_within(), receiver.settled_within()).await)
 }
 
 // Each line read whole from its own words, one after another so their order holds, behind the round's end; a line
@@ -493,7 +496,11 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
         voice: voice.clone(),
       };
       let text = match ear_words(&receiver, &engine, (chat_id, message_id), to_say).await {
-        Ok(text) => text,
+        Ok(Some(text)) => text,
+        Ok(None) => {
+          eprintln!("notice round in {chat_id}: message {message_id} is not read: a reading is open");
+          continue;
+        }
         Err(why) => {
           eprintln!("notice round in {chat_id}: message {message_id} is not read: {why}");
           continue;
@@ -817,7 +824,10 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
 
       mark_asked(receiver, &making, (chat_id, message_id), &to_say);
 
-      making.within(receiver.button_within()).await
+      making
+        .within(receiver.button_within(), receiver.settled_within())
+        .await
+        .ok_or(Unread::Refused(VoiceRefusal::Undecided))?
     }
   };
 
@@ -910,7 +920,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
     language,
     voice: voice.clone(),
   };
-  // Only a translation fails: a line not worded for the ear is read as it stands.
+  // A line not worded for the ear is read as it stands; only a translation or an open reading stops it.
   let text = ear_words(receiver, &engine, (chat_id, message_id), to_say).await.map_err(|why| {
     eprintln!("chat {chat_id}: message {message_id} is not read: {why}");
 
@@ -918,6 +928,7 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
       language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
     })
   })?;
+  let text = text.ok_or(Unread::Refused(VoiceRefusal::Undecided))?;
   let line = (text.as_str(), voice.as_str());
   let named =
     named_to(receiver, engine.as_ref(), (&agent, chat_id), stated.as_deref(), language, line).await;

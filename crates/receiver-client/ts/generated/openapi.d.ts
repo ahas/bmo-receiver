@@ -9265,7 +9265,7 @@ export interface operations {
                     "application/json": components["schemas"]["LineReading"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, voiceless, untranslated, unreachable, private-room, upstream-failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, voiceless, untranslated, undecided, unreachable, private-room, upstream-failed */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -9401,7 +9401,7 @@ export interface operations {
                     "application/json": components["schemas"]["LineWords"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-found, voiceless, unreachable, private-room, upstream-failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-found, voiceless, undecided, unreachable, private-room, upstream-failed */
             default: {
                 headers: {
                     [name: string]: unknown;

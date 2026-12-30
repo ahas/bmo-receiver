@@ -266,8 +266,8 @@ spoken, and the agent writes what is said with the `brief` tool.
   with no emotion, and a face shows its default for it.
 - **The engine converts the words by code.** Where a briefing carries no `spoken` words, the engine's mechanical
   conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and units) and
-  speaks the result as it stands. A `brief` whose conversion leaves words the voice cannot read is refused
-  `speak-unread` (「An answer said aloud」), the same in every language. A line nobody scripted is worded for the ear
+  speaks the result as it stands. A `brief` whose conversion leaves words the voice cannot read, or a word read two
+  ways, is refused `speak-unread` (「An answer said aloud」), the same in every language. A line nobody scripted is worded for the ear
   before it is handed over (「The words a text is said in」).
 - **The agent whose line it speaks is named in `askedBy`,** which the engine keeps with the line and asks nothing
   with.
@@ -309,7 +309,7 @@ A line nobody scripted (a summary's opening, a line read whole, a chip's full re
 shows it. It goes through one function (`src/chat/aloud.rs`) before the engine takes it:
 
 1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). A part with no
-   unread word outside its item numbers and no address or markup but bold words is said as written. The narrator
+   unread word outside its item numbers, two-way words aside, and no address or markup but bold words is said as written. The narrator
    is told of the words the conversion marks `unread`, by the letters foreign to the text's own writing, their figures kept, and of
    each figure the engine reads two ways with both readings. Item numbers, addresses and code are not named.
 2. The text is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in parts of at most
@@ -324,15 +324,20 @@ shows it. It goes through one function (`src/chat/aloud.rs`) before the engine t
    text has that level; each closing word of the text stays as often, and no sentence is said more often than the
    text says it. An answer off in speech is asked once more, then the text stands as written.
 4. Where the answer holds words the voice cannot read, the narrator is asked once more over the answer.
+5. A word the engine reads two ways (a figure with `readings`) has its reading picked: beside the narration, the
+   narrator is asked, under `pick_note` alone, which of the two the text means for each, and is asked once more for
+   those it gave no listed reading. The pick is put in the word's place by the receiver, in the written text and in an
+   answer that leaves the figure in digits. Such words alone never have a sentence written again.
 
 The words go to the engine as the briefing's `text`; the line on screen is unchanged. A part whose narration fails,
-is empty, is in another language (where none is held, another writing than the text's: the one other than Latin where the text has one, else Latin) or comes too late is said as it was written, and the engine's own conversion reads
+is empty, is in another language (where none is held, another writing than the text's: the one other than Latin where the text has one, else Latin) or comes too late is said as it was written, its picked readings in it, and the engine's own conversion reads
 it, leaving a fenced code block unsaid and taking web addresses out.
 
 The words of one message's text in one language are made by one work, which every road asking for them joins. It
 goes on where its askers leave, bounded by `aloud_made_within_ms` (`policy/voice-briefing.toml`). A briefing and a
 full reading wait `aloud_within_ms` for it and then take it as far as it has got, as the sound button does after
-`button_within_ms`. Words made whole are kept by message and by a hash of the
+`button_within_ms`. While a reading is open there are no words to take: each waits up to `settled_within_ms` from
+its asking and then reads nothing, the sound button and the full reading answering `undecided`. Words made whole are kept by message and by a hash of the
 text and language they were made from and the edition of the rules they were made under (`spoken_line_words`), so the briefing, the full reading and the sound
 button say the same words and a text is worded once; an edited text is worded anew, and a deleted or edited
 message lets its words go.
@@ -493,7 +498,8 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   with the engine's sentence; nothing goes out and the caller says it again. A line with no `spoken` whose
   conversion leaves words the engine marks `unread` is
   refused `speak-unread`, naming them, except where the room holds a live talk or one whose web may come back: a
-  refusal there would hold back the talk's first sound. Where the check could not be made
+  refusal there would hold back the talk's first sound. A word the conversion gives two readings for is refused so
+  everywhere, a live talk too, named with both: its wrong reading says something else. Where the check could not be made
   otherwise, a call with `spoken` is refused in a sentence of its own and one with none goes on unchecked. The
   language the check was given and the checked `spoken` go to the engine as the speech's `language` and `spoken`.
 - **A road that sends no voice note says so.** `speak` asks the room's road, as every send does, whether it performs

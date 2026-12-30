@@ -619,6 +619,7 @@ pub struct Receiver {
   aloud_within: Duration,
   // How long the words a sound button asks for are waited for.
   button_within: Duration,
+  settled_within: Duration,
   // How long a lane waits, after a counted failure leaves a room's words waiting with no row to open their next
   // round, before it opens that round itself (docs/messages.md, 「Read marker」).
   reopen_wait: Duration,
@@ -816,6 +817,9 @@ impl Receiver {
       aloud_within: Duration::from_millis(receiver_policy::voice_briefing::VOICE_BRIEFING.aloud_within_ms),
       button_within: Duration::from_millis(
         receiver_policy::voice_briefing::VOICE_BRIEFING.button_within_ms,
+      ),
+      settled_within: Duration::from_millis(
+        receiver_policy::voice_briefing::VOICE_BRIEFING.settled_within_ms,
       ),
       reopen_wait: Duration::from_millis(
         receiver_policy::chat_round::CHAT_ROUND.instructions.repeat_minutes.max(0) as u64 * 60_000,
@@ -1234,6 +1238,17 @@ impl Receiver {
   /// How long the words a sound button asks for are waited for.
   pub fn button_within(&self) -> Duration {
     self.button_within
+  }
+
+  /// The same receiver, waiting until `within` of an asking for words with an open reading.
+  pub fn settling_words_within(mut self, within: Duration) -> Self {
+    self.settled_within = within;
+    self
+  }
+
+  /// How long after an asking words with an open reading are still waited for before they are refused.
+  pub fn settled_within(&self) -> Duration {
+    self.settled_within
   }
 
   /// The same receiver, asking a chat service whose typing marks or presence stand whether it is ready every

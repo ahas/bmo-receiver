@@ -306,7 +306,10 @@ impl SpeechEngine for StandInVoice {
           language: conversion.language.clone().unwrap_or_else(|| "en".to_owned()),
           left: (self.unread.lock().unwrap().iter().map(|word| (word, true)))
             .chain(self.left_readable.lock().unwrap().iter().map(|word| (word, false)))
-            .filter(|(word, _)| conversion.spoken.is_none() && conversion.text.contains(word.as_str()))
+            // As the engine does, a word is listed without the marks of strong emphasis around or inside it.
+            .filter(|(word, _)| {
+              conversion.spoken.is_none() && conversion.text.replace("**", "").contains(word.as_str())
+            })
             .map(|(word, unread)| LeftWord {
               written: word.clone(),
               unread,

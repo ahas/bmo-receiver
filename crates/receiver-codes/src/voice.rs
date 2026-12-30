@@ -30,6 +30,10 @@ pub enum VoiceRefusal {
     "the line could not be put into {language}, the language its briefings are read in, so it is not read"
   )]
   Untranslated { language: String },
+  #[error(
+    "which reading a word of the line has, of the two it can have, was not told in time, so it is not read"
+  )]
+  Undecided,
 }
 
 impl VoiceRefusal {
@@ -37,7 +41,9 @@ impl VoiceRefusal {
     match self {
       Self::Voiceless { .. } => StatusCode::CONFLICT,
       Self::Unsigned | Self::Wordless | Self::OneSwitch => StatusCode::BAD_REQUEST,
-      Self::NotUp { .. } | Self::Unreachable { .. } | Self::Untranslated { .. } => StatusCode::BAD_GATEWAY,
+      Self::NotUp { .. } | Self::Unreachable { .. } | Self::Untranslated { .. } | Self::Undecided => {
+        StatusCode::BAD_GATEWAY
+      }
     }
   }
 }

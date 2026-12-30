@@ -41,7 +41,7 @@
       ]
     },
     "spoken": {
-      "description": "The words the voice says in place of `text`; said as the engine converts `text` where absent. Only where\nthat conversion left a word unread: the whole line, that word as it sounds in the letters of the line's language.\nRequired, in the voice language, where `text` is not in the language the voice messages are held to. Where you\ntruly hesitate, it may also be the same words with only a hesitation and its pause added, which `text` never\nholds: no repeated or broken-off first sound, no sigh, and none on a line holding figures, code, an address, a\npath or a word the conversion may not read.",
+      "description": "The words the voice says in place of `text`; said as the engine converts `text` where absent. Only where\nthat conversion left a word unread, or a figure can be said in two ways: the whole line, that word as it sounds in\nthe letters of the line's language, the figure as the sentence means it.\nRequired, in the voice language, where `text` is not in the language the voice messages are held to. Where you\ntruly hesitate, it may also be the same words with only a hesitation and its pause added, which `text` never\nholds: no repeated or broken-off first sound, no sigh, and none on a line holding figures, code, an address, a\npath or a word the conversion may not read.",
       "type": [
         "string",
         "null"

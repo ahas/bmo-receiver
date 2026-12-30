@@ -21,6 +21,9 @@ pub struct VoiceBriefing {
   /// How long the words a sound button asks for are waited for before they are taken as far as they are worded,
   /// in milliseconds.
   pub button_within_ms: u64,
+  /// How long after its asking a text whose two-way words are still open is waited for before it is refused, in
+  /// milliseconds.
+  pub settled_within_ms: u64,
   /// How many days after a sound button's press in a room the words of its new lines are made ahead.
   pub made_ahead_days: i64,
   /// What every asking says of figures.
@@ -35,6 +38,8 @@ pub struct VoiceBriefing {
   pub sounded_letters: String,
   /// The note on figures the engine reads two ways, `{words}` naming each with both readings.
   pub readings_note: String,
+  /// The asking that only picks readings, `{words}` listing each two-way word with both.
+  pub pick_note: String,
   /// The second asking's note on figures and item numbers an answer changed, `{words}` naming them.
   pub changed_note: String,
   /// The note on a text whose sentences all speak politely.

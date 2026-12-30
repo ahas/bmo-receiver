@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use bmo_receiver::chat::aloud::{Draft, Unsaid, rules, worded};
+use bmo_receiver::chat::aloud::{Unsaid, rules, worded};
+use bmo_receiver::chat::draft::Draft;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::speech::{Closing, SpeechEngine};
 use room_calls::output_language::Language;
@@ -41,13 +42,16 @@ async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, wi
     voice: "voice-a",
   };
 
-  let draft = Draft::new(text);
+  let draft = Draft::default();
 
   // Stopped waiting for, it has come as far as its draft says.
   let _ = tokio::time::timeout(within, worded(receiver, engine, unsaid, &draft)).await;
 
-  draft.text()
+  draft.text().unwrap_or_else(|| OPEN.to_owned())
 }
+
+// What a draft with no words to hand on reads as here.
+const OPEN: &str = "(a reading is open)";
 
 const LONG: Duration = Duration::from_secs(20);
 
@@ -128,10 +132,10 @@ async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_a
     spoken: false,
     voice: "voice-a",
   };
-  let draft = Draft::new(unsaid.text);
+  let draft = Draft::default();
   let whole = worded(&front.standing.receiver, front.standing.voice.as_ref(), unsaid, &draft).await;
 
-  assert_eq!((draft.text().as_str(), whole), ("The build is nightly.", true));
+  assert_eq!((draft.text().as_deref(), whole), (Some("The build is nightly."), true));
 }
 
 #[derive(serde::Deserialize)]
@@ -192,6 +196,8 @@ async fn a_figure_read_two_ways_is_named_with_both_and_may_be_said_as_one_of_the
   let lines = korean().figures;
   let scratch = Scratch::new().await;
   let front = front_reading_two_ways(&scratch, &[&lines.kept]).await;
+  let pick = format!("1. {}", lines.readings[0]);
+  let picked = lines.twice.replacen(&lines.two_ways, &lines.readings[0], 1);
 
   assert_eq!(said_in(Language::Korean, &front, &lines.twice, false, LONG).await, lines.kept);
 
@@ -202,12 +208,9 @@ async fn a_figure_read_two_ways_is_named_with_both_and_may_be_said_as_one_of_the
 
   for wrong in [&lines.other_value, &lines.longer_number] {
     front.standing.agency.narrations.lock().unwrap().extend([wrong.clone(), wrong.clone()]);
+    picking(&front, &[&pick]);
 
-    assert_eq!(
-      said_in(Language::Korean, &front, &lines.twice, false, LONG).await,
-      lines.twice,
-      "{wrong}"
-    );
+    assert_eq!(said_in(Language::Korean, &front, &lines.twice, false, LONG).await, picked, "{wrong}");
   }
 }
 
@@ -215,7 +218,9 @@ async fn a_figure_read_two_ways_is_named_with_both_and_may_be_said_as_one_of_the
 async fn a_reading_the_text_already_says_in_its_own_words_covers_no_figure() {
   let lines = korean().figures;
 
-  for (answer, expected) in [(&lines.again_dropped, &lines.again), (&lines.again_said, &lines.again_said)] {
+  let picked = lines.again.replacen(&lines.again_word, &lines.again_readings[0], 1);
+
+  for (answer, expected) in [(&lines.again_dropped, &picked), (&lines.again_said, &lines.again_said)] {
     let scratch = Scratch::new().await;
     let front = front(&scratch, &[answer, answer]).await;
     let voice = &front.standing.voice;
@@ -226,6 +231,7 @@ async fn a_reading_the_text_already_says_in_its_own_words_covers_no_figure() {
       .lock()
       .unwrap()
       .insert(lines.again_word.clone(), lines.again_readings.clone());
+    picking(&front, &[&format!("1. {}", lines.again_readings[0])]);
 
     assert_eq!(&said_in(Language::Korean, &front, &lines.again, false, LONG).await, expected);
   }
@@ -328,11 +334,11 @@ async fn an_unread_word_of_a_line_in_any_writing_is_taken_in_that_writing_alone(
         spoken: true,
         voice: "voice-a",
       };
-      let draft = Draft::new(line);
+      let draft = Draft::default();
 
       worded(receiver, engine, unsaid, &draft).await;
 
-      assert_eq!(draft.text(), expected, "{line} answered {narrated}");
+      assert_eq!(draft.text().as_deref(), Some(expected), "{line} answered {narrated}");
     }
   }
 }
@@ -517,4 +523,157 @@ async fn a_part_with_no_sentence_of_its_own_is_held_to_the_whole_text_s_level() 
 
   assert_eq!(asked.len(), 2);
   assert_eq!(asked[0].text, WRITTEN);
+}
+
+// Two two-way words under made-up readings, in a text of no language the receiver knows.
+const TWO_WAYS: &str = "Zed 4qa and 7qa, 4qa.";
+
+fn reading_made_up_two_ways(front: &Front, listed: &[&str]) {
+  let voice = &front.standing.voice;
+
+  *voice.unread.lock().unwrap() = listed.iter().map(|one| (*one).to_owned()).collect();
+  voice.readings.lock().unwrap().extend([
+    ("4qa".to_owned(), vec!["foru".to_owned(), "vieru".to_owned()]),
+    ("7qa".to_owned(), vec!["sevu".to_owned(), "siebu".to_owned()]),
+  ]);
+}
+
+fn picking(front: &Front, answers: &[&str]) {
+  front
+    .standing
+    .agency
+    .picks
+    .lock()
+    .unwrap()
+    .extend(answers.iter().map(|one| (*one).to_owned()));
+}
+
+fn asked_to_pick(front: &Front) -> Vec<String> {
+  front
+    .standing
+    .agency
+    .picked
+    .lock()
+    .unwrap()
+    .iter()
+    .map(|one| one.note.clone())
+    .collect()
+}
+
+#[tokio::test]
+async fn words_read_two_ways_each_take_their_own_pick_with_one_asking_and_no_narration() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[]).await;
+
+  reading_made_up_two_ways(&front, &["4qa", "7qa", "4qa"]);
+  picking(&front, &["3. 4qa vieru\n1. foru\n2 siebu"]);
+
+  assert_eq!(said(&front, TWO_WAYS, false, LONG).await, "Zed foru and siebu, vieru.");
+  assert!(front.standing.agency.narrated.lock().unwrap().is_empty());
+
+  let asked = asked_to_pick(&front);
+
+  assert_eq!(asked.len(), 1);
+  assert!(asked[0].contains("1. 4qa: foru / vieru\n2. 7qa: sevu / siebu\n3. 4qa:"), "{}", asked[0]);
+}
+
+#[tokio::test]
+async fn only_the_word_given_no_listed_reading_is_asked_again_and_it_stays_open_without_one() {
+  for (second, expected) in [("2. sevu", "Zed foru and sevu, foru."), ("2. seven", OPEN)] {
+    let scratch = Scratch::new().await;
+    let front = front(&scratch, &[]).await;
+
+    reading_made_up_two_ways(&front, &["4qa", "7qa", "4qa"]);
+    picking(&front, &["1. foru\n2. seven\n3. foru", second]);
+
+    assert_eq!(said(&front, TWO_WAYS, false, LONG).await, expected);
+
+    let asked = asked_to_pick(&front);
+
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].contains("2. 7qa") && !asked[1].contains("4qa"), "{}", asked[1]);
+  }
+}
+
+#[tokio::test]
+async fn a_word_is_placed_where_the_engine_reads_it_two_ways_and_nowhere_longer() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[]).await;
+
+  reading_made_up_two_ways(&front, &["4qa"]);
+  picking(&front, &["1. foru"]);
+
+  let written = "14qa 4qa.\n\n```\n4qa\n```";
+
+  assert_eq!(said(&front, written, true, LONG).await, "14qa foru.\n\n```\n4qa\n```");
+}
+
+#[tokio::test]
+async fn a_narration_that_comes_late_leaves_the_written_text_with_its_picks() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["Too late."]).await;
+
+  reading_made_up_two_ways(&front, &["4qa"]);
+  picking(&front, &["1. vieru"]);
+  front.standing.agency.narrator_held.send_replace(true);
+
+  assert_eq!(said(&front, "- 4qa done", false, Duration::from_secs(1)).await, "- vieru done");
+}
+
+#[tokio::test]
+async fn an_answer_s_own_two_way_words_take_the_written_word_s_pick_else_the_written_text_is_said() {
+  // One pick for every word of the figure; differing picks go place by place where the counts agree.
+  for (listed, answer, picks, expected) in [
+    (&["4qa", "4qx"][..], "Now 4qx.", "1. vieru", "Now vieru."),
+    (&["4qa", "4qa", "4qx"][..], "Now 4qx.", "1. vieru\n2. foru", "- vieru, foru"),
+    (
+      &["4qa", "4qa", "4qx", "4qx"][..],
+      "Now 4qx, 4qx.",
+      "1. vieru\n2. foru",
+      "Now vieru, foru.",
+    ),
+  ] {
+    let scratch = Scratch::new().await;
+    let front = front(&scratch, &[answer]).await;
+    let written = if listed.len() == 2 { "- 4qa" } else { "- 4qa, 4qa" };
+
+    reading_made_up_two_ways(&front, listed);
+    front
+      .standing
+      .voice
+      .readings
+      .lock()
+      .unwrap()
+      .insert("4qx".to_owned(), vec!["foru".to_owned(), "vieru".to_owned()]);
+    picking(&front, &[picks]);
+
+    assert_eq!(said(&front, written, false, LONG).await, expected);
+  }
+}
+
+#[tokio::test]
+async fn an_answer_may_go_on_from_a_reading_otherwise_than_the_written_word_does() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &["foruzo done"]).await;
+  let voice = &front.standing.voice;
+
+  *voice.unread.lock().unwrap() = vec!["4qa".to_owned()];
+  voice
+    .readings
+    .lock()
+    .unwrap()
+    .insert("4qa".to_owned(), vec!["foruxa".to_owned(), "vieruxa".to_owned()]);
+
+  assert_eq!(said(&front, "- 4qa done", false, LONG).await, "foruzo done");
+}
+
+#[tokio::test]
+async fn a_word_parted_by_emphasis_marks_is_placed_and_picked() {
+  let scratch = Scratch::new().await;
+  let front = front(&scratch, &[]).await;
+
+  reading_made_up_two_ways(&front, &["4qa"]);
+  picking(&front, &["1. vieru"]);
+
+  assert_eq!(said(&front, "Zed **4**qa.", false, LONG).await, "Zed vieru.");
 }

@@ -12,12 +12,13 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::http::PortFailure;
-use receiver_ports::speech::{Briefing, BriefingAlert, NewBriefing, NewConversion, SpeechEngine};
+use receiver_ports::speech::{
+  Briefing, BriefingAlert, Conversion, NewBriefing, NewConversion, SpeechEngine,
+};
 use room_calls::output_language::{Language, foreign};
 use room_calls::sends::{AlertMark, SpeakInput};
 
 use super::alerts::{Words, planned};
-use super::aloud::unread;
 use super::briefing::voice_of;
 use super::instructions::{self, Addressed, Queued};
 use super::output_language::{UNSPOKEN_LANGUAGE, converted, of_line};
@@ -240,7 +241,8 @@ impl From<String> for Unspoken {
 }
 
 /// A line put to the engine's check before it goes out: refused in the engine's own sentence where it cannot be said
-/// as given, or, with `hold_unread` and no spoken words, where the conversion leaves words the voice cannot read.
+/// as given, or, with no spoken words, where the conversion leaves a word the engine reads two ways or, with
+/// `hold_unread`, one the voice cannot read.
 /// `named` is whether the caller named the line's language, `inferred` whether the language `asked` names is a
 /// guess, which is left out of `asked` where the voice cannot sound it. A check that fails otherwise stops only a line with
 /// spoken words, which nothing else has held to the written ones.
@@ -253,9 +255,9 @@ pub async fn checked(
 ) -> Result<(), Unspoken> {
   let why = match converted(engine, asked, inferred).await {
     Ok(conversion) => {
-      let left = unread(&conversion);
+      let left = held_back(&conversion, hold_unread);
 
-      if hold_unread && asked.spoken.is_none() && !left.is_empty() {
+      if asked.spoken.is_none() && !left.is_empty() {
         return Err(
           SendRefusal::SpeakUnread {
             words: left.join(", "),
@@ -289,6 +291,28 @@ pub async fn checked(
   eprintln!("a line goes out unchecked by the voice engine: {why}");
 
   Ok(())
+}
+
+// The words of a converted line that keep it from going out without spoken words, each named once: every one read
+// two ways, with both readings, since the voice would pick one unasked, and with `unread` those it cannot read.
+fn held_back(conversion: &Conversion, unread: bool) -> Vec<String> {
+  let mut named = vec![];
+
+  for left in &conversion.left {
+    let name = if !left.readings.is_empty() {
+      format!("{} ({})", left.written, left.readings.join(" / "))
+    } else if unread && left.unread {
+      left.written.clone()
+    } else {
+      continue;
+    };
+
+    if !named.contains(&name) {
+      named.push(name);
+    }
+  }
+
+  named
 }
 
 /// `speak` asked in the agent's own round for the room `chat_id`: how its words go out said aloud, or the one
@@ -333,7 +357,8 @@ pub async fn said_aloud(
     voice_name: live_service(receiver, agent, chat_id).await.is_none().then_some(voice),
   };
 
-  // A refusal would hold back a live talk's first sound, so a line heard there goes out as the conversion reads it.
+  // A refusal would hold back a live talk's first sound, so a line heard there goes out as the conversion reads it,
+  // a two-way word aside: its wrong reading says something else.
   let hold_unread = !said_live(receiver, chat_id);
 
   checked(engine.as_ref(), &mut asked, named.is_some(), inferred, hold_unread).await?;
