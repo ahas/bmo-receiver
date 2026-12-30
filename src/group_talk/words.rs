@@ -340,19 +340,13 @@ fn later(
     loop {
       tokio::time::sleep(receiver.ask_wait()).await;
 
-      let Some(state) = receiver.group_talks().state(room) else { return };
-      let talks = receiver.live_talks();
-      let speaking = state
-        .people()
-        .filter_map(|seat| talks.named(&super::talk_name(room, state.id, seat.id)))
-        .any(|talk| talk.floor.hears())
-        || receiver.group_talks().with(room, |group| group.mesh.far_hears()) == Some(true);
-
-      if speaking {
-        continue;
+      if receiver.group_talks().state(room).is_none() {
+        return;
       }
 
-      break;
+      if !super::turns::person_speaks(&receiver, room) {
+        break;
+      }
     }
 
     let order = receiver.group_talks().with(room, |group| group.order.clone());

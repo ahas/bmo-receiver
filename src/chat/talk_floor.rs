@@ -308,11 +308,12 @@ struct Asked {
   handing: bool,
 }
 
-// Words being heard: since when, epoch ms, and until when they are waited for.
+// Words being heard: since when, epoch ms, until when they are waited for and until when they count as spoken.
 #[derive(Clone, Copy)]
 struct Hearing {
   since: i64,
   until: Instant,
+  spoken_until: Instant,
 }
 
 /// A talk's floor, shared by its clones so a talk opened again goes on with it.
@@ -344,9 +345,24 @@ impl Floor {
 
   /// Words being heard or turned into text, begun at `since` and waited for no longer than the policy gives them.
   pub fn hearing(&self, since: i64) {
-    let until = Instant::now() + wait();
+    let now = Instant::now();
+    let spoken_until = now + Duration::from_millis(CHAT_ROUND.group_lane.speaking_most_ms);
 
-    self.hearing.send_replace(Some(Hearing { since, until }));
+    self.hearing.send_replace(Some(Hearing {
+      since,
+      until: now + wait(),
+      spoken_until,
+    }));
+  }
+
+  /// Since when words not yet handed on are being spoken, epoch ms: for as long as they go on, up to the most the
+  /// policy gives a talk of several, past the wait a send of the agent's gives them.
+  pub fn speaks_since(&self) -> Option<i64> {
+    let hearing = *self.hearing.borrow();
+
+    hearing
+      .filter(|hearing| hearing.spoken_until > Instant::now())
+      .map(|hearing| hearing.since)
   }
 
   /// Whether words are being heard that have not yet been handed on.

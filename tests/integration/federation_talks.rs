@@ -17,6 +17,7 @@ use bmo_receiver::group_talk::sound::{self, Listener, Out};
 use bmo_receiver::group_talk::turns;
 use bmo_receiver::group_talk::{self, Change};
 use bmo_receiver::now_ms;
+use bmo_receiver::receiver::Receiver;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers::{Carried, Delivery, SaidBy};
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -171,10 +172,15 @@ impl Talking {
 
   // A line of this server's `agent`, kept in the room and queued to be heard.
   async fn answers(&self, agent: &str, message: i64, words: &str) {
+    self.answers_over(&self.on.receiver, agent, message, words).await;
+  }
+
+  // The same, played by `receiver`, which is this server's.
+  pub(super) async fn answers_over(&self, receiver: &Receiver, agent: &str, message: i64, words: &str) {
     let line = said_in(self.room, message, words);
 
     rows::save_message(self.on.receiver.db(), &line, Some(agent), None).await.unwrap();
-    turns::queue(&self.on.receiver, self.room, agent, message, message, words);
+    turns::queue(receiver, self.room, agent, message, message, words);
   }
 
   // What `agent` says in the room, sent from the session named, as the send tool sends it.
@@ -544,7 +550,7 @@ async fn a_server_outside_the_room_a_used_ticket_and_a_private_address_are_refus
 }
 
 // Whether the next line told to `ear` starts or stops.
-async fn noted(ear: &Listener) -> bool {
+pub(super) async fn noted(ear: &Listener) -> bool {
   loop {
     let next = tokio::time::timeout(Duration::from_secs(20), ear.next()).await.expect("a note");
 

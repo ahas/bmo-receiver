@@ -101,6 +101,9 @@ pub enum Note {
     line: i64,
     words: String,
     on: bool,
+    /// Off because it gave way to a person, to be said again from its start.
+    #[serde(default)]
+    made_way: bool,
   },
   Cut {
     began_ago: i64,
@@ -180,6 +183,7 @@ struct FarPlaying {
   line: i64,
   words: String,
   since: Option<i64>,
+  made_way: bool,
 }
 
 /// A talk's share with other servers: nothing where its room is this server's alone.
@@ -912,10 +916,15 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       line,
       words,
       on,
+      made_way,
     } => {
-      receiver
-        .group_talks()
-        .with(chat, |group| sounding_noted(group, server, seat, line, words, on));
+      receiver.group_talks().with(chat, |group| {
+        if made_way {
+          made_way_noted(group, server, seat, line);
+        } else {
+          sounding_noted(group, server, seat, line, words, on);
+        }
+      });
     }
     Note::Cut {
       began_ago,
@@ -1225,13 +1234,24 @@ fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, 
   let message = group.mesh.named(&(server.clone(), line)).map(|line| line.message.message_id);
 
   if on {
-    group.air.heard_one();
+    // A line said again after giving way was counted as it first sounded.
+    let again = group
+      .mesh
+      .playing
+      .as_ref()
+      .is_some_and(|playing| playing.server == *server && playing.line == line);
+
+    if !again {
+      group.air.heard_one();
+    }
+
     group.mesh.playing = Some(FarPlaying {
       server: server.clone(),
       seat,
       line,
       words,
       since: None,
+      made_way: false,
     });
   } else {
     group.mesh.playing = None;
@@ -1242,6 +1262,22 @@ fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, 
   sound::told(group, &note);
 }
 
+// Another server's line that gave way to a person: silent to the seats here, and still the one playing.
+fn made_way_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64) {
+  let Some(playing) = group.mesh.playing.as_mut() else { return };
+
+  if playing.server != *server || playing.seat != seat || playing.line != line {
+    return;
+  }
+
+  playing.made_way = true;
+
+  let alias = group.mesh.alias(server, seat);
+  let message = group.mesh.named(&(server.clone(), line)).map(|line| line.message.message_id);
+
+  sound::told(group, &serde_json::json!({ "seat": alias, "messageId": message, "on": false }));
+}
+
 /// This server's own line starting or stopping, told to the others with its words.
 pub(super) fn sounding(receiver: &Receiver, chat: i64, seat: u32, line: i64, words: &str, on: bool) {
   receiver.group_talks().with(chat, |group| {
@@ -1250,6 +1286,20 @@ pub(super) fn sounding(receiver: &Receiver, chat: i64, seat: u32, line: i64, wor
       line,
       words: words.to_owned(),
       on,
+      made_way: false,
+    });
+  });
+}
+
+/// This server's own line gave way to a person, told to the others.
+pub(super) fn gave_way(receiver: &Receiver, chat: i64, seat: u32, line: i64) {
+  receiver.group_talks().with(chat, |group| {
+    group.mesh.note(&Note::Sounding {
+      seat,
+      line,
+      words: String::new(),
+      on: false,
+      made_way: true,
     });
   });
 }
@@ -1269,9 +1319,11 @@ pub(super) fn cut(receiver: &Receiver, chat: i64, (began, ended): (i64, i64)) ->
 
     group.mesh.note(&note);
 
+    let heard_ms = if playing.made_way { 0 } else { (began - since).max(0) };
+
     Some(live::Cut {
       message_id: message?,
-      seconds: (began - since).max(0) as f64 / 1000.0,
+      seconds: heard_ms as f64 / 1000.0,
     })
   });
 
@@ -1395,7 +1447,7 @@ async fn tell(receiver: &Receiver, chat: i64) {
     .filter(|seat| {
       talks
         .named(&super::talk_name(chat, state.id, seat.id))
-        .is_some_and(|talk| talk.floor.hears())
+        .is_some_and(|talk| talk.floor.speaks_since().is_some())
     })
     .map(|seat| seat.id)
     .collect();

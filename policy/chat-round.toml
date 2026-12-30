@@ -410,6 +410,14 @@ ask_ms = 4000
 supervisor_lines_most = 4
 # How often a waiting line looks whether it may be heard.
 turn_look_ms = 200
+# A person who goes on speaking holds the supervisors' lines back this long at most.
+speaking_most_ms = 60000
+# While a person is heard a supervisor's voice is this loud against its own, 1.0 for no change, and it stays so
+# over silences this short.
+duck_gain = 0.3
+duck_hold_ms = 500
+# A line that meets a person's speech within this much of its sound gives way and is said again from its start.
+yield_ms = 1000
 # A supervisor's voice goes out in frames this long, and a seat's may be no longer.
 frame_ms = 100
 frame_most_ms = 500

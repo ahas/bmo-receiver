@@ -467,6 +467,23 @@ pub async fn keep_said(
   .map(drop)
 }
 
+/// A line said aloud and then said again, ordered by when it is now heard.
+pub async fn retime_said(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  sent_at: i64,
+) -> Result<(), Fault> {
+  run(
+    db,
+    r#"UPDATE "messages" SET "sent_at" = $3 WHERE "chat_id" = $1 AND "message_id" = $2 AND "kind" = $4
+         AND "deleted_at" IS NULL"#,
+    vec![chat_id.into(), message_id.into(), sent_at.into(), SAID.into()],
+  )
+  .await
+  .map(drop)
+}
+
 /// The talk's parts written before the line, the latest written first.
 pub async fn parts_before(
   db: &DatabaseConnection,
@@ -1203,6 +1220,8 @@ impl Talks {
 
     if let Some(before) = talks.open.iter().find(|open| open.name == name) {
       talk.floor = before.talk.floor.clone();
+      // What was being heard went with the seat's earlier connection, which tells no end of it.
+      talk.floor.unheard();
       talk.order = before.talk.order.clone();
     }
 

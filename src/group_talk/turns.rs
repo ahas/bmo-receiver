@@ -29,8 +29,10 @@ pub struct Line {
 struct Playing {
   seat: u32,
   message: i64,
-  // When its first sound went out, none before.
+  // When its latest first sound went out, none before.
   since: Option<i64>,
+  // Whether it has given way to a person and waits to be said again, so that nothing of it counts as heard.
+  made_way: bool,
   stop: watch::Sender<bool>,
 }
 
@@ -126,7 +128,7 @@ pub(super) fn person_speaks(receiver: &Receiver, room: i64) -> bool {
     .people()
     .filter(|seat| !seat.muted)
     .filter_map(|seat| talks.named(&talk_name(room, state.id, seat.id)))
-    .any(|talk| talk.floor.hears())
+    .any(|talk| talk.floor.speaks_since().is_some())
     || receiver.group_talks().with(room, |group| group.mesh.far_hears()) == Some(true)
 }
 
@@ -161,6 +163,7 @@ fn next(receiver: &Receiver, room: i64, talk: i64) -> Next {
       seat: line.seat,
       message: line.message,
       since: None,
+      made_way: false,
       stop,
     });
 
@@ -184,12 +187,22 @@ async fn player(receiver: Receiver, room: i64, talk: i64) {
   }
 }
 
-/// The first sound of the line playing went out at `at`, which counts it among those heard.
+/// The first sound of the line playing went out at `at`, which counts it among those heard the first time.
 pub(super) fn sounding(receiver: &Receiver, room: i64, at: i64) {
   receiver.group_talks().with(room, |group| {
+    let Some(playing) = group.air.playing.as_mut() else { return };
+    let first = playing.since.replace(at).is_none();
+
+    playing.made_way = false;
+    group.air.run += u32::from(first);
+  });
+}
+
+/// The line playing gave way to a person: it stays the one playing, with nothing of it heard.
+pub(super) fn made_way(receiver: &Receiver, room: i64) {
+  receiver.group_talks().with(room, |group| {
     if let Some(playing) = group.air.playing.as_mut() {
-      playing.since = Some(at);
-      group.air.run += 1;
+      playing.made_way = true;
     }
   });
 }
@@ -206,12 +219,13 @@ pub(super) fn cut_here(receiver: &Receiver, room: i64, (began, ended): (i64, i64
     let since = playing.since.filter(|&since| since <= ended)?;
 
     let _ = playing.stop.send(true);
+    let heard_ms = if playing.made_way { 0 } else { (began - since).max(0) };
 
     Some((
       playing.seat,
       live::Cut {
         message_id: playing.message,
-        seconds: (began - since).max(0) as f64 / 1000.0,
+        seconds: heard_ms as f64 / 1000.0,
       },
     ))
   });

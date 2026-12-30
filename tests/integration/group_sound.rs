@@ -28,10 +28,10 @@ use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, endless_wav};
 use crate::integration::group_doors::{link, sits};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk};
 
-const FRAME: usize = 4800;
+pub(super) const FRAME: usize = 4800;
 
 // A talk whose supervisors' speech is whole at once and played as fast as the test goes.
-async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
+pub(super) async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
   let mut talk = talk(NEVER).await;
 
   // Declared before the talk opens, which reads it.
@@ -48,7 +48,7 @@ async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
 }
 
 // A talk in a room a messenger answers, whose next speech comes as the test sends it, `samples` of it so far.
-async fn coming(samples: usize) -> (Talk, Value, UnboundedSender<Result<Vec<u8>, String>>) {
+pub(super) async fn coming(samples: usize) -> (Talk, Value, UnboundedSender<Result<Vec<u8>, String>>) {
   let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
   let voice = &talk.front.standing.voice;
   let (pieces, chunks) = unbounded_channel();
@@ -65,7 +65,7 @@ async fn coming(samples: usize) -> (Talk, Value, UnboundedSender<Result<Vec<u8>,
 }
 
 // The samples of the next `frames` frames of sound, the notes before them passed over.
-async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
+pub(super) async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
   let mut heard = Vec::new();
   let mut left = frames;
 
@@ -79,17 +79,30 @@ async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
   heard
 }
 
-fn seat_of(joined: &Value) -> u32 {
+// The voice notes and the plain lines holding `words` the messenger was sent.
+fn posted(talk: &Talk, words: &str) -> (usize, usize) {
+  let sent = talk.chat.sent();
+  let voices = sent
+    .iter()
+    .filter(|one| matches!(&one.send, ChatSend::Voice { said, .. } if said == words));
+  let texts = sent
+    .iter()
+    .filter(|one| matches!(&one.send, ChatSend::Text { text, .. } if text.contains(words)));
+
+  (voices.count(), texts.count())
+}
+
+pub(super) fn seat_of(joined: &Value) -> u32 {
   u32::try_from(joined["seat"].as_u64().unwrap()).unwrap()
 }
 
-fn supervisor_seat(joined: &Value, agent: &str) -> u64 {
+pub(super) fn supervisor_seat(joined: &Value, agent: &str) -> u64 {
   let seats = joined["groupTalk"]["seats"].as_array().unwrap();
 
   seats.iter().find(|seat| seat["agentName"] == agent).unwrap()["seat"].as_u64().unwrap()
 }
 
-async fn next(listener: &Listener) -> Out {
+pub(super) async fn next(listener: &Listener) -> Out {
   tokio::time::timeout(Duration::from_secs(20), listener.next())
     .await
     .expect("something to hear")
@@ -97,7 +110,7 @@ async fn next(listener: &Listener) -> Out {
 }
 
 // The next note, the sound before it passed over.
-async fn noted(listener: &Listener) -> (u64, bool) {
+pub(super) async fn noted(listener: &Listener) -> (u64, bool) {
   loop {
     if let Out::Note(note) = next(listener).await {
       let note: Value = serde_json::from_str(&note).unwrap();
@@ -120,13 +133,13 @@ pub async fn words_of(listener: &Listener) -> (u64, String) {
   }
 }
 
-async fn silent(listener: &Listener) -> bool {
+pub(super) async fn silent(listener: &Listener) -> bool {
   tokio::time::timeout(Duration::from_millis(300), listener.next()).await.is_err()
 }
 
 impl Talk {
   // A line of `agent`'s in the room, voiced by the briefing numbered as it and queued to be heard.
-  async fn says(&self, agent: &str, message: i64, words: &str) {
+  pub(super) async fn says(&self, agent: &str, message: i64, words: &str) {
     let line = said_in(ROOM, message, words);
 
     rows::save_message(self.scratch.db(), &line, Some(agent), None).await.unwrap();
@@ -134,7 +147,7 @@ impl Talk {
   }
 
   // What the talk session says aloud in the room, as the send tool sends it.
-  async fn speaks(&self, words: &str) {
+  pub(super) async fn speaks(&self, words: &str) {
     self.speaks_as(AGENT, words).await;
   }
 
@@ -170,7 +183,7 @@ impl Talk {
     (row.try_get("", "kind").unwrap(), row.try_get("", "live").unwrap())
   }
 
-  async fn cut_of(&self, words: &str) -> Value {
+  pub(super) async fn cut_of(&self, words: &str) -> Value {
     let asked = Statement::from_sql_and_values(
       DbBackend::Postgres,
       r#"SELECT "live" FROM "messages" WHERE "chat_id" = $1 AND "transcript" = $2"#,
@@ -368,7 +381,7 @@ async fn no_line_begins_while_a_person_is_being_heard() {
   assert_eq!(noted(&listener).await, (supervisor_seat(&mine, AGENT), true));
 }
 
-async fn put_json(talk: &Talk, path: String, body: Value) {
+pub(super) async fn put_json(talk: &Talk, path: String, body: Value) {
   let (status, answer) = put(&talk.front, &path, body).await;
 
   assert_eq!(status, StatusCode::OK, "{answer}");

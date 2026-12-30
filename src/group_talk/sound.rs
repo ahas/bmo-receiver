@@ -162,13 +162,24 @@ pub fn listen(receiver: &Receiver, room: i64, seat: u32) -> Option<Arc<Listener>
 }
 
 pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listener>) {
-  receiver.group_talks().with(room, |group| {
-    if group.listeners.get(&seat).is_some_and(|held| Arc::ptr_eq(held, listener)) {
+  let gone = receiver.group_talks().with(room, |group| {
+    let own = group.listeners.get(&seat).is_some_and(|held| Arc::ptr_eq(held, listener));
+
+    if own {
       group.listeners.remove(&seat);
       hush(group, seat);
       group.voiced.remove(&seat);
     }
+
+    own.then_some(group.state.id)
   });
+
+  // A connection that is gone tells no end of what was being heard on it.
+  if let Some(Some(talk)) = gone
+    && let Some(seated) = receiver.live_talks().named(&talk_name(room, talk, seat))
+  {
+    seated.floor.unheard();
+  }
 }
 
 /// What a seat is saying now.
@@ -384,8 +395,11 @@ pub fn standing(receiver: &Receiver, room: i64) -> Option<String> {
   let (far, far_heard) =
     receiver.group_talks().with(room, |group| (group.mesh.far(), group.mesh.far_heard()))?;
   let talks = receiver.live_talks();
-  let heard =
-    |seat: u32| talks.named(&talk_name(room, state.id, seat)).is_some_and(|talk| talk.floor.hears());
+  let heard = |seat: u32| {
+    talks
+      .named(&talk_name(room, state.id, seat))
+      .is_some_and(|talk| talk.floor.speaks_since().is_some())
+  };
   let speaking: Vec<u32> = state
     .people()
     .filter(|seat| !seat.out && !seat.muted && heard(seat.id))

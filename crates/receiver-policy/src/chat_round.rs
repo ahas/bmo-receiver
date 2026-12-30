@@ -429,6 +429,10 @@ pub struct Typed {
 pub struct GroupLane {
   pub supervisor_lines_most: u32,
   pub turn_look_ms: u64,
+  pub speaking_most_ms: u64,
+  pub duck_gain: f32,
+  pub duck_hold_ms: u64,
+  pub yield_ms: u64,
   pub frame_ms: u64,
   pub frame_most_ms: u64,
   /// How much of a supervisor's line is gathered before its first frame goes out, and before the next one once

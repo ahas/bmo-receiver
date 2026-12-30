@@ -113,6 +113,41 @@ async fn coming(receiver: &Receiver, room: i64, briefing: i64) -> Option<Coming>
   }
 }
 
+// How loud a line is against its own: low while a person is heard and over the short gaps of their speech.
+struct Volume {
+  gain: f32,
+  held_ms: u64,
+}
+
+impl Default for Volume {
+  fn default() -> Self {
+    Volume {
+      gain: 1.0,
+      held_ms: 0,
+    }
+  }
+}
+
+impl Volume {
+  // The next frame set to it, a change run evenly across the frame.
+  fn set(&mut self, frame: &mut [i16], speaks: bool) {
+    self.held_ms = if speaks {
+      policy().duck_hold_ms
+    } else {
+      self.held_ms.saturating_sub(policy().frame_ms)
+    };
+
+    let to = if speaks || self.held_ms > 0 { policy().duck_gain } else { 1.0 };
+    let step = (to - self.gain) / frame.len().max(1) as f32;
+
+    for (at, sample) in frame.iter_mut().enumerate() {
+      *sample = (f32::from(*sample) * (self.gain + step * (at + 1) as f32)).round() as i16;
+    }
+
+    self.gain = to;
+  }
+}
+
 /// The line heard by the talk until it ends or `stopped` says otherwise.
 pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stopped: watch::Receiver<bool>) {
   let speech = tokio::select! {
@@ -123,6 +158,11 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   let spoken = spoken_words(receiver, line).await;
   let mut samples = decoded(room, speech);
   let mut held: Vec<i16> = Vec::new();
+  // The line's first moments as they went out, to be said again where it has to give way.
+  let mut opening: Vec<i16> = Vec::new();
+  // A line gives way once, so that its own voice heard back cannot keep it from ever being said.
+  let mut gave_way = false;
+  let mut volume = Volume::default();
   let mut since = None;
   let mut due = Instant::now();
   let mut rate = 0;
@@ -179,7 +219,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       while turns::person_speaks(receiver, room) {
         tokio::select! {
           () = tokio::time::sleep(receiver.sound_pace()) => {}
-          _ = stopped.changed() => return,
+          _ = stopped.changed() => break 'line,
         }
       }
 
@@ -194,14 +234,42 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       _ = stopped.changed() => break,
     }
 
+    let speaks = turns::person_speaks(receiver, room);
+    let opens = !gave_way && opening.len() < span(rate, policy().yield_ms);
+
+    // Nobody was heard as it began, and a person is told of only after they began: their speech met its start.
+    if opens && speaks && since.is_some() {
+      held.splice(0..0, opening.drain(..));
+      gave_way = true;
+      since = None;
+      // It begins again as a line does.
+      gather = policy().gather_first_ms;
+      volume = Volume::default();
+      turns::made_way(receiver, room);
+      sound::purge(receiver, room, line.seat);
+      tell(receiver, room, line, false);
+      mesh::gave_way(receiver, room, line.seat, line.message);
+      continue;
+    }
+
     let size = span(rate, policy().frame_ms).min(held.len());
-    let bytes: Vec<u8> = held.drain(..size).flat_map(i16::to_le_bytes).collect();
+    let mut sent: Vec<i16> = held.drain(..size).collect();
     let now = now_ms();
+
+    if opens {
+      opening.extend_from_slice(&sent);
+    }
+
+    volume.set(&mut sent, speaks);
+
+    let bytes: Vec<u8> = sent.into_iter().flat_map(i16::to_le_bytes).collect();
 
     if since.is_none() {
       since = Some(now);
       turns::sounding(receiver, room, now);
-      began(receiver, room, line, now).await;
+
+      keep_time(receiver, room, line, now, gave_way).await;
+      tell(receiver, room, line, true);
       mesh::sounding(receiver, room, line.seat, line.message, &spoken, true);
     }
 
@@ -215,9 +283,18 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   }
 
   if since.is_some() {
-    sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": false }));
+    tell(receiver, room, line, false);
+  }
+
+  // The other servers hold a line that gave way as playing until they are told it is over.
+  if since.is_some() || gave_way {
     mesh::sounding(receiver, room, line.seat, line.message, "", false);
   }
+}
+
+// The seats here told whose sound starts or stops.
+fn tell(receiver: &Receiver, room: i64, line: &Line, on: bool) {
+  sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": on }));
 }
 
 // What the voice says of the line, which a microphone hears.
@@ -232,13 +309,16 @@ async fn spoken_words(receiver: &Receiver, line: &Line) -> String {
     .map_or_else(|| line.words.clone(), |spoken| format!("{} {spoken}", line.words))
 }
 
-// The line timed by when it was first heard, then the talk told whose sound follows.
-async fn began(receiver: &Receiver, room: i64, line: &Line, at: i64) {
-  if let Err(why) = timed(receiver, room, line, at).await {
+// The line timed by when it was heard, again where it is said again.
+async fn keep_time(receiver: &Receiver, room: i64, line: &Line, at: i64, again: bool) {
+  let kept = match again {
+    true => retimed(receiver, room, line, at).await,
+    false => timed(receiver, room, line, at).await,
+  };
+
+  if let Err(why) = kept {
     eprintln!("chat {room}: when a line was heard was not kept: {}", why.detail);
   }
-
-  sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": true }));
 }
 
 async fn timed(receiver: &Receiver, room: i64, line: &Line, at: i64) -> Result<(), Fault> {
@@ -248,6 +328,13 @@ async fn timed(receiver: &Receiver, room: i64, line: &Line, at: i64) -> Result<(
     live::keep_said(receiver.db(), room, line.message, at, &json!({ "spokeAt": sent })).await?;
     receiver.news().publish(&crate::events::message_changed(room, line.message));
   }
+
+  Ok(())
+}
+
+async fn retimed(receiver: &Receiver, room: i64, line: &Line, at: i64) -> Result<(), Fault> {
+  live::retime_said(receiver.db(), room, line.message, at).await?;
+  receiver.news().publish(&crate::events::message_changed(room, line.message));
 
   Ok(())
 }
