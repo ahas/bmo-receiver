@@ -1,6 +1,6 @@
 //! A talk in a room with an outside messenger that another server's person joins (docs/federation.md, 「A talk in a
-//! room with an outside messenger」): over a room of its own, the outside room left as it is, each line said once on
-//! each server and on the messenger.
+//! room with an outside messenger」): over a room of its own, the outside room left as it is, each line kept once on
+//! each server, and a written one alone said on the messenger.
 
 use std::sync::Arc;
 
@@ -145,13 +145,13 @@ async fn another_servers_person_joins_over_a_room_of_the_talks_own_and_each_line
 // A seated supervisor's answer from the talk's session reaches the other server through the talk's room; what it
 // says from any other session goes to the messenger alone.
 async fn only_the_talk_s_answer_goes_into_its_room(ann: &Talking, ann_chat: &StandInChat, bea: &Talking) {
-  let (spoken, typed) = ("The beans go in on Friday.", "The seed order is filed.");
+  let (answered, typed) = ("The beans go in on Friday.", "The seed order is filed.");
 
   ann.sends_from(AGENT, AGENT, typed).await;
-  ann.sends_from(&format!("{AGENT}@live-{ROOM}"), AGENT, spoken).await;
+  ann.sends_from(&format!("{AGENT}@live-{ROOM}"), AGENT, answered).await;
 
-  assert_eq!((said(ann_chat, typed), said(ann_chat, spoken)), (1, 1));
-  assert_eq!((bea.transcribed(typed).await, bea.transcribed(spoken).await), (0, 1));
+  assert_eq!((said(ann_chat, typed), said(ann_chat, answered)), (1, 1));
+  assert_eq!((bea.transcribed(typed).await, bea.transcribed(answered).await), (0, 1));
 }
 
 // A written line is carried to the messenger by the server it was written on alone, and that server's copies,
@@ -331,6 +331,15 @@ async fn one_with_no_record_of_the_outside_room_joins_a_shared_room_and_the_star
   assert_eq!(ann.transcribed(words).await, 1);
   assert_eq!(bea.transcribed(words).await, 1);
   assert_eq!(ann.carried(AGENT, words), 1);
+
+  let spoken = "The gate is shut and latched.";
+
+  bea.says_aloud(AGENT, spoken).await;
+  until_told(&ann, &format!(r#"SELECT count(*) AS "n" FROM "messages" WHERE "text" = '{spoken}'"#)).await;
+  ann.on.receiver.sends().done().await;
+
+  assert_eq!((said(&ann_chat, spoken), ann.transcribed(spoken).await), (0, 1));
+  assert!(!ann.on.receiver.group_talks().carried_far(ROOM));
 
   let typed = "The gate code is on the board.";
 

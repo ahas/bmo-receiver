@@ -163,6 +163,15 @@ impl Talking {
 
   // What `agent` says in the room, sent from the session named, as the send tool sends it.
   pub async fn sends_from(&self, session: &str, agent: &str, words: &str) {
+    self.replies_from(session, agent, words, false).await;
+  }
+
+  // The same, as a line `agent` speaks aloud in the talk.
+  pub async fn says_aloud(&self, agent: &str, words: &str) {
+    self.replies_from(&format!("{agent}@live-{}", self.room), agent, words, true).await;
+  }
+
+  async fn replies_from(&self, session: &str, agent: &str, words: &str, in_talk: bool) {
     let reply = OutgoingReply {
       agent: Some(agent.to_owned()),
       chat_id: self.room,
@@ -174,7 +183,7 @@ impl Talking {
       asked_at: None,
       answers_sender: None,
       spoken: None,
-      in_talk: false,
+      in_talk,
       speech_key: None,
       send: None,
       unread: Vec::new(),

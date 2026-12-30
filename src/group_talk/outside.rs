@@ -208,8 +208,7 @@ async fn same_room(
   Ok(Some(outside.chat))
 }
 
-/// Another server's words said aloud in the talk, carried to this room's outside messenger under their speaker's
-/// name.
+/// Another server's written line of the talk, carried to this room's outside messenger under its speaker's name.
 pub async fn carry(
   receiver: &Receiver,
   chat: i64,
