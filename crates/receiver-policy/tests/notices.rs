@@ -68,6 +68,18 @@ const EXEMPT: &[Exempt] = &[
     why: "what became of the session, said once for one downgrade",
   },
   Exempt {
+    file: "chat-round.toml",
+    keys: &["group_lane.judge"],
+    rules: &[Long, Sentences, Lines],
+    why: "a model's whole instruction, sent alone for one judgement and held word for word as measured",
+  },
+  Exempt {
+    file: "chat-round.toml",
+    keys: &["group_lane.turn_cut"],
+    rules: &[Long, Sentences],
+    why: "rare, told only to a supervisor whose line was stopped, on the turn that follows",
+  },
+  Exempt {
     file: "talk-review.toml",
     keys: &["line"],
     rules: &[Long, Sentences, Lines],
