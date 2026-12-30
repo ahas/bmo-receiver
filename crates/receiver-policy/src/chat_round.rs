@@ -434,6 +434,7 @@ pub struct GroupLane {
   pub duck_hold_ms: u64,
   pub yield_ms: u64,
   pub judge_wait_ms: u64,
+  pub stopped_hold_ms: u64,
   pub judge_lines_before: i64,
   pub judge: String,
   pub frame_ms: u64,

@@ -394,7 +394,7 @@ one person stands beside it unchanged, and a room holds only one of the two.
   said before. Where no judgement comes within `judge_wait_ms`, it stops only where the speaker was in an exchange
   with that supervisor and names no other person. Where the line has ended by then, nothing is cut.
 - **A stopped supervisor's waiting lines are held,** with those it says before its turn reaches it. A turn that
-  does not reach it lets them be heard. The server playing it is told over the talk's own channel which line was
+  does not reach it lets them be heard, at the latest after `stopped_hold_ms`. The server playing it is told over the talk's own channel which line was
   stopped and by whose seat, so the deciding server gives it the turn.
 - **The voice makes the lines in the order they are heard** (`docs/boundary-api.md`, 「The speech slot」), and a
   line is heard once `gather_first_ms` of it stands (`[group_lane]`, `policy/chat-round.toml`). Where the sound

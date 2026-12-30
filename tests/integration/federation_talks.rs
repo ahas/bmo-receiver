@@ -336,7 +336,7 @@ pub async fn three() -> [Talking; 3] {
 }
 
 // The servers in the order of their names, so the first is the one that decides.
-fn by_name(mut servers: [Talking; 3]) -> [Talking; 3] {
+pub(super) fn by_name(mut servers: [Talking; 3]) -> [Talking; 3] {
   servers.sort_by(|one, two| one.on.name.cmp(&two.on.name));
   servers
 }

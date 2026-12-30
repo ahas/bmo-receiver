@@ -1401,7 +1401,13 @@ fn stopped_noted(
     // The supervisor's seat, under the number this room gives it.
     let by = match mine {
       true => group.echoes.said_of(number).map(|(by, _)| by),
-      false => group.mesh.named(line).map(|kept| kept.seat),
+      // One playing may sound before its words reached this server.
+      false => group.mesh.named(line).map(|kept| kept.seat).or_else(|| {
+        let playing =
+          group.mesh.playing.as_ref().filter(|one| (&one.server, one.line) == (&line.0, line.1))?;
+
+        group.mesh.aliases.get(&(playing.server.clone(), playing.seat)).copied()
+      }),
     }?;
     let key = match mine {
       true => group.state.seat(by).and_then(|seat| seat.agent.clone()),

@@ -30,6 +30,8 @@ pub struct Line {
 struct Playing {
   seat: u32,
   message: i64,
+  // The line itself, to wait again where its supervisor was stopped as it began.
+  line: Line,
   // When its latest first sound went out, none before.
   since: Option<i64>,
   // Whether it has given way to a person and waits to be said again, so that nothing of it counts as heard.
@@ -152,13 +154,19 @@ fn waits(group: &mut Group, lines: Vec<Line>) -> (bool, i64) {
 
 /// The lines taken off a stopped supervisor put back to wait, as its turn did not reach it.
 pub(super) fn heard_after_all(receiver: &Receiver, room: i64, agent: &str) {
-  let starts = receiver.group_talks().with(room, |group| {
-    let lines = group.words.let_go(agent);
+  let lines = receiver.group_talks().with(room, |group| group.words.let_go(agent));
 
-    (!lines.is_empty()).then(|| waits(group, lines))
-  });
+  wait_again(receiver, room, lines.unwrap_or_default());
+}
 
-  if let Some(Some((true, talk))) = starts {
+fn wait_again(receiver: &Receiver, room: i64, lines: Vec<Line>) {
+  if lines.is_empty() {
+    return;
+  }
+
+  let starts = receiver.group_talks().with(room, |group| waits(group, lines));
+
+  if let Some((true, talk)) = starts {
     tokio::spawn(player(receiver.clone(), room, talk));
   }
 }
@@ -172,16 +180,40 @@ pub(super) fn stop(
   of: i64,
   span: (i64, i64),
 ) -> Option<live::Cut> {
-  // Taken off first, so that the player finds none of them as the cut ends the line.
-  let lines = receiver.group_talks().with(room, |group| {
+  // Held in one step and before the cut, so that the player finds none of them as the cut ends the line.
+  let held = receiver.group_talks().with(room, |group| {
     let seat = group.state.supervisor(agent)?.id;
+    let lines = group.air.withdraw(seat);
 
-    Some(group.air.withdraw(seat))
+    Some((seat, group.words.hold(agent, lines)))
   });
+  let (seat, stop) = held.flatten()?;
   let cut = cut_here(receiver, room, Some(of), span);
+  // Where the line spoken over had ended, the next of its lines may have begun.
+  let begun = receiver.group_talks().with(room, |group| {
+    let playing = group.air.playing.as_ref().filter(|playing| cut.is_none() && playing.seat == seat)?;
+    let _ = playing.stop.send(true);
 
-  receiver.group_talks().with(room, |group| {
-    group.words.cut_off(agent, cut.clone(), lines.flatten().unwrap_or_default());
+    Some(playing.line.clone())
+  });
+  let begun = begun.flatten();
+
+  if begun.is_some() {
+    sound::purge(receiver, room, seat);
+  }
+
+  receiver
+    .group_talks()
+    .with(room, |group| group.words.cut_off(agent, cut.clone(), begun));
+
+  let (receiver, agent) = (receiver.clone(), agent.to_owned());
+
+  tokio::spawn(async move {
+    tokio::time::sleep(Duration::from_millis(policy().stopped_hold_ms)).await;
+
+    let lines = receiver.group_talks().with(room, |group| group.words.unhanded(&agent, stop));
+
+    wait_again(&receiver, room, lines.unwrap_or_default());
   });
 
   cut
@@ -230,6 +262,7 @@ fn next(receiver: &Receiver, room: i64, talk: i64) -> Next {
     air.playing = Some(Playing {
       seat: line.seat,
       message: line.message,
+      line: line.clone(),
       since: None,
       made_way: false,
       sent_ms: 0,

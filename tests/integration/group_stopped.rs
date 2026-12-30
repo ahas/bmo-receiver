@@ -2,7 +2,7 @@
 //! turn at once, and the lines it had waiting are held unless the turn does not reach it.
 
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use bmo_receiver::group_talk::sound::{self, Out};
 use receiver_ports::models::Verdict;
@@ -60,17 +60,59 @@ async fn a_turn_that_does_not_reach_the_stopped_one_lets_its_waiting_line_be_hea
 }
 
 #[tokio::test]
-async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
-  let [ann, bea, cal] = federation_talks::three().await;
-  let ear = ann.ear();
-  // It names a person of a third server, which alone would leave every supervisor out of it.
-  let words = "Finn, hold on a moment";
+async fn a_line_said_before_the_turn_waits_with_the_others() {
+  let (talk, mine, listener) = two_lines().await;
+  let seat = supervisor_seat(&mine, AGENT);
+  let first = json!({ "type": "part", "id": 1, "text": "Ari, stop", "from": 0, "to": 33_600, "more": true,
+    "timings": {}, "speaker": null });
 
-  bea.on.standing.voice.samples.store(FRAME * 100, std::sync::atomic::Ordering::Relaxed);
-  bea.answers_over(&bea.on.receiver, AGENT, 900, "Here is what I found about it.").await;
+  talk.posts(&mine, first).await;
+  assert_eq!(noted(&listener).await, (seat, false));
+  talk.says(AGENT, 102, "There is also a bus at noon.").await;
+  assert!(silent(&listener).await, "no turn has said the line was stopped");
+  talk.part(&mine, 2, "and listen").await;
+  until("the turn", || !talk.carried(AGENT, "and listen").is_empty()).await;
+  assert!(silent(&listener).await);
+}
+
+#[tokio::test]
+async fn words_that_stop_a_line_but_give_its_supervisor_no_turn_let_its_waiting_line_be_heard() {
+  let (talk, mine) = sounding(std::time::Duration::from_millis(20), FRAME * 100).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let seat = supervisor_seat(&mine, AGENT);
+
+  // Called and answered, so that the two are talking once the agents can no longer be listed.
+  talk.part(&mine, 1, "Ari, what did you find").await;
+  talk.rests().await;
+  talk.says(AGENT, 100, "The afternoon train leaves from the second platform.").await;
+  talk.says(AGENT, 101, "The evening one leaves from the first.").await;
+  assert_eq!(noted(&listener).await, (seat, true));
+  talk.front.standing.agency.going_down();
+  talk.part(&mine, 2, "which day is that").await;
+  assert_eq!(noted(&listener).await, (seat, false));
+  assert_eq!(noted(&listener).await, (seat, true));
+}
+
+#[tokio::test]
+async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
+  // The first by name decides, the second speaks over the third's line.
+  let [first, second, third] = federation_talks::by_name(federation_talks::three().await);
+  let ear = second.ear();
+  // It names people of every server, which alone would leave every supervisor out of it.
+  let words = "Dana, Evan, Finn, hold on a moment";
+
+  third.on.standing.voice.samples.store(FRAME * 100, std::sync::atomic::Ordering::Relaxed);
+  third
+    .answers_over(&third.on.receiver, AGENT, 900, "Here is what I found about it.")
+    .await;
   assert!(federation_talks::noted(&ear).await);
-  ann.on.standing.models.answering(Verdict::Stop);
-  ann.says(1, words).await;
-  until("its turn", || bea.carried(AGENT, words) == 1).await;
-  assert_eq!(ann.carried(AGENT, words) + cal.carried(AGENT, words), 0);
+  second.on.standing.models.answering(Verdict::Stop);
+  second.says(1, words).await;
+  until("its turn", || third.carried(AGENT, words) == 1).await;
+  assert_eq!(first.carried(AGENT, words) + second.carried(AGENT, words), 0);
+  assert!(!federation_talks::noted(&ear).await, "the line is over");
+
+  third.on.standing.voice.samples.store(FRAME * 4, std::sync::atomic::Ordering::Relaxed);
+  third.answers_over(&third.on.receiver, AGENT, 901, "And that is all of it.").await;
+  assert!(federation_talks::noted(&ear).await, "its next line is heard");
 }

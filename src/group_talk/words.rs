@@ -48,6 +48,7 @@ pub(super) struct Waiting {
   stopped: HashMap<u32, String>,
   // What was taken off a stopped supervisor of this server, until its turn says so.
   cuts: HashMap<String, Cutting>,
+  stops: u64,
 }
 
 /// Where a supervisor's line was cut, and its lines not to be heard.
@@ -55,6 +56,9 @@ pub(super) struct Waiting {
 struct Cutting {
   cut: Option<live::Cut>,
   unheard: Vec<turns::Line>,
+  // Which stop it was last taken at, and whether a turn has been handed to the supervisor since.
+  stop: u64,
+  handed: bool,
 }
 
 impl Waiting {
@@ -63,12 +67,35 @@ impl Waiting {
     self.stopped.insert(seat, agent);
   }
 
-  /// `agent` of this server stopped, its line cut at `cut` and its waiting `lines` not to be heard.
-  pub(super) fn cut_off(&mut self, agent: &str, cut: Option<live::Cut>, lines: Vec<turns::Line>) {
+  /// `agent` of this server stopped, its waiting `lines` not to be heard; answered with which stop this is.
+  pub(super) fn hold(&mut self, agent: &str, lines: Vec<turns::Line>) -> u64 {
+    self.stops += 1;
+
     let cutting = self.cuts.entry(agent.to_owned()).or_default();
 
-    cutting.cut = cut.or(cutting.cut.take());
     cutting.unheard.extend(lines);
+    cutting.stop = self.stops;
+    cutting.handed = false;
+    self.stops
+  }
+
+  /// Where `agent`'s line was cut, and a line of its stopped as it began.
+  pub(super) fn cut_off(&mut self, agent: &str, cut: Option<live::Cut>, begun: Option<turns::Line>) {
+    let Some(cutting) = self.cuts.get_mut(agent) else { return };
+
+    cutting.cut = cut.or(cutting.cut.take());
+
+    if let Some(line) = begun {
+      cutting.unheard.insert(0, line);
+    }
+  }
+
+  /// The lines of `agent` let go where no turn has been handed to it since the stop numbered `stop`.
+  pub(super) fn unhanded(&mut self, agent: &str, stop: u64) -> Vec<turns::Line> {
+    match self.cuts.get(agent) {
+      Some(cutting) if cutting.stop == stop && !cutting.handed => self.let_go(agent),
+      _ => Vec::new(),
+    }
   }
 
   /// `line` of `agent`'s to wait its turn, unless the agent stands stopped, which keeps it with the unheard ones.
@@ -305,6 +332,11 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
     });
   }
 
+  // One the words stopped that is asked nothing has its lines back at once.
+  if let Some(agent) = stopped.as_ref().filter(|agent| !turns.asked.contains(agent)) {
+    super::turns::heard_after_all(receiver, room, agent);
+  }
+
   for agent in &turns.asked {
     give(receiver, room, agent, Turn::Asked, last, earlier, facts).await;
   }
@@ -462,10 +494,10 @@ async fn hand(
 ) {
   match wake::standing::is_muted(receiver, room, message.sender_id.unwrap_or_default()).await {
     Ok(false) => {}
-    Ok(true) => return turns::heard_after_all(receiver, room, agent),
+    Ok(true) => return super::turns::heard_after_all(receiver, room, agent),
     Err(why) => {
       eprintln!("chat {room}: whether the speaker is muted was not read: {why}");
-      return turns::heard_after_all(receiver, room, agent);
+      return super::turns::heard_after_all(receiver, room, agent);
     }
   }
 
@@ -479,8 +511,14 @@ async fn hand(
 
   if let Err(why) = handed {
     eprintln!("chat {room}: {agent} was not given its turn on message {}: {why}", message.message_id);
-    return turns::heard_after_all(receiver, room, agent);
+    return super::turns::heard_after_all(receiver, room, agent);
   }
+
+  receiver.group_talks().with(room, |group| {
+    if let Some(cutting) = group.words.cuts.get_mut(agent) {
+      cutting.handed = true;
+    }
+  });
 
   // Another server's words are no live part here, so no turn line of theirs lets the record go.
   let part = live::line_of(receiver.db(), room, message.message_id).await;

@@ -495,7 +495,12 @@ pub(super) async fn part_of(
   let talk_held = talk.clone();
   // The judging stands in the part's own task, which a caller that lets go does not stop.
   let taken = tokio::spawn(async move {
-    let judged = match over_a_line {
+    // A part posted again, its answer lost, was judged as it was first taken.
+    let again = match heard.id {
+      Some(id) => matches!(live::kept_part(receiver.db(), room, &name, id).await, Ok(Some(_))),
+      None => false,
+    };
+    let judged = match over_a_line.filter(|_| !again) {
       Some(seat) => meant::spoken_over(&receiver, room, seat, &heard.text, span).await,
       None => None,
     };

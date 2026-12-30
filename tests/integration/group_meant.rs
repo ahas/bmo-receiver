@@ -178,3 +178,25 @@ async fn with_the_agents_unreadable_the_part_is_still_kept_and_no_model_is_asked
   assert_eq!(talk.cut_of(stray).await, Value::Null);
   assert_eq!(models(&talk).asked(), []);
 }
+
+#[tokio::test]
+async fn a_verdict_that_comes_after_its_line_ended_stops_the_next_line_of_the_same_supervisor() {
+  let (talk, mine) = sounding(Duration::from_millis(20), FRAME * 40).await;
+  let room = crate::integration::group_talks::ROOM;
+  let listener = sound::listen(&talk.front.receiver(), room, seat_of(&mine)).unwrap();
+  let seat = supervisor_seat(&mine, AGENT);
+  let words = "which day is that";
+
+  models(&talk).answering(Verdict::Stop);
+  models(&talk).hold();
+  talk.says(AGENT, 100, LINE).await;
+  talk.says(AGENT, 101, "The evening one leaves from the first.").await;
+  assert_eq!(noted(&listener).await, (seat, true));
+  tokio::join!(talk.part(&mine, 1, words), async {
+    assert_eq!(noted(&listener).await, (seat, false));
+    assert_eq!(noted(&listener).await, (seat, true));
+    models(&talk).release();
+  });
+  assert_eq!(noted(&listener).await, (seat, false));
+  assert_eq!(talk.cut_of(words).await, Value::Null);
+}
