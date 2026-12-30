@@ -4,7 +4,9 @@
 pub mod addressed;
 pub mod decode;
 mod echo;
+pub mod invites;
 pub mod lines;
+pub mod links;
 pub mod mesh;
 pub mod sound;
 mod told;
@@ -34,6 +36,10 @@ pub use mesh::Far;
 pub use told::{opening, told, took, unheard};
 pub use words::{rested, said, turn_line};
 
+fn policy() -> &'static receiver_policy::chat_round::GroupLane {
+  &CHAT_ROUND.group_lane
+}
+
 /// A person's or a supervisor's place in the talk.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,12 +68,26 @@ pub struct Seat {
   /// How many of the talk's comings and goings the session has been told.
   #[serde(default)]
   events_heard: usize,
+  /// The link a guest sits by; none for a person of the room or a supervisor.
+  #[serde(default)]
+  pub guest: Option<Guest>,
 }
 
 impl Seat {
   fn sits(&self) -> bool {
     !self.out
   }
+}
+
+/// A person with no account, seated by a link.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guest {
+  pub link: i64,
+  /// The hash of what only this guest's browser holds.
+  secret: String,
+  /// The record number its words are kept under.
+  sender: i64,
 }
 
 /// A supervisor of the room that was not seated, and why.
@@ -114,6 +134,11 @@ impl State {
 
   fn people(&self) -> impl Iterator<Item = &Seat> {
     self.seats.iter().filter(|seat| seat.agent.is_none() && seat.sits())
+  }
+
+  // The people with an account, without whom the talk is over.
+  fn hosts(&self) -> impl Iterator<Item = &Seat> {
+    self.people().filter(|seat| seat.guest.is_none())
   }
 
   fn next_seat(&self) -> u32 {
@@ -268,6 +293,14 @@ pub enum Refused {
   NoTalk,
   NoSeat,
   NotOwnSeat,
+  /// Only a person seated in the talk invites into it.
+  NotSeated,
+  /// The link is closed, its talk over or never made.
+  NoLink,
+  Full,
+  BadName,
+  /// The room has an outside messenger to post a link into and no address to make it of.
+  NoAddress,
   Unread(String),
   Store(Fault),
 }
@@ -358,6 +391,7 @@ pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> 
       heard: opened_after,
       handed: BTreeSet::new(),
       events_heard: 0,
+      guest: None,
     });
   }
 
@@ -469,6 +503,7 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
           heard: None,
           handed: BTreeSet::new(),
           events_heard: 0,
+          guest: None,
         });
       }
 
@@ -564,6 +599,7 @@ fn bring(state: &mut State, account: i64, brought: &[(Designated, String)]) -> V
       heard: state.opened_after,
       handed: BTreeSet::new(),
       events_heard: 0,
+      guest: None,
     });
     came.push(supervisor.name.clone());
   }
@@ -726,6 +762,10 @@ pub async fn leave(
     return Err(Refused::NotOwnSeat);
   }
 
+  go(receiver, room, seat, lost).await
+}
+
+async fn go(receiver: &Receiver, room: i64, seat: u32, lost: bool) -> Result<(), Refused> {
   let (grace, _) = receiver.talk_pace();
 
   left(receiver, room, seat, if lost { receiver.talk_away() } else { Duration::ZERO }, grace);
@@ -774,7 +814,7 @@ fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Durati
     tokio::time::sleep(grace).await;
 
     let _changing = groups.changing.lock().await;
-    let over = groups.with(room, |group| group.state.people().next().is_none());
+    let over = groups.with(room, |group| group.state.hosts().next().is_none());
 
     if over == Some(true)
       && let Err(why) = ended(&receiver, room).await
@@ -925,21 +965,43 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
 /// A part a person here said, carried to the other servers of a federated room as an encrypted message, and to no
 /// other provider of the room. One nobody made out has no words to carry.
 pub async fn carried(receiver: &Receiver, seat: u32, kept: &Inbound, said_by: &SaidBy, more: bool) {
-  let (room, message_id) = (kept.chat_id, kept.message_id);
-  let Some(federation) = receiver.federation() else { return };
   let Some(words) = kept.transcript.as_deref() else { return };
+  let mut line = lines::Line {
+    seat,
+    more,
+    at: kept.sent_at,
+    invite: None,
+    guest: None,
+  };
+  let mut said_by = said_by.clone();
+
+  // A guest is no member of a federated room: its words go as the link maker's, marked with the guest's name.
+  if let Some((maker, name)) = links::sitting(receiver, kept.chat_id, seat) {
+    line.guest = Some(name.clone());
+    said_by = SaidBy::Account {
+      account: maker,
+      name,
+    };
+  }
+
+  shared(receiver, (kept.chat_id, kept.message_id), said_by, words, line).await;
+}
+
+// A line of the talk sent to the other servers, where the room is shared with any.
+async fn shared(
+  receiver: &Receiver,
+  (room, message_id): (i64, i64),
+  said_by: SaidBy,
+  words: &str,
+  line: lines::Line,
+) {
+  let Some(federation) = receiver.federation() else { return };
 
   match crate::federation::store::room_of(receiver.db(), room).await {
     Ok(Some(_)) => {}
     Ok(None) => return,
     Err(why) => return eprintln!("chat {room}: whether the room is shared was not read: {}", why.detail),
   }
-
-  let line = lines::Line {
-    seat,
-    more,
-    at: kept.sent_at,
-  };
 
   if let Err(why) = lines::keep(receiver.db(), room, message_id, &line).await {
     return eprintln!("chat {room}: a line of the talk was not written down: {}", why.detail);
@@ -953,7 +1015,7 @@ pub async fn carried(receiver: &Receiver, seat: u32, kept: &Inbound, said_by: &S
     chat_id: room,
     message_id,
     reply_to: None,
-    said_by: said_by.clone(),
+    said_by,
     standing: Vec::new(),
     barred: Vec::new(),
     carried: Carried::words(words),

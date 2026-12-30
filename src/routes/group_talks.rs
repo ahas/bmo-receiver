@@ -14,7 +14,7 @@ use super::writable::{WritableRoom, queried_account};
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::chat::live;
 use crate::group_talk::sound::{self, Out};
-use crate::group_talk::{self, Change, Far, Joined, Refused, State as Talk, talk_name};
+use crate::group_talk::{self, Change, Far, Joined, Refused, State as Talk, invites, links, talk_name};
 use crate::now_ms;
 use crate::receiver::Receiver;
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -26,12 +26,17 @@ struct Seating {
 }
 
 #[derive(Deserialize)]
+struct Inviting {
+  address: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct Leaving {
   #[serde(default)]
   lost: bool,
 }
 
-fn refusal(why: Refused) -> Refusal {
+pub(super) fn refusal(why: Refused) -> Refusal {
   let (status, code, sentence) = match why {
     Refused::NotInRoom => {
       (StatusCode::FORBIDDEN, "not-room-person", "Only a person of the room sits in its talk")
@@ -42,6 +47,17 @@ fn refusal(why: Refused) -> Refusal {
     Refused::NoTalk => (StatusCode::NOT_FOUND, "no-talk", "No such talk is open in this room"),
     Refused::NoSeat => (StatusCode::NOT_FOUND, "no-seat", "The talk has no such seat"),
     Refused::NotOwnSeat => (StatusCode::FORBIDDEN, "not-own-seat", "A seat is changed by its own account"),
+    Refused::NotSeated => {
+      (StatusCode::FORBIDDEN, "not-seated", "Only a person seated in the talk invites into it")
+    }
+    Refused::NoLink => (StatusCode::NOT_FOUND, "no-link", "The link lets nobody in"),
+    Refused::Full => (StatusCode::CONFLICT, "talk-full", "No more guests can sit in this talk"),
+    Refused::BadName => (StatusCode::BAD_REQUEST, "bad-name", "A guest's name is one short line"),
+    Refused::NoAddress => (
+      StatusCode::BAD_REQUEST,
+      "address-required",
+      "The console's address is needed to post a link",
+    ),
     Refused::Unread(why) => return refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why),
     Refused::Store(why) => return store(why),
   };
@@ -87,7 +103,7 @@ fn shape(talk: &Talk, far: &[Far], account: i64) -> Value {
   json!({ "talkId": talk.id, "seats": seats, "absent": talk.absent })
 }
 
-async fn joined(receiver: &Receiver, room: i64, account: i64, joined: Joined) -> Answered {
+pub(super) async fn joined(receiver: &Receiver, room: i64, account: i64, joined: Joined) -> Answered {
   let kept = live::kept_to(receiver.db(), room, &joined.talk).await.map_err(store)?;
   let names = group_talk::called_in(receiver, &joined.state).await;
 
@@ -206,6 +222,72 @@ pub async fn leave(
   answered(json!({}))
 }
 
+/// `POST /rooms/{roomId}/group-talks/{talkId}/invites`: `account` and `address?`, the room's people asked into the
+/// talk by a message that wakes nobody. A room with an outside messenger is posted a link made of `address`.
+pub async fn invite(
+  State(served): State<Served>,
+  Path((_, talk)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let account = account_of(&writable)?;
+  let asked = read::<Inviting>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+
+  locked(&receiver, room).await?;
+
+  let invited = invites::invite(&receiver, room, talk, account, asked.address.as_deref())
+    .await
+    .map_err(refusal)?;
+  let link = invited.link.map(|link| json!({ "linkId": link.id, "token": link.token }));
+
+  answered(json!({ "messageId": invited.message, "link": link }))
+}
+
+/// `POST /rooms/{roomId}/live-invites/{messageId}/seats`: `account` and `name`, the person seated by an invitation.
+pub async fn accept(
+  State(served): State<Served>,
+  Path((_, message)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let account = account_of(&writable)?;
+  let asked = read::<Seating>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let name = named(&asked)?;
+  let room = writable.room;
+  let seated = invites::accept(&receiver, room, message, account, name).await.map_err(refusal)?;
+
+  joined(&receiver, room, account, seated).await
+}
+
+/// `POST /rooms/{roomId}/group-talks/{talkId}/links`: `account`, a link guests join the talk by, its token told
+/// this once.
+pub async fn link(
+  State(served): State<Served>,
+  Path((_, talk)): Path<(i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let account = account_of(&writable)?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let made = links::make(&receiver, writable.room, talk, account).await.map_err(refusal)?;
+
+  answered(json!({ "linkId": made.id, "token": made.token }))
+}
+
+/// `DELETE /rooms/{roomId}/group-talks/{talkId}/links/{linkId}`: `account`, its maker closing a link.
+pub async fn unlink(
+  State(served): State<Served>,
+  Path((_, talk, link)): Path<(i64, i64, i64)>,
+  writable: WritableRoom,
+) -> Answered {
+  let account = account_of(&writable)?;
+  let receiver: Receiver = (*served.receiver).clone();
+
+  links::close(&receiver, writable.room, talk, account, link).await.map_err(refusal)?;
+
+  answered(json!({}))
+}
+
 /// `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=`: the websocket of one person's seat.
 /// What it sends is its microphone's frames, what it is sent every other seat's, each a binary message of the
 /// speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit samples;
@@ -239,7 +321,7 @@ pub async fn sound(
   }))
 }
 
-const HEAD: usize = 12;
+pub(super) const HEAD: usize = 12;
 
 // The seat's own frame: its sampling rate and samples, whatever seat and number it claims.
 fn framed(message: &[u8]) -> Option<(u32, &[u8], u64)> {
@@ -249,7 +331,14 @@ fn framed(message: &[u8]) -> Option<(u32, &[u8], u64)> {
   sound::framed(rate, samples).map(|millis| (rate, samples, millis))
 }
 
-async fn carry(receiver: Receiver, socket: WebSocket, room: i64, seat: u32, talk: String, account: i64) {
+pub(super) async fn carry(
+  receiver: Receiver,
+  socket: WebSocket,
+  room: i64,
+  seat: u32,
+  talk: String,
+  account: i64,
+) {
   let Some(listener) = sound::listen(&receiver, room, seat) else { return };
   let (mut sink, mut source) = socket.split();
   let ear = listener.clone();

@@ -34,6 +34,7 @@ mod federation_rooms;
 mod federation_routes;
 mod fixed_line_languages;
 mod federation_talks;
+mod group_doors;
 mod group_sound;
 mod group_talks;
 mod handed_sends;

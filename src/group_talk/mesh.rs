@@ -440,6 +440,17 @@ pub async fn shared(receiver: &Receiver, chat: i64) -> Result<bool, Fault> {
   Ok(servers(receiver, room).await.is_some_and(|servers| servers.len() > 1))
 }
 
+/// Whether the talk `server` numbers `talk` still stands there for the room.
+pub async fn stands_at(receiver: &Receiver, chat: i64, server: &str, talk: i64) -> Result<bool, Fault> {
+  let (Some(federation), Ok(server)) = (federation(receiver), server.parse::<ServerName>()) else {
+    return Ok(false);
+  };
+  let Some(room) = store::room_of(receiver.db(), chat).await? else { return Ok(false) };
+  let found = talks::standing(&federation, room, &server).await;
+
+  Ok(found.map_err(|why| Fault::new(why.to_string()))? == Some(talk))
+}
+
 /// The room number of the talk standing here for a federated room.
 pub async fn standing(receiver: &Receiver, room: RoomId) -> Result<Option<i64>, Fault> {
   let chat = store::chat_of(receiver.db(), room).await?;

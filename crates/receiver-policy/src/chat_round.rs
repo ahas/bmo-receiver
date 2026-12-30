@@ -457,6 +457,7 @@ pub struct GroupLane {
   pub forward_pauses: String,
   pub forward_free: String,
   pub person: String,
+  pub guest: String,
   pub supervisor: String,
   pub supervisor_of: String,
   pub heard_head: String,
@@ -464,6 +465,11 @@ pub struct GroupLane {
   pub left: String,
   pub turn: String,
   pub chance: String,
+  pub guests_most: usize,
+  pub guest_name_most: usize,
+  pub invite: String,
+  pub invite_link: String,
+  pub guest_said: String,
 }
 
 #[derive(Debug, Deserialize)]

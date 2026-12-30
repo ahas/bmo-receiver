@@ -45,6 +45,7 @@ mod speakers;
 mod speaking;
 mod standings;
 mod supervisors;
+mod talk_links;
 mod talks;
 mod voices;
 mod word_times;
@@ -486,6 +487,41 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "GET",
       "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound",
       persons_words(get(group_talks::sound)),
+    ),
+    (
+      "POST",
+      "/rooms/{roomId}/group-talks/{talkId}/invites",
+      persons_words(post(group_talks::invite)),
+    ),
+    (
+      "POST",
+      "/rooms/{roomId}/live-invites/{messageId}/seats",
+      persons_words(post(group_talks::accept)),
+    ),
+    (
+      "POST",
+      "/rooms/{roomId}/group-talks/{talkId}/links",
+      persons_words(post(group_talks::link)),
+    ),
+    (
+      "DELETE",
+      "/rooms/{roomId}/group-talks/{talkId}/links/{linkId}",
+      persons_words(delete(group_talks::unlink)),
+    ),
+    ("GET", "/talk-links/{token}", persons_words(get(talk_links::state))),
+    ("POST", "/talk-links/{token}/seats", persons_words(post(talk_links::sit))),
+    ("PUT", "/talk-links/{token}/seats/{seatId}", persons_words(put(talk_links::change))),
+    ("DELETE", "/talk-links/{token}/seats/{seatId}", persons_words(delete(talk_links::leave))),
+    ("GET", "/talk-links/{token}/seats/{seatId}/sound", persons_words(get(talk_links::sound))),
+    (
+      "POST",
+      "/talk-links/{token}/seats/{seatId}/parts",
+      persons_words(taking_files(post(talk_links::part))),
+    ),
+    (
+      "POST",
+      "/talk-links/{token}/seats/{seatId}/rests",
+      persons_words(post(talk_links::rest)),
     ),
     ("POST", "/rooms/{roomId}/talk-reports", post(live_talks::talk_report)),
     ("PUT", "/rooms/{roomId}/held-lines", put(live_talks::held_lines)),

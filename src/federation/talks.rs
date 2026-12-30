@@ -127,14 +127,12 @@ impl Tickets {
 #[derive(Deserialize)]
 struct Answer {
   ticket: Option<String>,
+  #[serde(default)]
+  talk: Option<i64>,
 }
 
-/// The connection to `server` for the talk of `room`, with its ticket; none where no talk is open there.
-pub async fn dial(
-  federation: &Federation,
-  room: RoomId,
-  server: &ServerName,
-) -> Result<Option<(String, Pipe)>, Unreached> {
+// What `server` answers a way into the room's talk with.
+async fn asked(federation: &Federation, room: RoomId, server: &ServerName) -> Result<Answer, Unreached> {
   let secret = federation
     .keys()
     .map_err(|why| Unreached::Road {
@@ -143,8 +141,26 @@ pub async fn dial(
     })?
     .current();
   let path = format!("/federation/v1/talks/{room}/joins");
-  let answer: Answer =
-    federation.client.ask(server, reqwest::Method::POST, &path, &json!({}), &secret).await?;
+
+  federation.client.ask(server, reqwest::Method::POST, &path, &json!({}), &secret).await
+}
+
+/// The number `server` gives the talk open there for the room, none where no talk is.
+pub async fn standing(
+  federation: &Federation,
+  room: RoomId,
+  server: &ServerName,
+) -> Result<Option<i64>, Unreached> {
+  Ok(asked(federation, room, server).await?.talk)
+}
+
+/// The connection to `server` for the talk of `room`, with its ticket; none where no talk is open there.
+pub async fn dial(
+  federation: &Federation,
+  room: RoomId,
+  server: &ServerName,
+) -> Result<Option<(String, Pipe)>, Unreached> {
+  let answer = asked(federation, room, server).await?;
   let Some(ticket) = answer.ticket else { return Ok(None) };
   // The ticket is another server's word, read as the digits it is before it names a path.
   if ticket.is_empty() || !ticket.bytes().all(|byte| byte.is_ascii_hexdigit()) {

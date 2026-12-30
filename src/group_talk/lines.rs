@@ -11,19 +11,25 @@ pub struct Line {
   pub seat: u32,
   pub more: bool,
   pub at: i64,
+  /// The talk an invitation asks into.
+  pub invite: Option<i64>,
+  /// The name a guest by link said it under.
+  pub guest: Option<String>,
 }
 
 pub async fn keep(db: &DatabaseConnection, chat: i64, message: i64, line: &Line) -> Result<(), Fault> {
   run(
     db,
-    r#"INSERT INTO "group_talk_lines" ("chat_id", "message_id", "seat", "more", "said_at")
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING"#,
+    r#"INSERT INTO "group_talk_lines" ("chat_id", "message_id", "seat", "more", "said_at", "invite", "guest")
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING"#,
     vec![
       chat.into(),
       message.into(),
       i64::from(line.seat).into(),
       line.more.into(),
       line.at.into(),
+      line.invite.into(),
+      line.guest.clone().into(),
     ],
   )
   .await
@@ -33,7 +39,7 @@ pub async fn keep(db: &DatabaseConnection, chat: i64, message: i64, line: &Line)
 pub async fn of(db: &DatabaseConnection, chat: i64, message: i64) -> Result<Option<Line>, Fault> {
   let row = one(
     db,
-    r#"SELECT "seat", "more", "said_at" FROM "group_talk_lines" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    r#"SELECT "seat", "more", "said_at", "invite", "guest" FROM "group_talk_lines" WHERE "chat_id" = $1 AND "message_id" = $2"#,
     vec![chat.into(), message.into()],
   )
   .await?;
@@ -44,6 +50,8 @@ pub async fn of(db: &DatabaseConnection, chat: i64, message: i64) -> Result<Opti
         seat: u32::try_from(row.try_get::<i64>("", "seat")?).unwrap_or_default(),
         more: row.try_get("", "more")?,
         at: row.try_get("", "said_at")?,
+        invite: row.try_get("", "invite")?,
+        guest: row.try_get("", "guest")?,
       })
     })
     .transpose()

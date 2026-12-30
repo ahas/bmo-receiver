@@ -437,6 +437,7 @@ forward_asked = "[group-talk] You speak when you are called or are the one being
 forward_pauses = "[group-talk] When nobody speaks on, you may add something worth saying, or nothing."
 forward_free = "[group-talk] After any line you may add something worth saying, or nothing."
 person = "{name}, a person"
+guest = "{name}, a guest who joined by link"
 supervisor = "{name}, a supervisor"
 supervisor_of = "{name}, {owner}'s supervisor"
 heard_head = "[group-talk] Said since you were last told, with no turn for you:"
@@ -444,6 +445,12 @@ joined = "[group-talk] {name} joined the talk."
 left = "[group-talk] {name} left the talk."
 turn = "[group-talk] These words are yours to answer if they were put to you or to a supervisor; speak one short sentence first and look up what needs looking up after it. If they were not, end your round saying nothing."
 chance = "[group-talk] You were not called. Speak only if you have something worth adding, in a sentence or two; else end your round saying nothing."
+# Guests sitting at once by link, and the longest name one may write.
+guests_most = 8
+guest_name_most = 40
+invite = "{name} invites you to the live talk."
+invite_link = "{name} invites you to the live talk: {url}"
+guest_said = "{name}, a guest in the live talk:"
 
 [standing]
 # How long after a job ended its item still counts as finished just now.

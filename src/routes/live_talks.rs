@@ -425,9 +425,24 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   let received = now_ms();
   let room = writable.room;
   let receiver: Receiver = (*served.receiver).clone();
-  let (mut form, talk) = posted(&receiver, writable).await?;
+  let (form, talk) = posted(&receiver, writable).await?;
+
+  part_of(receiver, (room, received), form, talk, false).await
+}
+
+// A part of speech taken into a talk held here; a guest's is labelled as no one else's voice.
+pub(super) async fn part_of(
+  receiver: Receiver,
+  (room, received): (i64, i64),
+  mut form: FilesForm,
+  talk: Arc<live::Talk>,
+  guest: bool,
+) -> Answered {
   let bad = |why: &str| refused(StatusCode::BAD_REQUEST, "bad-request", why);
-  let heard: Heard = written("part", form.part.as_deref().ok_or_else(|| bad("part is required"))?)?;
+  let mut heard: Heard = written("part", form.part.as_deref().ok_or_else(|| bad("part is required"))?)?;
+  if guest {
+    heard.speaker = None;
+  }
   let cut = form.cut.as_deref().map(|cut| written::<live::Cut>("cut", cut)).transpose()?;
   let file = audio_of(&mut form).ok_or_else(|| bad("a live part carries one sound file"))?;
 
@@ -1107,10 +1122,18 @@ async fn taken(
   let carrying = receiver.clone();
   let said_by = talk.said_by.clone();
 
+  // A guest's voice goes out in the room's own, so the words beside it say whose it is.
+  let caption = receiver
+    .group_talks()
+    .seat_of(talk.room, &name)
+    .and_then(|seat| group_talk::links::sitting(&receiver, talk.room, seat))
+    .map(|(_, name)| fill_marks(&CHAT_ROUND.group_lane.guest_said, &[("name", &name)]))
+    .unwrap_or_default();
+
   tokio::spawn(async move {
     let carried = Carried::Voice {
       audio: file.body(),
-      caption: String::new(),
+      caption,
     };
 
     carried_after_keeping(&carrying, &kept, said_by, carried).await;

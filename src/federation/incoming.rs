@@ -197,8 +197,21 @@ async fn arrived(
   if !store::claim(receiver.db(), room, id, chat, message).await? {
     return Ok(None);
   }
-  let sender = number_of(receiver, &event.body.sender).await?;
-  let name = profiles::name_of(receiver, sender, &event.body.sender).await?;
+  // A guest's words come as its link maker's, and stand under a number of the guest's own.
+  let guest = plaintext.live.as_ref().and_then(|line| line.guest.clone());
+  let (sender, name) = match guest {
+    Some(name) => {
+      let key = format!("federation:guest:{}:{name}", event.body.origin);
+      let sender = crate::accounts::numbered(receiver.db(), &key).await?;
+
+      (sender, name)
+    }
+    None => {
+      let sender = number_of(receiver, &event.body.sender).await?;
+
+      (sender, profiles::name_of(receiver, sender, &event.body.sender).await?)
+    }
+  };
   let text = match missing {
     Some(name) if plaintext.text.is_empty() => format!("[{name}]"),
     Some(name) => format!("{}\n[{name}]", plaintext.text),
@@ -225,6 +238,13 @@ async fn arrived(
     agents_own: None,
     album: None,
   };
+  if let Some(talk) = plaintext.live.as_ref().and_then(|line| line.invite) {
+    let server = event.body.origin.to_string();
+
+    invited(receiver, &inbound, talk, &server).await?;
+
+    return Ok(Some((message, None)));
+  }
   let context = Context {
     carries_file: file.is_some(),
     ..Context::default()
@@ -271,6 +291,19 @@ async fn arrived(
   }
 
   Ok(Some((message, None)))
+}
+
+// Another server's invitation, kept as one of this room's, waking nobody.
+async fn invited(receiver: &Receiver, inbound: &Inbound, talk: i64, server: &str) -> Result<(), NotTaken> {
+  let at = (inbound.chat_id, inbound.message_id);
+  let fields = serde_json::json!({ "talkId": talk, "server": server, "name": inbound.sender_name });
+  let line = serde_json::json!({ "code": record::LIVE_INVITE, "fields": fields });
+
+  rows::save_message(receiver.db(), inbound, None, None).await?;
+  record::mark_line(receiver.db(), at, record::LIVE_INVITE, &line).await?;
+  receiver.news().message(at.0, at.1);
+
+  Ok(())
 }
 
 fn shown(why: crate::receiver::NotReceived) -> NotTaken {

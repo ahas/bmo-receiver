@@ -236,6 +236,12 @@ pub struct Live {
   pub at: i64,
   #[serde(default)]
   pub more: bool,
+  /// The talk an invitation asks into, by its number on the server that sent it.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub invite: Option<i64>,
+  /// The name of a guest by link who said the line, sent as the link's maker.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub guest: Option<String>,
 }
 
 /// A file a message carries: where its encrypted bytes are asked for and what opens them.

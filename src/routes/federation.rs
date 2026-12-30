@@ -311,14 +311,16 @@ async fn talk_join(
   let room: RoomId = talk.parse().map_err(|_| code(&FederationRefusal::FederationUnknown))?;
   let (_, known) = held(&receiver, room).await?;
   member(&known, &asker.server)?;
-  let ticket = match mesh::standing(&receiver, room).await.map_err(failed)? {
+  let standing = mesh::standing(&receiver, room).await.map_err(failed)?;
+  let open = standing.and_then(|chat| receiver.group_talks().state(chat));
+  let ticket = match open {
     Some(_) => {
       Some(federation(&receiver)?.tickets.give(asker.server, room, CHAT_ROUND.group_lane.ticket_ms))
     }
     None => None,
   };
 
-  Ok(Json(json!({ "ticket": ticket })).into_response())
+  Ok(Json(json!({ "ticket": ticket, "talk": open.map(|state| state.id) })).into_response())
 }
 
 /// The connection a ticket opens, once: it carries the talk's keys and, under them, its sound and state.

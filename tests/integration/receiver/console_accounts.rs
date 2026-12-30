@@ -1486,6 +1486,7 @@ async fn every_write_refused(stood: &Stood, hers: i64) {
         .replace("{roomId}", &BEAS_ROOM.to_string())
         .replace("{messageId}", &hers.to_string())
         .replace("{talkId}", "1")
+        .replace("{linkId}", "1")
         .replace("{seatId}", "1")
         .replace("{account}", &CAL.to_string());
 

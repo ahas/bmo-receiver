@@ -427,6 +427,14 @@ async fn left_unread(receiver: &Receiver, chat_id: i64) -> Option<Left> {
       continue;
     }
 
+    // An invitation into a talk wakes nobody.
+    if group_talk::invites::is_invite(receiver, chat_id, message.message_id)
+      .await
+      .unwrap_or(false)
+    {
+      continue;
+    }
+
     if let Some(sender) = sender.filter(|sender| *sender != owner)
       && standing::is_muted(receiver, chat_id, sender).await.unwrap_or(false)
     {

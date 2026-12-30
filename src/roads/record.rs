@@ -271,6 +271,9 @@ pub async fn act(
 /// The kind a message a fixed line was said as stands under (docs/voiced-notices.md, 「Lines that stay fixed」).
 pub const FIXED_LINE: &str = "fixed-line";
 
+/// The kind an invitation into a talk of several stands under, which wakes nobody.
+pub const LIVE_INVITE: &str = "live-invite";
+
 /// A message kept as a fixed line: its kind marked and the line it was said from, its code and fields, kept beside
 /// its words.
 pub async fn mark_fixed_line(
@@ -279,10 +282,20 @@ pub async fn mark_fixed_line(
   message_id: i64,
   line: &Value,
 ) -> Result<(), Fault> {
+  mark_line(db, (chat_id, message_id), FIXED_LINE, line).await
+}
+
+/// A message's kind marked, its code and fields kept beside its words.
+pub async fn mark_line(
+  db: &DatabaseConnection,
+  (chat_id, message_id): (i64, i64),
+  kind: &str,
+  line: &Value,
+) -> Result<(), Fault> {
   run(
     db,
     r#"UPDATE "messages" SET "kind" = $3, "line" = $4 WHERE "chat_id" = $1 AND "message_id" = $2"#,
-    vec![chat_id.into(), message_id.into(), FIXED_LINE.into(), line.to_string().into()],
+    vec![chat_id.into(), message_id.into(), kind.into(), line.to_string().into()],
   )
   .await
   .map(drop)

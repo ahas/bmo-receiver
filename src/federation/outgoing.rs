@@ -193,6 +193,8 @@ impl Outgoing {
         seat,
         more: false,
         at: now_ms(),
+        invite: None,
+        guest: None,
       };
       lines::keep(&self.db, chat_id, message_id, &said).await?;
       line = Some(said);
@@ -204,6 +206,8 @@ impl Outgoing {
       number: message_id,
       at: line.at,
       more: line.more,
+      invite: line.invite,
+      guest: line.guest,
     }))
   }
 

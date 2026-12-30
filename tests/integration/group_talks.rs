@@ -38,8 +38,9 @@ const SOON: Duration = Duration::from_millis(100);
 pub struct Talk {
   pub scratch: Scratch,
   pub front: Front,
-  session: Arc<StandInSession>,
-  runner: Runner,
+  pub session: Arc<StandInSession>,
+  pub runner: Runner,
+  pub chat: Arc<StandInChat>,
 }
 
 // A shared room of two accounts, each with one supervisor answering there and able to talk.
@@ -47,16 +48,26 @@ pub async fn talk(ask: Duration) -> Talk {
   talk_idle(ask, NEVER).await
 }
 
+// A talk that ends as soon as no one of the room sits in it.
+pub async fn talk_ending() -> Talk {
+  talk_kept(NEVER, SOON, NEVER).await
+}
+
 async fn talk_idle(ask: Duration, idle: Duration) -> Talk {
+  talk_kept(ask, NEVER, idle).await
+}
+
+async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
 
   let data = tempfile::tempdir().unwrap();
   let chat = Arc::new(StandInChat::new("road-a"));
-  let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
+  let mut standing =
+    woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
 
-  standing.receiver = standing.receiver.keeping_talks_for(NEVER, idle).asking_after(ask);
+  standing.receiver = standing.receiver.keeping_talks_for(grace, idle).asking_after(ask);
 
   let receiver = standing.receiver.clone();
   let session = Arc::new(StandInSession::new(AGENT, "ready"));
@@ -99,6 +110,7 @@ async fn talk_idle(ask: Duration, idle: Duration) -> Talk {
     scratch,
     session,
     runner,
+    chat,
   }
 }
 

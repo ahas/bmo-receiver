@@ -5,8 +5,8 @@
 use bmo_receiver::roads::record::next_number;
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, ANSWERED_SENDER, AVATAR_ROOMS, BASELINE, BEFORE, BRAIN_SIGNALS,
-  BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, GROUP_TALK_LINES, GROUP_TALKS, HEARD_SPEAKER, HELD_ROOMS,
-  INSTRUCTION_ATTEMPTS, INSTRUCTION_LANE, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER,
+  BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, GROUP_TALK_DOORS, GROUP_TALK_LINES, GROUP_TALKS, HEARD_SPEAKER,
+  HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_LANE, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER,
   INSTRUCTION_WHISPER_DROPPED, LINE_WORDS, LINE_WORDS_ASKED, LISTINGS, LIVE_PARTS, LIVE_ROWS,
   MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE, MESSAGE_READER, MIXED_LINES, Migrator, NO_ROOM_TONES,
   NUMBERED_PARTS, PERSON_ACCOUNTS, QUOTED_PASSAGE, READ_COUNTS, RECORD_TABLE, RESENDS,
@@ -32,7 +32,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 80] = [
+const MADE: [&str; 81] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -59,6 +59,7 @@ const MADE: [&str; 80] = [
   "federation_peers",
   "federation_rooms",
   "group_talk_lines",
+  "group_talk_links",
   "group_talks",
   "held_rooms",
   "holidays",
@@ -519,7 +520,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 54] = [
+const VERSIONS: [&str; 55] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -574,6 +575,7 @@ const VERSIONS: [&str; 54] = [
   TALKS_BY_SUPERVISOR,
   GROUP_TALKS,
   GROUP_TALK_LINES,
+  GROUP_TALK_DOORS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -622,7 +624,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 53);
+  assert_eq!(migrate(db).await.unwrap(), 54);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -685,6 +687,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/line_words_asked.sql"),
     include_str!("../../src/store/migration/group_talks.sql"),
     include_str!("../../src/store/migration/group_talk_lines.sql"),
+    include_str!("../../src/store/migration/group_talk_doors.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

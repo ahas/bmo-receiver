@@ -24,6 +24,7 @@ pub fn took(receiver: &Receiver, room: i64, agent: &str, message: i64) {
 
 fn seat_line(state: &State, seat: &Seat) -> String {
   match &seat.agent {
+    None if seat.guest.is_some() => fill_marks(&policy().guest, &[("name", &seat.name)]),
     None => fill_marks(&policy().person, &[("name", &seat.name)]),
     Some(_) => {
       let owner = seat.account.and_then(|account| state.person(account)).map(|owner| &owner.name);
