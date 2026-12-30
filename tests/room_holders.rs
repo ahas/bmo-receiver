@@ -3,6 +3,7 @@
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
+use bmo_app_testing::HeldPort;
 use bmo_receiver::room_moves::elsewhere::{Elsewhere, HeldBy, RoomHolders};
 use receiver_ports::slots::slots;
 use serde_json::{Value, json};
@@ -80,9 +81,9 @@ async fn a_list_that_cannot_be_read_is_no_answer() {
 
 #[tokio::test]
 async fn a_service_that_does_not_answer_is_named_and_not_waited_for() {
-  // A port bound and let go, where nothing listens.
-  let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
-  let asked = holders(vec![filling("unit-a", &format!("http://{gone}"))]).await;
+  // A port held and never listened on.
+  let gone = HeldPort::take();
+  let asked = holders(vec![filling("unit-a", &gone.url())]).await;
   let why = tokio::time::timeout(std::time::Duration::from_secs(5), asked.held(ROOM))
     .await
     .expect("the call is offered once")

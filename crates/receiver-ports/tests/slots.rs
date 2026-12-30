@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use axum::routing::get;
 use bmo_app_attach::{Account, Slots};
+use bmo_app_testing::HeldPort;
 use receiver_ports::PortFailure;
 use receiver_ports::slots::{AttachedSlot, Filled};
 use receiver_ports::touch::{HttpTouch, Touch};
@@ -14,7 +15,7 @@ use serde_json::json;
 #[tokio::test]
 async fn a_call_on_a_filler_that_left_the_slot_ends_instead_of_being_offered_for_ever() {
   // Nothing listens where the filler says it is.
-  let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+  let gone = HeldPort::take();
   let reads = Arc::new(AtomicUsize::new(0));
   let counted = reads.clone();
   let account = axum::Router::new().route(
@@ -23,7 +24,7 @@ async fn a_call_on_a_filler_that_left_the_slot_ends_instead_of_being_offered_for
       let filled = counted.fetch_add(1, Ordering::SeqCst) == 0;
       let attachments = match filled {
         true => vec![json!({
-          "service": "toucher", "address": format!("http://{gone}"), "name": { "en": "Toucher" }, "icon": "i",
+          "service": "toucher", "address": gone.url(), "name": { "en": "Toucher" }, "icon": "i",
           "fills": [{ "slot": "receiver/touch" }],
         })],
         false => vec![],

@@ -17,6 +17,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event as SseEvent, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use bmo_app_testing::HeldPort;
 use futures_util::StreamExt;
 use futures_util::stream;
 use receiver_ports::Peer;
@@ -318,8 +319,8 @@ async fn log_lines(State(shared): State<Arc<Shared>>) -> Response {
 impl ServedAgency {
   /// The stand-in serving on a fresh loopback port.
   pub async fn start() -> Self {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
+    let addr = HeldPort::take().address();
+    let listener = TcpListener::bind(addr).await.unwrap();
     let served = ServedAgency {
       shared: Arc::new(Shared {
         book: Mutex::default(),

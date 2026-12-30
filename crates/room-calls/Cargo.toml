@@ -41,6 +41,8 @@ whatlang.workspace = true
 [dev-dependencies]
 # A receiver stood in for on a loopback port, which the room and message verbs ask.
 axum.workspace = true
+# The held port a receiver not yet listening is asked on.
+bmo-app-testing.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 

@@ -2,8 +2,10 @@
 //! `docs/protocol.md`), each service reached by its road's name.
 
 use std::collections::BTreeMap;
+use std::net::Ipv6Addr;
 use std::time::{Duration, Instant};
 
+use bmo_app_testing::HeldPort;
 use bmo_chat_client::{ChatHealth, ChatSend, ChatSendRequest, ClientFailure};
 use receiver_ports::Peer;
 use receiver_ports::chat::ChatServices;
@@ -56,12 +58,12 @@ fn text(text: &str) -> ChatSendRequest {
 
 #[tokio::test]
 async fn a_refused_road_is_skipped_at_once_and_a_live_slow_one_still_waits() {
-  let closed = std::net::TcpListener::bind("[::1]:0").unwrap().local_addr().unwrap();
+  let closed = HeldPort::take_at(Ipv6Addr::LOCALHOST);
   let down = ChatServices::from_peers(
     &BTreeMap::from([(
       "road-down".to_owned(),
       Peer {
-        base: format!("http://{closed}"),
+        base: closed.url(),
         token: "t".to_owned(),
         old_token: None,
       },

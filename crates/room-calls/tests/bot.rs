@@ -1,6 +1,7 @@
 //! The running receiver as a placed tool and a shell's command reach it: what its env file under the data root
 //! says of its address, its token and the deployment it answers for (docs/chat-mcp.md, 「How a call runs」).
 
+use bmo_app_testing::HeldPort;
 use room_calls::bot::{
   ADDRESS_VARIABLE, ENV_FILE, OWNER_VARIABLE, SOURCE_VARIABLE, Service, TOKEN_VARIABLE,
 };
@@ -67,10 +68,7 @@ async fn a_receiver_with_no_token_is_not_asked() {
 
 #[tokio::test]
 async fn a_call_made_before_the_receiver_listens_reaches_it_exactly_once() {
-  let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-  let address = free.local_addr().unwrap();
-
-  drop(free);
+  let address = HeldPort::take().address();
 
   let received = Arc::new(AtomicUsize::new(0));
   let counted = received.clone();

@@ -1,5 +1,8 @@
 //! The brain's port against a stand-in of the brain's published routes (the brain's `docs/boundary-api.md`).
 
+use std::net::Ipv6Addr;
+
+use bmo_app_testing::HeldPort;
 use receiver_ports::brain::{BrainUnit, HttpBrain, Joined, Signal, SignalSubject};
 use receiver_ports::{Peer, PortFailure};
 use serde_json::json;
@@ -73,13 +76,8 @@ async fn an_agent_with_no_brain_or_more_than_one_has_none_and_nothing_is_kept() 
 
 #[tokio::test]
 async fn a_brain_that_does_not_listen_ends_the_call_at_once() {
-  let listener = std::net::TcpListener::bind("[::1]:0").unwrap();
-  let address = listener.local_addr().unwrap();
-
-  drop(listener);
-
   let brain = HttpBrain::new(&Peer {
-    base: format!("http://{address}"),
+    base: HeldPort::take_at(Ipv6Addr::LOCALHOST).url(),
     token: "t".to_owned(),
     old_token: None,
   });
