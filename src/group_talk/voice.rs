@@ -210,7 +210,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
         .echoes
         .line(line.message, &spoken, since.unwrap_or(now), now + policy().frame_ms as i64);
     });
-    sound::spread(receiver, room, line.seat, rate, &bytes);
+    sound::spread(receiver, room, line.seat, rate, &bytes, false);
     due += receiver.sound_pace();
   }
 

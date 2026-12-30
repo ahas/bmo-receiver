@@ -185,7 +185,7 @@ async fn a_slow_seat_loses_its_own_old_sound_alone_and_a_muted_seat_is_not_heard
   };
 
   for sent in 0..50 {
-    sound::spread(&receiver, ROOM, seat_of(&mine), 24_000, &[0; FRAME]);
+    sound::spread(&receiver, ROOM, seat_of(&mine), 24_000, &[0; FRAME], false);
     assert_eq!(number(next(&quick).await), sent);
   }
 
@@ -197,7 +197,7 @@ async fn a_slow_seat_loses_its_own_old_sound_alone_and_a_muted_seat_is_not_heard
   let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &mine["seat"]), body).await;
 
   assert_eq!(status, StatusCode::OK, "{answer}");
-  sound::spread(&receiver, ROOM, seat_of(&mine), 24_000, &[0; FRAME]);
+  sound::spread(&receiver, ROOM, seat_of(&mine), 24_000, &[0; FRAME], false);
   assert!(silent(&quick).await);
 }
 

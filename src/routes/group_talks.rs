@@ -306,7 +306,8 @@ pub async fn unlink(
 
 /// `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=`: the websocket of one person's seat.
 /// What it sends is its microphone's frames, what it is sent every other seat's, each a binary message of the
-/// speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit samples;
+/// speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit samples,
+/// the number's highest bit saying the frame carries a voice;
 /// and, as text, when a supervisor's line starts and stops sounding.
 pub async fn sound(
   State(served): State<Served>,
@@ -339,12 +340,13 @@ pub async fn sound(
 
 pub(super) const HEAD: usize = 12;
 
-// The seat's own frame: its sampling rate and samples, whatever seat and number it claims.
-fn framed(message: &[u8]) -> Option<(u32, &[u8], u64)> {
+// The seat's own frame: its sampling rate, samples and voice mark, whatever seat and number it claims.
+fn framed(message: &[u8]) -> Option<(u32, &[u8], u64, bool)> {
   let (head, samples) = message.split_at_checked(HEAD)?;
+  let number = u32::from_le_bytes(head[4..8].try_into().ok()?);
   let rate = u32::from_le_bytes(head[8..HEAD].try_into().ok()?);
 
-  sound::framed(rate, samples).map(|millis| (rate, samples, millis))
+  sound::framed(rate, samples).map(|millis| (rate, samples, millis, number & sound::VOICED != 0))
 }
 
 pub(super) async fn carry(
@@ -376,14 +378,14 @@ pub(super) async fn carry(
   let mut hearing = std::pin::pin!(async {
     while let Some(Ok(message)) = source.next().await {
       let Message::Binary(message) = message else { continue };
-      let Some((rate, samples, millis)) = framed(&message) else { continue };
+      let Some((rate, samples, millis, voiced)) = framed(&message) else { continue };
 
       if !paced.admits(millis) {
         continue;
       }
 
       receiver.live_talks().touch(&talk, account, now_ms());
-      sound::spread(&receiver, room, seat, rate, samples);
+      sound::spread(&receiver, room, seat, rate, samples, voiced);
     }
   });
   let mut sends = sends;

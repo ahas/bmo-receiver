@@ -219,16 +219,16 @@ impl Talking {
     names
   }
 
-  fn seat(&self) -> u32 {
+  pub fn seat(&self) -> u32 {
     u32::try_from(self.joined["seat"].as_u64().unwrap()).unwrap()
   }
 
-  fn ear(&self) -> Arc<Listener> {
+  pub fn ear(&self) -> Arc<Listener> {
     sound::listen(&self.on.receiver, self.room, self.seat()).unwrap()
   }
 
   fn speaks(&self, sample: u8) {
-    sound::spread(&self.on.receiver, self.room, self.seat(), 16_000, &[sample; 3200]);
+    sound::spread(&self.on.receiver, self.room, self.seat(), 16_000, &[sample; 3200], false);
   }
 
   // The prompts of either of this server's sessions that hold `words`.
@@ -259,7 +259,7 @@ async fn hears(ear: &Listener) -> (u32, u8) {
 }
 
 // Ann's server with two supervisors, Bea's and Cal's with one each, all in one talk of one room.
-async fn three() -> [Talking; 3] {
+pub async fn three() -> [Talking; 3] {
   let mut ann = talking(HOSTS, &[(AGENT, "Ari"), (OTHER, "Ben")]).await;
   let mut bea = talking(GUESTS, &[(AGENT, "Cleo")]).await;
   let mut cal = talking(GUESTS, &[(AGENT, "Dune")]).await;
@@ -408,6 +408,7 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
       muted: true,
     }],
     hearing: Vec::new(),
+    voiced: None,
     floor: None,
     wants: false,
     playing: false,

@@ -67,6 +67,10 @@ pub enum Note {
     seats: Vec<Theirs>,
     /// The people's seats being heard.
     hearing: Vec<u32>,
+    /// The seats whose sound carries a voice, sent before the first frame of a change; none from a server that
+    /// marks no frame.
+    #[serde(default)]
+    voiced: Option<Vec<u32>>,
     /// Whose supervisor may speak, as the sender sees it; heeded from the deciding server alone.
     floor: Option<(ServerName, u64)>,
     wants: bool,
@@ -116,11 +120,19 @@ struct Link {
 struct Peer {
   seats: Vec<Theirs>,
   hearing: Vec<u32>,
+  voiced: Option<Vec<u32>>,
   wants: bool,
   playing: bool,
   used: Option<(ServerName, u64)>,
   lost: Option<Instant>,
   paced: BTreeMap<u32, Paced>,
+}
+
+impl Peer {
+  // A server that marks no frame has its heard seats taken for the voiced ones.
+  fn voiced(&self) -> &[u32] {
+    self.voiced.as_deref().unwrap_or(&self.hearing)
+  }
 }
 
 /// A line of the talk as it is kept here.
@@ -183,6 +195,8 @@ pub(super) struct Mesh {
   early: HashMap<LineName, (Instant, Vec<Telling>)>,
   // This server's copies there already told.
   copied: HashSet<(i64, String, i64)>,
+  // The state last told to the servers connected, and when.
+  told: Option<(Note, Instant)>,
 }
 
 /// Another server's seat as this server shows and judges it.
@@ -254,6 +268,38 @@ impl Mesh {
           .filter_map(|seat| self.aliases.get(&(server.clone(), *seat)).copied())
       })
       .collect()
+  }
+
+  /// The other servers' seats whose sound carries a voice, by their numbers here.
+  pub(super) fn far_voiced(&self) -> Vec<u32> {
+    self
+      .peers
+      .iter()
+      .flat_map(|(server, peer)| {
+        peer
+          .voiced()
+          .iter()
+          .filter(|&&seat| peer.seats.iter().any(|one| one.seat == seat && !one.muted))
+          .filter_map(|seat| self.aliases.get(&(server.clone(), *seat)).copied())
+      })
+      .collect()
+  }
+
+  // The state last told, told again where the voiced seats are no longer those it names.
+  fn marked(&mut self, now: Vec<u32>) {
+    let Some((note @ Note::State { .. }, at)) = &mut self.told else { return };
+    let Note::State { voiced, .. } = note else { return };
+
+    if voiced.as_ref() == Some(&now) {
+      return;
+    }
+
+    *voiced = Some(now);
+    *at = Instant::now();
+
+    let note = note.clone();
+
+    self.note(&note);
   }
 
   pub(super) fn far_hears(&self) -> bool {
@@ -526,7 +572,6 @@ async fn servers(
 async fn run(receiver: Receiver, chat: i64, room: RoomId, talk: i64) {
   let look = Duration::from_millis(policy().mesh_look_ms);
   let mut dialled: Option<Instant> = None;
-  let mut told: Option<(Note, Instant)> = None;
   let since = now_ms();
 
   loop {
@@ -542,7 +587,7 @@ async fn run(receiver: Receiver, chat: i64, room: RoomId, talk: i64) {
     }
 
     expire(&receiver, chat).await;
-    tell(&receiver, chat, &mut told).await;
+    tell(&receiver, chat).await;
     due(&receiver, chat).await;
     tell_copies(&receiver, chat, since - i64::try_from(policy().turn_wait_ms).unwrap_or_default()).await;
     tokio::time::sleep(look).await;
@@ -654,6 +699,7 @@ pub async fn linked(receiver: &Receiver, chat: i64, server: ServerName, ticket: 
     if let Some(peer) = mesh.peers.get_mut(&server) {
       peer.lost = Some(Instant::now());
       peer.hearing.clear();
+      peer.voiced = None;
       (peer.wants, peer.playing) = (false, false);
     }
 
@@ -751,7 +797,9 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
       .line(echo_of(alias, playing.line), &playing.words, since, now + policy().frame_ms as i64);
   }
 
-  sound::shared(group, alias, rate, samples);
+  let voiced = !supervisor && peer.voiced().contains(&seat);
+
+  sound::shared(group, alias, rate, samples, voiced);
 }
 
 // Another server's line among the echoes, under a number none of this room's messages has.
@@ -765,6 +813,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
     Note::State {
       mut seats,
       hearing,
+      voiced,
       floor,
       wants,
       playing,
@@ -776,7 +825,9 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
         seat.name = seat.name.chars().take(policy().far_name_most).collect();
       }
 
-      receiver.group_talks().with(chat, |group| state_noted(group, server, seats, hearing));
+      receiver
+        .group_talks()
+        .with(chat, |group| state_noted(group, server, seats, hearing, voiced));
       receiver.group_talks().with(chat, |group| {
         let decides = group.mesh.decider() == Some(server);
 
@@ -1044,7 +1095,13 @@ impl Carrying {
   }
 }
 
-fn state_noted(group: &mut Group, server: &ServerName, seats: Vec<Theirs>, hearing: Vec<u32>) {
+fn state_noted(
+  group: &mut Group,
+  server: &ServerName,
+  seats: Vec<Theirs>,
+  hearing: Vec<u32>,
+  voiced: Option<Vec<u32>>,
+) {
   if !group.mesh.links.contains_key(server) {
     return;
   }
@@ -1057,7 +1114,10 @@ fn state_noted(group: &mut Group, server: &ServerName, seats: Vec<Theirs>, heari
   let came: Vec<String> = people_beside(&seats, &peer.seats);
   let went: Vec<String> = people_beside(&peer.seats, &seats);
 
-  peer.hearing = hearing.into_iter().filter(|seat| seats.iter().any(|one| one.seat == *seat)).collect();
+  let seated = |seat: &u32| seats.iter().any(|one| one.seat == *seat);
+
+  peer.hearing = hearing.into_iter().filter(seated).collect();
+  peer.voiced = voiced.map(|voiced| voiced.into_iter().filter(seated).collect());
   peer.seats = seats;
 
   for (said, names) in [(&policy().joined, came), (&policy().left, went)] {
@@ -1147,6 +1207,9 @@ pub(super) fn cut(receiver: &Receiver, chat: i64, (began, ended): (i64, i64)) ->
 /// Sound of this server's own seat, passed to the other servers.
 pub(super) fn spread(group: &mut Group, seat: u32, rate: u32, samples: &[u8], millis: u64) {
   if !group.mesh.links.is_empty() {
+    let voiced = sound::own_voiced(group);
+
+    group.mesh.marked(voiced);
     group.mesh.send(seat, millis, &[&rate.to_le_bytes(), samples].concat());
   }
 }
@@ -1210,12 +1273,19 @@ async fn expire(receiver: &Receiver, chat: i64) {
 }
 
 // This server's own seats as they stand, told when they change and now and then besides.
-async fn tell(receiver: &Receiver, chat: i64, told: &mut Option<(Note, Instant)>) {
+async fn tell(receiver: &Receiver, chat: i64) {
   let Some(state) = receiver.group_talks().state(chat) else { return };
+  let alone = receiver.group_talks().with(chat, |group| {
+    let alone = group.mesh.links.is_empty();
 
-  if receiver.group_talks().with(chat, |group| group.mesh.links.is_empty()) != Some(false) {
-    *told = None;
+    if alone {
+      group.mesh.told = None;
+    }
 
+    alone
+  });
+
+  if alone != Some(false) {
     return;
   }
 
@@ -1265,6 +1335,7 @@ async fn tell(receiver: &Receiver, chat: i64, told: &mut Option<(Note, Instant)>
     let note = Note::State {
       seats,
       hearing,
+      voiced: Some(sound::own_voiced(group)),
       floor: group.mesh.floor.clone(),
       wants,
       playing,
@@ -1272,9 +1343,14 @@ async fn tell(receiver: &Receiver, chat: i64, told: &mut Option<(Note, Instant)>
     };
     let beat = Duration::from_millis(policy().mesh_beat_ms);
 
-    if told.as_ref().is_none_or(|(before, at)| *before != note || at.elapsed() >= beat) {
+    if group
+      .mesh
+      .told
+      .as_ref()
+      .is_none_or(|(before, at)| *before != note || at.elapsed() >= beat)
+    {
       group.mesh.note(&note);
-      *told = Some((note, Instant::now()));
+      group.mesh.told = Some((note, Instant::now()));
     }
   });
 }

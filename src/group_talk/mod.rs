@@ -174,6 +174,8 @@ struct Group {
   // Who listens to each seat's ear, and the number of each seat's next frame.
   listeners: HashMap<u32, Arc<sound::Listener>>,
   frames: HashMap<u32, u32>,
+  // This server's seats whose latest frame was marked as carrying a voice.
+  voiced: BTreeSet<u32>,
   air: turns::Air,
   echoes: echo::Echoes,
   mesh: mesh::Mesh,
@@ -191,6 +193,7 @@ impl Group {
       away: BTreeSet::new(),
       listeners: HashMap::new(),
       frames: HashMap::new(),
+      voiced: BTreeSet::new(),
       air: turns::Air::default(),
       echoes: echo::Echoes::default(),
       mesh: mesh::Mesh::default(),

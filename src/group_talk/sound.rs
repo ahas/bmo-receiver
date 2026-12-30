@@ -16,7 +16,7 @@ use crate::receiver::Receiver;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Out {
   /// The speaking seat, the frame's number among that seat's, the sampling rate and 16-bit samples, each number
-  /// little-endian.
+  /// little-endian. The number's highest bit says the frame carries a voice.
   Sound(Vec<u8>),
   Note(String),
 }
@@ -123,6 +123,7 @@ pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listen
   receiver.group_talks().with(room, |group| {
     if group.listeners.get(&seat).is_some_and(|held| Arc::ptr_eq(held, listener)) {
       group.listeners.remove(&seat);
+      group.voiced.remove(&seat);
     }
   });
 }
@@ -171,16 +172,21 @@ impl Paced {
   }
 }
 
+/// The bit of a frame's number that says it carries a voice.
+pub const VOICED: u32 = 1 << 31;
+
 /// A frame of `from`'s handed to every listener here but its own.
-pub(super) fn shared(group: &mut Group, from: u32, rate: u32, samples: &[u8]) {
+pub(super) fn shared(group: &mut Group, from: u32, rate: u32, samples: &[u8], voiced: bool) {
   let number = group.frames.entry(from).or_default();
   let mut frame = Vec::with_capacity(12 + samples.len());
 
-  for part in [from, *number, rate] {
+  let mark = if voiced { VOICED } else { 0 };
+
+  for part in [from, *number | mark, rate] {
     frame.extend_from_slice(&part.to_le_bytes());
   }
 
-  *number = number.wrapping_add(1);
+  *number = number.wrapping_add(1) & !VOICED;
   frame.extend_from_slice(samples);
 
   let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
@@ -192,7 +198,7 @@ pub(super) fn shared(group: &mut Group, from: u32, rate: u32, samples: &[u8]) {
 
 /// A frame of this server's seat `from` spread to the other seats here and on the other servers, dropped where
 /// the seat is muted or given up.
-pub fn spread(receiver: &Receiver, room: i64, from: u32, rate: u32, samples: &[u8]) {
+pub fn spread(receiver: &Receiver, room: i64, from: u32, rate: u32, samples: &[u8], voiced: bool) {
   receiver.group_talks().with(room, |group| {
     if !group.state.seats.iter().any(|seat| seat.id == from && !seat.muted && !seat.out) {
       return;
@@ -200,9 +206,30 @@ pub fn spread(receiver: &Receiver, room: i64, from: u32, rate: u32, samples: &[u
 
     let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
 
-    shared(group, from, rate, samples);
+    if voiced {
+      group.voiced.insert(from);
+    } else {
+      group.voiced.remove(&from);
+    }
+
+    shared(group, from, rate, samples, voiced);
     mesh::spread(group, from, rate, samples, millis);
   });
+}
+
+/// This server's seats whose sound carries a voice now.
+pub(super) fn own_voiced(group: &Group) -> Vec<u32> {
+  let sounds = |id: u32| group.state.seats.iter().any(|seat| seat.id == id && !seat.muted && !seat.out);
+
+  group.voiced.iter().copied().filter(|&id| sounds(id)).collect()
+}
+
+/// The seats whose sound carries a voice now, here and on the other servers, by their numbers here.
+pub fn voiced(receiver: &Receiver, room: i64) -> Vec<u32> {
+  receiver
+    .group_talks()
+    .with(room, |group| own_voiced(group).into_iter().chain(group.mesh.far_voiced()).collect())
+    .unwrap_or_default()
 }
 
 /// The sound of `seat` not yet sent to anyone dropped, as its line was stopped.
