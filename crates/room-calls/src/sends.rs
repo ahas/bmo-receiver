@@ -327,7 +327,8 @@ pub struct SpeakInput {
   /// The written words: what the room reads of the note.
   pub text: String,
   /// The words the voice says in place of `text`; said as the engine converts `text` where absent. Only where
-  /// that conversion left a word unread: the whole line, that word as it sounds in the letters of the line's language.
+  /// that conversion left a word unread, or a figure can be said in two ways: the whole line, that word as it sounds in
+  /// the letters of the line's language, the figure as the sentence means it.
   /// Required, in the voice language, where `text` is not in the language the voice messages are held to. Where you
   /// truly hesitate, it may also be the same words with only a hesitation and its pause added, which `text` never
   /// holds: no repeated or broken-off first sound, no sigh, and none on a line holding figures, code, an address, a
@@ -409,8 +410,9 @@ pub struct BriefInput {
   pub message: i64,
   /// The words of the briefing, which the voice says where `spoken` is absent.
   pub text: String,
-  /// The words the voice says in place of `text`. Only where the conversion of `text` leaves a word unread: the
-  /// whole briefing, that word as it sounds in the letters of the line's language.
+  /// The words the voice says in place of `text`. Only where the conversion of `text` leaves a word unread, or a
+  /// figure can be said in two ways: the whole briefing, that word as it sounds in the letters of the line's language, the
+  /// figure as the sentence means it.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub spoken: Option<String>,
   /// The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever it is not the
