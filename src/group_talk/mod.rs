@@ -25,7 +25,7 @@ use crate::receiver::{Receiver, rows};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, accounts, all, audience, now_ms, one, run};
 
-pub use echo::repeats;
+pub use echo::{of_a_line, repeats};
 pub use told::{opening, told, took, unheard};
 pub use words::{rested, said, turn_line};
 

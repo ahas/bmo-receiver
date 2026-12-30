@@ -242,6 +242,29 @@ async fn supervisors_are_heard_one_at_a_time_and_only_so_many_before_a_person_sp
 }
 
 #[tokio::test]
+async fn no_line_begins_while_a_person_is_being_heard() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 4800).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let heard = |on: bool| {
+    let body = json!({ "talk": mine["talk"], "on": on });
+
+    put_json(&talk, format!("/rooms/{ROOM}/live-hearing"), body)
+  };
+
+  heard(true).await;
+  talk.says(AGENT, 100, "Here is what I found about it.").await;
+  assert!(silent(&listener).await);
+  heard(false).await;
+  assert_eq!(noted(&listener).await, (supervisor_seat(&mine, AGENT), true));
+}
+
+async fn put_json(talk: &Talk, path: String, body: Value) {
+  let (status, answer) = put(&talk.front, &path, body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+}
+
+#[tokio::test]
 async fn a_person_speaking_over_a_line_stops_it_and_how_far_it_was_heard_is_kept() {
   let (talk, mine) = sounding(Duration::from_millis(20), FRAME * 100).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
@@ -257,6 +280,17 @@ async fn a_person_speaking_over_a_line_stops_it_and_how_far_it_was_heard_is_kept
 
   for _ in 0..3 {
     assert!(matches!(next(&listener).await, Out::Sound(_)), "and it goes on");
+  }
+
+  // Too short to be told apart from the line, and too unclear to read: neither stops it.
+  talk.part(&mine, 3, "platform").await;
+  let doubted = json!({ "type": "part", "id": 4, "text": "", "wordsSure": false, "from": 0, "to": 33_600,
+    "more": false, "timings": {}, "speaker": null });
+
+  talk.posts(&mine, doubted).await;
+
+  for _ in 0..3 {
+    assert!(matches!(next(&listener).await, Out::Sound(_)), "a piece of its own voice stops nothing");
   }
 
   let words = "wait, I meant tomorrow morning";

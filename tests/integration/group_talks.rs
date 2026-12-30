@@ -136,10 +136,15 @@ impl Talk {
 
   // One part said to its end by the person whose talk is `joined`.
   pub async fn part(&self, joined: &Value, id: u64, text: &str) {
+    let heard = json!({ "type": "part", "id": id, "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
+
+    self.posts(joined, heard).await;
+  }
+
+  pub async fn posts(&self, joined: &Value, heard: Value) {
     let part = |name: &str, value: &str| {
       format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
     };
-    let heard = json!({ "type": "part", "id": id, "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
     let body = format!(
       "{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
        content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",

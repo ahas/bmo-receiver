@@ -71,6 +71,20 @@ impl Echoes {
     }
   }
 
+  // Whether `words` stand whole in a supervisor's line sounding as they were said, however few.
+  fn part_of_line(&self, words: &str, from: i64, to: i64) -> bool {
+    let words = letters(words);
+    let slack = policy().echo_slack_ms;
+
+    !words.is_empty()
+      && self.0.iter().any(|said| {
+        said.seat.is_none()
+          && from <= said.to + slack
+          && to >= said.from - slack
+          && said.words.contains(&words)
+      })
+  }
+
   // Whether `seat`'s words repeat what was heard as they were said; kept to be compared with where they do not.
   fn repeats(&mut self, seat: u32, words: &str, from: i64, to: i64) -> bool {
     let words = letters(words);
@@ -102,4 +116,9 @@ impl Echoes {
 /// Whether the words `seat`'s microphone heard from `from` to `to` are ones the talk already heard.
 pub fn repeats(receiver: &Receiver, room: i64, seat: u32, words: &str, (from, to): (i64, i64)) -> bool {
   receiver.group_talks().with(room, |group| group.echoes.repeats(seat, words, from, to)) == Some(true)
+}
+
+/// Whether what was heard from `from` to `to` may be a piece of a line sounding then, too short to be told apart.
+pub fn of_a_line(receiver: &Receiver, room: i64, words: &str, (from, to): (i64, i64)) -> bool {
+  receiver.group_talks().with(room, |group| group.echoes.part_of_line(words, from, to)) == Some(true)
 }

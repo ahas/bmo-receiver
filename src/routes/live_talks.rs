@@ -470,8 +470,13 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
     talk.floor.heard_in(code);
   }
 
-  // An answer of agreement leaves a supervisor's line sounding.
-  let cut = seat.filter(|_| holds).and_then(|_| turns::cut(&receiver, room, (began, ended))).or(cut);
+  // An answer of agreement leaves a supervisor's line sounding, and so does what may be that line heard back.
+  let spoke_over =
+    holds && !heard.unsure() && !group_talk::of_a_line(&receiver, room, &heard.text, (began, ended));
+  let cut = seat
+    .filter(|_| spoke_over)
+    .and_then(|_| turns::cut(&receiver, room, (began, ended)))
+    .or(cut);
   let posted = Posted {
     heard,
     span: (began, ended),
