@@ -40,6 +40,10 @@ async fn send(receiver: &Receiver, server: &ServerName, now: i64) -> Result<(), 
   };
   let turn = federation.sending_to(server);
   let _one_at_a_time = turn.lock().await;
+  // A send that waited its turn may find the one before it failed and put the server off.
+  if !store::due(receiver.db(), now).await?.contains(server) {
+    return Ok(());
+  }
   let waiting = store::waiting(receiver.db(), server, BATCH as i64).await?;
   if waiting.is_empty() {
     return Ok(());

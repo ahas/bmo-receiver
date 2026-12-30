@@ -89,6 +89,8 @@ pub enum Note {
   },
   Rested {
     seat: u32,
+    /// The number of the last line carried, which the word may overtake.
+    line: i64,
   },
 }
 
@@ -118,6 +120,12 @@ pub(super) struct Kept {
   /// Its speaker's seat as numbered here.
   pub seat: u32,
   pub message: Inbound,
+}
+
+struct Resting {
+  line: LineName,
+  seat: u32,
+  since: Instant,
 }
 
 struct Pending {
@@ -151,6 +159,7 @@ pub(super) struct Mesh {
   aliases: BTreeMap<(ServerName, u32), u32>,
   lines: VecDeque<Kept>,
   pending: Vec<Pending>,
+  resting: Vec<Resting>,
   given: VecDeque<(LineName, u32)>,
   floor: Option<(ServerName, u64)>,
   floors: u64,
@@ -167,6 +176,8 @@ pub struct Far {
   /// Its number here.
   pub seat: u32,
   pub theirs: Theirs,
+  /// Whether its server is connected: one waited for is shown, and given no turn.
+  pub linked: bool,
 }
 
 impl Far {
@@ -208,6 +219,7 @@ impl Mesh {
             server: server.clone(),
             seat: *self.aliases.get(&(server.clone(), theirs.seat))?,
             theirs: theirs.clone(),
+            linked: self.links.contains_key(server),
           })
         })
       })
@@ -486,6 +498,11 @@ async fn dial(receiver: &Receiver, chat: i64, room: RoomId) {
   let Some(federation) = federation(receiver) else { return };
   let Some(servers) = servers(receiver, room).await else { return };
   let wanted = receiver.group_talks().with(chat, |group| {
+    // Closing one draws the next key, so a server put out of the room reads nothing sent after.
+    for (_, link) in group.mesh.links.iter().filter(|(server, _)| !servers.contains_key(*server)) {
+      link.out.close();
+    }
+
     servers
       .into_keys()
       .filter(|server| federation.name < *server && !group.mesh.links.contains_key(server))
@@ -769,15 +786,23 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
 
       super::turns::cut_here(receiver, chat, (now - began_ago.max(0), now - ended_ago.max(0)));
     }
-    Note::Rested { seat } => {
-      let alias = receiver
-        .group_talks()
-        .with(chat, |group| group.mesh.aliases.get(&(server.clone(), seat)).copied())
-        .flatten();
+    Note::Rested { seat, line } => {
+      receiver.group_talks().with(chat, |group| {
+        let Some(alias) = group.mesh.aliases.get(&(server.clone(), seat)).copied() else {
+          return;
+        };
 
-      if let Some(alias) = alias {
-        words::rested(receiver, chat, alias).await;
-      }
+        group.mesh.resting.push(Resting {
+          line: (server.clone(), line),
+          seat: alias,
+          since: Instant::now(),
+        });
+
+        if group.mesh.resting.len() > REMEMBERED {
+          group.mesh.resting.remove(0);
+        }
+      });
+      due(receiver, chat).await;
     }
   }
 }
@@ -891,7 +916,16 @@ pub(super) fn spread(group: &mut Group, seat: u32, rate: u32, samples: &[u8], mi
 
 /// A part with more to come was the last one of a person here: told to the deciding server.
 pub(super) fn rested(group: &mut Group, seat: u32) {
-  group.mesh.note(&Note::Rested { seat });
+  let carried = group
+    .mesh
+    .lines
+    .iter()
+    .rev()
+    .find(|line| line.seat == seat && line.message.transcript.is_some());
+
+  if let Some(line) = carried.map(|line| line.message.message_id) {
+    group.mesh.note(&Note::Rested { seat, line });
+  }
 }
 
 /// A turn given by this server, told to every other.
@@ -1010,6 +1044,35 @@ async fn tell(receiver: &Receiver, chat: i64, told: &mut Option<(Note, Instant)>
 
 // The turns given to this server whose lines have now arrived; those whose lines never do are let go.
 async fn due(receiver: &Receiver, chat: i64) {
+  let order = receiver.group_talks().with(chat, |group| group.order.clone());
+  let Some(order) = order else { return };
+  let rested = {
+    // A line is kept and judged under this lock, so none is taken for judged while it still waits.
+    let _ordered = order.lock().await;
+
+    receiver.group_talks().with(chat, |group| {
+      let mesh = &mut group.mesh;
+      let wait = Duration::from_millis(policy().turn_wait_ms);
+      let mut rested = Vec::new();
+
+      for resting in std::mem::take(&mut mesh.resting) {
+        if mesh.named(&resting.line).is_some() {
+          rested.push(resting.seat);
+        } else if resting.since.elapsed() < wait {
+          mesh.resting.push(resting);
+        }
+      }
+
+      rested
+    })
+  };
+
+  for seat in rested.unwrap_or_default() {
+    let _ordered = order.lock().await;
+
+    words::rested(receiver, chat, seat).await;
+  }
+
   let due = receiver.group_talks().with(chat, |group| {
     let mesh = &mut group.mesh;
     let wait = Duration::from_millis(policy().turn_wait_ms);
@@ -1088,7 +1151,7 @@ pub async fn heard(receiver: &Receiver, chat: i64, arrived: Arrived, facts: Room
     supervisor,
     message,
   } = arrived;
-  let alias = receiver.group_talks().with(chat, |group| {
+  let kept = receiver.group_talks().with(chat, |group| {
     let alias = group.mesh.alias(&server, seat);
 
     group.mesh.keep(Kept {
@@ -1103,14 +1166,16 @@ pub async fn heard(receiver: &Receiver, chat: i64, arrived: Arrived, facts: Room
       group.echoes.line(echo_of(alias, number), &message.text, at, at);
     }
 
-    alias
+    // Its own side judges the words of a server this one is cut from, though they still arrive.
+    (alias, group.mesh.links.contains_key(&server))
   });
 
-  if let Some(alias) = alias
+  if let Some((alias, true)) = kept
     && !supervisor
   {
     words::said(receiver, chat, alias, message, facts, more).await;
   }
 
+  drop(_ordered);
   due(receiver, chat).await;
 }

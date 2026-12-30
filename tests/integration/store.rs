@@ -622,7 +622,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 52);
+  assert_eq!(migrate(db).await.unwrap(), 53);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -684,6 +684,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/answered_sender.sql"),
     include_str!("../../src/store/migration/line_words_asked.sql"),
     include_str!("../../src/store/migration/group_talks.sql"),
+    include_str!("../../src/store/migration/group_talk_lines.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

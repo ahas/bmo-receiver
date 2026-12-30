@@ -180,7 +180,7 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
     });
   }
 
-  for one in far.iter().filter(|one| one.theirs.agent.is_some()) {
+  for one in far.iter().filter(|one| one.linked && one.theirs.agent.is_some()) {
     seats.push(Seated {
       agent: Designated::called(one.key(), one.theirs.called.clone()),
       forwardness: Forwardness::of(one.theirs.forwardness.as_deref()),
@@ -368,7 +368,7 @@ fn later(
     let far = receiver.group_talks().far(room);
     let hears = |agent: &str| {
       state.supervisor(agent).is_some_and(|seat| seat.sits() && !seat.muted)
-        || far.iter().any(|one| one.key() == agent && !one.theirs.muted)
+        || far.iter().any(|one| one.linked && one.key() == agent && !one.theirs.muted)
     };
 
     if let Some(agent) = turns.candidate.as_ref().filter(|agent| hears(agent)) {

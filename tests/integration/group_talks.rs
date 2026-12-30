@@ -390,9 +390,18 @@ async fn a_supervisor_taken_out_while_words_wait_is_given_no_turn_and_one_put_ba
 
   let called = "Ari, are you back";
 
+  // The words open a send of their own, or go into the one still working.
+  let session = format!("{AGENT}@live-{ROOM}");
+  let given = || {
+    let pushes = talk.front.standing.agency.pushes.lock().unwrap();
+    let pushed = pushes.iter().filter(|(to, words)| *to == session && words.contains(called)).count();
+
+    talk.carried(AGENT, called).len() + pushed
+  };
+
   talk.part(&mine, 2, called).await;
-  until(called, || !talk.carried(AGENT, called).is_empty()).await;
+  until(called, || given() > 0).await;
   talk.rests().await;
 
-  assert_eq!(talk.carried(AGENT, called).len(), 1);
+  assert_eq!(given(), 1);
 }

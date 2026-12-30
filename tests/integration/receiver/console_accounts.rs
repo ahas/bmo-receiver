@@ -1276,9 +1276,13 @@ async fn a_forward_stands_under_the_account_that_forwards_it() {
 // The routes that change something and act for no account but a unit's own under the receiver's token, or for the
 // administrator alone by his standing, each with why no account's private room is judged there; every other write
 // names its room and is judged by the write guard.
-const UNIT_WRITES: [(&str, &str); 44] = [
+const UNIT_WRITES: [(&str, &str); 45] = [
   ("POST /federation/rooms", "a room made is no one's yet"),
   ("POST /federation/joins", "a room come into by a code, not one this side holds"),
+  (
+    "POST /federation/v1/talks/{talk}/joins",
+    "another server's signed ask for a ticket, which changes no room",
+  ),
   (
     "PUT /federation/v1/events",
     "another server's signed events, judged by the room's rules",

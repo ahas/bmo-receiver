@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::federation::{outbox, store, talks};
@@ -15,6 +16,7 @@ use bmo_receiver::group_talk::sound::{self, Listener, Out};
 use bmo_receiver::group_talk::turns;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
+use bmo_receiver::roads::providers::{Carried, Delivery, SaidBy};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Said;
 use serde_json::{Value, json};
@@ -280,11 +282,15 @@ async fn the_talk_goes_on_when_the_deciding_server_drops() {
   // The first by name stops answering and says no more, as a server that has gone.
   first.on.away.store(true, Ordering::SeqCst);
   first.on.receiver.stop_told();
-  until("only two servers", || {
-    let gone = first.on.name.clone();
+  // Spoken at once, while its seats are still waited for.
+  until("the connections lost", || {
+    let cut = |server: &Talking| {
+      let far = server.on.receiver.group_talks().far(server.room);
 
-    second.on.receiver.group_talks().far(second.room).iter().all(|far| far.server != gone)
-      && third.on.receiver.group_talks().far(third.room).iter().all(|far| far.server != gone)
+      far.iter().all(|far| far.server != first.on.name || !far.linked)
+    };
+
+    cut(&second) && cut(&third)
   })
   .await;
 
@@ -313,6 +319,19 @@ async fn the_talk_goes_on_when_the_deciding_server_drops() {
   assert_eq!(woken(&second) + woken(&third), 1);
   assert_eq!(second.transcribed(words).await, 1);
   assert_eq!(third.transcribed(words).await, 1);
+
+  // With the decider gone the next one gives the floor, and the two voices still take turns.
+  let ear = third.ear();
+
+  tokio::join!(
+    second.answers(AGENT, 910, "Here is what I found."),
+    third.answers(AGENT, 911, "And here is mine."),
+  );
+
+  assert!(noted(&ear).await);
+  assert!(!noted(&ear).await);
+  assert!(noted(&ear).await);
+  assert!(!noted(&ear).await);
 }
 
 #[tokio::test]
@@ -487,4 +506,59 @@ async fn another_server_gives_no_more_turns_than_it_may_in_a_minute() {
 
     assert_eq!(over, 0);
   }
+}
+
+#[tokio::test]
+async fn a_server_put_out_of_the_room_is_cut_from_the_talk() {
+  let [ann, bea, cal] = three().await;
+  let user = cal.on.account(GUESTS).to_string();
+  let path = format!("/rooms/{}/federation/kicks?by={HOSTS}", ann.room);
+  let body = json!({ "by": HOSTS, "user": user }).to_string();
+  let (status, answer) = asked(&ann.on, "POST", &path, "application/json", body).await;
+
+  assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+  ann.on.delivers().await;
+
+  until("the server put out gone from the talk", || {
+    ann.far() == ["Cleo", "Evan"] && bea.far() == ["Ari", "Ben", "Dana"]
+  })
+  .await;
+}
+
+#[tokio::test]
+async fn a_supervisor_s_spoken_answer_reaches_the_other_servers_as_its_words() {
+  let [ann, bea, _cal] = three().await;
+  let words = "The ferry leaves at nine.";
+  let line = said_in(ann.room, 920, "[voice]");
+
+  rows::save_message(ann.on.receiver.db(), &line, Some(AGENT), None).await.unwrap();
+
+  let send = ChatSend::Voice {
+    audio: FileBody::Inline(b"OggS-speech".to_vec()),
+    said: words.to_owned(),
+    caption: None,
+    transcript: None,
+  };
+  let delivery = Delivery {
+    chat_id: ann.room,
+    message_id: 920,
+    reply_to: None,
+    said_by: SaidBy::Agent {
+      agent: AGENT.to_owned(),
+      ways: Default::default(),
+    },
+    standing: Vec::new(),
+    barred: Vec::new(),
+    carried: Carried::Send(send),
+    prefix: None,
+    quoted_passage: None,
+  };
+
+  ann.on.receiver.speech().deliver(&delivery).await;
+  ann.on.delivers().await;
+
+  assert_eq!(bea.transcribed(words).await, 1);
+  tokio::time::sleep(SOON * 3).await;
+  bea.rests().await;
+  assert_eq!(bea.carried(AGENT, words), 0, "another server's supervisor wakes nobody");
 }
