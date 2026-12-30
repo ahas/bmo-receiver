@@ -342,3 +342,52 @@ async fn a_talk_nothing_is_heard_of_ends_and_leaves_the_room_free() {
   until("the seats given up", || !receiver.talk_lanes().stands(ROOM)).await;
   talk.start(OWNERS_ACCOUNT, "Dana").await;
 }
+
+#[tokio::test]
+async fn a_row_left_open_with_no_talk_on_it_does_not_hold_the_room() {
+  let talk = talk(NEVER).await;
+  let stray = r#"INSERT INTO "group_talks" ("chat_id", "state", "opened_at") VALUES ($1, '{}', 1)"#;
+
+  talk.scratch.run(stray, vec![ROOM.into()]).await;
+  group_talk::recover(&talk.front.receiver()).await.unwrap();
+  talk.start(OWNERS_ACCOUNT, "Dana").await;
+}
+
+#[tokio::test]
+async fn a_supervisor_taken_out_while_words_wait_is_given_no_turn_and_one_put_back_is_given_one() {
+  let talk = talk(Duration::from_millis(500)).await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let ari = &mine["groupTalk"]["seats"][0]["seat"];
+  let words = "what a long day";
+  let take = |removed: bool| json!({ "account": OWNERS_ACCOUNT, "removed": removed });
+  let lanes = talk.front.receiver().talk_lanes().clone();
+
+  talk.rests().await;
+  talk.part(&mine, 1, words).await;
+  put(&talk.front, &talk.seat_path(&mine, ari), take(true)).await;
+  until("the seat given up", || !lanes.answers(ROOM, AGENT)).await;
+  tokio::time::sleep(Duration::from_millis(800)).await;
+  talk.rests().await;
+
+  let sent = talk.session.carried();
+
+  // Neither its talk session nor its working one is handed the words.
+  assert!(
+    sent
+      .iter()
+      .all(|(session, prompt)| session == &format!("{OTHER}@live-{ROOM}") || !prompt.contains(words)),
+    "{sent:?}"
+  );
+
+  put(&talk.front, &talk.seat_path(&mine, ari), take(false)).await;
+  put(&talk.front, &talk.seat_path(&mine, ari), take(true)).await;
+  put(&talk.front, &talk.seat_path(&mine, ari), take(false)).await;
+
+  let called = "Ari, are you back";
+
+  talk.part(&mine, 2, called).await;
+  until(called, || !talk.carried(AGENT, called).is_empty()).await;
+  talk.rests().await;
+
+  assert_eq!(talk.carried(AGENT, called).len(), 1);
+}

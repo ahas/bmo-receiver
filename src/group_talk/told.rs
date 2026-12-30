@@ -116,8 +116,9 @@ pub async fn unheard(
   };
   let own: Vec<i64> = all(
     db,
-    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" = $2"#,
-    vec![room.into(), agent.into()],
+    r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" = $2
+         AND "rowid" > COALESCE((SELECT "rowid" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $3 LIMIT 1), 0)"#,
+    vec![room.into(), agent.into(), after.into()],
   )
   .await?
   .iter()

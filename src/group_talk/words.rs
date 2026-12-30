@@ -216,11 +216,15 @@ fn later(
       return;
     }
 
-    if let Some(agent) = &turns.candidate {
+    // A seat muted or given up while the words waited takes no turn on them.
+    let Some(state) = receiver.group_talks().state(room) else { return };
+    let hears = |agent: &str| state.supervisor(agent).is_some_and(|seat| seat.sits() && !seat.muted);
+
+    if let Some(agent) = turns.candidate.as_ref().filter(|agent| hears(agent)) {
       hand(&receiver, room, agent, Turn::Asked, &last, &earlier, facts).await;
     }
 
-    for agent in &turns.pausing {
+    for agent in turns.pausing.iter().filter(|agent| hears(agent)) {
       hand(&receiver, room, agent, Turn::Chance, &last, &earlier, facts).await;
     }
   });

@@ -307,19 +307,34 @@ pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> 
     });
   }
 
+  // A row left open with no talk standing on it would hold the room's one open talk for good.
+  run(
+    receiver.db(),
+    r#"UPDATE "group_talks" SET "ended_at" = $2 WHERE "chat_id" = $1 AND "ended_at" IS NULL"#,
+    vec![room.into(), now_ms().into()],
+  )
+  .await?;
+
+  let kept = serde_json::to_string(&state).map_err(|why| Fault::new(why.to_string()))?;
   let row = one(
     receiver.db(),
-    r#"INSERT INTO "group_talks" ("chat_id", "state", "opened_at") VALUES ($1, '{}', $2) RETURNING "id""#,
-    vec![room.into(), now_ms().into()],
+    r#"INSERT INTO "group_talks" ("chat_id", "state", "opened_at") VALUES ($1, $2, $3) RETURNING "id""#,
+    vec![room.into(), kept.into(), now_ms().into()],
   )
   .await?
   .ok_or_else(|| Fault::new("the talk was not written down"))?;
 
   state.id = row.try_get("", "id").map_err(Fault::from)?;
-  save(receiver.db(), &state).await?;
   groups.held().insert(room, Group::of(state.clone()));
 
-  let joined = sat(receiver, room, account, name).await?;
+  let joined = match sat(receiver, room, account, name).await {
+    Ok(joined) => joined,
+    Err(why) => {
+      ended(receiver, room).await?;
+
+      return Err(why);
+    }
+  };
 
   idle_watch(receiver.clone(), room, state.id);
 
