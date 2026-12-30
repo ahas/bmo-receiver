@@ -455,6 +455,22 @@ impl Conversations {
     (asked, carried)
   }
 
+  // A round of the room answered, holding words of the room where `words`: a talk's session is told of the talk,
+  // and the talk can answer again.
+  async fn talk_answered(&self, chat_id: i64, words: bool) {
+    let receiver = self.receiver();
+
+    if self.live_room().is_some() {
+      receiver.talk_lanes().told(chat_id, self.agent());
+      crate::group_talk::told(&receiver, chat_id, self.agent()).await;
+    }
+
+    if self.answers_talk(chat_id) {
+      receiver.talk_lanes().answered(chat_id, self.agent(), words);
+      crate::chat::talk_lane::told_unable(&receiver, chat_id);
+    }
+  }
+
   // The round from its carry to whatever it ends in.
   pub(super) async fn see_answered(
     &self,
@@ -559,17 +575,7 @@ impl Conversations {
 
     let reply = asked?;
 
-    if talking {
-      receiver.talk_lanes().told(chat_id, self.agent());
-      crate::group_talk::told(&receiver, chat_id, self.agent()).await;
-    }
-
-    if self.answers_talk(chat_id) {
-      let words = !record.took.is_empty() || !pushed.is_empty();
-
-      receiver.talk_lanes().answered(chat_id, self.agent(), words);
-      crate::chat::talk_lane::told_unable(&receiver, chat_id);
-    }
+    self.talk_answered(chat_id, !record.took.is_empty() || !pushed.is_empty()).await;
 
     // The session answered what the round took, whether or not it was ever seen to take it.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
