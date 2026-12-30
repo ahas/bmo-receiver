@@ -193,10 +193,11 @@ pub struct Shape {
   pub more: String,
   /// The notes of a part said over the agent's voice, `{id}` the message: `cut` with the words around `{heard}` and
   /// `{rest}` where it was heard to, at most `cut_quoted` characters of each; `cut_seconds` with `{seconds}` alone;
-  /// `cut_none` where none of it was heard.
+  /// `cut_none` where none of it was heard; `cut_end` where all of it was.
   pub cut: String,
   pub cut_seconds: String,
   pub cut_none: String,
+  pub cut_end: String,
   pub cut_quoted: usize,
   /// The sender a line names where neither the message nor the agent's record names one.
   pub unknown: String,
@@ -440,6 +441,7 @@ pub struct GroupLane {
   pub yield_ms: u64,
   pub judge_wait_ms: u64,
   pub stopped_hold_ms: u64,
+  pub cut_length_wait_ms: u64,
   pub judge_lines_before: i64,
   pub judge: String,
   pub frame_ms: u64,

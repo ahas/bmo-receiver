@@ -167,6 +167,11 @@ fn a_cut_is_told_by_the_words_around_it_by_its_seconds_or_as_nothing_heard() {
     "cut: he spoke over your message 4 after 2.0s of it"
   );
 
+  assert_eq!(
+    cut_note(&cut(9.0, Some(words.len() as u64)), Some(words)),
+    "cut: he spoke over your message 4 after 9.0s of it, when it had been heard to its end"
+  );
+
   for unheard in [cut(0.0, None), cut(0.4, Some(0))] {
     assert_eq!(
       cut_note(&unheard, Some(words)),

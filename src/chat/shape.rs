@@ -271,8 +271,8 @@ pub fn cut_note(cut: &live::Cut, words: Option<&str>) -> String {
   let seconds = format!("{:.1}", cut.seconds);
   let around = cut.at.zip(words).map(|(at, words)| split_at_unit(said_words(words), at));
 
-  match around.filter(|(_, rest)| !rest.trim().is_empty()) {
-    Some((heard, rest)) => {
+  match around {
+    Some((heard, rest)) if !rest.trim().is_empty() => {
       let heard = one_line(heard);
       let skipped = heard.chars().count().saturating_sub(shape.cut_quoted);
       let heard: String = heard.chars().skip(skipped).collect();
@@ -280,6 +280,7 @@ pub fn cut_note(cut: &live::Cut, words: Option<&str>) -> String {
 
       fill_marks(&shape.cut, &[("id", &id), ("seconds", &seconds), ("heard", &heard), ("rest", &rest)])
     }
+    Some(_) => fill_marks(&shape.cut_end, &[("id", &id), ("seconds", &seconds)]),
     None => fill_marks(&shape.cut_seconds, &[("id", &id), ("seconds", &seconds)]),
   }
 }

@@ -20,7 +20,7 @@ use bmo_receiver::chat::draft::Draft;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::reply::ready_line_as;
 use bmo_receiver::chat::runner::Runner;
-use bmo_receiver::chat::shape::said_words;
+use bmo_receiver::chat::shape::{Reading, said_words};
 use bmo_receiver::chat::spoken::{Spoken, taken};
 use bmo_receiver::chat::talk_floor::{Came, Floor, Spoke};
 use bmo_receiver::chat::{live, room_brief, situation, talk_handdown, talk_lane};
@@ -34,6 +34,7 @@ use bmo_receiver::roads::{archived, brief, program_room};
 use receiver_codes::{FixedLine, SendRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fixed_lines::FIXED_LINES;
+use receiver_policy::roads::ROADS;
 use receiver_ports::agency::{Said, Scope};
 use receiver_ports::speech::SpeechEngine;
 
@@ -2718,7 +2719,8 @@ async fn said_of(talk: &Talking, line: i64) -> String {
 
 #[tokio::test]
 async fn a_finished_line_cut_halfway_is_marked_at_a_word_in_its_middle_and_one_of_unknown_length_is_not() {
-  for (state, known) in [("done", true), ("waiting", false)] {
+  // A speech still being made, and one whose sound the engine never hands over, have no length.
+  for (state, held, known) in [("done", false, true), ("waiting", false, false), ("done", true, false)] {
     let talk = talking_and_telling().await;
 
     *talk.front.standing.voice.state.lock().unwrap() = state.to_owned();
@@ -2726,6 +2728,12 @@ async fn a_finished_line_cut_halfway_is_marked_at_a_word_in_its_middle_and_one_o
     talk.front.standing.voice.samples.store(96_000, std::sync::atomic::Ordering::Relaxed);
 
     let line = talk.marked_line().await;
+    let (_unsent, chunks) = tokio::sync::mpsc::unbounded_channel();
+
+    if held {
+      *talk.front.standing.voice.coming.lock().unwrap() = Some(chunks);
+    }
+
     let cut = json!({ "messageId": line, "seconds": 2.0, "at": 1 });
     let answer = talk.answered_to(no_wait(), 0, Some(cut)).await;
     let part = answer["messageId"].as_i64().expect("a kept part");
@@ -2743,6 +2751,19 @@ async fn a_finished_line_cut_halfway_is_marked_at_a_word_in_its_middle_and_one_o
       assert!(at > length / 4 && at < length * 3 / 4, "{at} of {words}");
       assert!(words[..usize::try_from(at).unwrap()].ends_with(' '), "{at} of {words}");
     }
+
+    let kept = rows::message(talk.scratch.db(), ROOM, part, "record").await.unwrap().unwrap();
+    let receiver = talk.front.receiver();
+    let told = Reading {
+      receiver: &receiver,
+    }
+    .lines(&[kept])
+    .await
+    .unwrap()
+    .concat();
+
+    assert_eq!(told.contains("heard up to about"), known, "{told}");
+    assert!(!told.contains(&ROADS.marks.voice), "{told}");
 
     talk.session.let_go();
     talk.rests().await;

@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 use std::time::Instant;
 
 use axum::extract::{Path, State};
@@ -1031,7 +1032,14 @@ async fn placed_apart(receiver: &Receiver, room: i64, mut cut: live::Cut) -> liv
 
   match rows::message(receiver.db(), room, cut.message_id, "").await {
     Ok(Some(line)) => {
-      let length = group_talk::speech_length(receiver, room, cut.message_id).await;
+      // The words are kept whatever the voice engine takes over this.
+      let wait = Duration::from_millis(CHAT_ROUND.group_lane.cut_length_wait_ms);
+      let length =
+        tokio::time::timeout(wait, group_talk::speech_length(receiver, room, cut.message_id)).await;
+      let length = length.unwrap_or_else(|_| {
+        eprintln!("chat {room}: the length of the line spoken over was not learnt in time");
+        None
+      });
 
       live::placed(receiver.db(), room, cut, &line.text, length).await
     }

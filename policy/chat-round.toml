@@ -96,6 +96,7 @@ more = "[more]"
 cut = "cut: he spoke over your message {id} after {seconds}s of it; heard up to about \"{heard}\", not heard from about \"{rest}\""
 cut_seconds = "cut: he spoke over your message {id} after {seconds}s of it"
 cut_none = "cut: he spoke over your message {id} before any of it was heard"
+cut_end = "cut: he spoke over your message {id} after {seconds}s of it, when it had been heard to its end"
 cut_quoted = 40
 unknown = "unknown"
 album = "album: sent together with {ids}"
@@ -427,6 +428,8 @@ yield_ms = 1000
 judge_wait_ms = 1500
 # A stopped supervisor's lines are held this long at most where no turn of its own has been handed to it.
 stopped_hold_ms = 30000
+# A talk of one's part waits this long at most to learn how long the line spoken over runs, before it is kept.
+cut_length_wait_ms = 500
 judge_lines_before = 6
 judge = '''
 Several people and AI assistants talk by voice in one room. An assistant is speaking right now, and a person said something meanwhile. Decide whether the assistant must stop at once.

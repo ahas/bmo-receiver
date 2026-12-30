@@ -275,7 +275,7 @@ talk」).
   where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
   the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words, with
   the words around where it was heard to when the place is known (by the words' times, else by the share of the
-  line's sound heard), or that none of it was heard. The agent answers what was said, then goes on from what was not
+  line's sound heard), that it was heard to its end, or that none of it was heard. The agent answers what was said, then goes on from what was not
   heard unless told to stop or the words made it needless or wrong.
 - **A working send takes a part at once:** words pushed into it that hold a part ask the program to read them now
   rather than at its next step, which a sound waits for (agency's `docs/agent-control.md`, 「Words that arrive while a
