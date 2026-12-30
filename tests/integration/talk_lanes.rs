@@ -2598,7 +2598,8 @@ async fn a_talk_s_session_writes_its_words_in_its_own_room_once_the_talk_is_over
   let body = json!({ "asker": asker, "tool": "voice", "input": { "path": "note.ogg" } });
   let (_, answer) = post(&talk.front, "/sends", body).await;
 
-  assert_eq!(answer["refusal"], refused.to_string(), "{answer}");
+  assert_eq!((&answer["stopped"], &answer["refusal"]), (&json!("no-round"), &Value::Null), "{answer}");
+  assert_eq!(answer["lines"], json!([refused.to_string()]), "{answer}");
 
   let speeches = talk.front.standing.voice.briefed().into_iter().filter(|one| one.kind == "speech");
 

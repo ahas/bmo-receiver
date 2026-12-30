@@ -604,7 +604,7 @@ that room's supervisor, whose round there takes them up, or lets them go.
   `photo` or `file` that the talk's session asks into the talk's room goes straight there through the same gates
   while the talk is held open or awaits its reconnect. Once the talk is over, a `say` or `speak` that session asks
   into that room goes out written, since nothing else takes up its words; anything else it asks there outside a
-  round is refused `no-round`. Neither is handed over.
+  round is stopped as `no-round`. Neither is handed over.
 - **A send of files that falls short is answered as a failure.** A send that hands over files as bytes keeps them
   under its message before it goes on. In a room the record alone holds, a file not kept takes the line back and
   nothing is carried; where the message stands, the answer names the message, the file not kept or not carried, or
