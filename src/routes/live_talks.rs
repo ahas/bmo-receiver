@@ -1051,6 +1051,14 @@ async fn placed_apart(receiver: &Receiver, room: i64, mut cut: live::Cut) -> liv
   }
 }
 
+// What a talk of one still does for a part that wakes nobody: it neither cuts nor holds a line.
+async fn woke_nobody(receiver: &Receiver, talk: &Arc<live::Talk>, name: &str, message: i64, more: bool) {
+  // The web tells no quiet after a part said to its end.
+  if !more && let Err(why) = quiet_after(receiver, talk, name, message).await {
+    eprintln!("chat {}: the quiet after live part {message} was not told: {}", talk.room, why.detail);
+  }
+}
+
 async fn taken(
   receiver: Receiver,
   name: String,
@@ -1129,12 +1137,7 @@ async fn taken(
     group_talk::said(&receiver, talk.room, seat, (kept.clone(), by), facts, part.more).await;
     live::lately_said(receiver.db(), &talk).await
   } else if part.unwoken {
-    // The web tells no quiet after a part said to its end.
-    if !part.more
-      && let Err(why) = quiet_after(&receiver, &talk, &name, message).await
-    {
-      eprintln!("chat {}: the quiet after live part {message} was not told: {}", talk.room, why.detail);
-    }
+    woke_nobody(&receiver, &talk, &name, message, part.more).await;
 
     live::lately_said(receiver.db(), &talk).await
   } else {
