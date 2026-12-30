@@ -1096,7 +1096,7 @@ async fn taken(
       None => None,
     }
   });
-  let (kept, context, facts, more) = stored?;
+  let (kept, context, facts, part) = stored?;
   let message = kept.message_id;
   let unknown = speaker.unknown.filter(|_| shown.is_none());
 
@@ -1119,17 +1119,19 @@ async fn taken(
 
   let kept_ms = started.elapsed().as_millis() as i64;
   let lines = if let Some(seat) = receiver.group_talks().seat_of(talk.room, &name) {
-    group_talk::carried(&receiver, seat, &kept, &talk.said_by, more).await;
+    group_talk::carried(&receiver, seat, &kept, &talk.said_by, part.more).await;
     let by = stopped.as_ref().map(|stopped| stopped.key.clone());
 
     if let Some(stopped) = &stopped {
       meant::kept_as(&receiver, talk.room, stopped, kept.message_id);
     }
 
-    group_talk::said(&receiver, talk.room, seat, (kept.clone(), by), facts, more).await;
+    group_talk::said(&receiver, talk.room, seat, (kept.clone(), by), facts, part.more).await;
+    live::lately_said(receiver.db(), &talk).await
+  } else if part.unwoken {
     live::lately_said(receiver.db(), &talk).await
   } else {
-    talk.floor.asked(message, !more);
+    talk.floor.asked(message, !part.more);
     receiver.news().think_rounds(talk.room, talk.floor.thinks());
     let words = match heard.unsure() {
       true => live::unsure_note(receiver.db(), talk.room, message).await.unwrap_or_else(|why| {
@@ -1142,7 +1144,7 @@ async fn taken(
     let newly = talk.floor.came(talk_floor::Came {
       message,
       words,
-      more,
+      more: part.more,
       holds,
       cut: spoken_over,
       at: now_ms(),
@@ -1166,7 +1168,9 @@ async fn taken(
     lines
   };
 
-  talk.floor.handed();
+  if !part.unwoken {
+    talk.floor.handed();
+  }
 
   eprintln!(
     "chat {}: live part {}",
@@ -1180,7 +1184,8 @@ async fn taken(
       "cardWaitMs": heard.timings["cardWaitMs"],
       "keptMs": kept_ms,
       "wokenMs": started.elapsed().as_millis() as i64 - kept_ms,
-      "more": more,
+      "more": part.more,
+      "unwoken": part.unwoken,
     })
   );
 
@@ -1228,7 +1233,8 @@ async fn taken(
   })
 }
 
-// The part kept as the person's voice message with its words on it, waking nobody, with the sounds heard before it.
+// The part kept as the person's voice message with its words on it, waking nobody yet. It carries the sounds heard
+// before it, unless it is one of a talk of one that is to wake nobody: those stay held for the next that wakes.
 async fn kept(
   receiver: &Receiver,
   name: &str,
@@ -1237,13 +1243,19 @@ async fn kept(
   (began, ended): (i64, i64),
   cut: Option<live::Cut>,
   file: &Incoming,
-) -> Result<(Inbound, Context, Room, bool), String> {
+) -> Result<(Inbound, Context, Room, live::Part), String> {
   let since = Instant::now();
   let room = talk.room;
   let (transcript, voice_state) = match heard.unsure() {
     true => (None, "unsure"),
     false => (Some(heard.text.trim().to_owned()), "heard"),
   };
+  // Asked before the part is in the room, so it does not count itself.
+  let unwoken = heard.unsure()
+    && receiver.group_talks().seat_of(room, name).is_none()
+    && !live::wakes_unsure(receiver.db(), room, name, now_ms())
+      .await
+      .map_err(|why| why.detail)?;
   let message = Inbound {
     text: ROADS.marks.voice.clone(),
     transcript,
@@ -1254,7 +1266,10 @@ async fn kept(
   let (kept, context, facts) = recorded(receiver, message, file).await?;
   // A call by name and then quiet is the whole of what is to be answered, whatever it sounded like.
   let called = heard.speaks_on == Some(false) && only_called(&heard.text, &talk.called);
-  let sounds = live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?;
+  let sounds = match unwoken {
+    true => Vec::new(),
+    false => live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
+  };
   let part = live::Part {
     after_ms: heard.after_ms,
     more: heard.more && !called,
@@ -1266,6 +1281,7 @@ async fn kept(
     hear_ms: heard.timings["settledMs"].as_i64(),
     language_sure: heard.language_sure,
     rested: false,
+    unwoken,
     sounds,
     id: heard.id,
     end: heard.end,
@@ -1278,7 +1294,7 @@ async fn kept(
     .await
     .map_err(|why| why.detail)?;
 
-  Ok((kept, context, facts, part.more))
+  Ok((kept, context, facts, part))
 }
 
 #[derive(Deserialize)]

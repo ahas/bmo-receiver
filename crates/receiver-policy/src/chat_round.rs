@@ -37,6 +37,11 @@ pub struct LiveLane {
   pub summary_parts: u32,
   /// How long after the talk's last part a sound still wakes the room.
   pub sound_wake_ms: i64,
+  /// How many parts not made out wake the talk's session: since words made out or an agent's line, and since
+  /// words made out within `unsure_wakes_within_ms`.
+  pub unsure_wakes_in_a_row: i64,
+  pub unsure_wakes_most: i64,
+  pub unsure_wakes_within_ms: i64,
   /// The line a talk's note names its speaker by, as a room's line names a sender.
   pub opened_by: String,
   /// The publisher the working session's rows of a talk are kept under.

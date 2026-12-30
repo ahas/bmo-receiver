@@ -97,6 +97,9 @@ pub struct Part {
   /// Whether the quiet after it has woken the talk's session.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub rested: bool,
+  /// Whether it was not made out and woke nobody.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub unwoken: bool,
   /// The sounds heard before it that woke nobody.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub sounds: Vec<Unheard>,
@@ -534,6 +537,36 @@ pub async fn parts_before(
   rows.iter().map(|row| Ok(row.try_get("", "message_id")?)).collect()
 }
 
+/// Whether a part of the talk not made out, about to be kept, wakes anyone at `now`.
+pub async fn wakes_unsure(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  talk: &str,
+  now: i64,
+) -> Result<bool, Fault> {
+  let lane = &CHAT_ROUND.live_lane;
+  let row = one(
+    db,
+    r#"SELECT COUNT(*) FILTER (WHERE "rowid" > COALESCE((SELECT MAX("rowid") FROM "messages"
+           WHERE "chat_id" = $1 AND "agent_name" IS NOT NULL AND "deleted_at" IS NULL
+             AND "kind" IS DISTINCT FROM 'thinking'), 0)) AS "in_a_row",
+         COUNT(*) FILTER (WHERE COALESCE(("live"::jsonb ->> 'endedAt')::bigint, "sent_at") > $4) AS "lately"
+       FROM "messages"
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3 AND "voice_state" = 'unsure'
+         AND "live"::jsonb -> 'unwoken' IS NULL
+         AND "rowid" > COALESCE((SELECT MAX("rowid") FROM "messages"
+           WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3
+             AND "voice_state" IS DISTINCT FROM 'unsure'), 0)"#,
+    vec![chat_id.into(), LIVE.into(), talk.into(), (now - lane.unsure_wakes_within_ms).into()],
+  )
+  .await?
+  .ok_or_else(|| Fault::new("the parts not made out were not counted".to_owned()))?;
+  let in_a_row: i64 = row.try_get("", "in_a_row")?;
+  let lately: i64 = row.try_get("", "lately")?;
+
+  Ok(in_a_row < lane.unsure_wakes_in_a_row && lately < lane.unsure_wakes_most)
+}
+
 /// The part taken as rested, once: where it is the talk's last, its speaker did not sound finished and no agent
 /// has said anything since but the lines `held`, which nobody heard.
 pub async fn rest(
@@ -582,8 +615,8 @@ pub async fn rest(
   Ok(true)
 }
 
-/// The room's sounds that woke nobody and were kept after its last part was, oldest first: those of `talk` and after
-/// its last part, where one is named. A device's speech is none of them.
+/// The room's sounds that woke nobody and were kept after its last part that woke was, oldest first: those of
+/// `talk` and after its last such part, where one is named. A device's speech is none of them.
 pub async fn held_sounds(
   db: &DatabaseConnection,
   chat_id: i64,
@@ -599,6 +632,7 @@ pub async fn held_sounds(
            AND "deleted_at" IS NULL
            AND "rowid" > COALESCE((SELECT "rowid" FROM "messages"
              WHERE "chat_id" = $1 AND "kind" = $3 AND "live" IS NOT NULL AND "live"::jsonb ->> 'talk' = $4
+               AND "live"::jsonb -> 'unwoken' IS NULL
              ORDER BY "rowid" DESC LIMIT 1), 0)
          ORDER BY "sent_at", "rowid""#
     }
@@ -606,7 +640,7 @@ pub async fn held_sounds(
       r#"SELECT "message_id", "live" FROM "messages"
          WHERE "chat_id" = $1 AND "kind" = $2 AND "live" IS NOT NULL AND "deleted_at" IS NULL
            AND "rowid" > COALESCE((SELECT "rowid" FROM "messages"
-             WHERE "chat_id" = $1 AND "kind" = $3 AND "live" IS NOT NULL
+             WHERE "chat_id" = $1 AND "kind" = $3 AND "live" IS NOT NULL AND "live"::jsonb -> 'unwoken' IS NULL
              ORDER BY "rowid" DESC LIMIT 1), 0)
          ORDER BY "sent_at", "rowid""#
     }
@@ -979,12 +1013,13 @@ pub async fn kept_to(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Resul
   Ok(to.and_then(|to| u64::try_from(to).ok()).unwrap_or_default())
 }
 
-/// When the talk's speaker last stopped, none before its first part.
+/// When the talk's speaker last stopped, in a part that woke; none before the first.
 pub async fn last_said(db: &DatabaseConnection, chat_id: i64, talk: &str) -> Result<Option<i64>, Fault> {
   let row = one(
     db,
     r#"SELECT MAX(COALESCE(("live"::jsonb ->> 'endedAt')::bigint, "sent_at")) AS "at" FROM "messages"
-       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3"#,
+       WHERE "chat_id" = $1 AND "kind" = $2 AND "live"::jsonb ->> 'talk' = $3
+         AND "live"::jsonb -> 'unwoken' IS NULL"#,
     vec![chat_id.into(), LIVE.into(), talk.into()],
   )
   .await?;

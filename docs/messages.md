@@ -215,9 +215,13 @@ talk」).
   agent's voice and nothing but bare agreement, is kept no more than silence is. The words of bare agreement are the
   deployment's (`docs/words.md`) and those the caller sends as `agreements`.
 - **A part the hearing could not make out** (`wordsSure` false) is kept with its recording and no transcript, in the
-  state `unsure`, and is not heard again. The room is woken as by any part, and its line carries the policy's
+  state `unsure`, and is not heard again. Where it wakes the room, its line carries the policy's
   `voice_unsure` note in place of words, or its `voice_unsure_again` note where the same speaker's part before it in
   the talk was not made out either, so that it is asked for again only once.
+- **In a talk of one, not every such part wakes the room** (`wakes_unsure`): fewer than the policy's
+  `unsure_wakes_in_a_row` of them wake it after the last words made out or agent's line in the room, and fewer than
+  `unsure_wakes_most` after those words within `unsure_wakes_within_ms`. One that wakes nobody is kept as `unwoken`,
+  holds no line, and does not count as the talk's last part for a sound.
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.

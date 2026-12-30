@@ -561,6 +561,10 @@ async fn a_second_part_in_a_row_not_made_out_is_told_so() {
   let plain = &CHAT_ROUND.shape.voice_unsure;
   let again = &CHAT_ROUND.shape.voice_unsure_again;
   let first = part(&front, ROOM, unheard()).await;
+
+  // The agent answered it, so the next one wakes it again.
+  agent_line(&scratch, 500, now_ms()).await;
+
   let second = part(&front, ROOM, unheard()).await;
 
   ends(first, plain).await;
@@ -576,7 +580,7 @@ async fn a_second_part_in_a_row_not_made_out_is_told_so() {
   let after = part(&front, ROOM, unheard()).await;
 
   ends(after, plain).await;
-  assert_eq!(lines(&scratch).await.len(), 4);
+  assert_eq!(lines(&scratch).await.len(), 5);
 }
 
 // A line of the agent's in the room, sent at `sent_at`.
