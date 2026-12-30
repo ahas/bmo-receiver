@@ -21,6 +21,8 @@ pub struct StandInWeb {
   pub unit_heads: Mutex<BTreeSet<(String, i64)>>,
   // Whether it answers no sender's user, no user's standing and no unit check, as a web unit restarting does.
   pub down: Mutex<bool>,
+  /// Whether the web unit's packs hold no language asked, so it renders no line.
+  pub unpacked: std::sync::atomic::AtomicBool,
   // The organisation units it holds, by number.
   pub organisation: Mutex<BTreeMap<i64, OrganisationUnit>>,
   // The company each user stands in, by the user.
@@ -67,6 +69,7 @@ impl StandInWeb {
       heads: Mutex::default(),
       unit_heads: Mutex::default(),
       down: Mutex::default(),
+      unpacked: Default::default(),
       organisation: Mutex::default(),
       companies: Mutex::default(),
       entries: Mutex::default(),
@@ -455,7 +458,19 @@ impl Web for StandInWeb {
   }
 
   fn render<'a>(&'a self, line: &'a Render) -> BoxFuture<'a, Answer<String>> {
-    Box::pin(async move { Ok(format!("{} in {}", line.code, line.language)) })
+    let unpacked = self.unpacked.load(std::sync::atomic::Ordering::SeqCst);
+
+    Box::pin(async move {
+      if unpacked {
+        return Err(PortFailure::Answered {
+          url: "http://web.invalid/words/render".to_owned(),
+          status: 404,
+          answer: None,
+        });
+      }
+
+      Ok(format!("{} in {}", line.code, line.language))
+    })
   }
 
   fn node_of<'a>(&'a self, user: &'a str) -> BoxFuture<'a, Answer<UserNode>> {

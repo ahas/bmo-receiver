@@ -47,3 +47,20 @@ han_letters = [
   { first = 0xf900, last = 0xfaff },
   { first = 0x20000, last = 0x3ffff },
 ]
+
+# The letters of a writing that parts no words with spaces, and of Korean, whose particles are written onto a
+# word: a bare address or a name ends at one.
+unspaced_letters = [
+  { first = 0x0e00, last = 0x0eff },
+  { first = 0x1000, last = 0x109f },
+  { first = 0x1100, last = 0x11ff },
+  { first = 0x1780, last = 0x17ff },
+  { first = 0x3040, last = 0x30ff },
+  { first = 0x3130, last = 0x318f },
+  { first = 0x3400, last = 0x4dbf },
+  { first = 0x4e00, last = 0x9fff },
+  { first = 0xa960, last = 0xa97f },
+  { first = 0xac00, last = 0xd7ff },
+  { first = 0xf900, last = 0xfaff },
+  { first = 0xffa0, last = 0xffdc },
+]

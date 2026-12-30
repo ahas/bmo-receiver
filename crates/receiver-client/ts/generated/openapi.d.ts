@@ -758,23 +758,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/promise-readings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Whether a text waits for something to happen first. */
-        post: operations["promiseReading"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/providers": {
         parameters: {
             query?: never;
@@ -4162,14 +4145,6 @@ export interface components {
             /** Format: int64 */
             programRoom: number;
         };
-        /** @description The body `POST /promise-readings` takes. */
-        PromiseAsk: {
-            text: string;
-        };
-        /** @description Whether a text waits for something to happen first. */
-        PromiseReading: {
-            waits: boolean;
-        };
         /**
          * @description A chat provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms
          *     of its account, as it declares.
@@ -6523,39 +6498,6 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, failed */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WireError"];
-                };
-            };
-        };
-    };
-    promiseReading: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PromiseAsk"];
-            };
-        };
-        responses: {
-            /** @description Answered. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PromiseReading"];
-                };
-            };
-            /** @description A refusal or failure: unauthorized, bad-request */
             default: {
                 headers: {
                     [name: string]: unknown;

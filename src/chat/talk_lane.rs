@@ -1312,7 +1312,8 @@ async fn told_of_the_talk(
 
   // The note as it stands: nothing waits on the working session to write a fresher one.
   if setup.exchange
-    && let Some((note, written_at)) = super::situation::read_at(receiver.db(), room).await?
+    && let Some((note, written_at)) =
+      super::situation::read_at(receiver.db(), room, &receiver.deployment().words).await?
     && since.is_none_or(|_| before.ended_at.is_none_or(|ended| written_at > ended))
   {
     lines.push(said.note_head.clone());

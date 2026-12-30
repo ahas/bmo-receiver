@@ -3674,30 +3674,6 @@
         ],
         "type": "object"
       },
-      "PromiseAsk": {
-        "description": "The body `POST /promise-readings` takes.",
-        "properties": {
-          "text": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "type": "object"
-      },
-      "PromiseReading": {
-        "description": "Whether a text waits for something to happen first.",
-        "properties": {
-          "waits": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "waits"
-        ],
-        "type": "object"
-      },
       "Provider": {
         "description": "A chat provider a room may be on: its key, what it is called, the verbs it performs, whether it lists the rooms\nof its account, as it declares.",
         "properties": {
@@ -7981,51 +7957,6 @@
           "forbidden",
           "bad-request",
           "failed"
-        ]
-      }
-    },
-    "/promise-readings": {
-      "post": {
-        "operationId": "promiseReading",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PromiseAsk"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromiseReading"
-                }
-              }
-            },
-            "description": "Answered."
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WireError"
-                }
-              }
-            },
-            "description": "A refusal or failure: unauthorized, bad-request"
-          }
-        },
-        "summary": "Whether a text waits for something to happen first.",
-        "tags": [
-          "Readings"
-        ],
-        "x-codes": [
-          "unauthorized",
-          "bad-request"
         ]
       }
     },

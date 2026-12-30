@@ -39,5 +39,5 @@ reads (`policy/fixed-lines.toml`) and `README.ko.md`. The banned Korean terms ho
 - Each line is `<language> · <banned term> · <file path> · <an exact excerpt of the line>`, followed by
   ` — <why it is right there>`.
 
-- ko · 방 · policy/commands.toml · 이 방 사진 열람 켬 — a phrase the owner already types, still read
-- ko · 방 · policy/commands.toml · 이 방 사진 열람 끔 — a phrase the owner already types, still read
+- ko · 방 · policy/words/ko.toml · 이 방 사진 열람 켬 — a phrase the owner already types, still read
+- ko · 방 · policy/words/ko.toml · 이 방 사진 열람 끔 — a phrase the owner already types, still read

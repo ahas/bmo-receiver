@@ -31,6 +31,7 @@ use crate::roads::Roads;
 use crate::room_moves::elsewhere::RoomHolders;
 use crate::store::pool;
 use crate::verbs::reload::Places;
+use crate::words::Words;
 
 /// The namespace the receiver's objects stand in at the web unit, and the one its key is made for.
 pub const NAMESPACE: &str = "receiver";
@@ -176,14 +177,15 @@ impl Config {
       .map_err(|why| format!("the database: {why}"))
   }
 
-  /// The deployment's names.
-  pub fn deployment(&self) -> Deployment {
+  /// The deployment's names, and the words it turned on.
+  pub fn deployment(&self, words: Words) -> Deployment {
     Deployment {
       owner_id: self.owner,
       agent: self.agent.clone(),
       sender_name: self.sender_name.clone(),
       infra_room: self.infra_room,
       language: self.language.clone(),
+      words: Arc::new(words),
     }
   }
 
@@ -366,8 +368,8 @@ impl Config {
 
   /// A receiver on the database, for this configuration's deployment and units, with its database's place
   /// held for the reads that open a database by place rather than through the pool.
-  pub fn receiver(&self, db: DatabaseConnection) -> Receiver {
-    let receiver = Receiver::new(db, self.roots(), self.deployment(), self.units())
+  pub fn receiver(&self, db: DatabaseConnection, words: Words) -> Receiver {
+    let receiver = Receiver::new(db, self.roots(), self.deployment(words), self.units())
       .in_platform_mode(self.platform_mode())
       .sounding_alerts_for(self.alert_agents.clone())
       .telling_limits_in_rooms(self.limit_told_in_rooms);

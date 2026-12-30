@@ -94,7 +94,13 @@ pub fn deployment() -> Deployment {
     sender_name: SENDER.to_owned(),
     infra_room: None,
     language: "en".to_owned(),
+    words: Arc::new(words()),
   }
+}
+
+/// The words of the deployment the tests answer for: the Korean and English packs on.
+pub fn words() -> bmo_receiver::words::Words {
+  bmo_receiver::words::Words::parse(r#"packs = ["en", "ko"]"#).expect("the shipped packs read")
 }
 
 /// The newest run the stand-in agency answers every round's sends opened, the one before it beside it.

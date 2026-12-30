@@ -55,6 +55,9 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 # The shapes a text is cut by: the scaffolding, the markers, a wrapped document, a recording verb's call. The
 # Unicode classes stand on because a digit class is read over any script's words.
 whatlang = "0.18"
+# The script a language is written in, by the likely subtags of its code, and the script of a letter.
+icu_locale = "2"
+unicode-script = "0.5"
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 receiver-client = { path = "crates/receiver-client" }
 federation = { path = "crates/federation" }
@@ -117,6 +120,8 @@ publish = false
 autotests = false
 
 [dependencies]
+# The script a letter belongs to.
+unicode-script.workspace = true
 # The chat services' receiver routes, which the receiver implements, and the router they are served by.
 async-trait.workspace = true
 axum.workspace = true

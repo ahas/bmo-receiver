@@ -35,6 +35,7 @@ pub struct Scripts {
   pub syllables: Span,
   pub kana_letters: Vec<Span>,
   pub wide_letters: Vec<Span>,
+  pub unspaced_letters: Vec<Span>,
   pub latin_letters: Vec<Span>,
   pub han_letters: Vec<Span>,
 }

@@ -4,7 +4,9 @@
 //! they stand, for its dialect to carry. Nothing
 //! is said in a read-only room (docs/receiver.md, 「A read-only room」).
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use bmo_chat_client::{ChatSend, ChatSendRequest, ChatSent, ChatVoice, ClientFailure, ErrorCode};
 use receiver_codes::FixedLine;
@@ -124,7 +126,14 @@ pub struct Speech {
   news: Arc<dyn News>,
   data_root: DataRoot,
   sends: resends::InFlight,
+  translations: Translations,
 }
+
+// The fixed lines' sentences already put into another language, by that language and the English sentence.
+type Translations = Arc<Mutex<HashMap<(String, String), String>>>;
+
+// The language a sentence the policy holds for no other language is translated from.
+const SOURCE: &str = "en";
 
 impl Speech {
   pub fn new(
@@ -144,6 +153,7 @@ impl Speech {
       news,
       data_root,
       sends,
+      translations: Translations::default(),
     }
   }
 
@@ -269,14 +279,19 @@ impl Speech {
 
   /// A line's words where its code and fields are the caller's, as `rendered` words them.
   pub async fn rendered_code(&self, code: &str, mut fields: Map<String, Value>) -> Option<String> {
+    let mut until = None;
+
     if FIXED_LINES.is_own(code) {
       if let Some(said) = own(&self.deployment.language, code, &fields, crate::now_ms()) {
         return Some(said);
       }
 
       // The packs write a moment without its time zone, so it is left out of what they are asked for.
-      if let Some(until) = fields.get_mut("until") {
-        *until = Value::Null;
+      if let Some(written) = fields.get_mut("until") {
+        until = written
+          .as_i64()
+          .and_then(|seconds| zoned_clock(seconds.saturating_mul(1_000), crate::now_ms()));
+        *written = Value::Null;
       }
     }
 
@@ -288,23 +303,81 @@ impl Speech {
 
     match self.units.web.render(&asked).await {
       Ok(text) if !text.trim().is_empty() => Some(text),
-      Ok(_) => self.plain_named(code, fields).await,
+      Ok(_) => self.plain_named(code, fields, until).await,
       Err(why) => {
         eprintln!("bmo-receiver: the {code} line went unrendered by the web unit: {why}");
 
-        self.plain_named(code, fields).await
+        self.plain_named(code, fields, until).await
       }
     }
   }
 
   // The policy's plain sentence for a line, the agent it names standing as the label it is shown by, as the web
   // unit's rendering names it.
-  async fn plain_named(&self, code: &str, mut fields: Map<String, Value>) -> Option<String> {
+  async fn plain_named(
+    &self,
+    code: &str,
+    mut fields: Map<String, Value>,
+    until: Option<String>,
+  ) -> Option<String> {
     if let Some(Value::String(agent)) = fields.get("agent").cloned() {
       fields.insert("agent".to_owned(), Value::String(self.name_of(&agent).await));
     }
 
-    plain(&self.deployment.language, code, &fields)
+    let language = &self.deployment.language;
+    let value_of = |field: &str| fields.get(field).and_then(Value::as_str).map(str::to_owned);
+
+    if FIXED_LINES.chosen(language, code, value_of).is_some() {
+      return plain(language, code, &fields);
+    }
+
+    let timed = until.as_ref().and_then(|_| FIXED_LINES.timed(SOURCE, code));
+    let Some(english) = timed.or_else(|| FIXED_LINES.chosen(SOURCE, code, value_of)) else {
+      return plain(language, code, &fields);
+    };
+
+    if let Some(until) = until {
+      fields.insert("until".to_owned(), Value::String(until));
+    }
+
+    let translated = self.translated_sentence(language, english).await;
+
+    filled(translated.as_deref().unwrap_or(english), &fields)
+  }
+
+  // An English sentence in `language`, its marks kept; none where no whole translation comes in time, and none is
+  // kept then, so the next such line asks again.
+  async fn translated_sentence(&self, language: &str, english: &str) -> Option<String> {
+    let key = (language.to_owned(), english.to_owned());
+    let kept = || self.translations.lock().unwrap_or_else(PoisonError::into_inner);
+
+    if let Some(sentence) = kept().get(&key) {
+      return Some(sentence.clone());
+    }
+
+    let within = Duration::from_millis(FIXED_LINES.translate_within_ms);
+    let originals = [english.to_owned()];
+    let reading = match tokio::time::timeout(within, self.units.gate.translate(language, &originals)).await
+    {
+      Ok(Ok(readings)) => readings.into_iter().next(),
+      Ok(Err(why)) => {
+        eprintln!("bmo-receiver: a fixed line is not translated into {language}: {why}");
+        None
+      }
+      Err(_) => {
+        eprintln!("bmo-receiver: a fixed line's translation into {language} did not come in time");
+        None
+      }
+    };
+    let sentence = reading
+      .filter(|reading| {
+        reading.whole && marks(english).all(|mark| marks(&reading.text).any(|one| one == mark))
+      })?
+      .text;
+
+    kept().insert(key, sentence.clone());
+
+    Some(sentence)
   }
 
   /// The line kept in the room's record as an agent's own, the default answerer's where it names none: filed under
@@ -682,20 +755,27 @@ pub fn plain(language: &str, code: &str, fields: &Map<String, Value>) -> Option<
 
     return None;
   };
+  filled(sentence, fields)
+}
+
+// The names of the fields a sentence marks.
+fn marks(sentence: &str) -> impl Iterator<Item = &str> {
+  sentence
+    .split('{')
+    .skip(1)
+    .filter_map(|after| after.split_once('}').map(|(name, _)| name))
+    .filter(|name| !name.is_empty() && name.chars().all(|one| one.is_ascii_alphanumeric() || one == '_'))
+}
+
+// A sentence with its marks filled with a line's fields; none where nothing is left to say.
+fn filled(sentence: &str, fields: &Map<String, Value>) -> Option<String> {
   // Every mark the sentence names is filled, one whose field the line does not carry with nothing, so no mark
   // stands in the room.
   let mut words: Vec<(String, String)> =
     fields.iter().map(|(name, value)| (name.clone(), worded(value))).collect();
 
-  for named in sentence
-    .split('{')
-    .skip(1)
-    .filter_map(|after| after.split_once('}').map(|(name, _)| name))
-  {
-    if !named.is_empty()
-      && named.chars().all(|character| character.is_ascii_alphanumeric() || character == '_')
-      && !words.iter().any(|(name, _)| name == named)
-    {
+  for named in marks(sentence) {
+    if !words.iter().any(|(name, _)| name == named) {
       words.push((named.to_owned(), String::new()));
     }
   }

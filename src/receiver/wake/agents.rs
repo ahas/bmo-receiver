@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use receiver_policy::scripts::{SCRIPTS, holds_any};
 use receiver_ports::agency::{Agency, Agent, Agents};
 use receiver_ports::http::Answer;
+use room_calls::writing::writing;
 use sea_orm::DatabaseConnection;
 use tokio::task::JoinHandle;
 
@@ -265,12 +266,17 @@ fn word_at(text: &str, name: &str) -> Option<usize> {
     return None;
   }
 
+  let own = name.chars().next_back().and_then(writing);
+
   text.match_indices(name).map(|(at, _)| at).find(|&at| {
     let before = text[..at].chars().next_back();
     let after = text[at + name.len()..].chars().next();
 
     !before.is_some_and(char::is_alphabetic)
-      && !after.is_some_and(|next| next.is_alphabetic() && !holds_any(&SCRIPTS.hangul_letters, next))
+      && !after.is_some_and(|next| {
+        // A particle written onto the name, or a letter of another writing, leaves it a word.
+        next.is_alphabetic() && !holds_any(&SCRIPTS.unspaced_letters, next) && writing(next) == own
+      })
   })
 }
 

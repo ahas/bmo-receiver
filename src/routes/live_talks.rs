@@ -350,6 +350,8 @@ struct Heard {
   #[serde(default)]
   after_ms: Option<u64>,
   #[serde(default)]
+  language: Option<String>,
+  #[serde(default)]
   language_sure: Option<bool>,
   // False where the hearing doubted the words and passed none on.
   #[serde(default)]
@@ -422,7 +424,13 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
   let began = heard_at(received, form.lag, heard.began_ms);
   let ended = heard_at(received, form.lag, heard.quiet_ms);
 
-  if !heard.unsure() && (heard.text.trim().is_empty() || only_passing(&heard.text, &form.passing)) {
+  let words = &receiver.deployment().words;
+  let agreements = [form.agreements.as_slice(), &words.agreements].concat();
+  // Bare agreement said over the agent's voice, which `cut` names, is not kept at all.
+  let over: &[String] = if cut.is_some() { &words.agreements } else { &[] };
+  let passing = [form.passing.as_slice(), over].concat();
+
+  if !heard.unsure() && (heard.text.trim().is_empty() || only_passing(&heard.text, &passing)) {
     talk.floor.heard(ended);
 
     let lines = live::lately_said(receiver.db(), &talk).await.map_err(store)?;
@@ -434,7 +442,14 @@ pub async fn part(State(served): State<Served>, writable: WritableRoom) -> Answe
 
   // Its own task, so a caller that lets go never leaves a part kept and not handed on.
   let name = form.talk.unwrap_or_default();
-  let holds = heard.unsure() || !only_passing(&heard.text, &form.agreements);
+  let holds = heard.unsure() || !only_passing(&heard.text, &agreements);
+
+  // Bare agreement is too short to tell a language by.
+  let surely = holds && !heard.unsure() && heard.language_sure != Some(false);
+
+  if let Some(code) = heard.language.as_deref().filter(|code| surely && *code != "und") {
+    talk.floor.heard_in(code);
+  }
   let posted = Posted {
     heard,
     span: (began, ended),
@@ -706,6 +721,7 @@ async fn words_of(
     began_ms: None,
     quiet_ms: None,
     after_ms: None,
+    language: None,
     language_sure: None,
     words_sure: None,
     timings: Value::Null,

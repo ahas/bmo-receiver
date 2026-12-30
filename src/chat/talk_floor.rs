@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
+use receiver_policy::scripts::{SCRIPTS, holds_any};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -95,6 +96,8 @@ struct Said {
   // How many times words have gone out aloud.
   voiced: u64,
   watched: bool,
+  // The code of the language last surely heard.
+  language: Option<String>,
 }
 
 /// What a quiet talk's session is to be asked for.
@@ -122,11 +125,18 @@ fn remember<T>(into: &mut VecDeque<T>, one: T) {
   }
 }
 
-// How long words said aloud are taken to sound.
-fn sounding(words: &str) -> Duration {
-  let letters = u32::try_from(words.chars().count()).unwrap_or(u32::MAX);
+/// How long words said aloud are taken to sound: a full-width character the longer, every other the shorter.
+pub fn sounding(words: &str) -> Duration {
+  let pace = &CHAT_ROUND.live_lane;
+  let ms = words.chars().map(|one| {
+    if holds_any(&SCRIPTS.wide_letters, one) {
+      pace.spoken_wide_char_ms
+    } else {
+      pace.spoken_char_ms
+    }
+  });
 
-  Duration::from_millis(CHAT_ROUND.live_lane.spoken_char_ms) * letters
+  Duration::from_millis(ms.sum())
 }
 
 impl Said {
@@ -366,6 +376,16 @@ impl Floor {
         return;
       }
     }
+  }
+
+  /// A part surely heard in the language `code`.
+  pub fn heard_in(&self, code: &str) {
+    self.change(|said| said.language = Some(code.to_owned()));
+  }
+
+  /// The language last surely heard in the talk, where one was.
+  pub fn language(&self) -> Option<String> {
+    self.said.borrow().language.clone()
   }
 
   /// Whether the listener tells when a line sounds, so that one can be held.

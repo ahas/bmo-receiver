@@ -375,7 +375,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("POST", "/rooms/{roomId}/notices", post(instructions::notice)),
     ("GET", "/rooms/{roomId}/send-verbs", get(sends::can)),
     ("GET", "/people", get(brain::names)),
-    ("POST", "/promise-readings", post(brain::waits)),
     ("POST", "/instructions", post(instructions::queue_instruction)),
     ("GET", "/instructions/{instructionId}", get(instructions::instruction_state)),
     ("DELETE", "/instructions/{instructionId}", delete(instructions::withdraw)),

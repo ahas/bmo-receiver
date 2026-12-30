@@ -1,20 +1,16 @@
-# The readings an answer is held to
+# The reading an answer is held to
 
-The readings the code holds a chat answer and the owner's words to: the answer's own sentences, with code and
-anything it quotes set aside, and whether a text waits for something to happen before it can be done. Nothing
-on the send path asks the session again over what these two readings find.
+The reading the code holds a chat answer to: the answer's own sentences, with code and anything it quotes set
+aside. Nothing on the send path asks the session again over what it finds.
 
-## Where the readings stand
+## Where the reading stands
 
-- **Two things read an answer's own sentences.** The situation note is refused where it copies a sentence a shown
-  message carried, or makes a first-person claim that a reply, a fix, an attachment or a send happened; only a
-  message the room's record holds counts (`docs/instruction.md`, 「The situation note」). The brain refuses a promise
-  row whose action waits on a happening and names nothing to wait on, and answers whether a text waits at
-  `POST /promises/waits` (`docs/api.md`).
-- **What the readings use stands in the receiver's policy** (`policy/answer-reading.toml`, `[reading]`): the syllables a
-  sentence of an answer ends on, beside the marks that end one wherever it stands, and the words of something that has
-  to happen first — a job's end, a unit on another machine, a deployment, a result. The Hangul syllable block a word is
-  told by stands in `policy/scripts.toml`. These are words of the room's language the code matches on, and so data.
+- **The situation note is refused** where it copies a sentence a shown message carried, or makes a first-person
+  claim that a reply, a fix, an attachment or a send happened; only a message the room's record holds counts
+  (`docs/instruction.md`, 「The situation note」).
+- **What the reading uses is the deployment's words** (`docs/words.md`): the syllables a
+  sentence ends on, beside the marks that end one wherever it stands, and the pattern of a claim. The Hangul
+  syllable block a quotation is told by stands in `policy/scripts.toml`.
 
 ## The language an answer goes out in
 
@@ -38,13 +34,13 @@ on the send path asks the session again over what these two readings find.
   not.
 - **A sentence in another language refuses the send** `output-language` and nothing goes out; the session writes it
   again. Nothing is translated on the way.
-- **`voiceLanguage` holds what is said aloud** (`ko` or `en`). A `speak` whose `text` is in it is said as ever, the
-  engine told the language the call names, else that one. One whose `text` is not names `spoken` in that language, which the voice says in its
+- **`voiceLanguage` holds what is said aloud** (`ko` or `en`). A `speak` whose `text` is in it is said as ever, its
+  language told as `docs/voiced-notices.md`, 「The line's language」, states. One whose `text` is not names `spoken` in that language, which the voice says in its
   place with no check against `text` (`speak-other-language`, `spoken-language`). A sound file goes out only with a
   `transcript`, it and `said` in that language (`voice-untranscribed`): the receiver hears none of the sound.
 - **`briefingLanguage` holds voice briefings** (`docs/voiced-notices.md`, 「The language a briefing is read in」).
-- **Words that stand in a language only by their `asIs` phrases name the engine no language,** so it reads theirs
-  off the words.
+- **Words that stand in a language only by their `asIs` phrases are not named that language;** theirs is told as
+  `docs/voiced-notices.md`, 「The line's language」, states.
 - **A session is told of the three** by one `[language]` line at the head of a round's prompt, on the first round
   of a session or a generation of it where one is set, and on the first after they change, lifting included. What
   was told is kept in the settings table under the agent and the session's scope once the round's send is taken.

@@ -1,0 +1,36 @@
+# Lines in several languages for the tests that tell a line's language, its writing and how long it sounds.
+
+# One meaning, told in Korean.
+told = "시험을 다 돌렸고 결과는 방금 보내 드렸어요."
+# A name with a Korean particle written onto it.
+called = "하늘아 이것 좀 봐"
+name = "하늘"
+
+# A line said in a German talk.
+finished = "모두 끝냈어요."
+# Latin names among Korean words.
+mixed = "GitHub PR merge 완료"
+plain = "깃허브 병합 완료"
+done = "모두 끝냈어요."
+
+# A line with a word the voice cannot read, its worded answer, and an answer in another writing.
+unread = "새 GPU 서버를 켰어요."
+worded = "새 지피유 서버를 켰어요."
+other = "새 서버를 켰어요."
+
+# The same in Japanese, Chinese and Russian.
+japanese_told = "テストを全部終えて、結果を送りました。"
+japanese_done = "テストが終わりました。"
+chinese_done = "测试结束了。"
+russian_done = "Проверка окончена."
+japanese_unread = "新しいGPUサーバーを起動しました。"
+japanese_worded = "新しいジーピーユーサーバーを起動しました。"
+russian_unread = "Новый GPU сервер включён."
+russian_worded = "Новый джипию сервер включён."
+russian_other = "Новый сервер включён."
+
+# Names with what is written after them: a Japanese particle, and a longer Russian name.
+japanese_asked = "Miraさん、お願いします"
+japanese_shown = "Miraにも見せて"
+russian_longer = "Мира, посмотри"
+russian_name = "Мир"

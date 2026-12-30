@@ -25,6 +25,7 @@ use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
+use crate::integration::common::units::words;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
@@ -415,7 +416,7 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
   assert!(read.contains("m-003") && read.contains("m-202"), "{read}");
   assert_eq!(update.old.as_deref(), Some("a standing note"));
 
-  written(db, &update, "").await.unwrap();
+  written(db, &update, "", &words()).await.unwrap();
 
   assert_eq!(
     two.note_of(OWNER).await,

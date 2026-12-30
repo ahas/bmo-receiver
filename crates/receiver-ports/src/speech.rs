@@ -161,6 +161,9 @@ pub struct Closing {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeftWord {
   pub written: String,
+  /// Whether no voice can say the word as written.
+  #[serde(default)]
+  pub unread: bool,
   /// Both readings of a figure only the sentence tells apart; empty for every other word.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub readings: Vec<String>,
@@ -182,6 +185,9 @@ pub struct Briefing {
   /// The words the voice says of it; none until they stand.
   #[serde(default)]
   pub spoken: Option<String>,
+  /// The code of the language it is said in; `und` where nothing names one.
+  #[serde(default)]
+  pub language: Option<String>,
   /// Why the engine says it failed, in one sentence; none on a briefing that did not fail.
   #[serde(default)]
   pub failure: Option<String>,
@@ -283,7 +289,7 @@ pub trait SpeechEngine: Send + Sync {
   /// The print under `key` deleted; a key with none is left as it is.
   fn delete_print<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Answer<()>>;
 
-  /// A line put to the engine's check, answered 422 `spoken-needed`, `unconverted-run` or `unspoken-language` where
+  /// A line put to the engine's check, answered 422 `unconverted-run` or `unspoken-language` where
   /// it cannot be said as given. The engine asks no model and keeps nothing.
   fn convert<'a>(&'a self, conversion: &'a NewConversion) -> BoxFuture<'a, Answer<Conversion>>;
 

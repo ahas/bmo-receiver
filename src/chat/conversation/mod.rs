@@ -1488,7 +1488,9 @@ impl Conversations {
   // what the room's situation was as the round found it.
   async fn note_judged(&self, chat_id: i64, batch: &[Inbound]) {
     let receiver = self.receiver();
-    let note = super::situation::read(receiver.db(), chat_id).await.unwrap_or(None);
+    let note = super::situation::read(receiver.db(), chat_id, &receiver.deployment().words)
+      .await
+      .unwrap_or(None);
     let judged: Vec<i64> = batch.iter().map(|message| message.message_id).collect();
 
     if let Err(why) =

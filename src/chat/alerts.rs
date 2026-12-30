@@ -1,6 +1,7 @@
 //! The notification sounds a voice note is heard with: settled for the whole note, from the marks its agent put in it,
 //! before its words are handed to the voice engine, by the numbers of `policy/alerts.toml`.
 
+use super::talk_floor::sounding;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -198,13 +199,6 @@ fn placed(words: &str, marks: &[AlertMark]) -> (Vec<Placed>, Vec<AlertMark>) {
   (sounds, misplaced)
 }
 
-// How long the words take to say, judged before they are spoken.
-fn said_in(words: &str) -> Duration {
-  let said = words.chars().filter(|character| character.is_alphanumeric()).count() as u64;
-
-  Duration::from_millis(said * 1000 / ALERTS.chars_per_second)
-}
-
 // The sounds one note is heard with, in order: the most urgent first, each kept that stands the gap away from every one
 // kept before it, as many as a note may have.
 fn chosen(words: &str, mut sounds: Vec<Placed>) -> Vec<Placed> {
@@ -217,7 +211,10 @@ fn chosen(words: &str, mut sounds: Vec<Placed>) -> Vec<Placed> {
     let apart = |other: &Placed| {
       let between = sound.at.min(other.at)..sound.at.max(other.at);
 
-      said_in(&words[between]) >= gap
+      // What is left unsaid was blanked out in place, so a run of white space stands for one.
+      let said = words[between].split_whitespace().collect::<Vec<_>>().join(" ");
+
+      sounding(&said) >= gap
     };
 
     if kept.len() < ALERTS.most_sounds && kept.iter().all(apart) {

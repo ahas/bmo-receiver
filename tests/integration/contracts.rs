@@ -159,7 +159,6 @@ async fn the_gates_calls_answer_as_its_document_states_them() {
     keys(&get(&front, &format!("/rooms/7/own-number?agentName={AGENT}")).await.1),
     ["number"]
   );
-  assert_eq!(keys(&post(&front, "/promise-readings", json!({ "text": "words" })).await.1), ["waits"]);
 
   // No second family of the same facts is served.
   for path in [

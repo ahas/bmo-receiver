@@ -1486,7 +1486,11 @@ async fn a_round_asked_to_speak_says_its_words_aloud_as_a_voice_note_in_its_own_
   assert_eq!(speech.voice_name, VOICE);
   assert_eq!(speech.asked_by, AGENT, "the agent whose words it says asks it");
   assert_eq!(speech.text, WORDS);
-  assert_eq!(speech.language, None, "with no setting the engine reads the language off the words");
+  assert_eq!(
+    speech.language.as_deref(),
+    Some("en"),
+    "with no setting a line in the rooms' letters is in the rooms' language"
+  );
   assert_eq!(speech.emotion.as_ref(), Some(&emotion));
   assert!(
     speech.key.as_deref().is_some_and(|key| key.starts_with("receiver:speech:")),
@@ -1588,43 +1592,11 @@ fn said_in(act: Act, language: &str) -> Act {
   }
 }
 
-// The engine's check refusing a line with no spoken words, as it does in a language with no reading rules.
+// The engine's check refusing a line with no spoken words.
 fn needing_spoken(owner: &Owner, sentence: &str) {
-  *owner.standing.voice.refusing.lock().unwrap() = Some(("spoken-needed".to_owned(), sentence.to_owned()));
+  *owner.standing.voice.refusing.lock().unwrap() =
+    Some(("unconverted-run".to_owned(), sentence.to_owned()));
   owner.standing.voice.refusing_unspoken.store(true, Ordering::SeqCst);
-}
-
-#[tokio::test]
-async fn a_line_the_engine_needs_spoken_is_refused_at_the_call_and_goes_out_once_said_again_with_them() {
-  const SENTENCE: &str = "write the whole line in spoken";
-
-  for language in ["ja", "zh-CN", "de"] {
-    let (written, spoken) = unread(language);
-    let owner = speaking_round().await;
-
-    needing_spoken(&owner, SENTENCE);
-
-    let refused = sent(&owner, OWNER, said_in(speak(&written, None), language)).await;
-
-    assert_eq!(refused["refusal"].as_str(), Some(SENTENCE), "{refused}");
-    assert!(speeches(&owner).is_empty(), "{language}: nothing was spoken");
-    assert!(voice_notes(&owner).is_empty() && texts(&owner).is_empty());
-
-    let said = sent(&owner, OWNER, said_in(speak_as(&written, &spoken), language)).await;
-
-    assert!(said.get("refusal").is_none(), "{said}");
-
-    owner.session.let_go();
-    owner.over(1).await;
-
-    let speech = &speeches(&owner)[0];
-
-    assert_eq!(
-      (speech.spoken.as_deref(), speech.language.as_deref()),
-      (Some(spoken.as_str()), Some(language))
-    );
-    assert_eq!(owner.standing.voice.converted()[1].language.as_deref(), Some(language));
-  }
 }
 
 #[tokio::test]
@@ -2713,8 +2685,11 @@ async fn words_said_aloud_in_another_language_than_the_voice_s_are_said_only_as_
 
   assert_eq!(
     speeches,
-    [(spoken.clone(), None, Some("ko".to_owned())), (foreign.clone(), None, None)],
-    "words kept as they are name the engine no language"
+    [
+      (spoken.clone(), None, Some("ko".to_owned())),
+      (foreign.clone(), None, Some("en".to_owned()))
+    ],
+    "words kept as they are take the rooms' language where they are written in it"
   );
 
   assert_eq!(
@@ -3056,6 +3031,27 @@ async fn only_the_roads_nobody_scripted_say_the_narrator_s_words() {
 }
 
 #[tokio::test]
+async fn a_line_already_said_keeps_the_language_it_was_said_in() {
+  let owner = speaking_round().await;
+  let answer = sent(&owner, OWNER, said_in(speak("Die Sicherung ist fertig.", None), "de")).await;
+
+  assert!(answer.get("refusal").is_none(), "{answer}");
+  owner.session.let_go();
+  owner.over(1).await;
+
+  until("the speech told its line", || !owner.standing.voice.lines().is_empty()).await;
+
+  let message = owner.standing.voice.lines()[0].1;
+  let words = spoken_words(&owner.standing.receiver, OWNER, message).await.expect("the line's words");
+
+  assert_eq!(words.language.as_deref(), Some("de"));
+  // The words are checked in that language before they are narrated, though they read as the rooms' does.
+  let checked = owner.standing.voice.converted();
+  assert!(!checked.is_empty());
+  assert!(checked.iter().all(|one| one.language.as_deref() == Some("de")), "{checked:?}");
+}
+
+#[tokio::test]
 async fn a_line_s_spoken_words_are_those_its_speech_kept_and_only_an_agent_s_line_has_any() {
   let FourRoads {
     written, spoken, ..
@@ -3168,7 +3164,7 @@ async fn words_left_unread_refuse_a_brief_and_a_voice_message_and_pass_in_a_live
 async fn an_english_line_s_figures_left_as_written_refuse_nothing() {
   let owner = speaking_round().await;
 
-  *owner.standing.voice.unread.lock().unwrap() = vec!["24".to_owned()];
+  *owner.standing.voice.left_readable.lock().unwrap() = vec!["24".to_owned()];
 
   let answer = sent(&owner, OWNER, speak("There are 24 left.", None)).await;
 

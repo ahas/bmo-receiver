@@ -211,8 +211,9 @@ A live voice talk is held in a supervisor's own room or the speaker's private ro
 talk」).
 
 - **The voice engine's hearing stream decides where a part ends and hears it;** the receiver is handed the part's
-  words and sound and does not hear it again. A part of nothing but the caller's `passing` words is kept no more
-  than silence is.
+  words and sound and does not hear it again. A part of nothing but the caller's `passing` words, or said over the
+  agent's voice and nothing but bare agreement, is kept no more than silence is. The words of bare agreement are the
+  deployment's (`docs/words.md`) and those the caller sends as `agreements`.
 - **A part the hearing could not make out** (`wordsSure` false) is kept with its recording and no transcript, in the
   state `unsure`, and is not heard again. The room is woken as by any part, and its line carries the policy's
   `voice_unsure` note in place of words.
@@ -334,7 +335,7 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
   a file or a voice note goes out, and the talk's session is told it did.
 - **A talk that pauses** wakes the session answering it where it may hold news: with no words being heard, no line
   held for a decision, no round of its working and the latest words of either side over for the policy's `pause_ms`,
-  it is asked for one piece of the news it holds. Words said aloud are taken to sound for `spoken_char_ms` a letter,
+  it is asked for one piece of the news it holds. Words said aloud are taken to sound for `spoken_char_ms` a letter or figure, `spoken_wide_char_ms` a full-width one,
   a held line only once it is let go. Housekeeping rows, a renewed note and urgent words mark nothing.
 - **News left untold** is what a round's text ending on the whole line `more_word` says is left, and what an ask that
   failed, or that his words reached, was for. It is asked for again at the first pause after he has spoken; rows newly

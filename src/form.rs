@@ -93,11 +93,11 @@ fn without_tool_calls(text: &str) -> String {
   out
 }
 
-// The addresses whose dashes are kept, a bare one ended by the policy's Hangul letters.
+// The addresses whose dashes are kept, a bare one ended by the policy's unspaced letters.
 static ADDRESSES: LazyLock<AddressReading> = LazyLock::new(|| {
   let letter = |point| char::from_u32(point).expect("a letter of the scripts policy");
   let letters: Vec<_> = SCRIPTS
-    .hangul_letters
+    .unspaced_letters
     .iter()
     .map(|span| letter(span.first)..=letter(span.last))
     .collect();

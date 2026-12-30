@@ -36,7 +36,7 @@ pub mod owner_order;
 pub mod progress;
 pub mod quiet_round;
 pub mod standing;
-pub use room_calls::promises;
+pub use room_calls::sentences;
 pub mod prompt;
 pub mod read_mark;
 pub mod records;

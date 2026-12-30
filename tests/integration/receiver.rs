@@ -58,12 +58,11 @@ use std::sync::Arc;
 use bmo_chat_client::{GatheredPatch, MessageFile};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, How, Inbound};
-use receiver_policy::commands::COMMANDS;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{agent_room as room, inbound};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, Woken, standing,
+  ADDRESS, AGENT, OWNER, SENDER, StandInChat, Standing, Woken, standing, words,
 };
 
 /// The agent's number in the rooms of these tests.
@@ -88,9 +87,9 @@ async fn text(scratch: &Scratch, sql: &str) -> Option<String> {
   scratch.texts(sql).await.into_iter().next()
 }
 
-// The owner's words: a phrase of the policy's, the agent's name in front and a polite ending after it.
+// The owner's words: a phrase of the packs', the agent's name in front and a polite ending after it.
 fn said(phrase: &[String], tail: usize) -> String {
-  format!("{ADDRESS}, {}{}", phrase.last().unwrap(), COMMANDS.polite_tails[tail])
+  format!("{ADDRESS}, {}{}", phrase.last().unwrap(), words().commands.polite_tails[tail])
 }
 
 #[tokio::test]
@@ -273,7 +272,7 @@ async fn a_room_the_database_cannot_number_is_not_kept() {
 async fn the_owners_setting_command_changes_the_room_and_is_acknowledged_in_its_own_voice() {
   let (scratch, _data, standing) = stood(&[-104]).await;
   let receiver = &standing.receiver;
-  let phrases = &COMMANDS.phrases;
+  let phrases = &words().commands.phrases;
 
   receiver
     .message(&inbound(-104, 1, OWNER, &said(&phrases.photos_on, 4)), &Context::default(), room())
@@ -348,8 +347,9 @@ async fn a_mute_names_the_person_answered_and_never_the_owner_or_the_agent() {
     reply_to_sender_id: Some(sender),
     ..Context::default()
   };
-  let mute = COMMANDS.phrases.mute.last().unwrap();
-  let unmute = format!("{} 66", COMMANDS.phrases.unmute.last().unwrap());
+  let phrases = words().commands.phrases;
+  let mute = phrases.mute.last().unwrap();
+  let unmute = format!("{} 66", phrases.unmute.last().unwrap());
 
   receiver.message(&inbound(-105, 1, OWNER, mute), &answering(55), room()).await.unwrap();
   receiver

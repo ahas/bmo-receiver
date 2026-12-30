@@ -13,6 +13,8 @@ pub type Choices = BTreeMap<String, BTreeMap<String, String>>;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FixedLines {
+  /// How long a sentence's translation is waited for, in milliseconds.
+  pub translate_within_ms: u64,
   /// The codes the receiver says in its own sentence wherever the language holds one, the web unit not asked.
   pub own: Vec<String>,
   /// Each language's sentences for such a code where the moment it lasts until is known, `{until}` marking it.

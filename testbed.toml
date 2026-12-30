@@ -112,6 +112,13 @@ id = "retired-settings"
 phase = "before-flip"
 command = "bin/bmo-receiver --config settings.toml drop-settings keyed warmer voice"
 
+# The word settings written once, where there are none: every pack on where the receiver already ran here, which the
+# deploy link naming a release tells, and none on a new installation, whose link does not stand before its first flip.
+[[deploy.step]]
+id = "adopt-words"
+phase = "before-flip"
+command = 'bin/bmo-receiver --config settings.toml adopt-words --deployed "$HOME/.local/share/bmo-receiver/deploy"'
+
 # The unit command, linked into the folder holding `bmo`, the first folder `bmo` looks for unit commands in. The
 # link names this repository's deploy tree, whose own link stands across releases; a link made to the release
 # being deployed would dangle once a later deployment prunes that release.

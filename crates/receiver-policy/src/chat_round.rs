@@ -71,6 +71,7 @@ pub struct LiveLane {
   pub pause_ms: u64,
   pub pause_look_ms: u64,
   pub spoken_char_ms: u64,
+  pub spoken_wide_char_ms: u64,
   /// What the session is asked then.
   pub pause: String,
   /// How long after the latest words the next piece is asked for, and what the session is told then.
@@ -552,8 +553,6 @@ pub struct Situation {
   pub tag: String,
   pub line: String,
   pub cut: String,
-  /// A first-person claim in the room's language that a reply, fix, attachment or send happened.
-  pub claim: String,
 }
 
 crate::part!(pub CHAT_ROUND: ChatRound = "chat-round.toml");

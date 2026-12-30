@@ -1,9 +1,9 @@
 //! The owner's setting commands, read off the words the owner typed (docs/rooms.md): a phrase of the policy's,
 //! with the agent's name in front of it and a polite ending after it left out, and for a mute the person's number
-//! after it. The phrases and the endings are the policy's (`policy/commands.toml`); the words a room calls the
-//! agent by are the deployment's.
+//! after it. The phrases and the endings are those of the deployment's languages (`crate::words`), and so are the
+//! words a room calls the agent by.
 
-use receiver_policy::commands::COMMANDS;
+use receiver_policy::commands::Commands;
 
 /// The settings the owner switches by saying so in a room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,9 +27,9 @@ pub struct OwnerCommand {
   pub explicit_target_id: Option<i64>,
 }
 
-// Each command with the phrases that say it. A kind the policy gives no phrase is never said in words.
-fn phrases() -> [(CommandKind, &'static [String]); 8] {
-  let said = &COMMANDS.phrases;
+// Each command with the phrases that say it. A kind with no phrase is never said in words.
+fn phrases(commands: &Commands) -> [(CommandKind, &[String]); 8] {
+  let said = &commands.phrases;
 
   [
     (CommandKind::Unmute, &said.unmute),
@@ -45,7 +45,7 @@ fn phrases() -> [(CommandKind, &'static [String]); 8] {
 
 /// The words with a name the agent is called by left off their front, the longest name first, and every polite
 /// ending taken off their back, their spacing made single.
-pub fn normalize(text: &str, addresses: &[String]) -> String {
+pub fn normalize(text: &str, addresses: &[String], tails: &[String]) -> String {
   let mut rest = text.trim();
   let mut names: Vec<&String> = addresses.iter().filter(|name| !name.is_empty()).collect();
 
@@ -62,7 +62,7 @@ pub fn normalize(text: &str, addresses: &[String]) -> String {
     stripped = false;
     rest = rest.trim_end().to_owned();
 
-    if let Some(tail) = COMMANDS.polite_tails.iter().find(|tail| rest.ends_with(tail.as_str())) {
+    if let Some(tail) = tails.iter().find(|tail| rest.ends_with(tail.as_str())) {
       rest.truncate(rest.len() - tail.len());
       stripped = true;
     }
@@ -88,10 +88,12 @@ fn phrase_and_number(normalized: &str) -> (&str, Option<i64>) {
 }
 
 /// The setting command the words are, or none, the agent called by any of the names given.
-pub fn parse_owner_command(text: &str, addresses: &[String]) -> Option<OwnerCommand> {
-  let normalized = normalize(text, addresses);
+pub fn parse_owner_command(text: &str, addresses: &[String], commands: &Commands) -> Option<OwnerCommand> {
+  let normalized = normalize(text, addresses, &commands.polite_tails);
   let (phrase, explicit_target_id) = phrase_and_number(&normalized);
-  let (kind, _) = phrases().into_iter().find(|(_, phrases)| phrases.iter().any(|said| said == phrase))?;
+  let (kind, _) = phrases(commands)
+    .into_iter()
+    .find(|(_, phrases)| phrases.iter().any(|said| said == phrase))?;
 
   if explicit_target_id.is_some() && !matches!(kind, CommandKind::Mute | CommandKind::Unmute) {
     return None;

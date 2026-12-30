@@ -1487,13 +1487,6 @@ pub struct SendVerbs {
   pub more: bool,
 }
 
-/// Whether a text waits for something to happen first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PromiseReading {
-  pub waits: bool,
-}
-
 /// What an instruction hands a session: a fact, or the words of an order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::promises::own_sentences;
+use crate::sentences::own_sentences;
 use receiver_policy::output_language::OUTPUT_LANGUAGE;
 use receiver_policy::scripts::{SCRIPTS, holds_any};
 
@@ -184,8 +184,8 @@ fn chinese(han: usize, kana: usize) -> bool {
 
 /// The first of the text's own words that are not in `language`, none where the text is in it. The phrases of
 /// `as_is` are left as they are. A text with no word of the language at all passes only as a few Latin words,
-/// read as a name.
-pub fn foreign(language: Language, text: &str, as_is: &[String]) -> Option<String> {
+/// read as a name. `closings` are the syllables a sentence also ends on where white space follows them.
+pub fn foreign(language: Language, text: &str, as_is: &[String], closings: &str) -> Option<String> {
   let mut phrases: Vec<&String> = as_is.iter().filter(|phrase| !phrase.trim().is_empty()).collect();
   phrases.sort_by_key(|phrase| std::cmp::Reverse(phrase.len()));
 
@@ -198,7 +198,7 @@ pub fn foreign(language: Language, text: &str, as_is: &[String]) -> Option<Strin
   let mut whole = Held::default();
   let mut first = None;
 
-  for sentence in own_sentences(&bare) {
+  for sentence in own_sentences(&bare, closings) {
     let held = held(language, &sentence);
     let sentence = sentence.trim();
 

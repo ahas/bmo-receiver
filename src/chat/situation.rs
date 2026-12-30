@@ -8,19 +8,16 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use sea_orm::DatabaseConnection;
 
-use std::sync::LazyLock;
-
-use regex::Regex;
-
-use crate::chat::promises::own_sentences;
+use crate::chat::sentences::own_sentences;
 use crate::chat::shape::Reading;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::store::settings;
+use crate::words::Words;
 use crate::{Fault, now_ms, one, run};
 use bmo_text::js;
 
 /// The room's note as it stands, none where the room has none yet.
-pub async fn read(db: &DatabaseConnection, chat_id: i64) -> Result<Option<String>, Fault> {
+pub async fn read(db: &DatabaseConnection, chat_id: i64, words: &Words) -> Result<Option<String>, Fault> {
   let Some(row) =
     one(db, r#"SELECT "text" FROM "room_situations" WHERE "chat_id" = $1"#, vec![chat_id.into()]).await?
   else {
@@ -29,7 +26,7 @@ pub async fn read(db: &DatabaseConnection, chat_id: i64) -> Result<Option<String
 
   let text: String = row.try_get("", "text")?;
 
-  Ok((!text.trim().is_empty() && !first_person_claim(&text, &CHAT_ROUND.situation.claim)).then_some(text))
+  Ok((!text.trim().is_empty() && !words.claims(&text)).then_some(text))
 }
 
 /// The room's note replaced by what the update round wrote, and the row of the room's record it has read to, taken
@@ -72,7 +69,11 @@ pub async fn read_through(db: &DatabaseConnection, chat_id: i64) -> Result<Optio
 }
 
 /// The room's note and when it last changed, none where the room has none yet.
-pub async fn read_at(db: &DatabaseConnection, chat_id: i64) -> Result<Option<(String, i64)>, Fault> {
+pub async fn read_at(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  words: &Words,
+) -> Result<Option<(String, i64)>, Fault> {
   let Some(row) = one(
     db,
     r#"SELECT "text", "updated_at" FROM "room_situations" WHERE "chat_id" = $1"#,
@@ -86,10 +87,7 @@ pub async fn read_at(db: &DatabaseConnection, chat_id: i64) -> Result<Option<(St
   let text: String = row.try_get("", "text")?;
   let updated_at: i64 = row.try_get("", "updated_at")?;
 
-  Ok(
-    (!text.trim().is_empty() && !first_person_claim(&text, &CHAT_ROUND.situation.claim))
-      .then_some((text, updated_at)),
-  )
+  Ok((!text.trim().is_empty() && !words.claims(&text)).then_some((text, updated_at)))
 }
 
 /// The note as it stood when a round judged these messages, kept on each message it judged with whether that round
@@ -135,20 +133,6 @@ pub fn update_prompt(chat_id: i64) -> String {
   super::instructions::plain(&said.tag, &fill_marks(&said.line, &marks), now_ms())
 }
 
-/// A first-person claim that the agent replied, sent, attached or fixed something: the note may not hold one,
-/// whether it wrote it or copied it from the room.
-fn first_person_claim(text: &str, claim: &str) -> bool {
-  static ENGLISH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-      r"(?i)\b(i|i'm|i've|i have|we|we're|we've|we have)\b.{0,60}\b(replied|answered|sent|attached|fixed|handled|delivered|corrected|updated|wrote|posted|uploaded)\b",
-    )
-    .expect("a first-person claim pattern")
-  });
-  let korean = Regex::new(claim).is_ok_and(|pattern| pattern.is_match(text));
-
-  ENGLISH.is_match(text) || korean
-}
-
 // A sentence flattened for a copy comparison.
 fn flattened(text: &str) -> String {
   text
@@ -162,10 +146,10 @@ fn flattened(text: &str) -> String {
 
 /// Whether the note repeats a sentence of a line the round was shown: a message, the agent's own answer, or a
 /// quiet instruction.
-fn copies(answer: &str, shown: &[String]) -> bool {
+fn copies(answer: &str, shown: &[String], closings: &str) -> bool {
   let lines: Vec<String> = shown.iter().map(|line| flattened(line)).collect();
 
-  own_sentences(answer).iter().any(|sentence| {
+  own_sentences(answer, closings).iter().any(|sentence| {
     let sentence = flattened(sentence);
 
     sentence.chars().count() >= 12 && lines.iter().any(|line| line.contains(&sentence))
@@ -175,7 +159,7 @@ fn copies(answer: &str, shown: &[String]) -> bool {
 /// The note an update round's answer writes: one line, under the policy's ceiling, none where the round skipped,
 /// waited or said nothing, and none that copies a shown line or makes a first-person claim of a reply, a fix, an
 /// attachment or a send.
-pub fn note_from_answer(answer: &str, shown: &[String]) -> Option<String> {
+pub fn note_from_answer(answer: &str, shown: &[String], words: &Words) -> Option<String> {
   let said = &CHAT_ROUND.situation;
   let text = crate::form::strip_prompt_scaffolding(answer);
   let text = text.trim();
@@ -184,7 +168,7 @@ pub fn note_from_answer(answer: &str, shown: &[String]) -> Option<String> {
     return None;
   }
 
-  if first_person_claim(text, &said.claim) || copies(text, shown) {
+  if words.claims(text) || copies(text, shown, &words.closings) {
     return None;
   }
 
@@ -299,7 +283,7 @@ pub async fn renewal_of(receiver: &Receiver, chat_id: i64) -> Result<Update, Fau
   messages.sort_by_key(|message| (message.sent_at, message.message_id));
 
   let lines = Reading { receiver }.lines(&messages).await?;
-  let old = read(db, chat_id).await?;
+  let old = read(db, chat_id, &receiver.deployment().words).await?;
 
   Ok(Update {
     chat_id,
@@ -316,8 +300,9 @@ pub async fn written(
   db: &DatabaseConnection,
   update: &Update,
   answer: &str,
+  words: &Words,
 ) -> Result<Option<String>, Fault> {
-  let Some(note) = note_from_answer(answer, &update.lines).or(update.old.clone()) else {
+  let Some(note) = note_from_answer(answer, &update.lines, words).or(update.old.clone()) else {
     return Ok(None);
   };
 

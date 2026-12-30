@@ -230,18 +230,6 @@ pub(super) fn add(document: &mut Document) {
   );
   add!(
     document,
-    "POST",
-    "/promise-readings",
-    "promiseReading",
-    "Readings",
-    "Whether a text waits for something to happen first.",
-    vec![],
-    Some(document.generator.subschema_for::<PromiseAsk>()),
-    vec![(200, json_answer::<PromiseReading>(&mut document.generator))],
-    vec!["unauthorized", "bad-request"]
-  );
-  add!(
-    document,
     "GET",
     "/rooms/{roomId}/pins",
     "pins",

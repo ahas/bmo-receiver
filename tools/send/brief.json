@@ -32,14 +32,14 @@
       "type": "string"
     },
     "spoken": {
-      "description": "The words the voice says in place of `text`. In a language other than Korean or English, where `text` holds\nfigures, an item number, code, a path or an address: the whole briefing as it sounds in that language, in its\nown letters.",
+      "description": "The words the voice says in place of `text`. Only where the conversion of `text` leaves a word unread: the\nwhole briefing, that word as it sounds in the letters of the line's language.",
       "type": [
         "string",
         "null"
       ]
     },
     "language": {
-      "description": "The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is\nneither Korean nor English.",
+      "description": "The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever it is not the\nlanguage of the conversation.",
       "type": [
         "string",
         "null"

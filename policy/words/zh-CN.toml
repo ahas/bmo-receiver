@@ -1,0 +1,4 @@
+# The Chinese words the receiver reads by (docs/words.md), on where `words.toml` names `zh-CN`.
+
+# A live talk's part of nothing but these is bare agreement.
+agreements = ["嗯", "嗯嗯", "啊", "哦", "噢", "呃", "好", "好的", "对", "对对", "是", "是的"]

@@ -20,7 +20,7 @@ use super::alerts::{Words, planned};
 use super::aloud::unread;
 use super::briefing::voice_of;
 use super::instructions::{self, Addressed, Queued};
-use super::output_language::spoken_code;
+use super::output_language::{UNSPOKEN_LANGUAGE, converted, of_line};
 use super::talk_floor;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::receiver::Receiver;
@@ -29,7 +29,7 @@ use crate::receiver::Receiver;
 pub const SPEECH: &str = "speech";
 
 /// The engine's codes for a line its check refuses as given.
-const REFUSED_LINES: [&str; 3] = ["spoken-needed", "unconverted-run", "unspoken-language"];
+const REFUSED_LINES: [&str; 2] = ["unconverted-run", UNSPOKEN_LANGUAGE];
 
 /// The engine's code for a request it cannot read, which refuses the line where the caller named its language.
 const BAD_REQUEST: &str = "bad-request";
@@ -241,15 +241,17 @@ impl From<String> for Unspoken {
 
 /// A line put to the engine's check before it goes out: refused in the engine's own sentence where it cannot be said
 /// as given, or, with `hold_unread` and no spoken words, where the conversion leaves words the voice cannot read.
-/// `named` is whether the caller named the line's language. A check that fails otherwise stops only a line with
+/// `named` is whether the caller named the line's language, `inferred` whether the language `asked` names is a
+/// guess, which is left out of `asked` where the voice cannot sound it. A check that fails otherwise stops only a line with
 /// spoken words, which nothing else has held to the written ones.
 pub async fn checked(
   engine: &dyn SpeechEngine,
-  asked: &NewConversion,
+  asked: &mut NewConversion,
   named: bool,
+  inferred: bool,
   hold_unread: bool,
 ) -> Result<(), Unspoken> {
-  let why = match engine.convert(asked).await {
+  let why = match converted(engine, asked, inferred).await {
     Ok(conversion) => {
       let left = unread(&conversion);
 
@@ -306,33 +308,40 @@ pub async fn said_aloud(
     agent: agent.to_owned(),
   })?;
 
-  let other = language.and_then(|held| Some((held, foreign(held, &input.text, &input.as_is)?)));
+  let closings = &receiver.deployment().words.closings;
+  let other = language.and_then(|held| Some((held, foreign(held, &input.text, &input.as_is, closings)?)));
   let (words, instead, named) = match other {
-    Some((held, sentence)) => (None, Some(instead_of(input, held, sentence)?), None),
+    Some((held, sentence)) => (None, Some(instead_of(input, held, sentence, closings)?), None),
     None => (given(input.spoken.as_deref()), None, given(input.language.as_deref())),
   };
   let text = instead.clone().unwrap_or_else(|| outgoing(&strip_prompt_scaffolding(&input.text)));
   let said_in = match &instead {
-    Some(_) => language.map(|held| held.code().to_owned()),
-    None => named.map(str::to_owned).or_else(|| spoken_code(language, &text)),
+    Some(_) => None,
+    None => of_line(receiver, agent, Some(chat_id), named, language, &text),
   };
+  let inferred = said_in.as_ref().is_some_and(|one| one.inferred);
   let words = words.map(str::to_owned);
-  let asked = NewConversion {
+  let mut asked = NewConversion {
     text,
     spoken: words.clone(),
     laughs: input.laughs.clone(),
     cries: input.cries.clone(),
-    language: said_in.clone(),
+    language: match &instead {
+      Some(_) => language.map(|held| held.code().to_owned()),
+      None => said_in.map(|one| one.code),
+    },
     voice_name: live_service(receiver, agent, chat_id).await.is_none().then_some(voice),
   };
 
   // A refusal would hold back a live talk's first sound, so a line heard there goes out as the conversion reads it.
-  checked(engine.as_ref(), &asked, named.is_some(), !said_live(receiver, chat_id)).await?;
+  let hold_unread = !said_live(receiver, chat_id);
+
+  checked(engine.as_ref(), &mut asked, named.is_some(), inferred, hold_unread).await?;
 
   Ok(Spoken {
     emotion,
     words,
-    language: said_in,
+    language: asked.language,
     instead,
     laughs: input.laughs.clone(),
     cries: input.cries.clone(),
@@ -343,7 +352,12 @@ pub async fn said_aloud(
 
 // The words said instead of written words that are not in the voice language: the spoken words the call carries, in
 // that language, which no check holds against the written ones.
-fn instead_of(input: &SpeakInput, language: Language, sentence: String) -> Result<String, SendRefusal> {
+fn instead_of(
+  input: &SpeakInput,
+  language: Language,
+  sentence: String,
+  closings: &str,
+) -> Result<String, SendRefusal> {
   let code = language.code().to_owned();
   let Some(given) = given(input.spoken.as_deref()) else {
     return Err(SendRefusal::SpeakOtherLanguage {
@@ -352,7 +366,7 @@ fn instead_of(input: &SpeakInput, language: Language, sentence: String) -> Resul
     });
   };
 
-  match foreign(language, given, &input.as_is) {
+  match foreign(language, given, &input.as_is, closings) {
     None => Ok(outgoing(&strip_prompt_scaffolding(given))),
     Some(sentence) => Err(SendRefusal::SpokenLanguage {
       language: code,

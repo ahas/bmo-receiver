@@ -138,28 +138,6 @@ async fn a_rooms_record_answers_the_fields_the_api_names() {
     get(&front, &format!("/rooms/7/own-number?agentName={AGENT}")).await,
     (StatusCode::OK, json!({ "number": 9000000000011_i64 })),
   );
-  // Whether a text waits for something to happen first, by the receiver's reading of promises: the words it
-  // stands for are the policy's, kept as data, so the sentence asked in is read the way they are.
-  let waiting = std::fs::read_to_string("tests/fixtures/promises-waiting.txt")
-    .unwrap()
-    .trim()
-    .to_owned();
-
-  assert!(
-    post(&front, "/promise-readings", json!({ "text": waiting })).await.1["waits"]
-      .as_bool()
-      .unwrap(),
-  );
-  let not_waiting = std::fs::read_to_string("tests/fixtures/promises-not-waiting.txt")
-    .unwrap()
-    .trim()
-    .to_owned();
-
-  assert!(
-    !post(&front, "/promise-readings", json!({ "text": not_waiting })).await.1["waits"]
-      .as_bool()
-      .unwrap(),
-  );
   assert_eq!(
     post(
       &front,

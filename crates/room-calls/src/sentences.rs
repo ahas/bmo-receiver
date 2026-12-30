@@ -1,31 +1,11 @@
-//! What an answer of the chat says, read by the code that holds it (docs/answer-checks.md): the answer's own
-//! sentences with code and quotations set aside, and whether a text waits for something to happen first. The words
-//! each reads by stand in the receiver's policy; the sentences are cut and the quotations set aside here.
+//! An answer's own sentences, with code and quotations set aside (docs/answer-checks.md).
 
 use std::sync::LazyLock;
 
 use regex::Regex;
 
-use bmo_text::js::{SPACE, chars, is_space};
-use receiver_policy::answer_reading::ANSWER_READING;
+use bmo_text::js::{chars, is_space};
 use receiver_policy::scripts::SCRIPTS;
-
-// A policy pattern as this side compiles it: the white space the machine's own class where the pattern says `\s`.
-fn compiled(pattern: &str) -> Regex {
-  Regex::new(&pattern.replace(r"\s", &format!("[{SPACE}]"))).expect("a reading pattern of the policy")
-}
-
-struct Reading {
-  awaiting: Regex,
-}
-
-static READING: LazyLock<Reading> = LazyLock::new(|| {
-  let reading = &ANSWER_READING.reading;
-
-  Reading {
-    awaiting: compiled(&reading.awaiting),
-  }
-});
 
 // What in an answer is not its own words: code, and anything quoted. A single-quoted span is read apart, since
 // it does not count where a syllable stands right before it.
@@ -44,8 +24,7 @@ static NOT_OWN: LazyLock<Vec<Regex>> = LazyLock::new(|| {
   .collect()
 });
 
-// Where a sentence of the answer ends: after one of these, or at white space after one of the two closings the
-// answer's own sentences end on.
+// Where a sentence of the answer ends: after one of these, or at white space after one of the closing syllables.
 const SENTENCE_ENDS: [char; 5] = ['.', '!', '?', '。', '\n'];
 
 fn syllable(character: char) -> Option<u32> {
@@ -57,11 +36,6 @@ fn syllable(character: char) -> Option<u32> {
 
 fn is_syllable(character: char) -> bool {
   syllable(character).is_some()
-}
-
-// Whether a sentence ends on this syllable where white space follows it.
-fn closes_sentence(character: char) -> bool {
-  ANSWER_READING.reading.closings.contains(character)
 }
 
 // Single-quoted spans set aside, but for one that stands right after a syllable.
@@ -96,8 +70,9 @@ fn without_single_quotes(text: &str) -> String {
   kept
 }
 
-/// An answer's own words, sentence by sentence, with code and quotations set aside.
-pub fn own_sentences(text: &str) -> Vec<String> {
+/// An answer's own words, sentence by sentence, with code and quotations set aside; `closings` are the syllables a
+/// sentence also ends on where white space follows them.
+pub fn own_sentences(text: &str, closings: &str) -> Vec<String> {
   let bare = NOT_OWN
     .iter()
     .fold(text.to_owned(), |rest, pattern| pattern.replace_all(&rest, " ").into_owned());
@@ -107,7 +82,7 @@ pub fn own_sentences(text: &str) -> Vec<String> {
   let characters = chars(&bare);
 
   for (at, character) in characters.iter().copied().enumerate() {
-    if is_space(character) && at > 0 && closes_sentence(characters[at - 1]) {
+    if is_space(character) && at > 0 && closings.contains(characters[at - 1]) {
       sentences.push(std::mem::take(&mut sentence));
     } else {
       sentence.push(character);
@@ -122,10 +97,4 @@ pub fn own_sentences(text: &str) -> Vec<String> {
   sentences.push(sentence);
 
   sentences
-}
-
-/// Whether a memory's action waits for something to happen first, whoever's volition it is said in: what a row
-/// filed with nothing to wake it is refused for.
-pub fn waits_on_happening(action: &str) -> bool {
-  own_sentences(action).iter().any(|sentence| READING.awaiting.is_match(sentence))
 }

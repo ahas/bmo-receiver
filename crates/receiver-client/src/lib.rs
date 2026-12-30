@@ -14,6 +14,6 @@ mod wire;
 
 pub use calling::calling_room;
 pub use client::{ReceiverClient, sent_under, wire_error};
-pub use openapi::{KeepMarks, PromiseAsk, ReadMarkCounts, RoomSince, openapi, openapi_json};
+pub use openapi::{KeepMarks, ReadMarkCounts, RoomSince, openapi, openapi_json};
 pub use types::*;
 pub use wire::{Answer, ClientFailure, Page, WireError};

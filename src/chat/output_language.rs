@@ -15,7 +15,13 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
 use receiver_ports::agency::Scope;
+use receiver_ports::http::PortFailure;
+use receiver_ports::speech::{Conversion, NewConversion, SpeechEngine};
 use room_calls::output_language::{Language, foreign};
+use room_calls::writing::written_in;
+
+/// The engine's code for a line in a language no engine of its voice sounds.
+pub const UNSPOKEN_LANGUAGE: &str = "unspoken-language";
 
 /// The language each kind of outgoing words is held to; none where the agent judges it itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,15 +68,109 @@ pub async fn of(receiver: &Receiver, agent: &str) -> OutputLanguages {
 
 /// The language to name to the voice engine for `text` held to `language`: none where the words stand only by
 /// what is kept as it is, so the engine reads their language off them.
-pub fn spoken_code(language: Option<Language>, text: &str) -> Option<String> {
+pub fn spoken_code(language: Option<Language>, text: &str, closings: &str) -> Option<String> {
   language
-    .filter(|language| foreign(*language, text, &[]).is_none())
+    .filter(|language| foreign(*language, text, &[], closings).is_none())
     .map(|language| language.code().to_owned())
+}
+
+/// The language named to the voice engine for a line, `inferred` where neither the agent nor its setting said it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+  pub code: String,
+  pub inferred: bool,
+}
+
+/// The language a line of `agent` is in, the first of: the one `said` for it, the agent's `setting` for this kind
+/// of words, the one last surely heard in its live talk in the room `chat_id`, and the rooms' language. The last
+/// two hold only where `text` is written in them.
+pub fn of_line(
+  receiver: &Receiver,
+  agent: &str,
+  chat_id: Option<i64>,
+  said: Option<&str>,
+  setting: Option<Language>,
+  text: &str,
+) -> Option<Named> {
+  let told = |code: String| Named {
+    code,
+    inferred: false,
+  };
+
+  if let Some(code) = said {
+    return Some(told(code.to_owned()));
+  }
+
+  if let Some(code) = spoken_code(setting, text, &receiver.deployment().words.closings) {
+    return Some(told(code));
+  }
+
+  let heard = chat_id
+    .and_then(|room| receiver.live_talks().talk_in(room, agent))
+    .and_then(|talk| talk.floor.language());
+
+  heard
+    .into_iter()
+    .chain([receiver.deployment().language.clone()])
+    .find(|code| written_in(code, text))
+    .map(|code| Named {
+      code,
+      inferred: true,
+    })
+}
+
+/// The language a line is handed to the engine in, an inferred one only where the voice can sound it.
+pub async fn named_to(
+  receiver: &Receiver,
+  engine: &dyn SpeechEngine,
+  (agent, chat_id): (&str, i64),
+  said: Option<&str>,
+  setting: Option<Language>,
+  (text, voice): (&str, &str),
+) -> Option<String> {
+  let named = of_line(receiver, agent, Some(chat_id), said, setting, text)?;
+
+  if !named.inferred {
+    return Some(named.code);
+  }
+
+  let mut asked = NewConversion {
+    text: text.to_owned(),
+    spoken: None,
+    laughs: None,
+    cries: None,
+    language: Some(named.code),
+    voice_name: Some(voice.to_owned()),
+  };
+
+  if let Err(why) = converted(engine, &mut asked, true).await {
+    eprintln!("chat {chat_id}: the language of a line of {agent} goes unchecked: {why}");
+  }
+
+  asked.language
+}
+
+/// What the engine makes of `asked`, an inferred language left unnamed where the voice has no engine that sounds
+/// it, so a guess never holds back a line.
+pub async fn converted(
+  engine: &dyn SpeechEngine,
+  asked: &mut NewConversion,
+  inferred: bool,
+) -> Result<Conversion, PortFailure> {
+  match engine.convert(asked).await {
+    Err(why) if inferred && why.code() == Some(UNSPOKEN_LANGUAGE) => {
+      asked.language = None;
+      engine.convert(asked).await
+    }
+    answer => answer,
+  }
 }
 
 /// `text` in `language`: as it stands where it is, else as the gate translates it, or why there is none.
 pub async fn translated(receiver: &Receiver, language: Language, text: &str) -> Result<String, String> {
-  if foreign(language, text, &[]).is_none() {
+  let closings = &receiver.deployment().words.closings;
+
+  if foreign(language, text, &[], closings).is_none() {
     return Ok(text.to_owned());
   }
 
@@ -84,7 +184,7 @@ pub async fn translated(receiver: &Receiver, language: Language, text: &str) -> 
   readings
     .into_iter()
     .next()
-    .filter(|reading| reading.whole && foreign(language, &reading.text, &[]).is_none())
+    .filter(|reading| reading.whole && foreign(language, &reading.text, &[], closings).is_none())
     .map(|reading| reading.text)
     .ok_or_else(|| format!("the gate's translation is not whole in {}", language.code()))
 }

@@ -38,10 +38,10 @@ const EXEMPT: &[Exempt] = &[
     why: "a line a room is told, read by its people in their language",
   },
   Exempt {
-    file: "answer-reading.toml",
-    keys: &["reading"],
+    file: "words/en.toml",
+    keys: &["claim"],
     rules: &[Long],
-    why: "a pattern an answer is read by, never sent",
+    why: "a pattern a reply is read by, never sent",
   },
   Exempt {
     file: "roads.toml",

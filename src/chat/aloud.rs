@@ -11,14 +11,14 @@ use std::time::Duration;
 use futures_util::future::join_all;
 use pulldown_cmark::{Event, Parser, Tag};
 use receiver_policy::fill_marks;
-use receiver_policy::scripts::{SCRIPTS, holds_any};
 use receiver_policy::voice_briefing::VOICE_BRIEFING;
-use receiver_ports::http::PortFailure;
 use receiver_ports::speech::{Closing, Conversion, LeftWord, NewConversion, SpeechEngine};
 use room_calls::output_language::{Language, foreign};
+use room_calls::writing::{main_writing, writing};
+use unicode_script::Script;
 
 use super::briefing::cut;
-use super::output_language::spoken_code;
+use super::output_language::{converted, of_line};
 use super::speech_kept::{level_of, markup, speech_faults};
 use crate::accounts::{Concerned, concerned_with};
 use crate::receiver::Receiver;
@@ -30,17 +30,18 @@ const RULES_HEADING: &str = "## How words are said aloud\n";
 /// The most characters of a text one narration takes.
 pub const PART: usize = 1_200;
 
-// The code the engine refuses a line with that it says only from written-out words.
-const SPOKEN_NEEDED: &str = "spoken-needed";
-
 /// A text on its way to the voice.
 #[derive(Debug, Clone, Copy)]
 pub struct Unsaid<'a> {
   /// The agent whose line it is.
   pub agent: &'a str,
+  /// The room it is said in, whose live talk tells the language last heard; none where it is said in none.
+  pub chat_id: Option<i64>,
   pub text: &'a str,
   /// The language it is said in; its own where none holds it.
   pub language: Option<Language>,
+  /// The code of the language stated for the line as it was said, where one was.
+  pub said: Option<&'a str>,
   /// Whether its words are already sentences said aloud, so only unread words are asked of the narrator.
   pub spoken: bool,
   /// The voice that says it.
@@ -54,21 +55,19 @@ pub fn rules() -> &'static str {
   from.split_once("\n## ").map_or(from, |(rules, _)| rules).trim()
 }
 
-/// The words of a converted line the voice cannot read: those holding a letter, and in Korean those holding a
-/// figure or a letter that is not Hangul, since an English voice says a figure as written.
+/// The words of a converted line no voice can say as written.
 pub fn unread(conversion: &Conversion) -> Vec<&str> {
-  unreadable(conversion).map(|left| left.written.as_str()).collect()
-}
-
-fn unreadable(conversion: &Conversion) -> impl Iterator<Item = &LeftWord> {
-  let korean = conversion.language.starts_with(Language::Korean.code());
-  let foreign_letter =
-    move |one: char| one.is_alphabetic() && !(korean && holds_any(&SCRIPTS.hangul_letters, one));
-
   conversion
     .left
     .iter()
-    .filter(move |left| left.written.chars().any(|one| foreign_letter(one) || (korean && one.is_numeric())))
+    .filter(|left| left.unread)
+    .map(|left| left.written.as_str())
+    .collect()
+}
+
+// The words of a converted line the narrator is told of: the unread ones and the figures read two ways.
+fn told_of(conversion: &Conversion) -> impl Iterator<Item = &LeftWord> {
+  conversion.left.iter().filter(|left| left.unread || !left.readings.is_empty())
 }
 
 /// The words a text has come to so far, part by part, which whoever stops waiting for the rest is answered with.
@@ -117,7 +116,7 @@ pub async fn worded(
   let work = async {
     // The level is the whole text's; a text of one part reads it off that part.
     let level = if parts.len() > 1 {
-      match read(engine, unsaid, unsaid.text).await {
+      match read(receiver, engine, unsaid, unsaid.text).await {
         Reading::Read { closings, .. } => Some(level_of(&closings)),
         _ => Some(None),
       }
@@ -158,35 +157,32 @@ struct Whole {
   plain: bool,
 }
 
-// What the engine makes of a text before or after it is narrated, `left` being the words no voice reads.
+// What the engine makes of a text before or after it is narrated, `left` being the words the narrator is told of.
 enum Reading {
   Read {
     left: Vec<LeftWord>,
     closings: Vec<Closing>,
   },
-  Refused(String),
   Unchecked,
 }
 
-async fn read(engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Reading {
-  let asked = NewConversion {
+async fn read(receiver: &Receiver, engine: &dyn SpeechEngine, unsaid: Unsaid<'_>, text: &str) -> Reading {
+  let named = of_line(receiver, unsaid.agent, unsaid.chat_id, unsaid.said, unsaid.language, text);
+  let inferred = named.as_ref().is_some_and(|one| one.inferred);
+  let mut asked = NewConversion {
     text: text.to_owned(),
     spoken: None,
     laughs: None,
     cries: None,
-    language: spoken_code(unsaid.language, text),
+    language: named.map(|one| one.code),
     voice_name: Some(unsaid.voice.to_owned()),
   };
 
-  match engine.convert(&asked).await {
+  match converted(engine, &mut asked, inferred).await {
     Ok(conversion) => Reading::Read {
-      left: unreadable(&conversion).cloned().collect(),
+      left: told_of(&conversion).cloned().collect(),
       closings: conversion.closings,
     },
-    Err(PortFailure::Answered {
-      answer: Some(refused),
-      ..
-    }) if refused.code == SPOKEN_NEEDED => Reading::Refused(refused.error),
     Err(why) => {
       eprintln!("a line of {} goes on unchecked by the voice engine: {why}", unsaid.agent);
       Reading::Unchecked
@@ -242,7 +238,7 @@ async fn word(
 ) -> bool {
   // Words already said aloud are not held to the shape of their item numbers.
   let numbered = if unsaid.spoken { vec![] } else { items(written) };
-  let (mend, left, closings) = match read(engine, unsaid, written).await {
+  let (mend, left, closings) = match read(receiver, engine, unsaid, written).await {
     Reading::Read { left, closings } => {
       if !unsaid.spoken && whole.plain && sayable(written, &numbered, &left) {
         return true;
@@ -261,9 +257,6 @@ async fn word(
 
       (mend, left, closings)
     }
-    Reading::Refused(why) => {
-      return spelled(receiver, engine, unsaid, owner, written, &why, (draft, at)).await;
-    }
     Reading::Unchecked if unsaid.spoken => return false,
     Reading::Unchecked => (None, vec![], vec![]),
   };
@@ -279,7 +272,7 @@ async fn word(
   let Some(answer) = narrate(receiver, unsaid, owner, written, &note).await else {
     return false;
   };
-  let taken = read(engine, unsaid, &answer).await;
+  let taken = read(receiver, engine, unsaid, &answer).await;
   let off = held.strayed(&answer, &taken);
 
   if !off.is_nothing() {
@@ -303,7 +296,7 @@ async fn word(
     let mut again = narrate(receiver, unsaid, owner, written, &note).await;
 
     if let Some(said) = &again {
-      let taken = read(engine, unsaid, said).await;
+      let taken = read(receiver, engine, unsaid, said).await;
 
       if !(held.judged(&taken) && held.strayed(said, &taken).holds_the_text()) {
         again = None;
@@ -337,16 +330,11 @@ async fn word(
 
       (noted(&[Some(&VOICE_BRIEFING.figures_note), Some(&mend), held.level_note()]), true)
     }
-    Reading::Refused(why) => {
-      let mend = fill_marks(&VOICE_BRIEFING.refused_note, &[("why", &why)]);
-
-      (noted(&[Some(&mend), held.level_note()]), false)
-    }
     Reading::Unchecked => return false,
   };
 
   if let Some(again) = narrate(receiver, unsaid, owner, &answer, &mend).await {
-    let taken = read(engine, unsaid, &again).await;
+    let taken = read(receiver, engine, unsaid, &again).await;
 
     if held.judged(&taken) && held.strayed(&again, &taken).is_nothing() {
       draft.put(at, &again);
@@ -369,54 +357,6 @@ fn outside(text: &str, numbered: &[String]) -> String {
   numbered.iter().fold(text.to_owned(), |rest, item| rest.replace(item, " "))
 }
 
-// A part in a language the engine has no reading rules for, whose figures are spelled out: the answer is read back
-// into digits by the narrator and put in the draft only where those are the text's.
-async fn spelled(
-  receiver: &Receiver,
-  engine: &dyn SpeechEngine,
-  unsaid: Unsaid<'_>,
-  owner: Option<i64>,
-  written: &str,
-  why: &str,
-  (draft, at): (&Draft, usize),
-) -> bool {
-  let note = if unsaid.spoken {
-    &VOICE_BRIEFING.refused_note
-  } else {
-    &VOICE_BRIEFING.first_refused_note
-  };
-  let note = noted(&[Some(&fill_marks(note, &[("why", why)]))]);
-  let Some(mut answer) = narrate(receiver, unsaid, owner, written, &note).await else {
-    return false;
-  };
-  let mut taken = read(engine, unsaid, &answer).await;
-
-  if let Reading::Refused(why) = &taken {
-    let mend = noted(&[Some(&fill_marks(&VOICE_BRIEFING.refused_note, &[("why", why)]))]);
-
-    if let Some(again) = narrate(receiver, unsaid, owner, &answer, &mend).await {
-      taken = read(engine, unsaid, &again).await;
-      answer = again;
-    }
-  }
-
-  let Some(back) = narrate(receiver, unsaid, owner, &answer, &VOICE_BRIEFING.read_back_note).await else {
-    return false;
-  };
-
-  if !strayed(written, &back, &[], &[]).figures.is_empty() {
-    eprintln!(
-      "a line of {} is not worded for the ear: the answer reads back to other figures",
-      unsaid.agent
-    );
-    return false;
-  }
-
-  draft.put(at, &answer);
-
-  matches!(taken, Reading::Read { .. })
-}
-
 // The writing rules, with what is to be said after them.
 fn noted(more: &[Option<&String>]) -> String {
   more.iter().flatten().fold(rules().to_owned(), |note, more| format!("{note}\n\n{more}"))
@@ -426,11 +366,12 @@ fn noted(more: &[Option<&String>]) -> String {
 // letters; none where there is nothing to name. Item numbers stay as written.
 fn mending(text: &str, numbered: &[String], left: &[LeftWord], note: &str) -> Option<String> {
   let rest = outside(text, numbered);
+  let own = main_writing(text);
   let (mut letters, mut readings) = (vec![], vec![]);
 
   for word in left.iter().filter(|word| rest.contains(word.written.as_str())) {
     let (named, into) = if word.readings.is_empty() {
-      (shaped(&word.written), &mut letters)
+      (shaped(&word.written, own), &mut letters)
     } else {
       (vec![format!("{} ({})", word.written, word.readings.join(" / "))], &mut readings)
     };
@@ -453,12 +394,13 @@ fn mending(text: &str, numbered: &[String], left: &[LeftWord], note: &str) -> Op
 
 // How a word the voice cannot read is named: each run of it that holds letters, by those alone, or among figures by
 // the shape it is to take, its figures kept. Nothing of an address, code or an item number.
-fn shaped(word: &str) -> Vec<String> {
+fn shaped(word: &str, own: Option<Script>) -> Vec<String> {
   if word.contains("://") || word.contains(['`', '#']) {
     return vec![];
   }
 
-  let letter = |one: char| one.is_alphabetic() && !holds_any(&SCRIPTS.hangul_letters, one);
+  // The letters of the writing the text is in are its own words', not what is to be named.
+  let letter = |one: char| one.is_alphabetic() && (own.is_none() || writing(one) != own);
 
   word
     .split(|one: char| !(letter(one) || one.is_numeric() || "._-,".contains(one)))
@@ -523,7 +465,9 @@ async fn narrate(
   };
   let answer = answer.trim();
 
-  if answer.is_empty() || !same_language(unsaid.language, text, answer) {
+  if answer.is_empty()
+    || !same_language(unsaid.language, text, answer, &receiver.deployment().words.closings)
+  {
     eprintln!(
       "a line of {} is not worded for the ear: the answer is empty or in another language",
       unsaid.agent
@@ -534,13 +478,12 @@ async fn narrate(
   Some(answer.to_owned())
 }
 
-// Whether an answer stands in the language held, or, where none is, holds Hangul just where its text does.
-fn same_language(held: Option<Language>, text: &str, answer: &str) -> bool {
-  let hangul = |words: &str| words.chars().any(|one| holds_any(&SCRIPTS.hangul_letters, one));
-
+// Whether an answer stands in the language held, or, where none is, in the writing its text is in: the one other
+// than Latin where the text has one, since names in Latin letters stand in every writing, else Latin alone.
+fn same_language(held: Option<Language>, text: &str, answer: &str, closings: &str) -> bool {
   match held {
-    Some(held) => foreign(held, answer, &[]).is_none(),
-    None => hangul(text) == hangul(answer),
+    Some(held) => foreign(held, answer, &[], closings).is_none(),
+    None => main_writing(text) == main_writing(answer),
   }
 }
 

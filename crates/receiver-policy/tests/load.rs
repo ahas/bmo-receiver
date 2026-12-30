@@ -2,7 +2,6 @@
 //! their readers fill (docs/policy.md).
 
 use receiver_policy::alerts::ALERTS;
-use receiver_policy::answer_reading::ANSWER_READING;
 use receiver_policy::brain_signals::BRAIN_SIGNALS;
 use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -37,13 +36,12 @@ fn parts() -> Vec<&'static str> {
   let _ = (&*CHAT_HEALTH, &*CHAT_ROUND, &*COMMANDS);
   let _ = (&*FILES, &*HANDOVER, &*KEEPALIVE, &*PROVIDERS);
   let _ = (&*RESIDENT_RUN, &*REST, &*RESTART, &*ROADS, &*ROLES, &*SCRIPTS);
-  let _ = (&*ALERTS, &*ANSWER_READING, &*KEPT, &*OPEN_FILES, &*PRESENCE);
+  let _ = (&*ALERTS, &*KEPT, &*OPEN_FILES, &*PRESENCE);
   let _ = (&*TALK, &*WAKE, &*OWNER_FACTS, &*TOOL_HOST, &*VOICE_BRIEFING);
   let _ = (&*PERSON_JOINS, &*RESENDS, &*OUTPUT_LANGUAGE, &*BRAIN_SIGNALS, &*TALK_REVIEW);
 
   vec![
     "alerts.toml",
-    "answer-reading.toml",
     "brain-signals.toml",
     "chat-health.toml",
     "chat-round.toml",
@@ -79,7 +77,10 @@ fn parts() -> Vec<&'static str> {
 fn every_part_reads_and_every_file_is_a_part() {
   let mut files: Vec<String> = std::fs::read_dir(POLICY)
     .expect("the policy folder is readable")
-    .map(|entry| entry.expect("a policy entry is readable").file_name().to_string_lossy().into_owned())
+    .map(|entry| entry.expect("a policy entry is readable"))
+    // The language packs stand in a folder of their own, read by the receiver's word settings.
+    .filter(|entry| entry.path().is_file())
+    .map(|entry| entry.file_name().to_string_lossy().into_owned())
     .collect();
   files.sort();
 

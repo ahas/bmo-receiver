@@ -41,14 +41,14 @@
       ]
     },
     "spoken": {
-      "description": "The words the voice says in place of `text`; said as the engine converts `text` where absent. In Korean or\nEnglish, only where that conversion left a word unread. In any other language, where `text` holds figures, an\nitem number, code, a path or an address: the whole line as it sounds in that language, in its own letters.\nRequired, in the voice language, where `text` is not in the language the voice messages are held to. Where you\ntruly hesitate, it may also be the same words with only a hesitation and its pause added, which `text` never\nholds: no repeated or broken-off first sound, no sigh, and none on a line holding figures, code, an address, a\npath or a word the conversion may not read.",
+      "description": "The words the voice says in place of `text`; said as the engine converts `text` where absent. Only where\nthat conversion left a word unread: the whole line, that word as it sounds in the letters of the line's language.\nRequired, in the voice language, where `text` is not in the language the voice messages are held to. Where you\ntruly hesitate, it may also be the same words with only a hesitation and its pause added, which `text` never\nholds: no repeated or broken-off first sound, no sigh, and none on a line holding figures, code, an address, a\npath or a word the conversion may not read.",
       "type": [
         "string",
         "null"
       ]
     },
     "language": {
-      "description": "The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever that language is\nneither Korean nor English.",
+      "description": "The language the words are said in, as a tag such as `ja`, `zh-CN` or `de`. Name it wherever it is not the\nlanguage of the conversation.",
       "type": [
         "string",
         "null"

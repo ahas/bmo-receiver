@@ -20,7 +20,7 @@ use room_calls::sends::{Asker, BriefInput, BriefKind};
 
 use super::handed;
 use super::notices::{Voiced, queue_notice};
-use super::output_language::{self, spoken_code, translated};
+use super::output_language::{self, named_to, of_line, translated};
 use super::spoken::{NOTHING_SAID, SPEECH, checked, given};
 use super::talk_lane;
 use super::wording::{ToSay, making, mark_asked};
@@ -276,16 +276,19 @@ pub struct Summary {
 // A briefing spoken unasked of a line, with no title or emotion, playing by itself as the second switch stands.
 async fn unasked(
   receiver: &Receiver,
+  engine: &dyn SpeechEngine,
   agent: &str,
   voice: String,
-  language: Option<Language>,
-  chat_id: i64,
-  message_id: i64,
+  (stated, language): (Option<&str>, Option<Language>),
+  (chat_id, message_id): (i64, i64),
   text: String,
 ) -> NewBriefing {
+  let line = (text.as_str(), voice.as_str());
+  let language = named_to(receiver, engine, (agent, chat_id), stated, language, line).await;
+
   NewBriefing {
     voice_name: voice,
-    language: language.map(|held| held.code().to_owned()),
+    language,
     title: None,
     text,
     chat_id,
@@ -351,8 +354,10 @@ pub async fn speak_summary(
     }
   };
   // A script of the agent's and a line that went out as a voice note are sentences said aloud already.
-  let spoken =
-    summary.is_some() || said != line || said_as_speech(engine.as_ref(), chat_id, message_id).await;
+  let speech = said_as_speech(engine.as_ref(), chat_id, message_id).await;
+  let spoken = summary.is_some() || said != line || speech.is_some();
+  // A script of the agent's is its own words, not the ones a language was stated for.
+  let stated = speech.flatten().filter(|_| summary.is_none());
   let Summary {
     emotion,
     title,
@@ -368,7 +373,9 @@ pub async fn speak_summary(
   }
 
   let language = output_language::of(receiver, agent).await.briefing;
-  let title = title.filter(|title| language.is_none_or(|held| foreign(held, title, &[]).is_none()));
+  let title = title.filter(|title| {
+    language.is_none_or(|held| foreign(held, title, &[], &receiver.deployment().words.closings).is_none())
+  });
   if !on(receiver, SWITCH).await {
     println!("notice round in {chat_id}: the voice briefing was switched off, so no summary is spoken");
     return;
@@ -376,11 +383,14 @@ pub async fn speak_summary(
 
   let (receiver, agent) = (receiver.clone(), agent.to_owned());
 
+  let stated = stated.filter(|_| language.is_none());
+
   tokio::spawn(async move {
     let to_say = ToSay {
       agent: agent.clone(),
       text,
       language,
+      said: stated.clone(),
       spoken,
       voice: voice.clone(),
     };
@@ -390,7 +400,16 @@ pub async fn speak_summary(
         let briefing = NewBriefing {
           title,
           emotion,
-          ..unasked(&receiver, &agent, voice, language, chat_id, message_id, text).await
+          ..unasked(
+            &receiver,
+            engine.as_ref(),
+            &agent,
+            voice,
+            (stated.as_deref(), language),
+            (chat_id, message_id),
+            text,
+          )
+          .await
         };
 
         summarised(&receiver, engine.as_ref(), &briefing).await;
@@ -400,13 +419,18 @@ pub async fn speak_summary(
   });
 }
 
-// Whether the line went out as the agent's own speech; a line a round keeps carries no voice mark to tell it by.
-async fn said_as_speech(engine: &dyn SpeechEngine, chat_id: i64, message_id: i64) -> bool {
+// How a line that went out as the agent's own speech was said: the language stated for it, where one was. None for a
+// line that did not; a line a round keeps carries no voice mark to tell it by.
+async fn said_as_speech(
+  engine: &dyn SpeechEngine,
+  chat_id: i64,
+  message_id: i64,
+) -> Option<Option<String>> {
   match engine.of_line(chat_id, message_id, SPEECH).await {
-    Ok(speeches) => !speeches.is_empty(),
+    Ok(speeches) => speeches.first().map(|one| one.language.clone().filter(|code| code != "und")),
     Err(why) => {
       eprintln!("chat {chat_id}: the speech of line {message_id} is not looked up: {why}");
-      false
+      None
     }
   }
 }
@@ -441,9 +465,12 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
   for (message_id, line) in lines {
     match hearing::unmarked(receiver.db(), chat_id, message_id, line.clone()).await {
       Ok(unmarked) => {
-        let spoken = unmarked != line || said_as_speech(engine.as_ref(), chat_id, message_id).await;
+        let speech = said_as_speech(engine.as_ref(), chat_id, message_id).await;
+        let spoken = unmarked != line || speech.is_some();
+        // A line put into the held language is no longer in the one it was said in.
+        let stated = speech.flatten().filter(|_| language.is_none());
 
-        said.push((message_id, unmarked, spoken));
+        said.push((message_id, unmarked, spoken, stated));
       }
       Err(why) => eprintln!("notice round in {chat_id}: message {message_id} is not read: {}", why.detail),
     }
@@ -452,7 +479,7 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
   let (receiver, agent) = (receiver.clone(), agent.to_owned());
 
   tokio::spawn(async move {
-    for (message_id, line, spoken) in said {
+    for (message_id, line, spoken, stated) in said {
       if !on(&receiver, SWITCH).await {
         return;
       }
@@ -461,6 +488,7 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
         agent: agent.clone(),
         text: line,
         language,
+        said: stated.clone(),
         spoken,
         voice: voice.clone(),
       };
@@ -473,8 +501,17 @@ async fn speak_whole(receiver: &Receiver, agent: &str, chat_id: i64, lines: Vec<
       };
 
       for part in cut(&text, MOST_CHARACTERS).into_iter().filter(|part| !part.trim().is_empty()) {
-        let briefing =
-          unasked(&receiver, &agent, voice.clone(), language, chat_id, message_id, part.to_owned()).await;
+        let (voice, text) = (voice.clone(), part.to_owned());
+        let briefing = unasked(
+          &receiver,
+          engine.as_ref(),
+          &agent,
+          voice.clone(),
+          (stated.as_deref(), language),
+          (chat_id, message_id),
+          text,
+        )
+        .await;
 
         summarised(&receiver, engine.as_ref(), &briefing).await;
       }
@@ -568,10 +605,11 @@ async fn summarised(receiver: &Receiver, engine: &dyn SpeechEngine, briefing: &N
 
 // Whether a line's full reading in the engine still stands: not failed or stopped, and not in another language than
 // the briefing language. One the engine keeps no words of is left standing.
-fn stands(standing: &Briefing, language: Option<Language>) -> bool {
+fn stands(standing: &Briefing, language: Option<Language>, closings: &str) -> bool {
   !["failed", "stopped"].contains(&standing.state.as_str())
-    && language
-      .is_none_or(|held| standing.text.as_deref().is_none_or(|text| foreign(held, text, &[]).is_none()))
+    && language.is_none_or(|held| {
+      standing.text.as_deref().is_none_or(|text| foreign(held, text, &[], closings).is_none())
+    })
 }
 
 /// Whether a round of this agent may be summarised at all: the switch on, a voice engine named and the agent's
@@ -672,7 +710,11 @@ pub struct LineWords {
 // What a line is said in: the words its own speech kept, else the text they are to be made from.
 struct Saying {
   engine: Arc<dyn SpeechEngine>,
+  agent: String,
+  voice: String,
   voice_language: Option<Language>,
+  // The language the line was already said in, where its speech keeps one.
+  said_in: Option<String>,
   words: Words,
 }
 
@@ -707,6 +749,14 @@ async fn saying(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Sa
     .filter_map(|one| one.spoken.as_ref())
     .find(|words| !words.trim().is_empty())
     .cloned();
+  let worded_speech = speeches
+    .iter()
+    .find(|one| one.spoken.as_ref().is_some_and(|words| !words.trim().is_empty()));
+  let said_in = worded_speech
+    .or_else(|| speeches.first())
+    .and_then(|one| one.language.as_deref())
+    .filter(|code| *code != "und")
+    .map(str::to_owned);
   let words = match kept {
     Some(kept) => Words::Kept(kept),
     None => {
@@ -724,21 +774,27 @@ async fn saying(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Sa
         (None, None) => return Err(Unread::NoLine),
       };
       // Named as the full reading names it, where the line stands in it, so both find the same words kept.
-      let language = languages.briefing.filter(|held| foreign(*held, &said, &[]).is_none());
+      let language = languages
+        .briefing
+        .filter(|held| foreign(*held, &said, &[], &receiver.deployment().words.closings).is_none());
 
       Words::ToMake(ToSay {
-        agent,
+        agent: agent.clone(),
         text: said,
         language,
+        said: said_in.clone(),
         spoken,
-        voice,
+        voice: voice.clone(),
       })
     }
   };
 
   Ok(Saying {
     engine,
+    agent,
+    voice,
     voice_language: languages.voice,
+    said_in,
     words,
   })
 }
@@ -748,13 +804,16 @@ async fn saying(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<Sa
 pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) -> Result<LineWords, Unread> {
   let Saying {
     engine,
+    agent,
+    voice,
     voice_language,
+    said_in,
     words,
   } = saying(receiver, chat_id, message_id).await?;
   let text = match words {
     Words::Kept(kept) => kept,
     Words::ToMake(to_say) => {
-      let making = making(receiver, engine, (chat_id, message_id), to_say.clone());
+      let making = making(receiver, engine.clone(), (chat_id, message_id), to_say.clone());
 
       mark_asked(receiver, &making, (chat_id, message_id), &to_say);
 
@@ -762,10 +821,11 @@ pub async fn spoken_words(receiver: &Receiver, chat_id: i64, message_id: i64) ->
     }
   };
 
-  Ok(LineWords {
-    language: spoken_code(voice_language, &text),
-    text,
-  })
+  let said = said_in.as_deref();
+  let line = (text.as_str(), voice.as_str());
+  let language = named_to(receiver, engine.as_ref(), (&agent, chat_id), said, voice_language, line).await;
+
+  Ok(LineWords { language, text })
 }
 
 /// The words of a line just said made ahead of its sound button, where one was pressed in the room of late: one
@@ -829,15 +889,22 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
   let language = output_language::of(receiver, &agent).await.briefing;
 
   // A reading that stands for nothing is launched anew by asking for it again.
-  if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
+  if let Some(standing) = standing
+    .first()
+    .filter(|standing| stands(standing, language, &receiver.deployment().words.closings))
+  {
     return Ok(Reading::of(standing));
   }
 
   let said = hearing::unmarked(receiver.db(), chat_id, message_id, text.clone())
     .await
     .map_err(NotReceived::from)?;
+  let speech = said_as_speech(engine.as_ref(), chat_id, message_id).await;
+  let spoken = said != text || speech.is_some();
+  let stated = speech.flatten().filter(|_| language.is_none());
   let to_say = ToSay {
-    spoken: said != text || said_as_speech(engine.as_ref(), chat_id, message_id).await,
+    said: stated.clone(),
+    spoken,
     agent: agent.clone(),
     text: said,
     language,
@@ -851,9 +918,12 @@ pub async fn reading(receiver: &Receiver, chat_id: i64, message_id: i64) -> Resu
       language: language.map(|held| held.code().to_owned()).unwrap_or_default(),
     })
   })?;
+  let line = (text.as_str(), voice.as_str());
+  let named =
+    named_to(receiver, engine.as_ref(), (&agent, chat_id), stated.as_deref(), language, line).await;
   let briefing = NewBriefing {
     voice_name: voice,
-    language: language.map(|held| held.code().to_owned()),
+    language: named,
     text,
     chat_id,
     message_id: Some(message_id),
@@ -959,7 +1029,7 @@ pub async fn briefed(
     let sentence = [Some(input.text.as_str()), input.title.as_deref()]
       .into_iter()
       .flatten()
-      .find_map(|words| foreign(held, words, &input.as_is))?;
+      .find_map(|words| foreign(held, words, &input.as_is, &receiver.deployment().words.closings))?;
 
     Some(SendRefusal::OutputLanguage {
       language: held.code().to_owned(),
@@ -972,14 +1042,15 @@ pub async fn briefed(
   }
 
   let named = given(input.language.as_deref());
-  let spoken_in = named.map(str::to_owned).or_else(|| spoken_code(language, &input.text));
+  let spoken_in = of_line(receiver, &agent, Some(chat), named, language, &input.text);
+  let inferred = spoken_in.as_ref().is_some_and(|one| one.inferred);
   let spoken = given(input.spoken.as_deref()).map(str::to_owned);
-  let asked = NewConversion {
+  let mut asked = NewConversion {
     text: input.text.clone(),
     spoken: spoken.clone(),
     laughs: input.laughs.clone(),
     cries: input.cries.clone(),
-    language: spoken_in.clone(),
+    language: spoken_in.map(|one| one.code),
     voice_name: Some(voice.clone()),
   };
   let kind = match input.kind {
@@ -1026,11 +1097,13 @@ pub async fn briefed(
       return Ok(vec![fill_marks(&CHAT_ROUND.brief.off, &[("message", &input.message.to_string())])]);
     }
 
-    checked(engine.as_ref(), &asked, named.is_some(), true).await.map_err(|why| why.why)?;
+    checked(engine.as_ref(), &mut asked, named.is_some(), inferred, true)
+      .await
+      .map_err(|why| why.why)?;
 
     let briefing = NewBriefing {
       voice_name: voice,
-      language: spoken_in,
+      language: asked.language,
       text: input.text.clone(),
       chat_id: chat,
       message_id: Some(input.message),
@@ -1081,18 +1154,23 @@ pub async fn briefed(
       .await
       .map_err(|why| format!("the voice engine did not answer: {why}"))?;
 
-    if let Some(standing) = standing.first().filter(|standing| stands(standing, language)) {
+    if let Some(standing) = standing
+      .first()
+      .filter(|standing| stands(standing, language, &receiver.deployment().words.closings))
+    {
       return Ok(vec![fill_marks(
         &CHAT_ROUND.brief.standing,
         &[("message", &input.message.to_string()), ("id", &standing.id.to_string())],
       )]);
     }
 
-    checked(engine.as_ref(), &asked, named.is_some(), true).await.map_err(|why| why.why)?;
+    checked(engine.as_ref(), &mut asked, named.is_some(), inferred, true)
+      .await
+      .map_err(|why| why.why)?;
 
     let briefing = NewBriefing {
       voice_name: voice,
-      language: spoken_in,
+      language: asked.language,
       text: input.text.clone(),
       chat_id: chat,
       message_id: Some(input.message),

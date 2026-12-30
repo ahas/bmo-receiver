@@ -332,13 +332,6 @@ pub fn openapi_json() -> String {
   written
 }
 
-/// The body `POST /promise-readings` takes.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PromiseAsk {
-  pub text: String,
-}
-
 /// The body that marks a room's messages read into an agent's book.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

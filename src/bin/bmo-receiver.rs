@@ -7,7 +7,7 @@
 //! configuration names answers ready (「Health」).
 
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,6 +26,7 @@ use bmo_receiver::service_start::{Standing, keep, keep_touch, settle};
 use bmo_receiver::store::migration::migrate;
 use bmo_receiver::tool_env::{Written, base_address, write_env};
 use bmo_receiver::verbs::VerbError;
+use bmo_receiver::words;
 use clap::{Parser, Subcommand};
 use receiver_policy::resends::RESENDS;
 use receiver_policy::tool_host::TOOL_HOST;
@@ -66,6 +67,13 @@ enum Command {
   DropSettings {
     #[arg(required = true)]
     keys: Vec<String>,
+  },
+  /// The word settings written where there are none, every language pack on where the receiver already ran: a
+  /// deployment's step.
+  AdoptWords {
+    /// The deployment's link, which names a release where the receiver was in use here.
+    #[arg(long)]
+    deployed: PathBuf,
   },
   /// Whether the service the configuration names answers ready: exit code 0 where it does, 1 where it does not.
   Health,
@@ -196,7 +204,7 @@ async fn stopped() {
 
 // The new keys are written and told to every federated room; the running service sends the word on.
 async fn rotate_key(config: &Config) -> Result<u8, String> {
-  let receiver = config.receiver(config.connect().await?);
+  let receiver = config.receiver(config.connect().await?, words::Words::default());
   let told = bmo_receiver::federation::intake::rotate_keys(&receiver)
     .await
     .map_err(|why| why.to_string())?;
@@ -563,6 +571,20 @@ async fn stepped(config: &Config, noun: Noun, mut args: VerbArgs) -> Result<Vec<
   command::noun_step(config, noun, step, args).await
 }
 
+// `bmo-receiver adopt-words`: the word settings written where there are none.
+fn adopt_words(config: &Config, deployed: &Path) -> Result<u8, String> {
+  let file = config.roots().words();
+  let done = match words::adopt(&file, deployed)? {
+    words::Adopted::Kept => "the file stands and is left as it is",
+    words::Adopted::EveryPack => "written with every pack on",
+    words::Adopted::NoPack => "written with no pack on",
+  };
+
+  println!("bmo-receiver: adopt-words: {done} ({})", file.display());
+
+  Ok(0)
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
   let cli = Cli::parse();
@@ -615,6 +637,7 @@ async fn main() -> ExitCode {
 
   let ended = match cli.command {
     Command::Serve => serve(&config).await.map(|()| 0),
+    Command::AdoptWords { ref deployed } => adopt_words(&config, deployed),
     Command::DeliverWaiting => deliver_waiting(&config).await,
     Command::OwnerRoom { ref title } => owner_room(&config, title).await,
     Command::Quiet { with_jobs } => Ok(quiet(&config, with_jobs).await),

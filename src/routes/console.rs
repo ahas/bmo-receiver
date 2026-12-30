@@ -508,7 +508,9 @@ pub async fn room_window(State(served): State<Served>, Path(room): Path<i64>) ->
 /// (docs/instruction.md, 「The situation note」). A room with no note answers none and no moment.
 pub async fn room_situation(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
   let db = served.receiver.db();
-  let held = crate::chat::situation::read_at(db, room).await.map_err(store)?;
+  let held = crate::chat::situation::read_at(db, room, &served.receiver.deployment().words)
+    .await
+    .map_err(store)?;
 
   answered(json!(match held {
     Some((text, updated_at)) => json!({ "text": text, "updatedAt": updated_at }),

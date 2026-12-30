@@ -1,7 +1,6 @@
 //! The words a text is said in: what the narrator is asked, what the engine could not read asked once more, and a
 //! text the narrator does not answer for said as it stands.
 
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bmo_receiver::chat::aloud::{Draft, Unsaid, rules, worded};
@@ -34,8 +33,10 @@ async fn said_in(language: Language, front: &Front, text: &str, spoken: bool, wi
   let engine: &dyn SpeechEngine = front.standing.voice.as_ref();
   let unsaid = Unsaid {
     agent: AGENT,
+    chat_id: None,
     text,
     language: Some(language),
+    said: None,
     spoken,
     voice: "voice-a",
   };
@@ -120,8 +121,10 @@ async fn words_an_answer_newly_leaves_unread_are_asked_once_more_and_the_first_a
 
   let unsaid = Unsaid {
     agent: AGENT,
+    chat_id: None,
     text: "- build: done",
     language: Some(Language::English),
+    said: None,
     spoken: false,
     voice: "voice-a",
   };
@@ -296,28 +299,41 @@ async fn a_text_the_narrator_fails_or_answers_in_another_language_is_said_as_it_
   }
 }
 
+// With no language held, an answer must stand in the writing its text is in; names in Latin letters do not count.
 #[tokio::test]
-async fn a_spelled_out_answer_is_used_only_where_it_reads_back_to_the_text_s_figures() {
-  const LINE: &str = "12 is done.";
-  let sentence = "Write out what the line holds: 12.";
+async fn an_unread_word_of_a_line_in_any_writing_is_taken_in_that_writing_alone() {
+  let said: toml::Table =
+    include_str!("../fixtures/line-languages.toml").parse().expect("the fixture is TOML");
+  let line_of = |key: &str| said[key].as_str().expect("words");
 
-  for (read_back, expected) in [(LINE, "Twelve is done."), ("13 is done.", LINE)] {
-    let scratch = Scratch::new().await;
-    let front = front(&scratch, &["Twelve is done.", read_back]).await;
+  for (line, answer, foreign) in [
+    (line_of("unread"), line_of("worded"), "The new GPU server is on."),
+    (line_of("japanese_unread"), line_of("japanese_worded"), line_of("russian_other")),
+    (line_of("russian_unread"), line_of("russian_worded"), line_of("other")),
+  ] {
+    for (narrated, expected) in [(answer, answer), (foreign, line)] {
+      let scratch = Scratch::new().await;
+      let front = front(&scratch, &[narrated, narrated]).await;
 
-    *front.standing.voice.refusing.lock().unwrap() =
-      Some(("spoken-needed".to_owned(), sentence.to_owned()));
-    front.standing.voice.refusing_figures.store(true, Ordering::SeqCst);
+      front.standing.voice.unread.lock().unwrap().push("GPU".to_owned());
 
-    assert_eq!(said(&front, LINE, true, LONG).await, expected);
+      let receiver = &front.standing.receiver;
+      let engine: &dyn SpeechEngine = front.standing.voice.as_ref();
+      let unsaid = Unsaid {
+        agent: AGENT,
+        chat_id: None,
+        text: line,
+        language: None,
+        said: None,
+        spoken: true,
+        voice: "voice-a",
+      };
+      let draft = Draft::new(line);
 
-    let asked = front.standing.agency.narrated.lock().unwrap().clone();
+      worded(receiver, engine, unsaid, &draft).await;
 
-    assert!(asked[0].note.contains(sentence) && !asked[0].note.contains(&VOICE_BRIEFING.figures_note));
-    assert_eq!(
-      (asked[1].text.as_str(), asked[1].note.as_str()),
-      ("Twelve is done.", VOICE_BRIEFING.read_back_note.as_str())
-    );
+      assert_eq!(draft.text(), expected, "{line} answered {narrated}");
+    }
   }
 }
 

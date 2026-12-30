@@ -41,6 +41,7 @@ pub mod store;
 pub mod tool_env;
 pub mod tools_heard;
 pub mod verbs;
+pub mod words;
 pub mod workers;
 
 /// The text readings a JavaScript side is kept answers with, held in the shared crate so the receiver's verbs

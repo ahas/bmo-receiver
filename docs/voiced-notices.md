@@ -267,9 +267,7 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **The engine converts the words by code.** Where a briefing carries no `spoken` words, the engine's mechanical
   conversion reads the text (the voice name table's rows, capital-letter abbreviations, figures, dates and units) and
   speaks the result as it stands. A `brief` whose conversion leaves words the voice cannot read is refused
-  `speak-unread` (「An answer said aloud」). In a language other
-  than Korean or English the agent names `language` and writes `spoken` as `speak` does, and `brief` puts the line to
-  the same check before the engine takes it (「An answer said aloud」). A line nobody scripted is worded for the ear
+  `speak-unread` (「An answer said aloud」), the same in every language. A line nobody scripted is worded for the ear
   before it is handed over (「The words a text is said in」).
 - **The agent whose line it speaks is named in `askedBy`,** which the engine keeps with the line and asks nothing
   with.
@@ -291,6 +289,20 @@ spoken, and the agent writes what is said with the `brief` tool.
 - **A text longer than the engine takes** (10,000 characters) goes as consecutive briefings, cut at a blank line
   outside a code block, else at a line's end, else at a sentence's end, else at the limit.
 
+### The line's language
+
+Every line goes to the engine with its language where one is told (`src/chat/output_language.rs`), the first of:
+
+1. the `language` the agent names on `speak` or `brief`;
+2. the language the agent's setting holds these words to;
+3. the language last surely heard in the agent's live talk in the room, taken from a `part` event's `language` and
+   `languageSure`, bare agreement telling nothing;
+4. the rooms' language.
+
+The last two hold only where the words are written in that language's letters: every letter for a language of the
+Latin script, most of them otherwise. Such a guess is left out where the voice cannot sound it. A line with none is
+named no language, and the engine reads it off the words. A line already said keeps the language it was said in.
+
 ### The words a text is said in
 
 A line nobody scripted (a summary's opening, a line read whole, a chip's full reading) is not read as the screen
@@ -298,7 +310,7 @@ shows it. It goes through one function (`src/chat/aloud.rs`) before the engine t
 
 1. The engine converts a text written for the eye as it stands (`POST /spoken-conversions`). A part with no
    unread word outside its item numbers and no address or markup but bold words is said as written. The narrator
-   is told of the words left that hold a letter the voice cannot read, by those letters alone, their figures kept, and of
+   is told of the words the conversion marks `unread`, by the letters foreign to the text's own writing, their figures kept, and of
    each figure the engine reads two ways with both readings. Item numbers, addresses and code are not named.
 2. The text is asked of the agency's narrator (its `POST /translation-runs`, purpose `aloud`), in parts of at most
    1,200 characters at once, for the account owning the agent. The note is the section 「How words are said aloud」
@@ -311,13 +323,10 @@ shows it. It goes through one function (`src/chat/aloud.rs`) before the engine t
    whole text closes at one level, the narrator is told of it and an answer's sentence closing on no word of the
    text has that level; each closing word of the text stays as often, and no sentence is said more often than the
    text says it. An answer off in speech is asked once more, then the text stands as written.
-4. Where the answer holds letters the voice cannot read, or the engine refuses it, the narrator is asked once more
-   over the answer.
-5. A line the engine refuses for want of reading rules has its figures spelled out, so the answer is read back into
-   digits by the narrator and used only where those are the text's.
+4. Where the answer holds words the voice cannot read, the narrator is asked once more over the answer.
 
 The words go to the engine as the briefing's `text`; the line on screen is unchanged. A part whose narration fails,
-is empty, is in another language or comes too late is said as it was written, and the engine's own conversion reads
+is empty, is in another language (where none is held, another writing than the text's: the one other than Latin where the text has one, else Latin) or comes too late is said as it was written, and the engine's own conversion reads
 it, leaving a fenced code block unsaid and taking web addresses out.
 
 The words of one message's text in one language are made by one work, which every road asking for them joins. It
@@ -474,18 +483,15 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
   writes them, and a word neither holds is refused `noise-absent`. Both lists go to the engine with the check and
   the speech, which leaves them out of what is said. Words with nothing left to say go out written, and no screen is
   told `speech-unsaid`.
-- **The caller refines the reading, once, before it sends.** `text` is the written words. In Korean or English the
-  engine's mechanical conversion reads them, and the tool's manual, injected with it, tells the caller to write
-  `spoken` only where a word is left unread or the line takes a hesitation; how to see the conversion first is told
-  by the guidance the voice service plants. A hesitation is the same words with only it and its pause added, never
-  in `text`, on a line holding nothing the conversion may not read. In any other language the caller names
-  `language` and, where the words hold figures, an item number, code, a path or an address, writes the whole line
-  in `spoken` as it sounds in that language.
+- **The caller refines the reading, once, before it sends,** the same way in every language. `text` is the written
+  words. The engine's mechanical conversion reads them, and the tool's manual, injected with it, tells the caller to
+  write `spoken` only where a word is left unread or the line takes a hesitation; how to see the conversion first is
+  told by the guidance the voice service plants. A hesitation is the same words with only it and its pause added,
+  never in `text`, on a line holding nothing the conversion may not read.
 - **Every line is put to the engine's check when the call is made** (`POST /spoken-conversions`), as the speech will
-  carry it, with or without `spoken`. A line the engine refuses as `spoken-needed`, `unconverted-run` or
-  `unspoken-language`, or as `bad-request` where the call named `language`, refuses the call `speak-unconverted`
+  carry it, with or without `spoken`. A line the engine refuses as `unconverted-run` or `unspoken-language`, or as `bad-request` where the call named `language`, refuses the call `speak-unconverted`
   with the engine's sentence; nothing goes out and the caller says it again. A line with no `spoken` whose
-  conversion leaves words the voice cannot read (those holding a letter, and in Korean those holding a figure) is
+  conversion leaves words the engine marks `unread` is
   refused `speak-unread`, naming them, except where the room holds a live talk or one whose web may come back: a
   refusal there would hold back the talk's first sound. Where the check could not be made
   otherwise, a call with `spoken` is refused in a sentence of its own and one with none goes on unchecked. The
@@ -547,8 +553,8 @@ services with it. An agent it does not name is heard as without them, whatever i
   first does not go on with.
 - **The receiver settles which are heard,** by `policy/alerts.toml`: each sound once, at its first place, the most
   urgent first, each kept that stands `gap_ms` away from every one kept before it, until there are `most_sounds`. The
-  time between them is judged at `chars_per_second`, an estimate, so ordinary English may bring them closer, as a fast
-  voice does. Where two more urgent sounds are heard later in the note, or one too close to its opening, it opens on
+  time between them is judged by how long words are taken to sound (`spoken_char_ms` a letter or figure,
+  `spoken_wide_char_ms` a full-width one, `policy/chat-round.toml`), an estimate. Where two more urgent sounds are heard later in the note, or one too close to its opening, it opens on
   none. Each note is settled alone, whatever was said before it.
 - **A live talk has no sound before its first words,** whichever sound it is and however it was marked; those of
   later sentences are heard. Whether any word comes before a sound is read off the words before it: `spoken` as it
@@ -637,8 +643,10 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
   console shows it and the web unit's rendering names it; the policy's sentence takes no particle by the name's
   sound, so a Korean sentence there carries both where one follows the name. A line whose words differ by one of
   its fields takes the sentence the policy keeps for that field's value where it keeps one, and its code's otherwise: `session-handed-over` reads as a reset for the cause `reset`, and as
-  the agent going to sleep to tidy its memories and waking in a fresh session for every other cause. Where the policy holds no sentence for the code in that language, the line is dropped, nothing reaches the room,
-  and the journal says which line and why. A code and its fields, or any JSON, never stand in a room.
+  the agent going to sleep to tidy its memories and waking in a fresh session for every other cause. In a language the policy holds no sentence for, the English one is translated (the
+  gate's translation, waited for `translate_within_ms`, kept in memory once made whole with its fields' marks) and
+  said, or said in English where none comes. Where the policy holds no sentence for the code, the line is dropped,
+  nothing reaches the room, and the journal says which line and why. A code and its fields, or any JSON, never stand in a room.
 - **A usage limit's lines are the receiver's own sentences.** `rest-begins` and `rest-ends`, the codes the policy
   lists under `own`, are said in the policy's sentence first, which writes the moment a limit ends with its time zone
   (`UTC+09:00`), at the offset the policy writes a room's times in. In a language the policy holds no sentence for,

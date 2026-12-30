@@ -2,8 +2,8 @@
 
 The per-room switches the owner throws from inside a chat (muting, the notices, pictures) and the
 infrastructure room. Default access and owner-only work are `docs/unified-bmo.md` (「Default
-access」). The words each command is matched by are data, in `policy/commands.toml`; each
-command also has a plain form that is the same in every language, given below.
+access」). Each command has a plain form that is the same in every language, given below;
+the words of a language it is also said by are the deployment's (`docs/words.md`).
 
 ## A room's number
 

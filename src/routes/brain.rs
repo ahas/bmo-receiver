@@ -9,8 +9,6 @@ use sea_orm::DatabaseConnection;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use room_calls::promises::waits_on_happening;
-
 use super::{Accepted, Answered, Refusal, Served, answered, query, read, refused, room_unread, store};
 use crate::Fault;
 use crate::receiver::wake::agents;
@@ -83,11 +81,6 @@ struct OwnerSpokeAsk {
   person: i64,
   before: i64,
   window_ms: i64,
-}
-
-#[derive(Deserialize)]
-struct WaitsAsk {
-  text: String,
 }
 
 #[derive(Deserialize)]
@@ -275,13 +268,6 @@ async fn listed_names(db: &DatabaseConnection, people: Vec<i64>) -> Result<Vec<V
   }
 
   Ok(listed)
-}
-
-/// Whether the text waits for something to happen first, by the receiver's reading of promises.
-pub async fn waits(State(_served): State<Served>, body: axum::body::Bytes) -> Answered {
-  let asked = read::<WaitsAsk>(&body)?;
-
-  answered(json!({ "waits": waits_on_happening(&asked.text) }))
 }
 
 /// The room's road: whom the room is private to, and whether the room is a one-to-one. The owner's private room is

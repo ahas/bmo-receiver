@@ -376,7 +376,7 @@ async fn rooms_text(receiver: &Receiver, session: &str, room: Option<i64>) -> Re
   for chat_id in rooms {
     let mut part = Vec::new();
 
-    if let Some((note, at)) = situation::read_at(db, chat_id).await? {
+    if let Some((note, at)) = situation::read_at(db, chat_id, &receiver.deployment().words).await? {
       part.push(fill_marks(&said.situation, &[("at", &moment(at))]));
       part.push(note);
     }

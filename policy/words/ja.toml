@@ -1,0 +1,4 @@
+# The Japanese words the receiver reads by (docs/words.md), on where `words.toml` names `ja`.
+
+# A live talk's part of nothing but these is bare agreement.
+agreements = ["うん", "うんうん", "ええ", "はい", "はいはい", "ああ", "あ", "おお", "へえ", "ふん", "ふむ", "そう", "そうそう", "そうですね"]

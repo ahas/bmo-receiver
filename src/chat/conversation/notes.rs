@@ -141,7 +141,7 @@ impl Conversations {
     };
     let reply = self.carry_quietly(&asking, &held).await?;
 
-    match situation::written(db, &update, &reply.text).await {
+    match situation::written(db, &update, &reply.text, &receiver.deployment().words).await {
       Ok(Some(note)) => {
         let beside = receiver.talk_lanes().beside(chat_id, self.agent());
 

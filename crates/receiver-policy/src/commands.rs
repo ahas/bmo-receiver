@@ -1,12 +1,13 @@
 //! The owner's in-room setting commands as the receiver reads them off the words typed in a room (docs/rooms.md):
 //! the phrases that say each command, the endings a command may carry without changing it, and the suffix an
-//! answer to a job's question may put after an option's number.
+//! answer to a job's question may put after an option's number. The policy holds those every language says; the
+//! receiver adds each language's to them.
 
 use serde::Deserialize;
 
-/// The phrases that say each command; the first of each is its plain form.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// The phrases that say each command.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Phrases {
   pub unmute: Vec<String>,
   pub mute: Vec<String>,
@@ -18,7 +19,7 @@ pub struct Phrases {
   pub photos_off: Vec<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Commands {
   /// The endings taken off the back of a command's words, one at a time for as long as one is there.

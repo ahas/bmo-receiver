@@ -4,7 +4,6 @@
 //! Recording either is not answering him, so it costs no run and happens during a rest too: a job is standing
 //! still waiting for it. The questions themselves are bmo-job's rows, reached through its port.
 
-use receiver_policy::commands::COMMANDS;
 use receiver_ports::http::PortFailure;
 use receiver_ports::job::{Chosen, Talked};
 
@@ -24,7 +23,9 @@ pub async fn answered(receiver: &Receiver, inbound: &Inbound, said: &str) -> Res
     return Ok(false);
   };
 
-  if let Some(chosen) = chosen_option(&inbound.text, &question.options) {
+  if let Some(chosen) =
+    chosen_option(&inbound.text, &question.options, &receiver.deployment().words.commands.option_suffixes)
+  {
     let answer = Chosen {
       id: question.id,
       chosen,
@@ -75,17 +76,16 @@ fn flatten(text: &str) -> String {
 
 /// Which option an owner's message names, counted from zero, or nothing for a message that is not an answer
 /// at all. The match is narrow, because everything it takes is something his session never sees: a bare number
-/// that is one of the options, as it stands or with a suffix the policy names after it, or a piece of text that
+/// that is one of the options, as it stands or with one of `suffixes` after it, or a piece of text that
 /// stands in exactly one option. A message of several lines is never an answer.
-pub fn chosen_option(text: &str, options: &[String]) -> Option<i64> {
+pub fn chosen_option(text: &str, options: &[String], suffixes: &[String]) -> Option<i64> {
   let said = text.trim();
 
   if said.is_empty() || said.contains('\n') {
     return None;
   }
 
-  let bare = COMMANDS
-    .option_suffixes
+  let bare = suffixes
     .iter()
     .find_map(|suffix| said.strip_suffix(suffix).map(str::trim_end))
     .unwrap_or(said);

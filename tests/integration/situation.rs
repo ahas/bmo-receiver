@@ -7,6 +7,7 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::queue::{get, stood};
+use crate::integration::common::units::words;
 use bmo_receiver::chat::situation::{note_from_answer, update_prompt};
 
 const ROOM: i64 = -5_200;
@@ -74,7 +75,7 @@ fn a_note_summarizes_the_room_and_does_not_copy_its_latest_answer() {
   let copied = "The correction was attached and sent.";
 
   assert_eq!(
-    note_from_answer(copied, &[latest.to_owned()]),
+    note_from_answer(copied, &[latest.to_owned()], &words()),
     None,
     "the latest answer's sentence is not repeated"
   );
@@ -83,7 +84,7 @@ fn a_note_summarizes_the_room_and_does_not_copy_its_latest_answer() {
 #[test]
 fn a_note_may_not_hold_a_first_person_reply_claim() {
   assert_eq!(
-    note_from_answer("I replied that the correction was sent.", &[]),
+    note_from_answer("I replied that the correction was sent.", &[], &words()),
     None,
     "a first-person claim is refused even where nothing was copied"
   );
@@ -92,7 +93,7 @@ fn a_note_may_not_hold_a_first_person_reply_claim() {
     .trim()
     .to_owned();
 
-  assert_eq!(note_from_answer(&korean, &[]), None);
+  assert_eq!(note_from_answer(&korean, &[], &words()), None);
 }
 
 #[test]
@@ -100,7 +101,8 @@ fn a_note_summarizing_the_same_exchange_passes() {
   assert_eq!(
     note_from_answer(
       "The owner asked for a correction to the answer; the correction is still to be sent.",
-      &["[01-01 00:00Z] #7 agent-a: The correction was attached and sent.".to_owned()]
+      &["[01-01 00:00Z] #7 agent-a: The correction was attached and sent.".to_owned()],
+      &words()
     )
     .as_deref(),
     Some("The owner asked for a correction to the answer; the correction is still to be sent.")

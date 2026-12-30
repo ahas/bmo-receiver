@@ -1,0 +1,6 @@
+# The English words the receiver reads by (docs/words.md), on where `words.toml` names `en`.
+
+# A first-person claim that a reply, fix, attachment or send happened, which no situation note may hold.
+claim = '''(?i)\b(i|i'm|i've|i have|we|we're|we've|we have)\b.{0,60}\b(replied|answered|sent|attached|fixed|handled|delivered|corrected|updated|wrote|posted|uploaded)\b'''
+# A live talk's part of nothing but these is bare agreement.
+agreements = ["uh", "uh-huh", "um", "hm", "hmm", "mm", "mm-hmm", "mhm", "yeah", "yep", "yes", "ok", "okay", "right", "oh", "ah"]

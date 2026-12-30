@@ -1,4 +1,5 @@
 {
+  "closings": "요다",
   "cases": [
     { "language": "ko", "text": "서버를 다시 시작했습니다." },
     { "language": "ko", "text": "Claude Code와 Visual Studio Code를 확인해 주세요." },

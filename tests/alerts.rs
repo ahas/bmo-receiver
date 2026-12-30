@@ -95,7 +95,7 @@ fn a_tilde_ends_a_sentence_only_with_a_space_after_it() {
   assert_eq!(heard(range, &[before(Trouble, "5 have")]), [(General, range)]);
 
   for tilde in ['~', '\u{ff5e}'] {
-    let words = format!("The nightly backup ran to its very end{tilde} {ASKED}");
+    let words = format!("The nightly backup ran right to its very end{tilde} {ASKED}");
 
     assert_eq!(
       heard(&words, &[before(Question, ASKED)]),
@@ -405,11 +405,9 @@ fn a_sound_is_heard_once_in_a_note() {
 
 #[test]
 fn of_two_sounds_less_than_three_seconds_apart_the_more_urgent_is_heard() {
-  // Twenty-three letters are said in less than three seconds and twenty-four in no less.
-  for (short, expected) in [
-    ("abcdefghijklmnopqrstuvw.", vec![Trouble]),
-    ("abcdefghijklmnopqrstuvwx.", vec![Done, Trouble]),
-  ] {
+  // Thirty-nine characters are said in less than three seconds and forty in no less, the full stop among them.
+  for (letters, expected) in [(38, vec![Trouble]), (39, vec![Done, Trouble])] {
+    let short = format!("{}.", "a".repeat(letters));
     let words = format!("{short} {BROKEN}");
     let sounds = heard(&words, &[opens(Done), before(Trouble, BROKEN)]);
 

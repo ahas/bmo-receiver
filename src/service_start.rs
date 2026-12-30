@@ -32,6 +32,7 @@ use crate::receiver::wake::rest::Rests;
 use crate::receiver::{Receiver, Units};
 use crate::tool_env::base_address;
 use crate::verbs::reload::{Places, Reloads};
+use crate::words::Words;
 use crate::workers::Workers;
 
 /// The agency's hook points the receiver answers.
@@ -185,7 +186,8 @@ pub struct Standing {
 impl Standing {
   /// The receiver standing on a connected database and its configuration.
   pub async fn stood(config: &Config, db: DatabaseConnection) -> Result<Self, String> {
-    let receiver = config.receiver(db);
+    let words = Words::read(&config.roots().words())?;
+    let receiver = config.receiver(db, words);
     let news = Arc::new(Events::new());
     let mut receiver = receiver.with_news(news.clone()).with_wake(Arc::new(Waking));
 

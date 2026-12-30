@@ -13,6 +13,7 @@ use tokio::sync::Notify;
 use tower::ServiceExt;
 
 use bmo_receiver::accounts::let_in;
+use bmo_receiver::chat::aloud::{Draft, Unsaid, worded};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::conversation::Saying;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
@@ -32,10 +33,12 @@ use receiver_codes::{FixedLine, SendRefusal};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_ports::agency::{Said, Scope};
+use receiver_ports::speech::SpeechEngine;
 
 use crate::integration::common::helpers::{said_in, timings, traces, until};
 use crate::integration::common::queue::{Front, TOKEN, front_of, post, put};
 use crate::integration::common::session::StandInSession;
+use crate::integration::common::units::words;
 use crate::integration::common::units::{
   AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
 };
@@ -1448,7 +1451,7 @@ impl Talking {
   }
 
   async fn note(&self) -> Option<String> {
-    situation::read(self.scratch.db(), ROOM).await.unwrap()
+    situation::read(self.scratch.db(), ROOM, &words()).await.unwrap()
   }
 }
 
@@ -2709,6 +2712,29 @@ async fn a_held_line_is_not_among_the_last_lines_the_hearing_is_told_until_it_is
 }
 
 #[tokio::test]
+async fn the_packs_words_hold_no_line_and_over_the_agents_voice_are_not_kept() {
+  let talk = talking_and_telling().await;
+
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+  let heard = || json!({ "type": "part", "id": numbered(), "text": "Mhm, yeah.", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
+  let agreed = talk.posted(heard(), 0, &[]).await;
+
+  assert!(agreed["messageId"].is_i64(), "{agreed}");
+  assert_eq!(agreed["held"], json!([]));
+  assert_eq!(talk.answered_to(no_wait(), 0, None).await["held"], json!([{ "messageId": line }]));
+
+  let cut = json!({ "messageId": line, "seconds": 1.5 }).to_string();
+  let over = talk.posted(heard(), 0, &[("cut", cut)]).await;
+
+  assert_eq!(over["messageId"], Value::Null, "{over}");
+
+  talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
 async fn bare_agreement_and_passing_words_leave_the_held_lines_as_they_are() {
   let talk = talking_and_telling().await;
 
@@ -3655,5 +3681,58 @@ async fn a_line_held_as_its_talk_ends_stays_written_and_is_told_no_release() {
   assert!(!rows::is_deleted(talk.scratch.db(), ROOM, line).await.unwrap());
 
   talk.session.let_go();
+  talk.rests().await;
+}
+
+#[tokio::test]
+async fn an_answer_goes_out_in_the_language_last_surely_heard_in_its_talk() {
+  let talk = talking(answering(), speaking(), HELD, HELD).await;
+
+  *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+
+  let heard = |text: &str, language: &str, sure: bool| json!({ "type": "part", "id": numbered(), "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null, "language": language, "languageSure": sure });
+  let spoken_in = |words: &str| {
+    let briefed = talk.front.standing.voice.briefed().into_iter();
+
+    briefed.rev().find(|one| one.text == words).expect("a speech").language
+  };
+
+  talk.says(heard("Wie ist der Stand heute", "de", true), 0).await;
+  talk.says(heard("mumble mumble from afar", "fr", false), 0).await;
+  talk.rests().await;
+  talk.sends(LIVE, "speak", "Alles ist fertig.").await;
+  let korean: toml::Table =
+    include_str!("../fixtures/line-languages.toml").parse().expect("the fixture is TOML");
+  let finished = korean["finished"].as_str().expect("words");
+
+  talk.sends(LIVE, "speak", finished).await;
+
+  // The check of words before they are narrated hears the same talk.
+  let engine: &dyn SpeechEngine = talk.front.standing.voice.as_ref();
+  let unsaid = Unsaid {
+    agent: AGENT,
+    chat_id: Some(ROOM),
+    text: "Die Sicherung ist fertig.",
+    language: None,
+    said: None,
+    spoken: true,
+    voice: "voice-a",
+  };
+  worded(&talk.front.standing.receiver, engine, unsaid, &Draft::new(unsaid.text)).await;
+  let checked = talk.front.standing.voice.converted();
+  assert_eq!(checked.last().expect("a check").language.as_deref(), Some("de"));
+
+  assert_eq!(spoken_in("Alles ist fertig.").as_deref(), Some("de"));
+  // Neither the German heard nor the rooms' English is written in Hangul.
+  assert_eq!(spoken_in(finished), None);
+
+  // A guess the voice cannot sound is left out, the line going out all the same.
+  *talk.front.standing.voice.unsounded.lock().unwrap() = Some("de".to_owned());
+  talk.sends(LIVE, "speak", "Bis morgen.").await;
+
+  assert_eq!(spoken_in("Bis morgen."), None);
   talk.rests().await;
 }

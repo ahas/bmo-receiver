@@ -1,12 +1,17 @@
 # The plain sentence each fixed line falls back to where the web unit's language packs cannot render it
 # (docs/voiced-notices.md, 「Lines that stay fixed」), by the rooms' language and the line's code. `{name}` marks a
-# field of the line, filled in as words: a list as its members, a draw's result as its values. A code with no
-# sentence in the rooms' language is dropped, never sent as its code and fields. A line whose words differ by one of
+# field of the line, filled in as words: a list as its members, a draw's result as its values. In a language with
+# no sentences here the English one is translated and said, or said as it is where no translation comes; a code
+# with no English sentence either is dropped, never sent as its code and fields. A line whose words differ by one of
 # its fields takes, under `choices`, the sentence kept for that field's value, and its code's for any other value.
 
 # The codes said in these sentences first, the web unit asked only for a language that holds none: their words name
 # a moment by its time zone, which the packs do not. One whose `until` is known takes its sentence under `timed`.
 own = ["rest-begins", "rest-ends"]
+
+# How long a sentence's translation is waited for, in a language the policy holds no sentence for, before the line
+# is said in English, in milliseconds.
+translate_within_ms = 3000
 
 [timed.ko]
 rest-begins = "사용 한도에 걸려 {until}까지 답할 수 없어요. 한도가 풀리면 다시 답할게요."

@@ -137,7 +137,7 @@ is written.
   asked last where several wait. What is taken there is no round: it costs no run, wakes nobody, is taken during a
   rest too, and tells the queue's standing as moved, since the console reads the questions beside the queue.
 - **A choice settles it:** a line of one line naming exactly one of its options, by the option's number as it
-  stands or with the suffix the policy allows after it, or by a piece of text standing in that option alone.
+  stands or with a suffix a language pack allows after it, or by a piece of text standing in that option alone.
 - **Talk over it is a reply to an agent's words, and nothing else.** A line that chooses nothing is written onto
   the question as talk only where the owner sent it as a reply to a message an agent wrote in that chat, the
   message that put the question to him among them, and only where it carries words; bmo-job stops the question's

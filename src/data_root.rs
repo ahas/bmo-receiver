@@ -60,6 +60,11 @@ impl DataRoot {
     self.root.join("federation")
   }
 
+  /// The deployment's word settings (`crate::words`).
+  pub fn words(&self) -> PathBuf {
+    self.root.join("receiver").join("words.toml")
+  }
+
   /// The message-file store: the folder `BMO_COLLECT_DIR` names, the data root's own otherwise.
   pub fn collected(&self) -> PathBuf {
     moved(std::env::var_os("BMO_COLLECT_DIR")).unwrap_or_else(|| self.root.join("collected"))

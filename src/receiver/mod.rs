@@ -68,6 +68,7 @@ use crate::now_ms;
 use crate::roads::{Road, Roads};
 use crate::room_moves::elsewhere::Elsewhere;
 use crate::room_record::{Facing, RoomHolding, Says};
+use crate::words::Words;
 use commands::{CommandKind, OwnerCommand, parse_owner_command};
 use speech::{NotSaid, Speech};
 
@@ -485,7 +486,7 @@ pub trait Runner: Send + Sync {
 }
 
 /// The deployment's names, as the configuration gives them (docs/boundary-api.md, 「Configuration」).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Deployment {
   /// The owner, whose commands the receiver takes.
   pub owner_id: i64,
@@ -497,6 +498,8 @@ pub struct Deployment {
   pub infra_room: Option<i64>,
   /// The language the rooms are spoken in, which a fixed line is rendered in.
   pub language: String,
+  /// The words read in the languages the deployment has on.
+  pub words: Arc<Words>,
 }
 
 /// The units a receiver reaches: the chat services through their roads, the gate, the web unit, the agency whose
@@ -1686,7 +1689,8 @@ impl Receiver {
   pub async fn owner_command(&self, inbound: &Inbound, carries_file: bool) -> bool {
     self.speaks_as_admin(inbound.sender_id)
       && !carries_file
-      && parse_owner_command(&inbound.text, &self.addresses().await).is_some()
+      && parse_owner_command(&inbound.text, &self.addresses().await, &self.deployment.words.commands)
+        .is_some()
   }
 
   // The words a room calls the configured agent by, left off the front of an owner's command: read off its
@@ -1733,7 +1737,7 @@ impl Receiver {
     let is_owner = self.speaks_as_admin(inbound.sender_id);
     // A command is words the owner typed and nothing else; a caption under a file the owner sent is not one.
     let command = if is_owner && !context.carries_file {
-      parse_owner_command(said, &self.addresses().await)
+      parse_owner_command(said, &self.addresses().await, &self.deployment.words.commands)
     } else {
       None
     };

@@ -98,6 +98,9 @@ no room carries a tone layer.
 - **`drop-settings <key>…`** writes the configuration again without the named keys and tables, keeping the file as
   it stood beside it as `receiver.toml.before-drop`, and ends; a deployment runs it with the keys its release no
   longer reads.
+- **`adopt-words --deployed <link>`** writes the word settings `<data root>/receiver/words.toml` where there are
+  none, and ends: every language pack on where the link names a release, none otherwise. A deployment runs it
+  before its flip.
 - **`quiet`** says whether work stands under way that a restart of the receiver would cut, for the testbed's wait
   before a deployment's flip (`testbed.toml`, `quiet`): it names each piece of work that counts by what it is,
   never by a word of its name, however long it has run. It asks the agency for the runs still open and counts
@@ -516,14 +519,13 @@ the query, and with it the account as `Owner-Key`, offered once, answered with t
 `emotion?`, `plays`, `key?`, `askedBy`, for words said aloud while the agent holds a live talk in the room `talkAccount`, that talk's account, for an answer said aloud in such a talk in the engine's own voice `talk`, the talk's name, and `aheadOf`, the briefings of the lines held unsounded that it goes ahead of, and, where the agent's row also names `liveVoice`, `service` with that account as `Owner-Key`: a notice round's summary, a line's full reading or an answer said aloud
 (`speech`, with no `messageId` and keyed by its round and the send), its `text` the written words and its `spoken`
 the words the agent wrote and had checked, where it wrote any, so the engine converts the words of any
-other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` where the agent
-named one or its setting holds the words to one, and `alerts` where an agent `alert_agents` names says an answer aloud, each a `sound`
+other by code, and its `askedBy` the agent whose line it speaks, which the engine only keeps, `language` as `docs/voiced-notices.md`, 「The line's language」, tells it, and `alerts` where an agent `alert_agents` names says an answer aloud, each a `sound`
 and how many characters of the words said stand before it (`at`); `POST
 /spoken-conversions` with `text`, `spoken?`, the same `language` and `voiceName?` (left out where a `service` says the
 words), which the receiver asks for every `speak` and `brief` call before the line goes out and for every part of a
-text it words for the ear, reading `language`, `left` (each `written`) and `found` beside `spoken`, and which answers 422
-`spoken-needed`, `unconverted-run` or `unspoken-language` where the engine cannot say the line as given; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
-in, each briefing's `text` told against the briefing language and its `spoken` read where it has one; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
+text it words for the ear, reading `language`, `left` (each `written`, `unread` and `readings`) and `found` beside `spoken`, and which answers 422
+`unconverted-run` or `unspoken-language` where the engine cannot say the line as given; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
+in, each briefing's `text` told against the briefing language, its `spoken` and `language` read where it has them; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
 speech went out as; `POST /briefings/{briefingId}/stop`, a speech spoken over, given up or waited on past its bound; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
 the whole voice briefing is switched off, while a full reading a person asked for goes on, and with `chatId` and
@@ -637,8 +639,7 @@ Statements the receiver makes that a sibling's document does not yet match, each
   fixed API in the common format, each at the route `docs/api.md` states: every room's title and senders off
   `GET /rooms` (each `Room`'s `id`, `title` and `senders`); a room's kind off `GET /rooms/{roomId}/roads`;
   `GET /rooms/{roomId}/spoke-between?person=&from=&to=`; `GET /rooms/{roomId}/owner-spoke?person=&before=&windowMs=`;
-  the names people went under off `GET /people?ids=`, a page of `Person`, `id` and `name`; whether a text waits on
-  a happening off `POST /promise-readings` with `text`; an agent's own number off
+  the names people went under off `GET /people?ids=`, a page of `Person`, `id` and `name`; an agent's own number off
   `GET /rooms/{roomId}/own-number?agentName=`; and one stored message off
   `GET /rooms/{roomId}/messages/{messageId}`, a `Message` whose sender, name and moment are `senderId`,
   `senderName` and `sentAt`, 404 `not-found` where the receiver keeps none. The receiver

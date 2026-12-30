@@ -16,7 +16,6 @@ use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::receiver::{Context, Inbound, Room};
-use receiver_policy::commands::COMMANDS;
 use receiver_ports::agency::{Rest, RestKind};
 use receiver_ports::job::{Chosen, Moved, OpenQuestion, Talked};
 use receiver_ports::web::UserNode;
@@ -29,7 +28,7 @@ use crate::integration::common::helpers::{agent_room as room, inbound, screen_pi
 const WAKE: bmo_receiver::listings::Asked = bmo_receiver::listings::Asked::Wake;
 use crate::integration::common::units::{
   ADDRESS, AGENT, Handed, OWNER, OWNERS_ACCOUNT, StandInChat, Standing, owned_by, registration, standing,
-  woken,
+  woken, words,
 };
 
 /// The agent's number in the rooms of these tests.
@@ -148,9 +147,9 @@ fn asked(id: i64, talks: bool) -> OpenQuestion {
   }
 }
 
-// The owner's words naming the second option, with the suffix the policy allows after a number.
+// The owner's words naming the second option, with the suffix a pack allows after a number.
 fn choosing() -> String {
-  format!("2{}", COMMANDS.option_suffixes[0])
+  format!("2{}", words().commands.option_suffixes[0])
 }
 
 // The number of the agent's message in the owner's chat that a talk replies to.

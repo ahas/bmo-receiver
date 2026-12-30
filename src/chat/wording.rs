@@ -20,6 +20,7 @@ pub struct ToSay {
   pub agent: String,
   pub text: String,
   pub language: Option<Language>,
+  pub said: Option<String>,
   pub spoken: bool,
   pub voice: String,
 }
@@ -134,8 +135,10 @@ async fn kept_or_made(
 
   let unsaid = Unsaid {
     agent: &to_say.agent,
+    chat_id: Some(line.0),
     text: &to_say.text,
     language: to_say.language,
+    said: to_say.said.as_deref(),
     spoken: to_say.spoken,
     voice: &to_say.voice,
   };

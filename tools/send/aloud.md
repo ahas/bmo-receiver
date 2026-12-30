@@ -19,52 +19,42 @@ Words said aloud are heard once, with nothing to look at. Write them as a person
 ## Sending the words
 
 What you send is `text`, the written words, and where it is needed `spoken`, the words the voice says in place of
-`text`. The engine converts `text` by code before it speaks, and no model reads it afterwards. The conversion puts in the
-reading of every row of the voice name table (`BMO` is said as the name the owner's row gives it, not letter by
-letter), says a capital-letter abbreviation with no row by the names of its letters (`PR` as the letters P and R),
-and says figures, dates, times and units.
-Hangul words are never touched. A word no rule reads (an English word, a code, an address, a path) stays as written,
-and a Latin word left that way is read badly or not at all. You are the one who refines the reading, before the note
-goes out. These steps are for a Korean line; an English one is refined the same way, in English words.
+`text`. The engine converts `text` by code before it speaks, and no model reads it afterwards. The conversion puts in
+the reading of every row of the voice name table (`BMO` is said as the name the owner's row gives it, not letter by
+letter) and, in a language it has reading rules for, says abbreviations, figures, dates, times and units. A word no
+rule reads stays as written. You are the one who refines the reading, before the note goes out, the same way in every
+language:
 
 1. Write `text` for the eye, as you would write it in the room.
-2. Where `text` holds no Latin word, code, path or address, send no `spoken` unless it takes a hesitation.
+2. Where `text` holds no word the voice may not read (a foreign name, a code, an address, a path), send no `spoken`
+   unless it takes a hesitation.
 3. Where it holds one, and a memory tells you a way to see the conversion first, use that before you send, and send
-   no `spoken` where it leaves no word.
-4. Only where a word is left unread, write the whole line as `spoken`: those words in Korean sounds, and everything
-   else as the conversion says it, its figures, dates and abbreviations in words. Where you saw the converted line,
-   change only the unread words in it. Do not rewrite a Hangul word. `speak` checks `spoken` when it is called, and
-   a refusal names the word to mend.
+   no `spoken` where it leaves no word unread.
+4. Only where a word is left unread, write the whole line as `spoken`: those words as they sound, in the letters of
+   the line's language, and everything else as the conversion says it. Where you saw the converted line, change only
+   the unread words in it. `speak` checks `spoken` when it is called, and a refusal names the word to mend.
 
 A briefing, and a voice note outside a live talk, sent with no `spoken` while the conversion leaves a word the
 voice cannot read is refused, naming every such word. In a live talk such a line is said as the conversion made it,
 left words and all, so a line you did not look at is never refused for them there.
 
-### A language other than Korean or English
+### The line's language
 
-The voice engine has reading rules for Korean and English alone. In any other language, name `language`; a Latin-script
-line with none, German or French, is read as English.
+Name `language`, a tag such as `ja`, `zh-CN` or `de`, wherever the words are not in the language of the conversation.
+Left out, it is the one your voice messages are held to, else the one last heard in the live talk, else the room's,
+the last two only where the words are written in its letters; else the voice engine reads it off the words.
 
-- Where `text` holds no figures, item number, code, path or address, send `text` alone unless it takes a
-  hesitation.
-- Where it holds any, write the whole line in `spoken` as a speaker of that language says it, in that language's own
-  letters, every such part written out in words. No conversion needs a look first.
+    bmo use bmo/speak --json '{"chat": <chat id>, "language": "de", "text": "Die Sicherung ist fertig.",
+      "laughs": [], "cries": []}'
 
-    bmo use bmo/speak --json '{"chat": <chat id>, "language": "de", "text": "Job#12 ist fertig.",
-      "spoken": "Job Nummer zwölf ist fertig."}'
-    bmo use bmo/brief --json '{"chat": <chat id>, "kind": "full", "message": "412", "language": "de",
-      "text": "Job#12 ist fertig.", "spoken": "Job Nummer zwölf ist fertig."}'
-
-A line that still holds such a part is refused when it is sent, and the sentence names each one. A language the
-voice cannot sound is refused too.
+A language the voice cannot sound is refused.
 
 ### A voice held to a language
 
 Where your voice messages are held to one language and `text` is in it, nothing changes. Where `text` is in another,
 `spoken` is required: the whole line said in the voice language, which the voice says in place of `text` while the
 room still reads `text`. It is not held against `text` by the engine's check, and needs no look at the
-conversion first. In a voice language other than Korean or English, its figures and codes are written out as above;
-`language` is left out, the voice language being named for you.
+conversion first. `language` is left out, the voice language being named for you.
 
 ### A hesitation
 
@@ -83,12 +73,11 @@ at once, in the room `chat` names.
 - `text` (required): the written words, what the room reads of the note: plain sentences, no markup, no list, no
   link. Write names and numbers as you would write them for the eye; the voice engine's mechanical conversion reads
   them for the ear.
-- `spoken`: the words the voice says in place of `text`; default: none, said as the conversion makes them. In
-  Korean or English, only where the conversion left a word it could not read (see "Sending the words"); in
-  any other language, see "A language other than Korean or English". A line you truly hesitate over takes one too
-  (see "A hesitation").
-- `language`: the language the words are said in, as a tag such as `ja`, `zh-CN` or `de`; default: the language of
-  the words. Name it wherever that language is neither Korean nor English.
+- `spoken`: the words the voice says in place of `text`; default: none, said as the conversion makes them. Only
+  where the conversion left a word it could not read (see "Sending the words"). A line you truly hesitate over takes
+  one too (see "A hesitation").
+- `language`: the language the words are said in (see "The line's language"). Name it wherever it is not the
+  language of the conversation.
 - `emotion`: the one emotion the words are said with, of the set the voice lists; default: none, said plainly. Pass
   it only when the person asks for a feeling.
 - `alerts`: notification sounds heard inside the note. Leave it out unless your own instructions tell you to use it;
@@ -112,7 +101,7 @@ at once, in the room `chat` names.
 
 1. Call it: `bmo use bmo/speak --json '{"chat": <chat id>, "text": "<the written words>",
    "spoken": "<the spoken words>", "laughs": [], "cries": [], "emotion": "<one of the set>"}'`; leave `spoken` out where the
-   conversion left nothing and you do not hesitate, and add `language` for a language other than Korean or English.
+   conversion left nothing and you do not hesitate, and add `language` for a language other than the conversation's.
 2. The answer says the note went out, and under which message number. In a room whose own road is the record it comes as soon
    as the words stand: the sound joins the same message once made, and words that get no sound stay written. Do not
    send them again.
@@ -145,7 +134,6 @@ An answer with `isError: true` is a refusal; its text says why, and nothing went
 |---|---|
 | `the words do not hold ... as asIs names it` | Write each `asIs` phrase exactly as the words hold it, or drop it. |
 | `the words do not hold ... as laughs names it`, `... as cries names it` | Write each word exactly as the words hold it, or drop it. |
-| `... no reading rules, and the line holds what must be written out: ...` | Write the whole line in `spoken` as it sounds in that language, naming `language`, and call again. |
 | `no engine of the voice <name> can sound the language <tag>` | Answer in writing, and say plainly that your voice does not speak that language. |
 | `the spoken words hold ...`, `the spoken words do not say the written ...`, `the spoken words leave out the written word ...` | The engine's check refused your `spoken`; the sentence names the first word that failed. Write that word as the conversion says it or in the language's own letters, and call again. |
 | `what is said aloud here is in <language>, and `text` is not ...` | Keep `text`, and give in `spoken` the words to say in that language. |
@@ -185,10 +173,9 @@ to another room's supervisor.
 - `kind` (required): `summary` or `full`.
 - `message` (required): the line's number in the room, as a string of digits.
 - `text` (required): the words of the briefing, which the voice reads aloud where `spoken` is absent.
-- `spoken`: the words the voice says in place of `text`; default: none. In a language other than Korean or English,
-  see "Sending the words".
-- `language`: the language the words are said in, as a tag such as `ja`, `zh-CN` or `de`; default: the language of
-  the words. Name it wherever that language is neither Korean nor English.
+- `spoken`: the words the voice says in place of `text`; default: none, as "Sending the words" says.
+- `language`: the language the words are said in (see "The line's language"). Name it wherever it is not the
+  language of the conversation.
 - `title`: for a `summary`, or a `full` of a notice turn heard whole, one line saying what the briefing is about, in your own words for this briefing.
 - `emotion`: the one emotion the briefing is said with, one of `neutral`, `happy`, `sad`, `surprised`, `angry`,
   `sleepy`, `laughing`, `worried`, `hurt`, `straining`; omit it to be said plainly.
@@ -237,7 +224,6 @@ is kept.
 | Refusal | What to do |
 |---|---|
 | `what goes out here is written in <language> ...` | Write the sentence it names again in that language. A translation that was asked for or a quoted original goes in `asIs`. |
-| `... no reading rules, and the line holds what must be written out: ...` | Write the whole briefing in `spoken` as it sounds in that language, naming `language`, and call again. |
 | `the spoken words hold ...` and other sentences about the spoken words | Mend the word the sentence names, or write it in the language's own letters, and call again. |
 | `no engine of the voice <name> can sound the language <tag>` | Say plainly that your voice does not speak that language; no briefing is made. |
 | `the voice engine did not check the spoken words: ...` | Call again once; if it still fails, send `text` alone. |
