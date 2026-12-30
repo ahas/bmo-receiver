@@ -1521,6 +1521,7 @@ async fn a_persons_words_kept_at_once_with_the_agents_stay_theirs_as_the_agents_
     voice: None,
     line: None,
     files_follow: false,
+    aloud: false,
   };
   let receiver = front.receiver();
   let speech = receiver.speech();

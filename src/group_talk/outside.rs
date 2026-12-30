@@ -227,6 +227,7 @@ pub async fn carry(
     carried: Carried::words(&text),
     prefix: None,
     quoted_passage: None,
+    aloud: false,
   };
   let messengers = links::messengers(receiver, chat).await.unwrap_or_default();
 

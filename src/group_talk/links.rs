@@ -105,6 +105,7 @@ pub(super) async fn post(
     carried: Carried::words(&words),
     prefix: None,
     quoted_passage: None,
+    aloud: false,
   };
 
   let mut held_back = vec![];

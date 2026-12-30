@@ -621,6 +621,7 @@ async fn carry(
     line: None,
     // The files a send hands over are kept once the line stands.
     files_follow: !sent_files(&send, &[]).is_empty(),
+    aloud: false,
   };
   // A message whose sound is still to come is kept and carried on only once it has come or failed.
   let mut uncarried = None;
@@ -877,6 +878,12 @@ pub async fn deliver(receiver: &Receiver, delivery: &Delivery) -> Vec<ActCarriag
   let SaidBy::Agent { agent, .. } = &delivery.said_by else {
     return receiver.speech().deliver(delivery).await;
   };
+
+  // A line said aloud goes to no chat service, so there is no way of the agent's to settle on one.
+  if delivery.aloud {
+    return receiver.speech().deliver(delivery).await;
+  }
+
   let chat_id = delivery.chat_id;
   let listed = match providers::listed(receiver.db(), receiver.roads(), chat_id).await {
     Ok(listed) => listed.providers,
@@ -1076,6 +1083,7 @@ impl ReadyLine {
       voice: None,
       line: Some(&self.said_from),
       files_follow: false,
+      aloud: false,
     };
     let Some((key, request)) = &self.send else {
       return keep_and_copy(receiver, agent, &kept).await.map(Some);

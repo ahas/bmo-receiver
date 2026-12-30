@@ -198,7 +198,8 @@ pub(super) async fn said(
     unwoken(&message, &why);
   }
 
-  carried_after_keeping(receiver, &message, speaking.said_by, Carried::words_naming(text, mentions)).await;
+  carried_after_keeping(receiver, &message, speaking.said_by, Carried::words_naming(text, mentions), false)
+    .await;
 
   Ok(message_id)
 }
@@ -218,6 +219,7 @@ async fn carried(
   kept: &Inbound,
   said_by: SaidBy,
   carried: Carried,
+  aloud: bool,
 ) -> Result<(), Refusal> {
   let held = rows::message(receiver.db(), kept.chat_id, kept.message_id, &kept.via)
     .await
@@ -237,6 +239,7 @@ async fn carried(
     barred: vec![],
     carried,
     quoted_passage: kept.quoted_passage.clone(),
+    aloud,
   };
 
   receiver.speech().deliver(&delivery).await;
@@ -449,7 +452,8 @@ pub(super) async fn files_said(
 
   // The files go on to the room's other providers as one send of files, the way they were put in together.
   if let Some(files) = carried_files(receiver, chat_id, &standing).await {
-    carried_after_keeping(receiver, &kept, speaking.said_by, Carried::Files { files, caption }).await;
+    carried_after_keeping(receiver, &kept, speaking.said_by, Carried::Files { files, caption }, false)
+      .await;
   }
 
   answered(json!({ "id": kept.message_id, "sent": sent, "checking": [], "failed": turned_away }))
@@ -536,8 +540,9 @@ pub(super) async fn carried_after_keeping(
   kept: &Inbound,
   said_by: SaidBy,
   what: Carried,
+  aloud: bool,
 ) {
-  if let Err(why) = carried(receiver, kept, said_by, what).await {
+  if let Err(why) = carried(receiver, kept, said_by, what, aloud).await {
     eprintln!(
       "bmo-receiver: message {} in room {} is kept, and was not carried to the room's other providers: {}",
       kept.message_id, kept.chat_id, why.error
@@ -614,6 +619,7 @@ async fn say_voice(
         audio: audio.bytes,
         caption,
       },
+      false,
     )
     .await;
   }
@@ -837,6 +843,7 @@ pub async fn forward(
       },
       true => Carried::words(&words),
     },
+    aloud: false,
   };
 
   receiver.speech().deliver(&delivery).await;

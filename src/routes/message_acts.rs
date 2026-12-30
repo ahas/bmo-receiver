@@ -438,6 +438,7 @@ pub async fn sticker(
       carried: Carried::Send(ChatSend::Sticker(ChatSticker::Emoji {
         emoji: emoji.clone(),
       })),
+      aloud: false,
     };
 
     receiver.speech().deliver(&delivery).await;

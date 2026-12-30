@@ -876,6 +876,7 @@ pub async fn withdrawn(receiver: &Receiver, talk: &live::Talk, reply: &OutgoingR
     voice: None,
     line: None,
     files_follow: false,
+    aloud: false,
   };
 
   match receiver.speech().kept_uncarried(&line, Carried::words(&text)).await {

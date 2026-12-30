@@ -456,6 +456,7 @@ impl ChatReceiver for Receiver {
           standing: vec![said.via.clone()],
           barred: vec![],
           carried,
+          aloud: false,
         };
 
         self.speech().deliver(&delivery).await;
@@ -499,6 +500,7 @@ impl ChatReceiver for Receiver {
           files: patch.files.iter().map(file_item).collect(),
           caption: String::new(),
         },
+        aloud: false,
       };
 
       self.speech().deliver(&delivery).await;

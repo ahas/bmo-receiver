@@ -290,6 +290,7 @@ impl Sends {
       voice,
       line: None,
       files_follow: !sent_files(&request.send, &sent.missed).is_empty(),
+      aloud: false,
     };
     let speech = self.receiver.speech();
     let kept = speech.kept_uncarried(&line, Carried::Send(request.send.clone())).await;
@@ -522,6 +523,7 @@ impl Sends {
       standing: vec![Road::Record.key().to_owned()],
       barred: vec![],
       carried: Carried::Send(request.send.clone()),
+      aloud: false,
     };
 
     let left = LeftOut {

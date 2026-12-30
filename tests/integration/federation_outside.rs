@@ -127,37 +127,14 @@ async fn another_servers_person_joins_over_a_room_of_the_talks_own_and_each_line
   let words = "Ben, what is left to plant";
 
   bea.says(1, words).await;
-  until("its copy sent from there", || bea_chat.sent().len() == 1).await;
-
-  // The messenger hands this server the copy the other one carried, as soon as it can have it.
-  let number = r#"SELECT COALESCE(MAX("provider_message_id"), 0) AS "n" FROM "room_deliveries" WHERE "chat_id" = -900"#;
-  let number = until_told(&bea, number).await;
-  // The line or the number of its copy has come here: either is what a copy is known by.
-  let told =
-    format!(r#"SELECT count(*) AS "n" FROM "room_deliveries" WHERE "provider_message_id" = {number}"#);
-  let mut known = false;
-
-  for _ in 0..500 {
-    known = ann.on.receiver.group_talks().carried_far(ROOM) || counted(&ann.on, told.clone()).await != 0;
-
-    if known {
-      break;
-    }
-
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-  }
-
-  assert!(known);
-  let routes = handover::routes(ann.on.receiver.clone(), TOKEN);
-
-  assert_eq!(hand_message(&routes, ROOM, number, handed(words)).await, StatusCode::OK);
   until("the one called given the turn", || ann.carried(OTHER, words) == 1).await;
   ann.rests().await;
 
   assert_eq!(ann.transcribed(words).await, 1);
   assert_eq!(bea.transcribed(words).await, 1);
   assert_eq!(ann.carried(OTHER, words), 1);
-  assert_eq!(said(&ann_chat, words), 0);
+  bea.on.receiver.sends().done().await;
+  assert_eq!((said(&ann_chat, words), said(&bea_chat, words)), (0, 0));
 
   only_the_talk_s_answer_goes_into_its_room(&ann, &ann_chat, &bea).await;
   told_twice_and_both_known(&ann, &bea, words).await;

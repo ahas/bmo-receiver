@@ -476,7 +476,6 @@ pub struct GroupLane {
   pub patience_ms: u64,
   pub invite: String,
   pub invite_link: String,
-  pub guest_said: String,
   pub far_said: String,
 }
 

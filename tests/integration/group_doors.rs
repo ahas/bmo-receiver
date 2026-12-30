@@ -18,9 +18,14 @@ use crate::integration::common::queue::{TOKEN, post};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk, talk_ending};
 
-const ADDRESS: &str = "https://console.test";
+pub(crate) const ADDRESS: &str = "https://console.test";
 
-async fn invite(on: &Talk, open: &Value, account: i64, address: Option<&str>) -> (StatusCode, Value) {
+pub(crate) async fn invite(
+  on: &Talk,
+  open: &Value,
+  account: i64,
+  address: Option<&str>,
+) -> (StatusCode, Value) {
   let path = format!("/rooms/{ROOM}/group-talks/{}/invites", open["groupTalk"]["talkId"]);
 
   post(&on.front, &path, json!({ "account": account, "address": address })).await
@@ -49,13 +54,13 @@ async fn asked(on: &Talk, method: Method, path: &str, secret: &str, body: Value)
   (status, serde_json::from_slice(&answer).unwrap_or(Value::Null))
 }
 
-async fn sits(on: &Talk, token: &str, name: &str, secret: &str) -> (StatusCode, Value) {
+pub(crate) async fn sits(on: &Talk, token: &str, name: &str, secret: &str) -> (StatusCode, Value) {
   let path = format!("/talk-links/{token}/seats");
 
   asked(on, Method::POST, &path, secret, json!({ "name": name })).await
 }
 
-async fn says(on: &Talk, token: &str, guest: &Value, text: &str) -> (StatusCode, Value) {
+pub(crate) async fn says(on: &Talk, token: &str, guest: &Value, text: &str) -> (StatusCode, Value) {
   let part = |name: &str, value: &str| {
     format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
   };
@@ -78,7 +83,7 @@ async fn says(on: &Talk, token: &str, guest: &Value, text: &str) -> (StatusCode,
   (status, serde_json::from_slice(&answer).unwrap_or(Value::Null))
 }
 
-async fn link(on: &Talk, open: &Value, account: i64) -> (StatusCode, Value) {
+pub(crate) async fn link(on: &Talk, open: &Value, account: i64) -> (StatusCode, Value) {
   let path = format!("/rooms/{ROOM}/group-talks/{}/links", open["groupTalk"]["talkId"]);
 
   post(&on.front, &path, json!({ "account": account })).await

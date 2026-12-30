@@ -1098,6 +1098,7 @@ async fn shared(
     carried: Carried::words(words),
     prefix: None,
     quoted_passage: None,
+    aloud: false,
   };
   let carriage = outgoing.deliver(&delivery).await;
 

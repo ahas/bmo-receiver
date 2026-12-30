@@ -113,6 +113,8 @@ pub struct KeptLine<'a> {
   pub voice: Option<ChatVoice>,
   pub line: Option<&'a Value>,
   pub files_follow: bool,
+  /// Words said aloud in a live talk (`Delivery::aloud`).
+  pub aloud: bool,
 }
 
 /// What saying a line stands on: the database a record keeps it in, the deployment it speaks for, the units its
@@ -417,6 +419,7 @@ impl Speech {
       voice,
       line: None,
       files_follow: false,
+      aloud: false,
     };
 
     self.kept_carrying(&said, Carried::words(text)).await
@@ -440,6 +443,7 @@ impl Speech {
       voice: None,
       line,
       files_follow: false,
+      aloud: false,
     };
 
     self.kept_carrying(&said, Carried::words(text)).await
@@ -468,6 +472,7 @@ impl Speech {
       voice,
       line,
       files_follow,
+      aloud,
     } = *said;
     let roads = &self.units.roads;
     // The words are the speaking agent's: under its own number in the room, the room's road's or else the
@@ -536,6 +541,7 @@ impl Speech {
       standing,
       barred: vec![],
       carried,
+      aloud,
     };
 
     Ok(delivery)

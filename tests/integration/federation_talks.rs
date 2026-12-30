@@ -599,6 +599,7 @@ async fn a_supervisor_s_spoken_answer_reaches_the_other_servers_as_its_words() {
     carried: Carried::Send(send),
     prefix: None,
     quoted_passage: None,
+    aloud: false,
   };
 
   ann.on.receiver.speech().deliver(&delivery).await;

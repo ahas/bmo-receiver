@@ -239,6 +239,7 @@ async fn sending_a_message_again_sends_only_the_part_that_did_not_go() {
     },
     prefix: None,
     quoted_passage: None,
+    aloud: false,
   };
   let roads = stood.standing.receiver.roads();
   let took = providers::carry_to(stood.scratch.db(), roads, &again, "road-a", false).await;

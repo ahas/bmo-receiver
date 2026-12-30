@@ -381,12 +381,14 @@ pub struct Delivery {
   /// The part of the message answered that the words quote: a service that declares `quote` takes it as the quote of
   /// the answer, any other has it put before the words as a block quote (docs/api.md, 「Messages」).
   pub quoted_passage: Option<String>,
+  /// Words said aloud in a live talk: they go on to the talk's other servers alone, to no chat service.
+  pub aloud: bool,
 }
 
 impl Delivery {
   /// Whether what did not go is kept to be sent again: a console account's words said on this side.
   pub fn resendable(&self) -> bool {
-    matches!(self.said_by, SaidBy::Account { .. }) && self.said_here()
+    !self.aloud && matches!(self.said_by, SaidBy::Account { .. }) && self.said_here()
   }
 
   /// Whether the message was said on this side, standing on no chat service yet.
@@ -1330,7 +1332,7 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
   };
   let mut held_back = vec![];
 
-  if !listed.chosen && listed.providers.iter().all(|key| key == Road::Record.key()) {
+  if !delivery.aloud && !listed.chosen && listed.providers.iter().all(|key| key == Road::Record.key()) {
     match roads.record_alone(chat_id).await {
       Ok(true) => {}
       Ok(false) => {
@@ -1352,6 +1354,10 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
   }
 
   for key in still_to_carry(db, delivery, listed.providers).await {
+    if delivery.aloud && key != Road::Federation.key() {
+      continue;
+    }
+
     let took = carry_to(db, roads, delivery, &key, false).await;
 
     if took != Carriage::Carried {

@@ -457,7 +457,6 @@ silence_ms = 300
 patience_ms = 1200
 invite = "{name} invites you to the live talk."
 invite_link = "{name} invites you to the live talk: {url}"
-guest_said = "{name}, a guest in the live talk:"
 far_said = "{name}: {text}"
 
 # Where the agent's work stands, as `standing` answers it and the `[work]` lines word it.

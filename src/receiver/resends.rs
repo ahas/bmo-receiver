@@ -493,6 +493,7 @@ async fn tried(receiver: &Receiver, row: &Claimed, now: i64) -> Result<Left, Fau
     carried: kept.carried(&folder),
     prefix: None,
     quoted_passage: message.try_get("", "quoted_passage")?,
+    aloud: false,
   };
   let one = Try {
     key: row.key.clone(),

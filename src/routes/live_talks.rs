@@ -844,14 +844,16 @@ async fn said_again(
   }
 
   let carrying = receiver.clone();
+  let going = receiver.sends().going();
 
   tokio::spawn(async move {
+    let _going = going;
     let carried = Carried::Voice {
       audio: file.body(),
       caption: String::new(),
     };
 
-    carried_after_keeping(&carrying, &part, said_by, carried).await;
+    carried_after_keeping(&carrying, &part, said_by, carried, true).await;
   });
 
   Ok(message)
@@ -1129,22 +1131,18 @@ async fn taken(
   let carrying = receiver.clone();
   let said_by = talk.said_by.clone();
 
-  // A guest's voice goes out in the room's own, so the words beside it say whose it is.
-  let caption = receiver
-    .group_talks()
-    .seat_of(talk.room, &name)
-    .and_then(|seat| group_talk::links::sitting(&receiver, talk.room, seat))
-    .map(|(_, name)| fill_marks(&CHAT_ROUND.group_lane.guest_said, &[("name", &name)]))
-    .unwrap_or_default();
+  let going = receiver.sends().going();
 
   tokio::spawn(async move {
+    let _going = going;
     let carried = Carried::Voice {
       audio: file.body(),
-      caption,
+      caption: String::new(),
     };
 
-    carried_after_keeping(&carrying, &kept, said_by, carried).await;
+    carried_after_keeping(&carrying, &kept, said_by, carried, true).await;
   });
+
   let going = receiver.sends().going();
   let room = talk.room;
   let talk = talk.clone();

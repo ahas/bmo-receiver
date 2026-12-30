@@ -546,7 +546,8 @@ A voice print is made from a live talk alone, out of what a person said in it (t
   message's words as its caption; a picture whose file is no longer there leaves the copy with the words alone.
 - **An edit (`POST /edited`) changes the archived text in place and wakes nobody.**
 - **A message kept in a room goes to each of the room's other chat providers** (`docs/receiver.md`, 「A room's
-  chat providers」); a message read back from a room's past goes nowhere.
+  chat providers」); a message read back from a room's past goes nowhere, and what a person or a guest said
+  aloud in a live talk goes to no chat service.
 
 ## What an agent can send back
 

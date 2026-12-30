@@ -140,6 +140,7 @@ async fn a_document_sent_with_a_caption_reaches_the_other_server_with_its_words(
     voice: None,
     line: None,
     files_follow: false,
+    aloud: false,
   };
   host.receiver.speech().kept_carrying(&line, Carried::Send(album)).await.unwrap();
   host.delivers().await;

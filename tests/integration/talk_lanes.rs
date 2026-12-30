@@ -45,6 +45,7 @@ use crate::integration::common::units::{
 };
 use crate::integration::common::{Scratch, kept_private_to};
 
+mod outside;
 mod pauses;
 mod speech;
 
