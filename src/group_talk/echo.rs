@@ -72,7 +72,14 @@ impl Echoes {
     self.kept_from(to);
 
     match self.0.iter_mut().find(|said| said.seat.is_none() && said.line == message) {
-      Some(said) => said.to = to,
+      Some(said) => {
+        // A line noted before it sounded begins with its first sound.
+        if said.from == said.to {
+          said.from = from;
+        }
+
+        said.to = to;
+      }
       None => self.0.push_back(Said {
         seat: None,
         line: message,

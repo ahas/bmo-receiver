@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use receiver_policy::roads::ROADS;
 use receiver_ports::models::Verdict;
 
 use super::addressed::Exchange;
@@ -33,9 +34,12 @@ struct Aimed {
   pieces: Vec<i64>,
 }
 
+// A supervisor of the talk: the name its seat shows and the key it is known by, with what it is called where
+// another server told it.
 struct Voice {
   name: String,
-  agent: Designated,
+  key: String,
+  called: Option<Vec<String>>,
 }
 
 /// The words `seat`'s person said from `began` to `ended`, and the line of the talk they stopped. None where no line
@@ -77,25 +81,31 @@ async fn aimed(
     Some((line, kept_as, by, words, began, pieces))
   });
   let (line, kept_as, by, spoken, began, pieces) = found.flatten()?;
-  let listed = receiver.agents().await.ok();
   let mut voices = Vec::new();
 
   for held in state.seats.iter().filter(|seat| seat.sits()) {
     let Some(agent) = &held.agent else { continue };
-    let found = listed.as_ref().and_then(|listed| listed.agents.iter().find(|one| &one.name == agent));
-    let Some(found) = found else { continue };
+    let voice = Voice {
+      name: held.name.clone(),
+      key: agent.clone(),
+      called: None,
+    };
 
-    voices.push((held.id, held.name.clone(), Designated::of(found, "")));
+    voices.push((held.id, voice));
   }
 
   for one in far.iter().filter(|one| one.linked && one.theirs.agent.is_some()) {
-    let agent = Designated::called(one.key(), one.theirs.called.clone());
+    let voice = Voice {
+      name: one.theirs.name.clone(),
+      key: one.key(),
+      called: Some(one.theirs.called.clone()),
+    };
 
-    voices.push((one.seat, one.theirs.name.clone(), agent));
+    voices.push((one.seat, voice));
   }
 
-  let at = voices.iter().position(|(id, ..)| *id == by)?;
-  let mut voices: Vec<Voice> = voices.into_iter().map(|(_, name, agent)| Voice { name, agent }).collect();
+  let at = voices.iter().position(|(id, _)| *id == by)?;
+  let mut voices: Vec<Voice> = voices.into_iter().map(|(_, voice)| voice).collect();
   let speaker = voices.remove(at);
   let persons = state.people().map(|one| (one.id, one.name.clone())).chain(
     far
@@ -125,36 +135,49 @@ async fn aimed(
   })
 }
 
-// A call by name settles it; else the model judges, and where it cannot, only an exchange under way stops the line.
+// The words judged within `judge_wait_ms`; where they cannot be, only an exchange under way stops the line.
 async fn stops(receiver: &Receiver, room: i64, seat: u32, aimed: &Aimed) -> bool {
-  if aimed.speaker.agent.called_at(&aimed.said).is_some() {
-    return true;
-  }
-
-  if aimed.others.iter().any(|voice| voice.agent.called_at(&aimed.said).is_some()) {
-    return false;
-  }
-
-  let why = match &receiver.units().models {
-    Some(models) => {
-      let judged = async {
-        let asked = asked(receiver, room, aimed).await;
-
-        models.verdict(FEATURE, &policy().judge, &asked).await
-      };
-
-      match tokio::time::timeout(Duration::from_millis(policy().judge_wait_ms), judged).await {
-        Ok(Ok(verdict)) => return verdict == Verdict::Stop,
-        Ok(Err(why)) => why.to_string(),
-        Err(_) => "the judgement was not answered in time".to_owned(),
-      }
-    }
-    None => "the model gateway has no key here".to_owned(),
+  let wait = Duration::from_millis(policy().judge_wait_ms);
+  let why = match tokio::time::timeout(wait, judged(receiver, room, aimed)).await {
+    Ok(Ok(stops)) => return stops,
+    Ok(Err(why)) => why,
+    Err(_) => "the judgement was not answered in time".to_owned(),
   };
 
   eprintln!("chat {room}: whether words are meant for the line sounding was not judged: {why}");
 
   exchanging(receiver, room, seat, aimed).await
+}
+
+// A call by name settles it; else the model judges.
+async fn judged(receiver: &Receiver, room: i64, aimed: &Aimed) -> Result<bool, String> {
+  let listed = receiver.agents().await.map_err(|why| format!("the agents were not listed: {why}"))?;
+  let called = |voice: &Voice| {
+    let agent = match &voice.called {
+      Some(names) => Some(Designated::called(voice.key.clone(), names.clone())),
+      None => listed
+        .agents
+        .iter()
+        .find(|one| one.name == voice.key)
+        .map(|one| Designated::of(one, "")),
+    };
+
+    agent.is_some_and(|agent| agent.called_at(&aimed.said).is_some())
+  };
+
+  if called(&aimed.speaker) {
+    return Ok(true);
+  }
+
+  if aimed.others.iter().any(called) {
+    return Ok(false);
+  }
+
+  let models = receiver.units().models.as_ref().ok_or("the model gateway has no key here")?;
+  let asked = asked(receiver, room, aimed).await;
+  let verdict = models.verdict(FEATURE, &policy().judge, &asked).await.map_err(|why| why.to_string())?;
+
+  Ok(verdict == Verdict::Stop)
 }
 
 async fn exchanging(receiver: &Receiver, room: i64, seat: u32, aimed: &Aimed) -> bool {
@@ -170,7 +193,7 @@ async fn exchanging(receiver: &Receiver, room: i64, seat: u32, aimed: &Aimed) ->
     .as_ref()
     .map(|(agent, at)| Exchange { agent, at: *at })
     .is_some_and(|exchange| {
-      exchange.agent == aimed.speaker.agent.name && aimed.began - exchange.at <= policy().follow_ms
+      exchange.agent == aimed.speaker.key && aimed.began - exchange.at <= policy().follow_ms
     })
 }
 
@@ -193,7 +216,7 @@ async fn lines_before(receiver: &Receiver, room: i64, aimed: &Aimed) -> String {
     receiver.db(),
     r#"SELECT "message_id", "agent_name", "sender_name", "transcript", "text" FROM "messages"
        WHERE "chat_id" = $1 AND "deleted_at" IS NULL AND ("agent_name" IS NULL OR "kind" = $3)
-         AND "message_id" <> $4
+         AND "message_id" <> $4 AND COALESCE("transcript", "text") NOT IN ('', $6, $7)
          AND "rowid" > COALESCE((SELECT "rowid" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2 LIMIT 1), 0)
        ORDER BY "sent_at" DESC, "rowid" DESC LIMIT $5"#,
     vec![
@@ -202,6 +225,8 @@ async fn lines_before(receiver: &Receiver, room: i64, aimed: &Aimed) -> String {
       live::SAID.into(),
       aimed.kept_as.into(),
       (policy().judge_lines_before + aimed.pieces.len() as i64).into(),
+      ROADS.marks.voice.as_str().into(),
+      ROADS.marks.picture.as_str().into(),
     ],
   )
   .await
@@ -218,7 +243,7 @@ async fn lines_before(receiver: &Receiver, room: i64, aimed: &Aimed) -> String {
       let name = match agent {
         Some(agent) => std::iter::once(&aimed.speaker)
           .chain(&aimed.others)
-          .find(|voice| voice.agent.name == agent)
+          .find(|voice| voice.key == agent)
           .map_or(agent, |voice| voice.name.clone()),
         None => row.try_get("", "sender_name").ok()?,
       };

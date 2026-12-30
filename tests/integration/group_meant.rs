@@ -164,3 +164,17 @@ async fn with_no_judgement_only_the_one_in_an_exchange_with_the_speaker_stops_it
   stops(&listener).await;
   assert_eq!(talk.cut_of(follows).await["messageId"], 102);
 }
+
+#[tokio::test]
+async fn with_the_agents_unreadable_the_part_is_still_kept_and_no_model_is_asked() {
+  let (talk, mine, listener) = telling().await;
+  let stray = "which day is that";
+
+  models(&talk).answering(Verdict::Stop);
+  talk.front.standing.agency.going_down();
+  talk.part(&mine, 1, stray).await;
+  goes_on(&listener).await;
+  assert_eq!(talk.lines_saying(stray).await, 1);
+  assert_eq!(talk.cut_of(stray).await, Value::Null);
+  assert_eq!(models(&talk).asked(), []);
+}

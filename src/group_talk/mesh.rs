@@ -184,6 +184,8 @@ struct FarPlaying {
   words: String,
   since: Option<i64>,
   made_way: bool,
+  // How much of its sound has come since it last began.
+  sent_ms: i64,
 }
 
 /// A talk's share with other servers: nothing where its room is this server's alone.
@@ -826,6 +828,8 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
     let now = now_ms();
     let since = *playing.since.get_or_insert(now);
 
+    playing.sent_ms += millis as i64;
+
     group.echoes.line(
       echo_of(alias, playing.line),
       (alias, &playing.words),
@@ -1256,6 +1260,7 @@ fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, 
       words,
       since: None,
       made_way: false,
+      sent_ms: 0,
     });
   } else {
     group.mesh.playing = None;
@@ -1345,7 +1350,7 @@ pub(super) fn cut(
 
     group.mesh.note(&note);
 
-    let heard_ms = if playing.made_way { 0 } else { (began - since).max(0) };
+    let heard_ms = if playing.made_way { 0 } else { (began - since).clamp(0, playing.sent_ms) };
 
     Some(live::Cut {
       message_id: message?,

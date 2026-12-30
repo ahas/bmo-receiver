@@ -229,7 +229,7 @@ more that unit's token where the key is refused (「Configuration」), by the me
 attachment names, under the key alone (「The touch slot」, 「The speech slot」). Each unit is a port of the crate
 `receiver-ports`: a trait the receiver's code is written against and the HTTP client that answers it. A call is
 offered again where the connection was refused, every two seconds until the unit listens, since a refusal is the
-unit down or coming up; an alignment alone is offered once, its caller being able to do without it. A read or another call that changes nothing by being made twice (`GET`, `PUT`, `DELETE`)
+unit down or coming up; an alignment and a judgement alone are offered once, their callers being able to do without them. A read or another call that changes nothing by being made twice (`GET`, `PUT`, `DELETE`)
 is offered again the same way where its connection was cut before an answer came, as a unit stopping cuts it; a
 call that may have started work at a listener (`POST`, `PATCH`) is never offered again by the port, and the part
 that made it decides: a round's send is re-attached to (`docs/bmo-window.md`, 「Quiet instruction」). The port
