@@ -81,19 +81,6 @@ pub(super) async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
   heard
 }
 
-// The voice notes and the plain lines holding `words` the messenger was sent.
-fn posted(talk: &Talk, words: &str) -> (usize, usize) {
-  let sent = talk.chat.sent();
-  let voices = sent
-    .iter()
-    .filter(|one| matches!(&one.send, ChatSend::Voice { said, .. } if said == words));
-  let texts = sent
-    .iter()
-    .filter(|one| matches!(&one.send, ChatSend::Text { text, .. } if text.contains(words)));
-
-  (voices.count(), texts.count())
-}
-
 pub(super) fn seat_of(joined: &Value) -> u32 {
   u32::try_from(joined["seat"].as_u64().unwrap()).unwrap()
 }
