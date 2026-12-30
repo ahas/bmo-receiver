@@ -342,3 +342,35 @@ async fn what_was_heard_meanwhile_is_told_in_one_note_under_the_next_part() {
 
   assert!(summary.contains("breathing × 4"), "{summary}");
 }
+
+#[tokio::test]
+async fn an_unfinished_sentence_followed_by_two_sounds_is_told_its_quiet_once() {
+  let talk = Talking::listening().await;
+  let half = json!({ "type": "part", "id": numbered(), "text": "could you put the", "from": 0, "to": 24_000,
+    "more": true, "wordsSure": true, "timings": {}, "speaker": null });
+
+  talk.says(half, 0).await;
+  talk.reaches("could you put the").await;
+  talk.rests().await;
+
+  let first = talk.says(made_up(true, 1_500), 0).await;
+
+  talk.rests().await;
+
+  let second = talk.says(made_up(true, 1_500), 0).await;
+
+  assert!(talk.woke_nobody(second).await);
+
+  let before = sent(&talk).0;
+
+  assert!(talk.quiet(second).await);
+  talk.rests().await;
+  told(&talk, &format!("stayed quiet since message {first},"));
+  assert_eq!(sent(&talk).0, before + 1);
+
+  let third = talk.says(made_up(true, 1_500), 0).await;
+
+  assert!(!talk.quiet(third).await);
+  talk.rests().await;
+  assert_eq!(sent(&talk).0, before + 1);
+}
