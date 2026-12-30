@@ -73,6 +73,7 @@ pub struct StandInSession {
   // The words a send's prompt holds that have it refused once, as a session not ready to take one answers.
   pub unready: Mutex<Option<String>>,
   // The words a send's prompt holds that end it as a run whose program died.
+  breaking: Mutex<Option<String>>,
   failing: Mutex<Option<String>>,
   // Whether a send asked while another works is refused as the agency refuses a session in a send, and how many
   // were refused so.
@@ -124,6 +125,7 @@ impl StandInSession {
       hide_situation: Mutex::new(true),
       refusing: Mutex::default(),
       unready: Mutex::default(),
+      breaking: Mutex::default(),
       failing: Mutex::default(),
       busy: Mutex::default(),
       refused: Mutex::default(),
@@ -172,6 +174,12 @@ impl StandInSession {
   /// A send whose prompt holds `words` is refused, kept out of `prompts`.
   pub fn refusing(self, words: &str) -> Self {
     *self.refusing.lock().unwrap() = Some(words.to_owned());
+    self
+  }
+
+  /// A send whose prompt holds `words` starts and then answers an error, its run never ended.
+  pub fn breaking(self, words: &str) -> Self {
+    *self.breaking.lock().unwrap() = Some(words.to_owned());
     self
   }
 
@@ -527,6 +535,23 @@ impl StandInSession {
 
       if holds {
         self.let_go.notified().await;
+      }
+
+      let breaks = self
+        .breaking
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|words| send.prompt.contains(words.as_str()));
+
+      if breaks {
+        *self.working.lock().unwrap() = false;
+
+        return Err(receiver_ports::PortFailure::Answered {
+          url: format!("http://agency.invalid/sessions/{}/messages", self.id),
+          status: 500,
+          answer: None,
+        });
       }
 
       if let Some(act) = self.acting.lock().unwrap().as_ref() {

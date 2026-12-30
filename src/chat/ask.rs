@@ -696,24 +696,34 @@ impl Carry {
 
   pub async fn carries(&self, asking: &Asking, held: &Held, follower: &Follower) -> Result<Reply, Failure> {
     let mut refused = false;
-    let carried = self.carried(asking, held, follower, &mut refused).await;
-
-    let Some(room) = Lane::of_key(&held.lane).live_room().filter(|_| refused) else {
-      return carried;
-    };
+    let mut reached = false;
+    let mut carried = self.carried(asking, held, follower, &mut refused, &mut reached).await;
 
     // The talk's kept session is started again and the send made once more on what the start answers.
-    self.receiver.talk_lanes().forget_session(room, &agent_of(&held.lane));
-    self.carried(asking, held, follower, &mut false).await
+    if let Some(room) = Lane::of_key(&held.lane).live_room().filter(|_| refused) {
+      self.receiver.talk_lanes().forget_session(room, &agent_of(&held.lane));
+      carried = self.carried(asking, held, follower, &mut false, &mut reached).await;
+    }
+
+    // However it ends, a send the session took leaves it work to hand over.
+    if reached {
+      let room = Lane::of_key(&held.lane).kept_room(asking.chat_id);
+
+      handoff::sent(&self.receiver, &held.lane, room).await;
+    }
+
+    carried
   }
 
-  // `unready_session` is set where the send was refused before it began for a session not ready to take one.
+  // `unready_session` is set where the send was refused before it began for a session not ready to take one,
+  // `reached` where the session took it.
   async fn carried(
     &self,
     asking: &Asking,
     held: &Held,
     follower: &Follower,
     unready_session: &mut bool,
+    reached: &mut bool,
   ) -> Result<Reply, Failure> {
     let receiver = &self.receiver;
     let agency = receiver.units().agency.clone();
@@ -943,6 +953,7 @@ impl Carry {
               // A run named before the refusal was the other one.
               follower.unnamed().await;
               carrying = None;
+              *reached = false;
               sending = send.clone().map(|send| send_apart(agency.clone(), send));
               sent_done = sending.is_none();
             }
@@ -1026,6 +1037,7 @@ impl Carry {
       {
         follower.carried_by(&session.id, &run, followed.run_mark()).await;
         carrying = Some(run);
+        *reached = true;
       }
 
       if ended.is_some() {
@@ -1130,6 +1142,8 @@ impl Carry {
           .and_then(|delivery| serde_json::from_value(delivery.clone()).ok())
       })
       .unwrap_or(Delivery::Delivered);
+
+    *reached |= delivered == Delivery::Delivered;
 
     if let Some(room) = Lane::of_key(agent).live_room() {
       receiver.talk_lanes().entered(room, &agent_of(agent));
@@ -1409,7 +1423,6 @@ impl Carry {
 
     if delivered == Delivery::Delivered {
       let _ = remember_room(receiver, &session.id, chat_id).await;
-      handoff::sent(receiver, agent, Lane::of_key(agent).kept_room(chat_id)).await;
 
       // A send whose program compacted the session inside it left what it was handed, and what the session held
       // before, as a summary alone: the record of what it holds is let go as after a fold, so the next send hands

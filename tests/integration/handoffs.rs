@@ -937,6 +937,41 @@ async fn a_handoff_kept_while_a_send_was_out_does_not_stand_for_the_work_that_se
   assert_eq!(session.prompts().len(), 3, "the used session is asked again: {:#?}", session.prompts());
 }
 
+#[tokio::test]
+async fn a_session_cut_at_its_work_is_asked_for_its_handoff_though_one_was_kept() {
+  let session = Arc::new(
+    StandInSession::new("agent-a@agent", "unused")
+      .acting(writing_handoff(NOTE))
+      .holding_send(1)
+      .breaking("what is new"),
+  );
+  let (scratch, _data, standing, runner) = stood_handing(session.clone()).await;
+
+  standing
+    .receiver
+    .message(&worded(1, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until_that("the round's send", || session.working()).await;
+
+  let (status, body) = asked_handoff(&standing).await.unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  session.let_go();
+  until_sends(&runner, &session, 2).await;
+
+  let asked = session.prompts().len();
+
+  settings::set(scratch.db(), &format!("{AGENT}_last_handoff"), r#"{"at":0,"times":1}"#)
+    .await
+    .unwrap();
+
+  let (status, body) = asked_handoff(&standing).await.unwrap();
+
+  assert_eq!(status, StatusCode::OK, "{body}");
+  assert_eq!(session.prompts().len(), asked + 1, "{:#?}", session.prompts());
+}
+
 // A say the agent's session asks into a room, as the send of it that began at `began` asks.
 async fn say_from(
   receiver: &bmo_receiver::receiver::Receiver,
