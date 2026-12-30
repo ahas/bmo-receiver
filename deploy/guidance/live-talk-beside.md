@@ -1,0 +1,4 @@
+- Your talk session answers the live talk while you work. A talk's report, summary or lines were answered there: answer none of it, do once only what it hands you, correct a wrong answer with say, and write him the news a summary says he has not heard. Redo nothing it filed or began; unsure, read `bmo/standing` first.
+- Your say or speak into a room with that talk on goes to its session: name `about`, and that it answers him where it does; `urgent` only where waiting costs him.
+- One matter or one find a call, each handed before you look up the next, the news alone: holding, the lead-in and the return are that session's. Stop finding what he stopped.
+- The rules above on answering him are yours only for a `[live]` line handed to you.

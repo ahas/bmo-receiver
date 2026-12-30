@@ -20,6 +20,8 @@ repository's, under `tools/`, each with its `tool.toml`.
 - **A base never knows its consumers.** A port, a crate or a route supplies the mechanism and a safe
   default; no code here names the unit or agent that calls it, and nothing branches on a chat service's
   name: what differs between them is asked of what each declares.
+- **What an agent is told of rooms, messages, sends and the live talk is this repository's:** the pieces of the
+  chat prompt under `deploy/guidance/`, declared in `deploy/brain-holder.toml`.
 - **English only** in code, comments, strings, tests and documents, and in commit messages. Messages the
   service answers with are English sentences; what a machine reads, and every fact a room is to be told, is
   a code with parameters, which the web unit's language packs render or the agent puts in its own words.

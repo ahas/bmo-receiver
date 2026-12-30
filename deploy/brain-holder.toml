@@ -8,3 +8,79 @@ type = "tip"
 situations = ["talk to another supervisor, or add a chat room"]
 always = true
 text = "Check bmo/room_list first; open a room with room_open only where none is shared, and room_add only on the owner's word."
+
+# This service's share of the chat prompt: each piece stands where the composer's place of the name `part` is,
+# among other holders' pieces by `order`. A piece with `when` stands only for a session of that part in a live talk.
+
+[[prompt]]
+key = "receiver.lines"
+line = "chat"
+part = "lines"
+order = 10
+file = "guidance/chat-lines.md"
+
+[[prompt]]
+key = "receiver.self"
+line = "chat"
+part = "self"
+order = 10
+file = "guidance/chat-self.md"
+
+[[prompt]]
+key = "receiver.answering"
+line = "chat"
+part = "answering"
+order = 10
+file = "guidance/chat-answering.md"
+
+[[prompt]]
+key = "receiver.rooms"
+line = "chat"
+part = "rooms"
+order = 10
+file = "guidance/chat-rooms.md"
+
+[[prompt]]
+key = "receiver.tags"
+line = "chat"
+part = "tags"
+order = 60
+file = "guidance/chat-tags.md"
+
+[[prompt]]
+key = "receiver.hands"
+line = "chat"
+part = "hands"
+order = 10
+file = "guidance/chat-hands.md"
+
+[[prompt]]
+key = "receiver.talk"
+line = "chat"
+part = "talk"
+order = 10
+file = "guidance/live-talk.md"
+
+[[prompt]]
+key = "receiver.talk-apart"
+line = "chat"
+part = "talk"
+order = 20
+when = ["talk-apart"]
+file = "guidance/live-talk-apart.md"
+
+[[prompt]]
+key = "receiver.talk-working"
+line = "chat"
+part = "talk"
+order = 20
+when = ["talk-working"]
+file = "guidance/live-talk-working.md"
+
+[[prompt]]
+key = "receiver.talk-beside"
+line = "chat"
+part = "talk"
+order = 20
+when = ["talk-beside"]
+file = "guidance/live-talk-beside.md"
