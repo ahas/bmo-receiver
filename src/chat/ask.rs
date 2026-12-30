@@ -303,6 +303,16 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
   true
 }
 
+// The other run holding the session waited out, unless its end was heard already; a room left meanwhile ends the
+// send.
+async fn outwaited(followed: &mut Followed, ended: bool, follower: &Follower) -> Result<(), Failure> {
+  if !ended {
+    other_run_ended(followed).await?;
+  }
+
+  follower.stays()
+}
+
 /// The end of the send holding the session, heard on the round's stream while its own send was refused; a
 /// re-attachment that finds no run named ends the wait as well, and the send made again tells whether the session
 /// is free.
@@ -908,11 +918,8 @@ impl Carry {
               )));
             }
             Step::Unnamed => {
-              if sent_done && follower.leaving() {
-                return Err(Failure::Stopped);
-              }
-
               if sent_done && let Some(send) = send.clone() {
+                follower.stays()?;
                 println!("session {}: its send was never named, so it is sent again under its key", session.id);
 
                 sending = Some(send_apart(agency.clone(), send));
@@ -947,13 +954,7 @@ impl Carry {
                 session.id
               );
 
-              if early.take().is_none() {
-                other_run_ended(&mut followed).await?;
-              }
-
-              if follower.leaving() {
-                return Err(Failure::Stopped);
-              }
+              outwaited(&mut followed, early.take().is_some(), follower).await?;
 
               let past = followed.mark().or(mark);
 
@@ -1025,8 +1026,7 @@ impl Carry {
           false
         }
         _ = look.tick() => {
-          follower.stop_if_left();
-          follower.look_at_members();
+          follower.watch_for_leaving();
 
           match followed.run() {
             Some(_) if pushing.is_none() => {

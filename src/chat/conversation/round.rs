@@ -421,6 +421,25 @@ impl Conversations {
   }
 
   // The round from its carry to whatever it ends in.
+  // A round's send carried, unless the agent has left the room already, and the last ask to stop it waited for.
+  async fn carried_unless_left(
+    &self,
+    chat_id: i64,
+    follower: &Follower,
+    send: impl Future<Output = Result<Reply, Failure>>,
+  ) -> (Result<Reply, Failure>, Option<Carried>) {
+    let asked = match follower.leaving() {
+      true => Err(Failure::Stopped),
+      false => send.await,
+    };
+    let asked = self.ended_in(chat_id, asked);
+    let carried = follower.finish();
+
+    self.stop_answered(chat_id).await;
+
+    (asked, carried)
+  }
+
   pub(super) async fn see_answered(
     &self,
     chat_id: i64,
@@ -448,14 +467,8 @@ impl Conversations {
     let mut log = crate::chat::round_log::Log::new(&receiver, round, chat_id, self.agent());
 
     let voiced = self.voiced_in_talk(chat_id);
-    let asked = match follower.leaving() {
-      true => Err(Failure::Stopped),
-      false => self.0.carrying.carry(&asking, &held, &follower).await,
-    };
-    let asked = self.ended_in(chat_id, asked);
-    let carried = follower.finish();
-
-    self.stop_answered(chat_id).await;
+    let send = self.0.carrying.carry(&asking, &held, &follower);
+    let (asked, carried) = self.carried_unless_left(chat_id, &follower, send).await;
 
     if self.answers_talk(chat_id) {
       let pushed = carried
@@ -820,14 +833,8 @@ impl Conversations {
   ) -> Result<Reply, Failure> {
     let chat_id = asking.chat_id;
     let follower = Follower::new(self, chat_id);
-    let asked = match follower.leaving() {
-      true => Err(Failure::Stopped),
-      false => rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower)).await,
-    };
-    let asked = self.ended_in(chat_id, asked);
-    let carried = follower.finish();
-
-    self.stop_answered(chat_id).await;
+    let send = rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower));
+    let (asked, carried) = self.carried_unless_left(chat_id, &follower, send).await;
 
     if let Some(carried) = carried {
       self.settle_quiet(chat_id, &round, carried, asked.as_ref().err()).await;

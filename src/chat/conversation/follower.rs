@@ -299,6 +299,20 @@ impl Follower {
     self.conversations.leaving(self.chat_id)
   }
 
+  /// Fails the send as stopped where the agent has left its room.
+  pub fn stays(&self) -> Result<(), Failure> {
+    match self.leaving() {
+      true => Err(Failure::Stopped),
+      false => Ok(()),
+    }
+  }
+
+  /// A look, while the send is followed, for the agent having left its room.
+  pub fn watch_for_leaving(&self) {
+    self.stop_if_left();
+    self.look_at_members();
+  }
+
   /// The run carrying the round asked to stop, where the agent has left the room and a run is named.
   pub fn stop_if_left(&self) {
     if self.run().is_some() {
@@ -307,7 +321,7 @@ impl Follower {
   }
 
   /// The room's members looked at beside the round, one look at a time, so a leaving no line tells of stops it.
-  pub fn look_at_members(&self) {
+  fn look_at_members(&self) {
     let mut looking = self.looking.lock().unwrap_or_else(PoisonError::into_inner);
 
     if looking.as_ref().is_some_and(|look| !look.is_finished()) {
