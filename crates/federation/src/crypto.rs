@@ -60,7 +60,7 @@ pub struct Sealed {
 /// What a sealed room key is for, so that a box moved elsewhere does not open.
 #[derive(Serialize)]
 #[serde(tag = "use", rename_all = "snake_case")]
-enum Use<'a> {
+pub(crate) enum Use<'a> {
   Epoch {
     room: RoomId,
     server: &'a ServerName,
@@ -70,6 +70,12 @@ enum Use<'a> {
     room: RoomId,
     server: &'a ServerName,
     epoch: EventId,
+  },
+  Talk {
+    room: RoomId,
+    from: &'a ServerName,
+    server: &'a ServerName,
+    servers: &'a BTreeSet<ServerName>,
   },
 }
 
@@ -90,7 +96,7 @@ fn box_cipher(
   Ok(ChaCha20Poly1305::new(&key.into()))
 }
 
-fn seal(
+pub(crate) fn seal(
   recipient: &SealingKey,
   used: &Use<'_>,
   key: &RoomKey,
@@ -112,7 +118,7 @@ fn seal(
   })
 }
 
-fn unseal(secret: &ServerSecret, used: &Use<'_>, sealed: &Sealed) -> Result<RoomKey, Error> {
+pub(crate) fn unseal(secret: &ServerSecret, used: &Use<'_>, sealed: &Sealed) -> Result<RoomKey, Error> {
   let shared = secret.exchange(&sealed.ephemeral);
   let payload = Payload {
     msg: &sealed.ciphertext.0,

@@ -35,6 +35,7 @@ pub(crate) enum Purpose {
   Rotation,
   Invite,
   Request,
+  TalkKey,
 }
 
 impl Purpose {
@@ -46,6 +47,7 @@ impl Purpose {
       Self::Rotation => "key-rotation",
       Self::Invite => "invite",
       Self::Request => "request",
+      Self::TalkKey => "talk-key",
     };
     let mut message = format!("bmo-federation/{tag}\0").into_bytes();
     message.extend(canonical::to_vec(value)?);

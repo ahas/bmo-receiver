@@ -11,6 +11,7 @@ pub mod permissions;
 pub mod resolve;
 pub mod settings;
 pub mod state;
+pub mod talk;
 pub mod tokens;
 
 use thiserror::Error;

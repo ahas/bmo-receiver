@@ -10,4 +10,5 @@ mod keys;
 mod resolve;
 mod room;
 mod succession;
+mod talk;
 mod tokens;
