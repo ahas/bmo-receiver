@@ -267,6 +267,11 @@ impl Lanes {
     self.held().lanes.keys().any(|(of, _)| *of == room)
   }
 
+  /// Whether a talk that is no seat in a talk of several stands in the room.
+  pub fn stands_alone(&self, room: i64) -> bool {
+    self.held().lanes.iter().any(|((of, _), apart)| *of == room && !apart.grouped)
+  }
+
   /// The rooms whose talk was let go and may still come back.
   pub fn awaited_rooms(&self) -> Vec<i64> {
     let held = self.held();

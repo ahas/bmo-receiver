@@ -1041,7 +1041,7 @@ A guest's routes are a console's own, relayed for someone with no account. The s
   opened or restarted as `window.opened`, a room's window for an agent closed as `window.closed`, carrying the room,
   the agent and the moment it closed, a verdict the receiver wrote of a round as `judgement.created`, carrying the
   room, the message it stands under or null, the stage, the verdict and its detail, a room whose registration was
-  removed as `room.deleted`, a room whose messages and files were cleared as `room-cleared`, carrying `chatId`, a room that is another one now as `room-moved`, carrying `chatId`, the number it was
+  removed as `room.deleted`, a room whose messages and files were cleared as `room-cleared`, carrying `chatId`, a talk of several that opened or ended in a room as `group-talk`, carrying `chatId`, a room that is another one now as `room-moved`, carrying `chatId`, the number it was
   under, and `toRoomId`, the one it is, an act the record kept on a message, a reaction, a pin, an edit or a delete, or a
   chat service's new read count of it, as `message.changed`, carrying the room and the message, the picture
   whenever it changes as `live.changed`, a typing mark as `typing` and a presence as `presence` (「Typing and

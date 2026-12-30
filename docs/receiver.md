@@ -934,7 +934,7 @@ and `external` otherwise.
   it begins, moves, sends and ends, each of these under the round's `speaker` (`docs/api.md`, 「Events and the live
   board」), a room whose
   registration was removed as `room-removed` with its
-  number, a room cleared of its messages as `room-cleared` with its number, a room that is another one now as `room-moved` with the number it was under and the one it is, the picture whenever it
+  number, a room cleared of its messages as `room-cleared` with its number, a talk of several that opened or ended as `group-talk` with its room's number, a room that is another one now as `room-moved` with the number it was under and the one it is, the picture whenever it
   changes, a typing mark and a presence as `typing` and `presence` (「Typing and presence」 below), and what
   `POST /events` says (a message or a briefing checked against the archive first, the profile pictures a chat
   service took).

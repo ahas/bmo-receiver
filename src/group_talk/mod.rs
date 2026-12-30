@@ -32,7 +32,7 @@ use crate::receiver::wake::agents::{self, Designated};
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::roads::Federated;
 use crate::roads::providers::{Carried, Delivery, SaidBy};
-use crate::{Fault, accounts, all, audience, now_ms, one, run};
+use crate::{Fault, accounts, all, audience, events, now_ms, one, run};
 
 pub use echo::{of_a_line, repeats};
 pub use mesh::Far;
@@ -472,6 +472,7 @@ pub async fn start(receiver: &Receiver, room: i64, account: i64, name: &str) -> 
     }
   };
 
+  receiver.news().publish(&events::group_talk(room));
   idle_watch(receiver.clone(), room, state.id);
   mesh::opened(receiver, room).await?;
 
@@ -488,7 +489,8 @@ pub async fn seatable(
   room: i64,
   account: i64,
 ) -> Result<(Vec<Designated>, Vec<Absent>), Refused> {
-  if receiver.talk_lanes().stands(room) || receiver.live_talks().held_in(room) {
+  // A seat of an ended talk still winding down holds no room: the next talk takes its lane up again.
+  if receiver.talk_lanes().stands_alone(room) || receiver.live_talks().held_in(room) {
     return Err(Refused::TalkStanding);
   }
 
@@ -859,7 +861,7 @@ async fn go(receiver: &Receiver, room: i64, seat: u32, lost: bool) -> Result<(),
 // The seat left once `away` passes with no return, and the talk over once `grace` passes with no person in it.
 fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Duration) {
   let groups = receiver.group_talks().clone();
-  let Some(leaving) = groups.with(room, |group| {
+  let Some((talk, leaving)) = groups.with(room, |group| {
     if !away.is_zero() {
       group.away.insert(seat);
     }
@@ -867,7 +869,7 @@ fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Durati
     let count = group.leaving.entry(seat).or_default();
 
     *count += 1;
-    *count
+    (group.state.id, *count)
   }) else {
     return;
   };
@@ -877,7 +879,9 @@ fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Durati
     tokio::time::sleep(away).await;
 
     let _changing = groups.changing.lock().await;
-    let still = groups.with(room, |group| group.leaving.get(&seat) == Some(&leaving));
+    // Seat numbers and leaving counts start anew with each talk.
+    let still =
+      groups.with(room, |group| group.state.id == talk && group.leaving.get(&seat) == Some(&leaving));
 
     if still != Some(true) {
       return;
@@ -893,7 +897,7 @@ fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Durati
     tokio::time::sleep(grace).await;
 
     let _changing = groups.changing.lock().await;
-    let over = groups.with(room, |group| group.state.hosts().next().is_none());
+    let over = groups.with(room, |group| group.state.id == talk && group.state.hosts().next().is_none());
 
     if over == Some(true)
       && let Err(why) = ended(&receiver, room).await
@@ -956,7 +960,6 @@ async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
   }
 
   group.mesh.close();
-  crate::federation::store::unbind(receiver.db(), room).await?;
 
   for seat in &group.state.seats {
     match &seat.agent {
@@ -965,6 +968,9 @@ async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
     }
   }
 
+  // Told before anything is written, as the talk is over even where a write fails.
+  receiver.news().publish(&events::group_talk(room));
+  crate::federation::store::unbind(receiver.db(), room).await?;
   run(
     receiver.db(),
     r#"UPDATE "group_talks" SET "ended_at" = $2 WHERE "id" = $1"#,

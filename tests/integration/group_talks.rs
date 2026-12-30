@@ -25,7 +25,7 @@ use crate::integration::common::helpers::{said_in, timings, until};
 use crate::integration::common::queue::{Front, TOKEN, front_of, get, post, put};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
-  AGENT, OWNERS_ACCOUNT, StandInChat, StandInWeb, deployment, registration, unrun, woken,
+  AGENT, Heard, OWNERS_ACCOUNT, StandInChat, StandInWeb, deployment, registration, unrun, woken,
 };
 
 pub const ROOM: i64 = -700;
@@ -43,6 +43,7 @@ pub struct Talk {
   pub runner: Runner,
   pub chat: Arc<StandInChat>,
   pub web: Arc<StandInWeb>,
+  pub heard: Arc<Heard>,
 }
 
 // A shared room of two accounts, each with one supervisor answering there and able to talk.
@@ -60,6 +61,10 @@ async fn talk_idle(ask: Duration, idle: Duration) -> Talk {
 }
 
 async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
+  talk_away(ask, grace, grace, idle).await
+}
+
+async fn talk_away(ask: Duration, away: Duration, grace: Duration, idle: Duration) -> Talk {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -69,7 +74,11 @@ async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
   let mut standing =
     woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat.clone()], deployment()));
 
-  standing.receiver = standing.receiver.keeping_talks_for(grace, idle).asking_after(ask);
+  standing.receiver = standing
+    .receiver
+    .keeping_talks_for(grace, idle)
+    .keeping_lost_talks_for(away)
+    .asking_after(ask);
 
   let receiver = standing.receiver.clone();
   let session = Arc::new(StandInSession::new(AGENT, "ready"));
@@ -109,6 +118,7 @@ async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
 
   Talk {
     web: standing.web.clone(),
+    heard: standing.heard.clone(),
     front: front_of(data, standing),
     scratch,
     session,
@@ -138,12 +148,16 @@ impl Talk {
   }
 
   async fn leave(&self, talk: &Value, account: i64, seat: &Value) -> StatusCode {
+    self.unseat(talk, seat, json!({ "account": account })).await
+  }
+
+  async fn unseat(&self, talk: &Value, seat: &Value, body: Value) -> StatusCode {
     let request = Request::builder()
       .method(Method::DELETE)
       .uri(self.seat_path(talk, seat))
       .header("authorization", format!("Bearer {TOKEN}"))
       .header("content-type", "application/json")
-      .body(Body::from(json!({ "account": account }).to_string()))
+      .body(Body::from(body.to_string()))
       .unwrap();
 
     self.front.routes.clone().oneshot(request).await.unwrap().status()
@@ -475,4 +489,69 @@ async fn a_supervisor_gone_while_its_person_is_away_does_not_come_back_with_them
   talk.join(&mine, GUEST, "Noor").await;
 
   assert!(!receiver.group_talks().seats(ROOM, OTHER));
+}
+
+#[tokio::test]
+async fn the_room_s_screens_are_told_once_that_a_talk_opened_and_once_that_it_ended() {
+  let talk = talk_ending().await;
+  let told = || talk.heard.events("group-talk");
+  let event = json!({ "type": "group-talk", "chatId": ROOM, "messageId": null });
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  assert_eq!(told(), std::slice::from_ref(&event));
+  assert_eq!(talk.leave(&mine, OWNERS_ACCOUNT, &mine["seat"]).await, StatusCode::OK);
+  until("the end told", || told().len() > 1).await;
+  assert_eq!(told(), [event.clone(), event]);
+}
+
+#[tokio::test]
+async fn a_new_talk_opens_while_the_ended_one_still_waits_for_its_round() {
+  let talk = talk_ending().await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  talk.rests().await;
+  talk.session.hold_next();
+  talk.part(&mine, 1, "Ari, note that down").await;
+  until("the round", || talk.session.working()).await;
+  assert_eq!(talk.leave(&mine, OWNERS_ACCOUNT, &mine["seat"]).await, StatusCode::OK);
+  until("the talk's end", || !receiver.group_talks().stands(ROOM)).await;
+
+  let (_, state) = get(&talk.front, &format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}")).await;
+
+  assert_eq!(state["opens"], true, "{state}");
+
+  let again = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  talk.session.let_go();
+  talk.rests().await;
+  talk.part(&again, 2, "Ari, are you there").await;
+  until("the new talk's turn", || !talk.carried(AGENT, "are you there").is_empty()).await;
+  talk.rests().await;
+
+  assert!(receiver.talk_lanes().answers(ROOM, AGENT));
+}
+
+#[tokio::test]
+async fn an_ended_talk_s_wait_for_a_lost_seat_leaves_the_next_talk_alone() {
+  let away = Duration::from_secs(1);
+  let talk = talk_away(NEVER, away, SOON, NEVER).await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let lost = json!({ "account": OWNERS_ACCOUNT, "lost": true });
+
+  assert_eq!(talk.unseat(&mine, &mine["seat"], lost).await, StatusCode::OK);
+  assert_eq!(talk.leave(&mine, OWNERS_ACCOUNT, &mine["seat"]).await, StatusCode::OK);
+  until("the talk's end", || !receiver.group_talks().stands(ROOM)).await;
+
+  // Seated twice, the new talk's seat has come and gone as often as the lost one had.
+  let again = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  assert_eq!(talk.join(&again, OWNERS_ACCOUNT, "Dana").await.0, StatusCode::OK);
+  tokio::time::sleep(away).await;
+
+  let (_, state) = get(&talk.front, &format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}")).await;
+  let seats = state["groupTalk"]["seats"].as_array().expect("the new talk stands");
+
+  assert!(seats.iter().all(|seat| seat["out"] == false), "{state}");
 }

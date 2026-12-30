@@ -525,6 +525,11 @@ pub fn room_cleared(chat_id: i64) -> Value {
   json!({ "type": "room-cleared", "chatId": chat_id, "messageId": null })
 }
 
+/// A talk of several that opened or ended in the room, so an open screen of it reads where the talk stands.
+pub fn group_talk(chat_id: i64) -> Value {
+  json!({ "type": "group-talk", "chatId": chat_id, "messageId": null })
+}
+
 /// A room that is another one now, named by the number it was under and the one it is (docs/receiver.md, 「A room
 /// given another number」).
 pub fn room_moved(from: i64, to: i64) -> Value {
