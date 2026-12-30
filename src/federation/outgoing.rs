@@ -198,6 +198,7 @@ impl Outgoing {
       invite: line.invite,
       guest: line.guest,
       carries,
+      aloud: delivery.aloud,
     }))
   }
 

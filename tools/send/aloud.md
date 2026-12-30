@@ -72,7 +72,8 @@ the conversion may not read: a refused check delays the answer.
 ## bmo/speak
 
 Say words aloud as a voice note in your own voice, your face speaking it, its words shown with the note. It goes out
-at once, in the room `chat` names.
+at once, in the room `chat` names. In a live talk it stays on the console and reaches no outside chat room: write what
+the people there must read with `bmo/say`.
 
 ### Arguments
 

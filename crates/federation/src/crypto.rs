@@ -245,6 +245,9 @@ pub struct Live {
   /// Whether the server that said it carries it to the room's outside messenger itself.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub carries: bool,
+  /// Whether the words were spoken in the talk, which no server carries to an outside messenger.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub aloud: bool,
 }
 
 /// A file a message carries: where its encrypted bytes are asked for and what opens them.

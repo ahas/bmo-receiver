@@ -1061,7 +1061,7 @@ pub async fn carried(receiver: &Receiver, seat: u32, kept: &Inbound, said_by: &S
     };
   }
 
-  shared(receiver, (kept.chat_id, kept.message_id), said_by, words, line).await;
+  shared(receiver, (kept.chat_id, kept.message_id), said_by, words, line, true).await;
 }
 
 // A line of the talk sent to the other servers, where the room is shared with any.
@@ -1071,6 +1071,7 @@ async fn shared(
   said_by: SaidBy,
   words: &str,
   line: lines::Line,
+  aloud: bool,
 ) {
   let Some(federation) = receiver.federation() else { return };
 
@@ -1098,7 +1099,7 @@ async fn shared(
     carried: Carried::words(words),
     prefix: None,
     quoted_passage: None,
-    aloud: false,
+    aloud,
   };
   let carriage = outgoing.deliver(&delivery).await;
 

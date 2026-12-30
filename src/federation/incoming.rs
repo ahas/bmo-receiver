@@ -169,6 +169,7 @@ struct Abroad {
   words: String,
   // Whether the server that said it carries it there itself.
   carries: bool,
+  aloud: bool,
 }
 
 // Another server's message kept in the room as words that arrived in it, and the agents it calls for woken.
@@ -306,6 +307,7 @@ async fn arrived(
       name: sender_name,
       words: plaintext.text.clone(),
       carries: line.carries,
+      aloud: line.aloud,
     };
 
     return Ok(Some((message, talk_line, Some(abroad))));
@@ -322,9 +324,13 @@ async fn arrived(
   Ok(Some((message, None, None)))
 }
 
-// Carried there by the server that said it where it holds that room, else by the one that started the talk, which
+// Words spoken in the talk go to no messenger. The rest are carried there by the server that said it where it holds that room, else by the one that started the talk, which
 // tells the others its numbers; a server holding the room waits for them either way.
 async fn carried_out(receiver: &Receiver, chat: i64, abroad: Abroad) {
+  if abroad.aloud {
+    return;
+  }
+
   let Ok(Some((_, maker))) = store::bound_room(receiver.db(), chat).await else { return };
 
   if abroad.carries || !maker {

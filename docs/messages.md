@@ -396,8 +396,9 @@ one person stands beside it unchanged, and a room holds only one of the two.
   none above the others. Each seats its own people and supervisors and speaks of those seats alone; a person's
   supervisors sit and leave with that person. Sound and state go encrypted under a key each server draws for the
   servers then connected; words go only as the room's encrypted messages, sent at once. A person's words and
-  the talk session's answers go marked as the talk's lines; what a supervisor says in the room from any other
-  session is a message like any other. The connected server whose
+  the talk session's answers go marked as the talk's lines, a spoken one marked so and carried to no outside
+  messenger by any server; what a supervisor says in the room from any other session is a message like any other.
+  The connected server whose
   name comes first says who answers and whose supervisor speaks next; when it is lost the next one does.
 - **An invitation is a message of the room** of kind `live-invite`, made by a person seated in the talk. It wakes
   no supervisor, goes to the federated room's other servers as the talk's lines do, and lets in only while the

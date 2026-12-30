@@ -71,7 +71,7 @@ pub async fn invite(
     guest: None,
   };
 
-  shared(receiver, (room, message), said, &text, place).await;
+  shared(receiver, (room, message), said, &text, place, false).await;
 
   let link = match address {
     Some(address) => {

@@ -135,9 +135,10 @@ async fn another_servers_person_joins_over_a_room_of_the_talks_own_and_each_line
   assert_eq!(ann.carried(OTHER, words), 1);
   bea.on.receiver.sends().done().await;
   assert_eq!((said(&ann_chat, words), said(&bea_chat, words)), (0, 0));
+  assert!(!ann.on.receiver.group_talks().carried_far(ROOM));
 
   only_the_talk_s_answer_goes_into_its_room(&ann, &ann_chat, &bea).await;
-  told_twice_and_both_known(&ann, &bea, words).await;
+  written_there_is_left_to_that_server_and_its_copies_known(&ann, &bea, &ann_chat).await;
   invited_there_and_refused_once_over(&ann, &bea).await;
 }
 
@@ -153,8 +154,18 @@ async fn only_the_talk_s_answer_goes_into_its_room(ann: &Talking, ann_chat: &Sta
   assert_eq!((bea.transcribed(typed).await, bea.transcribed(spoken).await), (0, 1));
 }
 
-// A line's copies told one note after another are each known when they come back.
-async fn told_twice_and_both_known(ann: &Talking, bea: &Talking, words: &str) {
+// A written line is carried to the messenger by the server it was written on alone, and that server's copies,
+// told one note after another, are each known when they come back.
+async fn written_there_is_left_to_that_server_and_its_copies_known(
+  ann: &Talking,
+  bea: &Talking,
+  ann_chat: &StandInChat,
+) {
+  let words = "The rake is back in the shed.";
+
+  bea.sends_from(&format!("{AGENT}@live-{ROOM}"), AGENT, words).await;
+  until_told(ann, &format!(r#"SELECT count(*) AS "n" FROM "messages" WHERE "text" = '{words}'"#)).await;
+
   let line = format!(
     r#"SELECT COALESCE(MAX("message_id"), 0) AS "n" FROM "messages" WHERE "transcript" = '{words}' OR "text" = '{words}'"#
   );
@@ -171,6 +182,8 @@ async fn told_twice_and_both_known(ann: &Talking, bea: &Talking, words: &str) {
   for number in [7001, 7002] {
     assert_eq!(hand_message(&routes, ROOM, number, handed(words)).await, StatusCode::OK);
   }
+
+  assert_eq!((said(ann_chat, words), ann.transcribed(words).await), (0, 1));
 }
 
 // An invitation made here shows there, lets in there, and lets nobody in once this talk is over.
@@ -309,12 +322,34 @@ async fn one_with_no_record_of_the_outside_room_joins_a_shared_room_and_the_star
   let words = "Ari, is the gate shut";
 
   bea.says(1, words).await;
-  until("the words on the messenger", || said(&ann_chat, words) == 1).await;
   until("the one called given the turn", || ann.carried(AGENT, words) == 1).await;
   ann.rests().await;
+  ann.on.receiver.sends().done().await;
 
-  assert_eq!(said(&ann_chat, &format!(": {words}")), 1);
+  assert_eq!(said(&ann_chat, words), 0);
+  assert!(!ann.on.receiver.group_talks().carried_far(ROOM));
   assert_eq!(ann.transcribed(words).await, 1);
   assert_eq!(bea.transcribed(words).await, 1);
   assert_eq!(ann.carried(AGENT, words), 1);
+
+  let typed = "The gate code is on the board.";
+
+  bea.sends_from(&format!("{AGENT}@live-{room}"), AGENT, typed).await;
+  until("the written line on the messenger", || said(&ann_chat, typed) == 1).await;
+  ann.on.receiver.sends().done().await;
+
+  let routes = handover::routes(ann.on.receiver.clone(), TOKEN);
+  let sql = format!(
+    r#"SELECT COALESCE(MAX(d."provider_message_id"), 0) AS "n" FROM "room_deliveries" d
+       JOIN "messages" m ON m."chat_id" = d."chat_id" AND m."message_id" = d."message_id"
+       WHERE d."chat_id" = {ROOM} AND m."text" = '{typed}'"#
+  );
+  let copy = until_told(&ann, &sql).await;
+  let messages = format!(r#"SELECT count(*) AS "n" FROM "messages" WHERE "chat_id" = {ROOM}"#);
+  let before = counted(&ann.on, messages.clone()).await;
+
+  assert_eq!(hand_message(&routes, ROOM, copy, handed(typed)).await, StatusCode::OK);
+  assert_eq!(said(&ann_chat, typed), 1);
+  assert_eq!(counted(&ann.on, messages).await, before);
+  assert_eq!(ann.transcribed(typed).await, 1);
 }

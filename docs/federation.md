@@ -62,6 +62,8 @@ shared room made for that talk alone.
 - **The person moves from a link:** the link's holder is given a code, and their own console joins with it.
 - **Where their server holds the same outside room** (a messenger in common, the messenger's own room number and
   the same title) and they sit there, the words go into that record; else into an ordinary shared room of theirs.
-- **The server where words were said carries them** to the outside messenger; where it has no record of that room,
-  the server that started the talk does, under the speaker's name. The numbers the messenger gave a copy are told
-  to the other servers, so the copy coming back is not kept as a new message.
+- **Words spoken in the talk reach no outside messenger:** a talk's line says whether it was spoken, and no server
+  carries such a line there.
+- **The server where a written line was said carries it** to the outside messenger; where it has no record of that
+  room, the server that started the talk does, under the speaker's name. The numbers the messenger gave a copy are
+  told to the other servers, so the copy coming back is not kept as a new message.
