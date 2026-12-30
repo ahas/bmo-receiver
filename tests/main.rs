@@ -18,6 +18,7 @@ mod file_sends;
 mod fixed_lines;
 mod form;
 mod group_talk_addressed;
+mod guidance;
 mod integration;
 mod lane;
 mod line;
