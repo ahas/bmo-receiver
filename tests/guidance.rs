@@ -14,8 +14,15 @@ fn every_tag_a_line_of_the_receiver_opens_on_is_told() {
   let page = [LINES, SELF, ANSWERING, TAGS].join("\n");
 
   for said in [
-    "[voice]", "[again]", "[room:<id>]", "[time:<MM-DD HH:MM>]", "[elsewhere]", "[language]", "[voice-briefing]",
-    "[handed]", "[talk]",
+    "[voice]",
+    "[again]",
+    "[room:<id>]",
+    "[time:<MM-DD HH:MM>]",
+    "[elsewhere]",
+    "[language]",
+    "[voice-briefing]",
+    "[handed]",
+    "[talk]",
   ] {
     assert!(page.contains(said), "{said} is not told");
   }
@@ -25,7 +32,13 @@ fn every_tag_a_line_of_the_receiver_opens_on_is_told() {
 fn every_short_line_of_a_live_talk_is_told() {
   let talk = [TALK, APART, WORKING, BESIDE].join("\n");
 
-  for said in ["answer owed", "His turn is over", "Held, unheard", "The talk is quiet", "That piece is said"] {
+  for said in [
+    "answer owed",
+    "His turn is over",
+    "Held, unheard",
+    "The talk is quiet",
+    "That piece is said",
+  ] {
     assert!(talk.contains(said), "{said} is not told");
   }
 }
