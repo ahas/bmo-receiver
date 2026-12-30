@@ -217,7 +217,7 @@ that session without the room hearing it.
 - **A talk's review meets no talk.** Its row is handed only once no talk stands and its agent works on nothing,
   and a talk that begins stops a round that carries reviews and nothing else; one with other work goes on. A round
   so stopped is cut by the talk, whatever outcome the agency ends it with: nothing counts, no continuation is queued,
-  and its rows are given back (`docs/messages.md`, 「Looking back over a talk」).
+  and its rows and any words that came in after the stop was asked are given back (`docs/messages.md`, 「Looking back over a talk」).
 - **A round whose send was cut is continued, never ordered.** A send is cut, not broken, where the agency went
   away under it — the agency unreachable past the re-attachment's while, holding no record of the send or no end
   of it, or the send's connection or stream cut while it worked and the send then ending failed, as a restart or a

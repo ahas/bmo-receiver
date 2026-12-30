@@ -241,7 +241,8 @@ impl Carried {
   }
 
   // Whether the send holds a row at least, every row one of `reviews`, no one's words and no send of the session's
-  // own work, what a push under way took out included. One that keeps no record is never judged so.
+  // own work, what a push under way took out included. One that keeps no record is never judged so, nor one whose
+  // run is not named: its session may be in another's run.
   fn holds_only(&self, reviews: &HashSet<i64>) -> bool {
     let Some(kept) = &self.kept else { return false };
     let taken = self.taken.as_ref();
@@ -253,6 +254,7 @@ impl Carried {
       .peekable();
 
     !kept.carry_quietly
+      && kept.run.is_some()
       && kept.own_messages.is_empty()
       && self.shown.is_empty()
       && taken.is_none_or(|taken| taken.messages.is_empty())

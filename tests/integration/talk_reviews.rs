@@ -18,6 +18,7 @@ use bmo_receiver::receiver::{Inbound, rows};
 use bmo_receiver::roads::providers::SaidBy;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::talk_review::TALK_REVIEW;
+use receiver_ports::agency::Said;
 
 use crate::integration::common::helpers::{said_in, until};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
@@ -341,6 +342,70 @@ async fn a_talk_stops_a_review_under_way_which_goes_again_after_it_and_loses_not
 
   assert_eq!(row(&talk, REVIEW).await, "delivered");
   assert_eq!(sent(&talk, REVIEW), 2);
+}
+
+// The review's round opened on `REVIEW` and what `beside` adds, both waiting while another room's round works, and
+// its run named.
+async fn opening_together(beside: &str) -> (Talking, i64) {
+  let talk = talking(answering().holding_sends(&[1, 2]), reviewing(), HELD, HELD).await;
+  let lane = talk.runner.of(AGENT);
+  let other = {
+    let lane = lane.clone();
+
+    tokio::spawn(async move { lane.consolidate(MAIN, WORK).await })
+  };
+
+  until("the other room's send", || talk.session.working()).await;
+  *talk.front.standing.agency.saying.lock().unwrap() = Some(Said::Refused);
+  queued(&talk, "talk-review", REVIEW).await;
+
+  let review = talk.scratch.count(r#"SELECT "id" FROM "instructions""#, vec![]).await;
+
+  lane.instruct(ROOM, REVIEW.to_owned(), Some(review), None, Vec::new()).await;
+
+  match beside {
+    "a row" => {
+      queued(&talk, "another", "a row beside it").await;
+
+      let id = talk.scratch.count(r#"SELECT max("id") FROM "instructions""#, vec![]).await;
+
+      lane.instruct(ROOM, "a row beside it".to_owned(), Some(id), None, Vec::new()).await;
+    }
+    words => talk.written(ROOM, 2, words).await,
+  }
+
+  talk.session.let_go();
+  other.await.unwrap();
+  until("the round's send", || sent(&talk, REVIEW) == 1).await;
+
+  let named = r#"SELECT "session" FROM "instructions" WHERE "session" IS NOT NULL"#;
+
+  let naming = async {
+    while talk.scratch.texts(named).await.is_empty() {
+      tokio::task::yield_now().await;
+    }
+  };
+
+  tokio::time::timeout(Duration::from_secs(10), naming)
+    .await
+    .expect("the round's run named");
+
+  (talk, review)
+}
+
+#[tokio::test]
+async fn a_round_opened_on_a_review_and_other_work_is_not_stopped() {
+  for beside in ["a row beside it", "words typed before it"] {
+    let kind = if beside == "a row beside it" { "a row" } else { beside };
+    let (talk, review) = opening_together(kind).await;
+
+    assert_eq!(sent(&talk, beside), 1, "not in the send that holds the review");
+    talk.runner.of(AGENT).stop_reviews(&[review].into());
+    talk.session.let_go();
+    talk.rests().await;
+
+    assert_eq!(interrupted(&talk), 0, "{beside}");
+  }
 }
 
 #[tokio::test]
