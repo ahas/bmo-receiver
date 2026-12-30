@@ -6,6 +6,7 @@ mod brain;
 mod chat;
 mod gate;
 mod job;
+mod models;
 mod others;
 mod voice;
 mod web;
@@ -64,6 +65,7 @@ pub use brain::*;
 pub use chat::*;
 pub use gate::*;
 pub use job::*;
+pub use models::*;
 pub use others::*;
 pub use voice::*;
 pub use web::*;
@@ -129,6 +131,7 @@ pub struct Standing {
   pub brain: Arc<StandInBrain>,
   pub holders: Arc<StandInHolders>,
   pub followers: Arc<StandInFollowers>,
+  pub models: Arc<StandInModels>,
 }
 
 impl Standing {
@@ -211,6 +214,7 @@ pub fn unrun_over(
   let brain = Arc::new(StandInBrain::new());
   let holders = Arc::new(StandInHolders::default());
   let followers = Arc::new(StandInFollowers::default());
+  let models = Arc::new(StandInModels::default());
   let services = ChatServices::of(chats.into_iter().map(|chat| (chat.key.clone(), chat as Arc<dyn Chat>)));
   let units = Units {
     roads: roads(services),
@@ -225,6 +229,7 @@ pub fn unrun_over(
     holders: holders.clone(),
     followers: followers.clone(),
     elsewhere: followers.clone(),
+    models: Some(models.clone()),
   };
   // The stand-in agency's registrations move as a test sets them, so the receiver asks it on every read; a test of
   // the kept list keeps it itself.
@@ -266,6 +271,7 @@ pub fn unrun_over(
     brain,
     holders,
     followers,
+    models,
   }
 }
 

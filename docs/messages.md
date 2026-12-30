@@ -387,8 +387,12 @@ one person stands beside it unchanged, and a room holds only one of the two.
   shown.
 - **A supervisor's line said aloud is played by the receiver** as the voice engine makes it, one line at a time in
   the order they were called, never begun while a person is being heard, however long they speak, up to
-  `speaking_most_ms`. After a few lines in a row the rest wait for a person to speak. A part spoken over a line,
-  other than an agreement, stops it for everyone and keeps how far it was heard.
+  `speaking_most_ms`. After a few lines in a row the rest wait for a person to speak.
+- **Words said over a line stop it only where they are meant for it,** for everyone, how far it was heard being
+  kept. The line aimed at is the latest one sounding while they were said. A call of its supervisor by name stops
+  it, and a call of another supervisor alone does not; the rest a model judges, with the parts of the sentence
+  said before. Where no judgement comes within `judge_wait_ms`, it stops only where the speaker was in an exchange
+  with that supervisor and names no other person. Where the line has ended by then, nothing is cut.
 - **The voice makes the lines in the order they are heard** (`docs/boundary-api.md`, 「The speech slot」), and a
   line is heard once `gather_first_ms` of it stands (`[group_lane]`, `policy/chat-round.toml`). Where the sound
   being made runs out, `gather_again_ms` more is gathered before it goes on; a line whose sound has ended goes out

@@ -15,6 +15,7 @@ use receiver_ports::hearing::{Hearing, HttpHearing};
 use receiver_ports::holders::HttpHolders;
 use receiver_ports::http::Peer;
 use receiver_ports::job::HttpJob;
+use receiver_ports::models::{HttpModels, Models};
 use receiver_ports::room_moves::HttpFollowers;
 use receiver_ports::slots::{AttachedSlot, slots};
 use receiver_ports::speech::{HttpSpeech, SpeechEngine};
@@ -56,6 +57,11 @@ const BRAIN: &str = "brain";
 const BRAIN_ENV: &str = "env/brain.env";
 const BRAIN_ADDRESS: &str = "BRAIN_ADDRESS";
 const BRAIN_TOKEN: &str = "BRAIN_TOKEN";
+
+/// Where the model gateway answers unless the configuration names another address, and its key's file under the
+/// data root.
+const GATEWAY: &str = "http://127.0.0.1:18030";
+const GATEWAY_KEY: &str = "env/llm-gateway.key";
 
 /// The configuration, key by key as the file writes it.
 #[derive(Clone, Debug, Deserialize)]
@@ -110,6 +116,9 @@ pub struct Config {
   /// The brain, where the deployment names it apart from the brain's own file under the data root.
   #[serde(default)]
   pub brain: Option<Peer>,
+  /// The model gateway, where it answers apart from its usual address.
+  #[serde(default)]
+  pub models: Option<Gateway>,
   #[serde(default)]
   pub roads: BTreeMap<String, Peer>,
   /// The console relay's own credential, apart from the receiver's token: the one token the routes that file a
@@ -120,6 +129,13 @@ pub struct Config {
   /// Where other servers reach this one for a federated room; without it none is joined.
   #[serde(default)]
   pub federation: Option<crate::federation::Settings>,
+}
+
+/// The model gateway's section of the configuration.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gateway {
+  pub base: String,
 }
 
 /// The console relay's section of the configuration.
@@ -267,7 +283,21 @@ impl Config {
       holders: Arc::new(HttpHolders::new(self.peers())),
       followers: Arc::new(HttpFollowers::new(self.followers())),
       elsewhere: Arc::new(RoomHolders::new(reading)),
+      models: self.gateway().map(|peer| Arc::new(HttpModels::new(&peer)) as Arc<dyn Models>),
     }
+  }
+
+  /// The model gateway under its own key, which it takes in place of the receiver's; none with no key file.
+  pub fn gateway(&self) -> Option<Peer> {
+    let key = std::fs::read_to_string(self.data_root.join(GATEWAY_KEY)).ok()?;
+    let token = key.trim().to_owned();
+    let base = self.models.as_ref().map_or_else(|| GATEWAY.to_owned(), |gateway| gateway.base.clone());
+
+    (!token.is_empty()).then_some(Peer {
+      base,
+      token,
+      old_token: None,
+    })
   }
 
   // The units told of a room given another number (docs/boundary-api.md, 「A room given another number」), each by

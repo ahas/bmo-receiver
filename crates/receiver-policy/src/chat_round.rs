@@ -433,6 +433,9 @@ pub struct GroupLane {
   pub duck_gain: f32,
   pub duck_hold_ms: u64,
   pub yield_ms: u64,
+  pub judge_wait_ms: u64,
+  pub judge_lines_before: i64,
+  pub judge: String,
   pub frame_ms: u64,
   pub frame_most_ms: u64,
   /// How much of a supervisor's line is gathered before its first frame goes out, and before the next one once

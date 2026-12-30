@@ -78,7 +78,8 @@ stand; the deploy roots, the folder every unit's deploy root stands in as `bmo-<
 from the one 「The tool host」 below finds; the brain's base address and token under
 `brain`, where the deployment names it apart from the brain's own `env/brain.env` under the data root
 (`BRAIN_ADDRESS` and `BRAIN_TOKEN`), which stands in where the configuration names none, a deployment with
-neither reporting no fold (「The brain」 below); and each chat service's
+neither reporting no fold (「The brain」 below); the model gateway's base address under `[models]`,
+`http://127.0.0.1:18030` where it names none (「The model gateway」 below); and each chat service's
 road name with its base address and token. The configuration sets no limit on a file's size: an
 `attachment_bytes` it names is read and ignored, so a file that still names one loads, and so is a `tones`, since
 no room carries a tone layer.
@@ -365,6 +366,19 @@ send is handed of the brain is the gate's choice (「The gate」 below).
 
 What the brain reads of the receiver it reads over this service's own routes (`docs/api.md`), and its documents
 stand under the brain root a document reload reads.
+
+### The model gateway
+
+The agency's model gateway, at the `base` under `[models]`, under the key in `env/llm-gateway.key` of the data
+root as the bearer: it refuses the receiver's own key, and with no such file no model is asked.
+
+| Call | Route | Sends | Answers |
+|---|---|---|---|
+| whether words are meant for the line sounding (`docs/messages.md`, 「The talk of several」) | `POST /v1/chat/completions` | `model` `agent:talk-listener`, `temperature`, `max_tokens`, thinking off, a JSON schema as `response_format`, and in `messages` the instruction and the talk's latest words | a completion whose content is `{"verdict": "stop"}` or `"go_on"`, a code fence around it read past; anything else is a failure |
+
+- **The road is the agent's own,** an outside provider's included: a talk's words go where the `talk-listener`
+  agent's settings send them.
+- **Offered once,** and waited on for `judge_wait_ms` alone (`policy/chat-round.toml`, `[group_lane]`).
 
 ### bmo-job
 

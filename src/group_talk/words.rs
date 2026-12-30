@@ -103,6 +103,11 @@ pub async fn said(receiver: &Receiver, room: i64, seat: u32, message: Inbound, f
   }
 }
 
+/// The parts `seat`'s person has said with more to come.
+pub(super) fn pending(group: &Group, seat: u32) -> Vec<Inbound> {
+  group.words.pending.get(&seat).cloned().unwrap_or_default()
+}
+
 /// Nobody has spoken since `seat`'s person said a part with more to come: what was waiting is all of it.
 pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
   let told = receiver.group_talks().with(room, |group| {
@@ -126,7 +131,7 @@ pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
 }
 
 // What a part says: a voice's words where they were made out, a written line's own.
-fn words_of(part: &Inbound) -> Option<&str> {
+pub(super) fn words_of(part: &Inbound) -> Option<&str> {
   part
     .transcript
     .as_deref()
@@ -407,7 +412,7 @@ async fn hand(
 }
 
 // The supervisor `seat`'s person is in the middle of talking with, and when either of the two last spoke.
-async fn exchanged(receiver: &Receiver, room: i64, seat: u32) -> Option<(String, i64)> {
+pub(super) async fn exchanged(receiver: &Receiver, room: i64, seat: u32) -> Option<(String, i64)> {
   let groups = receiver.group_talks();
   let (talked, offered) =
     groups.with(room, |group| (group.words.talked.clone(), group.words.offered.clone()))?;

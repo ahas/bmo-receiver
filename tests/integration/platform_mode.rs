@@ -113,6 +113,7 @@ async fn in_console_mode_a_web_unit_named_no_token_or_no_address_refuses_every_c
     },
   ] {
     let unnamed = Units {
+      models: None,
       web: Arc::new(HttpWeb::new(&peer)),
       ..units.clone()
     };

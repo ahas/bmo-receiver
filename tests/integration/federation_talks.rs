@@ -762,6 +762,7 @@ async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_c
 
   let over = "hold on, which day is that";
 
+  bea.on.standing.models.answering(receiver_ports::models::Verdict::Stop);
   bea.says(1, over).await;
 
   let cut = format!(

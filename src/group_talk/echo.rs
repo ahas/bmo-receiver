@@ -18,6 +18,9 @@ struct Said {
   words: String,
   from: i64,
   to: i64,
+  // A line's speaker seat and its words as written.
+  by: u32,
+  text: String,
 }
 
 #[derive(Default)]
@@ -63,8 +66,9 @@ impl Echoes {
     }
   }
 
-  /// A supervisor's line `message` sounding from `from` up to `to`.
-  pub(super) fn line(&mut self, message: i64, words: &str, from: i64, to: i64) {
+  /// The line `message` of the supervisor on `by`, written `text` and said as `words`, sounding from `from` up to
+  /// `to`.
+  pub(super) fn line(&mut self, message: i64, (by, text): (u32, &str), words: &str, from: i64, to: i64) {
     self.kept_from(to);
 
     match self.0.iter_mut().find(|said| said.seat.is_none() && said.line == message) {
@@ -75,8 +79,30 @@ impl Echoes {
         words: letters(words),
         from,
         to,
+        by,
+        text: text.to_owned(),
       }),
     }
+  }
+
+  /// The line that sounded latest of those sounding between `from` and `to`.
+  pub(super) fn latest_line(&self, from: i64, to: i64) -> Option<i64> {
+    let sounded = |said: &&Said| said.seat.is_none() && said.from < said.to;
+
+    self
+      .0
+      .iter()
+      .filter(sounded)
+      .filter(|said| said.from <= to && said.to >= from)
+      .max_by_key(|said| said.from)
+      .map(|said| said.line)
+  }
+
+  /// The speaker seat and the words of the line `message`.
+  pub(super) fn said_of(&self, message: i64) -> Option<(u32, String)> {
+    let said = self.0.iter().find(|said| said.seat.is_none() && said.line == message)?;
+
+    Some((said.by, said.text.clone()))
   }
 
   // Whether `words` stand whole in a supervisor's line sounding as they were said, however few.
@@ -133,6 +159,8 @@ impl Echoes {
         words,
         from,
         to,
+        by: seat,
+        text: String::new(),
       });
     }
 

@@ -11,6 +11,7 @@ pub mod hearing;
 pub mod holders;
 pub mod http;
 pub mod job;
+pub mod models;
 pub mod room_moves;
 pub mod slots;
 pub mod speech;

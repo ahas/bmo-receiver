@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
+use receiver_ports::models::Verdict;
 
 use crate::integration::common::federation::asked;
 use crate::integration::common::queue::{TOKEN, put};
@@ -278,6 +279,7 @@ async fn words_said_to_a_line_that_gave_way_stop_it_with_nothing_of_it_heard() {
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "wait, I meant tomorrow morning";
 
+  talk.front.standing.models.answering(Verdict::Stop);
   talk.says(AGENT, 100, "The afternoon train leaves from the second platform.").await;
   assert_eq!(noted(&listener).await, (supervisor_seat(&mine, AGENT), true));
   talk.hearing(&mine, true).await;
@@ -310,6 +312,7 @@ async fn a_person_on_another_server_has_a_line_give_way_and_can_still_stop_it() 
   assert_eq!(status, StatusCode::OK, "{answer}");
   assert!(!federation_talks::noted(&ear).await, "it gave way");
 
+  ann.on.standing.models.answering(Verdict::Stop);
   ann.says(1, "wait, I meant tomorrow morning").await;
 
   // Word that it is over may still come; word that it sounds again may not.

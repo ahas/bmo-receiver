@@ -38,6 +38,7 @@ mod federation_talks;
 mod fixed_line_languages;
 mod group_doors;
 mod group_marks;
+mod group_meant;
 mod group_outside;
 mod group_sound;
 mod group_speaking;

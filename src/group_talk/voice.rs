@@ -274,9 +274,14 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
     }
 
     receiver.group_talks().with(room, |group| {
-      group
-        .echoes
-        .line(line.message, &spoken, since.unwrap_or(now), now + policy().frame_ms as i64);
+      group.echoes.line(
+        line.message,
+        (line.seat, &line.words),
+        &spoken,
+        since.unwrap_or(now),
+        now + policy().frame_ms as i64,
+      );
+      group.air.sent((size * 1000 / rate as usize) as i64);
     });
     sound::spread(receiver, room, line.seat, rate, &bytes, false);
     due += receiver.sound_pace();

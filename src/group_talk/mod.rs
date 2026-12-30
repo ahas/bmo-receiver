@@ -7,6 +7,7 @@ mod echo;
 pub mod invites;
 pub mod lines;
 pub mod links;
+pub mod meant;
 pub mod mesh;
 pub mod outside;
 pub mod sound;

@@ -50,6 +50,7 @@ use receiver_ports::hearing::Hearing;
 use receiver_ports::holders::Holders;
 use receiver_ports::http::{Answer, PortFailure};
 use receiver_ports::job::Job;
+use receiver_ports::models::Models;
 use receiver_ports::room_moves::Followers;
 use receiver_ports::slots::Filled;
 use receiver_ports::speech::SpeechEngine;
@@ -527,6 +528,8 @@ pub struct Units {
   pub holders: Arc<dyn Holders>,
   /// The units told of a room given another number, each holding rows that name it.
   pub followers: Arc<dyn Followers>,
+  /// The models a judgement is asked of; none where the gateway has no key here.
+  pub models: Option<Arc<dyn Models>>,
   /// What the units told of none hold of a room.
   pub elsewhere: Arc<dyn Elsewhere>,
 }

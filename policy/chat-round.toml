@@ -418,6 +418,25 @@ duck_gain = 0.3
 duck_hold_ms = 500
 # A line that meets a person's speech within this much of its sound gives way and is said again from its start.
 yield_ms = 1000
+# Words said over a supervisor's line stop it where they are meant for it (docs/messages.md, 「The talk of several」):
+# a model judges by `judge`, shown up to `judge_lines_before` lines said before, and is waited on `judge_wait_ms`.
+judge_wait_ms = 1500
+judge_lines_before = 6
+judge = '''
+Several people and AI assistants talk by voice in one room. An assistant is speaking right now, and a person said something meanwhile. Decide whether the assistant must stop at once.
+"stop": the words are meant for the assistant that is speaking: they call it, ask it or correct it about what it is saying, answer or object to it, give it something to do, or tell it to stop, wait or be quiet, in any language, politely or not.
+"go_on": anything else: people talking with each other, words to another assistant or person, agreement or surprise while listening, laughter, talk to oneself, fragments with no clear meaning.
+Judge by meaning and by the lines before, not by single words.
+Examples, the assistant telling how to bake a loaf of bread:
+- "Is that with the lid on?" -> stop: a question on what is being told, put to nobody else
+- "We have no yeast left." -> stop: it changes what is being told
+- "Fine, got it, you can leave it there." -> stop
+- "One moment, please." -> stop
+- "Mm, sounds good." -> go_on: listening on
+- "Leo, did you call your sister?" -> go_on: put to another person
+- "I should do the laundry tonight." -> go_on: nothing to do with the assistant
+- "it was the, um" -> go_on: no clear meaning
+'''
 # A supervisor's voice goes out in frames this long, and a seat's may be no longer.
 frame_ms = 100
 frame_most_ms = 500

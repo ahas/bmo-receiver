@@ -29,7 +29,7 @@ use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, Kind, Trace, pause};
 use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, voices};
 use crate::group_talk;
-use crate::group_talk::turns;
+use crate::group_talk::meant;
 use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::{self, Handed};
@@ -488,21 +488,29 @@ pub(super) async fn part_of(
   // An answer of agreement leaves a supervisor's line sounding, and so does what may be that line heard back.
   let spoke_over =
     holds && !heard.unsure() && !group_talk::of_a_line(&receiver, room, &heard.text, (began, ended));
-  let cut = seat
-    .filter(|_| spoke_over)
-    .and_then(|_| turns::cut(&receiver, room, (began, ended)))
-    .or(cut);
-  let posted = Posted {
-    heard,
-    span: (began, ended),
-    hands_on: Some(ended),
-    cut,
-    holds,
-    file,
-  };
+  let over_a_line = seat.filter(|_| spoke_over);
+  let span = (began, ended);
 
   receiver.live_talks().said(&name, received);
-  let taken = tokio::spawn(taken(receiver, name, talk.clone(), posted));
+  let talk_held = talk.clone();
+  // The judging stands in the part's own task, which a caller that lets go does not stop.
+  let taken = tokio::spawn(async move {
+    let judged = match over_a_line {
+      Some(seat) => meant::spoken_over(&receiver, room, seat, &heard.text, span).await,
+      None => None,
+    };
+    let posted = Posted {
+      heard,
+      span,
+      hands_on: Some(ended),
+      // Where a line of the talk was judged, the judgement alone says whether it was cut.
+      cut: judged.unwrap_or(cut),
+      holds,
+      file,
+    };
+
+    taken(receiver, name, talk_held, posted).await
+  });
   let labelled = taken.await.map_err(|why| store(Fault::new(why.to_string())))?.map_err(|why| {
     eprintln!("chat {room}: a live part was not kept: {why}");
     refused(StatusCode::INTERNAL_SERVER_ERROR, "unkept", "The part was not kept")

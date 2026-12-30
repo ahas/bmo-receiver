@@ -82,6 +82,9 @@ token = "{{token.web.server}}"
 base = "http://127.0.0.1:{{port.brain.server}}"
 token = "{{token.brain.service}}"
 
+[models]
+base = "http://127.0.0.1:{{port.agency.gateway}}"
+
 [federation]
 address = "{{input.web.public-address}}"
 

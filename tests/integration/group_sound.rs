@@ -14,6 +14,8 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
+use receiver_ports::models::Verdict;
+
 use bmo_receiver::accounts::let_in;
 use bmo_receiver::group_talk::decode::decode;
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
@@ -395,6 +397,8 @@ async fn a_person_speaking_over_a_line_stops_it_and_how_far_it_was_heard_is_kept
   let line = "The afternoon train leaves from the second platform.";
   let echoed = "train leaves from the second platform";
 
+  talk.front.standing.models.answering(Verdict::Stop);
+
   talk.says(AGENT, 100, line).await;
   assert_eq!(noted(&listener).await, (seat, true));
 
@@ -495,6 +499,8 @@ async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_stays_written()
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The afternoon train leaves from the second platform.";
   let over = "wait, I meant tomorrow morning";
+
+  talk.front.standing.models.answering(Verdict::Stop);
 
   talk.speaks(words).await;
   assert!(noted(&listener).await.1);

@@ -10,6 +10,7 @@ mod chat;
 mod gate;
 mod holders;
 mod http;
+mod models;
 mod old_token;
 mod road;
 mod slots;

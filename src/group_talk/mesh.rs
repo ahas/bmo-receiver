@@ -826,9 +826,13 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
     let now = now_ms();
     let since = *playing.since.get_or_insert(now);
 
-    group
-      .echoes
-      .line(echo_of(alias, playing.line), &playing.words, since, now + policy().frame_ms as i64);
+    group.echoes.line(
+      echo_of(alias, playing.line),
+      (alias, &playing.words),
+      &playing.words,
+      since,
+      now + policy().frame_ms as i64,
+    );
   }
 
   let voiced = !supervisor && peer.voiced().contains(&seat);
@@ -932,7 +936,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
     } => {
       let now = now_ms();
 
-      super::turns::cut_here(receiver, chat, (now - began_ago.max(0), now - ended_ago.max(0)));
+      super::turns::cut_here(receiver, chat, None, (now - began_ago.max(0), now - ended_ago.max(0)));
     }
     Note::Rested { seat, line } => {
       receiver.group_talks().with(chat, |group| {
@@ -1262,6 +1266,21 @@ fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, 
   sound::told(group, &note);
 }
 
+/// The number this room keeps another server's line under, `of` being its number among the echoes.
+pub(super) fn kept_as(group: &Group, of: i64) -> Option<i64> {
+  let line = group.mesh.lines.iter().find(|line| echo_of(line.seat, line.name.1) == of)?;
+
+  Some(line.message.message_id)
+}
+
+/// Another server's line waiting to be said again, under its number among the echoes.
+pub(super) fn given_way(group: &Group) -> Option<i64> {
+  let playing = group.mesh.playing.as_ref().filter(|playing| playing.made_way)?;
+  let alias = group.mesh.aliases.get(&(playing.server.clone(), playing.seat))?;
+
+  Some(echo_of(*alias, playing.line))
+}
+
 // Another server's line that gave way to a person: silent to the seats here, and still the one playing.
 fn made_way_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64) {
   let Some(playing) = group.mesh.playing.as_mut() else { return };
@@ -1304,11 +1323,18 @@ pub(super) fn gave_way(receiver: &Receiver, chat: i64, seat: u32, line: i64) {
   });
 }
 
-/// A person here spoke over the line another server is playing: that server told to stop it, and how far it was.
-pub(super) fn cut(receiver: &Receiver, chat: i64, (began, ended): (i64, i64)) -> Option<live::Cut> {
+/// A person here spoke over the line `of` another server is playing: that server told to stop it, and how far it
+/// was.
+pub(super) fn cut(
+  receiver: &Receiver,
+  chat: i64,
+  of: i64,
+  (began, ended): (i64, i64),
+) -> Option<live::Cut> {
   let cut = receiver.group_talks().with(chat, |group| {
     let playing = group.mesh.playing.clone()?;
-    let since = playing.since.filter(|&since| since <= ended)?;
+    let alias = *group.mesh.aliases.get(&(playing.server.clone(), playing.seat))?;
+    let since = playing.since.filter(|_| echo_of(alias, playing.line) == of)?;
     let now = now_ms();
     let note = Note::Cut {
       began_ago: now - began,
@@ -1613,7 +1639,7 @@ pub async fn heard(receiver: &Receiver, chat: i64, arrived: Arrived, facts: Room
     if supervisor {
       let at = message.sent_at;
 
-      group.echoes.line(echo_of(alias, number), &message.text, at, at);
+      group.echoes.line(echo_of(alias, number), (alias, &message.text), &message.text, at, at);
     }
 
     // Its own side judges the words of a server this one is cut from, though they still arrive.

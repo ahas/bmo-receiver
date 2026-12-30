@@ -63,6 +63,11 @@ token = "web-token"
 base = "http://127.0.0.1:3230"
 token = "brain-token"
 
+# The model gateway, called under the key in env/llm-gateway.key of the data root; with no such file no model is
+# asked. This address is the one taken where the section is left out.
+[models]
+base = "http://127.0.0.1:18030"
+
 # Each chat service's road, by its key, with its base address and token. The keys are the deployment's; nothing
 # in the receiver compares one to a literal.
 [roads.road-a]
