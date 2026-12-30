@@ -64,7 +64,7 @@ async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
   talk_away(ask, grace, grace, idle).await
 }
 
-async fn talk_away(ask: Duration, away: Duration, grace: Duration, idle: Duration) -> Talk {
+pub async fn talk_away(ask: Duration, away: Duration, grace: Duration, idle: Duration) -> Talk {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -151,7 +151,7 @@ impl Talk {
     self.unseat(talk, seat, json!({ "account": account })).await
   }
 
-  async fn unseat(&self, talk: &Value, seat: &Value, body: Value) -> StatusCode {
+  pub async fn unseat(&self, talk: &Value, seat: &Value, body: Value) -> StatusCode {
     let request = Request::builder()
       .method(Method::DELETE)
       .uri(self.seat_path(talk, seat))
@@ -562,4 +562,116 @@ async fn an_ended_talk_s_wait_for_a_lost_seat_leaves_the_next_talk_alone() {
   until("the later wait's end", || out(&theirs["seat"])).await;
 
   assert!(!out(&again["seat"]));
+}
+
+// The account's seat left by its person's own choice.
+fn chosen(account: i64) -> Value {
+  json!({ "account": account, "chosen": true })
+}
+
+#[tokio::test]
+async fn a_talk_ends_at_once_when_the_last_person_leaves_by_choice() {
+  let talk = talk(NEVER).await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+
+  assert_eq!(talk.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await, StatusCode::OK);
+  assert!(receiver.group_talks().stands(ROOM), "another still sits");
+  assert_eq!(talk.unseat(&mine, &theirs["seat"], chosen(GUEST)).await, StatusCode::OK);
+  assert!(!receiver.group_talks().stands(ROOM));
+}
+
+#[tokio::test]
+async fn a_supervisor_left_sitting_alone_keeps_no_talk_standing() {
+  let talk = talk(NEVER).await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  // Ben's owner never joined, so Ben sits on as Dana leaves.
+  assert!(receiver.group_talks().seats(ROOM, OTHER));
+  assert_eq!(talk.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await, StatusCode::OK);
+  assert!(!receiver.group_talks().stands(ROOM));
+}
+
+#[tokio::test]
+async fn a_talk_stands_while_one_who_left_without_choosing_may_come_back() {
+  for how in [json!({ "account": GUEST }), json!({ "account": GUEST, "lost": true })] {
+    let talk = talk(NEVER).await;
+    let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+    let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+
+    assert_eq!(talk.unseat(&mine, &theirs["seat"], how.clone()).await, StatusCode::OK);
+    assert_eq!(talk.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await, StatusCode::OK);
+    assert!(talk.front.receiver().group_talks().stands(ROOM), "{how}");
+  }
+}
+
+#[tokio::test]
+async fn a_lost_seat_already_emptied_is_still_waited_for() {
+  let talk = talk_away(NEVER, SOON, NEVER, NEVER).await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let lost = json!({ "account": GUEST, "lost": true });
+
+  assert_eq!(talk.unseat(&mine, &theirs["seat"], lost).await, StatusCode::OK);
+  until("the lost seat emptied", || {
+    let state = receiver.group_talks().state(ROOM).unwrap();
+
+    state.seats.iter().any(|seat| json!(seat.id) == theirs["seat"] && seat.out)
+  })
+  .await;
+  assert_eq!(talk.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await, StatusCode::OK);
+  assert!(receiver.group_talks().stands(ROOM));
+}
+
+// The web sends a leaving twice, by the closing socket and by the button, in either order.
+#[tokio::test]
+async fn a_leaving_by_choice_told_twice_holds_no_talk_in_either_order() {
+  for socket in [json!({ "account": GUEST }), json!({ "account": GUEST, "lost": true })] {
+    for socket_first in [true, false] {
+      let talk = talk(NEVER).await;
+      let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+      let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+      let mut both = [socket.clone(), chosen(GUEST)];
+
+      if !socket_first {
+        both.reverse();
+      }
+
+      for body in both {
+        assert_eq!(talk.unseat(&mine, &theirs["seat"], body).await, StatusCode::OK);
+      }
+
+      assert_eq!(talk.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await, StatusCode::OK);
+      assert!(
+        !talk.front.receiver().group_talks().stands(ROOM),
+        "{socket}, socket first: {socket_first}"
+      );
+    }
+  }
+}
+
+#[tokio::test]
+async fn one_who_came_back_or_was_waited_for_in_vain_holds_the_talk_no_longer() {
+  let came_back = talk(NEVER).await;
+  let mine = came_back.start(OWNERS_ACCOUNT, "Dana").await;
+  let (_, theirs) = came_back.join(&mine, GUEST, "Evan").await;
+
+  came_back.leave(&mine, GUEST, &theirs["seat"]).await;
+  came_back.join(&mine, GUEST, "Evan").await;
+  came_back.unseat(&mine, &theirs["seat"], chosen(GUEST)).await;
+  came_back.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await;
+  assert!(!came_back.front.receiver().group_talks().stands(ROOM));
+
+  let gave_up = talk_kept(NEVER, SOON, NEVER).await;
+  let receiver = gave_up.front.receiver();
+  let mine = gave_up.start(OWNERS_ACCOUNT, "Dana").await;
+  let (_, theirs) = gave_up.join(&mine, GUEST, "Evan").await;
+
+  gave_up.leave(&mine, GUEST, &theirs["seat"]).await;
+  until("the wait given up", || !receiver.group_talks().may_come_back(ROOM)).await;
+  gave_up.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await;
+  assert!(!receiver.group_talks().stands(ROOM));
 }

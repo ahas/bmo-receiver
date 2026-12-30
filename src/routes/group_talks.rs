@@ -36,6 +36,8 @@ struct Inviting {
 struct Leaving {
   #[serde(default)]
   lost: bool,
+  #[serde(default)]
+  chosen: bool,
 }
 
 pub(super) fn refusal(why: Refused) -> Refusal {
@@ -220,18 +222,18 @@ pub async fn change(
   answered(json!({ "groupTalk": shape(&state, &receiver.group_talks().far(room), account) }))
 }
 
-/// `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}`: `account` and `lost?`, the account's own seat
-/// left.
+/// `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}`: `account`, `lost?` and `chosen?`, the account's
+/// own seat left.
 pub async fn leave(
   State(served): State<Served>,
   Path((_, talk, seat)): Path<(i64, i64, u32)>,
   writable: WritableRoom,
 ) -> Answered {
   let account = account_of(&writable)?;
-  let Leaving { lost } = read::<Leaving>(writable.writer.body())?;
+  let Leaving { lost, chosen } = read::<Leaving>(writable.writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
 
-  group_talk::leave(&receiver, writable.room, talk, seat, account, lost)
+  group_talk::leave(&receiver, writable.room, talk, seat, account, lost, chosen)
     .await
     .map_err(refusal)?;
 

@@ -210,7 +210,7 @@ pub async fn open(receiver: &Receiver, token: &str) -> Result<Open, Refused> {
     account: read("account")?,
   };
 
-  standing_talk(receiver.group_talks(), link.room, link.talk).map_err(|_| Refused::NoLink)?;
+  standing_talk(receiver.group_talks(), link.room, link.talk)?;
 
   Ok(link)
 }
@@ -396,7 +396,7 @@ pub async fn leave(
   let _changing = groups.changing.lock().await;
   let link = seat(receiver, token, seat_id, secret).await?;
 
-  go(receiver, link.room, seat_id, lost).await
+  go(receiver, link.room, seat_id, lost, false).await
 }
 
 /// The link maker and the guest's name where the seat is a guest's.

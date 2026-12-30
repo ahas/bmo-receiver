@@ -55,6 +55,16 @@ pub async fn talking_over(
   supervisors: &[(&str, &str)],
   chats: Vec<Arc<StandInChat>>,
 ) -> Talking {
+  talking_kept(account, supervisors, chats, AWAY).await
+}
+
+// The same, a talk that nobody sits in held for `grace`.
+async fn talking_kept(
+  account: i64,
+  supervisors: &[(&str, &str)],
+  chats: Vec<Arc<StandInChat>>,
+  grace: Duration,
+) -> Talking {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -63,8 +73,12 @@ pub async fn talking_over(
     let chats = chats.into_iter().map(|chat| chat as _).collect();
     let mut standing = woken(unrun(db, data_root, chats, crate::integration::common::units::deployment()));
 
-    standing.receiver =
-      standing.receiver.keeping_talks_for(AWAY, NEVER).asking_after(SOON).sound_paced(PACE);
+    standing.receiver = standing
+      .receiver
+      .keeping_talks_for(grace, NEVER)
+      .keeping_lost_talks_for(AWAY)
+      .asking_after(SOON)
+      .sound_paced(PACE);
     *standing.voice.state.lock().unwrap() = "done".to_owned();
     // A second of speech, so a line lasts long enough for another to be heard over it.
     standing.voice.samples.store(24_000, Ordering::Relaxed);
@@ -217,6 +231,28 @@ impl Talking {
 
     names.sort();
     names
+  }
+
+  async fn leaves_by_choice(&self) {
+    let talk = &self.joined["groupTalk"]["talkId"];
+    let path = format!("/rooms/{}/group-talks/{talk}/seats/{}", self.room, self.seat());
+    let body = json!({ "account": self.account, "chosen": true }).to_string();
+    let (status, answer) = asked(&self.on, "DELETE", &path, "application/json", body).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+  }
+
+  fn talks(&self) -> bool {
+    self.on.receiver.group_talks().stands(self.room)
+  }
+
+  async fn open_rows(&self) -> i64 {
+    let sql = format!(
+      r#"SELECT count(*) AS "n" FROM "group_talks" WHERE "chat_id" = {} AND "ended_at" IS NULL"#,
+      self.room
+    );
+
+    counted(&self.on, sql).await
   }
 
   pub fn seat(&self) -> u32 {
@@ -714,4 +750,44 @@ async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_c
   ann.on.receiver.sends().done().await;
   ann.on.delivers().await;
   assert_eq!(bea.transcribed(whole).await, 1);
+}
+
+#[tokio::test]
+async fn the_last_person_of_every_server_leaving_by_choice_ends_the_talk_on_each() {
+  let mut ann = talking_kept(HOSTS, &[(AGENT, "Ari"), (OTHER, "Ben")], Vec::new(), NEVER).await;
+  let mut bea = talking_kept(GUESTS, &[(AGENT, "Cleo")], Vec::new(), NEVER).await;
+
+  ann.room = made(&ann.on).await;
+  bea.room = joined(&bea.on, &invited(&ann.on, ann.room).await).await;
+
+  for _ in 0..2 {
+    ann.on.delivers().await;
+    bea.on.delivers().await;
+  }
+
+  ann.supervised(&[AGENT, OTHER]).await;
+  bea.supervised(&[AGENT]).await;
+  ann.starts("Dana").await;
+  bea.starts("Evan").await;
+  until("the servers connected", || {
+    ann.far() == ["Cleo", "Evan"] && bea.far() == ["Ari", "Ben", "Dana"]
+  })
+  .await;
+
+  ann.leaves_by_choice().await;
+  assert!(ann.talks(), "a person of another server still sits");
+  until("the leaving told", || bea.far().is_empty()).await;
+
+  bea.leaves_by_choice().await;
+  assert!(!bea.talks());
+  until("the other server's talk ended", || !ann.talks()).await;
+
+  for server in [&ann, &bea] {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+    while server.open_rows().await > 0 {
+      assert!(tokio::time::Instant::now() < deadline, "the talk's end written down");
+      tokio::time::sleep(PACE).await;
+    }
+  }
 }

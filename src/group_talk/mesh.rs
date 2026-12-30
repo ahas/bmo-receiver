@@ -398,9 +398,19 @@ impl Mesh {
     self.named(name).map(|line| (line.seat, line.message.message_id))
   }
 
-  pub(super) fn close(&self) {
+  // Each server is told no seat is left here before its link closes, so none waits on a lost link for them.
+  pub(super) fn end(&mut self) {
+    self.note(&Note::State {
+      seats: Vec::new(),
+      hearing: Vec::new(),
+      floor: None,
+      wants: false,
+      playing: false,
+      used: self.used.clone(),
+    });
+
     for link in self.links.values() {
-      link.out.close();
+      link.out.end();
     }
   }
 
@@ -839,6 +849,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
           group.mesh.floor = floor;
         }
       });
+      ends_if_over(receiver, chat);
     }
     Note::Turn {
       line,
@@ -917,6 +928,25 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       copies,
     } => copied(receiver, chat, server, (origin, line), copies).await,
   }
+}
+
+// On a task of its own: ending the talk closes the link this word came over, which would drop a wait on it.
+fn ends_if_over(receiver: &Receiver, chat: i64) {
+  let groups = receiver.group_talks().clone();
+  let Some((talk, true)) = groups.with(chat, |group| (group.state.id, super::over(group))) else {
+    return;
+  };
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move {
+    let _changing = groups.changing.lock().await;
+
+    if groups.with(chat, |group| group.state.id) == Some(talk)
+      && let Err(why) = super::end_if_over(&receiver, chat).await
+    {
+      eprintln!("chat {chat}: the talk's end was not written down: {}", why.detail);
+    }
+  });
 }
 
 /// The numbers `teller` says a copy of a line has on the outside messenger, so it is not taken for a new message

@@ -171,6 +171,8 @@ struct Group {
   leaving: HashMap<u32, u64>,
   // The people's seats waited for after their connection was lost.
   away: BTreeSet<u32>,
+  // The people's seats left by no choice of theirs, whose person may still come back.
+  returning: BTreeSet<u32>,
   // Who listens to each seat's ear, and the number of each seat's next frame.
   listeners: HashMap<u32, Arc<sound::Listener>>,
   frames: HashMap<u32, u32>,
@@ -191,6 +193,7 @@ impl Group {
       composed: HashMap::new(),
       leaving: HashMap::new(),
       away: BTreeSet::new(),
+      returning: BTreeSet::new(),
       listeners: HashMap::new(),
       frames: HashMap::new(),
       voiced: BTreeSet::new(),
@@ -228,6 +231,11 @@ impl Groups {
 
   pub fn rooms(&self) -> Vec<i64> {
     self.held().keys().copied().collect()
+  }
+
+  /// Whether the room's talk still waits for someone who left it by no choice of theirs.
+  pub fn may_come_back(&self, room: i64) -> bool {
+    self.held().get(&room).is_some_and(|group| !group.returning.is_empty())
   }
 
   /// The rooms where a talk waits for someone whose connection was lost.
@@ -566,6 +574,7 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
 
       *group.leaving.entry(seat).or_default() += 1;
       group.away.remove(&seat);
+      group.returning.remove(&seat);
 
       let returned = bring(&mut group.state, account, &returning);
 
@@ -825,7 +834,8 @@ pub async fn gone(receiver: &Receiver, room: i64, agent: &str) {
   }
 }
 
-/// The account's own seat left: at once, or, its connection `lost`, once it is waited for no longer.
+/// The account's own seat left: at once, or, its connection `lost`, once it is waited for no longer. One `chosen`
+/// by its person is not waited for to come back.
 pub async fn leave(
   receiver: &Receiver,
   room: i64,
@@ -833,6 +843,7 @@ pub async fn leave(
   seat: u32,
   account: i64,
   lost: bool,
+  chosen: bool,
 ) -> Result<(), Refused> {
   let groups = receiver.group_talks().clone();
   let _changing = groups.changing.lock().await;
@@ -843,27 +854,60 @@ pub async fn leave(
     return Err(Refused::NotOwnSeat);
   }
 
-  go(receiver, room, seat, lost).await
+  go(receiver, room, seat, lost, chosen).await
 }
 
-async fn go(receiver: &Receiver, room: i64, seat: u32, lost: bool) -> Result<(), Refused> {
+async fn go(receiver: &Receiver, room: i64, seat: u32, lost: bool, chosen: bool) -> Result<(), Refused> {
   let (grace, _) = receiver.talk_pace();
+  // A lost connection is nobody's choice, whatever came with the word of it.
+  let chosen = chosen && !lost;
+  let away = if lost { receiver.talk_away() } else { Duration::ZERO };
 
-  left(receiver, room, seat, if lost { receiver.talk_away() } else { Duration::ZERO }, grace);
+  left(receiver, room, seat, away, grace, chosen);
 
   if !lost {
     emptied(receiver, room, seat).await?;
   }
 
+  if chosen {
+    end_if_over(receiver, room).await?;
+  }
+
   Ok(())
 }
 
+// Whether nobody with an account sits in the talk, here or on another server, or may still come back to it.
+fn over(group: &Group) -> bool {
+  group.state.hosts().next().is_none()
+    && group.returning.is_empty()
+    && !group
+      .mesh
+      .far()
+      .iter()
+      .any(|far| far.theirs.agent.is_none() && far.theirs.account.is_some())
+}
+
+// Called with `changing` held.
+async fn end_if_over(receiver: &Receiver, room: i64) -> Result<(), Fault> {
+  match receiver.group_talks().with(room, |group| over(group)) {
+    Some(true) => ended(receiver, room).await,
+    _ => Ok(()),
+  }
+}
+
 // The seat left once `away` passes with no return, and the talk over once `grace` passes with no person in it.
-fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Duration) {
+fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Duration, chosen: bool) {
   let groups = receiver.group_talks().clone();
   let Some((talk, leaving)) = groups.with(room, |group| {
     if !away.is_zero() {
       group.away.insert(seat);
+    }
+
+    // A seat given up already stays so: one leaving is told twice, in either order.
+    if chosen {
+      group.returning.remove(&seat);
+    } else if group.state.hosts().any(|host| host.id == seat) {
+      group.returning.insert(seat);
     }
 
     let count = group.leaving.entry(seat).or_default();
@@ -897,7 +941,17 @@ fn left(receiver: &Receiver, room: i64, seat: u32, away: Duration, grace: Durati
     tokio::time::sleep(grace).await;
 
     let _changing = groups.changing.lock().await;
-    let over = groups.with(room, |group| group.state.id == talk && group.state.hosts().next().is_none());
+    let over = groups.with(room, |group| {
+      if group.state.id != talk {
+        return false;
+      }
+
+      if group.leaving.get(&seat) == Some(&leaving) {
+        group.returning.remove(&seat);
+      }
+
+      group.state.hosts().next().is_none()
+    });
 
     if over == Some(true)
       && let Err(why) = ended(&receiver, room).await
@@ -953,13 +1007,15 @@ async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refuse
 }
 
 async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
-  let Some(group) = receiver.group_talks().held().remove(&room) else { return Ok(()) };
+  let Some(mut group) = receiver.group_talks().held().remove(&room) else {
+    return Ok(());
+  };
 
   for listener in group.listeners.values() {
     listener.close();
   }
 
-  group.mesh.close();
+  group.mesh.end();
 
   for seat in &group.state.seats {
     match &seat.agent {
@@ -1041,7 +1097,7 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
     mesh::opened(receiver, room).await?;
 
     for seat in people {
-      left(receiver, room, seat, receiver.talk_away(), grace);
+      left(receiver, room, seat, receiver.talk_away(), grace, false);
     }
   }
 

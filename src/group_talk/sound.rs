@@ -33,6 +33,8 @@ struct Queue {
   // How much sound waits, which alone is bounded: a note is never dropped.
   millis: u64,
   closed: bool,
+  // Closed once what waits has gone.
+  ending: bool,
 }
 
 /// One seat's ear on the talk.
@@ -84,6 +86,12 @@ impl Listener {
     self.came.notify_one();
   }
 
+  /// Closed once what waits now has been sent.
+  pub(super) fn end(&self) {
+    self.queue().ending = true;
+    self.came.notify_one();
+  }
+
   /// The next thing to send, none once the listener is closed.
   pub async fn next(&self) -> Option<Out> {
     loop {
@@ -98,6 +106,10 @@ impl Listener {
           queue.millis -= next.millis;
 
           return Some(next.out);
+        }
+
+        if queue.ending {
+          return None;
         }
       }
 

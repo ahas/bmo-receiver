@@ -315,3 +315,29 @@ async fn a_room_with_an_outside_messenger_is_posted_the_link_and_the_record_keep
 
   assert_eq!(on.scratch.texts(sql).await, ["0"]);
 }
+
+#[tokio::test]
+async fn a_guest_is_told_a_talk_over_apart_from_a_link_closed() {
+  let on = talk(NEVER).await;
+  let open = on.start(OWNERS_ACCOUNT, "Dana").await;
+  let (_, closed) = link(&on, &open, OWNERS_ACCOUNT).await;
+  let (_, standing) = link(&on, &open, OWNERS_ACCOUNT).await;
+  let path =
+    format!("/rooms/{ROOM}/group-talks/{}/links/{}", open["groupTalk"]["talkId"], closed["linkId"]);
+  let mine = json!({ "account": OWNERS_ACCOUNT });
+
+  assert_eq!(asked(&on, Method::DELETE, &path, "", mine).await.0, StatusCode::OK);
+  assert_eq!(sits(&on, standing["token"].as_str().unwrap(), "Gil", "").await.0, StatusCode::OK);
+
+  let left = json!({ "account": OWNERS_ACCOUNT, "chosen": true });
+  let seat = on.seat_path(&open, &open["seat"]);
+
+  assert_eq!(asked(&on, Method::DELETE, &seat, "", left).await.0, StatusCode::OK);
+
+  for (link, code) in [(&standing, "no-talk"), (&closed, "no-link")] {
+    let path = format!("/talk-links/{}", link["token"].as_str().unwrap());
+    let (status, refused) = asked(&on, Method::GET, &path, "", Value::Null).await;
+
+    assert_eq!((status, refused["code"].as_str()), (StatusCode::NOT_FOUND, Some(code)), "{refused}");
+  }
+}

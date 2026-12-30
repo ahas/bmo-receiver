@@ -11449,7 +11449,7 @@
             "description": "A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed, not-own-seat, no-talk, no-seat"
           }
         },
-        "summary": "The account's own seat left, its body account and lost.",
+        "summary": "The account's own seat left, its body account, lost and chosen.",
         "tags": [
           "Sends"
         ],
@@ -17235,7 +17235,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link"
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk"
           }
         },
         "summary": "The account a link's guests are heard at the cost of and the talk it lets into, while the link lets one in.",
@@ -17248,7 +17248,8 @@
           "bad-request",
           "upstream-failed",
           "failed",
-          "no-link"
+          "no-link",
+          "no-talk"
         ]
       }
     },
@@ -17282,7 +17283,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-move"
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, no-move"
           }
         },
         "summary": "A code the link's holder joins the talk from their own server with.",
@@ -17296,6 +17297,7 @@
           "upstream-failed",
           "failed",
           "no-link",
+          "no-talk",
           "no-move"
         ]
       }
@@ -17338,7 +17340,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, talk-full, bad-name"
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, talk-full, bad-name"
           }
         },
         "summary": "A guest seated, its body name and a seat secret already held in the talk-seat header, answered with the talk, the seat and its secret.",
@@ -17352,6 +17354,7 @@
           "upstream-failed",
           "failed",
           "no-link",
+          "no-talk",
           "talk-full",
           "bad-name"
         ]
@@ -17404,7 +17407,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat"
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, no-seat, not-own-seat"
           }
         },
         "summary": "The guest's own seat left, its body lost, by the secret in the talk-seat header.",
@@ -17418,6 +17421,7 @@
           "upstream-failed",
           "failed",
           "no-link",
+          "no-talk",
           "no-seat",
           "not-own-seat"
         ]
@@ -17724,7 +17728,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat"
+            "description": "A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, no-seat, not-own-seat"
           }
         },
         "summary": "The websocket of a guest's seat, by the secret in the talk-seat header, as a person's own.",
@@ -17738,6 +17742,7 @@
           "upstream-failed",
           "failed",
           "no-link",
+          "no-talk",
           "no-seat",
           "not-own-seat"
         ]

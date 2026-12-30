@@ -288,7 +288,7 @@ pub(super) fn add(document: &mut Document) {
     "/rooms/{roomId}/group-talks/{talkId}/seats/{seatId}",
     "leaveGroupSeat",
     "Sends",
-    "The account's own seat left, its body account and lost.",
+    "The account's own seat left, its body account, lost and chosen.",
     vec![path_parameter("roomId"), path_parameter("talkId"), path_parameter("seatId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
@@ -427,7 +427,15 @@ pub(super) fn add(document: &mut Document) {
     vec![name_parameter("token")],
     None,
     vec![(200, json_answer::<Value>(&mut document.generator))],
-    vec!["unauthorized", "forbidden", "bad-request", "upstream-failed", "failed", "no-link"]
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-talk"
+    ]
   );
   add!(
     document,
@@ -446,6 +454,7 @@ pub(super) fn add(document: &mut Document) {
       "upstream-failed",
       "failed",
       "no-link",
+      "no-talk",
       "talk-full",
       "bad-name"
     ]
@@ -489,6 +498,7 @@ pub(super) fn add(document: &mut Document) {
       "upstream-failed",
       "failed",
       "no-link",
+      "no-talk",
       "no-seat",
       "not-own-seat"
     ]
@@ -510,6 +520,7 @@ pub(super) fn add(document: &mut Document) {
       "upstream-failed",
       "failed",
       "no-link",
+      "no-talk",
       "no-seat",
       "not-own-seat"
     ]
@@ -598,6 +609,7 @@ pub(super) fn add(document: &mut Document) {
       "upstream-failed",
       "failed",
       "no-link",
+      "no-talk",
       "no-move"
     ]
   );

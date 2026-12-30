@@ -1564,7 +1564,7 @@ export interface paths {
         /** A seat of the account's own muted, taken out or put back, its body account, muted and removed; with neither, its web still there. */
         put: operations["changeGroupSeat"];
         post?: never;
-        /** The account's own seat left, its body account and lost. */
+        /** The account's own seat left, its body account, lost and chosen. */
         delete: operations["leaveGroupSeat"];
         options?: never;
         head?: never;
@@ -12070,7 +12070,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12101,7 +12101,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-move */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, no-move */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12136,7 +12136,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, talk-full, bad-name */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, talk-full, bad-name */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12208,7 +12208,7 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, no-seat, not-own-seat */
             default: {
                 headers: {
                     [name: string]: unknown;
@@ -12346,7 +12346,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-seat, not-own-seat */
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, upstream-failed, failed, no-link, no-talk, no-seat, not-own-seat */
             default: {
                 headers: {
                     [name: string]: unknown;

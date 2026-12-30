@@ -822,7 +822,7 @@ and `groupTalk` is `{talkId, seats, absent: [{agent, reason}]}`, a reason `live-
 | `POST /rooms/{roomId}/group-talks` | `account`, `name` | `talk`, the name the seat's parts are posted under to `live-parts`, `seat`, `names`, `kept`, `betweenLinesMs`, `silenceMs` and `patienceMs` (the waits of a seat with no supervisor of its own), `groupTalk`. `talk-standing`, `talk-alone`, `group-talk-open`, `not-room-person` |
 | `POST /rooms/{roomId}/group-talks/{talkId}/seats` | `account`, `name` | as the opening |
 | `PUT /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `muted?`, `removed?` (a supervisor's seat) | `groupTalk`; with neither, the seat's web still there. `not-own-seat`; `no-talk` where a person's seat is no longer held, which the web answers by joining again |
-| `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `lost?` | nothing; a person's seat left, at once or once a lost connection is waited for no longer |
+| `DELETE /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}` | `account`, `lost?`, `chosen?` (its person asked to leave) | nothing; a person's seat left, at once or once a lost connection is waited for no longer. The last person's `chosen` leaving ends the talk at once |
 | `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=` | a websocket, of a person's seat by its own account | binary both ways: the speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit mono samples; the number's highest bit says the frame carries a voice, as its sender marked it, and the number is in the bits below; the seat and number a sender states are replaced, its mark kept. Text to the seat: `{seat, messageId, on}` as a supervisor's line starts and stops sounding, and `{seats: [{seat, muted}], speaking: [seat]}` whenever who sits, who is muted or which people are heard changes |
 | `POST /rooms/{roomId}/group-talks/{talkId}/invites` | `account`, `address?` (the console's own) | `messageId`, the invitation, a message of kind `live-invite` whose line is `{code, fields: {talkId, name, server?}}`; `link` as `{linkId, token}` in a room with an outside messenger, else null. `not-seated`, `address-required` |
 | `POST /rooms/{roomId}/live-invites/{messageId}/seats` | `account`, `name` | as the opening; `no-talk` once the talk the invitation names is over |
@@ -834,7 +834,7 @@ A guest's routes are a console's own, relayed for someone with no account. The s
 
 | Route | Body | Answers |
 |---|---|---|
-| `GET /talk-links/{token}` | | `account`, what the guests' speech is put to, `roomId` and `talkId`, none of them for the guest; `no-link` |
+| `GET /talk-links/{token}` | | `account`, what the guests' speech is put to, `roomId` and `talkId`, none of them for the guest; `no-link` for a link closed or never made, `no-talk` once its talk is over, as every route below |
 | `POST /talk-links/{token}/seats` | `name` | `talk`, `seat`, `secret`, `account`, `names`, `kept`, `betweenLinesMs`, `silenceMs`, `patienceMs`, `groupTalk`. `bad-name`, `talk-full` |
 | `PUT /talk-links/{token}/seats/{seatId}` | `muted?` | `groupTalk`; with nothing, the seat's web still there |
 | `DELETE /talk-links/{token}/seats/{seatId}` | `lost?` | nothing |
