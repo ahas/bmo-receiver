@@ -19,9 +19,17 @@ fn made_up(id: u64, more: bool) -> Value {
 }
 
 impl Talk {
-  // The sends to either supervisor's talk session.
+  // Every send and push to any session.
   fn sends(&self) -> usize {
-    self.carried(AGENT, "").len() + self.carried(OTHER, "").len()
+    self.session.carried().len() + self.front.standing.agency.pushes.lock().unwrap().len()
+  }
+
+  // The room's lines made `ms` older, as though that long had passed since.
+  async fn passes(&self, ms: i64) {
+    let aged = r#"UPDATE "messages" SET "sent_at" = "sent_at" - $1, "live" = COALESCE(jsonb_set("live"::jsonb,
+      '{endedAt}', to_jsonb(("live"::jsonb ->> 'endedAt')::bigint - $1))::text, "live")"#;
+
+    self.scratch.run(aged, vec![ms.into()]).await;
   }
 
   // The quiet after a part told with more to come.
@@ -86,16 +94,22 @@ async fn a_sleep_after_talking_with_one_supervisor_asks_it_alone() {
       talk.breathes(&mine).await;
     }
     talk.rests().await;
+    talk.passes(5_000).await;
   }
 
   let asleep = talk.sends() - before;
 
   eprintln!("replay, a talk of several: {asleep} sends for the sleep");
-  assert!(asleep <= 4, "{asleep} sends for the sleep");
+  assert!(asleep <= 1, "{asleep} sends for the sleep");
 
   talk.part(&mine, 100, "Ben, what time is it").await;
   until("the next words", || !talk.carried(OTHER, "what time is it").is_empty()).await;
   talk.rests().await;
+
+  let next = talk.carried(OTHER, "what time is it").remove(0);
+
+  eprintln!("replay, a talk of several, the next words: {next}");
+  assert!(next.contains("words not made out × 25") && !next.contains("sound: breathing"), "{next}");
 }
 
 #[tokio::test]
