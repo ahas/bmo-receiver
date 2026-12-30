@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use bmo_chat_client::{ChatCapability, ChatSend};
+use bmo_chat_client::ChatCapability;
 use futures_util::{SinkExt, StreamExt};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ use bmo_receiver::group_talk::turns;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
 
-use crate::integration::common::helpers::{said_in, until};
+use crate::integration::common::helpers::said_in;
 use crate::integration::common::queue::{TOKEN, post, put};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, endless_wav};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk};
@@ -75,19 +75,6 @@ async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
   }
 
   heard
-}
-
-// The voice notes and the plain lines holding `words` the messenger was sent.
-fn posted(talk: &Talk, words: &str) -> (usize, usize) {
-  let sent = talk.chat.sent();
-  let voices = sent
-    .iter()
-    .filter(|one| matches!(&one.send, ChatSend::Voice { said, .. } if said == words));
-  let texts = sent
-    .iter()
-    .filter(|one| matches!(&one.send, ChatSend::Text { text, .. } if text.contains(words)));
-
-  (voices.count(), texts.count())
 }
 
 fn seat_of(joined: &Value) -> u32 {
@@ -435,7 +422,7 @@ fn an_ogg_opus_speech_is_decoded_to_its_own_length() {
 }
 
 #[tokio::test]
-async fn a_line_is_heard_while_its_sound_is_made_and_posted_once_when_it_is_whole() {
+async fn a_line_is_heard_while_its_sound_is_made_and_goes_to_no_messenger_when_it_is_whole() {
   let (talk, mine, pieces) = coming(FRAME).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The library closes at eight tonight.";
@@ -443,17 +430,16 @@ async fn a_line_is_heard_while_its_sound_is_made_and_posted_once_when_it_is_whol
   talk.speaks(words).await;
   assert!(noted(&listener).await.1);
   assert!(matches!(next(&listener).await, Out::Sound(_)), "heard before the rest is made");
-  assert_eq!(posted(&talk, words), (0, 0));
 
   talk.front.standing.voice.states.lock().unwrap().insert(1, "done".to_owned());
   drop(pieces);
-  until("the voice note posted", || posted(&talk, words) != (0, 0)).await;
   assert!(!noted(&listener).await.1);
-  assert_eq!(posted(&talk, words), (1, 0));
+  talk.front.receiver().sends().done().await;
+  assert!(talk.chat.sent().is_empty(), "{:?}", talk.chat.sent());
 }
 
 #[tokio::test]
-async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_goes_out_written() {
+async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_stays_written() {
   let (talk, mine, _pieces) = coming(FRAME).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The afternoon train leaves from the second platform.";
@@ -463,12 +449,12 @@ async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_goes_out_writte
   assert!(noted(&listener).await.1);
   talk.part(&mine, 1, over).await;
 
-  until("the line posted", || posted(&talk, words) != (0, 0)).await;
+  talk.front.receiver().sends().done().await;
 
   let line = talk.number_of(words).await;
   let (_, live) = talk.kept_of(line).await;
 
-  assert_eq!(posted(&talk, words), (0, 1));
+  assert!(talk.chat.sent().is_empty(), "{:?}", talk.chat.sent());
   assert_eq!(talk.front.standing.voice.stopped(), [1]);
   assert_eq!(talk.cut_of(over).await["messageId"], line);
   assert!(live.is_some_and(|live| live.contains("spokeAt")), "still timed by when it was heard");

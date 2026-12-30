@@ -2432,11 +2432,16 @@ fn unsaid(owner: &Owner) -> Vec<Value> {
   told
 }
 
+// Every line said into the room has been carried as far as it goes.
+async fn carried_on(owner: &Owner) {
+  owner.standing.receiver.sends().done().await;
+}
+
 // Words said into the record room whose speech ends as `state`, once they are carried on written.
 async fn left_written(owner: &Owner, state: &str) -> Value {
   said_into(owner, "record", "Never heard.").await;
   *owner.standing.voice.state.lock().unwrap() = state.to_owned();
-  until("the words carried on", || !texts(owner).is_empty()).await;
+  carried_on(owner).await;
 
   shown(owner).await[0]["messageId"].clone()
 }
@@ -2448,8 +2453,10 @@ async fn a_live_talk_is_told_the_engines_code_of_a_speech_it_refuses() {
   open_talk(&owner);
   *owner.standing.voice.declining.lock().unwrap() = Some("bad-request".to_owned());
   said_into(&owner, "record", "Never heard.").await;
-  until("the words carried on", || !texts(&owner).is_empty()).await;
+  carried_on(&owner).await;
 
+  assert_eq!(texts(&owner), Vec::<String>::new(), "a live talk's words stay in the room");
+  assert_eq!(shown(&owner).await[0]["text"], "Never heard.");
   assert_eq!(
     unsaid(&owner),
     [json!({ "type": "speech-unsaid", "chatId": ROOM, "messageId": null, "code": "bad-request" })]
@@ -2497,7 +2504,7 @@ async fn the_engine_is_handed_the_laughter_a_call_names_and_the_room_keeps_the_w
 }
 
 #[tokio::test]
-async fn words_with_nothing_to_say_go_out_written_and_a_live_talk_is_told_nothing() {
+async fn words_with_nothing_to_say_stand_written_and_a_live_talk_is_told_nothing() {
   let owner = record_room().await;
 
   open_talk(&owner);
@@ -2508,9 +2515,10 @@ async fn words_with_nothing_to_say_go_out_written_and_a_live_talk_is_told_nothin
   let said = spoken_into(&owner, "record", speak_laughing("hehe", Some("hehe"))).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
-  until("the words carried on", || !texts(&owner).is_empty()).await;
+  carried_on(&owner).await;
 
-  assert_eq!(texts(&owner), ["hehe"]);
+  assert_eq!(shown(&owner).await[0]["text"], "hehe");
+  assert_eq!(texts(&owner), Vec::<String>::new());
   assert!(unsaid(&owner).is_empty());
   owner.session.let_go();
 }
@@ -2552,7 +2560,7 @@ async fn a_room_with_no_live_talk_is_told_nothing_of_a_speech_that_failed() {
 }
 
 #[tokio::test]
-async fn a_live_talk_is_told_once_of_a_speech_refused_for_its_sounds_and_the_words_go_out_once_written() {
+async fn a_live_talk_is_told_once_of_a_speech_refused_for_its_sounds_and_the_words_stand_once_written() {
   const WORDS: &str = "The change is merged and every check has passed. Shall I put it live now?";
 
   let owner = record_room_sounding(&[AGENT]).await;
@@ -2563,11 +2571,14 @@ async fn a_live_talk_is_told_once_of_a_speech_refused_for_its_sounds_and_the_wor
   let said = spoken_into(&owner, "record", speak_marked(WORDS, None)).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
-  until("the words carried on", || !texts(&owner).is_empty()).await;
+  carried_on(&owner).await;
   owner.session.let_go();
   owner.over(1).await;
 
-  assert_eq!(texts(&owner), [WORDS]);
+  let kept: Vec<Value> = shown(&owner).await.iter().map(|line| line["text"].clone()).collect();
+
+  assert_eq!(kept, [WORDS]);
+  assert_eq!(texts(&owner), Vec::<String>::new());
   assert!(voice_notes(&owner).is_empty());
   assert_eq!(
     unsaid(&owner),
@@ -2587,13 +2598,13 @@ async fn a_sound_whose_sentence_is_not_in_the_words_is_let_go_and_a_live_talk_he
   let said = spoken_into(&owner, "record", speak_marked(WORDS, None)).await;
 
   assert!(said.get("refusal").is_none(), "{said}");
-  until("the sound carried on", || !voice_notes(&owner).is_empty()).await;
+  carried_on(&owner).await;
 
   let asked: Vec<_> = speeches(&owner).into_iter().map(|one| one.alerts).collect();
 
   assert_eq!(asked, [vec![]]);
-  assert_eq!(voice_notes(&owner), [(FileBody::Inline(stand_in_sound(1)), WORDS.to_owned())]);
-  assert!(texts(&owner).is_empty());
+  assert_eq!(sounds(&owner).await.len(), 1);
+  assert!(owner.chat.sent().is_empty(), "{:?}", owner.chat.sent());
   assert!(unsaid(&owner).is_empty());
   owner.session.let_go();
 }
