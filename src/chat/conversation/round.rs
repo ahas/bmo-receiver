@@ -420,7 +420,6 @@ impl Conversations {
     self.see_answered(chat_id, round, record, carriage).await
   }
 
-  // The round from its carry to whatever it ends in.
   // A round's send carried, unless the agent has left the room already, and the last ask to stop it waited for.
   async fn carried_unless_left(
     &self,
@@ -440,6 +439,7 @@ impl Conversations {
     (asked, carried)
   }
 
+  // The round from its carry to whatever it ends in.
   pub(super) async fn see_answered(
     &self,
     chat_id: i64,
