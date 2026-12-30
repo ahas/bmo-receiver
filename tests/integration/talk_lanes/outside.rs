@@ -166,7 +166,7 @@ async fn a_speak_with_no_talk_goes_out_as_a_voice_message() {
 }
 
 #[tokio::test]
-async fn words_answered_in_a_talk_are_not_handed_again_with_the_next_written_line() {
+async fn words_the_working_session_answered_in_a_talk_are_not_handed_again_with_the_next_written_line() {
   let settings = json!({ "liveAnswer": "working", "voice": "tester" });
 
   for list in LINKED {
