@@ -265,6 +265,8 @@ pub async fn sit(receiver: &Receiver, token: &str, name: &str, held: Option<&str
   let (state, seat, order) = groups
     .with(link.room, |group| {
       let seat = returning.unwrap_or_else(|| group.state.next_seat());
+      // A guest already sitting opens its socket or reconnects, which is no coming in.
+      let came = !group.state.seats.iter().any(|one| one.id == seat && one.sits());
 
       match group.state.seats.iter_mut().find(|one| one.id == seat) {
         Some(known) => {
@@ -291,10 +293,13 @@ pub async fn sit(receiver: &Receiver, token: &str, name: &str, held: Option<&str
         }),
       }
 
-      group
-        .state
-        .events
-        .push(receiver_policy::fill_marks(&policy().joined, &[("name", name)]));
+      if came {
+        group
+          .state
+          .events
+          .push(receiver_policy::fill_marks(&policy().joined, &[("name", name)]));
+      }
+
       *group.leaving.entry(seat).or_default() += 1;
       group.away.remove(&seat);
 

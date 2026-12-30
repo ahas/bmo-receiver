@@ -179,6 +179,14 @@ async fn a_guest_speaks_on_its_own_seat_and_reaches_no_other() {
   let (status, guest) = sits(&on, &token, "Gil", "").await;
 
   assert_eq!(status, StatusCode::OK, "{guest}");
+  // Seated again on its own secret, as a socket opening does: the supervisors are told of one coming in.
+  let secret = guest["secret"].as_str().unwrap();
+
+  assert_eq!(sits(&on, &token, "Gil", secret).await.0, StatusCode::OK);
+
+  let state = on.scratch.texts(r#"SELECT "state" FROM "group_talks""#).await;
+
+  assert_eq!(state[0].matches("Gil joined the talk.").count(), 1);
   assert!(guest["groupTalk"].get("absent").is_none());
   assert!(guest["groupTalk"]["seats"][0].get("agentName").is_none());
 
