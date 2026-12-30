@@ -91,8 +91,12 @@ voice = "[voice]"
 live = "[live]"
 after = "[after:{seconds}s]"
 more = "[more]"
-# The note under a part said over the agent's voice, naming the message and how far it was heard.
-cut = "cut: he spoke over your message {id} after {seconds}s of it"
+# The note under a part said over the agent's voice, naming the message and how far it was heard: around which words,
+# by the seconds alone where the place is unknown, or that none of it was.
+cut = "cut: he spoke over your message {id} after {seconds}s of it; heard up to about \"{heard}\", not heard from about \"{rest}\""
+cut_seconds = "cut: he spoke over your message {id} after {seconds}s of it"
+cut_none = "cut: he spoke over your message {id} before any of it was heard"
+cut_quoted = 40
 unknown = "unknown"
 album = "album: sent together with {ids}"
 album_pictures = "album: {count} pictures"
@@ -480,6 +484,8 @@ joined = "[group-talk] {name} joined the talk."
 left = "[group-talk] {name} left the talk."
 turn = "[group-talk] If put to you or to a supervisor, say one short sentence first, then look things up; else say nothing."
 chance = "[group-talk] Not called: add a sentence or two only if it is worth it, else end your round saying nothing."
+turn_cut = "[group-talk] You were stopped while speaking. Answer first what was put to you, if anything, then go on from the phrase holding what was not heard to the end, repeating nothing already heard. Drop the rest only if you were told to stop, or if those words make it needless or wrong."
+unheard = "cut: your messages {ids} were never heard"
 # Guests sitting at once by link, and the longest name one may write.
 guests_most = 8
 guest_name_most = 40

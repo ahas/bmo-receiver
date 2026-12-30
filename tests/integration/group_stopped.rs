@@ -40,6 +40,19 @@ async fn the_stopped_one_is_given_the_turn_at_once_and_its_waiting_line_is_not_h
   until("the turn", || !talk.carried(AGENT, words).is_empty()).await;
   assert_eq!(noted(&listener).await, (supervisor_seat(&mine, AGENT), false));
   assert!(silent(&listener).await, "the line that waited is not heard");
+
+  let told = talk.carried(AGENT, words).concat();
+
+  assert!(told.contains("You were stopped while speaking"), "{told}");
+  assert!(told.contains("cut: he spoke over your message 100 "), "{told}");
+  assert!(told.contains("cut: your messages 101 were never heard"), "{told}");
+  talk.rests().await;
+  talk.part(&mine, 2, "Ben, and you").await;
+  until("the other's turn", || !talk.carried(OTHER, "Ben, and you").is_empty()).await;
+
+  let others = talk.carried(OTHER, "Ben, and you").concat();
+
+  assert!(!others.contains("cut:") && !others.contains("You were stopped"), "{others}");
 }
 
 #[tokio::test]
@@ -184,6 +197,7 @@ async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
   second.on.standing.models.answering(Verdict::Stop);
   second.says(1, words).await;
   until("its turn", || third.carried(AGENT, words) == 1).await;
+  assert_eq!(third.carried(AGENT, "You were stopped while speaking"), 1);
   assert_eq!(first.carried(AGENT, words) + second.carried(AGENT, words), 0);
   assert!(!federation_talks::noted(&ear).await, "the line is over");
 

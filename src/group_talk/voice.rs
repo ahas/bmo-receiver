@@ -13,6 +13,7 @@ use tokio::time::Instant;
 use super::turns::{self, Line};
 use super::{decode, mesh, sound};
 use crate::chat::live;
+use crate::chat::spoken::SPEECH;
 use crate::receiver::Receiver;
 use crate::{Fault, now_ms};
 
@@ -166,6 +167,8 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   let mut since = None;
   let mut due = Instant::now();
   let mut rate = 0;
+  // The samples of the line that have come.
+  let mut received = 0;
   // How much must stand before the next frame goes out, never less than that frame.
   let mut gather = policy().gather_first_ms;
 
@@ -182,6 +185,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       match samples.try_recv() {
         Ok((came_rate, mut more)) => {
           rate = came_rate;
+          received += more.len();
           held.append(&mut more);
         }
         Err(why) => break why == TryRecvError::Disconnected,
@@ -202,6 +206,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       match came {
         Some((came_rate, mut more)) => {
           rate = came_rate;
+          received += more.len();
           held.append(&mut more);
         }
         None => ended = true,
@@ -282,6 +287,10 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
         now + policy().frame_ms as i64,
       );
       group.air.sent((size * 1000 / rate as usize) as i64);
+
+      if ended {
+        group.air.whole(received as u64 * 1_000 / u64::from(rate));
+      }
     });
     sound::spread(receiver, room, line.seat, rate, &bytes, false);
     due += receiver.sound_pace();
@@ -295,6 +304,22 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   if since.is_some() || gave_way {
     mesh::sounding(receiver, room, line.seat, line.message, "", false);
   }
+}
+
+/// How long the speech of the line `message` runs, none where no speech of it was made whole.
+pub async fn speech_length(receiver: &Receiver, room: i64, message: i64) -> Option<u64> {
+  let engine = receiver.units().speech_engine().await?;
+  let speeches = engine.of_line(room, message, SPEECH).await.ok()?;
+  let done = speeches.iter().find(|speech| speech.state == "done")?;
+  let mut samples = decoded(room, engine.sound_coming(done.id).await.ok()?);
+  let (mut count, mut rate) = (0, 0);
+
+  while let Some((came_rate, came)) = samples.recv().await {
+    rate = came_rate;
+    count += came.len() as u64;
+  }
+
+  (rate > 0).then(|| count * 1_000 / u64::from(rate))
 }
 
 // The seats here told whose sound starts or stops.

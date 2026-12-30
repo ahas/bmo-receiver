@@ -20,6 +20,7 @@ use bmo_receiver::chat::draft::Draft;
 use bmo_receiver::chat::instructions::{self, Addressed, Queued};
 use bmo_receiver::chat::reply::ready_line_as;
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::chat::shape::said_words;
 use bmo_receiver::chat::spoken::{Spoken, taken};
 use bmo_receiver::chat::talk_floor::{Came, Floor, Spoke};
 use bmo_receiver::chat::{live, room_brief, situation, talk_handdown, talk_lane};
@@ -2698,12 +2699,54 @@ async fn words_said_over_a_line_with_a_sound_in_it_name_that_line_and_leave_it()
   let expected = live::Cut {
     message_id: line,
     seconds: 1.5,
+    // The line's speech is over by then, so it was heard to its end.
+    at: Some(said_of(&talk, line).await.encode_utf16().count() as u64),
   };
 
   assert_eq!(kept.cut, Some(expected));
 
   talk.session.let_go();
   talk.rests().await;
+}
+
+// The words said of a kept line, without its voice mark.
+async fn said_of(talk: &Talking, line: i64) -> String {
+  let kept = rows::message(talk.scratch.db(), ROOM, line, "record").await.unwrap().unwrap();
+
+  said_words(&kept.text).to_owned()
+}
+
+#[tokio::test]
+async fn a_finished_line_cut_halfway_is_marked_at_a_word_in_its_middle_and_one_of_unknown_length_is_not() {
+  for (state, known) in [("done", true), ("waiting", false)] {
+    let talk = talking_and_telling().await;
+
+    *talk.front.standing.voice.state.lock().unwrap() = state.to_owned();
+    // Four seconds of speech.
+    talk.front.standing.voice.samples.store(96_000, std::sync::atomic::Ordering::Relaxed);
+
+    let line = talk.marked_line().await;
+    let cut = json!({ "messageId": line, "seconds": 2.0, "at": 1 });
+    let answer = talk.answered_to(no_wait(), 0, Some(cut)).await;
+    let part = answer["messageId"].as_i64().expect("a kept part");
+    let Some(live::Line::Part(kept)) = live::line_of(talk.scratch.db(), ROOM, part).await.unwrap() else {
+      panic!("no part was kept");
+    };
+    let kept = kept.cut.expect("the cut kept");
+    let words = said_of(&talk, line).await;
+    let length = words.encode_utf16().count() as u64;
+
+    assert_eq!((kept.message_id, kept.seconds), (line, 2.0));
+    assert_eq!(kept.at.is_some(), known, "{state}");
+
+    if let Some(at) = kept.at {
+      assert!(at > length / 4 && at < length * 3 / 4, "{at} of {words}");
+      assert!(words[..usize::try_from(at).unwrap()].ends_with(' '), "{at} of {words}");
+    }
+
+    talk.session.let_go();
+    talk.rests().await;
+  }
 }
 
 #[tokio::test]

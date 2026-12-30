@@ -10,10 +10,12 @@ use super::Group;
 use super::addressed::{self, Exchange, Forwardness, Line, Seated};
 use super::mesh::{self, Kept, LineName};
 use super::turns;
+use crate::chat::shape::cut_note;
 use crate::chat::{live, talk_lane};
 use crate::receiver::wake::{self, agents::Designated};
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::{all, now_ms};
+use receiver_policy::fill_marks;
 
 fn policy() -> &'static GroupLane {
   &CHAT_ROUND.group_lane
@@ -77,7 +79,10 @@ fn remember<T>(recent: &mut VecDeque<T>, one: T) {
 /// Where a supervisor's line was cut, and its lines not to be heard.
 #[derive(Default)]
 struct Cutting {
-  cut: Option<live::Cut>,
+  // The line cut and its words.
+  cut: Option<(live::Cut, String)>,
+  // The message that brings the supervisor words another server heard, which no turn line of its own follows.
+  due: Option<i64>,
   unheard: Vec<turns::Line>,
   // Which stop it was last taken at, and whether a turn has been handed to the supervisor since.
   stop: u64,
@@ -103,7 +108,12 @@ impl Waiting {
   }
 
   /// Where `agent`'s line was cut, and a line of its stopped as it began.
-  pub(super) fn cut_off(&mut self, agent: &str, cut: Option<live::Cut>, begun: Option<turns::Line>) {
+  pub(super) fn cut_off(
+    &mut self,
+    agent: &str,
+    cut: Option<(live::Cut, String)>,
+    begun: Option<turns::Line>,
+  ) {
     let Some(cutting) = self.cuts.get_mut(agent) else { return };
 
     cutting.cut = cut.or(cutting.cut.take());
@@ -138,13 +148,32 @@ impl Waiting {
   }
 }
 
-// The lines `agent` never said given up, as its turn goes out.
-fn give_up(receiver: &Receiver, room: i64, agent: &str) {
-  let lines = receiver.group_talks().with(room, |group| group.words.let_go(agent)).unwrap_or_default();
+// The record of `agent`'s stop let go as its turn goes out, its lines never to be said, and what the turn is told of
+// it; none where nothing of its was lost.
+fn told_cut(receiver: &Receiver, room: i64, agent: &str) -> Option<String> {
+  let cutting = receiver.group_talks().with(room, |group| group.words.cuts.remove(agent)).flatten()?;
+  let ids: Vec<String> = cutting.unheard.iter().map(|line| line.message.to_string()).collect();
 
-  for line in lines {
+  for line in cutting.unheard {
     talk_lane::stop_spoken_over(receiver, room, line.message);
   }
+
+  let cut = cutting.cut.map(|(cut, words)| cut_note(&cut, Some(&words)));
+  let unheard = (!ids.is_empty()).then(|| fill_marks(&policy().unheard, &[("ids", &ids.join(", "))]));
+  let notes: Vec<String> = cut.into_iter().chain(unheard).collect();
+
+  (!notes.is_empty()).then(|| format!("{}\n{}", policy().turn_cut, notes.join("\n")))
+}
+
+/// What `agent`'s prompt says of its stop where `messages` bring it the words another server heard.
+pub fn far_cut_line(receiver: &Receiver, agent: &str, messages: &[Inbound]) -> Option<String> {
+  let room = messages.first()?.chat_id;
+  let due = receiver.group_talks().with(room, |group| group.words.cuts.get(agent)?.due).flatten()?;
+
+  messages
+    .iter()
+    .any(|message| message.message_id == due)
+    .then(|| told_cut(receiver, room, agent))?
 }
 
 /// The line under the words `agent` was given a turn on, none where it sits in no talk of the room.
@@ -157,7 +186,9 @@ pub fn turn_line(receiver: &Receiver, room: i64, agent: &str) -> Option<String> 
 
   let turn = groups.with(room, |group| group.words.turns.get(agent).copied())?;
 
-  give_up(receiver, room, agent);
+  if let Some(line) = told_cut(receiver, room, agent) {
+    return Some(line);
+  }
 
   Some(match turn {
     Some(Turn::Chance) => policy().chance.clone(),
@@ -602,6 +633,18 @@ async fn hand(
   });
 
   let rest_gated = wake::rest::resting(receiver).await.unwrap_or(true);
+  // Another server's words are no live part here, so the record waits for the prompt that carries them. Marked
+  // before the hand, which composes it.
+  let part = live::line_of(receiver.db(), room, message.message_id).await;
+
+  if !matches!(part, Ok(Some(live::Line::Part(_)))) {
+    receiver.group_talks().with(room, |group| {
+      if let Some(cutting) = group.words.cuts.get_mut(agent) {
+        cutting.due = Some(message.message_id);
+      }
+    });
+  }
+
   let handed = wake::hand(receiver, agent, message, files, false, false, facts, rest_gated).await;
 
   if let Err(why) = handed {
@@ -614,13 +657,6 @@ async fn hand(
       cutting.handed = true;
     }
   });
-
-  // Another server's words are no live part here, so no turn line of theirs lets the record go.
-  let part = live::line_of(receiver.db(), room, message.message_id).await;
-
-  if !matches!(part, Ok(Some(live::Line::Part(_)))) {
-    give_up(receiver, room, agent);
-  }
 }
 
 // The supervisor `seat`'s person is in the middle of talking with, and when either of the two last spoke.

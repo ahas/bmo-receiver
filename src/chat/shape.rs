@@ -14,6 +14,7 @@ use receiver_policy::roads::ROADS;
 
 use crate::Fault;
 use crate::chat::live;
+use crate::group_talk;
 use crate::receiver::wake::agents;
 use crate::receiver::{Inbound, Receiver, files, rows};
 use crate::store::settings::get;
@@ -196,6 +197,8 @@ pub struct ShapeLine<'a> {
   pub audio_seconds: Option<&'a str>,
   /// How it was said, where it is a part of a live talk.
   pub live: Option<&'a live::Part>,
+  /// The words of the line the part was said over.
+  pub over: Option<&'a str>,
   pub text: &'a str,
   pub notes: &'a [String],
 }
@@ -237,12 +240,9 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
     fields.push_str(&shape.more);
   }
 
-  let cut = part.cut.as_ref().map(|cut| {
-    fill_marks(
-      &shape.cut,
-      &[("id", &cut.message_id.to_string()), ("seconds", &format!("{:.1}", cut.seconds))],
-    )
-  });
+  // Every supervisor of a talk of several reads the line, and only the stopped one's turn says it was cut.
+  let cut = part.cut.as_ref().filter(|_| !group_talk::holds_name(&part.talk));
+  let cut = cut.map(|cut| cut_note(cut, line.over));
   let sounds = part.sounds.iter().map(|sound| {
     fill_marks(
       &shape.sound_before,
@@ -256,6 +256,61 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
   );
 
   timed_line(&fields, &time, line.text, &notes)
+}
+
+/// The note of a line of the agent's a person spoke over: around where it was heard to, where `words`, the line's
+/// own, and the place in them are known; else by how long it was heard.
+pub fn cut_note(cut: &live::Cut, words: Option<&str>) -> String {
+  let shape = &CHAT_ROUND.shape;
+  let id = cut.message_id.to_string();
+
+  if cut.seconds <= 0.0 || cut.at == Some(0) {
+    return fill_marks(&shape.cut_none, &[("id", &id)]);
+  }
+
+  let seconds = format!("{:.1}", cut.seconds);
+  let around = cut.at.zip(words).map(|(at, words)| split_at_unit(said_words(words), at));
+
+  match around.filter(|(_, rest)| !rest.trim().is_empty()) {
+    Some((heard, rest)) => {
+      let heard = one_line(heard);
+      let skipped = heard.chars().count().saturating_sub(shape.cut_quoted);
+      let heard: String = heard.chars().skip(skipped).collect();
+      let rest: String = one_line(rest).chars().take(shape.cut_quoted).collect();
+
+      fill_marks(&shape.cut, &[("id", &id), ("seconds", &seconds), ("heard", &heard), ("rest", &rest)])
+    }
+    None => fill_marks(&shape.cut_seconds, &[("id", &id), ("seconds", &seconds)]),
+  }
+}
+
+/// A spoken line's words as they were said: without the voice mark it may be kept with.
+pub fn said_words(text: &str) -> &str {
+  let said = text
+    .strip_prefix(&ROADS.marks.voice)
+    .filter(|rest| rest.starts_with(char::is_whitespace));
+
+  said.map_or(text, str::trim_start)
+}
+
+// The words before and from the place `at`, in UTF-16 code units.
+fn split_at_unit(words: &str, at: u64) -> (&str, &str) {
+  let mut units = 0;
+
+  for (byte, letter) in words.char_indices() {
+    if units >= at {
+      return words.split_at(byte);
+    }
+
+    units += letter.len_utf16() as u64;
+  }
+
+  (words, "")
+}
+
+// A note is one line, so that no words inside it open a line of their own.
+fn one_line(words: &str) -> String {
+  words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Whether the agent looks at the pictures of a room: the room's own switch, the deployment's otherwise.
@@ -434,6 +489,12 @@ impl Reading<'_> {
       Some(live::Line::Sound(_)) | None => None,
     };
 
+    let cut = part.as_ref().and_then(|part| part.cut.as_ref());
+    let over = match cut {
+      Some(cut) => rows::message(self.receiver.db(), message.chat_id, cut.message_id, "").await?,
+      None => None,
+    };
+
     Ok(shape_line(&ShapeLine {
       sent_at: message.sent_at,
       chat_id: message.chat_id,
@@ -443,6 +504,7 @@ impl Reading<'_> {
       voice: heard.is_some(),
       audio_seconds: seconds,
       live: part.as_ref(),
+      over: over.as_ref().map(|line| line.text.as_str()),
       text: &text,
       notes: &notes,
     }))

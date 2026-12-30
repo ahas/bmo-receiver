@@ -34,6 +34,7 @@ use crate::listings::Asked;
 use crate::now_ms;
 use crate::receiver::files::{self, Handed};
 use crate::receiver::incoming::{Arriving, Incoming};
+use crate::receiver::rows;
 use crate::receiver::wake::agents;
 use crate::receiver::{Context, Inbound, Receiver, Room, reads};
 use crate::roads::providers::{Carried, SaidBy};
@@ -506,6 +507,11 @@ pub(super) async fn part_of(
     };
     // Where a line of the talk was judged, the judgement alone says whether it was cut.
     let (cut, stopped) = judged.map_or((cut, None), |judged| (judged.cut, judged.stopped));
+    // A talk of one tells how long the agent's voice was heard, and the place in its words is found here.
+    let cut = match cut {
+      Some(cut) if seat.is_none() => Some(placed_apart(&receiver, room, cut).await),
+      cut => cut,
+    };
     let posted = Posted {
       heard,
       span,
@@ -1016,6 +1022,23 @@ impl Drop for HeardOut<'_> {
   fn drop(&mut self) {
     if let Some(ended) = self.1 {
       self.0.floor.heard(ended);
+    }
+  }
+}
+
+async fn placed_apart(receiver: &Receiver, room: i64, mut cut: live::Cut) -> live::Cut {
+  cut.at = None;
+
+  match rows::message(receiver.db(), room, cut.message_id, "").await {
+    Ok(Some(line)) => {
+      let length = group_talk::speech_length(receiver, room, cut.message_id).await;
+
+      live::placed(receiver.db(), room, cut, &line.text, length).await
+    }
+    Ok(None) => cut,
+    Err(why) => {
+      eprintln!("chat {room}: the line spoken over was not read: {}", why.detail);
+      cut
     }
   }
 }

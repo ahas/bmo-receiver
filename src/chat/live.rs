@@ -15,6 +15,7 @@ use receiver_ports::speech::WordMark;
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde::{Deserialize, Serialize};
 
+use crate::chat::shape::said_words;
 use crate::data_root::{inside, room_path};
 use crate::receiver::{Inbound, Receiver, hearing, word_times};
 use crate::roads::providers::SaidBy;
@@ -59,6 +60,9 @@ const TALKS: usize = 64;
 pub struct Cut {
   pub message_id: i64,
   pub seconds: f64,
+  /// Where in the line's words it was heard to, in UTF-16 code units; none where the line's length is unknown.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub at: Option<u64>,
 }
 
 /// How a part of a live talk was said.
@@ -181,6 +185,31 @@ pub fn place_in(
     .into_iter()
     .min_by_key(|start| start.abs_diff(estimate))
     .unwrap_or_default()
+}
+
+/// `cut` with the place in the words said of the line's `text` it was heard to, by the words' own times where they are kept and
+/// else by how much of the line's `length_ms` was heard.
+pub async fn placed(
+  db: &DatabaseConnection,
+  room: i64,
+  mut cut: Cut,
+  text: &str,
+  length_ms: Option<u64>,
+) -> Cut {
+  // The times are kept under the line's text whole.
+  let marks = match word_times::kept_marks(db, (room, cut.message_id), text).await {
+    Ok(marks) => marks.flatten().unwrap_or_default(),
+    Err(why) => {
+      eprintln!("chat {room}: the word times of a cut line were not read: {}", why.detail);
+      Vec::new()
+    }
+  };
+  let length = length_ms.or_else(|| marks.last().map(|mark| mark.end_ms));
+
+  let heard_ms = (cut.seconds * 1_000.0) as u64;
+
+  cut.at = length.map(|length| place_in(said_words(text), &marks, &[], length, heard_ms));
+  cut
 }
 
 // Where a word of the words may be stood before, their end included: any character where they hold no space.
@@ -1026,6 +1055,11 @@ pub async fn answer_first(
   agent: &str,
   messages: &[Inbound],
 ) -> Result<Option<String>, Fault> {
+  // Words another server heard are no part here, so a stop they made is told beside them.
+  if let Some(line) = crate::group_talk::far_cut_line(receiver, agent, messages) {
+    return Ok(Some(line));
+  }
+
   for message in messages.iter().rev() {
     if let Some(Line::Part(Part { more, .. })) =
       line_of(receiver.db(), message.chat_id, message.message_id).await?

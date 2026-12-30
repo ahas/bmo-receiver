@@ -38,7 +38,8 @@ use crate::{Fault, accounts, all, audience, events, now_ms, one, run};
 pub use echo::{of_a_line, repeats};
 pub use mesh::Far;
 pub use told::{opening, told, took, unheard};
-pub use words::{rested, said, turn_line};
+pub use voice::speech_length;
+pub use words::{far_cut_line, rested, said, turn_line};
 
 fn policy() -> &'static receiver_policy::chat_round::GroupLane {
   &CHAT_ROUND.group_lane

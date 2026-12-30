@@ -38,6 +38,8 @@ struct Playing {
   made_way: bool,
   // How much of its sound has gone out since it last began.
   sent_ms: i64,
+  // How long the whole line runs, once all of its sound has come.
+  length_ms: Option<u64>,
   stop: watch::Sender<bool>,
 }
 
@@ -83,6 +85,13 @@ impl Air {
 
     self.waiting = others;
     mine
+  }
+
+  /// All of the playing line's sound has come, `length_ms` long.
+  pub(super) fn whole(&mut self, length_ms: u64) {
+    if let Some(playing) = &mut self.playing {
+      playing.length_ms = Some(length_ms);
+    }
   }
 
   /// The line of this server that waits to be said again.
@@ -171,9 +180,16 @@ fn wait_again(receiver: &Receiver, room: i64, lines: Vec<Line>) {
   }
 }
 
+/// A line of this server's cut, with what placing the cut in its words takes.
+pub(super) struct CutLine {
+  cut: live::Cut,
+  words: String,
+  length_ms: Option<u64>,
+}
+
 /// `agent` of this server stopped: its line `of` cut where it still plays, and those it had waiting held with the
 /// record of the cut. The line is answered as cut.
-pub(super) fn stop(
+pub(super) async fn stop(
   receiver: &Receiver,
   room: i64,
   agent: &str,
@@ -188,10 +204,10 @@ pub(super) fn stop(
     Some((seat, group.words.hold(agent, lines)))
   });
   let (seat, stop) = held.flatten()?;
-  let cut = cut_here(receiver, room, Some(of), span);
+  let heard = cut_here(receiver, room, Some(of), span);
   // Where the line spoken over had ended, the next of its lines may have begun.
   let begun = receiver.group_talks().with(room, |group| {
-    let playing = group.air.playing.as_ref().filter(|playing| cut.is_none() && playing.seat == seat)?;
+    let playing = group.air.playing.as_ref().filter(|playing| heard.is_none() && playing.seat == seat)?;
     let _ = playing.stop.send(true);
 
     Some(playing.line.clone())
@@ -202,21 +218,32 @@ pub(super) fn stop(
     sound::purge(receiver, room, seat);
   }
 
-  receiver
-    .group_talks()
-    .with(room, |group| group.words.cut_off(agent, cut.clone(), begun));
+  // Held at once with its seconds, then placed in the words, which reads the store outside the lock.
+  let unplaced = heard.as_ref().map(|line| (line.cut.clone(), line.words.clone()));
 
-  let (receiver, agent) = (receiver.clone(), agent.to_owned());
+  receiver.group_talks().with(room, |group| group.words.cut_off(agent, unplaced, begun));
 
-  tokio::spawn(async move {
-    tokio::time::sleep(Duration::from_millis(policy().stopped_hold_ms)).await;
+  tokio::spawn({
+    let (receiver, agent) = (receiver.clone(), agent.to_owned());
 
-    let lines = receiver.group_talks().with(room, |group| group.words.unhanded(&agent, stop));
+    async move {
+      tokio::time::sleep(Duration::from_millis(policy().stopped_hold_ms)).await;
 
-    wait_again(&receiver, room, lines.unwrap_or_default());
+      let lines = receiver.group_talks().with(room, |group| group.words.unhanded(&agent, stop));
+
+      wait_again(&receiver, room, lines.unwrap_or_default());
+    }
   });
 
-  cut
+  let line = heard?;
+  let cut = live::placed(receiver.db(), room, line.cut, &line.words, line.length_ms).await;
+  let placed = (cut.clone(), line.words);
+
+  receiver
+    .group_talks()
+    .with(room, |group| group.words.cut_off(agent, Some(placed), None));
+
+  Some(cut)
 }
 
 /// Whether a person seated in the room's talk is being heard.
@@ -266,6 +293,7 @@ fn next(receiver: &Receiver, room: i64, talk: i64) -> Next {
       since: None,
       made_way: false,
       sent_ms: 0,
+      length_ms: None,
       stop,
     });
 
@@ -317,7 +345,7 @@ pub(super) fn cut_here(
   room: i64,
   of: Option<i64>,
   (began, ended): (i64, i64),
-) -> Option<live::Cut> {
+) -> Option<CutLine> {
   let cut = receiver.group_talks().with(room, |group| {
     let playing = group.air.playing.as_ref()?;
     let meant = |since: i64| match of {
@@ -331,16 +359,21 @@ pub(super) fn cut_here(
 
     Some((
       playing.seat,
-      live::Cut {
-        message_id: playing.message,
-        seconds: heard_ms as f64 / 1000.0,
+      CutLine {
+        cut: live::Cut {
+          message_id: playing.message,
+          seconds: heard_ms as f64 / 1000.0,
+          at: None,
+        },
+        words: playing.line.words.clone(),
+        length_ms: playing.length_ms,
       },
     ))
   });
   let (seat, cut) = cut.flatten()?;
 
   sound::purge(receiver, room, seat);
-  talk_lane::stop_spoken_over(receiver, room, cut.message_id);
+  talk_lane::stop_spoken_over(receiver, room, cut.cut.message_id);
 
   Some(cut)
 }

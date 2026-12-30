@@ -87,8 +87,12 @@ pub async fn spoken_over(
   let span = (aimed.began, ended);
   let (of, speaker) = (aimed.line, &aimed.speaker);
   let cut = match speaker.called {
-    None => turns::stop(receiver, room, &speaker.key, of, span),
-    Some(_) => mesh::cut(receiver, room, of, aimed.began),
+    None => turns::stop(receiver, room, &speaker.key, of, span).await,
+    // Its length is known to the server playing it alone.
+    Some(_) => match mesh::cut(receiver, room, of, aimed.began) {
+      Some((cut, words)) => Some(live::placed(receiver.db(), room, cut, &words, None).await),
+      None => None,
+    },
   };
 
   let told = receiver.group_talks().with(room, |group| {

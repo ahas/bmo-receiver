@@ -952,7 +952,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       match stops {
         Some(stops) => match words {
           Some(number) => words::stopped_elsewhere(receiver, chat, (server.clone(), number), &stops).await,
-          None => stopped_noted(receiver, chat, &stops, span),
+          None => stopped_noted(receiver, chat, &stops, span).await,
         },
         // A server that names no line stops the one sounding when the person began.
         None => drop(super::turns::cut_here(receiver, chat, None, span)),
@@ -1346,18 +1346,21 @@ pub(super) fn gave_way(receiver: &Receiver, chat: i64, seat: u32, line: i64) {
 
 /// The line `of` another server is playing, as a person here spoke over it: how far it was, for that server to
 /// stop it once told.
-pub(super) fn cut(receiver: &Receiver, chat: i64, of: i64, began: i64) -> Option<live::Cut> {
+pub(super) fn cut(receiver: &Receiver, chat: i64, of: i64, began: i64) -> Option<(live::Cut, String)> {
   let cut = receiver.group_talks().with(chat, |group| {
     let playing = group.mesh.playing.as_ref()?;
     let alias = *group.mesh.aliases.get(&(playing.server.clone(), playing.seat))?;
     let since = playing.since.filter(|_| echo_of(alias, playing.line) == of)?;
-    let message = group.mesh.named(&(playing.server.clone(), playing.line))?.message.message_id;
+    let kept = &group.mesh.named(&(playing.server.clone(), playing.line))?.message;
     let heard_ms = if playing.made_way { 0 } else { (began - since).clamp(0, playing.sent_ms) };
 
-    Some(live::Cut {
-      message_id: message,
+    let cut = live::Cut {
+      message_id: kept.message_id,
       seconds: heard_ms as f64 / 1000.0,
-    })
+      at: None,
+    };
+
+    Some((cut, kept.text.clone()))
   });
 
   cut.flatten()
@@ -1397,7 +1400,7 @@ pub(super) fn stopped(
 }
 
 // Another server's person stopped a line: cut here where it is this server's.
-fn stopped_noted(receiver: &Receiver, chat: i64, (line, by): &(LineName, u32), span: (i64, i64)) {
+async fn stopped_noted(receiver: &Receiver, chat: i64, (line, by): &(LineName, u32), span: (i64, i64)) {
   let agent = receiver.group_talks().with(chat, |group| {
     let mine = group.mesh.me() == Some(&line.0);
 
@@ -1405,7 +1408,7 @@ fn stopped_noted(receiver: &Receiver, chat: i64, (line, by): &(LineName, u32), s
   });
 
   if let Some(Some(agent)) = agent {
-    super::turns::stop(receiver, chat, &agent, line.1, span);
+    super::turns::stop(receiver, chat, &agent, line.1, span).await;
   }
 }
 

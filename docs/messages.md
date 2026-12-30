@@ -273,7 +273,10 @@ talk」).
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
   where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
-  the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words.
+  the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words, with
+  the words around where it was heard to when the place is known (by the words' times, else by the share of the
+  line's sound heard), or that none of it was heard. The agent answers what was said, then goes on from what was not
+  heard unless told to stop or the words made it needless or wrong.
 - **A working send takes a part at once:** words pushed into it that hold a part ask the program to read them now
   rather than at its next step, which a sound waits for (agency's `docs/agent-control.md`, 「Words that arrive while a
   send is working」).
@@ -397,6 +400,9 @@ one person stands beside it unchanged, and a room holds only one of the two.
   does not reach it lets them be heard, at the latest after `stopped_hold_ms`. The other servers are told over the talk's own channel which line
   was stopped and its supervisor's seat, and once the words are kept their number too, so the deciding server
   gives it the turn, also where it judged the words before being told.
+- **Only the stopped supervisor is told of the cut,** in place of its turn line: the cut note, the numbers of its
+  lines never heard, and to go on from what was not heard unless told to stop or the words made it needless or
+  wrong. No line of the room carries the note there.
 - **The voice makes the lines in the order they are heard** (`docs/boundary-api.md`, 「The speech slot」), and a
   line is heard once `gather_first_ms` of it stands (`[group_lane]`, `policy/chat-round.toml`). Where the sound
   being made runs out, `gather_again_ms` more is gathered before it goes on; a line whose sound has ended goes out
