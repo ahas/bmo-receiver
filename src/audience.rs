@@ -91,6 +91,15 @@ async fn read(receiver: &Receiver, room: i64, agent: &str) -> Result<Audience, U
     return Ok(Audience::External);
   }
 
+  // Nor do those a talk brings in: a guest by a link, or another server's person.
+  let far = crate::group_talk::mesh::shared(receiver, room)
+    .await
+    .map_err(|why| Unread(why.detail))?;
+
+  if far || receiver.group_talks().guest_sits(room) {
+    return Ok(Audience::External);
+  }
+
   let Some(company) = owners_company(receiver, agent).await? else {
     return Ok(Audience::External);
   };

@@ -267,6 +267,13 @@ impl Groups {
     self.held().get(&room).map(|group| group.mesh.far()).unwrap_or_default()
   }
 
+  /// Whether someone who came by a link sits in the room's talk now.
+  pub fn guest_sits(&self, room: i64) -> bool {
+    self
+      .state(room)
+      .is_some_and(|state| state.seats.iter().any(|seat| seat.guest.is_some() && seat.sits()))
+  }
+
   /// Whether another server is carrying a line of the room's talk to the outside messenger now.
   pub fn carried_far(&self, room: i64) -> bool {
     self.with(room, |group| group.mesh.carrying()).unwrap_or_default()

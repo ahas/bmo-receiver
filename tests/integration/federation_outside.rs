@@ -7,6 +7,7 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use bmo_receiver::accounts::let_in;
 use bmo_receiver::federation::store;
+use bmo_receiver::group_talk::mesh;
 use bmo_receiver::receiver::{handover, rows};
 use serde_json::{Value, json};
 
@@ -158,7 +159,28 @@ async fn another_servers_person_joins_over_a_room_of_the_talks_own_and_each_line
   assert_eq!(ann.carried(OTHER, words), 1);
   assert_eq!(said(&ann_chat, words), 0);
 
+  told_twice_and_both_known(&ann, &bea, words).await;
   invited_there_and_refused_once_over(&ann, &bea).await;
+}
+
+// A line's copies told one note after another are each known when they come back.
+async fn told_twice_and_both_known(ann: &Talking, bea: &Talking, words: &str) {
+  let line = format!(
+    r#"SELECT COALESCE(MAX("message_id"), 0) AS "n" FROM "messages" WHERE "transcript" = '{words}' OR "text" = '{words}'"#
+  );
+  let line = (bea.on.name.clone(), until_told(bea, &line).await);
+  let teller = line.0.clone();
+  let routes = handover::routes(ann.on.receiver.clone(), TOKEN);
+
+  for number in [7001, 7002] {
+    let copies = vec![("road-a".to_owned(), number)];
+
+    mesh::copied(&ann.on.receiver, ROOM, &teller, line.clone(), copies).await;
+  }
+
+  for number in [7001, 7002] {
+    assert_eq!(hand_message(&routes, ROOM, number, handed(words)).await, StatusCode::OK);
+  }
 }
 
 // An invitation made here shows there, lets in there, and lets nobody in once this talk is over.

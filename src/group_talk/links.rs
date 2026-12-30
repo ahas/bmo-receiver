@@ -215,6 +215,18 @@ pub async fn open(receiver: &Receiver, token: &str) -> Result<Open, Refused> {
 }
 
 // A name goes into the lines a supervisor reads, so it is one short line.
+/// Another server's guest's name as this server shows it: what of it fits here.
+pub fn shown_name(name: &str) -> String {
+  let fitting: String = name
+    .trim()
+    .chars()
+    .filter(|one| !one.is_control() && !matches!(one, '\u{2028}' | '\u{2029}'))
+    .take(policy().guest_name_most)
+    .collect();
+
+  if fitting.is_empty() { "?".to_owned() } else { fitting }
+}
+
 pub fn named(name: &str) -> Result<&str, Refused> {
   let name = name.trim();
   let fits = !name.is_empty()

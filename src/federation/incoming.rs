@@ -210,11 +210,11 @@ async fn arrived(
     return Ok(None);
   }
   // A guest's words come as its link maker's, and stand under a number of the guest's own.
-  let guest = plaintext.live.as_ref().and_then(|line| {
-    let name = links::named(line.guest.as_deref()?).ok()?.to_owned();
-
-    Some((line.seat, name))
-  });
+  // Words marked as a guest's are never put under the maker's number, whatever the name is like.
+  let guest = plaintext
+    .live
+    .as_ref()
+    .and_then(|line| Some((line.seat, links::shown_name(line.guest.as_deref()?))));
   let (sender, name) = match guest {
     Some((seat, name)) => {
       let key = format!("federation:guest:{room}:{}:{seat}", event.body.origin);
@@ -328,7 +328,7 @@ async fn carried_out(receiver: &Receiver, chat: i64, abroad: Abroad) {
   let Ok(Some((_, maker))) = store::bound_room(receiver.db(), chat).await else { return };
 
   if abroad.carries || !maker {
-    mesh::carries(receiver, chat, abroad.line, abroad.message).await;
+    mesh::carries(receiver, chat, abroad.line, abroad.message, abroad.carries).await;
 
     return;
   }

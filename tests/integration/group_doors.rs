@@ -6,10 +6,12 @@ use axum::http::{Method, Request, StatusCode};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+use bmo_chat_client::ChatCapability;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{restart, talk_lane};
 use bmo_receiver::group_talk;
+use receiver_ports::gate::Audience;
 
 use crate::integration::common::helpers::{timings, until};
 use crate::integration::common::queue::{TOKEN, post};
@@ -129,6 +131,31 @@ async fn an_invitation_is_a_seated_persons_wakes_nobody_and_lets_in_only_while_t
   receiver.group_talks().forget(ROOM);
 
   assert_eq!(accept(&on, &message, GUEST, "Evan").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_room_reads_external_while_a_guest_sits_in_its_talk() {
+  let on = talk(NEVER).await;
+  let receiver = on.front.receiver();
+  let audience = || bmo_receiver::audience::audience(&receiver, ROOM, AGENT);
+
+  on.chat.cans.lock().unwrap().insert(ChatCapability::MemberList);
+  on.chat.relisting(ROOM, vec![]);
+
+  for account in [OWNERS_ACCOUNT, GUEST] {
+    on.web.placing(&account.to_string(), 1);
+  }
+
+  let open = on.start(OWNERS_ACCOUNT, "Dana").await;
+
+  on.rests().await;
+  assert_eq!(audience().await, Audience::Internal);
+
+  let (_, made) = link(&on, &open, OWNERS_ACCOUNT).await;
+  let (status, guest) = sits(&on, made["token"].as_str().unwrap(), "Gil", "").await;
+
+  assert_eq!(status, StatusCode::OK, "{guest}");
+  assert_eq!(audience().await, Audience::External);
 }
 
 #[tokio::test]

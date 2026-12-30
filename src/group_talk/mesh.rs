@@ -178,9 +178,9 @@ pub(super) struct Mesh {
   playing: Option<FarPlaying>,
   dialling: HashSet<ServerName>,
   // The lines other servers are carrying to the outside messenger, until their numbers there are told.
-  carrying: HashMap<LineName, (Instant, i64)>,
+  carrying: HashMap<LineName, Carrying>,
   // Numbers told before the line they are of came in.
-  early: HashMap<LineName, (Instant, Vec<(String, i64)>)>,
+  early: HashMap<LineName, (Instant, Vec<Telling>)>,
   // This server's copies there already told.
   copied: HashSet<(i64, String, i64)>,
 }
@@ -305,10 +305,10 @@ impl Mesh {
   pub(super) fn carrying(&mut self) -> bool {
     let wait = Duration::from_millis(policy().turn_wait_ms);
 
-    self.carrying.retain(|_, (since, _)| since.elapsed() < wait);
+    self.carrying.retain(|_, line| line.since.elapsed() < wait);
     self.early.retain(|_, (since, _)| since.elapsed() < wait);
 
-    !self.carrying.is_empty()
+    self.carrying.values().any(|line| !line.told)
   }
 
   pub(super) fn keep(&mut self, line: Kept) {
@@ -850,13 +850,19 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       origin,
       line,
       copies,
-    } => copied(receiver, chat, (origin, line), copies).await,
+    } => copied(receiver, chat, server, (origin, line), copies).await,
   }
 }
 
-// The numbers another server's copy of a line has on the outside messenger, so it is not taken for a new message
-// when it comes back; kept until the line comes where the line is still on its way.
-async fn copied(receiver: &Receiver, chat: i64, line: LineName, copies: Vec<(String, i64)>) {
+/// The numbers `teller` says a copy of a line has on the outside messenger, so it is not taken for a new message
+/// when it comes back; each telling is kept, also one that comes before its line.
+pub async fn copied(
+  receiver: &Receiver,
+  chat: i64,
+  teller: &ServerName,
+  line: LineName,
+  copies: Vec<(String, i64)>,
+) {
   if !matches!(store::bound_room(receiver.db(), chat).await, Ok(Some(_))) {
     return;
   }
@@ -869,20 +875,30 @@ async fn copied(receiver: &Receiver, chat: i64, line: LineName, copies: Vec<(Str
     .collect();
   let message = receiver
     .group_talks()
-    .with(chat, |group| {
-      let known = group.mesh.carrying.get(&line).map(|(_, message)| *message);
+    .with(chat, |group| match group.mesh.carrying.get_mut(&line) {
+      Some(carrying) if carrying.takes(teller, &line.0) => {
+        carrying.told = true;
 
-      if known.is_none() && group.mesh.early.len() < REMEMBERED {
-        group.mesh.early.insert(line.clone(), (Instant::now(), copies.clone()));
+        Some(carrying.message)
       }
+      Some(_) => None,
+      None => {
+        if group.mesh.early.len() < REMEMBERED || group.mesh.early.contains_key(&line) {
+          let (_, told) = group.mesh.early.entry(line.clone()).or_insert((Instant::now(), vec![]));
 
-      known
+          if told.len() < COPIES_MOST {
+            told.push((teller.clone(), copies.clone()));
+          }
+        }
+
+        None
+      }
     })
     .flatten();
-  let Some(message) = message else { return };
 
-  stood(receiver, chat, message, &copies).await;
-  receiver.group_talks().with(chat, |group| group.mesh.carrying.remove(&line));
+  if let Some(message) = message {
+    stood(receiver, chat, message, &copies).await;
+  }
 }
 
 async fn stood(receiver: &Receiver, chat: i64, message: i64, copies: &[(String, i64)]) {
@@ -895,24 +911,38 @@ async fn stood(receiver: &Receiver, chat: i64, message: i64, copies: &[(String, 
   }
 }
 
-/// Another server is carrying `line`, kept here as `message`, to the outside messenger.
-pub async fn carries(receiver: &Receiver, chat: i64, line: LineName, message: i64) {
+/// Another server is carrying `line`, kept here as `message`, to the outside messenger: the server that said it
+/// where `by_origin`, else one that did not.
+pub async fn carries(receiver: &Receiver, chat: i64, line: LineName, message: i64, by_origin: bool) {
   let early = receiver
     .group_talks()
     .with(chat, |group| {
-      let early = group.mesh.early.remove(&line);
+      let mut carrying = Carrying {
+        since: Instant::now(),
+        message,
+        by_origin,
+        told: false,
+      };
+      let early: Vec<(String, i64)> = group
+        .mesh
+        .early
+        .remove(&line)
+        .map(|(_, told)| told)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(teller, _)| carrying.takes(teller, &line.0))
+        .flat_map(|(_, copies)| copies)
+        .collect();
 
-      if early.is_none() {
-        group.mesh.carrying.insert(line.clone(), (Instant::now(), message));
-      }
+      carrying.told = !early.is_empty();
+
+      group.mesh.carrying.insert(line.clone(), carrying);
 
       early
     })
-    .flatten();
+    .unwrap_or_default();
 
-  if let Some((_, copies)) = early {
-    stood(receiver, chat, message, &copies).await;
-  }
+  stood(receiver, chat, message, &early).await;
 }
 
 /// This server carried another's `line`, kept here as `message`: the numbers of its copies, told to the others.
@@ -980,6 +1010,24 @@ async fn tell_copies(receiver: &Receiver, chat: i64, since: i64) {
       });
     }
   });
+}
+
+// One telling of a line's copy numbers: the server that told and the numbers.
+type Telling = (ServerName, Vec<(String, i64)>);
+
+// A line another server carries to the outside messenger, kept for every telling of its numbers until the wait is
+// over.
+struct Carrying {
+  since: Instant,
+  message: i64,
+  by_origin: bool,
+  told: bool,
+}
+
+impl Carrying {
+  fn takes(&self, teller: &ServerName, origin: &ServerName) -> bool {
+    (teller == origin) == self.by_origin
+  }
 }
 
 fn state_noted(group: &mut Group, server: &ServerName, seats: Vec<Theirs>, hearing: Vec<u32>) {

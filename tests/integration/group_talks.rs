@@ -24,7 +24,7 @@ use crate::integration::common::helpers::{said_in, timings, until};
 use crate::integration::common::queue::{Front, TOKEN, front_of, get, post, put};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
-  AGENT, OWNERS_ACCOUNT, StandInChat, deployment, registration, unrun, woken,
+  AGENT, OWNERS_ACCOUNT, StandInChat, StandInWeb, deployment, registration, unrun, woken,
 };
 
 pub const ROOM: i64 = -700;
@@ -41,6 +41,7 @@ pub struct Talk {
   pub session: Arc<StandInSession>,
   pub runner: Runner,
   pub chat: Arc<StandInChat>,
+  pub web: Arc<StandInWeb>,
 }
 
 // A shared room of two accounts, each with one supervisor answering there and able to talk.
@@ -106,6 +107,7 @@ async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
   }
 
   Talk {
+    web: standing.web.clone(),
     front: front_of(data, standing),
     scratch,
     session,

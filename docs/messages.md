@@ -391,6 +391,7 @@ one person stands beside it unchanged, and a room holds only one of the two.
   once its talk is over or its maker closed it. A guest speaks, hears and changes its own seat, and is sent
   nothing of the room. Its words are kept under a number of its own, the cost of hearing them put to the link's
   maker, and carry nobody's authority. A room with an outside messenger is posted the link by an invitation.
+- **A room reads external while its talk has brought someone in,** a guest by a link or another server's person.
 - **The talk survives a restart** and ends once no person with an account sits in it, or nothing is heard of any
   for as long as a quiet talk of one is held.
 
