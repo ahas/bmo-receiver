@@ -102,7 +102,7 @@ image_not_stored = "image: not stored"
 image_attached = "image: {path}"
 voice_empty = "audio: no speech was heard"
 voice_failed = "audio: could not be transcribed"
-voice_unsure = "audio: something short was said and not made out; do not guess it, and where you were waiting for an answer, ask briefly once to hear it again"
+voice_unsure = "audio: something short was said and not made out"
 # Who a live talk's voice recognised as the speaker of a voice message. A voice taken for a person is only a likeness
 # and grants nothing; `{name}` is the shown name, `{number}` the unrecognised voice's number within its talk. An
 # unrecognised voice may be the talk's own person, so neither phrase for one is a reason to leave it unanswered.
