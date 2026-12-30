@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::sync::{MutexGuard, PoisonError};
 
 use super::*;
-use crate::chat::{situation, talk_handdown, talk_lane};
+use crate::chat::{generation, situation, talk_handdown, talk_lane};
 
 impl Conversations {
   /// The situation notes the agent owes written, each by one round of its one session in the room the note
@@ -95,6 +95,17 @@ impl Conversations {
     }
 
     for room in rooms {
+      // A note's round would open a session no send has opened, only to tell of nothing it did; the room stays owed.
+      match generation::unopened(&receiver, self.lane(), room).await {
+        Ok(false) => {}
+        Ok(true) => continue,
+        Err(Failure::Stopped) => return,
+        Err(why) => {
+          eprintln!("chat {room}: the situation note was not renewed, its session unread: {why:?}");
+          continue;
+        }
+      }
+
       let held = self.held_session(room).await;
 
       match self.update_note(held, false, true).await {

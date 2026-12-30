@@ -16,7 +16,7 @@ use bmo_receiver::chat::touch::{TouchOutcome, touch};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
-use receiver_codes::SessionReason;
+use receiver_codes::{SessionReason, SkipReason};
 use receiver_policy::keepalive::KEEPALIVE;
 use receiver_ports::agency::Said;
 use room_calls::sends::{Act, Asked, Asker, SayInput};
@@ -355,6 +355,31 @@ async fn a_touch_writes_the_notes_owed_and_the_keepalive_prompt_goes_in_only_whe
     prompts[2]
   );
   assert_eq!(marked(&two.session), [false; 3], "a note written outside a handover is not marked");
+}
+
+#[tokio::test]
+async fn a_touch_opens_no_session_no_send_has_opened_and_leaves_its_rooms_owed() {
+  let two = Two::on(StandInSession::new(SESSION, "unused").on_provider("claude-code")).await;
+  let db = two.scratch.db();
+  let receiver = two.standing.receiver.clone();
+
+  two.owner(1, "what does the plan hold", 1).await;
+
+  for generation_zero in [false, true] {
+    two.session.unopened(!generation_zero);
+    two.session.now_at(generation_zero.then_some(0));
+
+    let touched = touch(&receiver, &two.runner.of(AGENT), AGENT, Some(0)).await;
+
+    assert_eq!(
+      (touched.outcome, touched.code),
+      (TouchOutcome::Skipped, Some(SkipReason::NoSession)),
+      "generation zero: {generation_zero}"
+    );
+  }
+
+  assert_eq!(two.session.prompts().len(), 1, "{:#?}", two.session.prompts());
+  assert_eq!(owed(db, AGENT).await, [OWNER]);
 }
 
 #[tokio::test]

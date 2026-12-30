@@ -1,18 +1,14 @@
 //! The road the room's rounds stand on and what each session was opened against (docs/unified-bmo.md, 「Replacing
 //! the session」): kept in the receiver's own settings because the road outlives the session standing on it. A
 //! round whose road moved or whose login is another goes out on a fresh session with the old one's note ahead of
-//! its words; a round whose head moved, or that the owner asked to start afresh, goes on in the session as it
-//! stands and leaves the replacement owed, to be made once the agent is quiet; what a round leaves is the road its
-//! session now stands on and the head it stood on.
-
-use std::sync::LazyLock;
+//! its words; a round whose prefix the agency says changed, or that the owner asked to start afresh, goes on in the
+//! session as it stands and leaves the replacement owed, to be made once the agent is quiet; what a round leaves is
+//! the road its session now stands on and the reason the agency gave then for a changed prefix.
 
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use receiver_codes::SessionReason;
-use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
 use receiver_policy::providers::PROVIDERS;
@@ -56,49 +52,15 @@ pub struct Route {
   pub transcript: Option<String>,
 }
 
-/// What the receiver knows of one session's cache between rounds: the fingerprint of the head its last round stood
-/// on, the reason the agency gave then for a changed prefix, the moment it was last seen, and whether a round
-/// resumed it and read nothing from the cache. A record kept before the head was fingerprinted holds none, and the
-/// next round's head is taken as the one it stands on.
+/// What the receiver knows of one session's cache between rounds: the reason the agency gave on its last round for a
+/// changed prefix, the moment it was last seen, and whether a round resumed it and read nothing from the cache.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct CacheState {
-  #[serde(default)]
-  pub head: String,
   #[serde(default)]
   pub moved: Option<String>,
   pub at: i64,
   pub missed: bool,
 }
-
-/// The receiver's own measure of a session's head, where the agency names no reason for a changed prefix: the
-/// fingerprint of the fixed lines every round's send is written in. A deployment that rewrites them moves it;
-/// nothing a room or a send fills in does, so no send's own composition is read for it.
-pub fn composed_head() -> &'static str {
-  &HEAD
-}
-
-static HEAD: LazyLock<String> = LazyLock::new(|| {
-  let mut sections = vec![
-    format!("{:?}", CHAT_ROUND.relay),
-    format!("{:?}", CHAT_ROUND.handed),
-    format!("{:?}", CHAT_ROUND.typed),
-    format!("{:?}", CHAT_ROUND.voice),
-    format!("{:?}", HANDOVER),
-  ];
-
-  // `Instructions` carries clocks as well as lines; only the fields of a quiet instruction's line move the head.
-  sections.push(format!("{:?}", CHAT_ROUND.line));
-  sections.push(format!("{:?}", CHAT_ROUND.shape));
-  sections.extend([
-    CHAT_ROUND.instructions.tag.clone(),
-    CHAT_ROUND.instructions.room.clone(),
-    CHAT_ROUND.instructions.again.clone(),
-  ]);
-
-  let lines = sections.join("\n");
-
-  format!("{:x}", Sha256::digest(lines.as_bytes()))
-});
 
 /// The road an agent's one session stands on, where one is kept.
 pub async fn active_route(db: &DatabaseConnection, agent: &str) -> Result<Option<Route>, Fault> {
@@ -131,9 +93,8 @@ pub fn route_reason(held: &Route, provider: &str, model: &str) -> Option<Session
 }
 
 /// Why the session this round would resume may not be resumed as it stands: the owner's word, a road moved, a
-/// session opened before with no record of its head, a head moved, or the block's rules for reading a round no
-/// longer the ones its last round carried. A cache lifetime passed is no reason: the round resumes the session and the
-/// provider reads its prefix again. `standing` is the agency's
+/// session opened before with no record of it, or a changed prefix the agency names. A cache lifetime passed is no
+/// reason: the round resumes the session and the provider reads its prefix again. `standing` is the agency's
 /// state of the session, read before the round: whether it was ever opened, and why its prefix changed where the
 /// agency names it. Nothing of the round's own composition is read (docs/unified-bmo.md, 「Replacing the session」).
 pub async fn reset_reason(
@@ -169,7 +130,7 @@ pub async fn reset_reason(
     return Ok(opened.then_some(SessionReason::NoPrefix));
   };
 
-  if head_moved(&state, standing.prefix_change_reason.as_deref()) {
+  if prefix_moved(&state, standing.prefix_change_reason.as_deref()) {
     return Ok(Some(SessionReason::Prefix));
   }
 
@@ -243,14 +204,9 @@ pub async fn expired(db: &DatabaseConnection, agent: &str) -> Result<bool, Fault
   )
 }
 
-/// Whether the head a session's last round stood on has moved: the agency naming a reason for a changed prefix
-/// other than the one that round kept, or, where it names none, the receiver's own head no longer the one kept. A
-/// record that kept no head has nothing to compare.
-pub fn head_moved(state: &CacheState, moved: Option<&str>) -> bool {
-  match moved {
-    Some(why) => state.moved.as_deref() != Some(why),
-    None => !state.head.is_empty() && state.head != composed_head(),
-  }
+/// Whether the agency names a reason for a changed prefix other than the one the session's last round kept.
+pub fn prefix_moved(state: &CacheState, moved: Option<&str>) -> bool {
+  moved.is_some_and(|why| state.moved.as_deref() != Some(why))
 }
 
 /// The owner's word to start an agent's one session afresh, with the reason it was asked for.
@@ -266,25 +222,6 @@ pub async fn spend_force(db: &DatabaseConnection, agent: &str) -> Result<(), Fau
 /// What the receiver knew of a session's cache let go, as the session is replaced: the next round starts its record.
 pub async fn forget_state(db: &DatabaseConnection, agent: &str, session: &str) -> Result<(), Fault> {
   forget_setting(db, &state_key(agent, session)).await
-}
-
-/// The head recorded for the agent's standing session let go as another is to be opened in its place: that one
-/// stands on the head as it is, so nothing is compared until a send records it.
-pub async fn forget_head(db: &DatabaseConnection, agent: &str) -> Result<(), Fault> {
-  let Some(session) = active_route(db, agent).await?.and_then(|route| route.session) else {
-    return Ok(());
-  };
-  let key = state_key(agent, &session);
-  let Some(mut state) = settings::get(db, &key)
-    .await?
-    .and_then(|held| serde_json::from_str::<CacheState>(&held).ok())
-  else {
-    return Ok(());
-  };
-
-  state.head.clear();
-
-  settings::set(db, &key, &serde_json::to_string(&state).unwrap_or_default()).await
 }
 
 /// The transcript the road keeps of what the agent's sessions answered, where it holds any: the note a replaced
@@ -356,9 +293,9 @@ pub struct Leaving {
   pub text: String,
 }
 
-/// What a round leaves for the next: the head its session now stands on, whether it read the cache it should
-/// have, and the road the room is on. A round that judged no replacement leaves the fingerprints as the last judged
-/// round left them, so the next judged round still finds what a deployment changed (docs/unified-bmo.md, 「Replacing
+/// What a round leaves for the next: the agency's reason for a changed prefix, whether it read the cache it should
+/// have, and the road the room is on. A round that judged no replacement leaves the reason as the last judged
+/// round left it, so the next judged round still finds what changed (docs/unified-bmo.md, 「Replacing
 /// the session」).
 pub async fn remember(db: &DatabaseConnection, agent: &str, leaving: &Leaving) -> Result<(), Fault> {
   if let Some(session) = &leaving.route.session {
@@ -369,7 +306,6 @@ pub async fn remember(db: &DatabaseConnection, agent: &str, leaving: &Leaving) -
     let missed = held.as_ref().is_some_and(|state| state.missed);
     let kept = held.filter(|_| !leaving.judged);
     let state = CacheState {
-      head: kept.as_ref().map_or_else(|| composed_head().to_owned(), |state| state.head.clone()),
       moved: kept.as_ref().map_or_else(|| leaving.moved.clone(), |state| state.moved.clone()),
       at: now_ms(),
       missed: missed

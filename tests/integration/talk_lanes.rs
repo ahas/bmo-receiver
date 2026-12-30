@@ -1478,6 +1478,32 @@ async fn a_working_round_renews_the_note_a_later_talk_opens_on() {
 }
 
 #[tokio::test]
+async fn a_working_round_renews_no_note_through_a_session_no_send_has_opened() {
+  let talk = talking(answering().showing_situations(), told(), HELD, HELD).await;
+
+  talk.session.unopened(true);
+
+  let started = talk.session.starts.lock().unwrap().len();
+
+  talk.works(ROOM, "the bench job ended").await;
+
+  // The round starts its session once and the renewal once more, to read its state.
+  let waited = tokio::time::timeout(Duration::from_secs(20), async {
+    while talk.session.starts.lock().unwrap().len() < started + 2 {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  });
+
+  waited.await.expect("the renewal never looked at the session");
+  // The next round stands behind the renewal, so whatever that sent has gone in by now.
+  talk.works(ROOM, "another job ended").await;
+  talk.reaches("another job ended").await;
+  talk.rests().await;
+
+  assert!(talk.handed(NOTE_ASK).is_empty());
+}
+
+#[tokio::test]
 async fn a_note_renewed_during_a_talk_reaches_the_talk_s_session_once() {
   let session = answering().showing_situations().answering(&["ready", "Done.", NOTE]);
   let talk = talking(session, told(), HELD, HELD).await;

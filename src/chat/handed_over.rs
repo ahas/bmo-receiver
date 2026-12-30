@@ -88,6 +88,18 @@ pub async fn replaced(receiver: &Receiver, agent: &str, reason: SessionReason, b
   tell(receiver, room, &line).await;
 }
 
+/// The line for a replacement that had nothing to hand over, kept only where a person or the agent asked for it.
+pub async fn replaced_as_asked(
+  receiver: &Receiver,
+  agent: &str,
+  reason: SessionReason,
+  behind: Option<i64>,
+) {
+  if matches!(settings::get(receiver.db(), &asked_key(agent)).await, Ok(Some(_))) {
+    replaced(receiver, agent, reason, behind).await;
+  }
+}
+
 /// The asking let go where the replacement it asked for had nothing to hand over: no line is kept.
 pub async fn let_go(receiver: &Receiver, agent: &str) {
   let _ = take_asked(receiver.db(), agent).await;

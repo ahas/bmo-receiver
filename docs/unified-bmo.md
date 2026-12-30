@@ -156,7 +156,7 @@
 
 ## Replacing the session
 
-- **The session is replaced, not burned again,** when its head moved, its road moved (another provider or model),
+- **The session is replaced, not burned again,** when the agency says its prefix changed, its road moved (another provider or model),
   or the owner asked for a fresh start. A move of
   the effort or of the login is the agency's to find and replace: its state of a session names neither, and it
   asks the old session's handoff through `POST /handoffs/{sessionId}` before it opens the fresh one (below). A
@@ -169,7 +169,7 @@
   agency holds, and the provider reads its prefix again.
 - **A replacement never stands between a question and its answer.** A session that cannot take the send — its
   road moved, its window full, its model replaced on its own — is replaced ahead of the send. For every other
-  reason (its head moved, no record of its head, a handover asked
+  reason (its prefix changed, no record of it, a handover asked
   for) the send goes on in the session as it stands, and the replacement is written down as owed, with the
   reason it was first owed for. It is made once the agent is quiet, behind the agent's send: right after the
   round that found it ends with no words of any room waiting, else after the next round that ends so, ahead of
@@ -178,8 +178,7 @@
   else the transcript) is kept for the fresh session's first send, which opens on it as below. The fresh session
   is started as the replacement ends, so no question waits for its start.
   A handoff the agency asks for ahead of a fresh session it opens, of whatever kind, settles the replacement owed
-  and the owner's word to start afresh, and lets go of the head recorded for the old session: that fresh session
-  stands on the head as it now is. A session whose agency state names a replacement the agency owes
+  and the owner's word to start afresh. A session whose agency state names a replacement the agency owes
   (`replacementOwed`) is left to the agency, whose handoff request settles whatever the receiver owes: the
   receiver makes none of its own, neither ahead of a send nor once the agent is quiet.
 - **A handoff the agency skipped on purpose** (`handoffSkipped`) leaves the fresh session opening on a file the
@@ -212,21 +211,12 @@
   `providers.toml` here.
   A route or cache state that cannot be read is neither warm nor cold: the touch answers `failed`, and a fold or a
   handover asked on it ends with the failure named in the log.
-- **The head is what the session's cache stands on:** the common system prompt, which the agency composes and
-  keeps. A send the receiver composes is appended after the session's own history and moves nothing ahead of
-  it, so no part of a send is the head: not the words and instructions it carries. A send of any room on an unmoved head resumes the session.
-- **The agency says whether the head moved.** The session's state names why its prefix changed where the
-  agency names it (`prefixChangeReason`, the agency's `docs/api.md`, 「Sessions」); each send the receiver
-  carries keeps the reason the state named, and a later send whose state names another replaces the session.
-  Where the agency names none, the receiver's own measure stands in: the fingerprint of the fixed lines every
-  round's send is written in (the round policy's line and shape, the relay, handed and typed lines), which a
-  deployment that rewrites them moves and nothing a room or a send fills in does.
-- **Only a send that judged a replacement writes the fingerprint down.** A send that goes on the session as it
-  stands — the situation note a session writes as it leaves a room — judges none, so it leaves the head's
-  fingerprint as the last judged send left it: the next round's send still finds the change a deployment made,
-  however many such sends ran first. Where the record holds none yet, that send's own is
-  kept.
-- **A session with no record of its head** is resumed where the agency's state says it was never opened (its
+- **The agency says whether the prefix changed.** The session's state names why where the agency names it
+  (`prefixChangeReason`, the agency's `docs/api.md`, 「Sessions」); each send the receiver carries keeps the reason
+  the state named, and a later send whose state names another replaces the session. Nothing of the receiver's own
+  composition replaces one: a send is appended after the session's history, so its words, instructions and fixed
+  lines move nothing ahead of it. Only a send that judged a replacement writes the reason down.
+- **A session with no cache record** is resumed where the agency's state says it was never opened (its
   generation is 0 or not named), the record starting with its first send, and owes a replacement otherwise.
 - **A generation the agency opens under the session is a handover the receiver did not make.** The session's
   state names the generation its sends stand in, and the agency announces the handover on the event stream as
@@ -240,6 +230,12 @@
   stand, since a send it composed against the ended generation may have written them back after that. A plain
   send releases nothing, and neither does a session resumed after the agency's restart or a deploy, nor a return
   to another room of the one session across rooms.
+- **A session whose successor's note stands already is asked nothing.** Where a handoff, a transcript, the word
+  that nothing was recovered or the mark to start clean is kept for the next fresh session and no send has taken
+  it, or the agency's state names `handoffLost`, the session was told nothing since: no situation note and no
+  handoff is sent to it, the replacement owed is settled without ending it, and what is kept goes to its first
+  send. The room is told only where a person or the agent asked for the handover. A room's own session is judged
+  by its clean mark and `handoffLost` alone, the other three being kept by agent.
 - **Before the old session is asked for its handoff it writes the notes it owes.** The situation note of every
   room the agent answered in since that room's note was last updated is updated first, one send a room on
   the session that is about to end (`docs/instruction.md`, 「The situation note」). The notes are the rooms' own and
@@ -345,8 +341,7 @@
   round whose end made it, or the round it was made ahead of — else the agent's own room or the private room of the account owning it. Its cause is
   `asked` where a handover asked through the route stands, which the replacement answers whatever reason it was
   made for, with that asking's words and asker; otherwise it follows the reason the replacement was made for:
-  `full` for a full window, `road` for a road moved or a model replaced, `documents` for a head moved or the rules
-  for reading a send changed, and `other` for anything else. A replacement owed by a session no send went on hands
+  `full` for a full window, `road` for a road moved or a model replaced, `documents` for a prefix changed, and `other` for anything else. A replacement owed by a session no send went on hands
   nothing over and tells nothing; the handover asked of it is spent with it.
 - **The one session across rooms, handed over or started clean ahead of a fresh session the agency opens,** is
   told once the agency's asking is done (`docs/api.md`, 「Handoffs」), with the cause and the asker's account the
@@ -355,6 +350,8 @@
   of the round under way the asking stood behind, else the agent's own room or the private room of the account owning it; so a fresh session the agency
   opens after an old program went down is told all the same. An asking answered by the handoff kept within the
   policy's span, and one made from inside the handoff under way, tell nothing: the asking they repeat tells it.
+  Nor does one for a session whose successor's note stands already, unless its cause is `asked` or `reset` or it
+  names who asked.
 - **What the agency hands over itself is told when it says so.** The agency makes the handover or the clean reset
   of a room's own session itself, and opens a fresh one-session program where no standing program was there to
   ask; for each it asks the receiver with `ask: false`, naming the exact cause (`reset`, `road`, `documents`,

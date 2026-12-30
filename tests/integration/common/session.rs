@@ -49,6 +49,8 @@ pub struct StandInSession {
   // Whether its state says the agency opened it without the handoff it was owed.
   handoff_lost: Mutex<bool>,
   handoff_skipped: Mutex<bool>,
+  // Whether its state says no send has opened it.
+  unopened: Mutex<bool>,
   // Why the agency owes a replacement of its own, as its state names it, where a test sets it.
   replacement_owed: Mutex<Option<String>>,
   // The generation its state names: none until a test sets one.
@@ -110,6 +112,7 @@ impl StandInSession {
       prefix_change: Mutex::default(),
       handoff_lost: Mutex::default(),
       handoff_skipped: Mutex::default(),
+      unopened: Mutex::default(),
       model: Mutex::new("model-a".to_owned()),
       replacement_owed: Mutex::default(),
       generation: Mutex::new(json!(null)),
@@ -214,6 +217,11 @@ impl StandInSession {
   /// Its state says, from now on, whether that handoff was left unasked on purpose.
   pub fn handoff_skipped(&self, skipped: bool) {
     *self.handoff_skipped.lock().unwrap() = skipped;
+  }
+
+  /// Its state says, from now on, whether no send has opened it.
+  pub fn unopened(&self, unopened: bool) {
+    *self.unopened.lock().unwrap() = unopened;
   }
 
   /// Its state names this model from now on.
@@ -408,6 +416,7 @@ impl StandInSession {
       prefix_change_reason: self.prefix_change.lock().unwrap().clone(),
       handoff_lost: *self.handoff_lost.lock().unwrap(),
       handoff_skipped: *self.handoff_skipped.lock().unwrap(),
+      unopened: *self.unopened.lock().unwrap(),
       replacement_owed: self.replacement_owed.lock().unwrap().clone(),
     };
 

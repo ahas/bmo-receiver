@@ -212,6 +212,8 @@ struct SessionMember {
   #[serde(default)]
   handoff_skipped: bool,
   #[serde(default)]
+  unopened: bool,
+  #[serde(default)]
   replacement_owed: Option<String>,
 }
 
@@ -240,6 +242,7 @@ impl SessionMember {
       prefix_change_reason: self.prefix_change_reason.filter(|why| !why.trim().is_empty()),
       handoff_lost: self.handoff_lost,
       handoff_skipped: self.handoff_skipped,
+      unopened: self.unopened,
       replacement_owed: self.replacement_owed.filter(|why| !why.trim().is_empty()),
     }
   }
@@ -348,6 +351,9 @@ pub struct SessionState {
   /// Whether the agency left that handoff unasked on purpose, so nothing is told as lost.
   #[serde(default, rename = "handoffSkipped")]
   pub handoff_skipped: bool,
+  /// Whether no send has opened the session yet: one never used, or one replaced that no send has reached since.
+  #[serde(default)]
+  pub unopened: bool,
   /// Why the agency owes a replacement of the session that it makes itself, where it owes one.
   #[serde(default, rename = "replacementOwed")]
   pub replacement_owed: Option<String>,

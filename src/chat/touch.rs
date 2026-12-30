@@ -209,6 +209,25 @@ pub async fn touch(
     };
   }
 
+  // A session no send has opened holds no cache to keep warm, and a touch would open it for nothing.
+  match super::generation::unopened(receiver, agent, chat_id).await {
+    Ok(false) => {}
+    Ok(true) => {
+      return TouchAnswer {
+        outcome: TouchOutcome::Skipped,
+        code: Some(SkipReason::NoSession),
+        reason: Some("no send has opened the session".to_owned()),
+      };
+    }
+    Err(why) => {
+      return TouchAnswer {
+        outcome: TouchOutcome::Failed,
+        code: None,
+        reason: Some(format!("{why:?}")),
+      };
+    }
+  }
+
   // A touch writes the situation notes the session owes, and those rounds are what keeps the prefix warm
   // (docs/instruction.md, 「The situation note」): the keepalive prompt goes in only where no note's round did.
   match conversations.owed_notes(None).await {

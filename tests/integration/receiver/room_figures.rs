@@ -82,6 +82,7 @@ fn session(
       prefix_change_reason: None,
       handoff_lost: false,
       handoff_skipped: false,
+      unopened: false,
       replacement_owed: None,
     },
   )

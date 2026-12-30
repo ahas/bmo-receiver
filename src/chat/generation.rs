@@ -7,12 +7,15 @@ use sea_orm::ConnectionTrait;
 use receiver_ports::agency::SessionState;
 use receiver_ports::http::PortFailure;
 
+use super::ask::{scope_of, started};
 use super::cache::{Route, forget_state, reset_reason, waits_for_quiet};
+use super::conversation::{Failure, unified_session};
+use super::lane::Lane;
 use crate::receiver::Receiver;
 use crate::store::{Fault, settings};
 
 /// What a session that ended or was handed over no longer holds: the note versions it
-/// was handed, the cache record of its head, and the round log's count of what it read, cut where it ended
+/// was handed, its cache record, and the round log's count of what it read, cut where it ended
 /// (docs/unified-bmo.md, 「Replacing the session」; docs/instruction.md, 「The round log」). The agency
 /// releases the loads as it opens the generation, so a record already emptied is not deleted again; a round the
 /// receiver composed against the ended generation may have written its loads back after that, and those are the
@@ -152,6 +155,20 @@ impl Standing {
       Standing::Unread => None,
     }
   }
+}
+
+/// Whether no send has opened the session a lane's round in a room would go on, so that a send into it would open
+/// it: the agency holds no such session, names it at generation 0, or says so. A state that was not read says
+/// nothing of it.
+pub async fn unopened(receiver: &Receiver, lane: &str, chat_id: i64) -> Result<bool, Failure> {
+  let agent = Lane::of_key(lane);
+  let scope = scope_of(lane, unified_session(receiver, lane).await, chat_id);
+  let session = started(receiver, lane, agent.agent(), scope).await?;
+
+  Ok(match receiver.units().agency.state(&session.id).await {
+    Ok(state) => state.unopened || state.generation.as_u64() == Some(0),
+    Err(why) => why.code() == Some("unknown-session"),
+  })
 }
 
 /// Whether a round opens a generation past the one the session last answered on: a higher generation, or a session

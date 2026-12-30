@@ -480,6 +480,8 @@ read from the brain itself.
   been updated since (`docs/instruction.md`, 「The situation note」), the touch updates each room's note with one
   send of the session, in that room, and those sends are what keeps the prefix warm: the keepalive prompt
   goes in only where no room is owed a note. The touch answers `warmed` where a send of either kind went in.
+- **A session no send has opened is not touched:** where the agency holds none, names it at generation 0 or
+  `unopened`, the touch answers `skipped` with `no-session` and its rooms stay owed their notes.
 - **It is never beside another send:** while any room is in a conversation or a compaction it answers `busy`;
   while the default answerer keeps a session per room, or its provider is off, resting or down, it answers `skipped`.
 - **A session past its cache lifetime is not touched:** once its last send is older than the lifetime its provider

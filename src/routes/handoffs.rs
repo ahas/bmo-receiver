@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::chat::ask::Carry;
-use crate::chat::cache::{forget_head, settle_replacement, spend_force};
+use crate::chat::cache::{settle_replacement, spend_force};
 use crate::chat::conversation::unified_session;
 use crate::chat::handed_over;
 use crate::chat::handoff::{self, Asking, Request};
@@ -79,10 +79,6 @@ pub async fn hand_off(
 
   if let Err(why) = settle_replacement(receiver.db(), &agent).await {
     eprintln!("{agent}: the replacement owed was not settled: {}", why.detail);
-  }
-
-  if let Err(why) = forget_head(receiver.db(), &agent).await {
-    eprintln!("{agent}: the head the old session stood on was not let go: {}", why.detail);
   }
 
   let request = Request {
@@ -190,8 +186,16 @@ async fn asked_of(
   };
 
   // A handoff is asked at most once in the policy's span: an asking again within it is answered with the one kept,
-  // and counted, so a road that cannot keep its session shows instead of asking round after round.
-  match handoff::in_a_row(receiver, agent, "handoff", false).await {
+  // and counted, so a road that cannot keep its session shows instead of asking round after round. An asking the
+  // kept note already answers asks no session, so it starts no span.
+  let provided =
+    unified_session(receiver, agent).await && handoff::kept_for_next(receiver, agent, None).await;
+  let repeated = match provided {
+    true => None,
+    false => handoff::in_a_row(receiver, agent, "handoff", false).await,
+  };
+
+  match repeated {
     Some(times) => {
       eprintln!(
         "{agent}: a handoff asked again ({reason}), {times} in a row within {} minutes; the session is not asked \

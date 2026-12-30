@@ -92,8 +92,8 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   instructions, or any one while a talk of its stands, renews the room's note `renew_wait_ms` after it ends, rounds
   close together sharing one send; a supervisor on one session also renews the note of each room a talk stands in.
   It is asked though the room's record holds nothing new, on the session that room's rounds go on, whatever the
-  supervisor's session scope. Neither the round nor the talk waits on it. A talk standing in the room is told a note
-  that changed.
+  supervisor's session scope. A session no send has opened is not asked, and its room stays owed. Neither the round
+  nor the talk waits on it. A talk standing in the room is told a note that changed.
 - **The update send is one line.** It is the system's own line naming the room and the ceiling the note stays under
   (`chat-round.toml`, `[situation]`, `tag`, `line`); what the note holds is in the session's system prompt: what is
   under way and how far, what is settled, open or waiting on whom, what was promised, and what to tell or ask the

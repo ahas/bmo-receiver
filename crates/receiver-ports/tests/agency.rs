@@ -25,6 +25,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     "generation": 2,
     "handoffLost": true,
     "handoffSkipped": true,
+    "unopened": true,
     "context": { "carried": 90_000, "window": 1_000_000 },
     "foldRatio": 0.15,
     "supervisor": "agent-a",
@@ -129,7 +130,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
   let state = agency.state("agent-a@-7").await.unwrap();
 
   assert_eq!(state.provider.as_deref(), Some("claude-code"));
-  assert!(state.handoff_lost && state.handoff_skipped);
+  assert!(state.handoff_lost && state.handoff_skipped && state.unopened);
   assert_eq!((state.supervisor.as_deref(), state.role.as_deref()), (Some("agent-a"), None));
   assert_eq!(
     (state.context["carried"].as_i64(), state.context["window"].as_i64(), state.fold_ratio),

@@ -575,6 +575,23 @@ pub async fn keep_clean(receiver: &Receiver, agent: &str, room: Option<i64>) {
   }
 }
 
+/// Whether something is kept for the agent's next fresh session that no send has taken: the word to start clean,
+/// or, for the one session across rooms (`room` none), its handoff, the transcript or the word that nothing was
+/// recovered. Those three are kept by agent alone, so they say nothing of a room's own session.
+pub async fn kept_for_next(receiver: &Receiver, agent: &str, room: Option<i64>) -> bool {
+  let db = receiver.db();
+  let held = async |key: String| crate::store::settings::get(db, &key).await.ok().flatten().is_some();
+
+  if held(clean_key(agent, room)).await {
+    return true;
+  }
+
+  room.is_none()
+    && (kept(receiver, agent).await.is_some()
+      || held(carried_key(agent)).await
+      || held(lost_key(agent)).await)
+}
+
 /// Whether the agent's session — its one session, or its session of `room` — was asked to start clean, the mark
 /// taken either way, so a session the agency resumed lets it go.
 pub async fn take_clean(receiver: &Receiver, agent: &str, room: Option<i64>) -> bool {

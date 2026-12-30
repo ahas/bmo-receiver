@@ -12,11 +12,12 @@ use std::sync::Arc;
 
 use bmo_chat_client::ChatSend;
 use bmo_receiver::chat::around::Around;
-use bmo_receiver::chat::cache::owed_replacement;
+use bmo_receiver::chat::cache::{owed_replacement, state_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::situation;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::Context;
+use bmo_receiver::store::settings;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{owner_said as said, owners_room, timings, until};
@@ -169,6 +170,22 @@ async fn a_head_the_agency_says_moved_replaces_the_session_once_the_round_that_f
   unified.round(3, "the third words").await;
   assert_eq!(unified.standing.agency.ended(), ended, "the reason kept moves nothing more");
   assert!(unified.session.prompts().len() > count);
+}
+
+#[tokio::test]
+async fn a_record_that_kept_a_fingerprint_of_the_fixed_lines_replaces_nothing() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  unified.round(1, "the first words").await;
+
+  let kept = r#"{"head":"the fingerprint of an earlier deployment","moved":null,"at":1,"missed":false}"#;
+
+  settings::set(unified.scratch.db(), &state_key(AGENT, SESSION), kept).await.unwrap();
+  unified.round(2, "the second words").await;
+
+  assert!(unified.standing.agency.ended().is_empty());
+  assert_eq!(unified.session.prompts().len(), 2, "{:?}", unified.session.prompts());
+  assert_eq!(owed_replacement(unified.scratch.db(), AGENT).await.unwrap(), None);
 }
 
 /// What a test does to a session to move it off what its last send stood on.

@@ -13,7 +13,7 @@ use serde_json::Value;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 
-use receiver_codes::SessionReason;
+use receiver_codes::{HandoverCause, SessionReason};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::handover::HANDOVER;
 use receiver_ports::agency::{
@@ -105,12 +105,48 @@ async fn owed_notes(receiver: &Receiver, agent: &str, session: &str) {
   runner.owed_notes(agent, session).await;
 }
 
+// Whether the session's successor already has what it opens on: something kept for it that no send has taken, or
+// the agency opening it with no handoff. Either way the session was told nothing that a note would carry.
+async fn provided(receiver: &Receiver, agent: &str, session: &str, room: Option<i64>) -> bool {
+  handoff::kept_for_next(receiver, agent, room).await
+    || receiver.units().agency.state(session).await.is_ok_and(|state| state.handoff_lost)
+}
+
+// What a session about to be replaced leaves behind.
+enum Closing {
+  // Its successor's note stands already, so it was asked nothing.
+  Provided,
+  // It was asked: the handoff it wrote, where it wrote one.
+  Asked(Option<handoff::Handoff>),
+}
+
+// The session asked, ahead of its replacement, for the situation notes it owes and then its handoff, unless its
+// successor's note stands already. `room` names a room's own session, none the one session across rooms. Where the
+// session is asked, the replacement is marked as under way, for the caller to end.
+async fn closing(
+  receiver: &Receiver,
+  agent: &str,
+  session: &str,
+  chat_id: i64,
+  room: Option<i64>,
+) -> Closing {
+  if provided(receiver, agent, session, room).await {
+    return Closing::Provided;
+  }
+
+  receiver.replacing_begins(agent);
+  owed_notes(receiver, agent, session).await;
+
+  Closing::Asked(handoff::ask(receiver, agent, session, chat_id).await)
+}
+
 /// The replacement an agent's one session owes made while the agent is quiet (docs/unified-bmo.md, 「Replacing the
 /// session」): the session writes the notes it owes and its handoff, is ended and started again, and the note the
 /// fresh session's first round opens on is kept for it, and the room is told so in one line kept in its record: the
 /// room the asking named, else `behind`, the room of the round behind which it was made, else the owner's private
-/// room. True where a replacement was owed and made; the caller holds the agent's round, so words that arrive while
-/// it is made wait for the fresh session.
+/// room. A session whose successor's note stands already is asked nothing and left as it is, and its room is told
+/// only where the replacement was asked for. True where a replacement was owed and made; the caller holds the
+/// agent's round, so words that arrive while it is made wait for the fresh session.
 pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>) -> bool {
   let db = receiver.db();
   let reason = match owed_replacement(db, agent).await {
@@ -192,10 +228,22 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
     return true;
   }
 
-  receiver.replacing_begins(agent);
-  owed_notes(receiver, agent, &old).await;
+  let Closing::Asked(handed) = closing(receiver, agent, &old, chat_id, None).await else {
+    if let Err(why) = spend_force(db, agent).await {
+      eprintln!("{agent}: the word to start afresh was not spent: {}", why.detail);
+    }
 
-  let handed = handoff::ask(receiver, agent, &old, chat_id).await;
+    if let Err(why) = settle_replacement(db, agent).await {
+      eprintln!("{agent}: the replacement owed was not settled: {}", why.detail);
+    }
+
+    super::handed_over::replaced_as_asked(receiver, agent, reason, behind).await;
+    println!(
+      "{agent}: session {old} owed a replacement ({reason}) and its successor's note stands already"
+    );
+
+    return true;
+  };
 
   if let Err(why) = agency.end(&old).await {
     eprintln!("{agent}: session {old} was not ended for its replacement ({reason}): {why}");
@@ -443,7 +491,8 @@ impl Carry {
   /// The agent's one session replaced: asked one more send for its handoff file, ended with what it held, the
   /// owner's word to start afresh spent, and started again; the new session and the note its first send opens
   /// with: the handoff, else the receiver's transcript of the old session, else the word that nothing was
-  /// recovered, of which the owner is told.
+  /// recovered, of which the owner is told. None where its successor's note stands already: the session is asked
+  /// nothing and the send goes on in it.
   async fn replace(
     &self,
     agent: &str,
@@ -451,18 +500,22 @@ impl Carry {
     scope: Scope,
     chat_id: i64,
     reason: SessionReason,
-  ) -> Result<(Session, String), Failure> {
+  ) -> Result<Option<(Session, String)>, Failure> {
     let receiver = &self.receiver;
     let agency = receiver.units().agency.clone();
     let db = receiver.db();
 
     let home = settings_room(receiver, agent).await.map_err(|why| Failure::Failed(why.detail))?;
 
-    // The session about to end writes the situation notes it owes before it is asked for its handoff.
-    receiver.replacing_begins(agent);
-    owed_notes(receiver, agent, old).await;
+    let Closing::Asked(handed) = closing(receiver, agent, old, chat_id, None).await else {
+      if let Err(why) = spend_force(db, agent).await {
+        eprintln!("{agent}: the word to start afresh was not spent: {}", why.detail);
+      }
 
-    let handed = handoff::ask(receiver, agent, old, chat_id).await;
+      super::handed_over::replaced_as_asked(receiver, agent, reason, Some(chat_id)).await;
+
+      return Ok(None);
+    };
 
     if let Err(why) = agency.end(old).await {
       receiver.replacing_ends(agent);
@@ -507,7 +560,7 @@ impl Carry {
       }
     );
 
-    Ok((again, carried_note(&note)))
+    Ok(Some((again, carried_note(&note))))
   }
 
   /// The agent's standing session asked for its handoff ahead of a fresh session the agency is about to open
@@ -519,7 +572,9 @@ impl Carry {
   /// the asking itself tells whether a session stood. Where the agent keeps one session across its rooms, a room is
   /// told so in one line kept in its record once the asking is done, whether or not a session stood to ask: the
   /// room the asking named, else `behind`, the room of the round behind which it was asked, else the owner's
-  /// private room. A room's own session is the agency's, which tells its room's line itself.
+  /// private room. A room's own session is the agency's, which tells its room's line itself. Where the successor's
+  /// note stands already, the session is sent nothing, the note kept is the answer, and the room is told only of a
+  /// handover a person or the agent asked for.
   pub async fn hand_off(
     &self,
     agent: &str,
@@ -569,25 +624,44 @@ impl Carry {
       Err(why) => return Err(Failure::Failed(why.to_string())),
     };
 
-    receiver.replacing_begins(agent);
+    let kept_room = (!unified).then_some(lane.kept_room(chat_id));
+    let by_person =
+      asked.by.is_some() || matches!(asked.cause, HandoverCause::Asked | HandoverCause::Reset);
 
-    // A session closed clean is asked the one round that consolidates and folds, and writes nothing else; one asked
-    // for its handoff writes the situation notes it owes first.
-    let handed = if asked.clean {
-      handoff::close_clean(receiver, agent, &standing.id, chat_id).await;
+    // A session closed clean is asked the one round that consolidates and folds, and writes nothing else.
+    let closed = match asked.clean {
+      true if provided(receiver, agent, &standing.id, kept_room).await => Closing::Provided,
+      true => {
+        receiver.replacing_begins(agent);
+        handoff::close_clean(receiver, agent, &standing.id, chat_id).await;
 
-      None
-    } else {
-      owed_notes(receiver, agent, &standing.id).await;
+        Closing::Asked(None)
+      }
+      false => closing(receiver, agent, &standing.id, chat_id, kept_room).await,
+    };
 
-      handoff::ask(receiver, agent, &standing.id, chat_id).await
+    let Closing::Asked(handed) = closed else {
+      if by_person {
+        told().await;
+      }
+
+      if asked.clean {
+        handoff::keep_clean(receiver, agent, kept_room).await;
+
+        return Ok(None);
+      }
+
+      return Ok(match unified {
+        true => handoff::kept(receiver, agent).await,
+        false => None,
+      });
     };
 
     receiver.replacing_ends(agent);
     told().await;
 
     if asked.clean {
-      handoff::keep_clean(receiver, agent, (!unified).then_some(lane.kept_room(chat_id))).await;
+      handoff::keep_clean(receiver, agent, kept_room).await;
 
       return Ok(None);
     }
@@ -1181,7 +1255,7 @@ impl Carry {
     let scope = scope_of(agent, unified, chat_id);
     let started_id = started.id.to_owned();
 
-    // The one session an agent keeps across its rooms, where its head or its road moved, is asked for its
+    // The one session an agent keeps across its rooms, where its prefix or its road moved, is asked for its
     // handoff, let go here and started again, the note it left riding at the head of the new one's first send
     // (docs/unified-bmo.md, 「Replacing the session」). A room's own session is the agency's to resume.
     let asked = Route {
@@ -1220,15 +1294,18 @@ impl Carry {
       }
       other => other,
     };
-    let replacing = reason.is_some();
-    let (session, note, replaced): (Session, Option<String>, Vec<SessionReason>) = match reason {
-      None => (started, None, vec![]),
-      Some(reason) => {
-        let again = self.replace(agent, &started_id, scope, chat_id, reason).await?;
+    // A replacement whose successor's note stands already is none: the session is the fresh one, and this send
+    // takes what is kept for it.
+    let (session, note, replaced, waiting): (Session, Option<String>, Vec<SessionReason>, bool) =
+      match reason {
+        None => (started, None, vec![], false),
+        Some(reason) => match self.replace(agent, &started_id, scope, chat_id, reason).await? {
+          Some((again, note)) => (again, Some(note), vec![reason], false),
+          None => (started, None, vec![], true),
+        },
+      };
 
-        (again.0, Some(again.1), vec![reason])
-      }
-    };
+    let replacing = !replaced.is_empty();
 
     // A generation the agency opened under the session it handed over is no replacement of the receiver's: what
     // the ended generation held is released before this round is composed, and the fold reported to the brain so
@@ -1263,7 +1340,8 @@ impl Carry {
     // fresh session's where the agency's state names it never opened, or names a generation it opened under the
     // session, which this send releases; a send on a session it resumed lets the kept handoff go
     // (docs/unified-bmo.md, 「Replacing the session」).
-    let fresh = !standing.generation.as_i64().is_some_and(|generation| generation > 0) || released;
+    let fresh =
+      waiting || !standing.generation.as_i64().is_some_and(|generation| generation > 0) || released;
     // A fresh session asked to start clean opens on no note at all, whatever was kept or lost
     // (docs/unified-bmo.md, 「Replacing the session」).
     let kept_room = (!unified).then_some(Lane::of_key(agent).kept_room(chat_id));
