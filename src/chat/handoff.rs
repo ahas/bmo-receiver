@@ -577,7 +577,7 @@ pub async fn keep_clean(receiver: &Receiver, agent: &str, room: Option<i64>) {
   mark_unsent(receiver, agent, room).await;
 }
 
-// Where the mark that no send has been delivered since something was kept for the next fresh session stands. A
+// Where the mark that the session has taken no send since something was kept for the next fresh session stands. A
 // note kept while a send is out is not taken by it, so the note alone does not say the session was told nothing.
 fn unsent_key(agent: &str, room: Option<i64>) -> String {
   match room {
@@ -595,7 +595,7 @@ pub async fn mark_unsent(receiver: &Receiver, agent: &str, room: Option<i64>) {
   }
 }
 
-/// A send of the agent's was delivered, into its one session or its session of `room`.
+/// A send of the agent's was taken by its one session or its session of `room`, however it ended.
 pub async fn sent(receiver: &Receiver, agent: &str, room: i64) {
   for key in [unsent_key(agent, None), unsent_key(agent, Some(room))] {
     if let Err(why) = crate::store::settings::take(receiver.db(), &key).await {

@@ -231,8 +231,8 @@
   send releases nothing, and neither does a session resumed after the agency's restart or a deploy, nor a return
   to another room of the one session across rooms.
 - **A session whose successor's note stands already is asked nothing.** Where a handoff, a transcript, the word
-  that nothing was recovered or the mark to start clean is kept for the next fresh session and no send has been
-  delivered since, or the agency's state names it both `handoffLost` and `unopened`, the session was told nothing
+  that nothing was recovered or the mark to start clean is kept for the next fresh session and the session has
+  taken no send since, however one it took ended, or the agency's state names it both `handoffLost` and `unopened`, the session was told nothing
   since: no situation note and no
   handoff is sent to it, the replacement owed is settled without ending it, and what is kept goes to its first
   send. The room is told only where a person or the agent asked for the handover. A room's own session is judged

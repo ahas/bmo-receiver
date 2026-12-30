@@ -1218,7 +1218,7 @@ it for every server; the owner cannot be taken out.
   however long it takes. The handoff send answers `room`, carrying its block, and where none is named the
   room of a room's own session, else the agent's own room or the private room of the account owning it. `reason` names why a fresh session is coming, for the receiver's journal.
 - **A session whose successor's note stands already is sent nothing** (`docs/unified-bmo.md`, 「Replacing the
-  session」, a note kept with no send delivered since): the answer is the handoff kept, or 204 where none is, a clean asking only keeps its mark, and the
+  session」, a note kept with no send the session took since): the answer is the handoff kept, or 204 where none is, a clean asking only keeps its mark, and the
   asking counts toward no span.
 - **`clean: true` starts the fresh session clean.** The standing session is asked one send, the line `clean close`,
   in which it consolidates its brain and tells the brain it folds exactly as the handoff send does, and writes
