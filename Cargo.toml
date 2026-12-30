@@ -54,7 +54,6 @@ headers = "0.4.1"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 # The shapes a text is cut by: the scaffolding, the markers, a wrapped document, a recording verb's call. The
 # Unicode classes stand on because a digit class is read over any script's words.
-tokio-tungstenite = "0.29.0"
 whatlang = "0.18"
 # The script a language is written in, by the likely subtags of its code, and the script of a letter.
 icu_locale = "2"
@@ -75,6 +74,8 @@ x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
 # and a WAV's head.
 opus-pure = "0.2.7"
 hound = "3.5.1"
+# A seat's sound carried both ways, and a talk's connection to another server.
+tokio-tungstenite = "0.29.0"
 # The env file a placed tool reads the receiver's address and token from.
 dotenvy = "0.15.7"
 room-calls = { path = "crates/room-calls" }
@@ -188,8 +189,9 @@ tokio.workspace = true
 toml.workspace = true
 # Keys taken out of the configuration with the rest of the file as it stood.
 toml_edit.workspace = true
-# A message's kept files and picture served to the console, each as HTTP serves a file.
+# A seat's sound carried both ways, and a talk's connection to another server.
 tokio-tungstenite.workspace = true
+# A message's kept files and picture served to the console, each as HTTP serves a file.
 tower.workspace = true
 tower-http.workspace = true
 mime_guess.workspace = true
@@ -218,7 +220,6 @@ tempfile.workspace = true
 # The clock paused and moved on by the test, so a wait of minutes passes at once.
 tokio.workspace = true
 toml.workspace = true
-# A seat's sound websocket asked as a web would ask it.
 # The chat services' routes asked one request at a time, with no listener.
 tower.workspace = true
 

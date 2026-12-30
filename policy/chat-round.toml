@@ -399,7 +399,6 @@ work_item = "#{item} {title} ({stand})"
 work_items_unread = "[work] items: could not be read"
 work_handed = "[work] asked in this talk, not finished: {asked}"
 
-# Where the agent's work stands, as `standing` answers it and the `[work]` lines word it.
 # A talk of several in one room: several people and supervisors, each line kept once.
 [group_lane]
 # How soon after either last spoke a line naming nobody still goes to the supervisor the speaker was talking with.
@@ -456,6 +455,7 @@ invite_link = "{name} invites you to the live talk: {url}"
 guest_said = "{name}, a guest in the live talk:"
 far_said = "{name}: {text}"
 
+# Where the agent's work stands, as `standing` answers it and the `[work]` lines word it.
 [standing]
 # How long after a job ended its item still counts as finished just now.
 within_ms = 86400000

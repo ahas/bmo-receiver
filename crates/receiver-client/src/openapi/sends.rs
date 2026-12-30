@@ -424,7 +424,7 @@ pub(super) fn add(document: &mut Document) {
     "talkLink",
     "Sends",
     "The account a link's guests are heard at the cost of and the talk it lets into, while the link lets one in.",
-    vec![path_parameter("token")],
+    vec![name_parameter("token")],
     None,
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec!["unauthorized", "forbidden", "bad-request", "upstream-failed", "failed", "no-link"]
@@ -436,7 +436,7 @@ pub(super) fn add(document: &mut Document) {
     "sitByTalkLink",
     "Sends",
     "A guest seated, its body name and a seat secret already held in the talk-seat header, answered with the talk, the seat and its secret.",
-    vec![path_parameter("token")],
+    vec![name_parameter("token")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![
@@ -457,7 +457,7 @@ pub(super) fn add(document: &mut Document) {
     "changeGuestSeat",
     "Sends",
     "The guest's own seat muted or heard, by the secret in the talk-seat header; with no muted, its web still there.",
-    vec![path_parameter("token"), path_parameter("seatId")],
+    vec![name_parameter("token"), path_parameter("seatId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![
@@ -479,7 +479,7 @@ pub(super) fn add(document: &mut Document) {
     "leaveGuestSeat",
     "Sends",
     "The guest's own seat left, its body lost, by the secret in the talk-seat header.",
-    vec![path_parameter("token"), path_parameter("seatId")],
+    vec![name_parameter("token"), path_parameter("seatId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![
@@ -500,7 +500,7 @@ pub(super) fn add(document: &mut Document) {
     "guestSeatSound",
     "Sends",
     "The websocket of a guest's seat, by the secret in the talk-seat header, as a person's own.",
-    vec![path_parameter("token"), path_parameter("seatId")],
+    vec![name_parameter("token"), path_parameter("seatId")],
     None,
     vec![(101, empty_answer())],
     vec![
@@ -521,7 +521,7 @@ pub(super) fn add(document: &mut Document) {
     "guestLivePart",
     "Sends",
     "A part of the guest's speech, as a form of part and the part's sound, answered with messageId.",
-    vec![path_parameter("token"), path_parameter("seatId")],
+    vec![name_parameter("token"), path_parameter("seatId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![
@@ -544,7 +544,7 @@ pub(super) fn add(document: &mut Document) {
     "guestLiveHearing",
     "Sends",
     "Whether words of the guest's are being heard, its body on and agoMs, so no supervisor speaks over them.",
-    vec![path_parameter("token"), path_parameter("seatId")],
+    vec![name_parameter("token"), path_parameter("seatId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![
@@ -566,7 +566,7 @@ pub(super) fn add(document: &mut Document) {
     "guestLiveRest",
     "Sends",
     "Nobody has spoken since a part of the guest's told with more to come.",
-    vec![path_parameter("token"), path_parameter("seatId")],
+    vec![name_parameter("token"), path_parameter("seatId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![
@@ -588,7 +588,7 @@ pub(super) fn add(document: &mut Document) {
     "moveByTalkLink",
     "Sends",
     "A code the link's holder joins the talk from their own server with.",
-    vec![path_parameter("token")],
+    vec![name_parameter("token")],
     None,
     vec![(200, json_answer::<Value>(&mut document.generator))],
     vec![

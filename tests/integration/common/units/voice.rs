@@ -67,9 +67,9 @@ pub struct StandInVoice {
   pub lines: Mutex<Vec<(i64, i64)>>,
   /// Every briefing stopped by its number, in order.
   pub stopped: Mutex<Vec<i64>>,
-  /// The words of every sound put to the engine to be timed, in order.
   /// How many samples of 24 kHz sound each speech is handed over as, piece by piece.
   pub samples: AtomicUsize,
+  /// The words of every sound put to the engine to be timed, in order.
   pub aligned: Mutex<Vec<String>>,
   /// How the next alignments go.
   pub alignment: Mutex<Aligning>,

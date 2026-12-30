@@ -9,6 +9,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::reply::{Origin, OutgoingReply, send_reply};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::federation::{outbox, store, talks};
 use bmo_receiver::group_talk::mesh::{self, Note, Theirs};
@@ -158,6 +159,35 @@ impl Talking {
     turns::queue(&self.on.receiver, self.room, agent, message, message, words);
   }
 
+  // What `agent` says in the room, sent from the session named, as the send tool sends it.
+  async fn sends_from(&self, session: &str, agent: &str, words: &str) {
+    let reply = OutgoingReply {
+      agent: Some(agent.to_owned()),
+      chat_id: self.room,
+      text: words.to_owned(),
+      reply_to: None,
+      via: None,
+      round_started_at: None,
+      round: None,
+      asked_at: None,
+      answers_sender: None,
+      spoken: None,
+      speech_key: None,
+      send: None,
+      unread: Vec::new(),
+      ready: None,
+      origin: Some(Origin {
+        round_lane: session.to_owned(),
+        lane: agent.to_owned(),
+        round_chat: self.room,
+      }),
+      let_go: None,
+    };
+
+    send_reply(&self.on.receiver, &reply).await.unwrap();
+    self.on.delivers().await;
+  }
+
   pub async fn rests(&self) {
     until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
   }
@@ -187,6 +217,11 @@ impl Talking {
 
   fn speaks(&self, sample: u8) {
     sound::spread(&self.on.receiver, self.room, self.seat(), 16_000, &[sample; 3200]);
+  }
+
+  // The prompts of either of this server's sessions that hold `words`.
+  fn woken_by(&self, words: &str) -> usize {
+    self.session.carried().iter().filter(|(_, prompt)| prompt.contains(words)).count()
   }
 
   pub async fn transcribed(&self, words: &str) -> i64 {
@@ -571,4 +606,36 @@ async fn a_supervisor_s_spoken_answer_reaches_the_other_servers_as_its_words() {
   tokio::time::sleep(SOON * 3).await;
   bea.rests().await;
   assert_eq!(bea.carried(AGENT, words), 0, "another server's supervisor wakes nobody");
+}
+
+#[tokio::test]
+async fn a_seated_supervisor_s_message_from_outside_the_talk_wakes_and_counts_as_any_other() {
+  let [ann, bea, _cal] = three().await;
+  let path = format!("/rooms/{}/federation/settings?by={HOSTS}", ann.room);
+  let body =
+    json!({ "by": HOSTS, "supervisors_answer_each_other": true, "supervisor_messages_per_10min": 1 });
+  let (status, answer) = asked(&ann.on, "PUT", &path, "application/json", body.to_string()).await;
+
+  assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+  ann.on.delivers().await;
+
+  let spoken = "Cleo, the ferry leaves at nine.";
+
+  ann.sends_from(&format!("{AGENT}@live-{}", ann.room), AGENT, spoken).await;
+  assert_eq!(bea.transcribed(spoken).await, 1);
+  tokio::time::sleep(SOON * 3).await;
+  bea.rests().await;
+  assert_eq!(bea.woken_by(spoken), 0, "a line of the talk wakes as the talk judges it");
+
+  // The talk's answer is not counted, so one message still goes.
+  let typed = "Cleo, what is left to do?";
+
+  ann.sends_from(AGENT, AGENT, typed).await;
+  until("the message waking the one called", || bea.woken_by(typed) > 0).await;
+
+  let past = "Cleo, one more thing.";
+
+  ann.sends_from(AGENT, AGENT, past).await;
+  tokio::time::sleep(SOON * 3).await;
+  assert_eq!(bea.transcribed(past).await, 0, "past the room's limit");
 }

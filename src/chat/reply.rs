@@ -24,7 +24,7 @@ use super::talk_lane;
 use super::talk_review::{self, Kind, Trace};
 use super::turnover::judge;
 use crate::form::{outgoing, strip_prompt_scaffolding};
-use crate::group_talk::turns;
+use crate::group_talk::{self, turns};
 use crate::now_ms;
 use crate::receiver::chain::bars_agent;
 use crate::receiver::files::Unkept;
@@ -615,6 +615,7 @@ async fn carry(
               Err(Unsent::held_back(SendRefusal::LineTakenBack { why }.to_string()))
             }
             None => {
+              group_talk::answered(receiver, reply, kept).await;
               left.turned_down = deliver(receiver, &delivery).await;
 
               Ok((kept, kept))
@@ -664,6 +665,7 @@ async fn carry(
             Some(Speech::Taken(..)) => {
               match receiver.speech().kept_uncarried(&line, Carried::Send(send.clone())).await {
                 Ok(delivery) => {
+                  group_talk::answered(receiver, reply, delivery.message_id).await;
                   deliver(receiver, &delivery).await;
 
                   Ok(delivery.message_id)
@@ -674,6 +676,7 @@ async fn carry(
             _ => match kept_keeping(receiver, &line, &request, &key, &missed).await {
               Ok((delivery, unkept)) => {
                 left.unkept = unkept;
+                group_talk::answered(receiver, reply, delivery.message_id).await;
                 left.turned_down = deliver(receiver, &delivery).await;
 
                 Ok(delivery.message_id)
@@ -732,6 +735,11 @@ async fn carry(
       return Err(unsent);
     }
   };
+
+  // Before its sound carries it on.
+  if let Some(delivery) = &uncarried {
+    group_talk::answered(receiver, reply, delivery.message_id).await;
+  }
 
   // A line kept ahead of its sound stands unsounded until its listener tells otherwise; one a service already
   // carries cannot be taken back.

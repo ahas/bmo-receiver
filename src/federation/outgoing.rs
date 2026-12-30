@@ -18,7 +18,7 @@ use serde_json::json;
 use super::intake::{self, NotTaken};
 use super::keys::drawn;
 use super::{Federation, store, supervisors};
-use crate::group_talk::{self, lines};
+use crate::group_talk::lines;
 use crate::now_ms;
 use crate::receiver::files;
 use crate::roads::Federated;
@@ -181,24 +181,10 @@ impl Outgoing {
     Ok((room, known))
   }
 
-  // The message's place where it is a line of a talk of several: one kept as such, or a seated supervisor's.
+  // The message's place where it was kept as a line of a talk of several.
   async fn talk_line(&self, delivery: &Delivery, room: RoomId) -> Result<Option<Live>, Unwritten> {
     let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
-    let mut line = lines::of(&self.db, chat_id, message_id).await?;
-    if line.is_none()
-      && let SaidBy::Agent { agent, .. } = &delivery.said_by
-      && let Some(seat) = group_talk::kept_seat(&self.db, chat_id, agent).await?
-    {
-      let said = lines::Line {
-        seat,
-        more: false,
-        at: now_ms(),
-        invite: None,
-        guest: None,
-      };
-      lines::keep(&self.db, chat_id, message_id, &said).await?;
-      line = Some(said);
-    }
+    let line = lines::of(&self.db, chat_id, message_id).await?;
 
     // A bound room is held by a server that has the outside room, so what it says there it carries itself.
     let carries = store::bound_room(&self.db, chat_id).await?.is_some();

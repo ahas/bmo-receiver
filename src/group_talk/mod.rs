@@ -24,6 +24,8 @@ use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::chat::lane::Lane;
+use crate::chat::reply::OutgoingReply;
 use crate::chat::{live, talk_floor, talk_lane, voices};
 use crate::federation::outgoing::Outgoing;
 use crate::receiver::wake::agents::{self, Designated};
@@ -358,6 +360,34 @@ pub async fn kept_seat(db: &DatabaseConnection, room: i64, agent: &str) -> Resul
   let state: State = serde_json::from_str(&kept).map_err(|why| Fault::new(why.to_string()))?;
 
   Ok(state.supervisor(agent).filter(|seat| seat.sits()).map(|seat| seat.id))
+}
+
+/// The talk session's answer, kept as a line of the room's talk before it is carried on. What the supervisor
+/// says from any other session is a message like any other.
+pub async fn answered(receiver: &Receiver, reply: &OutgoingReply, message_id: i64) {
+  let room = reply.chat_id;
+  let from_talk = reply
+    .origin
+    .as_ref()
+    .is_some_and(|from| Lane::of_key(&from.round_lane).live_room() == Some(room));
+  let Some(agent) = reply.agent.as_deref().filter(|_| from_talk) else { return };
+
+  let kept = async {
+    let Some(seat) = kept_seat(receiver.db(), room, agent).await? else { return Ok(()) };
+    let line = lines::Line {
+      seat,
+      more: false,
+      at: now_ms(),
+      invite: None,
+      guest: None,
+    };
+
+    lines::keep(receiver.db(), room, message_id, &line).await
+  };
+
+  if let Err(why) = kept.await {
+    eprintln!("chat {room}: a line of the talk was not written down: {}", why.detail);
+  }
 }
 
 /// The talk opened in the room by `account`, every supervisor of the room that can talk seated in it from the
