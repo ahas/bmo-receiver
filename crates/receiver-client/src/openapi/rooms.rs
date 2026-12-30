@@ -1075,6 +1075,18 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "GET",
+    "/accounts/{account}/ground",
+    "accountGround",
+    "Rooms",
+    "The folders that are an account's own ground on this machine: what the agency answers of the account, then the three folders of every room it stands in.",
+    vec![path_parameter("account")],
+    None,
+    vec![(200, json_answer::<AccountGround>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "upstream-failed", "failed"]
+  );
+  add!(
+    document,
+    "GET",
     "/accounts/{account}/voices",
     "accountVoices",
     "Rooms",

@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{account}/ground": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The folders that are an account's own ground on this machine: what the agency answers of the account, then the three folders of every room it stands in. */
+        get: operations["accountGround"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{account}/identity": {
         parameters: {
             query?: never;
@@ -3040,6 +3057,16 @@ export interface components {
              */
             roomId: number | null;
         };
+        /** @description `GET /accounts/{account}/ground`: the folders that are an account's own ground on this machine. */
+        AccountGround: {
+            /** Format: int64 */
+            account: number;
+            /**
+             * @description What the agency answers of the account, then the three folders of every room it stands in, whether or not a
+             *     folder stands yet.
+             */
+            folders: string[];
+        };
         /** @description `PUT /accounts/{account}/identity`: an account's record identity. */
         AccountIdentity: {
             /** Format: int64 */
@@ -5239,6 +5266,37 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, seeded-room, infrastructure, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    accountGround: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountGround"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

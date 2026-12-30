@@ -67,6 +67,7 @@ export type KeptPlace = Schemas["KeptPlace"];
 export type AccountIdentity = Schemas["AccountIdentity"];
 export type AccountNaming = Schemas["AccountNaming"];
 export type AccountMemberships = Schemas["AccountMemberships"];
+export type AccountGround = Schemas["AccountGround"];
 export type AccountLinkedRooms = Schemas["AccountLinkedRooms"];
 export type AccountWords = Schemas["AccountWords"];
 export type AccountPresence = Schemas["AccountPresence"];
@@ -578,6 +579,11 @@ export function receiverClient(options: ReceiverOptions) {
     /** `GET /accounts/{account}/linked-rooms`. */
     async accountLinkedRooms(account: number): Promise<AccountLinkedRooms> {
       return answered(await client.GET("/accounts/{account}/linked-rooms", { params: { path: { account } } }));
+    },
+
+    /** `GET /accounts/{account}/ground`. */
+    async accountGround(account: number): Promise<AccountGround> {
+      return answered(await client.GET("/accounts/{account}/ground", { params: { path: { account } } }));
     },
 
     /** `GET /accounts/{account}/voices`. */

@@ -228,6 +228,7 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
     ("?", Method::GET, "/acting-account"),
     ("?", Method::GET, "/rooms/7"),
     ("?", Method::GET, "/accounts/7/rooms"),
+    ("?", Method::GET, "/accounts/7/ground"),
     ("cli", Method::POST, "/instructions"),
     ("cli", Method::GET, "/rooms/7/registration"),
     ("cli", Method::POST, "/rooms/7/file-fills"),

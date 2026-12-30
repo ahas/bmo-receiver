@@ -1,10 +1,10 @@
-//! The folders that are an account's own ground on this machine, which the acting-account route answers
-//! and a unit opening a path a caller names judges that path against (docs/api.md, 「Supervisors」; the
+//! The folders that are an account's own ground on this machine, which the acting-account and account-ground
+//! routes answer and a unit opening a path a caller names judges that path against (docs/api.md, 「Supervisors」; the
 //! agency's `docs/account-isolation.md`, 「A hosted entry's path」).
 //!
 //! Two units keep the ground: the agency keeps the account's isolation home and the work folder of every
 //! agent it owns, and this unit keeps the folders of the rooms the account stands in, in the console or on a
-//! messenger. The route hands the whole to whoever asks, so a unit never gathers folders of its own.
+//! messenger. A route hands the whole to whoever asks, so a unit never gathers folders of its own.
 
 use receiver_ports::agency::RunGround;
 

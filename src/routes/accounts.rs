@@ -169,6 +169,15 @@ pub async fn linked_rooms(State(served): State<Served>, Path(account): Path<Stri
   answered(json!({ "rooms": rooms, "senders": senders }))
 }
 
+/// `GET /accounts/{account}/ground`: the folders that are the account's own ground on this machine
+/// ([`crate::ground::folders`]), for a caller that holds the account and no agent of it.
+pub async fn ground(State(served): State<Served>, Path(account): Path<String>) -> Answered {
+  let account = account_key(&account)?;
+  let folders = crate::ground::folders(&served.receiver, account).await.map_err(reached)?;
+
+  answered(json!({ "account": account, "folders": folders }))
+}
+
 /// `GET /rooms/{roomId}/accounts`: the room's members by account; a private room's own account alone.
 pub async fn members(State(served): State<Served>, Path(room): Path<i64>) -> Answered {
   let receiver: Receiver = (*served.receiver).clone();

@@ -152,6 +152,15 @@ async fn an_account_standing_in_rooms_is_answered_their_folders_beside_its_own()
       .any(|folder| folder.as_str().unwrap().contains("-913")),
     "another account's room holds no folder in this answer"
   );
+
+  let (status, ground) = get(&front, &format!("/accounts/{ACCOUNT}/ground")).await;
+
+  assert_eq!(status, StatusCode::OK, "{ground}");
+  assert_eq!(
+    ground,
+    json!({ "account": ACCOUNT, "folders": answer["folders"] }),
+    "asked by its key, the account is answered the ground its supervisor is"
+  );
 }
 
 #[tokio::test]

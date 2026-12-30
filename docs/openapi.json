@@ -41,6 +41,27 @@
         ],
         "type": "object"
       },
+      "AccountGround": {
+        "description": "`GET /accounts/{account}/ground`: the folders that are an account's own ground on this machine.",
+        "properties": {
+          "account": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "folders": {
+            "description": "What the agency answers of the account, then the three folders of every room it stands in, whether or not a\nfolder stands yet.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "account",
+          "folders"
+        ],
+        "type": "object"
+      },
       "AccountIdentity": {
         "description": "`PUT /accounts/{account}/identity`: an account's record identity.",
         "properties": {
@@ -5533,6 +5554,54 @@
           "bad-request",
           "seeded-room",
           "infrastructure",
+          "upstream-failed",
+          "failed"
+        ]
+      }
+    },
+    "/accounts/{account}/ground": {
+      "get": {
+        "operationId": "accountGround",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountGround"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, upstream-failed, failed"
+          }
+        },
+        "summary": "The folders that are an account's own ground on this machine: what the agency answers of the account, then the three folders of every room it stands in.",
+        "tags": [
+          "Rooms"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
           "upstream-failed",
           "failed"
         ]

@@ -672,6 +672,13 @@ impl ReceiverClient {
     self.nothing(self.request(Method::DELETE, &path).query(&[("by", by.to_string())])).await
   }
 
+  /// `GET /accounts/{account}/ground`.
+  pub async fn account_ground(&self, account: i64) -> Answer<AccountGround> {
+    let asked = self.request(Method::GET, &["accounts", &account.to_string(), "ground"]);
+
+    self.answered(asked).await
+  }
+
   /// `GET /accounts/{account}/voices`.
   pub async fn account_voices(&self, account: i64) -> Answer<AccountVoices> {
     let asked = self.request(Method::GET, &["accounts", &account.to_string(), "voices"]);

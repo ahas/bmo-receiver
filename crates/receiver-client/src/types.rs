@@ -1246,6 +1246,15 @@ pub struct AccountLinkedRooms {
   pub senders: Vec<i64>,
 }
 
+/// `GET /accounts/{account}/ground`: the folders that are an account's own ground on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AccountGround {
+  pub account: i64,
+  /// What the agency answers of the account, then the three folders of every room it stands in, whether or not a
+  /// folder stands yet.
+  pub folders: Vec<String>,
+}
+
 /// One voice saved for an account.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]

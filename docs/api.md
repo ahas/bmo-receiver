@@ -183,6 +183,7 @@ placeholder that never moves; the package is never taken from a registry, and no
 | `PUT /accounts/{account}/identity` | `name?`, the name the identity goes by from then | `account` and `sender`, the account's record identity, made where it does not stand; the account's own tuple written where the relation store does not hold it, `upstream-failed` (502) where the store does not answer |
 | `GET /accounts/{account}/rooms` | | `rooms`, the numbers of the rooms the account is a member of in the console, its private rooms among them |
 | `GET /accounts/{account}/linked-rooms` | | `rooms`, the numbers of the rooms the account's linked messenger identities reach: each room one of them has a message in, and each one's one-to-one the receiver holds, another account's private room and a sealed room left out; `senders`, those identities as the web unit links them; `upstream-failed` (502) where the web unit does not answer |
+| `GET /accounts/{account}/ground` | | `account` and `folders`, the folders that are the account's own ground on this machine (「Supervisors」, 「The folders that are an account's own ground」); `upstream-failed` (502) where the agency does not answer |
 | `GET /accounts/{account}/voices` | | `voices`, the voices claimed in the account's live talks and the print under its own number (`docs/messages.md`, 「Claiming a voice」), each `key`, `name`, `seconds` of speech and `consentedAt`, one the voice engine keeps no print of left out; `upstream-failed` (502) where the engine does not answer |
 | `DELETE /accounts/{account}/voices/{key}` | | 204: the link ended in each agent's brain, the print deleted and the record removed; `not-found` (404) for a key that is not the account's, `upstream-failed` (502) where the brain or the engine does not answer, which may be asked again |
 | `GET /accounts/{account}/removal` | `Owner-Key` the relation store names a platform administrator | `counts`, what the account's removal would take now, by kind; nothing written |
@@ -1365,6 +1366,7 @@ it for every server; the owner cannot be taken out.
   messenger room where the relation store names it `owner` and a sender linked to it is in the room's kept member
   list; a private or sealed room is never ground that second way, no chat service is asked, and where the store,
   the web unit or the list does not answer, those messenger rooms are left out. A folder is answered whether or not it stands yet: the ground says where the account's work may stand.
+  `GET /accounts/{account}/ground` answers them for an account named by its key, where the caller holds no agent.
   A unit opening a path a caller names hands these to the one opening of bmo-app-transport (`Ground`) and judges
   the path by nothing of its own (the agency's `docs/account-isolation.md`, 「A hosted entry's path」).
 - **Whose ground an agent stands on** (`GET /acting-ground`) is read the same way for every agent, and no agent
