@@ -412,6 +412,10 @@ turn_look_ms = 200
 # A supervisor's voice goes out in frames this long, and a seat's may be no longer.
 frame_ms = 100
 frame_most_ms = 500
+# A supervisor's line is heard once this much of it stands, and where the sound being made runs out, once this much
+# more has come; a line whose sound has ended goes out as it is.
+gather_first_ms = 200
+gather_again_ms = 400
 # The most sound kept waiting for a slow listener, and the most a seat may send ahead of the time it takes to say.
 sound_held_ms = 2000
 sound_ahead_ms = 3000

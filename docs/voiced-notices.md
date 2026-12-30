@@ -514,7 +514,8 @@ an agent makes, a voice generated through the voice's own tool among them, is a 
 - **A line of a talk of several stands first too,** whatever road answers the room: a supervisor seated in the room's
   talk answers `speak` at once, the talk hears the sound as it is made, and the room's providers are carried the voice
   note once it is whole. The other servers of
-  the talk are carried the words at once, and no sound after them.
+  the talk are carried the words at once, and no sound after them. The voice engine is told the talk and the waiting
+  lines the new one is heard before, so it makes them in that order.
 - **On every other road the words are spoken as the note goes out,** since such a road takes a voice note only with
   its sound.
 - **In a live talk the live voice says it.** Where the room holds a live talk of the agent's (`docs/api.md`, 「The live

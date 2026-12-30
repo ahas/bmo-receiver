@@ -24,6 +24,7 @@ use super::instructions::{self, Addressed, Queued};
 use super::output_language::{UNSPOKEN_LANGUAGE, converted, of_line};
 use super::talk_floor;
 use crate::form::{outgoing, strip_prompt_scaffolding};
+use crate::group_talk::turns;
 use crate::receiver::Receiver;
 
 /// The kind of briefing an answer said aloud is: the agent speaking as itself in a room.
@@ -538,6 +539,11 @@ pub async fn taken(
 
   // A registered service makes its own sound, so the engine orders none of it.
   let floor = service.is_none().then(|| receiver.live_talks().floor_in(chat_id, agent)).flatten();
+  let group = service.is_none().then(|| turns::making_order(receiver, chat_id, agent)).flatten();
+  let (talk, ahead_of) = match group {
+    Some((talk, behind)) => (Some(talk), behind),
+    None => (floor.map(|talk| talk.key.clone()), replaced.iter().map(|line| line.briefing).collect()),
+  };
 
   engine
     .brief(&NewBriefing {
@@ -559,8 +565,8 @@ pub async fn taken(
       service: service.map(|(id, _)| id),
       service_account: service.map(|(_, account)| account),
       talk_account: speaking_for(receiver, chat_id, agent),
-      talk: floor.map(|talk| talk.key.clone()),
-      ahead_of: replaced.iter().map(|line| line.briefing).collect(),
+      talk,
+      ahead_of,
       alerts,
     })
     .await

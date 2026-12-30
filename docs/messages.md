@@ -377,6 +377,10 @@ one person stands beside it unchanged, and a room holds only one of the two.
   the order they were called, never begun while a person is being heard. After a few lines in a row the rest wait
   for a person to speak. A part spoken over a line, other than an agreement, stops it for everyone and keeps how
   far it was heard.
+- **The voice makes the lines in the order they are heard** (`docs/boundary-api.md`, 「The speech slot」), and a
+  line is heard once `gather_first_ms` of it stands (`[group_lane]`, `policy/chat-round.toml`). Where the sound
+  being made runs out, `gather_again_ms` more is gathered before it goes on; a line whose sound has ended goes out
+  as it is.
 - **The line's words stand before its sound** (`docs/voiced-notices.md`, 「An answer said aloud」), so the talk
   hears it from the first sound made and every server of the talk has the message a cut is marked on.
 - **What a microphone hears again is not kept:** words heard at the same time as a supervisor's line or another

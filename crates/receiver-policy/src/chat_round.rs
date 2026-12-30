@@ -430,6 +430,10 @@ pub struct GroupLane {
   pub turn_look_ms: u64,
   pub frame_ms: u64,
   pub frame_most_ms: u64,
+  /// How much of a supervisor's line is gathered before its first frame goes out, and before the next one once
+  /// the sound being made has run out.
+  pub gather_first_ms: u64,
+  pub gather_again_ms: u64,
   pub sound_held_ms: u64,
   pub sound_ahead_ms: u64,
   pub echo_slack_ms: i64,

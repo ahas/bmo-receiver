@@ -45,8 +45,8 @@ async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
   (talk, mine)
 }
 
-// A talk in a room a messenger answers, whose next speech comes as the test sends it: one heard frame so far.
-async fn coming() -> (Talk, Value, UnboundedSender<Result<Vec<u8>, String>>) {
+// A talk in a room a messenger answers, whose next speech comes as the test sends it, `samples` of it so far.
+async fn coming(samples: usize) -> (Talk, Value, UnboundedSender<Result<Vec<u8>, String>>) {
   let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
   let voice = &talk.front.standing.voice;
   let (pieces, chunks) = unbounded_channel();
@@ -57,9 +57,24 @@ async fn coming() -> (Talk, Value, UnboundedSender<Result<Vec<u8>, String>>) {
   *voice.state.lock().unwrap() = "speaking".to_owned();
   voice.grows.store(1 << 30, Ordering::SeqCst);
   *voice.coming.lock().unwrap() = Some(chunks);
-  pieces.send(Ok(endless_wav(FRAME / 2))).unwrap();
+  pieces.send(Ok(endless_wav(samples))).unwrap();
 
   (talk, mine, pieces)
+}
+
+// The samples of the next `frames` frames of sound, the notes before them passed over.
+async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
+  let mut heard = Vec::new();
+  let mut left = frames;
+
+  while left > 0 {
+    if let Out::Sound(frame) = next(listener).await {
+      heard.extend_from_slice(&frame[12..]);
+      left -= 1;
+    }
+  }
+
+  heard
 }
 
 // The voice notes and the plain lines holding `words` the messenger was sent.
@@ -118,7 +133,11 @@ impl Talk {
 
   // What the talk session says aloud in the room, as the send tool sends it.
   async fn speaks(&self, words: &str) {
-    let asker = json!({ "room": ROOM, "agentName": AGENT, "session": format!("{AGENT}@live-{ROOM}"),
+    self.speaks_as(AGENT, words).await;
+  }
+
+  async fn speaks_as(&self, agent: &str, words: &str) {
+    let asker = json!({ "room": ROOM, "agentName": agent, "session": format!("{agent}@live-{ROOM}"),
       "by": format!("chat:{ROOM}") });
     let body = json!({ "asker": asker, "tool": "speak", "input": { "text": words } });
     let (status, answer) = post(&self.front, "/sends", body).await;
@@ -417,7 +436,7 @@ fn an_ogg_opus_speech_is_decoded_to_its_own_length() {
 
 #[tokio::test]
 async fn a_line_is_heard_while_its_sound_is_made_and_posted_once_when_it_is_whole() {
-  let (talk, mine, pieces) = coming().await;
+  let (talk, mine, pieces) = coming(FRAME).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The library closes at eight tonight.";
 
@@ -435,7 +454,7 @@ async fn a_line_is_heard_while_its_sound_is_made_and_posted_once_when_it_is_whol
 
 #[tokio::test]
 async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_goes_out_written() {
-  let (talk, mine, _pieces) = coming().await;
+  let (talk, mine, _pieces) = coming(FRAME).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The afternoon train leaves from the second platform.";
   let over = "wait, I meant tomorrow morning";
@@ -453,4 +472,78 @@ async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_goes_out_writte
   assert_eq!(talk.front.standing.voice.stopped(), [1]);
   assert_eq!(talk.cut_of(over).await["messageId"], line);
   assert!(live.is_some_and(|live| live.contains("spokeAt")), "still timed by when it was heard");
+}
+
+#[tokio::test]
+async fn a_talk_s_lines_are_one_talk_s_to_the_voice_and_the_one_called_first_goes_ahead_of_those_behind() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 4800).await;
+
+  talk.part(&mine, 1, "Ari, what did you find?").await;
+  talk.rests().await;
+  talk.part(&mine, 2, "Ben, and what about you?").await;
+  talk.rests().await;
+  // No line begins while a person is heard, so both stand waiting.
+  put_json(
+    &talk,
+    format!("/rooms/{ROOM}/live-hearing"),
+    json!({ "talk": mine["talk"], "on": true }),
+  )
+  .await;
+  talk.speaks_as(OTHER, "The second shelf holds the maps.").await;
+  talk.speaks_as(AGENT, "I found the old timetable.").await;
+
+  let briefed = talk.front.standing.voice.briefed();
+  let name = format!("{ROOM}-g{}", mine["groupTalk"]["talkId"]);
+
+  assert_eq!(
+    briefed.iter().map(|one| one.talk.clone()).collect::<Vec<_>>(),
+    [Some(name.clone()), Some(name)]
+  );
+  assert_eq!(briefed[0].ahead_of, [] as [i64; 0]);
+  assert_eq!(briefed[1].ahead_of, [1]);
+}
+
+#[tokio::test]
+async fn a_line_whose_sound_runs_out_is_gathered_again_and_goes_on_with_nothing_lost() {
+  let (talk, mine, pieces) = coming(FRAME / 4).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  // Each piece's bytes tell it apart, the first being the ones the sound's head came with.
+  let piece = |mark: u8, samples: usize| vec![mark; samples * 2];
+  let send = |mark: u8, samples: usize| pieces.send(Ok(piece(mark, samples))).unwrap();
+
+  talk.speaks("The ferry to the island sails at noon.").await;
+  assert!(silent(&listener).await, "too little to begin with");
+  send(2, FRAME * 3 / 4);
+
+  let mut heard = sound_of(&listener, 2).await;
+
+  assert!(silent(&listener).await, "run out");
+  send(3, FRAME / 2);
+  assert!(silent(&listener).await, "not sent in scraps");
+  send(4, FRAME * 3 / 2);
+  heard.extend(sound_of(&listener, 4).await);
+  send(5, FRAME / 4);
+  drop(pieces);
+  heard.extend(sound_of(&listener, 1).await);
+
+  let sent = [
+    piece(1, FRAME / 4),
+    piece(2, FRAME * 3 / 4),
+    piece(3, FRAME / 2),
+    piece(4, FRAME * 3 / 2),
+  ]
+  .concat();
+
+  assert_eq!(heard, [sent, piece(5, FRAME / 4)].concat());
+}
+
+#[tokio::test]
+async fn a_line_shorter_than_what_is_gathered_is_heard_to_its_end() {
+  let (talk, mine, pieces) = coming(FRAME / 4).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+
+  talk.speaks("Yes.").await;
+  drop(pieces);
+
+  assert_eq!(sound_of(&listener, 1).await, vec![1; FRAME / 2]);
 }

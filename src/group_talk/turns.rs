@@ -53,6 +53,11 @@ impl Air {
     self.called.insert(agent.to_owned(), self.calls);
   }
 
+  // Where `agent`'s lines stand among the waiting ones: by when it was last called, after those where it never was.
+  fn order_of(&self, agent: &str) -> u64 {
+    self.called.get(agent).copied().unwrap_or(u64::MAX)
+  }
+
   /// A person's words were kept, so the supervisors may follow one another again.
   pub(super) fn person_spoke(&mut self) {
     self.run = 0;
@@ -73,11 +78,27 @@ impl Air {
   }
 }
 
+/// What the voice server orders its making by for a line `agent` is about to say in the room's talk: the talk's
+/// name, one for every supervisor, and the speech of each waiting line it is heard before. None where the talk hears
+/// no line of the agent's.
+pub fn making_order(receiver: &Receiver, room: i64, agent: &str) -> Option<(String, Vec<i64>)> {
+  let order = receiver.group_talks().with(room, |group| {
+    group.state.supervisor(agent).filter(|seat| !seat.out && !seat.muted)?;
+
+    let mine = group.air.order_of(agent);
+    let behind = group.air.waiting.iter().filter(|line| line.order > mine);
+
+    Some((format!("{room}-g{}", group.state.id), behind.map(|line| line.briefing).collect()))
+  });
+
+  order.flatten()
+}
+
 /// `agent`'s line `message`, voiced by `briefing`, to be heard in the room's talk in its turn.
 pub fn queue(receiver: &Receiver, room: i64, agent: &str, briefing: i64, message: i64, words: &str) {
   let starts = receiver.group_talks().with(room, |group| {
     let seat = group.state.supervisor(agent).filter(|seat| !seat.out && !seat.muted)?.id;
-    let order = group.air.called.get(agent).copied().unwrap_or(u64::MAX);
+    let order = group.air.order_of(agent);
 
     group.air.waiting.push(Line {
       seat,

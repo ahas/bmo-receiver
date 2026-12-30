@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use receiver_ports::speech::Coming;
 use serde_json::json;
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc as tokio_mpsc, watch};
 use tokio::time::Instant;
 
@@ -17,6 +18,11 @@ use crate::{Fault, now_ms};
 
 fn policy() -> &'static GroupLane {
   &CHAT_ROUND.group_lane
+}
+
+// How many samples `millis` of sound at `rate` are.
+fn span(rate: u32, millis: u64) -> usize {
+  (u64::from(rate) * millis / 1000) as usize
 }
 
 // The pieces the engine sends, read as one stream by the thread that decodes them.
@@ -120,26 +126,53 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   let mut since = None;
   let mut due = Instant::now();
   let mut rate = 0;
+  // How much must stand before the next frame goes out, beyond that one frame.
+  let mut gather = policy().gather_first_ms;
 
-  loop {
-    let frame = (rate as u64 * policy().frame_ms / 1000) as usize;
-
-    if rate == 0 || held.len() < frame {
-      let came = tokio::select! {
-        came = samples.recv() => came,
+  'line: loop {
+    if since.is_some() {
+      tokio::select! {
+        () = tokio::time::sleep_until(due) => {}
         _ = stopped.changed() => break,
-      };
-
-      if let Some((came_rate, mut more)) = came {
-        rate = came_rate;
-        held.append(&mut more);
-        continue;
-      }
-
-      if held.is_empty() {
-        break;
       }
     }
+
+    // What has come meanwhile, and whether there is no more to come.
+    let mut ended = loop {
+      match samples.try_recv() {
+        Ok((came_rate, mut more)) => {
+          rate = came_rate;
+          held.append(&mut more);
+        }
+        Err(why) => break why == TryRecvError::Disconnected,
+      }
+    };
+
+    // The sound being made has run out, so a little is gathered again rather than sent in scraps.
+    if since.is_some() && held.len() < span(rate, policy().frame_ms) {
+      gather = policy().gather_again_ms;
+    }
+
+    while !ended && (rate == 0 || held.len() < span(rate, gather.max(policy().frame_ms))) {
+      let came = tokio::select! {
+        came = samples.recv() => came,
+        _ = stopped.changed() => break 'line,
+      };
+
+      match came {
+        Some((came_rate, mut more)) => {
+          rate = came_rate;
+          held.append(&mut more);
+        }
+        None => ended = true,
+      }
+    }
+
+    if held.is_empty() {
+      break;
+    }
+
+    gather = 0;
 
     if since.is_none() {
       // A person may have begun while the sound was waited for.
@@ -161,7 +194,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       _ = stopped.changed() => break,
     }
 
-    let size = frame.min(held.len());
+    let size = span(rate, policy().frame_ms).min(held.len());
     let bytes: Vec<u8> = held.drain(..size).flat_map(i16::to_le_bytes).collect();
     let now = now_ms();
 
