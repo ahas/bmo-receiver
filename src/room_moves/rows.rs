@@ -21,6 +21,7 @@ pub const MESSAGE_COLUMNS: &[(&str, &str)] = &[
   ("chat_reads", "last_read_message_id"),
   ("collected_items", "message_id"),
   ("federation_messages", "message_id"),
+  ("group_talk_lines", "message_id"),
   ("live_talk_reviews", "first_line"),
   ("live_talk_traces", "message_id"),
   ("message_file_asks", "message_id"),

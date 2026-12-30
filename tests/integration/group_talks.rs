@@ -227,18 +227,25 @@ async fn a_seat_is_changed_by_its_own_account_alone_and_one_leaving_leaves_the_r
     .map(|seat| seat["out"].as_bool().unwrap())
     .collect();
 
-  assert_eq!(out, [false, false, false, true], "{state}");
+  // Evan leaving takes Ben, which is Evan's, out with him.
+  assert_eq!(out, [false, true, false, true], "{state}");
 
   let lanes = talk.front.receiver().talk_lanes().clone();
 
-  assert!(lanes.answers(ROOM, AGENT) && lanes.answers(ROOM, OTHER), "neither pushed the other out");
+  until("the supervisor gone with its owner", || !lanes.answers(ROOM, OTHER)).await;
+  assert!(lanes.answers(ROOM, AGENT), "the other stays");
 
   let body = json!({ "account": OWNERS_ACCOUNT, "removed": true });
   let (status, _) = put(&talk.front, &talk.seat_path(&mine, &ari["seat"]), body).await;
 
   assert_eq!(status, StatusCode::OK);
   until("the seat given up", || !lanes.answers(ROOM, AGENT)).await;
-  assert!(lanes.answers(ROOM, OTHER));
+
+  // Back again, Evan brings Ben along.
+  let (status, _) = talk.join(&mine, GUEST, "Evan").await;
+
+  assert_eq!(status, StatusCode::OK);
+  until("the supervisor back with its owner", || lanes.answers(ROOM, OTHER)).await;
   assert_eq!(talk_lane::standing(&talk.front.receiver(), bmo_receiver::now_ms()), 1);
 }
 
