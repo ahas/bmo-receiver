@@ -192,8 +192,11 @@ and when a room sees it typing.
   it names its room.
 - **A watched sender's words are followed by an `[answer-watch]` line,** one for each answer watch the agent keeps on
   that sender in that room, after the round's other lines: the watch's number, room and sender, what was asked, the
-  answer awaited, why, what to do then, and that only the awaited answer closes it (`[answer_watch]` of
-  `policy/chat-round.toml`). Each value stands on the one line, whole.
+  answer awaited, why and what to do then (`[answer_watch]` of `policy/chat-round.toml`). Each value stands on
+  the one line, whole. That only the awaited answer closes it is in the session's system prompt.
+- **A line of the system's own carries the facts of the moment.** What a session does on receiving it is said once,
+  in its system prompt, which the agency composes; a string of `policy/` that is longer than one short sentence is
+  listed with its reason in the check `crates/receiver-policy/tests/notices.rs`.
 
 ## Words as written
 

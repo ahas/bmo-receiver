@@ -738,7 +738,7 @@ async fn a_recognised_voice_is_learned_at_once_and_an_unknown_one_only_when_clai
 
   assert_eq!(learned(&front), [("7".to_owned(), vec![2], false)]);
   assert_eq!(shown(&scratch).await.iter().filter(|row| row.ends_with("|Someone|Mina|-")).count(), 1);
-  assert!(session_line(&front, unknown).await.contains(": first\nunknown voice 1;"));
+  assert!(session_line(&front, unknown).await.contains(": first\nunknown voice 1"));
 
   let (status, answer) = claim(&front, unknown, None).await;
 
@@ -837,12 +837,8 @@ async fn every_voice_is_labelled_the_accounts_own_and_one_not_yet_told_apart_inc
     [format!("{name}|-"), "-|1".to_owned(), "-|2".to_owned(), format!("{name}|-")]
   );
   assert!(session_line(&front, messages[0]).await.contains(&format!("voice sounds like {name};")));
-  assert!(
-    session_line(&front, messages[1])
-      .await
-      .contains("\nunknown voice 1; it may be whoever opened")
-  );
-  assert!(session_line(&front, messages[2]).await.contains("\nvoice 2, still being told apart;"));
+  assert!(session_line(&front, messages[1]).await.contains("\nunknown voice 1"));
+  assert!(session_line(&front, messages[2]).await.contains("\nvoice 2, still being told apart"));
 
   // A line kept before the engine told whether it was done is not said to be still told apart.
   scratch
@@ -851,7 +847,7 @@ async fn every_voice_is_labelled_the_accounts_own_and_one_not_yet_told_apart_inc
       vec![messages[2].into()],
     )
     .await;
-  assert!(session_line(&front, messages[2]).await.contains("\nunknown voice 2;"));
+  assert!(session_line(&front, messages[2]).await.contains("\nunknown voice 2"));
 
   // Only the utterance the engine was sure of goes into the print.
   until("the sure voice learned", || !learned(&front).is_empty()).await;

@@ -94,9 +94,10 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   It is asked though the room's record holds nothing new, on the session that room's rounds go on, whatever the
   supervisor's session scope. Neither the round nor the talk waits on it. A talk standing in the room is told a note
   that changed.
-- **The update send is one line.** It is the system's own line naming the room and what the note holds: what is under
-  way and how far, what is settled, open or waiting on whom, what was promised, and what to tell or ask the person
-  (`chat-round.toml`, `[situation]`, `tag`, `line`). It carries neither the note nor the room's messages; the session reads the room for
+- **The update send is one line.** It is the system's own line naming the room and the ceiling the note stays under
+  (`chat-round.toml`, `[situation]`, `tag`, `line`); what the note holds is in the session's system prompt: what is
+  under way and how far, what is settled, open or waiting on whom, what was promised, and what to tell or ask the
+  person. It carries neither the note nor the room's messages; the session reads the room for
   itself. Its answer is the note, and the row of the last message the note has read to is kept with it, where the room
   has no note yet at the newest of the latest messages the policy names (`recent_messages`). A send that answers
   nothing leaves the note's words as they stood but takes its position forward. The send is carried as a quiet round

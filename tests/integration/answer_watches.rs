@@ -69,7 +69,6 @@ async fn a_watched_senders_words_bring_the_watch_once_and_nobody_elses_do() {
     "a day",
     "to book",
     "book it [time:00-00 00:00]: and tell them",
-    "bmo/answer_watch_close",
   ] {
     assert!(lines[0].contains(part), "{part}: {lines:?}");
   }
