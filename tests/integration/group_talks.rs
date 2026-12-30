@@ -548,10 +548,18 @@ async fn an_ended_talk_s_wait_for_a_lost_seat_leaves_the_next_talk_alone() {
   let again = talk.start(OWNERS_ACCOUNT, "Dana").await;
 
   assert_eq!(talk.join(&again, OWNERS_ACCOUNT, "Dana").await.0, StatusCode::OK);
-  tokio::time::sleep(away).await;
 
-  let (_, state) = get(&talk.front, &format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}")).await;
-  let seats = state["groupTalk"]["seats"].as_array().expect("the new talk stands");
+  let (_, theirs) = talk.join(&again, GUEST, "Evan").await;
+  let lost = json!({ "account": GUEST, "lost": true });
+  let out = |seat: &Value| {
+    let state = receiver.group_talks().state(ROOM).expect("the new talk stands");
 
-  assert!(seats.iter().all(|seat| seat["out"] == false), "{state}");
+    state.seats.iter().any(|one| json!(one.id) == *seat && one.out)
+  };
+
+  assert_eq!(talk.unseat(&again, &theirs["seat"], lost).await, StatusCode::OK);
+  // A wait begun after the ended talk's, so that one is over once this one is.
+  until("the later wait's end", || out(&theirs["seat"])).await;
+
+  assert!(!out(&again["seat"]));
 }
