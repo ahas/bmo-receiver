@@ -162,6 +162,11 @@ pub async fn report(
 
   lines.retain(|line| !background.contains(&line.message_id));
 
+  // A sound a part among them names is told under that part alone.
+  let named = live::told_by(db, &lines).await?;
+
+  lines.retain(|line| !named.contains(&line.message_id));
+
   // A sound alone opens no round of the working session's.
   let sounds = live::sound_lines(db, room, &lines).await?;
   let said = lines

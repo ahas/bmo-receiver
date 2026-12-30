@@ -42,6 +42,8 @@ pub struct LiveLane {
   pub unsure_wakes_in_a_row: i64,
   pub unsure_wakes_most: i64,
   pub unsure_wakes_within_ms: i64,
+  /// The most sounds told one by one before a part or at a talk's end.
+  pub sounds_listed_most: usize,
   /// The line a talk's note names its speaker by, as a room's line names a sender.
   pub opened_by: String,
   /// The publisher the working session's rows of a talk are kept under.
@@ -222,6 +224,14 @@ pub struct Shape {
   pub sound: String,
   /// The note under a part of a sound heard before it, with `{names}` its labels and `{id}` its message.
   pub sound_before: String,
+  /// The one note of what was heard before a part, with `{counted}` as `counted` words it.
+  pub meanwhile: String,
+  /// `{from}` and `{to}` the times it spans, `{heard}` each name with its count.
+  pub counted: String,
+  /// One of them, with `{name}` and `{count}`.
+  pub counted_one: String,
+  /// The name of the parts that woke nobody.
+  pub counted_unmade: String,
   /// A voice message's unrecognised voice, with `{number}` its number within the talk.
   pub voice_heard_unknown: String,
   /// A voice message's voice still being told apart, with `{number}` its number within the talk.

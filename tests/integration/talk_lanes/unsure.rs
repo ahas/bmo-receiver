@@ -1,17 +1,34 @@
 //! A talk left open over somebody who is not speaking: parts that could not be made out, and the sounds between.
 
+use bmo_receiver::chat::talk_lane;
+use bmo_receiver::receiver::rows;
+
 use super::*;
 
 // What the talk's sessions have been sent so far: how many sends and pushes, and their characters.
 fn sent(talk: &Talking) -> (usize, usize) {
-  let carried = talk.session.carried();
-  let pushed = talk.front.standing.agency.pushes.lock().unwrap().clone();
-  let texts = carried.iter().map(|(_, prompt)| prompt).chain(pushed.iter().map(|push| &push.1));
-
-  texts.fold((0, 0), |(sends, chars), text| (sends + 1, chars + text.chars().count()))
+  texts(talk)
+    .iter()
+    .fold((0, 0), |(sends, chars), text| (sends + 1, chars + text.chars().count()))
 }
 
-fn unmade(more: bool, length_ms: u64) -> Value {
+// The words of each send and push.
+fn texts(talk: &Talking) -> Vec<String> {
+  let carried = talk.session.carried().into_iter().map(|(_, prompt)| prompt);
+  let pushed = talk.front.standing.agency.pushes.lock().unwrap().clone();
+
+  carried.chain(pushed.into_iter().map(|push| push.1)).collect()
+}
+
+// The one send that holds `words`.
+fn told(talk: &Talking, words: &str) -> String {
+  let mut held: Vec<String> = texts(talk).into_iter().filter(|text| text.contains(words)).collect();
+
+  assert_eq!(held.len(), 1, "{words}: {held:?}");
+  held.remove(0)
+}
+
+fn made_up(more: bool, length_ms: u64) -> Value {
   json!({ "type": "part", "id": numbered(), "text": "", "from": 0, "to": length_ms * 16, "more": more,
     "wordsSure": false, "timings": {}, "speaker": null })
 }
@@ -19,7 +36,7 @@ fn unmade(more: bool, length_ms: u64) -> Value {
 impl Talking {
   // A part not made out, the rounds it opened over; its message.
   async fn mumbles(&self) -> i64 {
-    let message = self.says(unmade(false, 1_500), 0).await;
+    let message = self.says(made_up(false, 1_500), 0).await;
 
     self.rests().await;
     message
@@ -36,7 +53,12 @@ impl Talking {
 
   // A talk open and its opening read.
   async fn listening() -> Talking {
-    let talk = talking(answering(), apart(), HELD, HELD).await;
+    Talking::listening_for(HELD).await
+  }
+
+  // The same, held for `grace` once let go.
+  async fn listening_for(grace: Duration) -> Talking {
+    let talk = talking(answering(), apart(), grace, HELD).await;
 
     talk.open().await;
     talk.reaches(OPENS).await;
@@ -77,7 +99,7 @@ async fn a_replayed_sleep_is_counted() {
 
   for at in 0..24_u64 {
     let more = at % 2 == 0;
-    let message = talk.says(unmade(more, 1_000 + at % 5 * 400), 0).await;
+    let message = talk.says(made_up(more, 1_000 + at % 5 * 400), 0).await;
 
     talk.rests().await;
     if more {
@@ -180,7 +202,7 @@ async fn a_part_that_wakes_nobody_holds_no_line_not_yet_heard() {
   talk.sends(LIVE, "speak", "the bench is free").await;
 
   let line = talk.aloud("the bench is free").await.expect("the spoken line");
-  let first = talk.says(unmade(false, 1_500), 0).await;
+  let first = talk.says(made_up(false, 1_500), 0).await;
 
   talk.session.let_go();
   talk.rests().await;
@@ -196,4 +218,127 @@ async fn a_part_that_wakes_nobody_holds_no_line_not_yet_heard() {
   talk.told_words(1_000_000, "wait a moment").await;
 
   assert_eq!(talk.held_told().get(2), Some(&(line, true)));
+}
+
+#[tokio::test]
+async fn the_quiet_after_an_unfinished_part_is_told_once_past_parts_that_woke_nobody() {
+  // The web tells the quiet after a part with more to come; one said to its end brings none.
+  for more in [true, false] {
+    let talk = Talking::listening().await;
+    let unfinished = talk.says(made_up(true, 1_500), 0).await;
+
+    talk.rests().await;
+
+    let before = sent(&talk).0;
+    let second = talk.says(made_up(more, 1_500), 0).await;
+
+    assert!(talk.woke_nobody(second).await);
+    if more {
+      assert!(talk.quiet(second).await);
+    }
+    talk.rests().await;
+
+    told(&talk, &format!("stayed quiet since message {unfinished},"));
+    assert_eq!(sent(&talk).0, before + 1, "more: {more}");
+
+    let third = talk.says(made_up(more, 1_500), 0).await;
+
+    if more {
+      assert!(!talk.quiet(third).await);
+    }
+    talk.rests().await;
+
+    assert_eq!(sent(&talk).0, before + 1, "more: {more}");
+  }
+}
+
+#[tokio::test]
+async fn parts_that_woke_nobody_open_no_round_after_a_restart() {
+  let talk = Talking::listening().await;
+
+  talk.told_words(1_000_000, "put the kettle on").await;
+  let woken = talk.mumbles().await;
+  let second = talk.mumbles().await;
+  let third = talk.mumbles().await;
+
+  assert!(talk.woke_nobody(second).await && talk.woke_nobody(third).await);
+
+  let before = sent(&talk);
+  let receiver = talk.front.receiver();
+
+  // The stopped process had read the room up to the last part that woke.
+  receiver.talk_lanes().forget(ROOM);
+  rows::set_last_read(talk.scratch.db(), ROOM, woken).await.unwrap();
+
+  bmo_receiver::chat::restart::resume_backlog(&receiver, &talk.runner).await.unwrap();
+  talk.rests().await;
+
+  assert_eq!(sent(&talk), before);
+
+  // What a room's note counts unread is what it is then handed.
+  let db = talk.scratch.db();
+  let listed = rows::messages_since_row(db, ROOM, 0, "").await.unwrap().len();
+
+  assert_eq!(rows::count_since_row(db, ROOM, 0).await.unwrap(), listed as i64);
+}
+
+#[tokio::test]
+async fn what_was_heard_meanwhile_is_told_in_one_note_under_the_next_part() {
+  let talk = Talking::listening_for(SOON).await;
+
+  talk.mumbles().await;
+  talk.passes(30_000).await;
+  talk.mumbles().await;
+  talk.mumbles().await;
+  for _ in 0..30 {
+    talk.heard("breathing").await;
+  }
+  talk.told_words(1_000_000, "what time is it").await;
+
+  let next = told(&talk, "what time is it");
+
+  assert_eq!(next.matches("heard before it").count(), 1, "{next}");
+  assert!(next.contains("words not made out × 2, breathing × 30"), "{next}");
+
+  talk.told_words(1_000_001, "and the date").await;
+
+  let after = told(&talk, "and the date");
+
+  assert!(!after.contains("heard before it"), "{after}");
+
+  // The working session reads them under that part alone.
+  talk.session.hold_next();
+  talk.part(1_000_003, "set a timer").await;
+  until("the talk's round", || talk.session.working()).await;
+
+  let (status, answer) = talk.hands_over(LIVE, "ask", "set a timer").await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  talk.session.let_go();
+  talk.rests().await;
+
+  let report = talk.row().await;
+
+  assert!(report.contains("breathing × 30") && !report.contains("sound: breathing"), "{report}");
+
+  // A session opened afresh is told the room without them.
+  let receiver = talk.front.receiver();
+  let note = talk_lane::note(&receiver, ROOM, AGENT, false, &Vec::new).await.unwrap();
+  let note = note.expect("the opening note");
+
+  assert!(note.contains("what time is it") && !note.contains("sound: breathing"), "{note}");
+
+  talk.passes(30_000).await;
+  for _ in 0..4 {
+    talk.heard("breathing").await;
+  }
+  // The end's row is then the only one.
+  talk.scratch.run(r#"DELETE FROM "instructions""#, vec![]).await;
+  talk.close().await;
+  until("the talk's end", || !talk.handed(SUMMARY_ASK).is_empty()).await;
+  talk.rests().await;
+
+  let summary = talk.row().await;
+
+  assert!(summary.contains("breathing × 4"), "{summary}");
 }

@@ -384,6 +384,9 @@ pub async fn message(
 // is shown and no round is handed (docs/messages.md, 「A working round's thinking」).
 const SPOKEN: &str = r#""kind" IS DISTINCT FROM 'thinking'"#;
 
+// The rows a session is told of: a part of a live talk that woke nobody is none (docs/messages.md, 「The live talk」).
+const WOKE: &str = r#""live"::jsonb -> 'unwoken' IS NULL"#;
+
 /// SQL for whether the row aliased `line` stands after the row aliased `mark` as a read position counts a room's
 /// lines: by when each was written down where either was said or heard in a live talk, whose `sent_at` is its
 /// sound's and may be earlier than lines already read; else by when each was sent and then written down.
@@ -521,7 +524,7 @@ pub async fn recent_rows(
   let rows = all(
     db,
     &format!(
-      r#"SELECT * FROM (SELECT * FROM "messages" WHERE "chat_id" = $1 AND {SPOKEN} ORDER BY "sent_at" DESC, "rowid" DESC LIMIT $2) "m"
+      r#"SELECT * FROM (SELECT * FROM "messages" WHERE "chat_id" = $1 AND {SPOKEN} AND {WOKE} ORDER BY "sent_at" DESC, "rowid" DESC LIMIT $2) "m"
          ORDER BY "sent_at", "rowid""#
     ),
     vec![chat_id.into(), i64::try_from(count).unwrap_or(i64::MAX).into()],
@@ -542,7 +545,7 @@ pub async fn count_since_row(db: &DatabaseConnection, chat_id: i64, after: i64) 
   let row = one(
     db,
     &format!(
-      r#"SELECT COUNT(*) AS "standing" FROM "messages" WHERE "chat_id" = $1 AND "rowid" > $2 AND {SPOKEN}"#
+      r#"SELECT COUNT(*) AS "standing" FROM "messages" WHERE "chat_id" = $1 AND "rowid" > $2 AND {SPOKEN} AND {WOKE}"#
     ),
     vec![chat_id.into(), after.into()],
   )
@@ -562,7 +565,7 @@ pub async fn messages_since_row(
   let rows = all(
     db,
     &format!(
-      r#"SELECT * FROM "messages" WHERE "chat_id" = $1 AND "rowid" > $2 AND {SPOKEN} ORDER BY "sent_at", "rowid""#
+      r#"SELECT * FROM "messages" WHERE "chat_id" = $1 AND "rowid" > $2 AND {SPOKEN} AND {WOKE} ORDER BY "sent_at", "rowid""#
     ),
     vec![chat_id.into(), after.into()],
   )
@@ -606,7 +609,7 @@ pub async fn messages_after(
     &format!(
       r#"SELECT "m".* FROM "messages" "m"
          LEFT JOIN "messages" "c" ON "c"."chat_id" = $1 AND "c"."message_id" = $2
-         WHERE "m"."chat_id" = $1 AND "m".{SPOKEN}
+         WHERE "m"."chat_id" = $1 AND "m".{SPOKEN} AND "m".{WOKE}
            AND CASE WHEN "c"."message_id" IS NULL THEN "m"."message_id" > $2 ELSE {} END
          ORDER BY "m"."sent_at", "m"."rowid""#,
       stands_after("m", "c")

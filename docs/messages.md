@@ -221,7 +221,10 @@ talk」).
 - **In a talk of one, not every such part wakes the room** (`wakes_unsure`): fewer than the policy's
   `unsure_wakes_in_a_row` of them wake it after the last words made out or agent's line in the room, and fewer than
   `unsure_wakes_most` after those words within `unsure_wakes_within_ms`. One that wakes nobody is kept as `unwoken`,
-  holds no line, and does not count as the talk's last part for a sound.
+  holds no line, does not count as the talk's last part for a sound, and stands in no list a session is told. The
+  quiet after it is taken for the last part that woke, which the receiver takes itself where the part was said to
+  its end. The next part that wakes tells how many there were in one note, with the sounds before it each name with
+  its count, as it does for more sounds than `sounds_listed_most`.
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.
@@ -514,7 +517,7 @@ its talk's sounds in their places again.
   providers, and the sound is deleted. Where its talk is no longer held, the part stands under the sound's sender.
 - **It wakes the room only where it lasted to the end of a part of its talk or past it and began shortly after**
   (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
-- **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line; one
+- **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line, or each name with its count where they are more than `sounds_listed_most`; one
   no part took up is named under the talk's summary, and stands among the lines where there is none.
 - **A sound heard while a part is said has a place inside that part,** between two of its words. The sound's moment
   is its `at`, else where it began; the part is the one of the same talk whose sound holds that moment, and records

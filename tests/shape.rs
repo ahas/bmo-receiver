@@ -139,6 +139,7 @@ fn a_live_part_carries_its_marks_in_order_its_time_to_the_second_and_the_cut_und
 
   let after_sounds = Part {
     sounds: vec![Unheard {
+      at: 0,
       message_id: -3,
       names: vec!["Dog".to_owned(), "Bark".to_owned()],
     }],

@@ -13,7 +13,7 @@ use receiver_policy::fill_marks;
 use receiver_policy::roads::ROADS;
 
 use crate::Fault;
-use crate::chat::live;
+use crate::chat::live::{self, Unheard, Unmade};
 use crate::group_talk;
 use crate::receiver::wake::agents;
 use crate::receiver::{Inbound, Receiver, files, rows};
@@ -243,12 +243,19 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
   // Every supervisor of a talk of several reads the line, and only the stopped one's turn says it was cut.
   let cut = part.cut.as_ref().filter(|_| !group_talk::holds_name(&part.talk));
   let cut = cut.map(|cut| cut_note(cut, line.over));
-  let sounds = part.sounds.iter().map(|sound| {
-    fill_marks(
-      &shape.sound_before,
-      &[("names", &sound.names.join(", ")), ("id", &sound.message_id.to_string())],
-    )
-  });
+  let sounds: Vec<String> = match part.unmade {
+    Some(unmade) => vec![fill_marks(&shape.meanwhile, &[("counted", &counted(unmade, &part.sounds))])],
+    None => part
+      .sounds
+      .iter()
+      .map(|sound| {
+        fill_marks(
+          &shape.sound_before,
+          &[("names", &sound.names.join(", ")), ("id", &sound.message_id.to_string())],
+        )
+      })
+      .collect(),
+  };
   let notes: Vec<String> = cut.into_iter().chain(sounds).chain(line.notes.iter().cloned()).collect();
   let time = fill_marks(
     &CHAT_ROUND.line.time,
@@ -312,6 +319,34 @@ fn split_at_unit(words: &str, at: u64) -> (&str, &str) {
 // A note is one line, so that no words inside it open a line of their own.
 fn one_line(words: &str) -> String {
   words.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The parts that woke nobody and the sounds, each name with how often it was heard, over the times they span.
+pub fn counted(unmade: Unmade, sounds: &[Unheard]) -> String {
+  let shape = &CHAT_ROUND.shape;
+  let mut heard: Vec<(&str, usize)> = Vec::new();
+
+  if unmade.count > 0 {
+    heard.push((&shape.counted_unmade, unmade.count));
+  }
+
+  for name in sounds.iter().flat_map(|sound| &sound.names) {
+    match heard.iter_mut().find(|(held, _)| held == name) {
+      Some((_, count)) => *count += 1,
+      None => heard.push((name, 1)),
+    }
+  }
+
+  let heard: Vec<String> = heard
+    .into_iter()
+    .map(|(name, count)| fill_marks(&shape.counted_one, &[("name", name), ("count", &count.to_string())]))
+    .collect();
+  let at = |at| written_at(at, &CHAT_ROUND.line.live_time_format);
+
+  fill_marks(
+    &shape.counted,
+    &[("from", &at(unmade.from)), ("to", &at(unmade.to)), ("heard", &heard.join(", "))],
+  )
 }
 
 /// Whether the agent looks at the pictures of a room: the room's own switch, the deployment's otherwise.

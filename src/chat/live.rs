@@ -100,6 +100,9 @@ pub struct Part {
   /// Whether it was not made out and woke nobody.
   #[serde(default, skip_serializing_if = "std::ops::Not::not")]
   pub unwoken: bool,
+  /// Set where what was heard before it is told in one note.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub unmade: Option<Unmade>,
   /// The sounds heard before it that woke nobody.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub sounds: Vec<Unheard>,
@@ -115,6 +118,14 @@ pub struct Part {
   /// The pauses its speaker went on after, in the order made.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub pauses: Vec<Pause>,
+}
+
+/// How many parts before one woke nobody, and the times what was heard meanwhile spans, in epoch milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Unmade {
+  pub count: usize,
+  pub from: i64,
+  pub to: i64,
 }
 
 /// A pause within a part.
@@ -341,6 +352,9 @@ pub fn background(sounds: &[Label]) -> bool {
 pub struct Unheard {
   pub message_id: i64,
   pub names: Vec<String>,
+  /// When it was heard, told where it is read off the room and not kept under a part.
+  #[serde(skip)]
+  pub at: i64,
 }
 
 /// A line of the record as a live talk left it.
@@ -560,7 +574,8 @@ pub async fn rest(
        JOIN "messages" "p" ON "p"."chat_id" = $1 AND "p"."message_id" = $2
        WHERE "s"."chat_id" = $1 AND "s"."rowid" > "p"."rowid" AND "s"."deleted_at" IS NULL
          AND "s"."kind" IS DISTINCT FROM 'thinking'
-         AND (("s"."kind" = $3 AND "s"."live"::jsonb ->> 'talk' = $4) OR "s"."agent_name" IS NOT NULL)"#,
+         AND (("s"."kind" = $3 AND "s"."live"::jsonb ->> 'talk' = $4 AND "s"."live"::jsonb -> 'unwoken' IS NULL)
+           OR "s"."agent_name" IS NOT NULL)"#,
     vec![chat_id.into(), message_id.into(), LIVE.into(), talk.into()],
   )
   .await?;
@@ -597,7 +612,7 @@ pub async fn held_sounds(
   let sql = match talk {
     Some(talk) => {
       values.push(talk.into());
-      r#"SELECT "message_id", "live" FROM "messages"
+      r#"SELECT "message_id", "live", "sent_at" FROM "messages"
          WHERE "chat_id" = $1 AND "kind" = $2 AND "live" IS NOT NULL AND "live"::jsonb ->> 'talk' = $4
            AND "deleted_at" IS NULL
            AND "rowid" > COALESCE((SELECT "rowid" FROM "messages"
@@ -607,7 +622,7 @@ pub async fn held_sounds(
          ORDER BY "sent_at", "rowid""#
     }
     None => {
-      r#"SELECT "message_id", "live" FROM "messages"
+      r#"SELECT "message_id", "live", "sent_at" FROM "messages"
          WHERE "chat_id" = $1 AND "kind" = $2 AND "live" IS NOT NULL AND "deleted_at" IS NULL
            AND "rowid" > COALESCE((SELECT "rowid" FROM "messages"
              WHERE "chat_id" = $1 AND "kind" = $3 AND "live" IS NOT NULL AND "live"::jsonb -> 'unwoken' IS NULL
@@ -625,6 +640,7 @@ pub async fn held_sounds(
       held.push(Unheard {
         message_id: row.try_get("", "message_id")?,
         names: noise.names(),
+        at: row.try_get("", "sent_at")?,
       });
     }
   }

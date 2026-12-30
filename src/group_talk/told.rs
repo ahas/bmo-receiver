@@ -6,6 +6,7 @@ use receiver_policy::fill_marks;
 
 use super::{Composed, Far, Group, Seat, State, addressed::Forwardness};
 use crate::chat::shape::Reading;
+use crate::chat::unsure;
 use crate::receiver::{Inbound, Receiver, rows};
 use crate::{Fault, all};
 
@@ -142,12 +143,13 @@ pub async fn unheard(
 
   drop(ordered);
 
+  let quiet = unsure::unwoken_sounds(db, room, &passed).await?;
   let missed: Vec<Inbound> = passed
     .iter()
     .filter(|line| {
       let id = line.message_id;
 
-      !seat.handed.contains(&id) && !unhanded.contains(&id) && !own.contains(&id)
+      !seat.handed.contains(&id) && !unhanded.contains(&id) && !own.contains(&id) && !quiet.contains(&id)
     })
     .cloned()
     .collect();

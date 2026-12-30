@@ -18,12 +18,13 @@ use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::live;
 use super::reply::OutgoingReply;
-use super::shape::Reading;
+use super::shape::{Reading, counted};
 use super::spoken;
 use super::talk_floor;
 use super::talk_report::{self, Sending};
 use super::talk_review::{self, Kind, Trace};
 use super::talk_work;
+use super::unsure;
 use crate::form::{outgoing, strip_prompt_scaffolding};
 use crate::group_talk;
 use crate::receiver::speech::KeptLine;
@@ -1285,6 +1286,24 @@ async fn shut(receiver: &Receiver, room: i64, agent: &str) -> Result<(), Fault> 
   keep(receiver, room, &kept).await
 }
 
+// The sounds no part took up, one by one, or each name's count where they are more than are listed.
+fn summed_up(sounds: &[live::Unheard]) -> String {
+  let span = sounds.iter().map(|sound| sound.at).min().zip(sounds.iter().map(|sound| sound.at).max());
+
+  if let Some((from, to)) = span.filter(|_| sounds.len() > policy().sounds_listed_most) {
+    return counted(live::Unmade { count: 0, from, to }, sounds);
+  }
+
+  let each = sounds.iter().map(|sound| {
+    fill_marks(
+      &policy().summary_sound,
+      &[("names", &sound.names.join(", ")), ("id", &sound.message_id.to_string())],
+    )
+  });
+
+  each.collect::<Vec<_>>().join("; ")
+}
+
 // The working session's one row of a talk: its summary, or the talk's lines where none was written.
 async fn handed_over(
   receiver: &Receiver,
@@ -1303,27 +1322,26 @@ async fn handed_over(
 
   said.retain(|line| !left_out.contains(&line.message_id) && !background.contains(&line.message_id));
 
+  // A sound a part among them names is told under that part alone.
+  let named = live::told_by(receiver.db(), &said).await?;
+
+  said.retain(|line| !named.contains(&line.message_id));
+
   let own = rows::agent_message_ids(receiver.db(), room, &said).await?;
   let speakers = talk_report::speakers_of(&said, &own).collect();
   let text = match summary {
     // The summary's writer was never told of a sound that woke nobody.
     Some(summary) => {
       let mut text = fill_marks(&policy().summary_row, &[("summary", &summary)]);
-      let unheard: Vec<String> = live::held_sounds(receiver.db(), room, None)
+      let unheard: Vec<live::Unheard> = live::held_sounds(receiver.db(), room, None)
         .await?
         .into_iter()
         .filter(|sound| said.iter().any(|line| line.message_id == sound.message_id))
-        .map(|sound| {
-          fill_marks(
-            &policy().summary_sound,
-            &[("names", &sound.names.join(", ")), ("id", &sound.message_id.to_string())],
-          )
-        })
         .collect();
 
       if !unheard.is_empty() {
         text.push('\n');
-        text.push_str(&fill_marks(&policy().summary_sounds, &[("sounds", &unheard.join("; "))]));
+        text.push_str(&fill_marks(&policy().summary_sounds, &[("sounds", &summed_up(&unheard))]));
       }
 
       text
@@ -1441,7 +1459,11 @@ async fn told_of_the_talk(
   let unhanded = unhanded();
 
   drop(ordered);
-  said_before.retain(|message| !unhanded.contains(&message.message_id));
+
+  let quiet = unsure::unwoken_sounds(receiver.db(), room, &said_before).await?;
+
+  said_before
+    .retain(|message| !unhanded.contains(&message.message_id) && !quiet.contains(&message.message_id));
 
   let room_lines = Reading { receiver }.lines(&said_before).await?;
 

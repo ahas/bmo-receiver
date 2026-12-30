@@ -67,7 +67,7 @@ async fn window(receiver: &Receiver, review: &Review) -> Result<Vec<Row>, Fault>
   let rows = all(
     receiver.db(),
     r#"SELECT "message_id", "sent_at", "kind", "live", "deleted_at" FROM "messages"
-       WHERE "chat_id" = $1 AND "kind" IS DISTINCT FROM 'thinking'
+       WHERE "chat_id" = $1 AND "kind" IS DISTINCT FROM 'thinking' AND "live"::jsonb -> 'unwoken' IS NULL
          AND "rowid" > COALESCE((SELECT "rowid" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2), 0)
          AND "rowid" <= COALESCE((SELECT "m"."rowid" FROM "live_talk_reviews" "r"
            JOIN "messages" "m" ON "m"."chat_id" = "r"."chat_id" AND "m"."message_id" = "r"."first_line"

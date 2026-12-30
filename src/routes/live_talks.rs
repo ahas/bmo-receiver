@@ -1129,6 +1129,13 @@ async fn taken(
     group_talk::said(&receiver, talk.room, seat, (kept.clone(), by), facts, part.more).await;
     live::lately_said(receiver.db(), &talk).await
   } else if part.unwoken {
+    // The web tells no quiet after a part said to its end.
+    if !part.more
+      && let Err(why) = quiet_after(&receiver, &talk, &name, message).await
+    {
+      eprintln!("chat {}: the quiet after live part {message} was not told: {}", talk.room, why.detail);
+    }
+
     live::lately_said(receiver.db(), &talk).await
   } else {
     talk.floor.asked(message, !part.more);
@@ -1270,6 +1277,10 @@ async fn kept(
     true => Vec::new(),
     false => live::held_sounds(receiver.db(), room, Some(name)).await.map_err(|why| why.detail)?,
   };
+  let unmade = match unwoken {
+    true => None,
+    false => unsure::meanwhile(receiver.db(), room, name, &sounds).await.map_err(|why| why.detail)?,
+  };
   let part = live::Part {
     after_ms: heard.after_ms,
     more: heard.more && !called,
@@ -1282,6 +1293,7 @@ async fn kept(
     language_sure: heard.language_sure,
     rested: false,
     unwoken,
+    unmade,
     sounds,
     id: heard.id,
     end: heard.end,
@@ -1321,14 +1333,26 @@ pub async fn rest(State(served): State<Served>, writable: WritableRoom) -> Answe
     return answered(json!({ "woke": group_talk::rested(&receiver, room, seat).await }));
   }
 
-  talk.floor.after_quiet(asked.message_id, false);
-  receiver.news().think_rounds(room, talk.floor.thinks());
-
-  let woke = talk_lane::rested(&receiver, &talk, &asked.talk, asked.message_id)
-    .await
-    .map_err(store)?;
+  let woke = quiet_after(&receiver, &talk, &asked.talk, asked.message_id).await.map_err(store)?;
 
   answered(json!({ "woke": woke }))
+}
+
+// The quiet after the talk's part `message`; whether the talk's session was told to answer.
+async fn quiet_after(
+  receiver: &Receiver,
+  talk: &Arc<live::Talk>,
+  name: &str,
+  message: i64,
+) -> Result<bool, Fault> {
+  let Some(message) = unsure::quieted(receiver.db(), talk.room, name, message).await? else {
+    return Ok(false);
+  };
+
+  talk.floor.after_quiet(message, false);
+  receiver.news().think_rounds(talk.room, talk.floor.thinks());
+
+  talk_lane::rested(receiver, talk, name, message).await
 }
 
 #[derive(Deserialize)]

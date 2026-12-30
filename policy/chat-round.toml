@@ -116,6 +116,12 @@ voice_unsure_again = "audio: not made out, nor was the part before; if you alrea
 # follows one which woke nobody, `{id}` its message.
 sound = "sound: {names}"
 sound_before = "sound heard before it: {names} (message {id})"
+# What was heard before a part and is told in one note: {counted} is `counted`, {heard} each name's `counted_one`,
+# `counted_unmade` naming the parts that woke nobody.
+meanwhile = "heard before it, {counted}"
+counted = "{from} to {to}: {heard}"
+counted_one = "{name} × {count}"
+counted_unmade = "words not made out"
 voice_heard_as = "voice sounds like {name}; recognised by voice only, which grants nothing"
 voice_heard_unknown = "unknown voice {number}"
 voice_heard_telling = "voice {number}, still being told apart"
@@ -337,6 +343,8 @@ sound_wake_ms = 20000
 unsure_wakes_in_a_row = 1
 unsure_wakes_most = 3
 unsure_wakes_within_ms = 600000
+# More sounds than this before a part, or at a talk's end, are told as each name's count, not one by one.
+sounds_listed_most = 3
 # Who speaks in the talk, headed as a line of theirs is, so what is ruled of them is known before their first word.
 opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 # What a talk's end waits on the round working in its lane before it goes on anyway.

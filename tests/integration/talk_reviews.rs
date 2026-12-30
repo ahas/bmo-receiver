@@ -591,3 +591,31 @@ async fn a_review_never_shows_as_thinking_and_the_words_it_was_told_do_once_a_ta
   talk.session.let_go();
   talk.rests().await;
 }
+
+#[tokio::test]
+async fn a_part_that_woke_nobody_waits_for_no_answer() {
+  let talk = talking(answering(), reviewing(), HELD, HELD).await;
+  let asleep = Part {
+    talk: "a-talk".into(),
+    ended_at: Some(3_000),
+    unwoken: true,
+    ..Default::default()
+  };
+
+  part(&talk, 1, 1_000).await;
+  said(&talk, 2, 2_000).await;
+  heard(&talk, 3, 3_000, "").await;
+  live::keep_part(talk.scratch.db(), ROOM, 3, &asleep).await.unwrap();
+
+  let review = Review {
+    talk: "a-talk".into(),
+    room: ROOM,
+    agent: AGENT.into(),
+    account: OWNERS_ACCOUNT,
+    first_line: None,
+    opened_at: 0,
+  };
+  let found = findings::of(&talk.front.receiver(), &review).await.unwrap().expect("someone spoke");
+
+  assert!(!found.facts.join("\n").contains("no answer"), "{:?}", found.facts);
+}
