@@ -159,6 +159,23 @@ async fn with_the_switch_off_a_talk_is_closed_and_nothing_is_asked() {
 }
 
 #[tokio::test]
+async fn a_talk_waits_while_the_switch_cannot_be_read_and_is_asked_about_once_it_can() {
+  let talk = talking(answering(), reviewing(), HELD, HELD).await;
+  let unread = &talk.front.standing.agency.unread;
+
+  spoken(&talk).await;
+  *unread.lock().unwrap() = true;
+  assert!(due::pass(&talk.front.receiver(), later()).await.is_err());
+  assert!(asked(&talk).await.is_empty());
+
+  *unread.lock().unwrap() = false;
+  look(&talk, later()).await;
+  look(&talk, later()).await;
+
+  assert_eq!(asked(&talk).await.len(), 1);
+}
+
+#[tokio::test]
 async fn a_talk_the_working_session_answered_is_asked_about_once_after_every_talk_is_over() {
   let talk = talking(answering(), reviewing(), HELD, HELD).await;
 

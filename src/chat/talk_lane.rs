@@ -79,10 +79,7 @@ pub async fn told_of_work(receiver: &Receiver, agent: &str) -> bool {
 }
 
 // Bounded, since a round waits on what it says.
-pub(super) async fn supervisor_read(
-  receiver: &Receiver,
-  agent: &str,
-) -> Result<Option<Agent>, PortFailure> {
+async fn supervisor_read(receiver: &Receiver, agent: &str) -> Result<Option<Agent>, PortFailure> {
   let agency = receiver.units().agency.clone();
 
   answered_within(receiver.answer_within(), "the supervisor's settings", agency.supervisor(agent)).await

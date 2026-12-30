@@ -530,6 +530,26 @@ impl Agency for StandInAgency {
     Box::pin(async move { Ok(found) })
   }
 
+  fn live_review<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<LiveReview>>> {
+    if self.is_down() || *self.unread.lock().unwrap() {
+      return agency_down("supervisors");
+    }
+
+    let found =
+      self
+        .agents
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|agent| agent.name == name)
+        .map(|agent| LiveReview {
+          supervisor: agent.name.clone(),
+          live_review: agent.row.get("liveReview").and_then(Value::as_bool) == Some(true),
+        });
+
+    Box::pin(async move { Ok(found) })
+  }
+
   fn roles(&self) -> BoxFuture<'_, Answer<Vec<Role>>> {
     let roles = self.roles.lock().unwrap().clone();
 

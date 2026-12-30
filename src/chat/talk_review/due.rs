@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use receiver_policy::fill_marks;
 use receiver_policy::talk_review::TALK_REVIEW;
-use serde_json::Value;
 
 use super::findings::{self, Findings, Review};
 use super::pause;
+use crate::chat::attach::answered_within;
 use crate::chat::instructions::{self, Cause, Queued};
 use crate::chat::talk_lane;
 use crate::receiver::Receiver;
@@ -94,10 +94,12 @@ async fn ask(receiver: &Receiver, review: &Review, found: &Findings) -> Result<i
 
 // One talk's review asked or closed; an error leaves it for the next pass.
 async fn look(receiver: &Receiver, review: &Review) -> Result<(), String> {
-  let row = talk_lane::supervisor_read(receiver, &review.agent)
+  let agency = receiver.units().agency.clone();
+  let read = agency.live_review(&review.agent);
+  let setting = answered_within(receiver.answer_within(), "the live review setting", read)
     .await
     .map_err(|why| why.to_string())?;
-  let asked = row.is_some_and(|agent| agent.row.get("liveReview").and_then(Value::as_bool) == Some(true));
+  let asked = setting.is_some_and(|setting| setting.live_review);
   let found = match asked {
     true => findings::of(receiver, review).await.map_err(|why| why.detail)?,
     false => None,

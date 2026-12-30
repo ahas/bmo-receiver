@@ -52,6 +52,14 @@ pub struct ResetPoint {
   pub reset_point: Option<i64>,
 }
 
+/// Whether a supervisor's ended live talks are looked back over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveReview {
+  pub supervisor: String,
+  pub live_review: bool,
+}
+
 /// Every supervisor, and whether more stand beyond the page (the agency's page of supervisors).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Agents {
@@ -682,6 +690,10 @@ pub trait Agency: Send + Sync {
   /// A supervisor's reset point alone, read afresh; none where no supervisor has the name.
   fn reset_point<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<ResetPoint>>>;
 
+  /// Whether a supervisor's ended live talks are looked back over, read afresh; none where no supervisor has
+  /// the name.
+  fn live_review<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<LiveReview>>>;
+
   /// Every role a piece of work runs as.
   fn roles(&self) -> BoxFuture<'_, Answer<Vec<Role>>>;
 
@@ -1016,6 +1028,10 @@ impl Agency for HttpAgency {
 
   fn reset_point<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<ResetPoint>>> {
     Box::pin(async move { self.caller.found(&["supervisors", name, "reset-point"], &[]).await })
+  }
+
+  fn live_review<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Answer<Option<LiveReview>>> {
+    Box::pin(async move { self.caller.found(&["supervisors", name, "live-review"], &[]).await })
   }
 
   fn roles(&self) -> BoxFuture<'_, Answer<Vec<Role>>> {

@@ -300,8 +300,9 @@ A trace that cannot be written is told to the journal and holds nothing of the t
 ### Looking back over a talk
 
 Once no talk has stood in any room for `after_ms`, each talk not yet looked at is taken up once
-(`policy/talk-review.toml`). Whether a talk stands is judged as for a deployment hold (`docs/api.md`, 「The live talk」). With the supervisor's
-`liveReview` off, or where nobody spoke, the review row is only closed; while the setting cannot be read, it waits.
+(`policy/talk-review.toml`). Whether a talk stands is judged as for a deployment hold (`docs/api.md`, 「The live talk」). Where the agency
+answers that the supervisor's ended talks are not reviewed, no supervisor has the name, or nobody spoke, the review
+row is only closed; while the agency's answer cannot be read, it waits.
 
 Otherwise the talk's supervisor is handed one quiet instruction in the talk's room, published `talk-review`:
 
