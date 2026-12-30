@@ -11,13 +11,13 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::group_talks::{HEAD, carry, refusal};
+use super::group_talks::{HEAD, carry, joined, refusal};
 use super::live_talks::part_of;
 use super::say::{files_form, sendable};
 use super::writable::Writer;
 use super::{Answered, Refusal, Served, answered, read, refused};
 use crate::chat::live;
-use crate::group_talk::{self, Refused, links, talk_name};
+use crate::group_talk::{self, Refused, links, outside, talk_name};
 use crate::now_ms;
 use crate::receiver::Receiver;
 
@@ -95,6 +95,40 @@ pub async fn state(State(served): State<Served>, Path(token): Path<String>) -> A
   let link = links::open(&served.receiver, &token).await.map_err(refusal)?;
 
   answered(json!({ "account": link.account }))
+}
+
+/// `POST /talk-links/{token}/moves`: a code the link's holder joins the talk from their own server with.
+pub async fn move_out(
+  State(served): State<Served>,
+  Path(token): Path<String>,
+  _writer: Writer,
+) -> Answered {
+  let receiver: Receiver = (*served.receiver).clone();
+  let link = links::open(&receiver, &token).await.map_err(refusal)?;
+  let code = outside::move_code(&receiver, link).await.map_err(refusal)?;
+
+  answered(json!({ "code": code }))
+}
+
+#[derive(Deserialize)]
+struct Arriving {
+  account: i64,
+  code: String,
+  name: String,
+}
+
+/// `POST /live-joins`: `account`, `code` and `name`, a person of this server joined into another server's talk.
+pub async fn arrive(State(served): State<Served>, writer: Writer) -> Answered {
+  let asked = read::<Arriving>(writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let (room, seated) = outside::arrive(&receiver, asked.account, &asked.code, asked.name.trim())
+    .await
+    .map_err(refusal)?;
+  let mut answer = joined(&receiver, room, asked.account, seated).await?;
+
+  answer.0["roomId"] = json!(room);
+
+  Ok(answer)
 }
 
 /// `POST /talk-links/{token}/seats`: `name`, a guest seated, or seated again on the seat its secret holds.

@@ -30,6 +30,7 @@ mod expiry;
 mod failure_orders;
 mod federation_governance;
 mod federation_hostless;
+mod federation_outside;
 mod federation_rooms;
 mod federation_routes;
 mod fixed_line_languages;

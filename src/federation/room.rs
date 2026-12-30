@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use ::federation::events::{Body, Event, JoinContent, Kind};
-use ::federation::ids::{EventId, RoomId, ServerName, UserId};
+use ::federation::ids::{EventId, Local, RoomId, ServerName, UserId};
 use ::federation::permissions::{INVITED, Permission};
 use ::federation::resolve::{Resolution, resolve};
 use ::federation::tokens::{InviteClaims, InviteCode, InviteToken, TokenId};
@@ -59,7 +59,7 @@ async fn known(receiver: &Receiver, room: RoomId) -> Result<Resolution, Unmade> 
 }
 
 // The room as this receiver keeps one: a record room on the federated road alone, `account` its member.
-async fn open(receiver: &Receiver, room: RoomId, account: i64) -> Result<i64, Unmade> {
+pub async fn open(receiver: &Receiver, room: RoomId, account: i64) -> Result<i64, Unmade> {
   let db = receiver.db();
   let chat = match store::chat_of(db, room).await? {
     Some(chat) => chat,
@@ -88,6 +88,16 @@ async fn open(receiver: &Receiver, room: RoomId, account: i64) -> Result<i64, Un
 
 /// A new federated room, `account` its owner: its number here.
 pub async fn create(receiver: &Receiver, account: i64, title: &str) -> Result<i64, Unmade> {
+  let room = make(receiver, account, title).await?;
+  let chat = open(receiver, room, account).await?;
+  profiles::offer(receiver, room, account).await?;
+  supervisors::bring(receiver, room, chat, account).await?;
+
+  Ok(chat)
+}
+
+/// A new federated room of `account`'s, kept here under no room number.
+pub async fn make(receiver: &Receiver, account: i64, title: &str) -> Result<RoomId, Unmade> {
   let federation = federation(receiver)?;
   let secret = federation.keys()?.current();
   let owner = UserId::account(account, federation.name.clone())?;
@@ -110,11 +120,8 @@ pub async fn create(receiver: &Receiver, account: i64, title: &str) -> Result<i6
   intake::emit(receiver.db(), federation, room, owner.clone(), Kind::Join, join).await?;
   let settings = json!({ "title": title });
   intake::emit(receiver.db(), federation, room, owner, Kind::Settings, settings).await?;
-  let chat = open(receiver, room, account).await?;
-  profiles::offer(receiver, room, account).await?;
-  supervisors::bring(receiver, room, chat, account).await?;
 
-  Ok(chat)
+  Ok(room)
 }
 
 /// A code that lets one server's person into the room kept as `chat`, and until when.
@@ -125,8 +132,20 @@ pub async fn invite(
   grants: Option<BTreeSet<Permission>>,
   hours: u32,
 ) -> Result<(String, TokenId, i64), Unmade> {
-  let federation = federation(receiver)?;
   let room = store::room_of(receiver.db(), chat).await?.ok_or(NotTaken::NoRoom)?;
+
+  invite_code(receiver, room, account, grants, hours).await
+}
+
+/// A code into the federated room `room`, as `invite` gives one.
+pub async fn invite_code(
+  receiver: &Receiver,
+  room: RoomId,
+  account: i64,
+  grants: Option<BTreeSet<Permission>>,
+  hours: u32,
+) -> Result<(String, TokenId, i64), Unmade> {
+  let federation = federation(receiver)?;
   let known = known(receiver, room).await?;
   let issuer = UserId::account(account, federation.name.clone())?;
   let held = known.state.permissions(&issuer);
@@ -245,6 +264,17 @@ async fn through(
 
 /// `account` comes into the room a code names: its number here.
 pub async fn join(receiver: &Receiver, account: i64, code: &str) -> Result<i64, Unmade> {
+  let room = come(receiver, account, code).await?;
+  let chat = open(receiver, room, account).await?;
+  profiles::offer(receiver, room, account).await?;
+  supervisors::bring(receiver, room, chat, account).await?;
+  incoming::apply(receiver, room).await?;
+
+  Ok(chat)
+}
+
+/// The room a code names, `account` a member of it from now and no room number made for it.
+pub async fn come(receiver: &Receiver, account: i64, code: &str) -> Result<RoomId, Unmade> {
   let federation = federation(receiver)?;
   let code = InviteCode::decode(code).map_err(|_| Unmade::Code)?;
   let room = code.room;
@@ -283,10 +313,33 @@ pub async fn join(receiver: &Receiver, account: i64, code: &str) -> Result<i64, 
       }
     }
   }
-  let chat = open(receiver, room, account).await?;
-  profiles::offer(receiver, room, account).await?;
-  supervisors::bring(receiver, room, chat, account).await?;
-  incoming::apply(receiver, room).await?;
+  Ok(room)
+}
 
-  Ok(chat)
+/// `account`, a person of this server, made a member of a room this server is in, on a code one of its own
+/// members may give.
+pub async fn take_in(receiver: &Receiver, room: RoomId, account: i64) -> Result<(), Unmade> {
+  let federation = federation(receiver)?;
+  let known = known(receiver, room).await?;
+  let user = UserId::account(account, federation.name.clone())?;
+
+  if known.state.members.contains_key(&user) {
+    return Ok(());
+  }
+
+  let inviter = known.state.members.keys().find_map(|member| match member.local() {
+    Local::Account(inviter)
+      if *member.server() == federation.name
+        && known.state.permissions(member).contains(&Permission::Invite) =>
+    {
+      Some(*inviter)
+    }
+    _ => None,
+  });
+  let (code, ..) = invite_code(receiver, room, inviter.ok_or(NotTaken::Denied)?, None, 1).await?;
+
+  come(receiver, account, &code).await?;
+  profiles::offer(receiver, room, account).await?;
+
+  Ok(())
 }

@@ -470,6 +470,7 @@ pub struct GroupLane {
   pub invite: String,
   pub invite_link: String,
   pub guest_said: String,
+  pub far_said: String,
 }
 
 #[derive(Debug, Deserialize)]

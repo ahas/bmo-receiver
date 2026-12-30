@@ -58,6 +58,7 @@ pub(super) fn refusal(why: Refused) -> Refusal {
       "address-required",
       "The console's address is needed to post a link",
     ),
+    Refused::NoMove => (StatusCode::CONFLICT, "no-move", "No other server's person joins this talk"),
     Refused::Unread(why) => return refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why),
     Refused::Store(why) => return store(why),
   };

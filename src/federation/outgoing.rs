@@ -175,7 +175,7 @@ impl Outgoing {
   }
 
   async fn room(&self, chat_id: i64) -> Result<(RoomId, Resolution), Unwritten> {
-    let room = store::room_of(&self.db, chat_id).await?.ok_or(NotTaken::NoRoom)?;
+    let room = store::talk_room_of(&self.db, chat_id).await?.ok_or(NotTaken::NoRoom)?;
     let known = resolve(room, &store::events(&self.db, room).await?)?;
 
     Ok((room, known))
@@ -200,6 +200,9 @@ impl Outgoing {
       line = Some(said);
     }
 
+    // A bound room is held by a server that has the outside room, so what it says there it carries itself.
+    let carries = store::bound_room(&self.db, chat_id).await?.is_some();
+
     Ok(line.map(|line| Live {
       talk: room,
       seat: line.seat,
@@ -208,6 +211,7 @@ impl Outgoing {
       more: line.more,
       invite: line.invite,
       guest: line.guest,
+      carries,
     }))
   }
 

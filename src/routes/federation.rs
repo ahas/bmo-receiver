@@ -25,7 +25,7 @@ use super::{Refusal, code, read, store as failed};
 use crate::federation::intake::{self, NotTaken};
 use crate::federation::talks::{self, Pipe};
 use crate::federation::{Federation, store};
-use crate::group_talk::mesh;
+use crate::group_talk::{links, mesh};
 use crate::now_ms;
 use crate::receiver::Receiver;
 
@@ -320,7 +320,20 @@ async fn talk_join(
     None => None,
   };
 
-  Ok(Json(json!({ "ticket": ticket, "talk": open.map(|state| state.id) })).into_response())
+  // The outside room a talk is bound to, told to a member of the talk's room alone.
+  let bound = store::bound_chat(receiver.db(), room).await.map_err(failed)?;
+  let outside = match bound {
+    Some(chat) => Some(json!({
+      "chat": chat,
+      "providers": links::messengers(&receiver, chat).await.map_err(|why| failed(crate::Fault::new(format!("{why:?}"))))?,
+    })),
+    None => None,
+  };
+
+  Ok(
+    Json(json!({ "ticket": ticket, "talk": open.map(|state| state.id), "outside": outside }))
+      .into_response(),
+  )
 }
 
 /// The connection a ticket opens, once: it carries the talk's keys and, under them, its sound and state.

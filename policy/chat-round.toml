@@ -451,6 +451,7 @@ guest_name_most = 40
 invite = "{name} invites you to the live talk."
 invite_link = "{name} invites you to the live talk: {url}"
 guest_said = "{name}, a guest in the live talk:"
+far_said = "{name}: {text}"
 
 [standing]
 # How long after a job ended its item still counts as finished just now.

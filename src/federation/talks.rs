@@ -129,6 +129,26 @@ struct Answer {
   ticket: Option<String>,
   #[serde(default)]
   talk: Option<i64>,
+  #[serde(default)]
+  outside: Option<Outside>,
+}
+
+/// The room with an outside messenger a talk is bound to, as the server that started it names it.
+#[derive(Deserialize)]
+pub struct Outside {
+  pub chat: i64,
+  pub providers: Vec<String>,
+}
+
+/// The talk `server` has open for the room, and the outside room it is bound to there.
+pub async fn outside(
+  federation: &Federation,
+  room: RoomId,
+  server: &ServerName,
+) -> Result<(Option<i64>, Option<Outside>), Unreached> {
+  let answer = asked(federation, room, server).await?;
+
+  Ok((answer.talk, answer.outside))
 }
 
 // What `server` answers a way into the room's talk with.

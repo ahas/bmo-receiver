@@ -163,7 +163,10 @@ impl Receiver {
         return Ok(true);
       }
 
-      if sending.is_empty() || Instant::now() >= until {
+      // Another server may be carrying this line, its number still on its way here.
+      let far = self.group_talks().carried_far(room_id);
+
+      if (sending.is_empty() && !far) || Instant::now() >= until {
         return Ok(false);
       }
 
@@ -172,7 +175,7 @@ impl Receiver {
         !sent.trim().is_empty() && words.iter().flatten().any(|word| word.trim() == sent.trim())
       });
 
-      if !same_words {
+      if !same_words && !far {
         let own = match agents_own {
           Some(own) => own,
           None => {

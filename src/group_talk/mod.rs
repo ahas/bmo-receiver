@@ -8,6 +8,7 @@ pub mod invites;
 pub mod lines;
 pub mod links;
 pub mod mesh;
+pub mod outside;
 pub mod sound;
 mod told;
 pub mod turns;
@@ -266,6 +267,11 @@ impl Groups {
     self.held().get(&room).map(|group| group.mesh.far()).unwrap_or_default()
   }
 
+  /// Whether another server is carrying a line of the room's talk to the outside messenger now.
+  pub fn carried_far(&self, room: i64) -> bool {
+    self.with(room, |group| group.mesh.carrying()).unwrap_or_default()
+  }
+
   pub fn forget(&self, room: i64) {
     self.held().remove(&room);
   }
@@ -301,6 +307,8 @@ pub enum Refused {
   BadName,
   /// The room has an outside messenger to post a link into and no address to make it of.
   NoAddress,
+  /// The talk is one no other server's person moves into.
+  NoMove,
   Unread(String),
   Store(Fault),
 }
@@ -524,6 +532,7 @@ async fn sat(receiver: &Receiver, room: i64, account: i64, name: &str) -> Result
     .ok_or(Refused::NoTalk)?;
 
   save(receiver.db(), &state).await?;
+  outside::seat_all(receiver, room).await?;
 
   for agent in &returned {
     talk_lane::seated(receiver, room, agent, state.id, state.opener).await;
@@ -877,6 +886,7 @@ async fn ended(receiver: &Receiver, room: i64) -> Result<(), Fault> {
   }
 
   group.mesh.close();
+  crate::federation::store::unbind(receiver.db(), room).await?;
 
   for seat in &group.state.seats {
     match &seat.agent {
@@ -997,7 +1007,7 @@ async fn shared(
 ) {
   let Some(federation) = receiver.federation() else { return };
 
-  match crate::federation::store::room_of(receiver.db(), room).await {
+  match crate::federation::store::talk_room_of(receiver.db(), room).await {
     Ok(Some(_)) => {}
     Ok(None) => return,
     Err(why) => return eprintln!("chat {room}: whether the room is shared was not read: {}", why.detail),

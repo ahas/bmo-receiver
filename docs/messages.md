@@ -384,8 +384,15 @@ one person stands beside it unchanged, and a room holds only one of the two.
   supervisors sit and leave with that person. Sound and state go encrypted under a key each server draws for the
   servers then connected; words go only as the room's encrypted messages, sent at once. The connected server whose
   name comes first says who answers and whose supervisor speaks next; when it is lost the next one does.
-- **The talk survives a restart** and ends once no person sits in it, or nothing is heard of any for as long as a
-  quiet talk of one is held.
+- **An invitation is a message of the room** of kind `live-invite`, made by a person seated in the talk. It wakes
+  no supervisor, goes to the federated room's other servers as the talk's lines do, and lets in only while the
+  talk it names stands.
+- **A link lets a guest in,** someone with no account who writes a name. Only its hash is kept; it lets nobody in
+  once its talk is over or its maker closed it. A guest speaks, hears and changes its own seat, and is sent
+  nothing of the room. Its words are kept under a number of its own, the cost of hearing them put to the link's
+  maker, and carry nobody's authority. A room with an outside messenger is posted the link by an invitation.
+- **The talk survives a restart** and ends once no person with an account sits in it, or nothing is heard of any
+  for as long as a quiet talk of one is held.
 
 ## Where the work stands
 

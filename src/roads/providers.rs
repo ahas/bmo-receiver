@@ -1351,7 +1351,16 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
     }
   }
 
-  for key in listed.providers {
+  let mut providers = listed.providers;
+
+  if matches!(delivery.said_by, SaidBy::Agent { .. })
+    && !providers.iter().any(|key| key == Road::Federation.key())
+    && crate::group_talk::outside::speaks_on(db, chat_id, &delivery.said_by).await
+  {
+    providers.push(Road::Federation.key().to_owned());
+  }
+
+  for key in providers {
     if key == Road::Record.key() || delivery.standing.contains(&key) || delivery.barred.contains(&key) {
       continue;
     }

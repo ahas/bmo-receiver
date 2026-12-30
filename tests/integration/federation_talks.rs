@@ -25,30 +25,40 @@ use crate::integration::common::Scratch;
 use crate::integration::common::federation::*;
 use crate::integration::common::helpers::{said_in, timings, until};
 use crate::integration::common::session::StandInSession;
-use crate::integration::common::units::{AGENT, owned_by, registration, unrun, woken};
+use crate::integration::common::units::{AGENT, StandInChat, owned_by, registration, unrun, woken};
 use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
 const SOON: Duration = Duration::from_millis(200);
 const PACE: Duration = Duration::from_millis(20);
 
-struct Talking {
-  on: Server,
+pub struct Talking {
+  pub on: Server,
   session: Arc<StandInSession>,
   runner: Runner,
-  account: i64,
-  room: i64,
-  joined: Value,
+  pub account: i64,
+  pub room: i64,
+  pub joined: Value,
 }
 
 // A server whose account `account` owns the supervisors named, each able to talk.
 async fn talking(account: i64, supervisors: &[(&str, &str)]) -> Talking {
+  talking_over(account, supervisors, vec![]).await
+}
+
+// The same, over the chat services given.
+pub async fn talking_over(
+  account: i64,
+  supervisors: &[(&str, &str)],
+  chats: Vec<Arc<StandInChat>>,
+) -> Talking {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
 
   let on = server_of(scratch, |db, data_root| {
-    let mut standing = woken(unrun(db, data_root, vec![], crate::integration::common::units::deployment()));
+    let chats = chats.into_iter().map(|chat| chat as _).collect();
+    let mut standing = woken(unrun(db, data_root, chats, crate::integration::common::units::deployment()));
 
     standing.receiver =
       standing.receiver.keeping_talks_for(AWAY, NEVER).asking_after(SOON).sound_paced(PACE);
@@ -86,7 +96,7 @@ async fn talking(account: i64, supervisors: &[(&str, &str)]) -> Talking {
 }
 
 impl Talking {
-  async fn supervised(&self, names: &[&str]) {
+  pub async fn supervised(&self, names: &[&str]) {
     for name in names {
       rows::add_supervisor(self.on.receiver.db(), self.room, name).await.unwrap();
     }
@@ -99,7 +109,7 @@ impl Talking {
     post(&self.on, &path, body).await
   }
 
-  async fn starts(&mut self, name: &str) {
+  pub async fn starts(&mut self, name: &str) {
     let (status, answer) = self.asks("/group-talks", json!({ "name": name })).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     self.joined = answer;
@@ -128,12 +138,12 @@ impl Talking {
     assert_eq!(status, StatusCode::OK, "{answer}");
   }
 
-  async fn says(&self, id: u64, text: &str) {
+  pub async fn says(&self, id: u64, text: &str) {
     self.posts(id, json!({ "text": text })).await;
   }
 
   // The prompts of `agent`'s talk session here that hold `words`.
-  fn carried(&self, agent: &str, words: &str) -> usize {
+  pub fn carried(&self, agent: &str, words: &str) -> usize {
     let session = format!("{agent}@live-{}", self.room);
     let sent = self.session.carried().into_iter();
 
@@ -148,7 +158,7 @@ impl Talking {
     turns::queue(&self.on.receiver, self.room, agent, message, message, words);
   }
 
-  async fn rests(&self) {
+  pub async fn rests(&self) {
     until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
   }
 
@@ -179,7 +189,7 @@ impl Talking {
     sound::spread(&self.on.receiver, self.room, self.seat(), 16_000, &[sample; 3200]);
   }
 
-  async fn transcribed(&self, words: &str) -> i64 {
+  pub async fn transcribed(&self, words: &str) -> i64 {
     let sql = format!(
       r#"SELECT count(*) AS "n" FROM "messages"
          WHERE "chat_id" = {} AND ("transcript" = '{words}' OR "text" = '{words}')"#,

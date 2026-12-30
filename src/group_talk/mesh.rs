@@ -2,7 +2,7 @@
 //! every two of them connected, none above the others. Each tells the rest of its own seats alone, and the
 //! connected server whose name comes first says who answers and whose supervisor speaks next.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,13 +25,15 @@ use crate::federation::talks::{self, Pipe, Wire};
 use crate::federation::{Federation, store};
 use crate::receiver::wake::agents;
 use crate::receiver::{Inbound, Receiver, Room};
-use crate::{Fault, now_ms};
+use crate::roads::providers;
+use crate::{Fault, all, now_ms};
 
 fn policy() -> &'static GroupLane {
   &CHAT_ROUND.group_lane
 }
 
 // Where the numbers of other servers' seats start here, above any this server gives its own.
+const COPIES_MOST: usize = 8;
 const FAR_SEATS: u32 = 1 << 20;
 // The lines and turns of the talk remembered.
 const REMEMBERED: usize = 64;
@@ -91,6 +93,11 @@ pub enum Note {
     seat: u32,
     /// The number of the last line carried, which the word may overtake.
     line: i64,
+  },
+  /// The numbers the outside messenger gave the sender's copy of a line.
+  Copied {
+    line: i64,
+    copies: Vec<(String, i64)>,
   },
 }
 
@@ -167,6 +174,10 @@ pub(super) struct Mesh {
   used: Option<(ServerName, u64)>,
   playing: Option<FarPlaying>,
   dialling: HashSet<ServerName>,
+  // The lines other servers are carrying to the outside messenger, until their numbers there are told.
+  carrying: HashMap<LineName, Instant>,
+  // This server's copies there already told.
+  copied: HashSet<(i64, String)>,
 }
 
 /// Another server's seat as this server shows and judges it.
@@ -284,6 +295,14 @@ impl Mesh {
     }
 
     self.key = Some(key);
+  }
+
+  pub(super) fn carrying(&mut self) -> bool {
+    let wait = Duration::from_millis(policy().turn_wait_ms);
+
+    self.carrying.retain(|_, since| since.elapsed() < wait);
+
+    !self.carrying.is_empty()
   }
 
   pub(super) fn keep(&mut self, line: Kept) {
@@ -417,7 +436,7 @@ fn federation(receiver: &Receiver) -> Option<Arc<Federation>> {
 /// The room's talk shared from now with the other servers of its federated room, where it is one.
 pub async fn opened(receiver: &Receiver, chat: i64) -> Result<(), Fault> {
   let Some(federation) = federation(receiver) else { return Ok(()) };
-  let Some(room) = store::room_of(receiver.db(), chat).await? else { return Ok(()) };
+  let Some(room) = store::talk_room_of(receiver.db(), chat).await? else { return Ok(()) };
   let secret = federation.keys()?.current();
   let talk = receiver.group_talks().with(chat, |group| {
     group.mesh.me = Some((room, federation.name.clone()));
@@ -435,7 +454,9 @@ pub async fn opened(receiver: &Receiver, chat: i64) -> Result<(), Fault> {
 
 /// Whether another server's people are in the room.
 pub async fn shared(receiver: &Receiver, chat: i64) -> Result<bool, Fault> {
-  let Some(room) = store::room_of(receiver.db(), chat).await? else { return Ok(false) };
+  let Some(room) = store::talk_room_of(receiver.db(), chat).await? else {
+    return Ok(false);
+  };
 
   Ok(servers(receiver, room).await.is_some_and(|servers| servers.len() > 1))
 }
@@ -445,7 +466,9 @@ pub async fn stands_at(receiver: &Receiver, chat: i64, server: &str, talk: i64) 
   let (Some(federation), Ok(server)) = (federation(receiver), server.parse::<ServerName>()) else {
     return Ok(false);
   };
-  let Some(room) = store::room_of(receiver.db(), chat).await? else { return Ok(false) };
+  let Some(room) = store::talk_room_of(receiver.db(), chat).await? else {
+    return Ok(false);
+  };
   let found = talks::standing(&federation, room, &server).await;
 
   Ok(found.map_err(|why| Fault::new(why.to_string()))? == Some(talk))
@@ -453,7 +476,7 @@ pub async fn stands_at(receiver: &Receiver, chat: i64, server: &str, talk: i64) 
 
 /// The room number of the talk standing here for a federated room.
 pub async fn standing(receiver: &Receiver, room: RoomId) -> Result<Option<i64>, Fault> {
-  let chat = store::chat_of(receiver.db(), room).await?;
+  let chat = store::talk_chat_of(receiver.db(), room).await?;
 
   Ok(chat.filter(|chat| receiver.group_talks().stands(*chat)))
 }
@@ -484,6 +507,7 @@ async fn run(receiver: Receiver, chat: i64, room: RoomId, talk: i64) {
   let look = Duration::from_millis(policy().mesh_look_ms);
   let mut dialled: Option<Instant> = None;
   let mut told: Option<(Note, Instant)> = None;
+  let since = now_ms();
 
   loop {
     let stands = receiver.group_talks().state(chat).is_some_and(|state| state.id == talk);
@@ -500,6 +524,7 @@ async fn run(receiver: Receiver, chat: i64, room: RoomId, talk: i64) {
     expire(&receiver, chat).await;
     tell(&receiver, chat, &mut told).await;
     due(&receiver, chat).await;
+    tell_copies(&receiver, chat, since - i64::try_from(policy().turn_wait_ms).unwrap_or_default()).await;
     tokio::time::sleep(look).await;
   }
 }
@@ -539,7 +564,7 @@ async fn dial(receiver: &Receiver, chat: i64, room: RoomId) {
 /// One connection with `server` for the room's talk, carried until it ends.
 pub async fn linked(receiver: &Receiver, chat: i64, server: ServerName, ticket: String, pipe: Pipe) {
   let Some(federation) = federation(receiver) else { return };
-  let Ok(Some(room)) = store::room_of(receiver.db(), chat).await else { return };
+  let Ok(Some(room)) = store::talk_room_of(receiver.db(), chat).await else { return };
   let Some((signing, sealing)) = servers(receiver, room).await.and_then(|mut all| all.remove(&server))
   else {
     return;
@@ -815,7 +840,73 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       });
       due(receiver, chat).await;
     }
+    Note::Copied { line, copies } => copied(receiver, chat, (server.clone(), line), copies).await,
   }
+}
+
+// Another server's copy of its line on the outside messenger, so it is not taken for a new one when it comes back.
+async fn copied(receiver: &Receiver, chat: i64, line: LineName, copies: Vec<(String, i64)>) {
+  let message = receiver
+    .group_talks()
+    .with(chat, |group| group.mesh.spoken(&line).map(|(_, message)| message))
+    .flatten()
+    .unwrap_or_default();
+
+  for (provider, number) in copies.into_iter().take(COPIES_MOST) {
+    let kept = providers::stood(receiver.db(), chat, message, &provider, Some(number)).await;
+
+    if let Err(why) = kept {
+      eprintln!("chat {chat}: a copy another server carried was not written down: {}", why.detail);
+    }
+  }
+
+  receiver.group_talks().with(chat, |group| group.mesh.carrying.remove(&line));
+}
+
+/// Another server said it carries `line` to the outside messenger.
+pub fn carries(receiver: &Receiver, chat: i64, line: (ServerName, i64)) {
+  receiver
+    .group_talks()
+    .with(chat, |group| group.mesh.carrying.insert(line, Instant::now()));
+}
+
+// The numbers the outside messenger gave this server's copies of the talk's lines, told to the other servers.
+async fn tell_copies(receiver: &Receiver, chat: i64, since: i64) {
+  if !matches!(store::bound_room(receiver.db(), chat).await, Ok(Some(_))) {
+    return;
+  }
+
+  let sql = r#"SELECT "l"."message_id", "d"."provider", "d"."provider_message_id" FROM "group_talk_lines" "l"
+    JOIN "room_deliveries" "d" ON "d"."chat_id" = "l"."chat_id" AND "d"."message_id" = "l"."message_id"
+    WHERE "l"."chat_id" = $1 AND "l"."said_at" >= $2 AND "d"."provider_message_id" IS NOT NULL"#;
+  let rows = match all(receiver.db(), sql, vec![chat.into(), since.into()]).await {
+    Ok(rows) => rows,
+    Err(why) => return eprintln!("chat {chat}: the talk's copies were not read: {}", why.detail),
+  };
+  let mut fresh: BTreeMap<i64, Vec<(String, i64)>> = BTreeMap::new();
+
+  receiver.group_talks().with(chat, |group| {
+    for row in &rows {
+      let (Ok(message), Ok(provider), Ok(number)) = (
+        row.try_get::<i64>("", "message_id"),
+        row.try_get::<String>("", "provider"),
+        row.try_get::<i64>("", "provider_message_id"),
+      ) else {
+        continue;
+      };
+
+      if group.mesh.copied.insert((message, provider.clone())) {
+        fresh.entry(message).or_default().push((provider, number));
+      }
+    }
+
+    for (line, copies) in &fresh {
+      group.mesh.note(&Note::Copied {
+        line: *line,
+        copies: copies.clone(),
+      });
+    }
+  });
 }
 
 fn state_noted(group: &mut Group, server: &ServerName, seats: Vec<Theirs>, hearing: Vec<u32>) {

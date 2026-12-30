@@ -376,3 +376,61 @@ pub async fn keep_epoch<C: ConnectionTrait>(
 
   Ok(())
 }
+
+/// The federated room a talk in the room under `chat` goes over: the one bound for the talk alone, else the room's
+/// own.
+pub async fn talk_room_of<C: ConnectionTrait>(db: &C, chat: i64) -> Result<Option<RoomId>, Fault> {
+  match bound_room(db, chat).await? {
+    Some((room, _)) => Ok(Some(room)),
+    None => room_of(db, chat).await,
+  }
+}
+
+/// The number a talk of a federated room is held under here: the room's own, else the one it is bound to.
+pub async fn talk_chat_of<C: ConnectionTrait>(db: &C, room: RoomId) -> Result<Option<i64>, Fault> {
+  match chat_of(db, room).await? {
+    Some(chat) => Ok(Some(chat)),
+    None => bound_chat(db, room).await,
+  }
+}
+
+/// The room bound to `chat` for a talk alone, and whether this server started the talk.
+pub async fn bound_room<C: ConnectionTrait>(db: &C, chat: i64) -> Result<Option<(RoomId, bool)>, Fault> {
+  let sql = r#"SELECT "room_id", "maker" FROM "group_talk_rooms" WHERE "chat_id" = $1"#;
+  let row = one(db, sql, vec![chat.into()]).await?;
+
+  row
+    .map(|row| {
+      let room = row.try_get::<String>("", "room_id")?.parse().map_err(|_| unread("room id"))?;
+
+      Ok((room, row.try_get("", "maker")?))
+    })
+    .transpose()
+}
+
+/// The number a room is bound to for a talk alone.
+pub async fn bound_chat<C: ConnectionTrait>(db: &C, room: RoomId) -> Result<Option<i64>, Fault> {
+  let sql = r#"SELECT "chat_id" FROM "group_talk_rooms" WHERE "room_id" = $1"#;
+  let row = one(db, sql, vec![room.to_string().into()]).await?;
+
+  Ok(row.map(|row| row.try_get("", "chat_id")).transpose()?)
+}
+
+pub async fn bind<C: ConnectionTrait>(db: &C, chat: i64, room: RoomId, maker: bool) -> Result<(), Fault> {
+  let sql = r#"INSERT INTO "group_talk_rooms" ("chat_id", "room_id", "maker", "made_at") VALUES ($1, $2, $3, $4)
+    ON CONFLICT ("chat_id") DO UPDATE SET "room_id" = $2, "maker" = $3, "made_at" = $4"#;
+  run(
+    db,
+    sql,
+    vec![chat.into(), room.to_string().into(), maker.into(), crate::now_ms().into()],
+  )
+  .await?;
+
+  Ok(())
+}
+
+pub async fn unbind<C: ConnectionTrait>(db: &C, chat: i64) -> Result<(), Fault> {
+  run(db, r#"DELETE FROM "group_talk_rooms" WHERE "chat_id" = $1"#, vec![chat.into()]).await?;
+
+  Ok(())
+}

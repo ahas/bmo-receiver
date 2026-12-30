@@ -18,7 +18,7 @@ use super::intake::NotTaken;
 use super::{Federation, governance, profiles, store};
 use crate::accounts;
 use crate::chat::live;
-use crate::group_talk::mesh;
+use crate::group_talk::{mesh, outside};
 use crate::now_ms;
 use crate::receiver::files::{Handed, Source, placed};
 use crate::receiver::{Context, Inbound, Receiver, Room, ownership, rows};
@@ -217,6 +217,7 @@ async fn arrived(
     Some(name) => format!("{}\n[{name}]", plaintext.text),
     None => plaintext.text.clone(),
   };
+  let sender_name = name.clone();
   let inbound = Inbound {
     chat_id: chat,
     message_id: message,
@@ -279,6 +280,8 @@ async fn arrived(
       )
     });
 
+    carried_out(receiver, chat, &event.body.origin, line, message, (&sender_name, &plaintext.text)).await?;
+
     return Ok(Some((message, talk_line)));
   }
   // Another server's supervisor wakes nobody where the room's supervisors do not answer each other.
@@ -291,6 +294,29 @@ async fn arrived(
   }
 
   Ok(Some((message, None)))
+}
+
+// Another server's line of a talk in a room with an outside messenger: carried by the server that said it where it
+// holds that room, else by the one that started the talk.
+async fn carried_out(
+  receiver: &Receiver,
+  chat: i64,
+  origin: &ServerName,
+  line: &::federation::crypto::Live,
+  message: i64,
+  (name, words): (&str, &str),
+) -> Result<(), NotTaken> {
+  let Some((_, maker)) = store::bound_room(receiver.db(), chat).await? else {
+    return Ok(());
+  };
+
+  if line.carries {
+    mesh::carries(receiver, chat, (origin.clone(), line.number));
+  } else if maker {
+    outside::carry(receiver, chat, message, (name, words)).await?;
+  }
+
+  Ok(())
 }
 
 // Another server's invitation, kept as one of this room's, waking nobody.
@@ -315,14 +341,18 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
   let Some(federation) = receiver.federation() else { return Ok(()) };
   let one_at_a_time = federation.showing.lock().await;
   let mut said = Vec::new();
-  let Some(chat) = store::chat_of(receiver.db(), room).await? else { return Ok(()) };
+  // A room bound for a talk alone brings its talk's words, and changes nothing of the room it is bound to.
+  let own = store::chat_of(receiver.db(), room).await?;
+  let Some(chat) = store::talk_chat_of(receiver.db(), room).await? else { return Ok(()) };
   let all = store::events(receiver.db(), room).await?;
   let known = resolve(room, &all)?;
   let mut events = BTreeMap::new();
   for event in &all {
     events.insert(event.id()?, event);
   }
-  governance::settle(receiver, federation, chat, &all, &known).await?;
+  if own.is_some() {
+    governance::settle(receiver, federation, chat, &all, &known).await?;
+  }
   open_epochs(receiver, federation, room, &events, &known).await?;
   profiles::apply(receiver, federation, room, &events, &known).await?;
 
@@ -340,6 +370,9 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
         let Ok(plaintext) = crypto::decrypt_message(room, &event.body.sender, &content, key) else {
           continue;
         };
+        if own.is_none() && plaintext.live.is_none() {
+          continue;
+        }
         let reply_to = plaintext.reply_to.and_then(|replied| mapped.get(&replied).copied());
         let kept = (*id, *event);
         if let Some((message, line)) =

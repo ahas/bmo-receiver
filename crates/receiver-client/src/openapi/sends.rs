@@ -330,6 +330,282 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "POST",
+    "/rooms/{roomId}/group-talks/{talkId}/invites",
+    "inviteToGroupTalk",
+    "Sends",
+    "The room's people asked into the talk by an account seated in it, its body account and address, answered with the invitation's messageId and, in a room with an outside messenger, the link posted there.",
+    vec![path_parameter("roomId"), path_parameter("talkId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "private-room",
+      "not-room-person",
+      "not-seated",
+      "no-talk",
+      "address-required",
+      "no-route",
+      "room-archived"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/rooms/{roomId}/live-invites/{messageId}/seats",
+    "acceptGroupInvite",
+    "Sends",
+    "The account seated by an invitation, its body account and name, answered as a talk's opening is.",
+    vec![path_parameter("roomId"), path_parameter("messageId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "private-room",
+      "not-room-person",
+      "no-talk",
+      "talk-standing",
+      "talk-alone"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/rooms/{roomId}/group-talks/{talkId}/links",
+    "makeTalkLink",
+    "Sends",
+    "A link guests join the talk by, its body account, answered with linkId and the token, told this once.",
+    vec![path_parameter("roomId"), path_parameter("talkId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "private-room",
+      "not-room-person",
+      "not-seated",
+      "no-talk"
+    ]
+  );
+  add!(
+    document,
+    "DELETE",
+    "/rooms/{roomId}/group-talks/{talkId}/links/{linkId}",
+    "closeTalkLink",
+    "Sends",
+    "A link closed by the account that made it, its body account, its guests taken off their seats.",
+    vec![path_parameter("roomId"), path_parameter("talkId"), path_parameter("linkId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "private-room",
+      "no-link"
+    ]
+  );
+  add!(
+    document,
+    "GET",
+    "/talk-links/{token}",
+    "talkLink",
+    "Sends",
+    "The account a link's guests are heard at the cost of, while the link lets one in.",
+    vec![path_parameter("token")],
+    None,
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "forbidden", "bad-request", "upstream-failed", "failed", "no-link"]
+  );
+  add!(
+    document,
+    "POST",
+    "/talk-links/{token}/seats",
+    "sitByTalkLink",
+    "Sends",
+    "A guest seated, its body name and a seat secret already held in the talk-seat header, answered with the talk, the seat and its secret.",
+    vec![path_parameter("token")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "talk-full",
+      "bad-name"
+    ]
+  );
+  add!(
+    document,
+    "PUT",
+    "/talk-links/{token}/seats/{seatId}",
+    "changeGuestSeat",
+    "Sends",
+    "The guest's own seat muted or heard, by the secret in the talk-seat header; with no muted, its web still there.",
+    vec![path_parameter("token"), path_parameter("seatId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-seat",
+      "not-own-seat",
+      "no-talk"
+    ]
+  );
+  add!(
+    document,
+    "DELETE",
+    "/talk-links/{token}/seats/{seatId}",
+    "leaveGuestSeat",
+    "Sends",
+    "The guest's own seat left, its body lost, by the secret in the talk-seat header.",
+    vec![path_parameter("token"), path_parameter("seatId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-seat",
+      "not-own-seat"
+    ]
+  );
+  add!(
+    document,
+    "GET",
+    "/talk-links/{token}/seats/{seatId}/sound",
+    "guestSeatSound",
+    "Sends",
+    "The websocket of a guest's seat, by the secret in the talk-seat header, as a person's own.",
+    vec![path_parameter("token"), path_parameter("seatId")],
+    None,
+    vec![(101, empty_answer())],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-seat",
+      "not-own-seat"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/talk-links/{token}/seats/{seatId}/parts",
+    "guestLivePart",
+    "Sends",
+    "A part of the guest's speech, as a form of part and the part's sound, answered with messageId.",
+    vec![path_parameter("token"), path_parameter("seatId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-seat",
+      "not-own-seat",
+      "no-talk",
+      "unkept"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/talk-links/{token}/seats/{seatId}/rests",
+    "guestLiveRest",
+    "Sends",
+    "Nobody has spoken since a part of the guest's told with more to come.",
+    vec![path_parameter("token"), path_parameter("seatId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-seat",
+      "not-own-seat",
+      "no-talk"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/talk-links/{token}/moves",
+    "moveByTalkLink",
+    "Sends",
+    "A code the link's holder joins the talk from their own server with.",
+    vec![path_parameter("token")],
+    None,
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-move"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/live-joins",
+    "joinOtherServersTalk",
+    "Sends",
+    "A person of this server joined into another server's talk, its body account, code and name, answered as a talk's opening is with roomId.",
+    vec![],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-move",
+      "no-talk",
+      "not-room-person",
+      "talk-alone",
+      "talk-standing"
+    ]
+  );
+  add!(
+    document,
+    "POST",
     "/rooms/{roomId}/live-parts",
     "livePart",
     "Sends",

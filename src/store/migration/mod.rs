@@ -61,6 +61,7 @@ mod m20261231_000111_talks_by_supervisor;
 mod m20261231_000112_group_talks;
 mod m20261231_000113_group_talk_lines;
 mod m20261231_000114_group_talk_doors;
+mod m20261231_000115_group_talk_rooms;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -169,6 +170,8 @@ pub const GROUP_TALKS: &str = m20261231_000112_group_talks::NAME;
 pub const GROUP_TALK_LINES: &str = m20261231_000113_group_talk_lines::NAME;
 /// The migration that keeps invitations and guests' links of talks of several.
 pub const GROUP_TALK_DOORS: &str = m20261231_000114_group_talk_doors::NAME;
+/// The migration that keeps the shared rooms of talks in rooms with an outside messenger.
+pub const GROUP_TALK_ROOMS: &str = m20261231_000115_group_talk_rooms::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -297,6 +300,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261231_000112_group_talks::Migration),
       Box::new(m20261231_000113_group_talk_lines::Migration),
       Box::new(m20261231_000114_group_talk_doors::Migration),
+      Box::new(m20261231_000115_group_talk_rooms::Migration),
     ]
   }
 }

@@ -242,6 +242,9 @@ pub struct Live {
   /// The name of a guest by link who said the line, sent as the link's maker.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub guest: Option<String>,
+  /// Whether the server that said it carries it to the room's outside messenger itself.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub carries: bool,
 }
 
 /// A file a message carries: where its encrypted bytes are asked for and what opens them.

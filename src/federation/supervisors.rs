@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use ::federation::events::{JoinContent, Kind, ProfileContent};
 use ::federation::ids::{EventId, Local, RoomId, UserId};
 use ::federation::permissions::Permission;
-use ::federation::resolve::resolve;
+use ::federation::resolve::{Resolution, resolve};
 
 use super::intake::{self, NotTaken};
 use super::store;
@@ -47,25 +47,64 @@ pub async fn bring(receiver: &Receiver, room: RoomId, chat: i64, account: i64) -
     }
   };
 
+  let label = agent.call_names.first().unwrap_or(&agent.name).clone();
+
+  enter(receiver, room, &known, (user, person), label).await?;
+  crate::receiver::rows::add_supervisor(receiver.db(), chat, &agent.name).await?;
+  crate::relations::room_changed(receiver, chat).await;
+
+  Ok(())
+}
+
+// A supervisor written into the room as `owner`'s, where it is no member yet.
+async fn enter(
+  receiver: &Receiver,
+  room: RoomId,
+  known: &Resolution,
+  (user, owner): (UserId, UserId),
+  label: String,
+) -> Result<(), NotTaken> {
+  let Some(federation) = receiver.federation() else { return Ok(()) };
+
   if !known.state.members.contains_key(&user) {
-    let keys = intake::secret_in(federation, &known)?.public();
+    let keys = intake::secret_in(federation, known)?.public();
     let join = written(JoinContent {
       keys,
       token: None,
-      owner: Some(person),
+      owner: Some(owner),
     })?;
     intake::emit(receiver.db(), federation, room, user.clone(), Kind::Join, join).await?;
-    let label = agent.call_names.first().unwrap_or(&agent.name).clone();
     let profile = written(ProfileContent {
       name: label,
       avatar: None,
     })?;
     intake::emit(receiver.db(), federation, room, user, Kind::ProfileOffer, profile).await?;
   }
-  crate::receiver::rows::add_supervisor(receiver.db(), chat, &agent.name).await?;
-  crate::relations::room_changed(receiver, chat).await;
 
   Ok(())
+}
+
+/// The supervisor `agent` of `account`'s seated in a talk, written into its room; the room here is left as it is.
+pub async fn seated(
+  receiver: &Receiver,
+  room: RoomId,
+  account: i64,
+  agent: &str,
+  label: &str,
+) -> Result<(), NotTaken> {
+  let Some(federation) = receiver.federation() else { return Ok(()) };
+  let known = resolve(room, &store::events(receiver.db(), room).await?)?;
+  let owner = UserId::account(account, federation.name.clone())?;
+
+  if !known.state.settings.supervisors_allowed
+    || !known.state.permissions(&owner).contains(&Permission::BringSupervisor)
+  {
+    return Ok(());
+  }
+
+  let user = UserId::supervisor(agent, federation.name.clone())?;
+
+  enter(receiver, room, &known, (user, owner), label.to_owned()).await
 }
 
 /// Why a supervisor may not send with tools into the room under `chat`; none where it may, or the room is not
@@ -92,7 +131,7 @@ pub async fn spent(
   let all = store::events(receiver_db, room).await?;
   let limit = resolve(room, &all)?.state.settings.supervisor_messages_per_10min;
   let mapped = store::mapped(receiver_db, room).await?;
-  let spoken = match store::chat_of(receiver_db, room).await? {
+  let spoken = match store::talk_chat_of(receiver_db, room).await? {
     Some(chat) => lines::messages(receiver_db, chat).await?,
     None => BTreeSet::new(),
   };
