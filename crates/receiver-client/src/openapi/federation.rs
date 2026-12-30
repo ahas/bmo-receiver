@@ -95,6 +95,38 @@ pub(super) fn add(document: &mut Document) {
   add!(
     document,
     "POST",
+    "/federation/v1/talks/{talk}/joins",
+    "federationTalkJoin",
+    "Federation",
+    "A ticket for the talk open here for a room both servers hold, none where no talk is open.",
+    vec![name_parameter("talk")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "federation-off",
+      "federation-unsigned",
+      "federation-rate",
+      "bad-request",
+      "federation-unknown",
+      "federation-not-member",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "GET",
+    "/federation/v1/talks/{talk}/stream/{ticket}",
+    "federationTalkStream",
+    "Federation",
+    "The websocket a talk goes over between two servers, opened once with its ticket: each side's sending key, then its encrypted sound and state.",
+    vec![name_parameter("talk"), name_parameter("ticket")],
+    None,
+    vec![(101, empty_answer())],
+    vec!["federation-off", "federation-unknown", "federation-not-member", "failed"]
+  );
+  add!(
+    document,
+    "POST",
     "/federation/rooms",
     "makeFederatedRoom",
     "Federation",

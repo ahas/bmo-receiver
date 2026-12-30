@@ -124,7 +124,7 @@ pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listen
 
 /// How long a frame's sound lasts, none where it is no frame a seat may send.
 pub fn framed(rate: u32, samples: &[u8]) -> Option<u64> {
-  if !(8_000..=48_000).contains(&rate) || samples.is_empty() || samples.len() % 2 != 0 {
+  if !(8_000..=48_000).contains(&rate) || samples.is_empty() || !samples.len().is_multiple_of(2) {
     return None;
   }
 

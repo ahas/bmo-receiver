@@ -156,6 +156,9 @@ async fn delete(receiver: &Receiver, chat: i64, message: i64) -> Result<(), Faul
   Ok(())
 }
 
+// The number a message is kept under, and its line where it is one of a talk to be judged.
+type Shown = (i64, Option<(mesh::Arrived, Room)>);
+
 // Another server's message kept in the room as words that arrived in it, and the agents it calls for woken.
 async fn arrived(
   receiver: &Receiver,
@@ -165,8 +168,7 @@ async fn arrived(
   (id, event): (EventId, &Event),
   plaintext: Plaintext,
   reply_to: Option<i64>,
-  said: &mut Vec<(mesh::Arrived, Room)>,
-) -> Result<Option<i64>, NotTaken> {
+) -> Result<Option<Shown>, NotTaken> {
   let file = match &plaintext.file {
     Some(named) => {
       let servers = holders(known, &event.body.origin);
@@ -242,8 +244,9 @@ async fn arrived(
   receiver.news().message(chat, message);
   // A line of a talk is answered as the talk judges it, and one heard long after it was said not at all.
   if let Some(line) = plaintext.live.as_ref().filter(|line| line.talk == room) {
-    if now_ms() - inbound.sent_at <= CHAT_ROUND.group_lane.follow_ms {
-      said.push((
+    let fresh = now_ms() - inbound.sent_at <= CHAT_ROUND.group_lane.follow_ms;
+    let talk_line = fresh.then(|| {
+      (
         mesh::Arrived {
           server: event.body.origin.clone(),
           seat: line.seat,
@@ -253,10 +256,10 @@ async fn arrived(
           message: inbound,
         },
         facts,
-      ));
-    }
+      )
+    });
 
-    return Ok(Some(message));
+    return Ok(Some((message, talk_line)));
   }
   // Another server's supervisor wakes nobody where the room's supervisors do not answer each other.
   let silent = matches!(event.body.sender.local(), Local::Supervisor(_))
@@ -267,7 +270,7 @@ async fn arrived(
     receiver.message_woken(&kept.unwrap_or(inbound), facts).await.map_err(shown)?;
   }
 
-  Ok(Some(message))
+  Ok(Some((message, None)))
 }
 
 fn shown(why: crate::receiver::NotReceived) -> NotTaken {
@@ -306,10 +309,11 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
         };
         let reply_to = plaintext.reply_to.and_then(|replied| mapped.get(&replied).copied());
         let kept = (*id, *event);
-        if let Some(message) =
-          arrived(receiver, federation, (room, &known), chat, kept, plaintext, reply_to, &mut said).await?
+        if let Some((message, line)) =
+          arrived(receiver, federation, (room, &known), chat, kept, plaintext, reply_to).await?
         {
           mapped.insert(*id, message);
+          said.extend(line);
         }
       }
       Kind::Redact => {

@@ -6894,6 +6894,110 @@
         ]
       }
     },
+    "/federation/v1/talks/{talk}/joins": {
+      "post": {
+        "operationId": "federationTalkJoin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "talk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, federation-unsigned, federation-rate, bad-request, federation-unknown, federation-not-member, failed"
+          }
+        },
+        "summary": "A ticket for the talk open here for a room both servers hold, none where no talk is open.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "federation-unsigned",
+          "federation-rate",
+          "bad-request",
+          "federation-unknown",
+          "federation-not-member",
+          "failed"
+        ]
+      }
+    },
+    "/federation/v1/talks/{talk}/stream/{ticket}": {
+      "get": {
+        "operationId": "federationTalkStream",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "talk",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: federation-off, federation-unknown, federation-not-member, failed"
+          }
+        },
+        "summary": "The websocket a talk goes over between two servers, opened once with its ticket: each side's sending key, then its encrypted sound and state.",
+        "tags": [
+          "Federation"
+        ],
+        "x-codes": [
+          "federation-off",
+          "federation-unknown",
+          "federation-not-member",
+          "failed"
+        ]
+      }
+    },
     "/handoffs/{sessionId}": {
       "post": {
         "operationId": "handOff",

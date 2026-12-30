@@ -36,6 +36,9 @@ const FAR_SEATS: u32 = 1 << 20;
 // The lines and turns of the talk remembered.
 const REMEMBERED: usize = 64;
 
+// Whether a server has a line waiting and one playing, and the leave it last used.
+type Airing = (bool, bool, Option<(ServerName, u64)>);
+
 /// A line by the server it was said on and its number there.
 pub type LineName = (ServerName, i64);
 
@@ -357,7 +360,7 @@ impl Mesh {
       return;
     }
 
-    let mut states: BTreeMap<ServerName, (bool, bool, Option<(ServerName, u64)>)> = self
+    let mut states: BTreeMap<ServerName, Airing> = self
       .links
       .keys()
       .filter_map(|server| {
