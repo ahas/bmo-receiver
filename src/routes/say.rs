@@ -820,10 +820,25 @@ pub async fn forward(
   .await
   .map_err(store)?;
 
-  let delivery = Delivery {
+  let delivery = forwarded_delivery(asked.to, copy, said_by, files, words);
+
+  receiver.speech().deliver(&delivery).await;
+
+  Ok((StatusCode::CREATED, Json(json!({ "room": asked.to, "id": copy }))))
+}
+
+// What a forwarded copy goes on as: a written message, which was never said aloud.
+fn forwarded_delivery(
+  chat_id: i64,
+  message_id: i64,
+  said_by: SaidBy,
+  files: Vec<MessageFile>,
+  words: String,
+) -> Delivery {
+  Delivery {
     quoted_passage: None,
-    chat_id: asked.to,
-    message_id: copy,
+    chat_id,
+    message_id,
     reply_to: None,
     said_by,
     prefix: None,
@@ -844,11 +859,7 @@ pub async fn forward(
       true => Carried::words(&words),
     },
     aloud: false,
-  };
-
-  receiver.speech().deliver(&delivery).await;
-
-  Ok((StatusCode::CREATED, Json(json!({ "room": asked.to, "id": copy }))))
+  }
 }
 
 // The picture a message of a room stores, as the one file of a message, read from the disk only as it is kept

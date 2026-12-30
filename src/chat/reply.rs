@@ -620,18 +620,7 @@ async fn carry(
   let kept_text = kept_words(&request);
   // The answer as the room keeps it, which goes on to the room's other providers as the same send, its fold
   // with it.
-  let line = KeptLine {
-    chat_id,
-    text: &kept_text,
-    reply_to: reply.reply_to,
-    sent: None,
-    agent: Some(&agent),
-    voice: None,
-    line: None,
-    // The files a send hands over are kept once the line stands.
-    files_follow: !sent_files(&send, &[]).is_empty(),
-    aloud: reply.in_talk,
-  };
+  let line = answer_line(reply, &kept_text, &agent, &send);
   // A message whose sound is still to come is kept and carried on only once it has come or failed.
   let mut uncarried = None;
   let files = !sent_files(&send, &[]).is_empty();
@@ -878,6 +867,22 @@ async fn carry(
     held,
     unattached,
   })
+}
+
+// The line an answer is kept as: said aloud where its round said it in a live talk.
+fn answer_line<'a>(reply: &OutgoingReply, text: &'a str, agent: &'a str, send: &ChatSend) -> KeptLine<'a> {
+  KeptLine {
+    chat_id: reply.chat_id,
+    text,
+    reply_to: reply.reply_to,
+    sent: None,
+    agent: Some(agent),
+    voice: None,
+    line: None,
+    // The files a send hands over are kept once the line stands.
+    files_follow: !sent_files(send, &[]).is_empty(),
+    aloud: reply.in_talk,
+  }
 }
 
 /// A kept message carried to its room's chat services as `Speech::deliver` carries it, an agent's line going on
