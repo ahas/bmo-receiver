@@ -39,7 +39,16 @@ its rounds.
   name does not bring it in. A room that names it again is answered by it in its owner's account where the room's
   avatar switch is on. Letting a room go in a supervisor's conversations drops what waits for a round there and
   lets its quiet instructions go; a round working there has its run asked to stop and ends as stopped, and no
-  other room is touched.
+  other room is touched. The default answerer, or the private room's own supervisor, gone from a room's service
+  answers it no more.
+- **A leaving and a return are told by the service, on the room's own road or one that no longer knows the room.**
+  A handed line saying who came or went is carried out before it wakes anyone. A list of the room's members marks
+  a supervisor standing where its account, or the room's identity, is among them, and gone where one recorded as
+  standing is neither; a list answered `not-found` is judged by the room asked afresh. A list asked before a record
+  was made does not overturn it. A supervisor holding no account there, named while the avatar switch is on, stands
+  by its owner's numbers and is never taken off for a list lacking them. A leaving takes the room's name of the
+  supervisor, closes its window, lets the room go in its conversations and writes the room's relations; a return
+  names it again where it was named. Members are asked as the service starts and while a round works.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The

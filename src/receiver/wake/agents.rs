@@ -679,48 +679,99 @@ pub async fn members_on(
 ) -> Option<Read<bmo_chat_client::ChatMembers>> {
   let service = receiver.roads().chats().road(road).cloned()?;
   let subject = format!("room {chat_id}");
-  let spans = receiver.listings().spans().clone();
-  let (checking, checked_road) = (receiver.clone(), road.to_owned());
+  let asking = members_asking(receiver, road, &subject, chat_id, asked, wait);
 
-  Some(
-    receiver
-      .listings()
-      .read(
-        crate::listings::Asking {
-          key: "members",
-          said: "the members",
-          road,
-          subject: &subject,
-          through: None,
-          room: Some(chat_id),
-          asked,
-          span: spans.members,
-          wait,
-        },
-        service,
-        move |service| {
-          Box::pin(async move {
-            let listed = service.members(chat_id).await?;
-
-            tokio::spawn(agents_checked(checking, checked_road, chat_id, numbers_of(&listed)));
-
-            Ok(listed)
-          })
-        },
-      )
-      .await,
-  )
+  Some(receiver.listings().read(asking, service, members_ask(receiver, road, chat_id)).await)
 }
 
-// A room's relations written where the agents whose accounts its own road now lists are not those they were last
-// written for. Boxed, since writing them reads the members again.
+/// The room's members asked of `road` again now, whatever is kept of them; whether it answered. None where the
+/// configuration lists no such road.
+pub async fn members_again(receiver: &Receiver, road: &str, chat_id: i64) -> Option<bool> {
+  let service = receiver.roads().chats().road(road).cloned()?;
+  let subject = format!("room {chat_id}");
+  let asking =
+    members_asking(receiver, road, &subject, chat_id, Asked::By("a leaving or a return"), Duration::ZERO);
+
+  Some(receiver.listings().again(asking, service, members_ask(receiver, road, chat_id)).await)
+}
+
+fn members_asking<'a>(
+  receiver: &Receiver,
+  road: &'a str,
+  subject: &'a str,
+  chat_id: i64,
+  asked: Asked,
+  wait: Duration,
+) -> crate::listings::Asking<'a> {
+  crate::listings::Asking {
+    key: "members",
+    said: "the members",
+    road,
+    subject,
+    through: None,
+    room: Some(chat_id),
+    asked,
+    span: receiver.listings().spans().members,
+    wait,
+  }
+}
+
+// The one ask of a room's members, whose answer is judged for who came and went beside it.
+fn members_ask(
+  receiver: &Receiver,
+  road: &str,
+  chat_id: i64,
+) -> impl FnOnce(
+  Arc<dyn receiver_ports::chat::Chat>,
+) -> BoxFuture<'static, Result<bmo_chat_client::ChatMembers, bmo_chat_client::ClientFailure>>
++ Send
++ 'static {
+  let (checking, road) = (receiver.clone(), road.to_owned());
+
+  move |service| {
+    Box::pin(async move {
+      let asked_at = now_ms();
+      let listed = service.members(chat_id).await;
+
+      match &listed {
+        Ok(members) => {
+          tokio::spawn(agents_checked(checking, road, chat_id, numbers_of(members), asked_at));
+        }
+        Err(bmo_chat_client::ClientFailure::Answered {
+          answer: Some(answer),
+          ..
+        }) if answer.code == bmo_chat_client::ErrorCode::NotFound => {
+          tokio::spawn(async move {
+            if let Err(why) = standings::members_not_found(&checking, chat_id, &road, asked_at).await {
+              println!("chat {chat_id}: who left it was not judged: {why}");
+            }
+          });
+        }
+        Err(_) => {}
+      }
+
+      listed
+    })
+  }
+}
+
+// Who came into a room and went from it, judged off what its road now lists, and the room's relations written
+// where the agents it lists are not those they were last written for. Boxed, since both read the members again.
 fn agents_checked(
   receiver: Receiver,
   road: String,
   chat_id: i64,
   people: Vec<i64>,
+  asked_at: i64,
 ) -> BoxFuture<'static, ()> {
   Box::pin(async move {
+    // The list is stored only as its ask ends.
+    receiver.listings().settled("members", &road, &format!("room {chat_id}")).await;
+
+    if let Err(why) = standings::members_listed(&receiver, chat_id, &road, &people, asked_at).await {
+      println!("chat {chat_id}: who came and went was not judged: {why}");
+    }
+
     if let Err(why) = sync_on_change(&receiver, &road, chat_id, &people).await {
       println!(
         "chat {chat_id}: the relations were not written for who its list holds, so the next listing tries \
@@ -761,9 +812,6 @@ async fn sync_on_change(
   }
 
   receiver.listed_agents().remove(&chat_id);
-  // The list this check was started by is stored only as its ask ends, and a list not read must not read as one
-  // nobody stands in.
-  receiver.listings().settled("members", road, &format!("room {chat_id}")).await;
   crate::relations::room_synced(&receiver.strictly(), chat_id).await?;
   receiver.listed_agents().insert(chat_id, names);
 
@@ -1010,6 +1058,16 @@ async fn gone_from(receiver: &Receiver, chat_id: i64, service: &str) -> Result<V
   standings::gone(receiver.db(), chat_id, service).await.map_err(|why| why.detail)
 }
 
+// The supervisors recorded as gone from a room on its own chat service.
+async fn gone_here(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, NotReceived> {
+  match receiver.roads().own(chat_id).await? {
+    Some(crate::roads::Road::Service(service)) => {
+      standings::gone(receiver.db(), chat_id, &service).await.map_err(NotReceived::from)
+    }
+    Some(_) | None => Ok(Vec::new()),
+  }
+}
+
 // The numbers of the members the service under `key` lists of a room, none within where it has not answered who
 // they are; none at all where it refuses to list them.
 async fn members_read_on(
@@ -1104,9 +1162,10 @@ async fn designated_with(
   }
 
   let private = private.await?;
+  let gone = gone_here(receiver, chat_id).await?;
 
   if let Some(user) = private.as_deref() {
-    if let Some(owner) = owned_by(receiver, user).await? {
+    if let Some(owner) = owned_by(receiver, user).await?.filter(|owner| !gone.contains(&owner.name)) {
       return Ok((vec![owner], true));
     }
 
@@ -1125,6 +1184,10 @@ async fn designated_with(
   }
 
   let default = default_designated(receiver).await?;
+
+  if gone.contains(&default.name) {
+    return Ok((Vec::new(), false));
+  }
 
   if group_room(room) {
     said_group_answerer(chat_id, std::slice::from_ref(&default), "the default answerer");
@@ -1235,7 +1298,15 @@ pub async fn answers(
   let named = named_designated(receiver, chat_id, asked).await?;
 
   if named.is_empty() {
-    if let Some(owner) = private_answerer(receiver, chat_id, asked).await? {
+    let gone = gone_here(receiver, chat_id).await?;
+
+    if gone.iter().any(|name| name == agent) {
+      return Ok(false);
+    }
+
+    if let Some(owner) = private_answerer(receiver, chat_id, asked).await?
+      && !gone.contains(&owner.name)
+    {
       return Ok(owner.name == agent);
     }
 

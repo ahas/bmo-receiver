@@ -536,7 +536,8 @@ same judgement of what a try came to.
 
 A supervisor recorded as gone from a room on its chat service speaks there in neither the service's voice nor its
 own account; a send of its goes only in its owner's account, where the room's avatar switch is on (`docs/wake.md`,
-「Who reaches the session」).
+「Who reaches the session」). `receiver/standings.rs` carries out every leaving and return, whether a handed line,
+a member list, the start or a working round's look told it.
 
 ## A room's avatar switch
 
@@ -1502,6 +1503,8 @@ is kept.
   the road refused the listing in earnest, since that refusal is itself the narrow answer. A screen asking for a
   list nothing usable is kept of is answered with the plain sentence that the list is being read once it has waited
   that bound, and its next reading takes what came in.
+- **A line saying who came or went has the room's members asked again at once,** after any ask under way, whatever
+  is kept of the list and whether the last ask failed; the start asks them the same way.
 - **A listing that failed is kept a while before it is asked again,** `failed_ask_seconds`, whether the service
   refused it or answered nothing. While that span stands the listing is not asked again at all, whatever the age of
   the list standing kept beside it, so a road that fails fast is asked once that span and not once a reading, a

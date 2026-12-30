@@ -1026,6 +1026,7 @@ impl Carry {
         }
         _ = look.tick() => {
           follower.stop_if_left();
+          follower.look_at_members();
 
           match followed.run() {
             Some(_) if pushing.is_none() => {

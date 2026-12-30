@@ -396,15 +396,7 @@ impl Listings {
       ),
       None => plain_key(asking.key, asking.road, asking.subject),
     };
-    let ask: Ask = Box::new(move |service| {
-      Box::pin(async move {
-        ask(service)
-          .await
-          .map(|listed| serde_json::to_value(&listed).unwrap_or(Value::Null))
-          .map_err(|why| Denial::of(&why))
-      })
-    });
-
+    let ask = kept_as_json(ask);
     let row = self.row(&key).await;
     let answer = self.answer_of::<T>(&asking, row.as_ref());
 
@@ -449,6 +441,33 @@ impl Listings {
     }
 
     answer
+  }
+
+  /// The listing asked again now, whatever its age or its last failure, after any ask of it under way has ended.
+  /// Whether the service answered that ask, with a list or a refusal it means. A listing read of no messenger
+  /// account alone.
+  pub async fn again<T>(
+    &self,
+    asking: Asking<'_>,
+    service: Arc<dyn Chat>,
+    ask: impl FnOnce(Arc<dyn Chat>) -> BoxFuture<'static, Result<T, ClientFailure>> + Send + 'static,
+  ) -> bool
+  where
+    T: Serialize + Send + 'static,
+  {
+    let key = plain_key(asking.key, asking.road, asking.subject);
+
+    self.settled(asking.key, asking.road, asking.subject).await;
+
+    let since = now_ms();
+    let mut ended = self.start(&asking, key.clone(), service, kept_as_json(ask));
+    // An ask whose sender is gone has ended too.
+    let _ = ended.wait_for(|listed| *listed).await;
+
+    self.row(&key).await.is_some_and(|row| {
+      row.listed_at >= since
+        || (row.failed_at >= since && row.refusal().is_some_and(|denial| denial.lasting()))
+    })
   }
 
   /// What stands kept of a listing that is read of no messenger account, read off the store alone: nobody is asked
@@ -600,8 +619,25 @@ impl Listings {
       return;
     }
 
+    let mut ended = self.start(asking, key, service, ask);
+
+    // A reading waits for the listing no longer than it said it would, and no reading waits twice for one ask.
+    if !wait.is_zero() {
+      let _ = tokio::time::timeout(wait, ended.wait_for(|listed| *listed)).await;
+    }
+  }
+
+  /// The ask started in a task of its own where none of the listing runs, and the word of the end of the one that
+  /// does.
+  fn start(
+    &self,
+    asking: &Asking<'_>,
+    key: String,
+    service: Arc<dyn Chat>,
+    ask: Ask,
+  ) -> tokio::sync::watch::Receiver<bool> {
     let (started, ends) = self.claim(&key);
-    let mut ended = ends.subscribe();
+    let ended = ends.subscribe();
 
     if started {
       let road = asking.road.to_owned();
@@ -631,10 +667,7 @@ impl Listings {
       });
     }
 
-    // A reading waits for the listing no longer than it said it would, and no reading waits twice for one ask.
-    if !wait.is_zero() {
-      let _ = tokio::time::timeout(wait, ended.wait_for(|listed| *listed)).await;
-    }
+    ended
   }
 
   /// The ask standing for the listing and whether this reading is the one that starts it.
@@ -684,6 +717,20 @@ impl Listings {
       said: text(&row, "ask_said"),
     })
   }
+}
+
+// The ask of a listing with its answer as the JSON it is kept as.
+fn kept_as_json<T: Serialize + Send + 'static>(
+  ask: impl FnOnce(Arc<dyn Chat>) -> BoxFuture<'static, Result<T, ClientFailure>> + Send + 'static,
+) -> Ask {
+  Box::new(move |service| {
+    Box::pin(async move {
+      ask(service)
+        .await
+        .map(|listed| serde_json::to_value(&listed).unwrap_or(Value::Null))
+        .map_err(|why| Denial::of(&why))
+    })
+  })
 }
 
 /// What a reading answers with, of a kept answer that is no list at all read as no answer.

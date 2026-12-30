@@ -98,7 +98,7 @@ impl Round {
   }
 
   // The same standing over the service and the agent's registration given.
-  async fn stood_on(
+  pub(crate) async fn stood_on(
     timings: Timings,
     session: StandInSession,
     news: Option<Arc<Events>>,
@@ -2444,4 +2444,47 @@ async fn leaving_a_waiting_room_drops_its_words_and_stops_no_round() {
 
   assert!(round.standing.agency.interrupts.lock().unwrap().is_empty());
   assert_eq!(round.session.prompts().len(), 1);
+}
+
+// No line tells of the leaving: the look a working round takes at the room's members does (docs/wake.md, 「Who
+// reaches the session」).
+#[tokio::test]
+async fn a_working_round_stops_once_the_members_no_longer_list_its_supervisor() {
+  const ACCOUNT: i64 = 7_070;
+
+  let session = StandInSession::new(SESSION, ANSWER).holding_the_first();
+  let mut agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
+
+  agent
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": "road-a", "number": ACCOUNT.to_string() }]));
+
+  let listed = bmo_chat_client::ChatMember {
+    person: Some(ACCOUNT),
+    name: String::new(),
+    status_message: None,
+  };
+  let chat = StandInChat::new("road-a")
+    .owners(OWNER)
+    .canning(&[bmo_chat_client::ChatCapability::MemberList])
+    .membering(OWNER, vec![listed]);
+  let round = Round::stood_on(timings(), session, None, chat, agent).await;
+  let recorded = || {
+    bmo_receiver::receiver::standings::members_listed(
+      &round.standing.receiver,
+      OWNER,
+      "road-a",
+      &[ACCOUNT],
+      bmo_receiver::now_ms(),
+    )
+  };
+
+  recorded().await.unwrap();
+  round.hear(1, FIRST).await;
+  until("the send", || round.session.working()).await;
+  round.chat.relisting(OWNER, vec![]);
+  sea_orm::ConnectionTrait::execute_unprepared(round.scratch.db(), r#"DELETE FROM "chat_listings""#)
+    .await
+    .unwrap();
+  until("the run asked to stop", || !round.standing.agency.interrupts.lock().unwrap().is_empty()).await;
 }

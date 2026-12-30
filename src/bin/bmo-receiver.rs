@@ -343,6 +343,16 @@ async fn serve(config: &Config) -> Result<(), String> {
     })
   };
 
+  // Who came into a room or went from it while the service was down is carried out, beside the serve
+  // (docs/wake.md, 「Who reaches the session」).
+  let _standings = {
+    let receiver = standing.receiver.clone();
+
+    tokio::spawn(async move {
+      bmo_receiver::receiver::standings::at_start(&receiver, Duration::from_secs(60), 60).await;
+    })
+  };
+
   // The tool host's catalogue is heard where a control socket can be named (docs/boundary-api.md, 「The tool
   // host」).
   if let Some((socket, token_file)) = config.tool_host() {

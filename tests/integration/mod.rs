@@ -23,6 +23,7 @@ mod data_root;
 mod double_slots;
 mod elsewhere;
 mod standing;
+mod standings;
 mod touch_slot;
 
 mod avatar_switch;

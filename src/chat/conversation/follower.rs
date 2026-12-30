@@ -73,6 +73,8 @@ pub struct Follower {
   run: Mutex<Option<(String, String)>>,
   // Whether the send goes beside the round standing in the room, whose record names a run of its own.
   beside: bool,
+  // The look at the room's members under way.
+  looking: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl Follower {
@@ -87,6 +89,7 @@ impl Follower {
       work: Mutex::new(None),
       run: Mutex::new(None),
       beside: false,
+      looking: Mutex::new(None),
     }
   }
 
@@ -301,6 +304,23 @@ impl Follower {
     if self.run().is_some() {
       self.conversations.ask_stop(&mut self.conversations.state(), self.chat_id);
     }
+  }
+
+  /// The room's members looked at beside the round, one look at a time, so a leaving no line tells of stops it.
+  pub fn look_at_members(&self) {
+    let mut looking = self.looking.lock().unwrap_or_else(PoisonError::into_inner);
+
+    if looking.as_ref().is_some_and(|look| !look.is_finished()) {
+      return;
+    }
+
+    let (receiver, chat_id) = (self.conversations.receiver().clone(), self.chat_id);
+
+    *looking = Some(tokio::spawn(async move {
+      if let Err(why) = crate::receiver::standings::look(&receiver, chat_id).await {
+        eprintln!("chat {chat_id}: the room's members were not looked at: {why}");
+      }
+    }));
   }
 
   /// The session and run carrying the round, where one is named.

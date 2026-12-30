@@ -797,6 +797,22 @@ impl Roads {
       return Ok(None);
     }
 
+    self.ask_room(key, chat_id).await
+  }
+
+  /// What the chat service under `key` says of a room now, asked afresh and kept in place of what was kept; none
+  /// where it is not listed or does not answer, and none within where the room is none of its own.
+  pub async fn room_now(&self, key: &str, chat_id: i64) -> Option<Option<ProviderRoom>> {
+    self.ask_room(key, chat_id).await.unwrap_or_else(|why| {
+      eprintln!("bmo-receiver: room {chat_id}: what the {key} road says of it was not kept: {why}");
+
+      None
+    })
+  }
+
+  // The room asked of the service, its answer kept and the room retitled as it says; none where no answer came.
+  async fn ask_room(&self, key: &str, chat_id: i64) -> Result<Option<Option<ProviderRoom>>, String> {
+    let held = (key.to_owned(), chat_id);
     let Some(service) = self.service(key) else { return Ok(None) };
     let said = match tokio::time::timeout(self.answer_within, service.room(chat_id)).await {
       Ok(Ok(room)) => Some(room).filter(|room| room.owns),

@@ -21,7 +21,8 @@ use bmo_chat_client::{
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::{Context, Inbound, NotReceived, Receiver, Room, metadata, ownership};
+use super::wake::agents;
+use super::{Context, Inbound, NotReceived, Receiver, Room, metadata, ownership, standings};
 use crate::presence::taken::linked;
 use crate::receiver::{reads, resends};
 use crate::roads::providers::{self, Carried, Delivery, SaidBy};
@@ -345,6 +346,18 @@ impl ChatReceiver for Receiver {
           message,
         });
       }
+    }
+
+    // A line saying who came or went is carried out before it wakes anyone, and ahead of the keeping choice: a
+    // room held by a supervisor's name alone is held by nothing once that supervisor left it.
+    if matches!(message.origin, MessageOrigin::Live)
+      && let Some(said) = message.line.as_ref()
+      && !rows_holds(self, room_id, message_id, &message.via).await.map_err(failed)?
+      && standings::heard(self, room_id, &message.via, said).await.map_err(failed)?
+    {
+      let (receiver, via) = (self.clone(), message.via.clone());
+
+      tokio::spawn(async move { agents::members_again(&receiver, &via, room_id).await });
     }
 
     // A room nothing holds is taken only as the keeping choice of the person whose account read it says, else the
