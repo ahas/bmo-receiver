@@ -296,6 +296,7 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
     owner_account: None,
     owner_unit: Some(12),
     persona: None,
+    persona_item: Some("cast/persona/guide".to_owned()),
   };
   let removal = Removal {
     rooms: vec![-5, 7],
@@ -353,6 +354,7 @@ async fn a_supervisor_is_added_removed_and_reset_on_the_routes_the_agency_serves
     "thinking": "on",
     "answerTokens": 8000,
     "ownerUnit": 12,
+    "personaItem": "cast/persona/guide",
   });
   let removed = "rooms=-5%2C7&forgetBrain=true&force=false";
 

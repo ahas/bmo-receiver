@@ -5184,6 +5184,13 @@
               "null"
             ]
           },
+          "personaItem": {
+            "description": "The installed persona it speaks in, by the name the agency's choices list it under; none for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "provider": {
             "type": [
               "string",
@@ -15774,7 +15781,7 @@
                 }
               }
             },
-            "description": "A refusal or failure: unauthorized, bad-request, not-owners-account, forbidden, persona, name, label, room, name-taken, provider, model, repository, upstream-failed, failed"
+            "description": "A refusal or failure: unauthorized, bad-request, not-owners-account, forbidden, persona, persona-item, name, label, room, name-taken, provider, model, repository, upstream-failed, failed"
           }
         },
         "summary": "A supervisor added with a room of the console's own.",
@@ -15787,6 +15794,7 @@
           "not-owners-account",
           "forbidden",
           "persona",
+          "persona-item",
           "name",
           "label",
           "room",

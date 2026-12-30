@@ -8,6 +8,7 @@ use axum::http::StatusCode;
 use bmo_receiver::chat::instructions::{Queued, deliver_pending, queue};
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Context, NotReceived, Room, rows};
+use receiver_ports::agency::FieldRefusal;
 use serde_json::{Value, json};
 
 use crate::integration::common::Scratch;
@@ -169,4 +170,34 @@ async fn an_owners_command_is_read_off_the_name_registered_since_the_start() {
   receiver.forget_agents();
 
   assert!(!receiver.message_kept(&command(2), &Context::default(), room).await.unwrap());
+}
+
+#[tokio::test]
+async fn an_installed_persona_goes_to_the_agency_and_its_refusal_leaves_no_room() {
+  let scratch = Scratch::new().await;
+  let (front, _chat) = bench(&scratch).await;
+  let mut asked = first(AGENT, ADMINISTRATOR);
+
+  asked.as_object_mut().unwrap().remove("persona");
+  asked["personaItem"] = json!("cast/persona/guide");
+  *front.standing.agency.refusing.lock().unwrap() = Some(FieldRefusal {
+    field: "personaItem".to_owned(),
+    error: "The account holds no such persona.".to_owned(),
+  });
+
+  let (status, answer) = post(&front, "/supervisors", asked.clone()).await;
+
+  assert_eq!((status, &answer["code"]), (StatusCode::BAD_REQUEST, &json!("persona-item")), "{answer}");
+  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "room_supervisors""#, vec![]).await, 0);
+  assert_eq!(scratch.count(r#"SELECT COUNT(*) FROM "provider_rooms""#, vec![]).await, 0);
+
+  *front.standing.agency.refusing.lock().unwrap() = None;
+
+  let (status, answer) = post(&front, "/supervisors", asked).await;
+
+  assert_eq!(status, StatusCode::CREATED, "{answer}");
+  assert_eq!(
+    front.standing.agency.added_rows.lock().unwrap().last().unwrap().persona_item.as_deref(),
+    Some("cast/persona/guide")
+  );
 }

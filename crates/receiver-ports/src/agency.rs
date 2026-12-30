@@ -386,6 +386,9 @@ pub struct NewSupervisor {
   /// The persona it speaks in; none where the caller gives none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub persona: Option<String>,
+  /// The installed persona it speaks in, by the name the agency's choices list it under; none for none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona_item: Option<String>,
 }
 
 /// A supervisor's registration ended: the rooms that name it, read as rooms it shares so each keeps its record,

@@ -87,6 +87,9 @@ pub struct Added {
   /// The persona it speaks in, as the agency keeps it; none where it has none.
   #[serde(default)]
   persona: Option<String>,
+  /// The installed persona it speaks in, handed to the agency as given.
+  #[serde(default)]
+  persona_item: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -134,6 +137,7 @@ fn refused_field(refusal: FieldRefusal, provider: &str, repository: &str) -> Ref
     }),
     "model" => code(&SupervisorRefusal::Model),
     "persona" => code(&SupervisorRefusal::Persona),
+    "personaItem" => code(&SupervisorRefusal::PersonaItem),
     "repository" => code(&SupervisorRefusal::Repository {
       repository: repository.to_owned(),
     }),
@@ -320,6 +324,7 @@ pub async fn add(State(served): State<Served>, headers: HeaderMap, body: Bytes) 
     owner_account: asked.owner_account,
     owner_unit: asked.owner_unit,
     persona: asked.persona.clone(),
+    persona_item: asked.persona_item.clone(),
   };
   let added = receiver.units().agency.add_supervisor(&row).await;
 

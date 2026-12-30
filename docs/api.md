@@ -1274,7 +1274,7 @@ it for every server; the owner cannot be taken out.
 
 | Route | Body or query | Answers |
 |---|---|---|
-| `POST /supervisors` | `name`, `label`, `repository` (optional), `room`, and the road: `provider`, `model`, and `effort`, `thinking` and `answerTokens` (each optional), and `ownerAccount` (optional), the account it belongs to, or `ownerUnit` (optional), the organisation unit it is filed under, and `persona` (optional), the text it speaks in | 201, `supervisor`, the agency's read of it, `brain`, what became of its brain, and `room` (`id`, `takenBack`, `said`) |
+| `POST /supervisors` | `name`, `label`, `repository` (optional), `room`, and the road: `provider`, `model`, and `effort`, `thinking` and `answerTokens` (each optional), and `ownerAccount` (optional), the account it belongs to, or `ownerUnit` (optional), the organisation unit it is filed under, and `persona` (optional), the text it speaks in, or `personaItem` (optional), the installed persona it speaks in | 201, `supervisor`, the agency's read of it, `brain`, what became of its brain, and `room` (`id`, `takenBack`, `said`) |
 | `DELETE /supervisors/{supervisorName}` | `by`, `forgetBrain`, `force` | 204; `unknown-supervisor` (404), `seeded` (409), `default-answerer` (409), `running` (409), `action` (400); `forbidden` (403) for a unit's key that holds `receiver/supervisor-removal:*` and not `receiver/supervisor:*`, naming a supervisor bound to no room |
 | `POST /supervisors/{supervisorName}/resets` | `conversation`, `person`, `dryRun`, `by` | the agency's answer to the reset as it came; `unknown-supervisor` (404) |
 | `GET /supervisors/{supervisorName}/rooms` | | a page of `SupervisorRoom` (`id`, `title`, `named`, `alone`): the rooms it answers |
@@ -1389,7 +1389,7 @@ it for every server; the owner cannot be taken out.
   room's one provider, the record, and the room's `supervisors`, naming it alone; the supervisor's half is the
   agency's `POST /supervisors`, and its gate options are copied from the default answerer's as they stand. What a
   name may be is the agency's to say. A field the agency refuses comes back as the refusal of that field (`name`,
-  `label`, `provider`, `model`, `persona`, `repository`; a name the agency holds already as `name-taken`; any other as
+  `label`, `provider`, `model`, `persona`, `personaItem` as `persona-item`, `repository`; a name the agency holds already as `name-taken`; any other as
   `upstream-failed`). A name the agency registers already is refused `name-taken` before anything is written, and
   so is a name whose room the record keeps as another account's private room, which stays that account's. With
   `ownerAccount` the room is kept on its record as that account's private room from the start. A call whose

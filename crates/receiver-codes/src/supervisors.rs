@@ -27,6 +27,8 @@ pub enum SupervisorRefusal {
   Model,
   #[error("the agency refused the persona: it is text of a bounded length")]
   Persona,
+  #[error("the chosen persona is not installed for the account the supervisor belongs to")]
+  PersonaItem,
   #[error("the repository is chosen among the agency's repositories: {repository}")]
   Repository { repository: String },
   #[error("the room needs a title")]
@@ -75,6 +77,7 @@ impl SupervisorRefusal {
       | Self::Provider { .. }
       | Self::Model
       | Self::Persona
+      | Self::PersonaItem
       | Self::Repository { .. }
       | Self::Room
       | Self::Action => StatusCode::BAD_REQUEST,

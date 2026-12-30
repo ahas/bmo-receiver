@@ -211,6 +211,7 @@ The refusals of the supervisor routes and of a room's list of supervisors (`docs
 | `provider` | 400 | `provider` | a road the agency refuses, on the provider named: one it does not carry or that cannot carry the chat line, a model the provider does not hold, an effort the model does not take |
 | `model` | 400 | | a model that is no registered model with an address |
 | `persona` | 400 | | a persona the agency refuses: it is text of a bounded length |
+| `persona-item` | 400 | | an installed persona the agency refuses: the account the supervisor belongs to holds none by that name |
 | `repository` | 400 | `repository` | a repository the agency does not hold |
 | `room` | 400 | | no room title |
 | `seeded` | 409 | `label` | a supervisor the deployment seeds asked to be removed |

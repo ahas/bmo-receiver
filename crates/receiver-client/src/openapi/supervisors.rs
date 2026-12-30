@@ -19,6 +19,7 @@ pub(super) fn add(document: &mut Document) {
       "not-owners-account",
       "forbidden",
       "persona",
+      "persona-item",
       "name",
       "label",
       "room",

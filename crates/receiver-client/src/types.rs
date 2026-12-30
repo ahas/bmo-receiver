@@ -1847,6 +1847,9 @@ pub struct SupervisorRequest {
   /// The persona it speaks in; none for none.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub persona: Option<String>,
+  /// The installed persona it speaks in, by the name the agency's choices list it under; none for none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub persona_item: Option<String>,
 }
 
 /// The console room the receiver stood up for a supervisor it added: whether it took back one already standing

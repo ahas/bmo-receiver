@@ -4778,6 +4778,8 @@ export interface components {
             ownerAccount?: number | null;
             /** @description The persona it speaks in; none for none. */
             persona?: string | null;
+            /** @description The installed persona it speaks in, by the name the agency's choices list it under; none for none. */
+            personaItem?: string | null;
             provider?: string | null;
             /** @description The repository its items go to, one the agency holds. */
             repository?: string | null;
@@ -10930,7 +10932,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupervisorAdded"];
                 };
             };
-            /** @description A refusal or failure: unauthorized, bad-request, not-owners-account, forbidden, persona, name, label, room, name-taken, provider, model, repository, upstream-failed, failed */
+            /** @description A refusal or failure: unauthorized, bad-request, not-owners-account, forbidden, persona, persona-item, name, label, room, name-taken, provider, model, repository, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;
