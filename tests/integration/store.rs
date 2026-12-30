@@ -5,7 +5,7 @@
 use bmo_receiver::roads::record::next_number;
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, ANSWERED_SENDER, AVATAR_ROOMS, BASELINE, BEFORE, BRAIN_SIGNALS,
-  BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, GROUP_TALKS, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS,
+  BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, GROUP_TALK_LINES, GROUP_TALKS, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS,
   INSTRUCTION_LANE, INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED,
   LINE_WORDS, LINE_WORDS_ASKED, LISTINGS, LIVE_PARTS, LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE,
   MESSAGE_PLACE, MESSAGE_READER, MIXED_LINES, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS,
@@ -31,7 +31,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 79] = [
+const MADE: [&str; 80] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -57,6 +57,7 @@ const MADE: [&str; 79] = [
   "federation_outbox",
   "federation_peers",
   "federation_rooms",
+  "group_talk_lines",
   "group_talks",
   "held_rooms",
   "holidays",
@@ -517,7 +518,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 53] = [
+const VERSIONS: [&str; 54] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -571,6 +572,7 @@ const VERSIONS: [&str; 53] = [
   MIXED_LINES,
   TALKS_BY_SUPERVISOR,
   GROUP_TALKS,
+  GROUP_TALK_LINES,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;

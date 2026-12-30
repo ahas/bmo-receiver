@@ -10,6 +10,7 @@ use ::federation::resolve::resolve;
 
 use super::intake::{self, NotTaken};
 use super::store;
+use crate::group_talk::lines;
 use crate::now_ms;
 use crate::receiver::Receiver;
 use crate::receiver::wake::agents;
@@ -91,12 +92,19 @@ pub async fn spent(
   let all = store::events(receiver_db, room).await?;
   let limit = resolve(room, &all)?.state.settings.supervisor_messages_per_10min;
   let mapped = store::mapped(receiver_db, room).await?;
+  let spoken = match store::chat_of(receiver_db, room).await? {
+    Some(chat) => lines::messages(receiver_db, chat).await?,
+    None => BTreeSet::new(),
+  };
   let since = now_ms() - SPAN_MS;
   let mut said = BTreeSet::<(i64, Option<EventId>)>::new();
   for event in &all {
     let body = &event.body;
     if body.kind == Kind::Message && body.sender == *user && body.origin_ts > since {
       let id = event.id()?;
+      if mapped.get(&id).is_some_and(|message| spoken.contains(message)) {
+        continue;
+      }
       // A message of several files is several events and counts once.
       said.insert(mapped.get(&id).map_or((0, Some(id)), |message| (*message, None)));
     }

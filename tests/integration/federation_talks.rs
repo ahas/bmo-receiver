@@ -1,0 +1,379 @@
+//! A talk of several shared between servers (docs/messages.md, 「The talk of several」): connected with no centre,
+//! its sound and state encrypted, its words kept on each as one message and answered once, going on when a server
+//! drops.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use bmo_receiver::chat::around::Around;
+use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::federation::{outbox, store, talks};
+use bmo_receiver::group_talk::mesh::{self, Note, Theirs};
+use bmo_receiver::group_talk::sound::{self, Listener, Out};
+use bmo_receiver::receiver::rows;
+use receiver_ports::agency::Said;
+use serde_json::{Value, json};
+
+use crate::integration::common::Scratch;
+use crate::integration::common::federation::*;
+use crate::integration::common::helpers::{timings, until};
+use crate::integration::common::session::StandInSession;
+use crate::integration::common::units::{AGENT, owned_by, registration, unrun, woken};
+use crate::integration::group_talks::{NEVER, OTHER};
+
+const AWAY: Duration = Duration::from_secs(1);
+const SOON: Duration = Duration::from_millis(200);
+
+struct Talking {
+  on: Server,
+  session: Arc<StandInSession>,
+  runner: Runner,
+  account: i64,
+  room: i64,
+  joined: Value,
+}
+
+// A server whose account `account` owns the supervisors named, each able to talk.
+async fn talking(account: i64, supervisors: &[(&str, &str)]) -> Talking {
+  let scratch = Scratch::new().await;
+
+  crate::integration::common::session::no_stages(scratch.db()).await;
+
+  let on = server_of(scratch, |db, data_root| {
+    let mut standing = woken(unrun(db, data_root, vec![], crate::integration::common::units::deployment()));
+
+    standing.receiver = standing.receiver.keeping_talks_for(AWAY, NEVER).asking_after(SOON);
+    standing
+  })
+  .await;
+  let session = Arc::new(StandInSession::new(AGENT, "ready"));
+  let receiver = on.receiver.clone();
+  let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+  let registered = supervisors.iter().map(|(name, label)| {
+    let mut agent = owned_by(registration(name, label, vec![], None), account);
+
+    agent.row.insert("liveOn".to_owned(), json!(true));
+    agent.row.insert("voice".to_owned(), json!("tester"));
+    agent
+  });
+
+  on.standing.agency.registering(registered.collect());
+  on.standing.agency.carrying_on(session.clone());
+  *on.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+  receiver.hold_runner(Arc::new(runner.clone()));
+  outbox::keep(receiver);
+
+  Talking {
+    on,
+    session,
+    runner,
+    account,
+    room: 0,
+    joined: Value::Null,
+  }
+}
+
+impl Talking {
+  async fn supervised(&self, names: &[&str]) {
+    for name in names {
+      rows::add_supervisor(self.on.receiver.db(), self.room, name).await.unwrap();
+    }
+  }
+
+  async fn asks(&self, path: &str, mut body: Value) -> (StatusCode, Value) {
+    body["account"] = json!(self.account);
+    let path = format!("/rooms/{}{path}", self.room);
+
+    post(&self.on, &path, body).await
+  }
+
+  async fn starts(&mut self, name: &str) {
+    let (status, answer) = self.asks("/group-talks", json!({ "name": name })).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    self.joined = answer;
+  }
+
+  async fn posts(&self, id: u64, heard: Value) {
+    let part = |name: &str, value: &str| {
+      format!("--line\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+    };
+    let mut told = json!({ "type": "part", "id": id, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null });
+
+    for (key, value) in heard.as_object().unwrap() {
+      told[key.as_str()] = value.clone();
+    }
+
+    let body = format!(
+      "{}{}--line\r\ncontent-disposition: form-data; name=\"file\"; filename=\"part.wav\"\r\n\
+       content-type: audio/wav\r\n\r\nRIFF-sound\r\n--line--\r\n",
+      part("talk", self.joined["talk"].as_str().unwrap()),
+      part("part", &told.to_string()),
+    );
+    let path = format!("/rooms/{}/live-parts?by={}", self.room, self.account);
+    let kind = "multipart/form-data; boundary=line";
+    let (status, answer) = asked(&self.on, "POST", &path, kind, body).await;
+
+    assert_eq!(status, StatusCode::OK, "{answer}");
+  }
+
+  async fn says(&self, id: u64, text: &str) {
+    self.posts(id, json!({ "text": text })).await;
+  }
+
+  // The prompts of `agent`'s talk session here that hold `words`.
+  fn carried(&self, agent: &str, words: &str) -> usize {
+    let session = format!("{agent}@live-{}", self.room);
+    let sent = self.session.carried().into_iter();
+
+    sent.filter(|(to, prompt)| *to == session && prompt.contains(words)).count()
+  }
+
+  async fn rests(&self) {
+    until("the rounds' end", || self.runner.idle() && !self.session.working()).await;
+  }
+
+  // The other servers' seats by the names they are shown by.
+  fn far(&self) -> Vec<String> {
+    let mut names: Vec<String> = self
+      .on
+      .receiver
+      .group_talks()
+      .far(self.room)
+      .into_iter()
+      .map(|far| far.theirs.name)
+      .collect();
+
+    names.sort();
+    names
+  }
+
+  fn seat(&self) -> u32 {
+    u32::try_from(self.joined["seat"].as_u64().unwrap()).unwrap()
+  }
+
+  fn ear(&self) -> Arc<Listener> {
+    sound::listen(&self.on.receiver, self.room, self.seat()).unwrap()
+  }
+
+  fn speaks(&self, sample: u8) {
+    sound::spread(&self.on.receiver, self.room, self.seat(), 16_000, &[sample; 3200]);
+  }
+
+  async fn transcribed(&self, words: &str) -> i64 {
+    let sql = format!(
+      r#"SELECT count(*) AS "n" FROM "messages"
+         WHERE "chat_id" = {} AND ("transcript" = '{words}' OR "text" = '{words}')"#,
+      self.room
+    );
+
+    counted(&self.on, sql).await
+  }
+}
+
+// The next sound `ear` is sent: the seat it is from and its first sample.
+async fn hears(ear: &Listener) -> (u32, u8) {
+  loop {
+    let next = tokio::time::timeout(Duration::from_secs(10), ear.next()).await.expect("sound");
+
+    if let Some(Out::Sound(frame)) = next {
+      return (u32::from_le_bytes(frame[..4].try_into().unwrap()), frame[12]);
+    }
+  }
+}
+
+// Ann's server with two supervisors, Bea's and Cal's with one each, all in one talk of one room.
+async fn three() -> [Talking; 3] {
+  let mut ann = talking(HOSTS, &[(AGENT, "Ari"), (OTHER, "Ben")]).await;
+  let mut bea = talking(GUESTS, &[(AGENT, "Cleo")]).await;
+  let mut cal = talking(GUESTS, &[(AGENT, "Dune")]).await;
+
+  ann.room = made(&ann.on).await;
+  bea.room = joined(&bea.on, &invited(&ann.on, ann.room).await).await;
+  cal.room = joined(&cal.on, &invited(&ann.on, ann.room).await).await;
+
+  for _ in 0..2 {
+    for server in [&ann, &bea, &cal] {
+      server.on.delivers().await;
+    }
+  }
+
+  ann.supervised(&[AGENT, OTHER]).await;
+  bea.supervised(&[AGENT]).await;
+  cal.supervised(&[AGENT]).await;
+  ann.starts("Dana").await;
+  bea.starts("Evan").await;
+  cal.starts("Finn").await;
+
+  until("every server connected to every other", || {
+    ann.far() == ["Cleo", "Dune", "Evan", "Finn"]
+      && bea.far() == ["Ari", "Ben", "Dana", "Dune", "Finn"]
+      && cal.far() == ["Ari", "Ben", "Cleo", "Dana", "Evan"]
+  })
+  .await;
+
+  [ann, bea, cal]
+}
+
+// The servers in the order of their names, so the first is the one that decides.
+fn by_name(mut servers: [Talking; 3]) -> [Talking; 3] {
+  servers.sort_by(|one, two| one.on.name.cmp(&two.on.name));
+  servers
+}
+
+fn supervisors_of(talking: &Talking) -> Vec<(&'static str, &'static str)> {
+  match talking.account {
+    HOSTS => vec![(AGENT, "Ari"), (OTHER, "Ben")],
+    _ => Vec::new(),
+  }
+}
+
+#[tokio::test]
+async fn a_line_is_one_message_on_every_server_and_wakes_the_one_called_once() {
+  let [ann, bea, cal] = three().await;
+  let words = "Ben, what is left to do";
+
+  bea.says(1, words).await;
+  until("the line on every server", || ann.carried(OTHER, words) == 1).await;
+
+  for server in [&ann, &bea, &cal] {
+    until("the message", || server.on.receiver.group_talks().stands(server.room)).await;
+    server.rests().await;
+  }
+
+  tokio::time::sleep(SOON * 3).await;
+
+  for server in [&ann, &bea, &cal] {
+    assert_eq!(server.transcribed(words).await, 1);
+  }
+
+  assert_eq!(ann.carried(OTHER, words), 1);
+  assert_eq!(ann.carried(AGENT, words) + bea.carried(AGENT, words) + cal.carried(AGENT, words), 0);
+  assert!(supervisors_of(&ann).len() == 2);
+}
+
+#[tokio::test]
+async fn the_talk_goes_on_when_the_deciding_server_drops() {
+  let [first, second, third] = by_name(three().await);
+  let (second_ear, third_ear) = (second.ear(), third.ear());
+
+  first.speaks(1);
+  assert_eq!(hears(&second_ear).await.1, 1);
+  assert_eq!(hears(&third_ear).await.1, 1);
+
+  // The first by name stops answering and says no more, as a server that has gone.
+  first.on.away.store(true, Ordering::SeqCst);
+  first.on.receiver.stop_told();
+  until("its seats emptied", || second.far().len() < 4 && third.far().len() < 4).await;
+  until("only two servers", || {
+    let gone = first.on.name.clone();
+
+    second.on.receiver.group_talks().far(second.room).iter().all(|far| far.server != gone)
+      && third.on.receiver.group_talks().far(third.room).iter().all(|far| far.server != gone)
+  })
+  .await;
+
+  second.speaks(2);
+  assert_eq!(hears(&third_ear).await.1, 2);
+  third.speaks(3);
+  assert_eq!(hears(&second_ear).await.1, 3);
+
+  let words = "what a long day";
+
+  second.says(1, words).await;
+
+  let woken = |server: &Talking| {
+    supervisors_of(server).iter().map(|(agent, _)| server.carried(agent, words)).sum::<usize>()
+      + if server.account == HOSTS { 0 } else { server.carried(AGENT, words) }
+  };
+
+  until("one answers", || woken(&second) + woken(&third) == 1).await;
+  second.rests().await;
+  third.rests().await;
+  tokio::time::sleep(SOON * 5).await;
+
+  assert_eq!(woken(&second) + woken(&third), 1);
+  assert_eq!(second.transcribed(words).await, 1);
+  assert_eq!(third.transcribed(words).await, 1);
+}
+
+#[tokio::test]
+async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_it_has() {
+  let [first, second, third] = by_name(three().await);
+  let mine = second.on.receiver.group_talks().state(second.room).unwrap().seats;
+  let supervisor = mine.iter().find(|seat| seat.agent.is_some()).unwrap();
+  let forged = Note::State {
+    seats: vec![Theirs {
+      seat: supervisor.id,
+      name: "Mallory".to_owned(),
+      account: Some(second.account),
+      agent: supervisor.agent.clone(),
+      owner: None,
+      called: Vec::new(),
+      forwardness: None,
+      muted: true,
+    }],
+    hearing: Vec::new(),
+    floor: None,
+    wants: false,
+    playing: false,
+    used: None,
+  };
+
+  mesh::noted(&second.on.receiver, second.room, &third.on.name, forged).await;
+
+  let after = second.on.receiver.group_talks().state(second.room).unwrap().seats;
+  assert!(after.iter().all(|seat| !seat.muted), "another's word mutes nothing here");
+
+  let turn = |number: i64| Note::Turn {
+    line: (first.on.name.clone(), number),
+    earlier: Vec::new(),
+    to: second.on.name.clone(),
+    seat: supervisor.id,
+    chance: false,
+  };
+  let prompts = second.session.carried().len();
+
+  mesh::noted(&second.on.receiver, second.room, &first.on.name, turn(999)).await;
+  tokio::time::sleep(SOON * 3).await;
+  second.rests().await;
+
+  assert_eq!(second.session.carried().len(), prompts, "no line, no turn");
+}
+
+#[tokio::test]
+async fn a_server_outside_the_room_a_used_ticket_and_a_private_address_are_refused() {
+  let [ann, bea, _cal] = three().await;
+  let outside = talking(GUESTS, &[]).await;
+  let room = store::room_of(ann.on.receiver.db(), ann.room).await.unwrap().unwrap();
+  let path = format!("/federation/v1/talks/{room}/joins");
+  let asks = |from: &Talking| {
+    let federation = from.on.receiver.federation().unwrap().clone();
+    let (to, path) = (ann.on.name.clone(), path.clone());
+
+    async move {
+      let secret = federation.keys().unwrap().current();
+
+      federation.client.send(&to, reqwest::Method::POST, &path, Some(&json!({})), &secret).await
+    }
+  };
+
+  assert!(asks(&outside).await.is_err());
+
+  let answer: Value = serde_json::from_slice(&asks(&bea).await.unwrap()).unwrap();
+  let stream = format!("/federation/v1/talks/{room}/stream/{}", answer["ticket"].as_str().unwrap());
+  let client = &bea.on.receiver.federation().unwrap().client;
+
+  assert!(client.upgrade(&ann.on.name, &stream).await.is_ok());
+  assert!(client.upgrade(&ann.on.name, &stream).await.is_err(), "a ticket opens once");
+
+  let public_only = bmo_receiver::federation::Federation::new(
+    bea.on.name.clone(),
+    false,
+    bea.on.data.path().join("federation"),
+  );
+  let refused = talks::dial(&public_only, room, &ann.on.name).await;
+
+  assert!(matches!(refused, Err(bmo_receiver::federation::client::Unreached::Private(_))));
+}

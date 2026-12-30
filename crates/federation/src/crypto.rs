@@ -222,6 +222,20 @@ pub struct Plaintext {
   pub reply_to: Option<EventId>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub file: Option<FileRef>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub live: Option<Live>,
+}
+
+/// The place of a message said into a talk of several: the talk of which room, the seat that said it on its own
+/// server, its number there, when, and whether its speaker had more to say.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Live {
+  pub talk: RoomId,
+  pub seat: u32,
+  pub number: i64,
+  pub at: i64,
+  #[serde(default)]
+  pub more: bool,
 }
 
 /// A file a message carries: where its encrypted bytes are asked for and what opens them.

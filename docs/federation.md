@@ -36,6 +36,10 @@ room from the same events.
   written as its author's event; another server's event is opened and kept as words that arrived in the room, its
   author standing under a number of the record. A deletion here is a redaction there, and a removal that arrives
   late takes its sender's messages out.
+- A live talk's sound and state go between two servers over a websocket the one whose name comes first opens: a
+  signed `talks/{room}/joins` answers a ticket, and `talks/{room}/stream/{ticket}` opens once with it. Each way is
+  sealed under a key of its sender's, sent to the other server's sealing key and signed for that connection
+  (`docs/messages.md`, 「The talk of several」).
 - A server that takes a join in draws the next key at once, so the newcomer reads what the room shows it.
 - A code names the room, the token and up to three of its servers; any of them takes the join.
 - The console passes on `/api/federation/v1/…` alone; a person's own `/federation/…` routes are the relay's.

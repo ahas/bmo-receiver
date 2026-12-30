@@ -4,6 +4,7 @@
 pub mod addressed;
 pub mod decode;
 mod echo;
+pub mod lines;
 pub mod mesh;
 pub mod sound;
 mod told;
@@ -22,8 +23,10 @@ use serde_json::Value;
 
 use crate::chat::{live, talk_floor, talk_lane, voices};
 use crate::receiver::wake::agents::{self, Designated};
-use crate::receiver::{Receiver, rows};
-use crate::roads::providers::SaidBy;
+use crate::federation::outgoing::Outgoing;
+use crate::receiver::{Inbound, Receiver, rows};
+use crate::roads::Federated;
+use crate::roads::providers::{Carried, Delivery, SaidBy};
 use crate::{Fault, accounts, all, audience, now_ms, one, run};
 
 pub use echo::{of_a_line, repeats};
@@ -292,6 +295,21 @@ async fn save(db: &DatabaseConnection, state: &State) -> Result<(), Fault> {
   )
   .await
   .map(drop)
+}
+
+/// The seat `agent` holds in the room's open talk as it is kept, where it holds one.
+pub async fn kept_seat(db: &DatabaseConnection, room: i64, agent: &str) -> Result<Option<u32>, Fault> {
+  let row = one(
+    db,
+    r#"SELECT "state" FROM "group_talks" WHERE "chat_id" = $1 AND "ended_at" IS NULL"#,
+    vec![room.into()],
+  )
+  .await?;
+  let Some(row) = row else { return Ok(None) };
+  let kept: String = row.try_get("", "state")?;
+  let state: State = serde_json::from_str(&kept).map_err(|why| Fault::new(why.to_string()))?;
+
+  Ok(state.supervisor(agent).filter(|seat| seat.sits()).map(|seat| seat.id))
 }
 
 /// The talk opened in the room by `account`, every supervisor of the room that can talk seated in it from the
@@ -902,4 +920,49 @@ pub async fn recover(receiver: &Receiver) -> Result<(), Fault> {
   }
 
   Ok(())
+}
+
+/// A part a person here said, carried to the other servers of a federated room as an encrypted message, and to no
+/// other provider of the room. One nobody made out has no words to carry.
+pub async fn carried(receiver: &Receiver, seat: u32, kept: &Inbound, said_by: &SaidBy, more: bool) {
+  let (room, message_id) = (kept.chat_id, kept.message_id);
+  let Some(federation) = receiver.federation() else { return };
+  let Some(words) = kept.transcript.as_deref() else { return };
+
+  match crate::federation::store::room_of(receiver.db(), room).await {
+    Ok(Some(_)) => {}
+    Ok(None) => return,
+    Err(why) => return eprintln!("chat {room}: whether the room is shared was not read: {}", why.detail),
+  }
+
+  let line = lines::Line {
+    seat,
+    more,
+    at: kept.sent_at,
+  };
+
+  if let Err(why) = lines::keep(receiver.db(), room, message_id, &line).await {
+    return eprintln!("chat {room}: a line of the talk was not written down: {}", why.detail);
+  }
+
+  let outgoing = Outgoing {
+    db: receiver.db().clone(),
+    federation: federation.clone(),
+  };
+  let delivery = Delivery {
+    chat_id: room,
+    message_id,
+    reply_to: None,
+    said_by: said_by.clone(),
+    standing: Vec::new(),
+    barred: Vec::new(),
+    carried: Carried::words(words),
+    prefix: None,
+    quoted_passage: None,
+  };
+  let carriage = outgoing.deliver(&delivery).await;
+
+  if let Some(why) = carriage.why_not_carried() {
+    eprintln!("chat {room}: message {message_id} did not reach the talk's other servers: {why}");
+  }
 }

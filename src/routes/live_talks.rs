@@ -1052,6 +1052,7 @@ async fn taken(
 
   let kept_ms = started.elapsed().as_millis() as i64;
   let lines = if let Some(seat) = receiver.group_talks().seat_of(talk.room, &name) {
+    group_talk::carried(&receiver, seat, &kept, &talk.said_by, more).await;
     group_talk::said(&receiver, talk.room, seat, kept.clone(), facts, more).await;
     live::lately_said(receiver.db(), &talk).await
   } else {

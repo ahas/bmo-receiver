@@ -1098,7 +1098,7 @@ impl Carriage {
   }
 
   /// Why it did not go, in the receiver's own words; nothing where it went.
-  fn why_not_carried(&self) -> Option<String> {
+  pub fn why_not_carried(&self) -> Option<String> {
     match self {
       Self::Carried => None,
       Self::NoCopy => Some("the service holds no copy of that message".to_owned()),

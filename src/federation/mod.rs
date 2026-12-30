@@ -66,6 +66,10 @@ pub struct Federation {
   pub client: Client,
   pub rates: Rates,
   pub tickets: talks::Tickets,
+  /// Told when something waits that should not wait for the next look at the queue.
+  pub hurry: tokio::sync::Notify,
+  // Held while one server is sent what waits for it, so that nothing is sent twice.
+  sending: std::sync::Mutex<std::collections::HashMap<ServerName, std::sync::Arc<tokio::sync::Mutex<()>>>>,
   /// Held while a join is taken in, so that two on one token are not both told they came in.
   pub accepting: tokio::sync::Mutex<()>,
   /// Held while a room's events are shown, so that none is shown twice.
@@ -80,9 +84,17 @@ impl Federation {
       folder,
       rates: Rates::default(),
       tickets: talks::Tickets::default(),
+      hurry: tokio::sync::Notify::new(),
+      sending: std::sync::Mutex::default(),
       accepting: tokio::sync::Mutex::default(),
       showing: tokio::sync::Mutex::default(),
     }
+  }
+
+  fn sending_to(&self, server: &ServerName) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    let mut held = self.sending.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    held.entry(server.clone()).or_default().clone()
   }
 
   /// The keys this server holds, made where it has none yet.

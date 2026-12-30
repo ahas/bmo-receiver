@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use ::federation::crypto::{self, FileRef, Plaintext, RoomKey};
+use ::federation::crypto::{self, FileRef, Live, Plaintext, RoomKey};
 use ::federation::events::Kind;
 use ::federation::ids::{EventId, RoomId, UserId};
 use ::federation::resolve::{Resolution, resolve};
@@ -18,6 +18,7 @@ use serde_json::json;
 use super::intake::{self, NotTaken};
 use super::keys::drawn;
 use super::{Federation, store, supervisors};
+use crate::group_talk::{self, lines};
 use crate::now_ms;
 use crate::receiver::files;
 use crate::roads::Federated;
@@ -180,6 +181,32 @@ impl Outgoing {
     Ok((room, known))
   }
 
+  // The message's place where it is a line of a talk of several: one kept as such, or a seated supervisor's.
+  async fn talk_line(&self, delivery: &Delivery, room: RoomId) -> Result<Option<Live>, Unwritten> {
+    let (chat_id, message_id) = (delivery.chat_id, delivery.message_id);
+    let mut line = lines::of(&self.db, chat_id, message_id).await?;
+    if line.is_none()
+      && let SaidBy::Agent { agent, .. } = &delivery.said_by
+      && let Some(seat) = group_talk::kept_seat(&self.db, chat_id, agent).await?
+    {
+      let said = lines::Line {
+        seat,
+        more: false,
+        at: now_ms(),
+      };
+      lines::keep(&self.db, chat_id, message_id, &said).await?;
+      line = Some(said);
+    }
+
+    Ok(line.map(|line| Live {
+      talk: room,
+      seat: line.seat,
+      number: message_id,
+      at: line.at,
+      more: line.more,
+    }))
+  }
+
   // The message's own words and the files it carries.
   async fn parts(&self, delivery: &Delivery) -> Result<(String, Vec<Attached>), Unwritten> {
     let attached = |name: &str, mime: &str, bytes: Vec<u8>| Attached {
@@ -292,7 +319,10 @@ impl Outgoing {
     if !known.state.members.contains_key(&sender) {
       return Err(Unwritten::Other(format!("{sender} is no member of the federated room")));
     }
-    if let Some(limit) = supervisors::spent(&self.db, room, &sender).await? {
+    let live = self.talk_line(delivery, room).await?;
+    if live.is_none()
+      && let Some(limit) = supervisors::spent(&self.db, room, &sender).await?
+    {
       return Err(Unwritten::Spent(FederationRefusal::FederationSupervisorLimit { limit }));
     }
     let (text, files) = self.parts(delivery).await?;
@@ -328,6 +358,7 @@ impl Outgoing {
         text: if place == 0 { text.clone() } else { String::new() },
         reply_to: reply_to.filter(|_| place == 0),
         file,
+        live: live.clone().filter(|_| place == 0),
       };
       let mut nonce = [0; 24];
       nonce.copy_from_slice(&drawn()[..24]);
@@ -336,6 +367,9 @@ impl Outgoing {
       let id =
         intake::emit(&self.db, &self.federation, room, sender.clone(), Kind::Message, content).await?;
       store::claim(&self.db, room, id, chat_id, message_id).await?;
+    }
+    if live.is_some() {
+      self.federation.hurry.notify_one();
     }
 
     Ok(())

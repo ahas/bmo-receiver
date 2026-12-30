@@ -379,6 +379,11 @@ one person stands beside it unchanged, and a room holds only one of the two.
   far it was heard.
 - **What a microphone hears again is not kept:** words heard at the same time as a supervisor's line or another
   seat's words, mostly the same as them and no short answer.
+- **In a federated room the talk is shared between the servers that opened it there,** every two connected and
+  none above the others. Each seats its own people and supervisors and speaks of those seats alone; a person's
+  supervisors sit and leave with that person. Sound and state go encrypted under a key each server draws for the
+  servers then connected; words go only as the room's encrypted messages, sent at once. The connected server whose
+  name comes first says who answers and whose supervisor speaks next; when it is lost the next one does.
 - **The talk survives a restart** and ends once no person sits in it, or nothing is heard of any for as long as a
   quiet talk of one is held.
 

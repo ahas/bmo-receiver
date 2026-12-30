@@ -14,6 +14,7 @@ use bmo_receiver::now_ms;
 use bmo_receiver::receiver::Receiver;
 use bmo_receiver::routes::routes;
 use federation::ids::{ServerName, UserId};
+use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -33,12 +34,19 @@ pub struct Server {
 }
 
 pub async fn server() -> Server {
-  let scratch = Scratch::unseeded().await;
+  server_of(Scratch::unseeded().await, |db, data_root| standing(db, data_root, vec![])).await
+}
+
+/// A server on `scratch`, its stand-in units as `stand` makes them.
+pub async fn server_of(
+  scratch: Scratch,
+  stand: impl FnOnce(&DatabaseConnection, DataRoot) -> Standing,
+) -> Server {
   let data = tempfile::tempdir().unwrap();
   let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await.unwrap();
   let name: ServerName = listener.local_addr().unwrap().to_string().parse().unwrap();
   let federation = Federation::new(name.clone(), true, data.path().join("federation"));
-  let mut standing = standing(scratch.db(), DataRoot::new(data.path()), vec![]);
+  let mut standing = stand(scratch.db(), DataRoot::new(data.path()));
   let receiver = standing.receiver.clone().in_federation(federation);
   standing.receiver = receiver.clone();
   let away = Arc::new(AtomicBool::new(false));

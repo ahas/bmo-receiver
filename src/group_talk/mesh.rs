@@ -409,6 +409,13 @@ pub async fn opened(receiver: &Receiver, chat: i64) -> Result<(), Fault> {
   Ok(())
 }
 
+/// Whether another server's people are in the room.
+pub async fn shared(receiver: &Receiver, chat: i64) -> Result<bool, Fault> {
+  let Some(room) = store::room_of(receiver.db(), chat).await? else { return Ok(false) };
+
+  Ok(servers(receiver, room).await.is_some_and(|servers| servers.len() > 1))
+}
+
 /// The room number of the talk standing here for a federated room.
 pub async fn standing(receiver: &Receiver, room: RoomId) -> Result<Option<i64>, Fault> {
   let chat = store::chat_of(receiver.db(), room).await?;

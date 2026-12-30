@@ -41,6 +41,7 @@ fn opened(room: &Room, epoch: &(EventId, EpochKeyContent), by: &UserId) -> Held 
 
 fn written(room: &Room, by: &UserId, epoch: EventId, key: &RoomKey, text: &str) -> MessageContent {
   let plaintext = Plaintext {
+    live: None,
     text: text.to_owned(),
     reply_to: None,
     file: None,
@@ -151,6 +152,7 @@ fn a_file_opens_under_its_own_key_and_name_alone() {
   let file_key = RoomKey([5; 32]);
   let (hash, blob) = encrypt_file(&file_key, b"a picture", [6; 24]).unwrap();
   let plaintext = Plaintext {
+    live: None,
     text: String::new(),
     reply_to: Some(room.head),
     file: Some(FileRef {

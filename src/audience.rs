@@ -51,6 +51,11 @@ pub async fn sits(receiver: &Receiver, room: i64, account: i64) -> Result<bool, 
 
 /// Whether a person beside `account` could sit in the room's talk.
 pub async fn others_sit(receiver: &Receiver, room: i64, account: i64) -> Result<bool, String> {
+  // The people of another server are in no record of who sits here.
+  if crate::group_talk::mesh::shared(receiver, room).await.map_err(|why| why.detail)? {
+    return Ok(true);
+  }
+
   if !matches!(accounts::privacy(receiver, room).await.map_err(|why| why.to_string())?, Privacy::Shared) {
     return Ok(false);
   }

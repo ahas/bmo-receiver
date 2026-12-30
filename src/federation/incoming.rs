@@ -14,13 +14,15 @@ use ::federation::resolve::{Resolution, resolve};
 use bmo_chat_client::ChatFileKind;
 use receiver_policy::roads::ROADS;
 
+use receiver_policy::chat_round::CHAT_ROUND;
 use super::intake::NotTaken;
 use super::{Federation, governance, profiles, store};
+use crate::group_talk::mesh;
 use crate::accounts;
 use crate::chat::live;
 use crate::now_ms;
 use crate::receiver::files::{Handed, Source, placed};
-use crate::receiver::{Context, Inbound, Receiver, ownership, rows};
+use crate::receiver::{Context, Inbound, Receiver, Room, ownership, rows};
 use crate::roads::record;
 use crate::store::{Fault, one};
 
@@ -163,6 +165,7 @@ async fn arrived(
   (id, event): (EventId, &Event),
   plaintext: Plaintext,
   reply_to: Option<i64>,
+  said: &mut Vec<(mesh::Arrived, Room)>,
 ) -> Result<Option<i64>, NotTaken> {
   let file = match &plaintext.file {
     Some(named) => {
@@ -197,7 +200,7 @@ async fn arrived(
   let text = match missing {
     Some(name) if plaintext.text.is_empty() => format!("[{name}]"),
     Some(name) => format!("{}\n[{name}]", plaintext.text),
-    None => plaintext.text,
+    None => plaintext.text.clone(),
   };
   let inbound = Inbound {
     chat_id: chat,
@@ -237,6 +240,24 @@ async fn arrived(
     crate::receiver::files::keep(receiver.db(), receiver.data_root(), &inbound, &[file]).await?;
   }
   receiver.news().message(chat, message);
+  // A line of a talk is answered as the talk judges it, and one heard long after it was said not at all.
+  if let Some(line) = plaintext.live.as_ref().filter(|line| line.talk == room) {
+    if now_ms() - inbound.sent_at <= CHAT_ROUND.group_lane.follow_ms {
+      said.push((
+        mesh::Arrived {
+          server: event.body.origin.clone(),
+          seat: line.seat,
+          number: line.number,
+          more: line.more,
+          supervisor: matches!(event.body.sender.local(), Local::Supervisor(_)),
+          message: inbound,
+        },
+        facts,
+      ));
+    }
+
+    return Ok(Some(message));
+  }
   // Another server's supervisor wakes nobody where the room's supervisors do not answer each other.
   let silent = matches!(event.body.sender.local(), Local::Supervisor(_))
     && !known.state.settings.supervisors_answer_each_other;
@@ -256,7 +277,8 @@ fn shown(why: crate::receiver::NotReceived) -> NotTaken {
 /// Shows what a federated room's events come to; nothing for a room this server has not come into yet.
 pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
   let Some(federation) = receiver.federation() else { return Ok(()) };
-  let _one_at_a_time = federation.showing.lock().await;
+  let one_at_a_time = federation.showing.lock().await;
+  let mut said = Vec::new();
   let Some(chat) = store::chat_of(receiver.db(), room).await? else { return Ok(()) };
   let all = store::events(receiver.db(), room).await?;
   let known = resolve(room, &all)?;
@@ -283,9 +305,9 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
           continue;
         };
         let reply_to = plaintext.reply_to.and_then(|replied| mapped.get(&replied).copied());
-        let said = (*id, *event);
+        let kept = (*id, *event);
         if let Some(message) =
-          arrived(receiver, federation, (room, &known), chat, said, plaintext, reply_to).await?
+          arrived(receiver, federation, (room, &known), chat, kept, plaintext, reply_to, &mut said).await?
         {
           mapped.insert(*id, message);
         }
@@ -304,6 +326,12 @@ pub async fn apply(receiver: &Receiver, room: RoomId) -> Result<(), NotTaken> {
     if !known.is_valid(event) {
       delete(receiver, chat, *message).await?;
     }
+  }
+
+  // Judging a talk's line wakes its supervisors, which holds back no other event.
+  drop(one_at_a_time);
+  for (line, facts) in said {
+    mesh::heard(receiver, chat, line, facts).await;
   }
 
   Ok(())

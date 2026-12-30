@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use ::federation::ids::{RoomId, ServerName};
 use ::federation::resolve::resolve;
+use futures_util::future::join_all;
 use serde_json::json;
 
 use super::intake::{self, BATCH, NotTaken};
@@ -26,18 +27,23 @@ pub fn next_delay(delay: i64) -> i64 {
 
 /// One pass at `now` over the servers whose turn has come.
 pub async fn tick(receiver: &Receiver, now: i64) -> Result<(), Fault> {
-  for server in store::due(receiver.db(), now).await? {
-    send(receiver, &server, now).await?;
-  }
+  let due = store::due(receiver.db(), now).await?;
+  // Side by side, so a server that takes long to fail holds back none of the others.
+  let sent = join_all(due.iter().map(|server| send(receiver, server, now))).await;
 
-  Ok(())
+  sent.into_iter().collect()
 }
 
 async fn send(receiver: &Receiver, server: &ServerName, now: i64) -> Result<(), Fault> {
   let Some(federation) = receiver.federation() else {
     return Ok(());
   };
+  let turn = federation.sending_to(server);
+  let _one_at_a_time = turn.lock().await;
   let waiting = store::waiting(receiver.db(), server, BATCH as i64).await?;
+  if waiting.is_empty() {
+    return Ok(());
+  }
   let mut events = Vec::new();
   let mut read: Option<(RoomId, Vec<_>)> = None;
   for (room, id) in &waiting {
@@ -132,15 +138,23 @@ pub fn keep(receiver: Receiver) {
     catch_up(&receiver, None).await;
     let mut ticks = tokio::time::interval(TICK);
     let mut passed = 0;
+    let Some(federation) = receiver.federation().cloned() else { return };
     loop {
-      ticks.tick().await;
-      passed = (passed + 1) % SUCCESSION_TICKS;
-      if passed == 0 {
-        succession::tick(&receiver, now_ms()).await;
+      tokio::select! {
+        _ = ticks.tick() => {
+          passed = (passed + 1) % SUCCESSION_TICKS;
+          if passed == 0 {
+            succession::tick(&receiver, now_ms()).await;
+          }
+        }
+        () = federation.hurry.notified() => {}
       }
-      if let Err(why) = tick(&receiver, now_ms()).await {
-        eprintln!("bmo-receiver: federation: {}", why.detail);
-      }
+      let receiver = receiver.clone();
+      tokio::spawn(async move {
+        if let Err(why) = tick(&receiver, now_ms()).await {
+          eprintln!("bmo-receiver: federation: {}", why.detail);
+        }
+      });
     }
   });
 }
