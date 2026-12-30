@@ -12,7 +12,7 @@ use crate::integration::common::helpers::until;
 use crate::integration::common::units::{AGENT, OWNER};
 use crate::integration::federation_talks;
 use crate::integration::group_sound::{next, noted, seat_of, silent, sounding, supervisor_seat};
-use crate::integration::group_talks::{GUEST, ROOM, Talk};
+use crate::integration::group_talks::{GUEST, OTHER, ROOM, Talk};
 
 const FRAME: usize = 2400;
 
@@ -126,6 +126,48 @@ async fn a_stop_told_after_its_words_were_judged_still_gives_the_turn() {
   until("its turn", || third.carried(AGENT, words) == 1).await;
 }
 
+// Two parts of one utterance that each stopped the line would each tell of it.
+#[tokio::test]
+async fn a_late_stop_told_twice_gives_one_turn_and_offers_the_words_to_nobody_else() {
+  let [first, second, third] = federation_talks::by_name(federation_talks::three().await);
+  // It calls nobody, so that a candidate stands to be offered it.
+  let words = "which day is that";
+  let kept = Statement::from_sql_and_values(
+    DbBackend::Postgres,
+    r#"SELECT "message_id" FROM "messages" WHERE "transcript" = $1 OR "text" = $1"#,
+    [words.into()],
+  );
+
+  second.says(1, words).await;
+  let row = second.on.receiver.db().query_one(kept.clone()).await.unwrap().unwrap();
+  let note = Note::Cut {
+    began_ago: 2_000,
+    ended_ago: 1_000,
+    stops: Some(((third.on.name.clone(), 900), supervisor_seat(&third.joined, AGENT).try_into().unwrap())),
+    words: Some(row.try_get("", "message_id").unwrap()),
+  };
+
+  let arrives = async {
+    while first.on.receiver.db().query_one(kept.clone()).await.unwrap().is_none() {
+      tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+  };
+
+  tokio::time::timeout(std::time::Duration::from_secs(20), arrives)
+    .await
+    .expect("the words never came there");
+  mesh::noted(&first.on.receiver, first.room, &second.on.name, note.clone()).await;
+  mesh::noted(&first.on.receiver, first.room, &second.on.name, note).await;
+  until("its turn", || third.carried(AGENT, words) == 1).await;
+  first.rests().await;
+  third.rests().await;
+  // Past the wait after which a candidate is offered the words.
+  tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+  assert_eq!(first.carried(AGENT, words) + second.carried(AGENT, words), 0);
+  assert_eq!(first.carried(OTHER, words), 0);
+  assert_eq!(third.carried(AGENT, words), 1);
+}
+
 #[tokio::test]
 async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
   // The first by name decides, the second speaks over the third's line.
@@ -139,8 +181,6 @@ async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
     .answers_over(&third.on.receiver, AGENT, 900, "Here is what I found about it.")
     .await;
   assert!(federation_talks::noted(&ear).await);
-  // Its sound there, which is what words are said over.
-  federation_talks::hears(&ear).await;
   second.on.standing.models.answering(Verdict::Stop);
   second.says(1, words).await;
   until("its turn", || third.carried(AGENT, words) == 1).await;

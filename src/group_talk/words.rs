@@ -51,8 +51,16 @@ pub(super) struct Waiting {
   stops: u64,
   // Whom other servers' words stopped, by the words' name, until those are judged.
   stopped_far: VecDeque<(LineName, String)>,
-  // The words judged here and whom each was put to, for a stop told after its words.
-  judged: VecDeque<(i64, Vec<String>)>,
+  // What was judged here, for a stop told after its words.
+  judged: VecDeque<Judged>,
+}
+
+/// The parts judged as one and whom they were put to.
+struct Judged {
+  messages: Vec<i64>,
+  asked: Vec<String>,
+  // Whether a stop told afterwards gave one of them its turn, so that nobody else is offered the words.
+  late: bool,
 }
 
 // How many of either are remembered.
@@ -239,19 +247,25 @@ pub(super) async fn stopped_elsewhere(
     };
     let kept = group.mesh.named(&words).map(|kept| kept.message.clone());
     let judged = kept.and_then(|kept| {
-      let (_, asked) = group.words.judged.iter().find(|(message, _)| *message == kept.message_id)?;
+      let at = group.words.judged.iter().position(|one| one.messages.contains(&kept.message_id))?;
 
-      Some((kept, asked.contains(&key)))
+      Some((kept, at))
     });
+    let Some((message, at)) = judged else {
+      remember(&mut group.words.stopped_far, (words.clone(), key));
+      return None;
+    };
+    let judged = &mut group.words.judged[at];
 
-    match judged {
-      Some((_, true)) => None,
-      Some((kept, false)) => Some((key, kept)),
-      None => {
-        remember(&mut group.words.stopped_far, (words.clone(), key));
-        None
-      }
+    if judged.asked.contains(&key) {
+      return None;
     }
+
+    judged.asked.push(key.clone());
+    judged.late = true;
+    talked_with(group, &key, &words);
+    group.words.offered = None;
+    Some((key, message))
   });
   let Some((key, message)) = missed.flatten() else { return };
   let Ok(facts) = receiver.roads().room_facts(room).await else { return };
@@ -398,9 +412,13 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
   }
 
   groups.with(room, |group| {
-    for part in &parts {
-      remember(&mut group.words.judged, (part.message_id, turns.asked.clone()));
-    }
+    let judged = Judged {
+      messages: parts.iter().map(|part| part.message_id).collect(),
+      asked: turns.asked.clone(),
+      late: false,
+    };
+
+    remember(&mut group.words.judged, judged);
   });
 
   // One the words stopped that is asked nothing has its lines back at once.
@@ -532,7 +550,13 @@ fn later(
     let Some(order) = order else { return };
     let _ordered = order.lock().await;
 
-    if receiver.group_talks().with(room, |group| group.parts) != Some(heard) {
+    let given_late = |group: &mut Group| {
+      group.words.judged.iter().any(|one| one.late && one.messages.contains(&last.message_id))
+    };
+
+    if receiver.group_talks().with(room, |group| group.parts) != Some(heard)
+      || receiver.group_talks().with(room, given_late) != Some(false)
+    {
       return;
     }
 
