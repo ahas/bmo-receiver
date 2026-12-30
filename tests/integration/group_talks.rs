@@ -459,3 +459,20 @@ async fn a_supervisor_gone_from_the_room_leaves_the_talk_and_the_others_go_on() 
 
   assert!(talk.carried(AGENT, called).is_empty(), "{:?}", talk.session.carried());
 }
+
+// One whose seat went with its person, gone from the room meanwhile, does not come back with them.
+#[tokio::test]
+async fn a_supervisor_gone_while_its_person_is_away_does_not_come_back_with_them() {
+  let talk = talk(NEVER).await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let joined = talk.join(&mine, GUEST, "Noor").await.1;
+
+  talk.rests().await;
+  assert!(receiver.group_talks().seats(ROOM, OTHER));
+  assert_eq!(talk.leave(&mine, GUEST, &joined["seat"]).await, StatusCode::OK);
+  standings::left(&receiver, ROOM, OTHER, "road-a", now_ms()).await.unwrap();
+  talk.join(&mine, GUEST, "Noor").await;
+
+  assert!(!receiver.group_talks().seats(ROOM, OTHER));
+}

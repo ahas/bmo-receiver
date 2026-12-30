@@ -542,6 +542,8 @@ a member list, the start or a working round's look told it.
 A quiet instruction of a supervisor gone from a room that names it no more is let go. One for a supervisor with no
 voice in the room waits, and is said in the journal once.
 
+Its seat in a talk of several under way in the room is given up too, the others going on.
+
 ## A room's avatar switch
 
 - **A room's avatar switch says whether an agent's words may go out in a person's own messenger account there,**

@@ -796,10 +796,10 @@ pub async fn gone(receiver: &Receiver, room: i64, agent: &str) {
   let groups = receiver.group_talks().clone();
   let _changing = groups.changing.lock().await;
 
-  if !groups.seats(room, agent) {
+  // A seat already given up with its person is kept from coming back with them too.
+  let Some(Some(sat)) = groups.with(room, |group| group.state.supervisor(agent).map(Seat::sits)) else {
     return;
-  }
-
+  };
   let Some(state) = groups.with(room, |group| {
     for seat in group.state.seats.iter_mut().filter(|seat| seat.agent.as_deref() == Some(agent)) {
       (seat.out, seat.left) = (true, false);
@@ -814,8 +814,10 @@ pub async fn gone(receiver: &Receiver, room: i64, agent: &str) {
     eprintln!("chat {room}: the talk was not written down: {}", why.detail);
   }
 
-  turns::silence(receiver, room, agent);
-  talk_lane::unseated(receiver, room, agent);
+  if sat {
+    turns::silence(receiver, room, agent);
+    talk_lane::unseated(receiver, room, agent);
+  }
 }
 
 /// The account's own seat left: at once, or, its connection `lost`, once it is waited for no longer.

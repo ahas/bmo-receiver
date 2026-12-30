@@ -56,6 +56,8 @@ its rounds.
   nobody. It opens again when the span passes, when the account comes back, when the room names the supervisor or
   its avatar switch is set. A round answering the room stops where its send there finds no voice, and its quiet
   instructions wait for one.
+- **A supervisor gone from a room leaves the talk of several under way there.** The other seats go on, and its
+  person's return to the talk does not seat it again.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The
