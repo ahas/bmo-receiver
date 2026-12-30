@@ -11,7 +11,7 @@ use super::addressed::{self, Exchange, Forwardness, Line, Seated};
 use super::mesh::{self, Kept, LineName};
 use super::turns;
 use crate::chat::shape::cut_note;
-use crate::chat::{live, talk_lane};
+use crate::chat::{live, talk_lane, unsure};
 use crate::receiver::wake::{self, agents::Designated};
 use crate::receiver::{Inbound, Receiver, Room};
 use crate::{all, now_ms};
@@ -225,16 +225,19 @@ pub async fn said(
       });
     }
 
-    group.parts += 1;
-    group.air.person_spoke();
+    // A part with no word made out is nobody speaking: what waits for a quiet, and who talks with whom, stand.
+    if words_of(&message).is_some() {
+      group.parts += 1;
+      group.air.person_spoke();
 
-    // Another person speaking ends what the one before was in the middle of with a supervisor.
-    if group.words.talked.as_ref().is_some_and(|talked| talked.seat != seat) {
-      group.words.talked = None;
-    }
+      // Another person speaking ends what the one before was in the middle of with a supervisor.
+      if group.words.talked.as_ref().is_some_and(|talked| talked.seat != seat) {
+        group.words.talked = None;
+      }
 
-    if group.words.offered.as_ref().is_some_and(|talked| talked.seat != seat) {
-      group.words.offered = None;
+      if group.words.offered.as_ref().is_some_and(|talked| talked.seat != seat) {
+        group.words.offered = None;
+      }
     }
 
     group.words.pending.entry(seat).or_default().push(message);
@@ -306,19 +309,22 @@ pub(super) async fn stopped_elsewhere(
 
 /// Nobody has spoken since `seat`'s person said a part with more to come: what was waiting is all of it.
 pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
-  let told = receiver.group_talks().with(room, |group| {
-    let elsewhere = !group.mesh.decides();
-
-    if elsewhere {
-      group.words.pending.remove(&seat);
+  let elsewhere = receiver.group_talks().with(room, |group| {
+    (!group.mesh.decides()).then(|| {
       group.words.stopped.remove(&seat);
       mesh::rested(group, seat);
-    }
 
-    elsewhere
+      group.words.pending.remove(&seat).unwrap_or_default()
+    })
   });
 
-  if told == Some(true) {
+  if let Some(Some(parts)) = elsewhere {
+    if parts.iter().all(|part| words_of(part).is_none())
+      && let Ok(facts) = receiver.roads().room_facts(room).await
+    {
+      asked_back(receiver, room, seat, &parts, facts).await;
+    }
+
     return true;
   }
 
@@ -355,22 +361,23 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
   });
   let stopped = stopped.flatten();
 
-  if !decides {
-    // A last part nobody made out is carried to no server, so that it was the last is told by itself.
-    if words_of(last).is_none() {
-      groups.with(room, |group| mesh::rested(group, seat));
-    }
+  // A last part nobody made out is carried to no server, so that it was the last is told by itself.
+  if !decides && words_of(last).is_none() {
+    groups.with(room, |group| mesh::rested(group, seat));
+  }
 
+  let words = parts.iter().filter_map(words_of).collect::<Vec<_>>().join(" ");
+
+  // No server is told of parts with no word made out, so each answers its own, whoever decides the turns.
+  if words.is_empty() {
+    return asked_back(receiver, room, seat, &parts, facts).await || !decides;
+  }
+
+  if !decides {
     return true;
   }
 
   let Some(state) = groups.state(room) else { return false };
-  let words = parts.iter().filter_map(words_of).collect::<Vec<_>>().join(" ");
-
-  if words.is_empty() {
-    return false;
-  }
-
   let speaker = state.seat(seat).and_then(|seat| seat.account);
   let speaker_there = far
     .iter()
@@ -479,6 +486,33 @@ async fn judge(receiver: &Receiver, room: i64, seat: u32, facts: Room) -> bool {
   }
 
   true
+}
+
+// Parts with no word made out ask only the supervisor here that the seat's person is in the middle of talking with,
+// and only where one of them wakes; whether one was asked.
+async fn asked_back(receiver: &Receiver, room: i64, seat: u32, parts: &[Inbound], facts: Room) -> bool {
+  let waking = match unsure::waking(receiver.db(), room, parts).await {
+    Ok(Some(waking)) => waking,
+    Ok(None) => return false,
+    Err(why) => {
+      eprintln!("chat {room}: whether a part not made out wakes anyone was not read: {}", why.detail);
+      return false;
+    }
+  };
+  let talking = exchanged(receiver, room, seat)
+    .await
+    .filter(|(_, at)| now_ms() - at <= policy().follow_ms);
+  let Some((agent, _)) = talking else { return false };
+  let sits = receiver
+    .group_talks()
+    .state(room)
+    .is_some_and(|state| state.supervisor(&agent).is_some_and(|seat| seat.sits() && !seat.muted));
+
+  if sits {
+    hand(receiver, room, &agent, Turn::Asked, waking, &[], facts).await;
+  }
+
+  sits
 }
 
 // A turn given to the supervisor known by `key`, here or on its own server, and told to every server.

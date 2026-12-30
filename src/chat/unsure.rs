@@ -1,4 +1,4 @@
-//! A talk of one's parts that could not be made out (docs/messages.md, 「The live talk」): which of them wake it,
+//! A talk's parts that could not be made out (docs/messages.md, 「The live talk」): which of them wake it,
 //! and what is made of those that do not.
 
 use std::collections::HashSet;
@@ -38,6 +38,23 @@ pub async fn wakes_unsure(
   let lately: i64 = row.try_get("", "lately")?;
 
   Ok(in_a_row < lane.unsure_wakes_in_a_row && lately < lane.unsure_wakes_most)
+}
+
+/// The last of `parts` that wakes anyone.
+pub async fn waking<'a>(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  parts: &'a [Inbound],
+) -> Result<Option<&'a Inbound>, Fault> {
+  for part in parts.iter().rev() {
+    let line = live::line_of(db, chat_id, part.message_id).await?;
+
+    if !matches!(line, Some(Line::Part(kept)) if kept.unwoken) {
+      return Ok(Some(part));
+    }
+  }
+
+  Ok(None)
 }
 
 /// The part a quiet after `message` is taken for: the talk's last that woke, where `message` woke nobody.

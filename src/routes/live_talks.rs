@@ -1259,7 +1259,6 @@ async fn kept(
   };
   // Asked before the part is in the room, so it does not count itself.
   let unwoken = heard.unsure()
-    && receiver.group_talks().seat_of(room, name).is_none()
     && !unsure::wakes_unsure(receiver.db(), room, name, now_ms())
       .await
       .map_err(|why| why.detail)?;

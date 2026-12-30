@@ -29,6 +29,8 @@ use crate::integration::common::units::{
   AGENT, Heard, OWNERS_ACCOUNT, StandInChat, StandInWeb, deployment, registration, unrun, woken,
 };
 
+mod unsure;
+
 pub const ROOM: i64 = -700;
 pub const OTHER: &str = "agent-b";
 pub const GUEST: i64 = 2;

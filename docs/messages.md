@@ -218,13 +218,16 @@ talk」).
   state `unsure`, and is not heard again. Where it wakes the room, its line carries the policy's
   `voice_unsure` note in place of words, or its `voice_unsure_again` note where the same speaker's part before it in
   the talk was not made out either, so that it is asked for again only once.
-- **In a talk of one, not every such part wakes the room** (`wakes_unsure`): fewer than the policy's
+- **Not every such part wakes anyone** (`wakes_unsure`), counted over one person's talk: fewer than the policy's
   `unsure_wakes_in_a_row` of them wake it after the last words made out or agent's line in the room, and fewer than
   `unsure_wakes_most` after those words within `unsure_wakes_within_ms`. One that wakes nobody is kept as `unwoken`,
   holds no line, does not count as the talk's last part for a sound, and stands in no list a session is told. The
   quiet after it is taken for the last part that woke, which the receiver takes itself where the part was said to
   its end. The next part that wakes tells how many there were in one note, with the sounds before it each name with
-  its count, as it does for more sounds than `sounds_listed_most`.
+  its count, as it does for more sounds than `sounds_listed_most`. In a talk of several, a part with no word made
+  out is nobody speaking: it ends no one's exchange and no wait for a quiet. Where the parts it ends hold no word and
+  one of them wakes, the supervisor seated on that server that the person is talking with within `follow_ms` is
+  asked, and nobody where there is none.
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.

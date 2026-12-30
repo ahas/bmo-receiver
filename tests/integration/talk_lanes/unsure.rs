@@ -121,6 +121,8 @@ async fn a_replayed_sleep_is_counted() {
 
   let after = sent(&talk);
 
+  // The first part, its quiet, and the two sounds still within `sound_wake_ms` of it.
+  assert!(asleep.0 - before.0 <= 4, "{} sends for the sleep", asleep.0 - before.0);
   eprintln!(
     "replay: the sounds: {} sends, {} characters; the words after: {} sends, {} characters",
     asleep.0 - before.0,
