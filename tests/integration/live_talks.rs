@@ -544,6 +544,41 @@ async fn a_part_not_made_out_is_kept_with_its_recording_and_told_as_a_note_alone
   assert!(line.ends_with(&format!(":\n{}", CHAT_ROUND.shape.voice_unsure)), "{line:?}");
 }
 
+#[tokio::test]
+async fn a_second_part_in_a_row_not_made_out_is_told_so() {
+  let (scratch, front) = front().await;
+  let unheard = || {
+    let mut heard = said("", None);
+
+    heard["wordsSure"] = json!(false);
+    heard
+  };
+  let ends = async |message: i64, note: &str| {
+    let line = session_line(&front, message).await;
+
+    assert!(line.ends_with(&format!(":\n{note}")), "{line:?}");
+  };
+  let plain = &CHAT_ROUND.shape.voice_unsure;
+  let again = &CHAT_ROUND.shape.voice_unsure_again;
+  let first = part(&front, ROOM, unheard()).await;
+  let second = part(&front, ROOM, unheard()).await;
+
+  ends(first, plain).await;
+  ends(second, again).await;
+
+  // What a held line or a refused one shows the agent is the same note.
+  let floor = front.receiver().live_talks().floor_in(ROOM, AGENT).unwrap().floor.latest();
+
+  assert_eq!(floor, Some((second, again.clone())));
+
+  part(&front, ROOM, said("the kettle is on", None)).await;
+
+  let after = part(&front, ROOM, unheard()).await;
+
+  ends(after, plain).await;
+  assert_eq!(lines(&scratch).await.len(), 4);
+}
+
 // A line of the agent's in the room, sent at `sent_at`.
 async fn agent_line(scratch: &Scratch, message: i64, sent_at: i64) {
   scratch.message(ROOM, message, -91).await;

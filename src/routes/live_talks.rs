@@ -1073,10 +1073,17 @@ async fn taken(
   } else {
     talk.floor.asked(message, !more);
     receiver.news().think_rounds(talk.room, talk.floor.thinks());
+    let words = match heard.unsure() {
+      true => live::unsure_note(receiver.db(), talk.room, message).await.unwrap_or_else(|why| {
+        eprintln!("chat {}: the part before live part {message} was not read: {}", talk.room, why.detail);
+        &CHAT_ROUND.shape.voice_unsure
+      }),
+      false => &heard.text,
+    };
     // Before the room is woken, so the agent hears the words and what they hold at once.
     let newly = talk.floor.came(talk_floor::Came {
       message,
-      words: if heard.unsure() { &CHAT_ROUND.shape.voice_unsure } else { &heard.text },
+      words,
       more,
       holds,
       cut: spoken_over,

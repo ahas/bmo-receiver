@@ -356,7 +356,11 @@ impl Reading<'_> {
         match state.as_str() {
           "heard" if transcript.is_empty() => notes.push(shape.voice_empty.clone()),
           "heard" => {}
-          "unsure" => notes.push(shape.voice_unsure.clone()),
+          "unsure" => {
+            let note = live::unsure_note(self.receiver.db(), one.chat_id, one.message_id).await?;
+
+            notes.push(note.to_owned());
+          }
           _ => notes.push(shape.voice_failed.clone()),
         }
 

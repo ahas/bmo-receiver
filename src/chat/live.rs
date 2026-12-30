@@ -1507,6 +1507,35 @@ pub fn voice_phrase(speaker: Option<&str>, unknown: Option<i64>, settled: bool) 
   }
 }
 
+/// What stands for the words of a part not made out, another note where the speaker's part before it in the talk
+/// was not made out either. A part heard as another recognised voice is none of the speaker's.
+pub async fn unsure_note(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+) -> Result<&'static str, Fault> {
+  let before = one(
+    db,
+    r#"SELECT "p"."voice_state" FROM "messages" "m"
+       JOIN "messages" "p" ON "p"."chat_id" = "m"."chat_id" AND "p"."kind" = "m"."kind"
+         AND "p"."sender_id" = "m"."sender_id"
+         AND "p"."live"::jsonb ->> 'talk' = "m"."live"::jsonb ->> 'talk'
+         AND ("p"."sent_at", "p"."rowid") < ("m"."sent_at", "m"."rowid")
+         AND COALESCE("p"."heard_speaker" = "m"."heard_speaker", TRUE)
+       WHERE "m"."chat_id" = $1 AND "m"."message_id" = $2 AND "m"."kind" = $3 AND "p"."deleted_at" IS NULL
+       ORDER BY "p"."sent_at" DESC, "p"."rowid" DESC LIMIT 1"#,
+    vec![chat_id.into(), message_id.into(), LIVE.into()],
+  )
+  .await?;
+  let state: Option<String> = before.map(|row| row.try_get("", "voice_state")).transpose()?.flatten();
+  let shape = &CHAT_ROUND.shape;
+
+  Ok(match state.as_deref() {
+    Some("unsure") => &shape.voice_unsure_again,
+    _ => &shape.voice_unsure,
+  })
+}
+
 /// The phrase of every line among `messages` of one room that carries a voice.
 pub async fn voice_phrases(
   db: &DatabaseConnection,

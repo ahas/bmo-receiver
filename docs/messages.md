@@ -216,7 +216,8 @@ talk」).
   deployment's (`docs/words.md`) and those the caller sends as `agreements`.
 - **A part the hearing could not make out** (`wordsSure` false) is kept with its recording and no transcript, in the
   state `unsure`, and is not heard again. The room is woken as by any part, and its line carries the policy's
-  `voice_unsure` note in place of words.
+  `voice_unsure` note in place of words, or its `voice_unsure_again` note where the same speaker's part before it in
+  the talk was not made out either, so that it is asked for again only once.
 - **A part is one message,** the person's voice message of the kind `live` with its words as its transcript, kept
   and handed to the room's agents at once, a talk's parts one at a time. No answer is waited on: the supervisor's
   own round reads it and answers as it answers any words.
