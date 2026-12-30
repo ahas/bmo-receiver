@@ -176,7 +176,7 @@ async fn seated(
     .map_err(|why| Refused::Unread(why.to_string()))?;
 
   let Some(state) = receiver.group_talks().state(chat) else {
-    return Ok(start(receiver, chat, account, name).await?);
+    return start(receiver, chat, account, name).await;
   };
   let joined = join(receiver, chat, state.id, account, name).await?;
 
