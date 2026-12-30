@@ -159,8 +159,21 @@ async fn another_servers_person_joins_over_a_room_of_the_talks_own_and_each_line
   assert_eq!(ann.carried(OTHER, words), 1);
   assert_eq!(said(&ann_chat, words), 0);
 
+  only_the_talk_s_answer_goes_into_its_room(&ann, &ann_chat, &bea).await;
   told_twice_and_both_known(&ann, &bea, words).await;
   invited_there_and_refused_once_over(&ann, &bea).await;
+}
+
+// A seated supervisor's answer from the talk's session reaches the other server through the talk's room; what it
+// says from any other session goes to the messenger alone.
+async fn only_the_talk_s_answer_goes_into_its_room(ann: &Talking, ann_chat: &StandInChat, bea: &Talking) {
+  let (spoken, typed) = ("The beans go in on Friday.", "The seed order is filed.");
+
+  ann.sends_from(AGENT, AGENT, typed).await;
+  ann.sends_from(&format!("{AGENT}@live-{ROOM}"), AGENT, spoken).await;
+
+  assert_eq!((said(ann_chat, typed), said(ann_chat, spoken)), (1, 1));
+  assert_eq!((bea.transcribed(typed).await, bea.transcribed(spoken).await), (0, 1));
 }
 
 // A line's copies told one note after another are each known when they come back.

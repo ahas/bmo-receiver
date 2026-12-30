@@ -6,7 +6,7 @@ use ::federation::ids::{RoomId, ServerName};
 use ::federation::tokens::InviteCode;
 use receiver_policy::roads::ROADS;
 
-use super::{Joined, Refused, join, kept_seat, links, mesh, policy, sits_in, start};
+use super::{Joined, Refused, join, lines, links, mesh, policy, sits_in, start};
 use crate::federation::{room, store, supervisors, talks};
 use crate::receiver::Receiver;
 use crate::receiver::wake::agents;
@@ -25,13 +25,11 @@ fn unmade(why: room::Unmade) -> Refused {
   }
 }
 
-/// Whether a supervisor's words in the room under `chat` go to the talk's room besides: it sits in a talk whose
-/// room is bound to that number.
-pub async fn speaks_on(db: &sea_orm::DatabaseConnection, chat: i64, said_by: &SaidBy) -> bool {
-  let SaidBy::Agent { agent, .. } = said_by else { return false };
-
+/// Whether a supervisor's message in the room under `chat` goes to the talk's room besides: it is a line of the
+/// talk, whose room is bound to that number.
+pub async fn speaks_on(db: &sea_orm::DatabaseConnection, chat: i64, message: i64) -> bool {
   matches!(store::bound_room(db, chat).await, Ok(Some(_)))
-    && matches!(kept_seat(db, chat, agent).await, Ok(Some(_)))
+    && matches!(lines::of(db, chat, message).await, Ok(Some(_)))
 }
 
 /// Everyone of this server seated in the room's talk made a member of the room bound for it, where one is.

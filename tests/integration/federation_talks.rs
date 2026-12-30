@@ -160,7 +160,7 @@ impl Talking {
   }
 
   // What `agent` says in the room, sent from the session named, as the send tool sends it.
-  async fn sends_from(&self, session: &str, agent: &str, words: &str) {
+  pub async fn sends_from(&self, session: &str, agent: &str, words: &str) {
     let reply = OutgoingReply {
       agent: Some(agent.to_owned()),
       chat_id: self.room,
