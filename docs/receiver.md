@@ -539,6 +539,9 @@ own account; a send of its goes only in its owner's account, where the room's av
 「Who reaches the session」). `receiver/standings.rs` carries out every leaving and return, whether a handed line,
 a member list, the start or a working round's look told it.
 
+A quiet instruction of a supervisor gone from a room that names it no more is let go. One for a supervisor with no
+voice in the room waits, and is said in the journal once.
+
 ## A room's avatar switch
 
 - **A room's avatar switch says whether an agent's words may go out in a person's own messenger account there,**
@@ -1429,6 +1432,8 @@ is kept.
   and a minute for the account a chat service's person is linked to, which every typing mark and presence reads
   (「Typing and presence」). The sender a person's messenger account attaches as is asked once an hour for each
   person, service and setting, since asking runs a look on their node (「A person's messenger account」).
+- **A voice closed for a refused account is kept by supervisor, room and chat service** for `refused_voice_seconds`
+  (`docs/wake.md`, 「Who reaches the session」).
 - **A room's facts are kept by road and room:** the answer of each chat service asked, a room the service does not
   hold kept as not held, a room the record holds alone read off the record each time and never asked of a service
   (「A room's chat providers」), and an answer that did not come kept not at all, so the next read asks again.

@@ -14,7 +14,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use tower::ServiceExt;
 
-use bmo_receiver::chat::conversation::Saying;
+use bmo_receiver::chat::conversation::{Quitting, Saying};
 use bmo_receiver::routes::routes;
 use receiver_codes::SendRefusal;
 use room_calls::sends::{Act, Asked, Asker, SayInput};
@@ -2368,7 +2368,7 @@ async fn a_room_left_stops_its_working_round_and_no_other_rooms() {
     .of(AGENT)
     .instruct(OWNER, "a row of the room left".to_owned(), Some(row), None, vec![])
     .await;
-  round.standing.receiver.runner().unwrap().quit_room(AGENT, OWNER).await;
+  round.standing.receiver.runner().unwrap().quit_room(AGENT, OWNER, Quitting::Left).await;
   until("the run asked to stop", || !interrupts().is_empty()).await;
   round.session.end_as(Some(json!({ "outcome": "stopped" })));
   round.session.let_go();
@@ -2421,7 +2421,7 @@ async fn words_a_quiet_round_took_open_no_round_of_the_room_left() {
   .await;
   // The push's answer is taken before the room is left.
   tokio::time::sleep(Duration::from_millis(50)).await;
-  round.standing.receiver.runner().unwrap().quit_room(AGENT, OWNER).await;
+  round.standing.receiver.runner().unwrap().quit_room(AGENT, OWNER, Quitting::Left).await;
   until("the quiet round's end", || round.runner.idle() && !round.session.working()).await;
   quiet.await.unwrap();
 
@@ -2438,7 +2438,7 @@ async fn leaving_a_waiting_room_drops_its_words_and_stops_no_round() {
   until("the first send", || round.session.working()).await;
   round.enqueue_in(OTHER, 3, "words of the other room").await;
   until("the other room's words waiting", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;
-  round.standing.receiver.runner().unwrap().quit_room(AGENT, OTHER).await;
+  round.standing.receiver.runner().unwrap().quit_room(AGENT, OTHER, Quitting::Left).await;
   round.session.let_go();
   until("the round's end", || round.runner.idle() && !round.session.working()).await;
 

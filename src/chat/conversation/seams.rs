@@ -239,6 +239,8 @@ pub struct Unsent {
   pub may_have_gone: bool,
   /// Whether the send was held back on purpose: its reason is the answer, and it is not tried again.
   pub held: bool,
+  /// Whether the agent's account has no voice in the room, so no try of the send gets it out.
+  pub voiceless: bool,
 }
 
 impl Unsent {
@@ -248,6 +250,7 @@ impl Unsent {
       reason: reason.into(),
       may_have_gone: false,
       held: false,
+      voiceless: false,
     }
   }
 

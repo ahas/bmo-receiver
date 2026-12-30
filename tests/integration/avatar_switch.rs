@@ -3,23 +3,34 @@
 //! the avatar voice answers as before; the wake, a send's refusal and the room's answerers say the same.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
+use axum::body::Body;
+use axum::extract::Request;
 use axum::http::StatusCode;
-use bmo_chat_client::{ChatModeStanding, ChatVoice};
+use bmo_chat_client::{ChatModeStanding, ChatVoice, ErrorCode};
 use bmo_receiver::chat::reply::{OutgoingReply, Speaking, Voiceless, send_reply, speaking};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::listings::Asked;
 use bmo_receiver::receiver::figures::answerers;
 use bmo_receiver::receiver::listening::listens;
 use bmo_receiver::receiver::{Context, Inbound, Room, rows};
+use bmo_receiver::relations;
+use bmo_receiver::routes::routes;
 use serde_json::json;
+use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::voices;
-use crate::integration::common::queue::{Front, added_room_by, get, post, put, stood_on, stood_waking};
+use crate::integration::common::helpers::{timings, until, voices};
+use crate::integration::common::queue::{
+  Front, TOKEN, added_room_by, get, post, put, stood_on, stood_waking,
+};
+use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, owned_by, registration, standing, woken,
 };
+use crate::integration::room_round::Round;
 
 // A room the service reads through a person's account alone, and one it reads with an account of its own.
 const ROOM: i64 = -100;
@@ -410,4 +421,49 @@ async fn turning_the_switch_on_names_nobody_where_the_service_takes_no_owners_ac
 
   assert!(answerers(scratch.db(), ROOM).await.unwrap().is_empty());
   assert!(!listens(scratch.db(), ROOM).await.unwrap());
+}
+
+// The service turns the account down as the round says its words: one send is offered, the round stops, the next
+// words open none, and setting the switch opens the voice again (docs/wake.md, 「Who reaches the session」).
+#[tokio::test]
+async fn an_account_refused_stops_its_round_after_one_try_until_the_switch_is_set() {
+  let session = StandInSession::new("agent-a@main", "Done.").holding_the_first();
+  let round = Round::stood(timings(), session, None).await;
+  let offered = || round.chat.sends_offered.load(Ordering::SeqCst);
+  let interrupted = || !round.standing.agency.interrupts.lock().unwrap().is_empty();
+
+  round.hear(1, "the first words").await;
+  until("the send", || round.session.working()).await;
+  round.chat.refusing_sends(403, Some(ErrorCode::Forbidden));
+
+  let before = offered();
+  let answer = round.say("some words").await;
+
+  assert_eq!(offered(), before + 1, "{answer}");
+  until("the run asked to stop", interrupted).await;
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
+  round.chat.taking_sends_again();
+  round.hear(2, "more words").await;
+  tokio::time::sleep(Duration::from_millis(100)).await;
+  assert_eq!(round.session.prompts().len(), 1);
+
+  // The room is one account's private one, so that account sets its switch.
+  let owner = OWNERS_ACCOUNT.to_string();
+
+  round.standing.web.relating(relations::tuple(
+    relations::user(&owner),
+    relations::ADMIN,
+    relations::room(OWNER),
+  ));
+
+  let request = Request::put(format!("/rooms/{OWNER}/avatar-mode?by={owner}"))
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("content-type", "application/json")
+    .body(Body::from(json!({ "avatarMode": true }).to_string()))
+    .unwrap();
+  let set = routes(round.standing.receiver.clone(), TOKEN).oneshot(request).await.unwrap();
+
+  assert_eq!(set.status(), StatusCode::OK);
+  round.hear(3, "words once it is open").await;
+  until("the next round", || round.session.prompts().len() == 2).await;
 }

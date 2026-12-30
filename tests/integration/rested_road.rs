@@ -214,6 +214,9 @@ async fn an_instruction_for_a_rested_road_waits_for_it_uncounted_and_goes_once_t
   let rested = Rested::new().await;
   let receiver = &rested.standing.receiver;
   let text = "a notice for the owner";
+  // The default answerer answers that room as its owner, so only the rest holds the row.
+  bmo_receiver::roads::avatar::set(receiver.db(), OWNER, true, 1).await.unwrap();
+
   let id = queue(receiver.db(), AGENT, OWNER, text, &Queued::default()).await.unwrap();
   let mut last = 0;
 

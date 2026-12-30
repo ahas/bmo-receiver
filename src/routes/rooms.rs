@@ -1562,6 +1562,7 @@ pub async fn set_avatar_mode(
   avatar::set(receiver.db(), room, changing.avatar_mode, crate::now_ms())
     .await
     .map_err(store)?;
+  receiver.refused_voices().forget(|(_, chat_id, _)| *chat_id == room);
 
   if supervisor.is_some() {
     crate::relations::room_changed(&receiver, room).await;

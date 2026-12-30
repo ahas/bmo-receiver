@@ -11,6 +11,7 @@ use bmo_chat_client::{MessageLine, ProviderRoom};
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde::Deserialize;
 
+use crate::chat::conversation::Quitting;
 use crate::listings::Asked;
 use crate::receiver::wake::agents;
 use crate::receiver::{Receiver, rows};
@@ -105,7 +106,7 @@ pub async fn left(
     .map_err(|why| why.to_string())?;
 
   if let Some(runner) = receiver.runner() {
-    runner.quit_room(supervisor, chat_id).await;
+    runner.quit_room(supervisor, chat_id, Quitting::Left).await;
   }
 
   crate::relations::room_changed(receiver, chat_id).await;
@@ -156,8 +157,71 @@ pub async fn joined(
   }
 
   change.commit().await.map_err(|why| why.to_string())?;
+  reopen(receiver, chat_id, supervisor, service);
   println!("bmo-receiver: chat {chat_id}: {supervisor}'s account is back in the room on {service}");
   crate::relations::room_changed(receiver, chat_id).await;
+
+  Ok(())
+}
+
+// A voice closed to a supervisor in a room for a refused account, open again.
+fn reopen(receiver: &Receiver, chat_id: i64, supervisor: &str, service: &str) {
+  receiver
+    .refused_voices()
+    .forget(|(name, room, key)| name == supervisor && *room == chat_id && key == service);
+}
+
+/// The service under `service` refused a supervisor's account in a room: its voice is closed there for a while, and
+/// the room's members are asked again, beside the send, to tell whether the account left. One speaking as its owner
+/// is gone where that list lacks its owner.
+pub async fn refused(receiver: &Receiver, chat_id: i64, service: &str, supervisor: &str) {
+  match judged(receiver, chat_id, service).await {
+    Ok(true) => {}
+    Ok(false) => return,
+    Err(why) => {
+      println!("chat {chat_id}: the refusal of {supervisor}'s account was not judged: {why}");
+
+      return;
+    }
+  }
+
+  receiver.refused_voices().keep((supervisor.to_owned(), chat_id, service.to_owned()), ());
+
+  let (receiver, service, supervisor) = (receiver.clone(), service.to_owned(), supervisor.to_owned());
+
+  tokio::spawn(async move {
+    if let Err(why) = looked_again(&receiver, chat_id, &service, &supervisor).await {
+      println!("chat {chat_id}: whether {supervisor}'s account left was not judged: {why}");
+    }
+  });
+}
+
+// An account of its own is judged by the listing itself; an owner's number is taken as gone here alone.
+async fn looked_again(
+  receiver: &Receiver,
+  chat_id: i64,
+  service: &str,
+  supervisor: &str,
+) -> Result<(), String> {
+  let asked_at = now_ms();
+
+  if agents::members_again(receiver, service, chat_id).await != Some(true) {
+    return Ok(());
+  }
+
+  let kept = receiver.listings().standing("members", service, &format!("room {chat_id}")).await;
+  let Some(members) = kept else { return Ok(()) };
+  let members = agents::numbers_of(&members);
+  let standing = standing_on(receiver, chat_id, service).await?;
+  let lacks_owner = standing.iter().any(|standing| {
+    standing.supervisor == supervisor
+      && !standing.own
+      && !standing.numbers.iter().any(|number| members.contains(number))
+  });
+
+  if lacks_owner {
+    left(receiver, chat_id, supervisor, service, asked_at).await?;
+  }
 
   Ok(())
 }
@@ -239,26 +303,38 @@ async fn judged(receiver: &Receiver, chat_id: i64, service: &str) -> Result<bool
 /// The supervisors recorded as gone from a room as it stands: on its own chat service, or on any where its
 /// providers were never chosen and no service's road is left to it.
 pub async fn gone_here(receiver: &Receiver, chat_id: i64) -> Result<Vec<String>, String> {
-  let roads = receiver.roads();
-
-  if let Some(Road::Service(key)) = roads.own(chat_id).await? {
-    return gone(receiver.db(), chat_id, &key).await.map_err(|why| why.detail);
-  }
-
-  if roads.chosen(chat_id).await?.is_some() {
-    return Ok(Vec::new());
-  }
-
-  all(
+  let rows = all(
     receiver.db(),
-    r#"SELECT DISTINCT "supervisor" FROM "supervisor_standings" WHERE "chat_id" = $1 AND "left_at" IS NOT NULL"#,
+    r#"SELECT "supervisor", "service" FROM "supervisor_standings" WHERE "chat_id" = $1 AND "left_at" IS NOT NULL"#,
     vec![chat_id.into()],
   )
   .await
-  .map_err(|why| why.detail)?
-  .iter()
-  .map(|row| row.try_get("", "supervisor").map_err(|why| why.to_string()))
-  .collect()
+  .map_err(|why| why.detail)?;
+
+  // The room's road is read only where someone left: reading it asks a chat service.
+  if rows.is_empty() {
+    return Ok(Vec::new());
+  }
+
+  let roads = receiver.roads();
+  let own = match roads.own(chat_id).await? {
+    Some(Road::Service(key)) => Some(key),
+    _ if roads.chosen(chat_id).await?.is_some() => return Ok(Vec::new()),
+    _ => None,
+  };
+  let mut gone = Vec::new();
+
+  for row in &rows {
+    let unread = |why: sea_orm::DbErr| why.to_string();
+    let service: String = row.try_get("", "service").map_err(unread)?;
+    let supervisor: String = row.try_get("", "supervisor").map_err(unread)?;
+
+    if own.as_ref().is_none_or(|key| *key == service) && !gone.contains(&supervisor) {
+      gone.push(supervisor);
+    }
+  }
+
+  Ok(gone)
 }
 
 #[derive(Deserialize)]
@@ -306,6 +382,7 @@ pub async fn heard(
     }
 
     if came {
+      reopen(receiver, chat_id, &standing.supervisor, service);
       joined(receiver, chat_id, &standing.supervisor, service, at, standing.own).await?;
     } else {
       left(receiver, chat_id, &standing.supervisor, service, at).await?;

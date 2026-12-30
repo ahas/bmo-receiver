@@ -17,7 +17,7 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use super::attach::answered_within;
 use super::conversation::kept::{self, Kept};
 use super::conversation::{
-  BoxFuture, Conversations, Failure, GoingRun, Hooks, Talking, Timings, Touching, Typing,
+  BoxFuture, Conversations, Failure, GoingRun, Hooks, Quitting, Talking, Timings, Touching, Typing,
 };
 use super::lane::Lane;
 use super::talk::{TalkFailure, TalkRequest, TalkRoom};
@@ -414,10 +414,10 @@ impl crate::receiver::Runner for Runner {
     })
   }
 
-  fn quit_room<'a>(&'a self, agent: &'a str, chat_id: i64) -> BoxFuture<'a, ()> {
+  fn quit_room<'a>(&'a self, agent: &'a str, chat_id: i64, why: Quitting) -> BoxFuture<'a, ()> {
     Box::pin(async move {
       for conversations in self.lanes(agent) {
-        conversations.quit_room(chat_id).await;
+        conversations.quit_room(chat_id, why).await;
       }
     })
   }

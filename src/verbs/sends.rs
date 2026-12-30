@@ -587,7 +587,7 @@ impl Sends {
           crate::listings::Asked::Send,
         )
         .await
-        .map_err(NotSent::Refused)?;
+        .map_err(|why| NotSent::Refused(why.said))?;
       }
 
       crate::chat::reply::in_its_owners_account(&self.receiver, &agent, &mut request)

@@ -5,10 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_chat_client::{
-  ChatCapability, ChatReceiver, ErrorCode, HandedMessage, InboundChatContext, MessageLine, MessageOrigin,
-  RoomFacts,
+  ChatCapability, ChatMember, ChatReceiver, ErrorCode, HandedMessage, InboundChatContext, MessageLine,
+  MessageOrigin, RoomFacts,
 };
+use bmo_receiver::chat::reply::{self, OutgoingReply, Speaking, Voiceless, send_reply};
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::listings::Asked;
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::receiver::{Room, figures, rows, standings};
 use bmo_receiver::roads::{Road, Roads, providers};
@@ -24,6 +26,14 @@ const ROAD: &str = "road-a";
 const OWN: i64 = 7_070;
 const OWNERS_NUMBER: i64 = 9_418;
 const SUPERVISOR: &str = "agent-b";
+
+fn member(number: i64) -> ChatMember {
+  ChatMember {
+    person: Some(number),
+    name: String::new(),
+    status_message: None,
+  }
+}
 
 struct Stood {
   scratch: Scratch,
@@ -301,4 +311,77 @@ async fn the_default_answerer_gone_from_a_room_answers_it_no_more() {
   assert_eq!(answering().await, [AGENT]);
   standings::record_left(scratch.db(), ROOM, AGENT, ROAD, false, 1).await.unwrap();
   assert!(answering().await.is_empty());
+}
+
+fn answer_of_the_supervisor() -> OutgoingReply {
+  serde_json::from_value(json!({
+    "agent": SUPERVISOR, "chatId": ROOM, "text": "an answer",
+  }))
+  .unwrap()
+}
+
+impl Stood {
+  async fn speaking(&self) -> Speaking {
+    let receiver = &self.standing.receiver;
+
+    reply::speaking(receiver, ROAD, SUPERVISOR, ROOM, Asked::Send).await.unwrap()
+  }
+}
+
+// The account's own refusal closes its voice; a refusal of what was sent says nothing of the account.
+#[tokio::test]
+async fn only_a_refusal_of_the_account_closes_its_voice() {
+  let stood = Stood::with(Some(OWN), false).await;
+
+  rows::allow_chat(stood.scratch.db(), ROOM).await.unwrap();
+  stood.chat.refusing_sends(400, Some(ErrorCode::Platform));
+  send_reply(&stood.standing.receiver, &answer_of_the_supervisor()).await.unwrap_err();
+  assert_eq!(stood.speaking().await, Speaking::Own);
+  assert_eq!(stood.named().await, [SUPERVISOR]);
+
+  stood.chat.refusing_sends(403, Some(ErrorCode::Forbidden));
+  let unsent = send_reply(&stood.standing.receiver, &answer_of_the_supervisor()).await.unwrap_err();
+
+  assert!(unsent.voiceless, "{unsent:?}");
+  assert_eq!(stood.speaking().await, Speaking::Voiceless(Voiceless::Refused));
+}
+
+#[tokio::test]
+async fn an_account_refused_and_no_longer_listed_is_taken_off_and_one_still_listed_keeps_a_closed_voice() {
+  let lists = StandInChat::new(ROAD)
+    .canning(&[ChatCapability::MemberList])
+    .membering(ROOM, vec![member(OWN)]);
+  let stood = Stood::on(lists, Some(OWN), false).await;
+  let receiver = &stood.standing.receiver;
+
+  standings::record_stood(stood.scratch.db(), ROOM, SUPERVISOR, ROAD, 1).await.unwrap();
+  standings::refused(receiver, ROOM, ROAD, SUPERVISOR).await;
+  receiver.listings().settled("members", ROAD, &format!("room {ROOM}")).await;
+  tokio::time::sleep(Duration::from_millis(100)).await;
+  assert_eq!(stood.named().await, [SUPERVISOR]);
+  assert_eq!(stood.speaking().await, Speaking::Voiceless(Voiceless::Refused));
+
+  stood.chat.relisting(ROOM, vec![]);
+  standings::refused(receiver, ROOM, ROAD, SUPERVISOR).await;
+  until_gone(&stood).await;
+}
+
+#[tokio::test]
+async fn a_supervisor_speaking_as_its_owner_is_taken_off_after_a_refusal_only_where_the_owner_is_not_listed()
+ {
+  let lists = StandInChat::new(ROAD)
+    .canning(&[ChatCapability::MemberList])
+    .membering(ROOM, vec![member(OWNERS_NUMBER)]);
+  let stood = Stood::on(lists, None, false).await;
+  let receiver = &stood.standing.receiver;
+
+  bmo_receiver::roads::avatar::set(stood.scratch.db(), ROOM, true, 0).await.unwrap();
+  standings::refused(receiver, ROOM, ROAD, SUPERVISOR).await;
+  receiver.listings().settled("members", ROAD, &format!("room {ROOM}")).await;
+  tokio::time::sleep(Duration::from_millis(100)).await;
+  assert_eq!(stood.named().await, [SUPERVISOR]);
+
+  stood.chat.relisting(ROOM, vec![]);
+  standings::refused(receiver, ROOM, ROAD, SUPERVISOR).await;
+  until_gone(&stood).await;
 }

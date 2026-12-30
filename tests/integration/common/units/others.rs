@@ -249,7 +249,7 @@ impl Runner for Taken {
     })
   }
 
-  fn quit_room<'a>(&'a self, _agent: &'a str, _chat_id: i64) -> BoxFuture<'a, ()> {
+  fn quit_room<'a>(&'a self, _agent: &'a str, _chat_id: i64, _why: Quitting) -> BoxFuture<'a, ()> {
     Box::pin(async {})
   }
 

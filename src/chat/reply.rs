@@ -11,7 +11,7 @@
 //! What went out names the round that wrote it, is attached to the run the round's send opened at the
 //! agency, and the send's own verdict is written beside the round's.
 
-use bmo_chat_client::{ChatSend, ChatSendRequest, ChatSent, ChatVoice, FileBody, MissedPicture};
+use bmo_chat_client::{ChatSend, ChatSendRequest, ChatSent, ChatVerb, ChatVoice, FileBody, MissedPicture};
 use receiver_codes::{Code, FixedLine, SendRefusal};
 use receiver_ports::speech::Briefing;
 use serde_json::Value;
@@ -601,9 +601,12 @@ async fn carry(
     voice_of(receiver, &road, &agent, chat_id, &mut request, crate::listings::Asked::Send).await
   {
     eprintln!("chat {chat_id}: the answer was not sent: {why}");
-    judge(receiver, chat_id, None, "send", "FAILED", Some(&why), Some(now_ms() - started)).await;
+    judge(receiver, chat_id, None, "send", "FAILED", Some(&why.said), Some(now_ms() - started)).await;
 
-    return Err(Unsent::nothing_went(why));
+    return Err(Unsent {
+      voiceless: why.lasting,
+      ..Unsent::nothing_went(why.said)
+    });
   }
   let kept_text = kept_words(&request);
   // The answer as the room keeps it, which goes on to the room's other providers as the same send, its fold
@@ -693,6 +696,7 @@ async fn carry(
           ),
           may_have_gone: true,
           held: false,
+          voiceless: false,
         }),
         Ok(voice) => {
           let line = KeptLine {
@@ -739,11 +743,13 @@ async fn carry(
               ),
               may_have_gone: true,
               held: false,
+              voiceless: false,
             }),
           }
         }
       },
       Err(why) => Err(Unsent {
+        voiceless: turned_down(receiver, &key, &agent, &request, &why).await,
         reason: why.to_string(),
         // A file the service may have taken is never sent again by itself.
         may_have_gone: if carries_files(&send) {
@@ -1074,7 +1080,14 @@ impl ReadyLine {
     let Some((key, request)) = &self.send else {
       return keep_and_copy(receiver, agent, &kept).await.map(Some);
     };
-    let number = receiver.speech().act_as_agent(key, request).await?.message_id;
+    let number = match receiver.speech().act_as_agent(key, request).await {
+      Ok(sent) => sent.message_id,
+      Err(why) => {
+        turned_down(receiver, key, agent, request, &why).await;
+
+        return Err(why);
+      }
+    };
 
     match voice_gone_out(receiver, key, request).await {
       Ok(voice) => {
@@ -1177,6 +1190,23 @@ pub enum Voiceless {
   NoOwner,
   /// Its words would go out in a person's own account, and the room's avatar switch is off.
   AvatarOff,
+  /// The room's chat service turned its account down there a while ago.
+  Refused,
+}
+
+/// Why a send was given no voice.
+#[derive(Debug)]
+pub struct Unvoiced {
+  /// The sentence saying why.
+  pub said: String,
+  /// Whether the agent has no voice there, rather than one that could not be read.
+  pub lasting: bool,
+}
+
+impl std::fmt::Display for Unvoiced {
+  fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    out.write_str(&self.said)
+  }
 }
 
 impl Speaking {
@@ -1197,6 +1227,7 @@ impl Voiceless {
       Self::Unlisted => "unregistered",
       Self::NoOwner => "no-owner-account",
       Self::AvatarOff => "avatar-off",
+      Self::Refused => "refused",
     }
   }
 }
@@ -1218,6 +1249,9 @@ pub fn voiceless(agent: &str, chat_id: i64, why: Voiceless) -> String {
     Voiceless::AvatarOff => format!(
       "room {chat_id} has its avatar switch off, so {agent}'s words go out in no person's account there and \
        nothing was sent"
+    ),
+    Voiceless::Refused => format!(
+      "the chat service turned {agent}'s account down in room {chat_id}, so nothing is sent there for a while"
     ),
   }
 }
@@ -1241,6 +1275,10 @@ pub async fn speaking(
     Ok(None) => return Ok(Speaking::Voiceless(Voiceless::Unlisted)),
     Err(_) => return Ok(Speaking::Voiceless(Voiceless::Unread)),
   };
+  if receiver.refused_voices().get(&(agent.to_owned(), chat_id, key.to_owned())).is_some() {
+    return Ok(Speaking::Voiceless(Voiceless::Refused));
+  }
+
   let said = receiver.roads().room_of(key, chat_id).await?;
   let identity = said
     .or_else(|| receiver.roads().last_said(key, chat_id))
@@ -1288,14 +1326,19 @@ pub async fn voice_of(
   chat_id: i64,
   request: &mut ChatSendRequest,
   asked: crate::listings::Asked,
-) -> Result<(), String> {
+) -> Result<(), Unvoiced> {
   let Road::Service(key) = road else { return Ok(()) };
 
-  let speaking = speaking(receiver, key, agent, chat_id, asked).await?;
+  let unread = |said| Unvoiced {
+    said,
+    lasting: false,
+  };
+  let speaking = speaking(receiver, key, agent, chat_id, asked).await.map_err(unread)?;
 
-  speak_as(receiver, agent, speaking, request)
-    .await
-    .map_err(|why| voiceless(agent, chat_id, why))
+  speak_as(receiver, agent, speaking, request).await.map_err(|why| Unvoiced {
+    said: voiceless(agent, chat_id, why),
+    lasting: why != Voiceless::Unread,
+  })
 }
 
 // The request put in the voice `speaking` decided; why where the agent has none, which leaves it as it was.
@@ -1319,6 +1362,24 @@ async fn speak_as(
   }
 
   name_owners_account(receiver, agent, request).await
+}
+
+// An agent's send the service under `key` turned down: where it was the account itself that was refused, the
+// voice is closed there and who is in the room is looked at again. Whether it was.
+async fn turned_down(
+  receiver: &Receiver,
+  key: &str,
+  agent: &str,
+  request: &ChatSendRequest,
+  why: &NotSaid,
+) -> bool {
+  let refused = why.refuses_account() && request.send.kind() != ChatVerb::Typing;
+
+  if refused {
+    crate::receiver::standings::refused(receiver, request.room_id, key, agent).await;
+  }
+
+  refused
 }
 
 /// An agent's send in a person's voice names the account that owns the agent, where it names none of its own

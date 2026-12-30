@@ -417,7 +417,8 @@ async fn spoken_as(
     &mut request,
     bmo_receiver::listings::Asked::Send,
   )
-  .await?;
+  .await
+  .map_err(|why| why.said)?;
 
   Ok((request.mode, request.speaker, request.account_id))
 }

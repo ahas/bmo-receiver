@@ -49,6 +49,13 @@ its rounds.
   by its owner's numbers and is never taken off for a list lacking them. A leaving takes the room's name of the
   supervisor, closes its window, lets the room go in its conversations and writes the room's relations; a return
   names it again where it was named. Members are asked as the service starts and while a round works.
+- **A send whose account the service turns down is not tried again.** On the room's own road a refusal of the
+  account itself (`read-only`, `speaker-not-allowed`, `speaker-unnumbered`, `account-required`,
+  `account-unavailable`, `forbidden`) closes the supervisor's voice there for `refused_voice_seconds` and has the
+  members asked again; one speaking as its owner is gone where that list lacks its owner. A closed voice wakes
+  nobody. It opens again when the span passes, when the account comes back, when the room names the supervisor or
+  its avatar switch is set. A round answering the room stops where its send there finds no voice, and its quiet
+  instructions wait for one.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The

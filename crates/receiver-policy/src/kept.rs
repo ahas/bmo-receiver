@@ -10,6 +10,8 @@ pub struct Kept {
   pub room_seconds: u64,
   /// How long a chat service is waited for when it is asked of a room, in seconds.
   pub road_answer_seconds: u64,
+  /// How long a room's voice stays closed to a supervisor whose account was refused there, in seconds.
+  pub refused_voice_seconds: u64,
   /// How long a chat service that did not answer is asked of no room, in seconds.
   pub road_silent_seconds: u64,
   /// How long the agency's list of agents is kept, in seconds.

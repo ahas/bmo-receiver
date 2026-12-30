@@ -60,7 +60,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::Fault;
-use crate::chat::conversation::{Look, Talking, Touching, Typing};
+use crate::chat::conversation::{Look, Quitting, Talking, Touching, Typing};
 use crate::chat::output_language::OutputLanguages;
 use crate::chat::talk::Standing;
 use crate::chat::wording;
@@ -357,7 +357,7 @@ pub trait Runner: Send + Sync {
   ) -> BoxFuture<'a, bool>;
 
   /// The agent's part in one room let go on each of its lanes, a round working there asked to stop.
-  fn quit_room<'a>(&'a self, agent: &'a str, chat_id: i64) -> BoxFuture<'a, ()>;
+  fn quit_room<'a>(&'a self, agent: &'a str, chat_id: i64, why: Quitting) -> BoxFuture<'a, ()>;
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 
@@ -540,6 +540,9 @@ impl Units {
   }
 }
 
+/// Voices closed for a refused account, keyed by supervisor, room and chat service.
+pub type RefusedVoices = crate::kept::Kept<(String, i64, String), ()>;
+
 /// The receiver: the database it keeps messages in, the deployment it answers for, the data root it keeps files
 /// under, the units it reaches and the agency's list of agents kept for a moment, where its news is heard, whom a
 /// message wakes, the instruction pass its acknowledgements are handed over by, and the conversations a woken
@@ -553,6 +556,8 @@ pub struct Receiver {
   units: Units,
   leaders: Arc<wake::agents::Leaders>,
   listings: Arc<crate::listings::Listings>,
+  // The supervisors whose accounts a chat service refused in a room a while ago, by room and service.
+  refused_voices: RefusedVoices,
   // The agents each room's relations were last written for, by what its member list held.
   listed_agents: Arc<std::sync::Mutex<std::collections::HashMap<i64, Vec<String>>>>,
   admin_senders: Arc<crate::relations::AdminSenders>,
@@ -778,6 +783,9 @@ impl Receiver {
       units,
       leaders,
       listings,
+      refused_voices: crate::kept::Kept::new(std::time::Duration::from_secs(
+        receiver_policy::kept::KEPT.refused_voice_seconds,
+      )),
       listed_agents: Arc::default(),
       admin_senders: Arc::default(),
       word_times: word_times::UnderWay::default(),
@@ -1550,6 +1558,11 @@ impl Receiver {
   pub fn keeping_listings_for(mut self, spans: crate::listings::Spans) -> Self {
     self.listings = Arc::new(crate::listings::Listings::keeping_for(self.db.clone(), spans));
     self
+  }
+
+  /// The voices closed for a refused account, keyed by supervisor, room and chat service.
+  pub fn refused_voices(&self) -> &RefusedVoices {
+    &self.refused_voices
   }
 
   /// What each chat service lists, kept in the store and read beside the call that needs it (docs/receiver.md,

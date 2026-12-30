@@ -1248,6 +1248,9 @@ pub async fn name_room(State(served): State<Served>, writable: WritableRoom) -> 
   let before = figures::answerers(receiver.db(), room).await.map_err(store)?;
 
   name_alone(receiver.db(), room, &names).await.map_err(store)?;
+  receiver
+    .refused_voices()
+    .forget(|(name, chat_id, _)| *chat_id == room && names.contains(name));
 
   for name in bound {
     settle(&receiver, name).await?;
@@ -1271,6 +1274,9 @@ pub async fn name_one_in_room(State(served): State<Served>, writable: WritableRo
   let before = figures::answerers(receiver.db(), room).await.map_err(store)?;
 
   rows::add_supervisor(receiver.db(), room, &name).await.map_err(store)?;
+  receiver
+    .refused_voices()
+    .forget(|(refused, chat_id, _)| *chat_id == room && *refused == name);
 
   if is_bound(&agent) {
     settle(&receiver, &name).await?;

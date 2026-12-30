@@ -20,9 +20,11 @@ use serde_json::json;
 
 use crate::integration::common::Scratch;
 use crate::integration::common::units::{
-  AGENT, OWNER, StandInAgency, StandInChat, deployment, registration, unrun, woken,
+  AGENT, OWNER, StandInAgency, StandInChat, deployment, owned_by, registration, unrun, woken,
 };
+use bmo_chat_client::{ChatModeStanding, ChatVoice};
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::receiver::{rows as receiver_rows, standings};
 
 /// Rooms that record each row handed to them and stand a conversation only where a test says one stands.
 #[derive(Default)]
@@ -364,4 +366,62 @@ async fn the_stream_resumes_after_the_last_event_heard_and_hears_a_fresh_numberi
   assert_eq!(hearing.resume(&agency).await, Some(2));
   assert_eq!(*heard.0.lock().unwrap(), [1, 2]);
   assert_eq!(marks.last().await, Some(Mark { id: 2, at: 950 }));
+}
+
+// A row a restart gave back goes to no supervisor gone from the room, waits while its supervisor has no voice
+// there, and goes through for one named again, which answers as its owner (docs/receiver.md, 「A supervisor gone
+// from a room」).
+#[tokio::test]
+async fn a_row_handed_again_is_let_go_for_a_gone_supervisor_and_waits_for_a_voice() {
+  const ROOM: i64 = -180;
+
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let chat = Arc::new(StandInChat::new("road-a").holding(&[ROOM]));
+
+  chat.moding(ChatVoice::HumanAvatar, ChatModeStanding::Active);
+
+  let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
+  let agent = owned_by(registration("agent-b", "Agent B", vec![], None), 86);
+
+  standing.agency.registering(vec![registration(AGENT, "Agent A", vec![], None), agent]);
+  receiver_rows::add_supervisor(scratch.db(), ROOM, "agent-b").await.unwrap();
+
+  let restarted = async |text: &str| {
+    let id = queue(scratch.db(), "agent-b", ROOM, text, &Queued::default()).await.unwrap();
+
+    scratch
+      .run(r#"UPDATE "instructions" SET "restarts" = 1 WHERE "id" = $1"#, vec![id.into()])
+      .await;
+    id
+  };
+  let passed = async || {
+    let rooms = Recorded::default();
+
+    deliver_pending(&standing.receiver, &rooms, &mut 0, now_ms(), 0).await.unwrap();
+
+    rooms.handed.into_inner().unwrap()
+  };
+  let waiting = restarted("waits for a voice").await;
+
+  assert!(passed().await.is_empty(), "the avatar switch is off");
+  assert_eq!(stood(&scratch, waiting).await, (false, false, 1, 0, None));
+
+  bmo_receiver::roads::avatar::set(scratch.db(), ROOM, true, 1).await.unwrap();
+  assert_eq!(passed().await, [waiting]);
+
+  standings::record_left(scratch.db(), ROOM, "agent-b", "road-a", true, 1).await.unwrap();
+
+  let renamed = restarted("named again").await;
+
+  assert_eq!(passed().await, [renamed]);
+
+  scratch
+    .run(r#"DELETE FROM "room_supervisors" WHERE "chat_id" = $1"#, vec![ROOM.into()])
+    .await;
+
+  let dropped = restarted("nobody takes it").await;
+
+  assert!(passed().await.is_empty());
+  assert!(stood(&scratch, dropped).await.4.is_some(), "let go");
 }

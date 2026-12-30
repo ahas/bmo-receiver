@@ -709,6 +709,24 @@ impl Speech {
   }
 }
 
+impl NotSaid {
+  /// Whether a chat service turned down the account itself, which no later try of the same send gets past.
+  pub fn refuses_account(&self) -> bool {
+    matches!(
+      self,
+      Self::Refused {
+        code: ErrorCode::ReadOnly
+          | ErrorCode::SpeakerNotAllowed
+          | ErrorCode::SpeakerUnnumbered
+          | ErrorCode::AccountRequired
+          | ErrorCode::AccountUnavailable
+          | ErrorCode::Forbidden,
+        ..
+      }
+    )
+  }
+}
+
 // A fixed line's code and its fields, as the web unit and the record read them; none, with the journal told, where
 // the line does not read as its fields.
 fn code_and_fields(line: &FixedLine) -> Option<(String, Map<String, Value>)> {

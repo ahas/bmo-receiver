@@ -18,7 +18,7 @@ use bmo_chat_client::{
   ChatReceiver, ChatSend, ChatSendRequest, ChatSent, ChatStart, ChatStartRequest, ChatVerb, ChatVoice,
   ClientFailure, ContactsQuery, FileBody, MessageFile, Page, PeopleQuery, ProviderRoom, RoomQuery,
 };
-use bmo_receiver::chat::conversation::{Answering, HeardMessage};
+use bmo_receiver::chat::conversation::{Answering, HeardMessage, Quitting};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::chain::Messengers;
 use bmo_receiver::receiver::{

@@ -873,7 +873,7 @@ impl Conversations {
       Some(failure) => {
         self.give_back_words(chat_id, pushed);
 
-        if matches!(failure, Failure::Stopped) {
+        if matches!(failure, Failure::Stopped) && !self.keeps_rows(chat_id) {
           crate::chat::instructions::let_go(db, &ids, crate::chat::instructions::why::STOPPED, Some(round))
             .await
             .map(|()| vec![])

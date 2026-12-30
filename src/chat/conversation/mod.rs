@@ -119,6 +119,8 @@ struct Conv {
   quiet: Option<String>,
   // Set while a round standing here is to end as stopped, the agent's account having left the room.
   leaving: bool,
+  // Whether the rows of the quiet instructions of the leaving round are kept for when the room has a voice again.
+  keeps_rows: bool,
   // The ask to stop the leaving round's run, the last one made.
   stopping: Option<JoinHandle<()>>,
   took: Took,
@@ -330,6 +332,7 @@ impl Conv {
       in_flight: false,
       quiet: None,
       leaving: false,
+      keeps_rows: false,
       stopping: None,
       took: Took::default(),
       window_until: 0,
@@ -451,7 +454,7 @@ impl State {
 
   // Everything waiting for a round in one room taken out, the words pushes took from it among them; a round standing
   // there is marked leaving and takes nothing more.
-  fn quit(&mut self, chat_id: i64) -> Quit {
+  fn quit(&mut self, chat_id: i64, why: Quitting) -> Quit {
     self.queue.remove(&chat_id);
     self.given_back.remove(&chat_id);
     self.reopening.remove(&chat_id);
@@ -501,6 +504,7 @@ impl State {
 
     if conv.has_round() {
       conv.leaving = true;
+      conv.keeps_rows = why == Quitting::Voiceless;
 
       if let Some(carried) = conv.carried.as_mut() {
         carried.open = false;
@@ -604,6 +608,15 @@ struct Quit {
   rows: Vec<i64>,
   // The conversation let go with no round standing in it.
   closed: Option<Conv>,
+}
+
+/// Why an agent's part in a room is let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Quitting {
+  /// Its account left the room.
+  Left,
+  /// Its account has no voice there.
+  Voiceless,
 }
 
 /// Every room's queue of an agent's conversations kept gathering until this is dropped.
@@ -869,13 +882,14 @@ impl Conversations {
     self.shown_typing(chat_id, false).await;
   }
 
-  /// The agent's part in one room let go, as its account leaves it (docs/wake.md, 「Who reaches the session」): what
-  /// waits for a round there is dropped, its quiet instructions let go, and a round working there is to end as
-  /// stopped, its run asked to stop without its end being waited for. Every other room is left as it stands.
-  pub async fn quit_room(&self, chat_id: i64) {
+  /// The agent's part in one room let go (docs/wake.md, 「Who reaches the session」): what waits for a round there
+  /// is dropped, and a round working there is to end as stopped, its run asked to stop without its end being waited
+  /// for. Its quiet instructions are let go where its account left, and go back to the queue where the account has
+  /// only no voice there. Every other room is left as it stands.
+  pub async fn quit_room(&self, chat_id: i64, why: Quitting) {
     let quit = {
       let mut state = self.state();
-      let quit = state.quit(chat_id);
+      let quit = state.quit(chat_id, why);
 
       self.ask_stop(&mut state, chat_id);
       quit
@@ -894,10 +908,16 @@ impl Conversations {
 
     let db = self.0.receiver.db();
 
-    if let Err(why) =
-      super::instructions::let_go(db, &quit.rows, super::instructions::why::LEFT, None).await
-    {
-      eprintln!("chat {chat_id}: the instructions of the room left were not let go: {}", why.detail);
+    match why {
+      Quitting::Voiceless if !quit.rows.is_empty() => return_instructions(db, quit.rows).await,
+      Quitting::Voiceless => {}
+      Quitting::Left => {
+        if let Err(why) =
+          super::instructions::let_go(db, &quit.rows, super::instructions::why::LEFT, None).await
+        {
+          eprintln!("chat {chat_id}: the instructions of the room left were not let go: {}", why.detail);
+        }
+      }
     }
 
     self.shown_typing(chat_id, false).await;
@@ -906,6 +926,15 @@ impl Conversations {
   // Whether the round standing in the room is to end as stopped, the agent having left it.
   fn leaving(&self, chat_id: i64) -> bool {
     self.state().active.get(&chat_id).is_some_and(|conv| conv.has_round() && conv.leaving)
+  }
+
+  // Whether the leaving round's own instructions wait for the room's voice rather than go with it.
+  fn keeps_rows(&self, chat_id: i64) -> bool {
+    self
+      .state()
+      .active
+      .get(&chat_id)
+      .is_some_and(|conv| conv.has_round() && conv.leaving && conv.keeps_rows)
   }
 
   // How a round of a room left ends: a failure of its is the stop asked of it, which gives nothing back.
@@ -1577,6 +1606,11 @@ impl Conversations {
       match self.0.sending.send(&self.0.receiver, outgoing).await {
         Ok(sent) => return Ok(sent),
         Err(unsent) if unsent.held => return Err(unsent.reason),
+        Err(unsent) if unsent.voiceless => {
+          self.quit_voiceless(outgoing).await;
+
+          return Err(unsent.reason);
+        }
         Err(unsent) if unsent.may_have_gone => {
           return Err(format!(
             "the line may have reached the room though its send failed, so it was not sent again: {}",
@@ -1592,6 +1626,17 @@ impl Conversations {
     }
 
     Err(format!("the line was not sent after {tries} tries: {why}"))
+  }
+
+  // The room a round was answering given up where the agent's account has no voice on its road: nothing written
+  // for it could go out. A send into another room than the round's leaves the round as it is.
+  async fn quit_voiceless(&self, outgoing: &OutgoingReply) {
+    let chat_id = outgoing.chat_id;
+    let answering = outgoing.origin.as_ref().is_some_and(|from| from.round_chat == chat_id);
+
+    if answering && let Some(runner) = self.0.receiver.runner() {
+      runner.quit_room(self.agent(), chat_id, Quitting::Voiceless).await;
+    }
   }
 
   pub async fn close(&self, chat_id: i64) {

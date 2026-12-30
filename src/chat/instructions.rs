@@ -10,7 +10,7 @@
 //! session.
 
 use std::collections::{BTreeSet, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use receiver_policy::chat_round::CHAT_ROUND;
@@ -21,13 +21,14 @@ use tokio::sync::Notify;
 
 use super::conversation::{BoxFuture, Conversations, Lines, unified_session};
 use super::lane::Lane;
+use super::reply::{Speaking, Voiceless};
 use super::runner::Runner;
 use super::talk_review::due;
 use super::{talk_handdown, talk_pause};
 use crate::brain_signals;
 use crate::receiver::wake::rest::{lifting_kind, lifting_stands};
 use crate::receiver::{Receiver, wake};
-use crate::roads::providers;
+use crate::roads::{Road, providers};
 use crate::{Fault, all, now_ms, one, run};
 use bmo_text::js;
 use receiver_ports::agency::Scope;
@@ -760,8 +761,25 @@ async fn deliverable(receiver: &Receiver, row: &Row, now_ms: i64) -> Result<bool
 
   // A row a restart or a failed round cut off is delivered again; it is said so where it is handed, not on every
   // look, since it may still wait for its road or its room.
+  let gone = crate::receiver::standings::gone_here(receiver, row.chat_id).await.unwrap_or_default();
+
+  // One gone from the room and named there no more has nobody to take it; named again it answers as its owner.
+  if gone.contains(&row.agent)
+    && !crate::receiver::figures::answerers(receiver.db(), row.chat_id)
+      .await?
+      .contains(&row.agent)
+  {
+    println!(
+      "instruction {} of {} for chat {} ({kind}): its agent left the room, letting it go",
+      row.id, row.agent, row.chat_id
+    );
+    discard(receiver.db(), row.id).await?;
+
+    return Ok(false);
+  }
+
   if row.restarts > 0 {
-    return Ok(true);
+    return Ok(has_voice(receiver, row).await);
   }
 
   // Whether the agency registers the agent is read afresh; while it cannot be read the row waits.
@@ -841,8 +859,40 @@ async fn deliverable(receiver: &Receiver, row: &Row, now_ms: i64) -> Result<bool
     return Ok(false);
   }
 
-  Ok(true)
+  Ok(has_voice(receiver, row).await)
 }
+
+// Whether the row's agent has a voice on its room's chat service, so what it writes could go out; a row that waits
+// for one is said in the journal once. Where that cannot be read, the row does not wait.
+async fn has_voice(receiver: &Receiver, row: &Row) -> bool {
+  let Ok(Some(Road::Service(key))) = receiver.roads().own(row.chat_id).await else {
+    return true;
+  };
+  let asked = crate::listings::Asked::Instruction;
+  let speaking = crate::chat::reply::speaking(receiver, &key, &row.agent, row.chat_id, asked).await;
+  let Ok(Speaking::Voiceless(why)) = speaking else {
+    return true;
+  };
+
+  if why == Voiceless::Unread {
+    return true;
+  }
+
+  if WAITING.lock().unwrap_or_else(PoisonError::into_inner).insert(row.id) {
+    println!(
+      "instruction {} of {} for chat {}: its agent has no voice there ({}), so it waits for one",
+      row.id,
+      row.agent,
+      row.chat_id,
+      why.code()
+    );
+  }
+
+  false
+}
+
+// The rows already said to wait for a voice.
+static WAITING: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
 
 // A row goes to its own room's conversation, or to the one whose round it rides, marked handed as it goes.
 async fn hand(receiver: &Receiver, rooms: &dyn Rooms, row: &Row, chat_id: i64) -> Result<(), Fault> {

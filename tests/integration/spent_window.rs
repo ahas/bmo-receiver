@@ -3026,6 +3026,8 @@ async fn a_queued_lifting_is_not_lost_with_the_next_limits_line() {
     .await;
 
     assert_eq!(spent.lines_in(ADMINISTRATOR).await, ["agent-b|rest-begins"], "refused: {refused}");
+    // A refused account's voice stays closed for a span of the real clock, taken here as past.
+    spent.standing.receiver.refused_voices().forget(|_| true);
     lifts_once_after_the_wait(&spent, told).await;
   }
 }
