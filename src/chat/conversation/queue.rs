@@ -580,6 +580,9 @@ impl Conversations {
       };
       let read: Vec<i64> = conv.buffer.iter().map(|message| message.message_id).collect();
 
+      // A leaving asked of an earlier round is none of this one's.
+      conv.leaving = false;
+
       if conv.buffer.is_empty() && conv.instructions.is_empty() {
         let close = !conv.answered && conv.buffer.is_empty() && conv.instructions.is_empty();
 
@@ -678,7 +681,7 @@ impl Conversations {
       self.0.receiver.news().think_rounds(chat_id, false);
     }
 
-    let ended = self.cut_or(&round, ended).await;
+    let ended = self.cut_or(chat_id, &round, ended).await;
     let talked = matches!(
       &ended,
       Err(Failure::Cut {

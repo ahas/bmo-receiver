@@ -188,7 +188,7 @@ that session without the room hearing it.
   of the receiver that the round did not go on through, a round that ended before any send carried the row. A row that is not to be carried is let go: kept
   on the table, settled with the reason it went (`let_go`) and no round — a newer row of its kind replaced it,
   its producer withdrew it, no send could ever take it, a stop asked of its round ended it, a reset cut its agent
-  off, or its failures reached the limit. No send could ever take a row whose agent the agency registers no
+  off, its agent left the room, or its failures reached the limit. No send could ever take a row whose agent the agency registers no
   supervisor of, whose room its agent does not answer, whose room is read-only or archived, or whose agent's account
   has left. An agent the receiver has not woken since it started holds no conversations yet, and that is no reason:
   its row makes them and is handed as any other.

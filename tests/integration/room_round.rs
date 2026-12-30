@@ -2335,3 +2335,70 @@ async fn live_parts_said_while_the_send_works_are_pushed_in_order_once_each_to_b
   round.session.let_go();
   until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
 }
+
+// The agent leaves the room its send is working in: the run is asked to stop, nothing of the room is carried again,
+// another room's waiting words still get their round, and a word said in the room after it comes back is answered
+// (docs/wake.md, 「Who reaches the session」).
+#[tokio::test]
+async fn a_room_left_stops_its_working_round_and_no_other_rooms() {
+  const OTHER: i64 = OWNER + 1;
+  const ELSEWHERE: &str = "words of the other room";
+
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.hear(2, LATER).await;
+  round.enqueue_in(OTHER, 3, ELSEWHERE).await;
+  until("the words waiting in both rooms", || {
+    round.runner.of(AGENT).buffered(OWNER) == [2] && round.runner.of(AGENT).buffered(OTHER) == [3]
+  })
+  .await;
+
+  let row = queue(round.scratch.db(), AGENT, OWNER, "a row of the room left", &Queued::default())
+    .await
+    .unwrap();
+
+  round
+    .runner
+    .of(AGENT)
+    .instruct(OWNER, "a row of the room left".to_owned(), Some(row), None, vec![])
+    .await;
+  round.standing.receiver.runner().unwrap().quit_room(AGENT, OWNER).await;
+  until("the other room's round", || round.runner.idle() && !round.session.working()).await;
+
+  let prompts = round.session.prompts();
+
+  assert_eq!(*round.standing.agency.interrupts.lock().unwrap(), [SESSION]);
+  assert_eq!(prompts.len(), 2, "{prompts:#?}");
+  assert!(prompts[1].contains(ELSEWHERE) && !prompts[1].contains(LATER), "{prompts:#?}");
+  assert_eq!(
+    round
+      .scratch
+      .texts(&format!(r#"SELECT "let_go" FROM "instructions" WHERE "id" = {row}"#))
+      .await,
+    ["left"]
+  );
+
+  round.session.end_as(None);
+  round.hear(4, "words after coming back").await;
+  until("the round after coming back", || round.session.prompts().len() == 3).await;
+}
+
+#[tokio::test]
+async fn leaving_a_waiting_room_drops_its_words_and_stops_no_round() {
+  const OTHER: i64 = OWNER + 1;
+
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.enqueue_in(OTHER, 3, "words of the other room").await;
+  until("the other room's words waiting", || round.runner.of(AGENT).buffered(OTHER) == [3]).await;
+  round.standing.receiver.runner().unwrap().quit_room(AGENT, OTHER).await;
+  round.session.let_go();
+  until("the round's end", || round.runner.idle() && !round.session.working()).await;
+
+  assert!(round.standing.agency.interrupts.lock().unwrap().is_empty());
+  assert_eq!(round.session.prompts().len(), 1);
+}

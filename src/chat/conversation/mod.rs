@@ -117,6 +117,8 @@ struct Conv {
   in_flight: bool,
   // The name of the quiet round working in the room, apart from the pump's own round.
   quiet: Option<String>,
+  // Set while a round standing here is to end as stopped, the agent's account having left the room.
+  leaving: bool,
   took: Took,
   window_until: i64,
   timer: Option<JoinHandle<()>>,
@@ -325,6 +327,7 @@ impl Conv {
       answered: false,
       in_flight: false,
       quiet: None,
+      leaving: false,
       took: Took::default(),
       window_until: 0,
       timer: None,
@@ -443,6 +446,70 @@ impl State {
     }
   }
 
+  // Everything waiting for a round in one room taken out, the words pushes took from it among them; a round standing
+  // there is marked leaving and takes nothing more.
+  fn quit(&mut self, chat_id: i64) -> Quit {
+    self.queue.remove(&chat_id);
+    self.given_back.remove(&chat_id);
+    self.reopening.remove(&chat_id);
+    self.called_windows.remove(&chat_id);
+    self.stalled.remove(&chat_id);
+
+    let delivering = self.drop_deliveries(|room| room == chat_id);
+    let mut quit = Quit {
+      rows: delivering.into_iter().flat_map(|delivery| delivery.rows).collect(),
+      ..Quit::default()
+    };
+
+    for (room, conv) in &mut self.active {
+      let Some(carried) = conv.carried.as_mut() else { continue };
+      let Some(taken) = carried.taken.as_mut() else { continue };
+      let (left, kept): (Vec<Inbound>, Vec<Inbound>) = std::mem::take(&mut taken.messages)
+        .into_iter()
+        .partition(|message| message.chat_id == chat_id);
+
+      taken.messages = kept;
+
+      if *room == chat_id {
+        quit.rows.append(&mut taken.ids);
+        taken.instructions.clear();
+        taken.roads.clear();
+        taken.events.clear();
+      }
+
+      let emptied = taken.messages.is_empty() && taken.instructions.is_empty();
+
+      carried.unread.unwaited(&left);
+
+      if emptied {
+        carried.taken = None;
+      }
+    }
+
+    let Some(conv) = self.active.get_mut(&chat_id) else { return quit };
+
+    conv.buffer.clear();
+    conv.instructions.clear();
+    conv.instruction_roads.clear();
+    conv.instruction_events.clear();
+    quit.rows.append(&mut conv.instruction_ids);
+    conv.urgent = false;
+    conv.took = Took::default();
+
+    if conv.has_round() {
+      conv.leaving = true;
+
+      if let Some(carried) = conv.carried.as_mut() {
+        carried.open = false;
+        quit.session = carried.session.clone();
+      }
+    } else {
+      quit.closed = self.active.remove(&chat_id);
+    }
+
+    quit
+  }
+
   // The words waiting in every conversation of the lane, the working room's first, taken for the lane's working
   // round, whatever their senders and rooms (docs/instruction.md, 「What came in meanwhile」).
   fn meanwhile(&mut self, working: i64) -> Vec<Inbound> {
@@ -526,6 +593,17 @@ impl State {
 
     Some(built)
   }
+}
+
+// What letting a room go leaves to be done with the lock released.
+#[derive(Default)]
+struct Quit {
+  // The rows of the quiet instructions no round is to carry.
+  rows: Vec<i64>,
+  // The session whose run is working on the room's answer.
+  session: Option<String>,
+  // The conversation let go with no round standing in it.
+  closed: Option<Conv>,
 }
 
 /// Every room's queue of an agent's conversations kept gathering until this is dropped.
@@ -789,6 +867,59 @@ impl Conversations {
     }
 
     self.shown_typing(chat_id, false).await;
+  }
+
+  /// The agent's part in one room let go, as its account leaves it (docs/wake.md, 「Who reaches the session」): what
+  /// waits for a round there is dropped, its quiet instructions let go, and a round working there is to end as
+  /// stopped, its run asked to stop without its end being waited for. Every other room is left as it stands.
+  pub async fn quit_room(&self, chat_id: i64) {
+    let quit = self.state().quit(chat_id);
+
+    self.0.pushed.notify_waiters();
+    self.0.receiver.news().drop_queued(chat_id);
+
+    if let Some(session) = quit.session {
+      self.stop_run(chat_id, session);
+    }
+
+    if let Some(mut conv) = quit.closed {
+      if let Some(timer) = conv.timer.take() {
+        timer.abort();
+      }
+
+      self.persist(&conv.held).await;
+    }
+
+    let db = self.0.receiver.db();
+
+    if let Err(why) =
+      super::instructions::let_go(db, &quit.rows, super::instructions::why::LEFT, None).await
+    {
+      eprintln!("chat {chat_id}: the instructions of the room left were not let go: {}", why.detail);
+    }
+
+    self.shown_typing(chat_id, false).await;
+  }
+
+  // Whether the round standing in the room is to end as stopped, the agent having left it.
+  fn leaving(&self, chat_id: i64) -> bool {
+    self.state().active.get(&chat_id).is_some_and(|conv| conv.leaving)
+  }
+
+  // How a round of a room left ends: a failure of its is the stop asked of it, which gives nothing back.
+  fn ended_in<T>(&self, chat_id: i64, ended: Result<T, Failure>) -> Result<T, Failure> {
+    ended.map_err(|why| if self.leaving(chat_id) { Failure::Stopped } else { why })
+  }
+
+  // The session's run asked to stop on a task of its own, so no caller waits on the agency's answer.
+  fn stop_run(&self, chat_id: i64, session: String) {
+    let agency = self.0.receiver.units().agency.clone();
+
+    tokio::spawn(async move {
+      if let Err(why) = agency.interrupt(&session).await {
+        eprintln!("chat {chat_id}: the round of the room left was not stopped yet: {why}");
+      }
+    });
   }
 
   /// Whether a conversation stands in the room.

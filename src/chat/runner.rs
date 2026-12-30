@@ -414,6 +414,14 @@ impl crate::receiver::Runner for Runner {
     })
   }
 
+  fn quit_room<'a>(&'a self, agent: &'a str, chat_id: i64) -> BoxFuture<'a, ()> {
+    Box::pin(async move {
+      for conversations in self.lanes(agent) {
+        conversations.quit_room(chat_id).await;
+      }
+    })
+  }
+
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()> {
     Box::pin(async move {
       self.0.receiver.talk_lanes().forget(chat_id);

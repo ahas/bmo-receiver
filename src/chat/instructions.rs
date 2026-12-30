@@ -501,6 +501,7 @@ pub mod why {
   pub const UNREACHABLE: &str = "unreachable";
   pub const STOPPED: &str = "stopped";
   pub const RESET: &str = "reset";
+  pub const LEFT: &str = "left";
   pub const FAILED: &str = "failed";
 }
 

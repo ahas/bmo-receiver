@@ -12,8 +12,8 @@ use bmo_receiver::store::migration::{
   MESSAGE_READER, MIXED_LINES, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS, QUOTED_PASSAGE,
   READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES,
   ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED,
-  SUPERVISOR_PROGRAMS, TAKEN_BACK_LINES, TALK_REVIEWS, TALKS_BY_SUPERVISOR, UNDELIVERED, UNDELIVERED_FILES,
-  UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
+  SUPERVISOR_PROGRAMS, SUPERVISOR_STANDINGS, TAKEN_BACK_LINES, TALK_REVIEWS, TALKS_BY_SUPERVISOR,
+  UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
 };
 use bmo_receiver::store::{one, settings};
 use sea_orm::ConnectionTrait;
@@ -32,7 +32,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 82] = [
+const MADE: [&str; 83] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -113,6 +113,7 @@ const MADE: [&str; 82] = [
   "settings",
   "spoken_line_words",
   "spoken_word_times",
+  "supervisor_standings",
   "unlisted_rooms",
   "voice_links",
 ];
@@ -195,6 +196,41 @@ async fn a_room_starts_with_its_avatar_switch_on_only_where_agents_spoke_in_a_pe
       .texts(r#"SELECT "chat_id"::text || ' ' || "avatar"::text FROM "avatar_rooms""#)
       .await,
     ["-1 true"]
+  );
+}
+
+// The record of where supervisors stand starts from the lines they last said in an account of their own or of the
+// service's, so one that last spoke in a person's account is not taken to have stood there (docs/wake.md, 「Who
+// reaches the session」).
+#[tokio::test]
+async fn a_supervisor_stands_where_its_newest_line_went_out_in_an_account_of_its_own() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before = Migrator::migrations()
+    .iter()
+    .position(|step| step.name() == SUPERVISOR_STANDINGS)
+    .unwrap() as u32
+    - 1;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  database
+    .run(
+      r#"INSERT INTO "messages" ("chat_id", "message_id", "sender_name", "sent_at", "text", "via", "agent_name", "voice")
+         VALUES (-1, 1, 'a', 1, 't', 'road-a', 'agent-a', 'human-avatar'),
+                (-1, 2, 'a', 2, 't', 'road-a', 'agent-a', 'own-account'),
+                (-2, 1, 'a', 1, 't', 'road-a', 'agent-a', 'bot-account'),
+                (-2, 2, 'a', 2, 't', 'road-a', 'agent-a', 'human-avatar'),
+                (-3, 1, 'a', 1, 't', 'road-a', NULL, 'bot-account')"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(r#"SELECT "chat_id"::text || ' ' || "stood_at"::text FROM "supervisor_standings""#)
+      .await,
+    ["-1 2"]
   );
 }
 
@@ -521,7 +557,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 56] = [
+const VERSIONS: [&str; 57] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -578,6 +614,7 @@ const VERSIONS: [&str; 56] = [
   GROUP_TALK_LINES,
   GROUP_TALK_DOORS,
   GROUP_TALK_ROOMS,
+  SUPERVISOR_STANDINGS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -626,7 +663,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 55);
+  assert_eq!(migrate(db).await.unwrap(), 56);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -691,6 +728,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/group_talk_lines.sql"),
     include_str!("../../src/store/migration/group_talk_doors.sql"),
     include_str!("../../src/store/migration/group_talk_rooms.sql"),
+    include_str!("../../src/store/migration/supervisor_standings.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }

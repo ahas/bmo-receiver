@@ -659,6 +659,7 @@ pub(super) async fn remove(
     r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#,
     r#"DELETE FROM "room_supervisors_off" WHERE "supervisor" = $1"#,
     r#"DELETE FROM "room_windows" WHERE "agent" = $1"#,
+    r#"DELETE FROM "supervisor_standings" WHERE "supervisor" = $1"#,
     r#"DELETE FROM "answer_watches" WHERE "agent" = $1"#,
   ] {
     run(receiver.db(), statement, vec![name.clone().into()]).await.map_err(store)?;

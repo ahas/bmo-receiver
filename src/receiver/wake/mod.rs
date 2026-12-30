@@ -18,7 +18,7 @@ use futures_util::future::BoxFuture;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::wake::WAKE;
 
-use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows};
+use super::{How, Inbound, NotReceived, Receiver, Room, Wake, rows, standings};
 use crate::answer_watches;
 use crate::chat::shape::line_sender;
 use crate::listings::Asked;
@@ -377,7 +377,8 @@ async fn called_own(
   own_of(receiver, inbound, agents, basis.text, &user).await
 }
 
-// The supervisor `user` owns, where the words call it, the room does not name it and the user is a member there.
+// The supervisor `user` owns, where the words call it, the room does not name it, it is not gone from the room and
+// the user is a member there.
 async fn own_of(
   receiver: &Receiver,
   inbound: &Inbound,
@@ -390,6 +391,15 @@ async fn own_of(
   };
 
   if agents.iter().any(|agent| agent.name == own.name) || !own.called_by(text) {
+    return Ok(None);
+  }
+
+  if let Some(Road::Service(service)) = receiver.roads().own(inbound.chat_id).await?
+    && standings::gone(receiver.db(), inbound.chat_id, &service)
+      .await
+      .map_err(NotReceived::Store)?
+      .contains(&own.name)
+  {
     return Ok(None);
   }
 

@@ -11,11 +11,11 @@ use std::sync::Arc;
 
 use bmo_chat_client::MessageFile;
 use bmo_receiver::answer_watches::{self, Opening};
-use bmo_receiver::chat::health;
+use bmo_receiver::chat::{health, reply};
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::rows;
 use bmo_receiver::receiver::wake::agents;
 use bmo_receiver::receiver::{Context, Inbound, Room};
+use bmo_receiver::receiver::{rows, standings};
 use receiver_ports::agency::{Rest, RestKind};
 use receiver_ports::job::{Chosen, Moved, OpenQuestion, Talked};
 use receiver_ports::web::UserNode;
@@ -1372,4 +1372,60 @@ async fn a_supervisors_own_account_answers_its_one_to_one_alone_and_the_default_
 
   assert_eq!(standing.taken.handed().iter().map(|handed| handed.chat_id).collect::<Vec<_>>(), [own]);
   assert_eq!(answerers.len(), 1, "the default answerer answers the service's own one-to-one as ever");
+}
+
+// A supervisor gone from a room answers it no more, though the service still lists its account and its owner calls
+// it by name, until the room names it again; it then answers in its owner's account (docs/wake.md, 「Who reaches
+// the session」).
+#[tokio::test]
+async fn a_supervisor_gone_from_a_room_is_woken_there_only_once_named_again_in_its_owners_account() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let (room_id, account, member) = (-180, 7_070, 9_418);
+  let listed = bmo_chat_client::ChatMember {
+    person: Some(account),
+    name: String::new(),
+    status_message: None,
+  };
+  let chat = Arc::new(StandInChat::new("road-a").holding(&[room_id]).membering(room_id, vec![listed]));
+
+  chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
+
+  let standing = woken(standing(scratch.db(), DataRoot::new(data.path()), vec![chat]));
+  let mut agent = owned_by(registration("agent-b", "Agent B", vec!["agent-b"], None), 86);
+
+  agent
+    .row
+    .insert("accounts".to_owned(), json!([{ "service": "road-a", "number": account.to_string() }]));
+  standing
+    .agency
+    .registering(vec![registration(AGENT, "Agent A", vec![ADDRESS], None), agent]);
+  standing.web.linking(member, "86".to_owned());
+  rows::allow_chat(scratch.db(), room_id).await.unwrap();
+  bmo_receiver::roads::avatar::set(scratch.db(), room_id, true, 0).await.unwrap();
+  standings::record_left(scratch.db(), room_id, "agent-b", "road-a", true, 1)
+    .await
+    .unwrap();
+
+  let answering = async || {
+    let (answerers, _) = agents::room_designated(&standing.receiver, room_id, room(), WAKE).await.unwrap();
+
+    answerers.into_iter().map(|one| one.name).collect::<Vec<_>>()
+  };
+
+  assert!(answering().await.is_empty());
+  standing
+    .receiver
+    .message(&inbound(room_id, 1, member, "agent-b, sum this up"), &Context::default(), room())
+    .await
+    .unwrap();
+  assert!(standing.taken.handed().is_empty(), "{:?}", standing.taken.handed());
+
+  rows::add_supervisor(scratch.db(), room_id, "agent-b").await.unwrap();
+
+  assert_eq!(answering().await, ["agent-b"]);
+  assert_eq!(
+    reply::speaking(&standing.receiver, "road-a", "agent-b", room_id, WAKE).await.unwrap(),
+    reply::Speaking::Owners(86)
+  );
 }

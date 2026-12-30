@@ -20,7 +20,7 @@ use super::asked;
 use crate::accounts::Privacy;
 use crate::kept::Kept;
 use crate::listings::{Asked, Holds, Read};
-use crate::receiver::{NotReceived, Receiver, Room};
+use crate::receiver::{NotReceived, Receiver, Room, standings};
 use crate::roads::{RecordPrivacy, RecordPrivate, SendingAccount};
 use crate::{all, now_ms, one, run};
 
@@ -878,8 +878,9 @@ pub fn numbers_of(members: &bmo_chat_client::ChatMembers) -> Vec<i64> {
 }
 
 /// Whether an agent's own account stands in a room on the service under `service`: none, with no member list read,
-/// where the agent holds no account on that service; else whether one of its accounts is among the members the
-/// service lists (docs/wake.md, 「Who reaches the session」). To a receiver reading strictly, members the service
+/// where the agent holds no account on that service; else not where it is recorded as gone from the room, and
+/// otherwise whether one of its accounts is among the members the service lists (docs/wake.md, 「Who reaches the
+/// session」). To a receiver reading strictly, members the service
 /// did not list are an error.
 pub async fn account_in_room(
   receiver: &Receiver,
@@ -894,6 +895,10 @@ pub async fn account_in_room(
 
   if !designated.holds_on(service) {
     return Ok(None);
+  }
+
+  if gone_from(receiver, chat_id, service).await?.iter().any(|name| name == agent) {
+    return Ok(Some(false));
   }
 
   let members = if receiver.roads().is_strict() {
@@ -978,8 +983,10 @@ async fn accounts_in(
     return Ok(Accounted::default());
   };
   let service_own = facts.identity.filter(|_| facts.one_to_one());
+  let gone = gone_from(receiver, chat_id, &service).await?;
   let callable = awake
     .iter()
+    .filter(|agent| !gone.contains(&agent.name))
     .filter(|agent| agent.bound_room.is_none())
     .filter(|agent| !service_own.is_some_and(|identity| agent.holds(&service, identity)));
 
@@ -996,6 +1003,11 @@ async fn accounts_in(
         .collect(),
     },
   })
+}
+
+// The supervisors recorded as gone from a room on the service under `service`, whose accounts stand there for nothing.
+async fn gone_from(receiver: &Receiver, chat_id: i64, service: &str) -> Result<Vec<String>, String> {
+  standings::gone(receiver.db(), chat_id, service).await.map_err(|why| why.detail)
 }
 
 // The numbers of the members the service under `key` lists of a room, none within where it has not answered who

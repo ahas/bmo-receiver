@@ -291,6 +291,18 @@ impl Follower {
         .brought_in
   }
 
+  /// Whether the send is to end as stopped, the agent having left its room.
+  pub fn leaving(&self) -> bool {
+    self.conversations.leaving(self.chat_id)
+  }
+
+  /// The run carrying the round asked to stop, where the agent has left the room and a run is named.
+  pub fn stop_if_left(&self) {
+    if let Some((session, _)) = self.run().filter(|_| self.leaving()) {
+      self.conversations.stop_run(self.chat_id, session);
+    }
+  }
+
   /// The session and run carrying the round, where one is named.
   pub fn run(&self) -> Option<(String, String)> {
     self.run.lock().unwrap_or_else(PoisonError::into_inner).clone()
@@ -323,6 +335,9 @@ impl Follower {
 
       own
     };
+
+    // The agent left the room before the run had a name to be stopped by.
+    self.stop_if_left();
 
     self
       .recorded(|kept| {

@@ -1248,8 +1248,14 @@ pub async fn speaking(
     .and_then(|room| room.identity);
 
   let avatar_on = receiver.roads().avatar_on(chat_id).await;
+  // One gone from the room holds neither the service's voice nor its own there.
+  let gone = crate::receiver::standings::gone(receiver.db(), chat_id, key)
+    .await
+    .map_err(|why| why.detail)?
+    .iter()
+    .any(|name| name == agent);
 
-  if identity.is_some_and(|identity| designated.holds(key, identity)) {
+  if !gone && identity.is_some_and(|identity| designated.holds(key, identity)) {
     return Ok(match added::reading_voice(receiver.roads(), key, chat_id).await? {
       Some(ChatVoice::HumanAvatar) if !avatar_on => Speaking::Voiceless(Voiceless::AvatarOff),
       voice => Speaking::Service(voice),

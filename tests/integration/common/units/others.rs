@@ -249,6 +249,10 @@ impl Runner for Taken {
     })
   }
 
+  fn quit_room<'a>(&'a self, _agent: &'a str, _chat_id: i64) -> BoxFuture<'a, ()> {
+    Box::pin(async {})
+  }
+
   fn forget(&self, _chat_id: i64) -> BoxFuture<'_, ()> {
     Box::pin(async {})
   }

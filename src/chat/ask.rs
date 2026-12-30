@@ -700,7 +700,7 @@ impl Carry {
     let mut carried = self.carried(asking, held, follower, &mut refused, &mut reached).await;
 
     // The talk's kept session is started again and the send made once more on what the start answers.
-    if let Some(room) = Lane::of_key(&held.lane).live_room().filter(|_| refused) {
+    if let Some(room) = Lane::of_key(&held.lane).live_room().filter(|_| refused && !follower.leaving()) {
       self.receiver.talk_lanes().forget_session(room, &agent_of(&held.lane));
       carried = self.carried(asking, held, follower, &mut false, &mut reached).await;
     }
@@ -908,6 +908,10 @@ impl Carry {
               )));
             }
             Step::Unnamed => {
+              if follower.leaving() {
+                return Err(Failure::Stopped);
+              }
+
               if sent_done && let Some(send) = send.clone() {
                 println!("session {}: its send was never named, so it is sent again under its key", session.id);
 
@@ -945,6 +949,10 @@ impl Carry {
 
               if early.take().is_none() {
                 other_run_ended(&mut followed).await?;
+              }
+
+              if follower.leaving() {
+                return Err(Failure::Stopped);
               }
 
               let past = followed.mark().or(mark);
@@ -1017,6 +1025,8 @@ impl Carry {
           false
         }
         _ = look.tick() => {
+          follower.stop_if_left();
+
           match followed.run() {
             Some(_) if pushing.is_none() => {
               pushing = Some(counted_push(receiver, agency.as_ref(), &session.id, follower));

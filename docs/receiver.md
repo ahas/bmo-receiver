@@ -532,6 +532,12 @@ same judgement of what a try came to.
   picture it sets or lets go is judged by no one's standing. The acts that name who asks them, `by` for a lock, a
   removal, a member's rights or a member's mute, and a message's delete, which a person makes, are not its.
 
+## A supervisor gone from a room
+
+A supervisor recorded as gone from a room on its chat service speaks there in neither the service's voice nor its
+own account; a send of its goes only in its owner's account, where the room's avatar switch is on (`docs/wake.md`,
+「Who reaches the session」).
+
 ## A room's avatar switch
 
 - **A room's avatar switch says whether an agent's words may go out in a person's own messenger account there,**

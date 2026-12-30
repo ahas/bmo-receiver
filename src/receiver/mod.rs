@@ -31,6 +31,7 @@ pub mod resends;
 pub mod rows;
 pub mod senders;
 pub mod speech;
+pub mod standings;
 pub mod unnamed_rows;
 pub mod wake;
 pub mod word_times;
@@ -354,6 +355,9 @@ pub trait Runner: Send + Sync {
     opens_window: bool,
     window_only: bool,
   ) -> BoxFuture<'a, bool>;
+
+  /// The agent's part in one room let go on each of its lanes, a round working there asked to stop.
+  fn quit_room<'a>(&'a self, agent: &'a str, chat_id: i64) -> BoxFuture<'a, ()>;
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 

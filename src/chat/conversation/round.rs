@@ -94,9 +94,19 @@ impl Conversations {
   // 「Quiet instruction」): the agency answering nothing, holding no record or no end of the round, or cutting it
   // with no end it kept is a cut by the agency, and a failure the agency answered while the rest closes the agent's
   // road is a cut by the rest. Neither counts, and the round is continued rather than ordered.
-  pub(super) async fn cut_or(&self, round: &str, ended: Result<(), Failure>) -> Result<(), Failure> {
+  pub(super) async fn cut_or(
+    &self,
+    chat_id: i64,
+    round: &str,
+    ended: Result<(), Failure>,
+  ) -> Result<(), Failure> {
     // Forgotten however the round ended, so a later stop of a person's is never read as a talk's.
     let talked = self.0.receiver.talk_pauses().take(round);
+
+    // A round of a room left is stopped whatever it failed with, and is neither continued nor cut.
+    if self.leaving(chat_id) {
+      return self.ended_in(chat_id, ended);
+    }
 
     match ended {
       Err(Failure::Stopped) if talked => Err(Failure::Cut {
@@ -438,7 +448,11 @@ impl Conversations {
     let mut log = crate::chat::round_log::Log::new(&receiver, round, chat_id, self.agent());
 
     let voiced = self.voiced_in_talk(chat_id);
-    let asked = self.0.carrying.carry(&asking, &held, &follower).await;
+    let asked = match follower.leaving() {
+      true => Err(Failure::Stopped),
+      false => self.0.carrying.carry(&asking, &held, &follower).await,
+    };
+    let asked = self.ended_in(chat_id, asked);
     let carried = follower.finish();
 
     if self.answers_talk(chat_id) {
@@ -761,6 +775,7 @@ impl Conversations {
 
         if !conv.in_flight {
           conv.said = false;
+          conv.leaving = false;
         }
 
         conv.quiet = Some(round.clone());
@@ -803,7 +818,11 @@ impl Conversations {
   ) -> Result<Reply, Failure> {
     let chat_id = asking.chat_id;
     let follower = Follower::new(self, chat_id);
-    let asked = rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower)).await;
+    let asked = match follower.leaving() {
+      true => Err(Failure::Stopped),
+      false => rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower)).await,
+    };
+    let asked = self.ended_in(chat_id, asked);
     let carried = follower.finish();
 
     if let Some(carried) = carried {

@@ -33,6 +33,13 @@ its rounds.
   the owner's (`docs/receiver.md`, 「A room's chat providers」). Once a listing has stood and its asks have then gone
   on bringing nothing across `listing_stale_seconds`, the record answers nothing either, and the room stays shut
   until a listing comes in.
+- **A supervisor recorded as gone from a room stands in it for nothing.** The record (`supervisor_standings`) is
+  one of the room, the supervisor and a chat service, and is read on the room's own service: the supervisor's
+  account there calls it into nothing, it holds neither the service's voice nor its own, and its owner's call by
+  name does not bring it in. A room that names it again is answered by it in its owner's account where the room's
+  avatar switch is on. Letting a room go in a supervisor's conversations drops what waits for a round there and
+  lets its quiet instructions go; a round working there has its run asked to stop and ends as stopped, and no
+  other room is touched.
 - **In a one-to-one, a supervisor's own account is the room's alone.** A person's private chat with a supervisor's
   own account holds that account, and its supervisor answers the room alone, as a user's own private chat is
   answered; the room is listened to as the room list's rooms are, since starting it called that supervisor. The
