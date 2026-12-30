@@ -376,6 +376,11 @@ impl StandInSession {
     self
   }
 
+  /// Sends into the sessions `failing_at` named answer as any other from now on.
+  pub fn mended(&self) {
+    *self.failing_at.lock().unwrap() = None;
+  }
+
   /// The session and the prompt of every send, in order.
   pub fn carried(&self) -> Vec<(String, String)> {
     self

@@ -1,6 +1,7 @@
 //! How a room's words are gathered, delivered and pumped into its rounds.
 
 use super::*;
+use crate::chat::talk_lane::{self, Next};
 use crate::chat::talk_report::{self, Sending};
 use crate::receiver::wake::rest;
 
@@ -426,8 +427,8 @@ impl Conversations {
     }
   }
 
-  // A round of a talk's lane that failed: the lane tries once more on a session opened afresh, and the working lane
-  // takes the talk and its words after that.
+  // A round of a talk's lane that failed: the lane keeps the words and tries again on a session opened afresh,
+  // until the talk is the working lane's to take.
   async fn talk_failed(&self, chat_id: i64, record: &Record, why: &str) {
     eprintln!("chat {chat_id}: the talk's round failed: {why}");
 
@@ -444,27 +445,52 @@ impl Conversations {
 
     let receiver = self.receiver();
 
-    if receiver.talk_lanes().failed(chat_id, self.agent()) == Some(true) {
-      if let Err(why) = receiver.units().agency.end(self.lane()).await {
-        eprintln!("chat {chat_id}: the failed talk's session was not ended: {why}");
-      }
+    match receiver.talk_lanes().failed(chat_id, self.agent(), !words.is_empty()) {
+      Some(Next::Retry {
+        talk,
+        failures,
+        wait,
+      }) => {
+        if let Err(why) = receiver.units().agency.end(self.lane()).await {
+          eprintln!("chat {chat_id}: the failed talk's session was not ended: {why}");
+        }
 
-      if words.is_empty() {
-        self
-          .instruct(chat_id, CHAT_ROUND.live_lane.opening.clone(), None, None, Vec::new())
-          .await;
-      }
+        self.keep_for_retry(chat_id, words);
 
-      for (word, room) in words {
-        self.enqueue(word, room, false).await;
-      }
-    } else if let Some(runner) = receiver.runner() {
-      // With words to hand on, the end of the round that reads them decides the held lines.
-      if words.is_empty() {
-        self.keep_held(chat_id);
-      }
+        if wait {
+          self.keep_held(chat_id);
+        }
 
-      runner.hand_to(self.agent(), chat_id, words).await;
+        talk_lane::retry(&receiver, chat_id, self.agent(), talk, failures, wait).await;
+      }
+      Some(Next::Working) | None => {
+        let Some(runner) = receiver.runner() else { return };
+
+        // With words to hand on, the end of the round that reads them decides the held lines.
+        if words.is_empty() {
+          self.keep_held(chat_id);
+        }
+
+        runner.hand_to(self.agent(), chat_id, words).await;
+      }
+    }
+  }
+
+  // The words a failed round of a talk held, kept for the lane's next round, which takes them all at once.
+  fn keep_for_retry(&self, chat_id: i64, words: Vec<(Inbound, Room)>) {
+    let Some(&(_, room)) = words.first() else { return };
+    let back = GivenBack {
+      words: words.into_iter().map(|(word, _)| word).collect(),
+      room,
+      times: 0,
+    };
+    let mut state = self.state();
+
+    match state.active.get_mut(&chat_id) {
+      Some(conv) => conv.take_back(back),
+      None => {
+        state.given_back.insert(chat_id, back);
+      }
     }
   }
 
@@ -507,6 +533,11 @@ impl Conversations {
   }
 
   async fn pump(&self, chat_id: i64) {
+    // A talk waiting to be tried again keeps what comes for the try.
+    if self.live_room() == Some(chat_id) && self.0.receiver.talk_lanes().retrying(chat_id, self.agent()) {
+      return;
+    }
+
     // Words that arrive while the agent's session is replaced wait for the fresh session; the room is told so once
     // (docs/unified-bmo.md, 「Replacing the session」).
     if self.0.receiver.replacing_untold(self.lane(), chat_id) {

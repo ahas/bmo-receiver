@@ -65,6 +65,9 @@ pub struct Follower {
   pub(super) slot: u64,
   told: Mutex<Told>,
   offered: Mutex<Option<Offered>>,
+  // What the send holds while its talk's session is opened, none once the program is at work or for any other
+  // send.
+  gathering: Mutex<Option<String>>,
   // How far what was said elsewhere has been put into the send.
   elsewhere: Mutex<Option<elsewhere::Told>>,
   // The `[work]` lines the send opened with.
@@ -85,6 +88,7 @@ impl Follower {
       slot: FOLLOWERS.fetch_add(1, Ordering::Relaxed),
       told: Mutex::new(Told::default()),
       offered: Mutex::new(None),
+      gathering: Mutex::new(None),
       elsewhere: Mutex::new(None),
       work: Mutex::new(None),
       run: Mutex::new(None),
@@ -117,6 +121,15 @@ impl Follower {
     }
 
     self.conversations.keep_round(self.chat_id).await;
+  }
+
+  /// The send of `prompt` opens a talk's session, so what is pushed until its program works is read with it.
+  pub(super) fn gathering(&self, prompt: &str) {
+    *self.gathered() = Some(prompt.to_owned());
+  }
+
+  fn gathered(&self) -> MutexGuard<'_, Option<String>> {
+    self.gathering.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
   /// The session the round's send goes on, recorded before any run of it is named.
@@ -203,7 +216,9 @@ impl Follower {
       }
     }
 
+    let gathered = self.gathered().clone();
     let built = crate::chat::mid_round::paragraph(&Push {
+      said: gathered.as_deref().unwrap_or_default(),
       receiver: &conversations.0.receiver,
       agent: conversations.agent(),
       messages: &messages,
@@ -231,6 +246,12 @@ impl Follower {
           told
         });
         let words = paragraph.text.clone();
+
+        if let Some(said) = self.gathered().as_mut() {
+          said.push('\n');
+          said.push_str(&words);
+        }
+
         let answers = messages.iter().map(|message| message.message_id).collect();
 
         // Told before the words go out, so no screen reads this room's picture once they are in it.
@@ -395,6 +416,8 @@ impl Follower {
   /// has been seen to take them (docs/messages.md, 「Read counts」): taken out of the round here, so no later look
   /// marks them again.
   pub async fn mark_handed(&self) {
+    *self.gathered() = None;
+
     let marks = {
       let mut state = self.conversations.state();
 

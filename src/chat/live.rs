@@ -1086,13 +1086,16 @@ pub async fn answer_first(
       line_of(receiver.db(), message.chat_id, message.message_id).await?
       && (!more || receiver.group_talks().seats(message.chat_id, agent))
     {
-      if let Some(line) = crate::group_talk::turn_line(receiver, message.chat_id, agent) {
-        return Ok(Some(line));
-      }
+      let turn = crate::group_talk::turn_line(receiver, message.chat_id, agent).unwrap_or_else(|| {
+        let talk = receiver.live_talks().talk_in(message.chat_id, agent);
 
-      let talk = receiver.live_talks().talk_in(message.chat_id, agent);
+        asked_of(talk.as_deref())
+      });
 
-      return Ok(Some(asked_of(talk.as_deref())));
+      return Ok(Some(match receiver.talk_lanes().missed(message.chat_id, agent) {
+        true => format!("{turn}\n{}", CHAT_ROUND.live_lane.missed),
+        false => turn,
+      }));
     }
   }
 

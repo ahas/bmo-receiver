@@ -49,6 +49,7 @@ pub struct LiveLane {
   /// The publisher the working session's rows of a talk are kept under.
   pub tag: String,
   pub opening: String,
+  pub missed: String,
   /// What a talk's session is told where nobody has spoken after a part told with more to come.
   pub rested: String,
   /// The line under a part said to its end, asking for a short answer before anything else.
@@ -485,6 +486,7 @@ pub struct GroupLane {
   pub far_seats_most: usize,
   pub far_name_most: usize,
   pub ticket_ms: i64,
+  pub retry_ms: u64,
   pub follow_ms: i64,
   pub ask_ms: u64,
   pub intro: String,

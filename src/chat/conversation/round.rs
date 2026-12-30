@@ -352,6 +352,11 @@ impl Conversations {
 
     let follower = Follower::new(self, chat_id);
 
+    // What comes while a talk's session is opened goes into its first send, under the one turn line it has.
+    if talking && instructions.contains(&CHAT_ROUND.live_lane.opening) {
+      follower.gathering(&prompt);
+    }
+
     follower.heard(composed.elsewhere.clone());
     follower.worked(composed.work.clone());
 
@@ -554,6 +559,12 @@ impl Conversations {
     if talking {
       receiver.talk_lanes().told(chat_id, self.agent());
       crate::group_talk::told(&receiver, chat_id, self.agent()).await;
+    }
+
+    if self.answers_talk(chat_id) {
+      let words = !record.took.is_empty() || !pushed.is_empty();
+
+      receiver.talk_lanes().answered(chat_id, self.agent(), words);
     }
 
     // The session answered what the round took, whether or not it was ever seen to take it.

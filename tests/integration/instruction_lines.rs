@@ -174,6 +174,7 @@ async fn words_pushed_into_a_working_send_are_plain_lines_in_the_order_they_arri
   let messages = [message(1, at - 60_000, "before the row"), message(2, at + 60_000, "after the row")];
   let instructions = ["#7 done".to_owned()];
   let made = paragraph(&Push {
+    said: "",
     receiver: &standing.receiver,
     agent: AGENT,
     messages: &messages,

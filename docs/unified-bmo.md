@@ -464,8 +464,9 @@ at those moments and tells the brain of a fold it asks of the session itself.
 - **Two lanes stand in one room, so a call names its session,** and a round's permissions are read by it.
 - **The talk's lane takes no replacement, handoff, forced reset or cache warming.** A talk left by its web is held
   for the grace time, or longer where its connection was lost, a silent one gives the room back after the idle time
-  (`policy/chat-round.toml`, `live_lane`), and a talk's session that fails twice leaves the talk to the working
-  lane.
+  (`policy/chat-round.toml`, `live_lane`), and a talk's session that fails twice in a row leaves the talk of one
+  to the working lane.
+- **A failed round keeps its words for the next try** (`docs/messages.md`, 「A talk session that cannot answer」).
 
 ## A room with a program of its own
 

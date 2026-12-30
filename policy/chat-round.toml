@@ -350,7 +350,9 @@ opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 # What a talk's end waits on the round working in its lane before it goes on anyway.
 round_wait_ms = 600000
 tag = "live-talk"
-opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
+opening = "[live-talk] A live talk has opened in this room. Where words of his follow, answer them once; where none do, say nothing now: answer with the one word ready and wait for what he says."
+# Under the turn line, where words came while the talk's session could not answer.
+missed = "[live-talk] These came while you could not answer: answer them once, for how things stand now."
 rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it."
 # The last line under a part said to its end, as a round or a working send is handed it.
 answer_first = "[live-talk] His turn is over. Answer directly without deliberating."
@@ -421,6 +423,8 @@ work_handed = "[work] asked in this talk, not finished: {asked}"
 
 # A talk of several in one room: several people and supervisors, each line kept once.
 [group_lane]
+# How long a seat whose session failed twice waits before each further try.
+retry_ms = 30000
 # How soon after either last spoke a line naming nobody still goes to the supervisor the speaker was talking with.
 follow_ms = 30000
 # How long nobody must speak on before words to nobody in particular are put to one supervisor.

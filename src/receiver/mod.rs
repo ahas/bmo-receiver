@@ -648,6 +648,7 @@ pub struct Receiver {
   // The talks of several, and how long words to nobody wait for someone to speak on.
   group_talks: crate::group_talk::Groups,
   ask_wait: Duration,
+  talk_retry: Duration,
   // How long a frame of a supervisor's voice takes to be said.
   sound_pace: Duration,
   // The talks answered apart, and how long one is held for a reconnect and may hear nothing.
@@ -857,6 +858,7 @@ impl Receiver {
       talk_lanes: Default::default(),
       group_talks: Default::default(),
       ask_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.group_lane.ask_ms),
+      talk_retry: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.group_lane.retry_ms),
       sound_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.group_lane.frame_ms),
       note_wait: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.situation.renew_wait_ms),
       talk_away: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.live_lane.away_ms),
@@ -1196,6 +1198,17 @@ impl Receiver {
   pub fn asking_after(mut self, wait: Duration) -> Self {
     self.ask_wait = wait;
     self
+  }
+
+  /// The same receiver, waiting `wait` between the tries of a talk's failed session rather than the policy's.
+  pub fn retrying_talks_after(mut self, wait: Duration) -> Self {
+    self.talk_retry = wait;
+    self
+  }
+
+  /// How long a talk's failed session waits before its next try.
+  pub fn talk_retry_wait(&self) -> Duration {
+    self.talk_retry
   }
 
   /// How long words to nobody wait for someone to speak on.

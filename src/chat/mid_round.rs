@@ -16,6 +16,9 @@ pub struct Push<'a> {
   pub instructions: &'a [String],
   /// The rows the instructions came as, in the same order.
   pub instruction_ids: &'a [i64],
+  /// What the send already holds, whose closing lines of a talk the paragraph does not say again; empty for a send
+  /// whose program is at work.
+  pub said: &'a str,
 }
 
 /// The paragraph a push goes in as, and the instructions as the session reads them.
@@ -33,7 +36,11 @@ pub async fn paragraph(push: &Push<'_>) -> Result<Paragraph, Fault> {
       .await?;
 
   lines.extend(watch_lines(push.receiver, push.agent, push.messages).await?);
-  lines.extend(super::live::answer_first(push.receiver, push.agent, push.messages).await?);
+  if let Some(closing) = super::live::answer_first(push.receiver, push.agent, push.messages).await? {
+    let new = closing.lines().filter(|line| !push.said.contains(line));
+
+    lines.extend(new.map(str::to_owned));
+  }
 
   Ok(Paragraph {
     text: lines.join("\n"),

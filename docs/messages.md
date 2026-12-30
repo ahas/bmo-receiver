@@ -445,6 +445,18 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **The talk survives a restart** and ends once no person with an account sits in it, or nothing is heard of any
   for as long as a quiet talk of one is held.
 
+### A talk session that cannot answer
+
+- **A failed round of a talk's lane keeps its words,** and the lane opens the talk's session again: at once after
+  the first failure. A talk of one is the working lane's after two failures in a row; a seat in a talk of several
+  stays on its own lane and tries again every `retry_ms` (`policy/chat-round.toml`, `group_lane`) while its talk
+  stands, opening no round meanwhile.
+- **What it could not take is answered at once,** in one send: under the turn line stands a line saying the words
+  came while it could not answer (`live_lane.missed`). A call not yet answered is not made less by a chance to
+  speak offered after it.
+- **What comes while a talk's session is opened goes into its first send** (the agency's `docs/agent-control.md`),
+  and the paragraphs pushed meanwhile say the turn line once.
+
 ## Where the work stands
 
 An agent's items are read off bmo-job (those carrying its `ordered-by` label) and joined to the agency's jobs by

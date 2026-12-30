@@ -76,6 +76,7 @@ async fn a_watched_senders_words_bring_the_watch_once_and_nobody_elses_do() {
   assert!(watch_lines(&receiver, "agent-b", &batch).await.unwrap().is_empty());
 
   let pushed = paragraph(&Push {
+    said: "",
     receiver: &receiver,
     agent: AGENT,
     messages: &batch,

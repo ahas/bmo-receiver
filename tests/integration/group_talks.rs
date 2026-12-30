@@ -68,6 +68,18 @@ async fn talk_kept(ask: Duration, grace: Duration, idle: Duration) -> Talk {
 }
 
 pub async fn talk_away(ask: Duration, away: Duration, grace: Duration, idle: Duration) -> Talk {
+  talk_on(ask, away, grace, idle, NEVER, StandInSession::new(AGENT, "ready")).await
+}
+
+// `retry` is the wait between the tries of a failed talk session, `session` the one the talk is carried on.
+async fn talk_on(
+  ask: Duration,
+  away: Duration,
+  grace: Duration,
+  idle: Duration,
+  retry: Duration,
+  session: StandInSession,
+) -> Talk {
   let scratch = Scratch::new().await;
 
   crate::integration::common::session::no_stages(scratch.db()).await;
@@ -81,10 +93,11 @@ pub async fn talk_away(ask: Duration, away: Duration, grace: Duration, idle: Dur
     .receiver
     .keeping_talks_for(grace, idle)
     .keeping_lost_talks_for(away)
-    .asking_after(ask);
+    .asking_after(ask)
+    .retrying_talks_after(retry);
 
   let receiver = standing.receiver.clone();
-  let session = Arc::new(StandInSession::new(AGENT, "ready"));
+  let session = Arc::new(session);
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
   let supervisors =
     [(AGENT, "Ari", OWNERS_ACCOUNT), (OTHER, "Ben", GUEST)].map(|(name, label, account)| {
@@ -716,4 +729,125 @@ async fn one_who_came_back_or_was_waited_for_in_vain_holds_the_talk_no_longer() 
   until("the wait given up", || !receiver.group_talks().may_come_back(ROOM)).await;
   gave_up.unseat(&mine, &mine["seat"], chosen(OWNERS_ACCOUNT)).await;
   assert!(!receiver.group_talks().stands(ROOM));
+}
+
+const CALLS: [&str; 3] = ["Ari, are you there", "Ari, can you hear me", "Ari, answer me please"];
+const TURN: &str = "If put to you or to a supervisor";
+const MISSED: &str = "These came while you could not answer";
+const OPENING: &str = "A live talk has opened";
+
+impl Talk {
+  // The room left to one supervisor, so every talk send is its.
+  async fn of_one_supervisor(self) -> Self {
+    let other = r#"DELETE FROM "room_supervisors" WHERE "supervisor" = $1"#;
+
+    self.scratch.run(other, vec![OTHER.into()]).await;
+    self
+  }
+
+  // What went into `agent`'s talk session by a push into its working send.
+  fn pushed(&self, agent: &str) -> String {
+    let session = format!("{agent}@live-{ROOM}");
+    let pushes = self.front.standing.agency.pushes.lock().unwrap();
+
+    pushes
+      .iter()
+      .filter(|(to, _)| *to == session)
+      .map(|(_, words)| format!("{words}\n"))
+      .collect()
+  }
+}
+
+#[tokio::test]
+async fn words_said_while_a_talk_s_session_opens_go_into_its_first_send_under_one_turn_line() {
+  let session = StandInSession::new(AGENT, "ready").holding_the_first();
+  let talk = talk_on(NEVER, NEVER, NEVER, NEVER, NEVER, session).await.of_one_supervisor().await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  until("the opening send", || talk.session.working()).await;
+
+  for (number, words) in (1..).zip(CALLS) {
+    talk.part(&mine, number, words).await;
+    until(words, || talk.pushed(AGENT).contains(words)).await;
+  }
+
+  let pushed = talk.pushed(AGENT);
+
+  assert_eq!(pushed.matches(TURN).count(), 1, "{pushed}");
+  assert!(!pushed.contains(MISSED), "{pushed}");
+
+  talk.session.let_go();
+  talk.rests().await;
+
+  assert_eq!(talk.session.carried().len(), 1, "one send answers them all");
+}
+
+#[tokio::test]
+async fn words_a_failing_talk_session_could_not_take_are_answered_in_one_send_once_it_starts() {
+  let session = StandInSession::new(AGENT, "ready").failing_at("@live-");
+  let talk = talk_on(NEVER, NEVER, NEVER, NEVER, Duration::from_secs(1), session)
+    .await
+    .of_one_supervisor()
+    .await;
+  let lanes = talk.front.receiver().talk_lanes().clone();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let tried = || talk.carried(AGENT, "").len();
+
+  until("the two tries made at once", || tried() == 2 && lanes.retrying(ROOM, AGENT)).await;
+
+  for (number, words) in (1..).zip(CALLS) {
+    talk.part(&mine, number, words).await;
+  }
+
+  until("the third try", || tried() == 3).await;
+
+  let third = talk.carried(AGENT, "").pop().unwrap();
+
+  // A word that started a try of its own would have gone without the words after it.
+  assert!(CALLS.iter().all(|words| third.contains(words)), "{third}");
+  talk.session.mended();
+  until("the try that succeeds", || tried() == 4).await;
+  talk.rests().await;
+
+  let answering = talk.carried(AGENT, "").pop().unwrap();
+
+  for words in [OPENING, MISSED].into_iter().chain(CALLS) {
+    assert!(answering.contains(words), "{words}: {answering}");
+  }
+
+  assert_eq!(answering.matches(TURN).count(), 1, "{answering}");
+  assert_eq!(tried(), 4);
+
+  let elsewhere: Vec<_> = talk
+    .session
+    .carried()
+    .into_iter()
+    .filter(|(to, prompt)| to == AGENT && CALLS.iter().any(|words| prompt.contains(words)))
+    .collect();
+
+  assert_eq!(elsewhere, [], "nothing goes to the working session");
+}
+
+#[tokio::test]
+async fn a_talk_that_ended_is_not_tried_again() {
+  let session = StandInSession::new(AGENT, "ready").failing_at("@live-");
+  let retry = Duration::from_millis(300);
+  let talk = talk_on(NEVER, NEVER, NEVER, NEVER, retry, session).await.of_one_supervisor().await;
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let lanes = talk.front.receiver().talk_lanes().clone();
+  let ari = &mine["groupTalk"]["seats"][0]["seat"];
+
+  until("the try waited for", || {
+    lanes.retrying(ROOM, AGENT) && talk.carried(AGENT, "").len() == 2
+  })
+  .await;
+
+  let removed = json!({ "account": OWNERS_ACCOUNT, "removed": true });
+
+  put(&talk.front, &talk.seat_path(&mine, ari), removed).await;
+  until("the seat given up", || lanes.standing_in(ROOM, AGENT).is_none()).await;
+  tokio::time::sleep(retry * 2).await;
+  talk.rests().await;
+
+  assert_eq!(talk.carried(AGENT, "").len(), 2);
 }

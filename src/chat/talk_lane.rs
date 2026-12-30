@@ -107,8 +107,14 @@ struct Apart {
   unheard: bool,
   // Whether the session in use has been told of this talk.
   told: bool,
-  // How often a round of its lane failed.
+  // How often a round of its lane failed since one last succeeded.
   failures: u32,
+  // Whether a round of its lane failed and none has answered the talk since.
+  unable: bool,
+  // Whether words of the room came that no round has answered, while the talk could not.
+  missed: bool,
+  // The failure its next try waits on, during which its lane opens no round.
+  retrying: Option<u32>,
   // Whether its web let it go, which a reconnect while it is waited for takes back.
   closing: bool,
   // Whether that reconnect may still come, whichever lane answers the talk.
@@ -126,6 +132,23 @@ struct Apart {
   // The line of the items standing for the room as last read, `Some(None)` where there was none; none before a
   // read answered.
   work_items: Option<Option<String>>,
+}
+
+/// What follows a failed round of a talk's lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+  /// The lane opens the talk's session again, after the wait between tries where `wait`.
+  Retry { talk: u64, failures: u32, wait: bool },
+  /// The working lane takes the talk.
+  Working,
+}
+
+// Whether a try the talk waits on may be made.
+enum Due {
+  Now,
+  // The talk was let go and may still come back.
+  Later,
+  Never,
 }
 
 /// What a room's talk opening came to.
@@ -355,6 +378,9 @@ impl Lanes {
         unheard: false,
         told: false,
         failures: 0,
+        unable: false,
+        missed: false,
+        retrying: None,
         closing: false,
         awaited: false,
         resting: false,
@@ -415,6 +441,7 @@ impl Lanes {
     let woke = of_the_talk && apart.resting;
 
     apart.taken += 1;
+    apart.missed |= apart.unable;
 
     if of_the_talk {
       apart.resting = false;
@@ -500,18 +527,64 @@ impl Lanes {
     }
   }
 
-  /// A round of the talk's lane failed: whether the lane has the one more try, the working lane taking the talk
-  /// otherwise. None where `agent` has no talk apart in the room.
-  pub fn failed(&self, room: i64, agent: &str) -> Option<bool> {
+  /// A round of the talk's lane failed, holding words of the room where `words`: a seat in a talk of several keeps
+  /// trying, a talk of one is the working lane's after two failures in a row. None where `agent` has no talk apart
+  /// in the room.
+  pub fn failed(&self, room: i64, agent: &str, words: bool) -> Option<Next> {
     let mut held = self.held();
     let apart = held.of_mut(room, agent)?;
 
     apart.failures += 1;
     apart.told = false;
     apart.session = None;
-    apart.fallen = apart.failures > 1;
+    apart.unable = true;
+    apart.missed |= words;
+    apart.fallen = !apart.grouped && apart.failures > 1;
+    apart.retrying = (!apart.fallen).then_some(apart.failures);
 
-    Some(!apart.fallen)
+    Some(match apart.fallen {
+      true => Next::Working,
+      false => Next::Retry {
+        talk: apart.talk,
+        failures: apart.failures,
+        wait: apart.failures > 1,
+      },
+    })
+  }
+
+  /// A round answered the talk, holding words of the room where `words`.
+  pub fn answered(&self, room: i64, agent: &str, words: bool) {
+    if let Some(apart) = self.held().of_mut(room, agent) {
+      apart.failures = 0;
+      apart.unable = false;
+      apart.retrying = None;
+      apart.missed &= !words;
+    }
+  }
+
+  /// Whether `agent`'s talk in the room waits to be tried again.
+  pub fn retrying(&self, room: i64, agent: &str) -> bool {
+    self.held().of(room, agent).is_some_and(|apart| apart.retrying.is_some())
+  }
+
+  /// Whether words came for `agent`'s talk in the room while it could not answer, and none have been answered.
+  pub fn missed(&self, room: i64, agent: &str) -> bool {
+    self.held().of(room, agent).is_some_and(|apart| apart.missed)
+  }
+
+  // The try after the failure numbered `failures` taken up, where it is still the one waited on.
+  fn due(&self, room: i64, agent: &str, talk: u64, failures: u32) -> Due {
+    let mut held = self.held();
+    let waited = |apart: &&mut Apart| apart.talk == talk && apart.retrying == Some(failures);
+    let Some(apart) = held.of_mut(room, agent).filter(waited) else { return Due::Never };
+
+    if apart.closing {
+      return Due::Later;
+    }
+
+    apart.retrying = None;
+
+    Due::Now
   }
 
   // The talk let go by its web, waiting for it: its number, and which letting go of it this is.
@@ -718,6 +791,38 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
   }
 
   idle_clock(receiver.clone(), room, agent, talk, 0);
+}
+
+/// The talk's session opened again after a failed round, unless the talk has ended or changed meanwhile: at once,
+/// or after the wait between tries and again while its web may still come back.
+pub async fn retry(receiver: &Receiver, room: i64, agent: &str, talk: u64, failures: u32, wait: bool) {
+  if !wait {
+    try_again(receiver, room, agent, talk, failures).await;
+    return;
+  }
+
+  let (receiver, agent) = (receiver.clone(), agent.to_owned());
+
+  tokio::spawn(async move {
+    loop {
+      tokio::time::sleep(receiver.talk_retry_wait()).await;
+
+      if !matches!(try_again(&receiver, room, &agent, talk, failures).await, Due::Later) {
+        break;
+      }
+    }
+  });
+}
+
+async fn try_again(receiver: &Receiver, room: i64, agent: &str, talk: u64, failures: u32) -> Due {
+  let due = receiver.talk_lanes().due(room, agent, talk, failures);
+  let conversations = receiver.runner().and_then(|runner| runner.lane(&Lane::live(agent, room).key()));
+
+  if let (Due::Now, Some(conversations)) = (&due, conversations) {
+    conversations.instruct(room, policy().opening.clone(), None, None, Vec::new()).await;
+  }
+
+  due
 }
 
 /// `agent` seated in the room's talk of several numbered `since`: answered apart whatever its settings say of a

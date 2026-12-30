@@ -25,6 +25,7 @@ use bmo_receiver::chat::live::{Spans, Talk};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::spoken::tell_agent;
 use bmo_receiver::chat::talk_lane;
+use bmo_receiver::chat::talk_lane::Next;
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::{Context, Inbound};
@@ -2337,7 +2338,8 @@ async fn while_a_talk_s_reconnect_is_awaited_no_words_are_heard_after_an_opening
         Stands::Answered => {}
         Stands::Resting => until("the rest", || !lanes.answers(ROOM, OTHER)).await,
         Stands::LeftToTheWorkingLane => {
-          assert_eq!([lanes.failed(ROOM, OTHER), lanes.failed(ROOM, OTHER)], [Some(true), Some(false)]);
+          lanes.failed(ROOM, OTHER, false);
+          assert_eq!(lanes.failed(ROOM, OTHER, false), Some(Next::Working));
         }
       }
 
