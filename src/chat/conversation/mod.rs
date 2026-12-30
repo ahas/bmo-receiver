@@ -46,6 +46,7 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::fill_marks;
 use receiver_ports::agency::Said;
 use receiver_ports::gate::{Judgement, SituationEvent};
+use receiver_ports::http::PortFailure;
 use sea_orm::DatabaseConnection;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -121,7 +122,7 @@ struct Conv {
   leaving: bool,
   // Whether the rows of the quiet instructions of the leaving round are kept for when the room has a voice again.
   keeps_rows: bool,
-  // The ask to stop the leaving round's run, the last one made.
+  // The ask to stop the working round's run, for the room left or for a talk, the last one made.
   stopping: Option<JoinHandle<()>>,
   took: Took,
   window_until: i64,
@@ -137,13 +138,6 @@ struct Conv {
   unbriefed: Vec<Sent>,
   // The round working here, as its own sends read it; none before its send is carried and none once it ends.
   working: Option<Working>,
-}
-
-/// A round a session carries now, with the instruction rows its send holds.
-pub struct CarriedRows {
-  pub round: String,
-  pub session: String,
-  pub rows: Vec<i64>,
 }
 
 /// The round working in a room, as the round's own `say` sends need it: its name, the moment it began, the road
@@ -244,6 +238,26 @@ impl Carried {
       marks: vec![],
       kept: None,
     }
+  }
+
+  // Whether the send holds a row at least, every row one of `reviews`, no one's words and no send of the session's
+  // own work, what a push under way took out included. One that keeps no record is never judged so.
+  fn holds_only(&self, reviews: &HashSet<i64>) -> bool {
+    let Some(kept) = &self.kept else { return false };
+    let taken = self.taken.as_ref();
+    let mut rows = self
+      .own
+      .iter()
+      .chain(&self.settling)
+      .chain(taken.into_iter().flat_map(|taken| &taken.ids))
+      .peekable();
+
+    !kept.carry_quietly
+      && kept.own_messages.is_empty()
+      && self.shown.is_empty()
+      && taken.is_none_or(|taken| taken.messages.is_empty())
+      && rows.peek().is_some()
+      && rows.all(|row| reviews.contains(row))
   }
 
   /// The rows the round's own send holds in its prompt, written as carried by the session the agency names for it.
@@ -1253,22 +1267,40 @@ impl Conversations {
     !self.state().active.is_empty()
   }
 
-  /// The rounds of the lane whose session is named, each with the rows handed to it.
-  pub fn carrying(&self) -> Vec<CarriedRows> {
-    self
-      .state()
-      .active
-      .values()
-      .filter_map(|conv| {
-        let (working, carried) = (conv.working.as_ref()?, conv.carried.as_ref()?);
+  /// Every round of the lane that carries `reviews` and no other work asked to stop for a talk, where its session
+  /// is named and no ask of it is under way. Judged, marked and asked under one lock, so nothing joins the round in
+  /// between.
+  pub fn stop_reviews(&self, reviews: &HashSet<i64>) {
+    let mut state = self.state();
 
-        Some(CarriedRows {
-          round: working.round.clone(),
-          session: carried.session.clone()?,
-          rows: carried.own.iter().chain(&carried.settling).copied().collect(),
-        })
-      })
-      .collect()
+    for conv in state.active.values_mut() {
+      let (Some(working), Some(carried)) = (conv.working.as_ref(), conv.carried.as_ref()) else {
+        continue;
+      };
+      let Some(session) = carried.session.clone().filter(|_| carried.holds_only(reviews)) else {
+        continue;
+      };
+
+      if conv.stopping.as_ref().is_some_and(|asked| !asked.is_finished()) {
+        continue;
+      }
+
+      let receiver = self.0.receiver.clone();
+      let round = working.round.clone();
+      // Marked before the call: the send may end before the answer to it arrives.
+      let first = receiver.talk_pauses().mark(&round);
+
+      conv.stopping = Some(tokio::spawn(async move {
+        if let Err(why) = receiver.units().agency.interrupt(&session).await {
+          // A later ask is refused where the first one ended the send, whose mark the round has still to read.
+          if first && matches!(why, PortFailure::Answered { .. }) {
+            receiver.talk_pauses().take(&round);
+          }
+
+          eprintln!("bmo-receiver: the round of a talk's review was not stopped yet: {why}");
+        }
+      }));
+    }
   }
 
   /// A room a round of the lane works in now, any one of them.

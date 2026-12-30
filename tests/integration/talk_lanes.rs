@@ -51,7 +51,7 @@ mod speech;
 // The owner's private chat, so everything said in it is for his agent.
 pub(super) const ROOM: i64 = OWNER;
 pub(super) const WORK: i64 = -601;
-const LIVE: &str = "agent-a@live-42";
+pub(super) const LIVE: &str = "agent-a@live-42";
 pub(super) const MAIN: &str = AGENT;
 const OPENS: &str = "You are the talk's own session";
 const SUMMARY_ASK: &str = "The talk is over";
@@ -278,7 +278,7 @@ impl Talking {
   }
 
   // The sessions that were handed `words`, in a send or pushed into one, once for each time.
-  fn handed(&self, words: &str) -> Vec<String> {
+  pub(super) fn handed(&self, words: &str) -> Vec<String> {
     let sent = self.session.carried().into_iter().filter(|(_, prompt)| prompt.contains(words));
     let pushed = self.front.standing.agency.pushes.lock().unwrap().clone();
 

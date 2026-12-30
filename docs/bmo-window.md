@@ -215,8 +215,9 @@ that session without the room hearing it.
   (`docs/instruction.md`, 「The round log」), and the event stream tells the round's end with the failure's own
   words (`docs/api.md`, 「Events and the live board」).
 - **A talk's review meets no talk.** Its row is handed only once no talk stands and its agent works on nothing,
-  and a talk that begins stops the round carrying it. That round is cut by the talk: nothing counts, no
-  continuation is queued, and its rows and words are given back (`docs/messages.md`, 「Looking back over a talk」).
+  and a talk that begins stops a round that carries reviews and nothing else; one with other work goes on. A round
+  so stopped is cut by the talk, whatever outcome the agency ends it with: nothing counts, no continuation is queued,
+  and its rows are given back (`docs/messages.md`, 「Looking back over a talk」).
 - **A round whose send was cut is continued, never ordered.** A send is cut, not broken, where the agency went
   away under it — the agency unreachable past the re-attachment's while, holding no record of the send or no end
   of it, or the send's connection or stream cut while it worked and the send then ending failed, as a restart or a

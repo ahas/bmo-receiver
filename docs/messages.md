@@ -315,7 +315,9 @@ Otherwise the talk's supervisor is handed one quiet instruction in the talk's ro
   tells the account's private room in a line or two; where nothing was wrong it says nothing.
 
 The row is held while any talk stands or its agent works on something else. A talk that begins asks the agency to
-interrupt the round carrying it, again at each pass until it ends; the row comes back and is handed after the talk.
+interrupt a round that carries reviews and nothing else, again at each pass until it ends; the row comes back and is
+handed after the talk. A round that carries any other row, anyone's words or a send of the session's own work goes
+on to its end, also where they joined it while it worked.
 
 ### Who answers
 

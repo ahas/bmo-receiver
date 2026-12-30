@@ -7,7 +7,7 @@
 //! no room, the keeper's touch and a typed line go to the main lane of the supervisor the default answerer setting
 //! names as each comes (docs/api.md, 「Supervisors」).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -344,8 +344,10 @@ impl Runner {
 
 // The runner, as the receiver hands a woken round to it and forgets a room through it.
 impl crate::receiver::Runner for Runner {
-  fn carrying(&self) -> Vec<crate::chat::conversation::CarriedRows> {
-    self.every().iter().flat_map(Conversations::carrying).collect()
+  fn stop_reviews(&self, reviews: &HashSet<i64>) {
+    for conversations in self.every() {
+      conversations.stop_reviews(reviews);
+    }
   }
 
   fn hand<'a>(

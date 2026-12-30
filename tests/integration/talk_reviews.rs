@@ -22,7 +22,7 @@ use receiver_policy::talk_review::TALK_REVIEW;
 use crate::integration::common::helpers::{said_in, until};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
 use crate::integration::talk_lanes::{
-  HELD, MAIN, ROOM, Talking, WORK, answering, talking, talking_with, thinking,
+  HELD, LIVE, MAIN, ROOM, Talking, WORK, answering, talking, talking_with, thinking,
 };
 
 fn reviewing() -> Value {
@@ -283,83 +283,205 @@ async fn a_review_a_restart_gave_back_waits_until_no_talk_stands() {
   talk.rests().await;
 }
 
+const REVIEW: &str = "look back over it";
+
+fn interrupted(talk: &Talking) -> usize {
+  talk.front.standing.agency.interrupts.lock().unwrap().len()
+}
+
+async fn failures(talk: &Talking, words: &str) -> i64 {
+  talk
+    .scratch
+    .count(r#"SELECT "failures" FROM "instructions" WHERE "text" = $1"#, vec![words.into()])
+    .await
+}
+
+async fn failure_orders(talk: &Talking) -> Vec<String> {
+  talk
+    .scratch
+    .texts(r#"SELECT "text" FROM "instructions" WHERE "kind" LIKE 'failure-order%'"#)
+    .await
+}
+
+// A review under way in the working session, its send held.
+async fn reviewing_now(talk: &Talking) {
+  queued(talk, "talk-review", REVIEW).await;
+  delivered_at(talk, later()).await;
+  until("the review's send", || talk.session.working()).await;
+}
+
+// A talk opened and looked at while the held round works, which then ends as answered.
+async fn talked_beside(talk: &Talking) {
+  talk.open().await;
+  look(talk, now_ms()).await;
+  talk.session.let_go();
+  talk.rests().await;
+}
+
 #[tokio::test]
 async fn a_talk_stops_a_review_under_way_which_goes_again_after_it_and_loses_nothing() {
   let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
 
-  queued(&talk, "talk-review", "look back over it").await;
-  queued(&talk, "another", "a row beside it").await;
-  delivered_at(&talk, later()).await;
-  until("the review's send", || talk.session.working()).await;
-  talk.written(ROOM, 2, "words typed meanwhile").await;
-  talk.reaches("words typed meanwhile").await;
-
+  reviewing_now(&talk).await;
   talk.open().await;
-  until("the round stopped", || {
-    !talk.front.standing.agency.interrupts.lock().unwrap().is_empty()
-  })
-  .await;
+  until("the round stopped", || interrupted(&talk) > 0).await;
+  talk.rests().await;
   talk.session.end_as(None);
-  talk.rests().await;
 
-  assert_eq!(row(&talk, "look back over it").await, "pending");
+  assert_eq!(row(&talk, REVIEW).await, "pending");
+  assert_eq!(failures(&talk, REVIEW).await, 0);
+  assert!(failure_orders(&talk).await.is_empty());
   delivered_at(&talk, later()).await;
-  assert_eq!(row(&talk, "look back over it").await, "pending", "handed while the talk stands");
+  assert_eq!(row(&talk, REVIEW).await, "pending", "handed while the talk stands");
 
-  delivered_at(&talk, now_ms()).await;
-  until("the row beside it again", || sent(&talk, "a row beside it") == 1).await;
-  until("the typed words again", || sent(&talk, "words typed meanwhile") == 1).await;
-  talk.rests().await;
   talk.close().await;
   delivered_at(&talk, later()).await;
-  until("the review again", || sent(&talk, "look back over it") == 2).await;
+  until("the review again", || sent(&talk, REVIEW) == 2).await;
   talk.rests().await;
-  until("the review's end", || !talk.session.working()).await;
 
-  assert_eq!(row(&talk, "look back over it").await, "delivered");
+  assert_eq!(row(&talk, REVIEW).await, "delivered");
+  assert_eq!(sent(&talk, REVIEW), 2);
+}
+
+#[tokio::test]
+async fn a_review_that_another_row_joined_goes_on_through_a_talk() {
+  let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
+
+  reviewing_now(&talk).await;
+  queued(&talk, "another", "a row that came later").await;
+  delivered_at(&talk, later()).await;
+  talk.reaches("a row that came later").await;
+  talked_beside(&talk).await;
+
+  assert_eq!(interrupted(&talk), 0);
+
+  for words in [REVIEW, "a row that came later"] {
+    assert_eq!(row(&talk, words).await, "delivered");
+    assert_eq!(talk.handed(words).len(), 1);
+  }
+}
+
+#[tokio::test]
+async fn a_review_that_words_joined_goes_on_through_a_talk() {
+  let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
+
+  reviewing_now(&talk).await;
+  talk.written(ROOM, 2, "words typed meanwhile").await;
+  talk.reaches("words typed meanwhile").await;
+  talked_beside(&talk).await;
+
+  assert_eq!(interrupted(&talk), 0);
+  assert_eq!(row(&talk, REVIEW).await, "delivered");
+}
+
+#[tokio::test]
+async fn a_review_that_joined_the_sessions_own_work_is_not_stopped() {
+  let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
+  let lane = talk.runner.of(AGENT);
+  let quiet = {
+    let lane = lane.clone();
+
+    tokio::spawn(async move { lane.consolidate(MAIN, ROOM).await })
+  };
+
+  until("the session's own send", || talk.session.working()).await;
+  queued(&talk, "talk-review", REVIEW).await;
+
+  let id = talk.scratch.count(r#"SELECT "id" FROM "instructions""#, vec![]).await;
+
+  lane.instruct(ROOM, REVIEW.to_owned(), Some(id), None, Vec::new()).await;
+  talk.reaches(REVIEW).await;
+  lane.stop_reviews(&[id].into());
+  talk.session.let_go();
+  quiet.await.unwrap();
+  talk.rests().await;
+
+  assert_eq!(interrupted(&talk), 0);
 }
 
 #[tokio::test]
 async fn words_a_stopped_review_had_been_told_are_answered_while_the_talk_stands() {
-  let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
+  let talk = talking(answering().holding_sends(&[1, 2]), reviewing(), HELD, HELD).await;
 
-  queued(&talk, "talk-review", "look back over it").await;
-  delivered_at(&talk, later()).await;
-  until("the review's send", || talk.session.working()).await;
+  talk.front.standing.agency.interrupt_lingers.store(true, Ordering::SeqCst);
+  reviewing_now(&talk).await;
+  talk.open().await;
+  until("the stop asked", || interrupted(&talk) > 0).await;
   talk.written(ROOM, 2, "words typed meanwhile").await;
   talk.reaches("words typed meanwhile").await;
-  talk.open().await;
-  until("the round stopped", || {
-    !talk.front.standing.agency.interrupts.lock().unwrap().is_empty()
-  })
-  .await;
-  talk.session.end_as(None);
+  talk
+    .session
+    .end_as(Some(json!({ "outcome": "failed", "reason": "the run was interrupted" })));
+  talk.session.let_go();
 
   // No pass runs here: the room opens its own round on them, the held review being no row it waits for.
   until("the typed words again", || sent(&talk, "words typed meanwhile") == 1).await;
+  talk.session.end_as(None);
+  talk.session.let_go();
   talk.rests().await;
-  assert_eq!(row(&talk, "look back over it").await, "pending");
+  assert_eq!(row(&talk, REVIEW).await, "pending");
 }
 
 #[tokio::test]
 async fn a_second_stop_refused_leaves_the_first_one_a_talk_s() {
   let talk = talking(answering().holding_sends(&[1]), reviewing(), HELD, HELD).await;
-  let agency = &talk.front.standing.agency;
 
-  agency.interrupt_lingers.store(true, Ordering::SeqCst);
-  queued(&talk, "talk-review", "look back over it").await;
-  delivered_at(&talk, later()).await;
-  until("the review's send", || talk.session.working()).await;
+  talk.front.standing.agency.interrupt_lingers.store(true, Ordering::SeqCst);
+  reviewing_now(&talk).await;
   talk.open().await;
-  until("the first stop", || !agency.interrupts.lock().unwrap().is_empty()).await;
+  until("the first stop", || interrupted(&talk) == 1).await;
   look(&talk, now_ms()).await;
-  assert_eq!(agency.interrupts.lock().unwrap().len(), 2);
+  until("the second stop", || interrupted(&talk) == 2).await;
 
-  talk.session.end_as(Some(json!({ "outcome": "stopped" })));
+  talk
+    .session
+    .end_as(Some(json!({ "outcome": "failed", "reason": "the run was interrupted" })));
   talk.session.let_go();
   talk.rests().await;
 
-  assert_eq!(row(&talk, "look back over it").await, "pending");
+  assert_eq!(row(&talk, REVIEW).await, "pending");
+  assert!(failure_orders(&talk).await.is_empty());
+}
+
+// A talk's first words said while a round that was not stopped still works.
+async fn first_words_beside_a_round(settings: Value) -> Talking {
+  let talk = talking(answering().holding_sends(&[1]), settings, HELD, HELD).await;
+
+  queued(&talk, "talk-review", REVIEW).await;
+  queued(&talk, "another", "a row beside it").await;
+  delivered_at(&talk, later()).await;
+  until("the round's send", || talk.session.working()).await;
+  talk.reaches("a row beside it").await;
+  talk.open().await;
+  look(&talk, now_ms()).await;
+  talk.part(1, "an invented question").await;
+  talk.reaches("an invented question").await;
+  assert_eq!(row(&talk, "a row beside it").await, "handed", "the round had ended");
+
+  talk
+}
+
+#[tokio::test]
+async fn a_talks_first_words_go_at_once_into_the_working_session_s_round_that_goes_on() {
+  let settings = json!({ "liveAnswer": "working", "liveReview": true });
+  let talk = first_words_beside_a_round(settings).await;
+  let agency = &talk.front.standing.agency;
+
+  assert_eq!(agency.pushed_now.lock().unwrap().last(), Some(&true));
+  talk.session.let_go();
+  talk.rests().await;
+  assert_eq!(interrupted(&talk), 0);
+}
+
+#[tokio::test]
+async fn a_talks_own_session_takes_its_first_words_while_a_round_goes_on() {
+  let settings = json!({ "liveAnswer": "separate", "liveReview": true });
+  let talk = first_words_beside_a_round(settings).await;
+
+  assert_eq!(talk.handed("an invented question"), [LIVE]);
+  talk.session.let_go();
+  until("the round's end", || !talk.session.working()).await;
+  assert_eq!(interrupted(&talk), 0);
 }
 
 #[tokio::test]

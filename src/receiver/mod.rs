@@ -361,10 +361,8 @@ pub trait Runner: Send + Sync {
 
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()>;
 
-  /// Every round of every agent's that a session carries now.
-  fn carrying(&self) -> Vec<crate::chat::conversation::CarriedRows> {
-    Vec::new()
-  }
+  /// Every working round of any agent's that carries `reviews` and no other work asked to stop for a talk.
+  fn stop_reviews(&self, _reviews: &std::collections::HashSet<i64>) {}
 
   /// A lane's conversations by its key, none where no conversations stand.
   fn lane(&self, _key: &str) -> Option<crate::chat::conversation::Conversations> {

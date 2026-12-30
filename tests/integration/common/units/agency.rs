@@ -723,7 +723,9 @@ impl Agency for StandInAgency {
     }
 
     if let Some(standing) = self.session.lock().unwrap().clone() {
-      standing.end_as(Some(serde_json::json!({ "outcome": "stopped" })));
+      // As the agency ends a run it was asked to interrupt: failed, not stopped.
+      standing
+        .end_as(Some(serde_json::json!({ "outcome": "failed", "reason": "the run was interrupted" })));
       standing.let_go();
     }
 

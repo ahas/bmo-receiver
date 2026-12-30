@@ -1,12 +1,11 @@
-//! A review's round stopped where a talk begins (docs/messages.md, 「Looking back over a talk」), so it takes no turn
-//! from the talk; its row comes back and is handed again once the talk is over.
+//! A round of a review alone stopped where a talk begins (docs/messages.md, 「Looking back over a talk」), so it takes
+//! no turn from the talk; its row comes back and is handed again once the talk is over.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use receiver_policy::talk_review::TALK_REVIEW;
-use receiver_ports::http::PortFailure;
 
 use crate::receiver::Receiver;
 use crate::{Fault, all};
@@ -32,13 +31,18 @@ impl Pauses {
     self.cut().contains(round)
   }
 
+  /// Marks the round as one a talk asked to stop; false where it stood marked already.
+  pub fn mark(&self, round: &str) -> bool {
+    self.cut().insert(round.to_owned())
+  }
+
   /// Whether a talk asked this round to stop, which is then forgotten.
   pub fn take(&self, round: &str) -> bool {
     self.cut().remove(round)
   }
 }
 
-/// Every working round that carries a talk's review asked to stop, beside whatever called: a talk waits on none.
+/// Every working round of a talk's review alone asked to stop, beside whatever called: a talk waits on none.
 pub fn pause(receiver: &Receiver) {
   if receiver.talk_pauses().0.looking.swap(true, Ordering::AcqRel) {
     return;
@@ -55,8 +59,8 @@ pub fn pause(receiver: &Receiver) {
   });
 }
 
-/// The stop asked of every round that carries a review now. A round whose session is not named yet, or whose send
-/// does not end at once, is asked again by the next pass.
+/// The stop asked of every round that carries a review and no other work now. A round whose session is not named
+/// yet, or whose send does not end at once, is asked again by the next pass.
 pub(super) async fn cut_reviews(receiver: &Receiver) -> Result<(), Fault> {
   let reviews: HashSet<i64> = all(
     receiver.db(),
@@ -73,23 +77,8 @@ pub(super) async fn cut_reviews(receiver: &Receiver) -> Result<(), Fault> {
     return Ok(());
   }
 
-  let Some(runner) = receiver.runner() else { return Ok(()) };
-  for carried in runner
-    .carrying()
-    .into_iter()
-    .filter(|carried| carried.rows.iter().any(|row| reviews.contains(row)))
-  {
-    // Marked before the call: the send may end before the answer to it arrives.
-    let first = receiver.talk_pauses().cut().insert(carried.round.clone());
-
-    if let Err(why) = receiver.units().agency.interrupt(&carried.session).await {
-      // A later ask is refused where the first one ended the send, whose mark the round has still to read.
-      if first && matches!(why, PortFailure::Answered { .. }) {
-        receiver.talk_pauses().take(&carried.round);
-      }
-
-      eprintln!("bmo-receiver: the round of a talk's review was not stopped yet: {why}");
-    }
+  if let Some(runner) = receiver.runner() {
+    runner.stop_reviews(&reviews);
   }
 
   Ok(())

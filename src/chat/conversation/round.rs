@@ -100,8 +100,8 @@ impl Conversations {
     round: &str,
     ended: Result<(), Failure>,
   ) -> Result<(), Failure> {
-    // Forgotten however the round ended, so a later stop of a person's is never read as a talk's.
-    let talked = self.0.receiver.talk_pauses().take(round);
+    // Forgotten however the round ended, so no later round reads the mark.
+    self.0.receiver.talk_pauses().take(round);
 
     // A round of a room left is stopped whatever it failed with, and is neither continued nor cut.
     if self.leaving(chat_id) {
@@ -109,10 +109,6 @@ impl Conversations {
     }
 
     match ended {
-      Err(Failure::Stopped) if talked => Err(Failure::Cut {
-        by: CutBy::Talk,
-        why: "a live talk began".to_owned(),
-      }),
       Err(Failure::Transport(why)) => Err(Failure::Cut {
         by: CutBy::Agency,
         why,
@@ -420,10 +416,12 @@ impl Conversations {
     self.see_answered(chat_id, round, record, carriage).await
   }
 
-  // A round's send carried, unless the agent has left the room already, and the last ask to stop it waited for.
+  // A round's send carried, unless the agent has left the room already, and the last ask to stop it waited for. A
+  // send a talk asked to stop is cut by the talk whatever it failed with.
   async fn carried_unless_left(
     &self,
     chat_id: i64,
+    round: &str,
     follower: &Follower,
     send: impl Future<Output = Result<Reply, Failure>>,
   ) -> (Result<Reply, Failure>, Option<Carried>) {
@@ -435,6 +433,16 @@ impl Conversations {
     let carried = follower.finish();
 
     self.stop_answered(chat_id).await;
+
+    // Read once the ask is answered: a refused one takes its mark back.
+    let talked = !self.leaving(chat_id) && self.0.receiver.talk_pauses().asked(round);
+    let asked = asked.map_err(|why| match talked {
+      true => Failure::Cut {
+        by: CutBy::Talk,
+        why: "a live talk began".to_owned(),
+      },
+      false => why,
+    });
 
     (asked, carried)
   }
@@ -468,16 +476,14 @@ impl Conversations {
 
     let voiced = self.voiced_in_talk(chat_id);
     let send = self.0.carrying.carry(&asking, &held, &follower);
-    let (asked, carried) = self.carried_unless_left(chat_id, &follower, send).await;
+    let (asked, carried) = self.carried_unless_left(chat_id, round, &follower, send).await;
 
     if self.answers_talk(chat_id) {
       let pushed = carried
         .as_ref()
         .is_some_and(|carried| carried.shown.iter().any(|word| word.chat_id == chat_id));
       // A talk's stop gives the words back, where a person's leaves them with no answer to come.
-      let left = asked
-        .as_ref()
-        .is_err_and(|why| !matches!(why, Failure::Stopped) || self.0.receiver.talk_pauses().asked(round));
+      let left = asked.as_ref().is_err_and(|why| !matches!(why, Failure::Stopped));
       let given_back = left && (pushed || !record.took.is_empty());
 
       self.thought(chat_id, given_back);
@@ -834,7 +840,7 @@ impl Conversations {
     let chat_id = asking.chat_id;
     let follower = Follower::new(self, chat_id);
     let send = rounds::within(round.clone(), self.0.carrying.carry(asking, held, &follower));
-    let (asked, carried) = self.carried_unless_left(chat_id, &follower, send).await;
+    let (asked, carried) = self.carried_unless_left(chat_id, &round, &follower, send).await;
 
     if let Some(carried) = carried {
       self.settle_quiet(chat_id, &round, carried, asked.as_ref().err()).await;
