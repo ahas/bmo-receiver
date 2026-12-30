@@ -109,6 +109,8 @@ pub async fn left(
     runner.quit_room(supervisor, chat_id, Quitting::Left).await;
   }
 
+  crate::group_talk::gone(receiver, chat_id, supervisor).await;
+
   crate::relations::room_changed(receiver, chat_id).await;
 
   Ok(())

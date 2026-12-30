@@ -16,7 +16,8 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{restart, talk_lane};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::group_talk;
-use bmo_receiver::receiver::rows;
+use bmo_receiver::now_ms;
+use bmo_receiver::receiver::{rows, standings};
 use receiver_ports::agency::Said;
 
 use crate::integration::common::Scratch;
@@ -434,4 +435,27 @@ async fn a_supervisor_taken_out_while_words_wait_is_given_no_turn_and_one_put_ba
   talk.rests().await;
 
   assert_eq!(given(), 1);
+}
+
+// A supervisor gone from the room leaves the talk under way there: it hears nothing more, and the others go on.
+#[tokio::test]
+async fn a_supervisor_gone_from_the_room_leaves_the_talk_and_the_others_go_on() {
+  let talk = talk(NEVER).await;
+  let receiver = talk.front.receiver();
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+
+  talk.rests().await;
+  standings::left(&receiver, ROOM, AGENT, "road-a", now_ms()).await.unwrap();
+
+  assert!(!receiver.group_talks().seats(ROOM, AGENT));
+  assert!(receiver.group_talks().seats(ROOM, OTHER));
+  until("the seat given up", || !receiver.talk_lanes().answers(ROOM, AGENT)).await;
+
+  let called = "Ari, are you there";
+
+  talk.part(&mine, 1, called).await;
+  tokio::time::sleep(Duration::from_millis(200)).await;
+  talk.rests().await;
+
+  assert!(talk.carried(AGENT, called).is_empty(), "{:?}", talk.session.carried());
 }

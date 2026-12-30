@@ -790,6 +790,34 @@ pub async fn change(
   Ok(state)
 }
 
+/// The seat of a supervisor gone from the room given up in the talk under way there, the others going on; its
+/// person's return to the talk does not bring it back.
+pub async fn gone(receiver: &Receiver, room: i64, agent: &str) {
+  let groups = receiver.group_talks().clone();
+  let _changing = groups.changing.lock().await;
+
+  if !groups.seats(room, agent) {
+    return;
+  }
+
+  let Some(state) = groups.with(room, |group| {
+    for seat in group.state.seats.iter_mut().filter(|seat| seat.agent.as_deref() == Some(agent)) {
+      (seat.out, seat.left) = (true, false);
+    }
+
+    group.state.clone()
+  }) else {
+    return;
+  };
+
+  if let Err(why) = save(receiver.db(), &state).await {
+    eprintln!("chat {room}: the talk was not written down: {}", why.detail);
+  }
+
+  turns::silence(receiver, room, agent);
+  talk_lane::unseated(receiver, room, agent);
+}
+
 /// The account's own seat left: at once, or, its connection `lost`, once it is waited for no longer.
 pub async fn leave(
   receiver: &Receiver,
