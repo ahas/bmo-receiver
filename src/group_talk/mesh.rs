@@ -403,6 +403,7 @@ impl Mesh {
     self.note(&Note::State {
       seats: Vec::new(),
       hearing: Vec::new(),
+      voiced: Some(Vec::new()),
       floor: None,
       wants: false,
       playing: false,
