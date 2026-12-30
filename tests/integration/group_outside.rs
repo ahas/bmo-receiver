@@ -2,6 +2,7 @@
 //! goes out there, and nothing said aloud does.
 
 use axum::http::StatusCode;
+use bmo_receiver::group_talk::sound;
 use bmo_receiver::roads::providers;
 use serde_json::{Value, json};
 
@@ -9,6 +10,7 @@ use crate::integration::common::Scratch;
 use crate::integration::common::queue::post;
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
 use crate::integration::group_doors::{ADDRESS, invite, link, says, sits};
+use crate::integration::group_sound::words_of;
 use crate::integration::group_talks::{GUEST, NEVER, ROOM, talk};
 
 // Each part the room keeps: its words, how many recordings it holds, the copies of it on chat services and the
@@ -63,7 +65,18 @@ async fn a_members_and_a_guests_words_go_to_no_chat_service_and_the_invitation_d
   let (status, heard) = says(&on, token, &guest, "until noon").await;
 
   assert_eq!(status, StatusCode::OK, "{heard}");
-  on.front.receiver().sends().done().await;
+
+  // Words still being said reach the seats and nothing else.
+  let receiver = on.front.receiver();
+  let seat = |joined: &Value| u32::try_from(joined["seat"].as_u64().unwrap()).unwrap();
+  let ear = sound::listen(&receiver, ROOM, seat(&member)).unwrap();
+
+  for (joined, words) in [(&member, "the gate sticks"), (&guest, "try the latch")] {
+    sound::say(&receiver, ROOM, seat(joined), words);
+    assert_eq!(words_of(&ear).await.1, words);
+  }
+
+  receiver.sends().done().await;
 
   let sent: Vec<String> = on.chat.sent().iter().map(|send| serde_json::to_string(send).unwrap()).collect();
   let [invitation] = &sent[..] else {

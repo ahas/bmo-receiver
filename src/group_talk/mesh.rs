@@ -59,6 +59,13 @@ pub struct Theirs {
   pub muted: bool,
 }
 
+/// The words a person of the sending server is saying now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Words {
+  pub seat: u32,
+  pub words: String,
+}
+
 /// What one server of the talk tells another. Each speaks of the sender's own seats alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "note", rename_all = "snake_case")]
@@ -71,6 +78,8 @@ pub enum Note {
     /// marks no frame.
     #[serde(default)]
     voiced: Option<Vec<u32>>,
+    #[serde(default)]
+    words: Vec<Words>,
     /// Whose supervisor may speak, as the sender sees it; heeded from the deciding server alone.
     floor: Option<(ServerName, u64)>,
     wants: bool,
@@ -121,6 +130,8 @@ struct Peer {
   seats: Vec<Theirs>,
   hearing: Vec<u32>,
   voiced: Option<Vec<u32>>,
+  // What its people are saying, by their seats' numbers there.
+  words: BTreeMap<u32, String>,
   wants: bool,
   playing: bool,
   used: Option<(ServerName, u64)>,
@@ -404,6 +415,7 @@ impl Mesh {
       seats: Vec::new(),
       hearing: Vec::new(),
       voiced: Some(Vec::new()),
+      words: Vec::new(),
       floor: None,
       wants: false,
       playing: false,
@@ -714,6 +726,10 @@ pub async fn linked(receiver: &Receiver, chat: i64, server: ServerName, ticket: 
       (peer.wants, peer.playing) = (false, false);
     }
 
+    words_noted(group, &server, BTreeMap::new());
+
+    let mesh = &mut group.mesh;
+
     if mesh.playing.as_ref().is_some_and(|playing| playing.server == server) {
       mesh.playing = None;
     }
@@ -825,6 +841,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       mut seats,
       hearing,
       voiced,
+      words,
       floor,
       wants,
       playing,
@@ -838,7 +855,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
 
       receiver
         .group_talks()
-        .with(chat, |group| state_noted(group, server, seats, hearing, voiced));
+        .with(chat, |group| state_noted(group, server, seats, hearing, voiced, words));
       receiver.group_talks().with(chat, |group| {
         let decides = group.mesh.decider() == Some(server);
 
@@ -1126,12 +1143,26 @@ impl Carrying {
   }
 }
 
+// What `server`'s people are saying from now, each change told to the seats here.
+fn words_noted(group: &mut Group, server: &ServerName, words: BTreeMap<u32, String>) {
+  let Some(peer) = group.mesh.peers.get_mut(server) else { return };
+  let before = std::mem::replace(&mut peer.words, words.clone());
+  let seats: BTreeSet<u32> = before.keys().chain(words.keys()).copied().collect();
+
+  for seat in seats.into_iter().filter(|seat| before.get(seat) != words.get(seat)) {
+    let alias = group.mesh.alias(server, seat);
+
+    sound::show(group, alias, words.get(&seat).map_or("", String::as_str));
+  }
+}
+
 fn state_noted(
   group: &mut Group,
   server: &ServerName,
   seats: Vec<Theirs>,
   hearing: Vec<u32>,
   voiced: Option<Vec<u32>>,
+  words: Vec<Words>,
 ) {
   if !group.mesh.links.contains_key(server) {
     return;
@@ -1150,6 +1181,15 @@ fn state_noted(
   peer.hearing = hearing.into_iter().filter(seated).collect();
   peer.voiced = voiced.map(|voiced| voiced.into_iter().filter(seated).collect());
   peer.seats = seats;
+
+  let words = words
+    .into_iter()
+    .filter(|said| peer.seats.iter().any(|one| one.seat == said.seat && one.agent.is_none() && !one.muted))
+    .map(|said| (said.seat, sound::shown(&said.words)))
+    .filter(|(_, words)| !words.is_empty())
+    .collect();
+
+  words_noted(group, server, words);
 
   for (said, names) in [(&policy().joined, came), (&policy().left, went)] {
     for name in names {
@@ -1363,10 +1403,20 @@ async fn tell(receiver: &Receiver, chat: i64) {
 
     group.mesh.settle_floor(wants, playing);
 
+    let words = group
+      .saying
+      .iter()
+      .filter(|(_, one)| !one.words.is_empty())
+      .map(|(&seat, one)| Words {
+        seat,
+        words: one.words.clone(),
+      })
+      .collect();
     let note = Note::State {
       seats,
       hearing,
       voiced: Some(sound::own_voiced(group)),
+      words,
       floor: group.mesh.floor.clone(),
       wants,
       playing,

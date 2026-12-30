@@ -20,10 +20,12 @@ use bmo_receiver::group_talk::sound::{self, Listener, Out};
 use bmo_receiver::group_talk::turns;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
+use receiver_policy::chat_round::CHAT_ROUND;
 
 use crate::integration::common::helpers::said_in;
 use crate::integration::common::queue::{TOKEN, post, put};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, endless_wav};
+use crate::integration::group_doors::{link, sits};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk};
 
 const FRAME: usize = 4800;
@@ -101,6 +103,19 @@ async fn noted(listener: &Listener) -> (u64, bool) {
       let note: Value = serde_json::from_str(&note).unwrap();
 
       return (note["seat"].as_u64().unwrap(), note["on"].as_bool().unwrap());
+    }
+  }
+}
+
+// The next words in progress told to `listener`: the seat saying them and what it says.
+pub async fn words_of(listener: &Listener) -> (u64, String) {
+  loop {
+    if let Out::Note(note) = next(listener).await {
+      let note: Value = serde_json::from_str(&note).unwrap();
+
+      if let Some(words) = note["words"].as_str() {
+        return (note["seat"].as_u64().unwrap(), words.to_owned());
+      }
     }
   }
 }
@@ -259,6 +274,26 @@ async fn a_seat_s_socket_is_its_own_account_s_and_its_frames_carry_its_own_seat(
 
   assert_eq!(u32::from_le_bytes(heard[..4].try_into().unwrap()), seat_of(&mine));
   assert_eq!(heard[12..], frame[12..]);
+
+  for text in ["not a note", r#"{"words": "are we all here"}"#] {
+    speaking.send(Message::Text(text.into())).await.unwrap();
+  }
+
+  let words = tokio::time::timeout(Duration::from_secs(20), async {
+    loop {
+      if let Message::Text(note) = hearing.next().await.unwrap().unwrap() {
+        let note: Value = serde_json::from_str(&note).unwrap();
+
+        if note.get("words").is_some() {
+          break note;
+        }
+      }
+    }
+  })
+  .await
+  .unwrap();
+
+  assert_eq!(words, json!({ "seat": seat_of(&mine), "words": "are we all here" }));
 }
 
 #[tokio::test]
@@ -532,4 +567,111 @@ async fn a_line_shorter_than_what_is_gathered_is_heard_to_its_end() {
   drop(pieces);
 
   assert_eq!(sound_of(&listener, 1).await, vec![1; FRAME / 2]);
+}
+
+#[tokio::test]
+async fn what_a_seat_is_saying_reaches_the_members_and_no_guest_and_is_cleared_with_the_seat() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let (_, invited) = link(&talk, &mine, OWNERS_ACCOUNT).await;
+  let (status, guest) = sits(&talk, invited["token"].as_str().unwrap(), "Gale", "").await;
+
+  assert_eq!(status, StatusCode::OK, "{guest}");
+
+  let receiver = talk.front.receiver();
+  let listen = |joined: &Value| sound::listen(&receiver, ROOM, seat_of(joined)).unwrap();
+  let say = |joined: &Value, words: &str| sound::say(&receiver, ROOM, seat_of(joined), words);
+  let (own, member, outsider) = (listen(&mine), listen(&theirs), listen(&guest));
+  let seat = u64::from(seat_of(&mine));
+
+  // Only the latest telling waits for a seat that has not read the one before.
+  say(&mine, "the ferry");
+  say(&mine, "the ferry leaves at noon");
+
+  for ear in [&own, &member] {
+    assert_eq!(words_of(ear).await, (seat, "the ferry leaves at noon".to_owned()));
+    assert!(silent(ear).await);
+  }
+
+  assert!(silent(&outsider).await, "a guest is told nothing of the room");
+
+  say(&guest, "hello from outside");
+
+  for ear in [&own, &member, &outsider] {
+    assert_eq!(words_of(ear).await, (u64::from(seat_of(&guest)), "hello from outside".to_owned()));
+  }
+
+  let most = CHAT_ROUND.group_lane.words_most;
+
+  say(&mine, &format!("{}the end", "a ".repeat(most)));
+
+  let (_, long) = words_of(&member).await;
+
+  assert!(long.chars().count() == most && long.ends_with("the end"), "{long}");
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "muted": true });
+  let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &mine["seat"]), body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  assert_eq!(words_of(&member).await, (seat, String::new()));
+
+  say(&mine, "said while muted");
+  assert!(silent(&member).await);
+}
+
+#[tokio::test]
+async fn words_another_microphone_hears_back_are_not_shared_and_the_first_speaker_s_line_stays() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let receiver = talk.front.receiver();
+  let say = |joined: &Value, words: &str| sound::say(&receiver, ROOM, seat_of(joined), words);
+  let member = sound::listen(&receiver, ROOM, seat_of(&theirs)).unwrap();
+  let words = "shall we move the meeting to friday";
+
+  say(&mine, "shall we move the meeting");
+  words_of(&member).await;
+  say(&theirs, "move the meeting");
+  assert!(silent(&member).await, "its own microphone's copy");
+
+  // The first to speak goes on being shown though the copy says the same.
+  say(&mine, words);
+  assert_eq!(words_of(&member).await, (u64::from(seat_of(&mine)), words.to_owned()));
+
+  talk.part(&mine, 1, words).await;
+  talk.rests().await;
+  assert_eq!(talk.lines_saying(words).await, 1);
+
+  // A seat that never said it stopped, and now copies one who has spoken since, is no earlier than them.
+  let reply = "the harbour office opens late";
+
+  say(&theirs, reply);
+  assert_eq!(words_of(&member).await.1, reply);
+  say(&mine, "harbour office opens late");
+  assert_eq!(words_of(&member).await, (u64::from(seat_of(&mine)), String::new()));
+  say(&theirs, &format!("{reply} on fridays"));
+  assert_eq!(words_of(&member).await.1, format!("{reply} on fridays"));
+}
+
+#[tokio::test]
+async fn a_seat_s_words_go_with_its_socket_and_an_old_one_takes_none_of_the_new_one_s() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let receiver = talk.front.receiver();
+  let seat = seat_of(&mine);
+  let member = sound::listen(&receiver, ROOM, seat_of(&theirs)).unwrap();
+  let first = sound::listen(&receiver, ROOM, seat).unwrap();
+
+  sound::say(&receiver, ROOM, seat, "one moment");
+  words_of(&member).await;
+
+  let second = sound::listen(&receiver, ROOM, seat).unwrap();
+
+  assert_eq!(words_of(&member).await, (u64::from(seat), String::new()));
+
+  sound::say(&receiver, ROOM, seat, "as I was saying");
+  words_of(&member).await;
+  sound::unlisten(&receiver, ROOM, seat, &first);
+  assert!(silent(&member).await);
+  sound::unlisten(&receiver, ROOM, seat, &second);
+  assert_eq!(words_of(&member).await, (u64::from(seat), String::new()));
 }

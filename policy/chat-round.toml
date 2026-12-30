@@ -420,6 +420,8 @@ gather_again_ms = 400
 # The most sound kept waiting for a slow listener, and the most a seat may send ahead of the time it takes to say.
 sound_held_ms = 2000
 sound_ahead_ms = 3000
+# The most characters of what a seat is saying that are shown, its latest ones.
+words_most = 500
 # Words are a repeat of what was heard where both were said within `echo_slack_ms` of each other and `echo_share`
 # of them stands in it; an answer shorter than `echo_least_letters` never is. `echo_kept_ms` is how far back.
 echo_slack_ms = 1500

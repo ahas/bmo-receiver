@@ -7,7 +7,8 @@ use std::fmt::Write;
 use sha2::{Digest, Sha256};
 
 use super::{
-  Guest, Joined, Refused, Seat, called_in, emptied, go, policy, save, sits_in, standing_talk, talk_name,
+  Guest, Joined, Refused, Seat, called_in, emptied, go, policy, save, sits_in, sound, standing_talk,
+  talk_name,
 };
 use crate::chat::{live, talk_floor};
 use crate::receiver::Receiver;
@@ -372,6 +373,10 @@ pub async fn change(
     .with(link.room, |group| {
       if let Some(held) = group.state.seats.iter_mut().find(|one| one.id == seat_id) {
         held.muted = muted.unwrap_or(held.muted);
+      }
+
+      if muted == Some(true) {
+        sound::hush(group, seat_id);
       }
 
       group.state.clone()

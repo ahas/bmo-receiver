@@ -382,6 +382,9 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **Every seated supervisor hears the rest with its next turn,** once, with who came and went.
 - **Sound is shared by the receiver.** A person's seat holds a websocket: its microphone's frames go to every
   other seat, a slow seat losing its own old sound alone and a muted seat's sound going nowhere.
+- **What a person is saying is shown to the seats as it comes,** across the talk's servers too, and none of it is
+  kept or judged. It goes with a muted, left or disconnected seat, and what another microphone hears back is not
+  shown.
 - **A supervisor's line said aloud is played by the receiver** as the voice engine makes it, one line at a time in
   the order they were called, never begun while a person is being heard. After a few lines in a row the rest wait
   for a person to speak. A part spoken over a line, other than an agreement, stops it for everyone and keeps how
@@ -397,7 +400,8 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **In a federated room the talk is shared between the servers that opened it there,** every two connected and
   none above the others. Each seats its own people and supervisors and speaks of those seats alone; a person's
   supervisors sit and leave with that person. Sound and state go encrypted under a key each server draws for the
-  servers then connected; words go only as the room's encrypted messages, sent at once. A person's words and
+  servers then connected; a finished line's words go only as the room's encrypted messages, sent at once, and
+  the words being said go with the state. A person's words and
   the talk session's answers go marked as the talk's lines, a spoken one marked so and carried to no outside
   messenger by any server; what a supervisor says in the room from any other session is a message like any other.
   The connected server whose
@@ -407,7 +411,7 @@ one person stands beside it unchanged, and a room holds only one of the two.
   talk it names stands.
 - **A link lets a guest in,** someone with no account who writes a name. Only its hash is kept; it lets nobody in
   once its talk is over or its maker closed it. A guest speaks, hears and changes its own seat, and is sent
-  nothing of the room. Its words are kept under a number of its own, the cost of hearing them put to the link's
+  nothing of the room: of the words being said, its own alone. Its words are kept under a number of its own, the cost of hearing them put to the link's
   maker, and carry nobody's authority. A room with an outside messenger is posted the link by an invitation.
 - **A room reads external while its talk has brought someone in,** a guest by a link or another server's person.
 - **The talk survives a restart** and ends once no person with an account sits in it, or nothing is heard of any

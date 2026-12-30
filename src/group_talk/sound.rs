@@ -8,8 +8,10 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
+use super::echo::goes_on;
 use super::{Group, mesh, talk_name};
 
+use crate::now_ms;
 use crate::receiver::Receiver;
 
 /// What a listener is sent.
@@ -24,6 +26,8 @@ pub enum Out {
 struct Queued {
   from: u32,
   millis: u64,
+  // The seat whose words in progress this tells, of which only the latest waits.
+  words_of: Option<u32>,
   out: Out,
 }
 
@@ -54,7 +58,12 @@ impl Listener {
       let mut queue = self.queue();
 
       queue.millis += millis;
-      queue.waiting.push_back(Queued { from, millis, out });
+      queue.waiting.push_back(Queued {
+        from,
+        millis,
+        words_of: None,
+        out,
+      });
 
       while queue.millis > CHAT_ROUND.group_lane.sound_held_ms {
         let Some(oldest) = queue.waiting.iter().position(|one| one.millis > 0) else { break };
@@ -71,6 +80,26 @@ impl Listener {
   /// A note for this seat alone.
   pub fn note(&self, note: String) {
     self.hear(0, 0, Out::Note(note));
+  }
+
+  // What `seat` is saying, in place of an earlier telling of it still waiting.
+  fn say(&self, seat: u32, note: String) {
+    {
+      let mut queue = self.queue();
+      let out = Out::Note(note);
+
+      match queue.waiting.iter_mut().find(|one| one.words_of == Some(seat)) {
+        Some(waiting) => waiting.out = out,
+        None => queue.waiting.push_back(Queued {
+          from: 0,
+          millis: 0,
+          words_of: Some(seat),
+          out,
+        }),
+      }
+    }
+
+    self.came.notify_one();
   }
 
   // The sound of `from` not yet sent dropped.
@@ -125,6 +154,7 @@ pub fn listen(receiver: &Receiver, room: i64, seat: u32) -> Option<Arc<Listener>
 
     if let Some(before) = group.listeners.insert(seat, listener.clone()) {
       before.close();
+      hush(group, seat);
     }
 
     listener
@@ -135,9 +165,103 @@ pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listen
   receiver.group_talks().with(room, |group| {
     if group.listeners.get(&seat).is_some_and(|held| Arc::ptr_eq(held, listener)) {
       group.listeners.remove(&seat);
+      hush(group, seat);
       group.voiced.remove(&seat);
     }
   });
+}
+
+/// What a seat is saying now.
+pub(super) struct Saying {
+  // Since when it has been saying this utterance, in epoch milliseconds.
+  began: i64,
+  // All of it as the seat sent it.
+  heard: String,
+  // Empty where it only repeats what the talk heard.
+  pub(super) words: String,
+}
+
+/// The latest of `words` that are shown.
+pub(super) fn shown(words: &str) -> String {
+  let words = words.trim();
+  let past = words.chars().count().saturating_sub(CHAT_ROUND.group_lane.words_most);
+
+  words.chars().skip(past).collect()
+}
+
+/// What the person on this server's seat is saying now, none of it kept, empty once they say nothing.
+pub fn say(receiver: &Receiver, room: i64, seat: u32, words: &str) {
+  receiver.group_talks().with(room, |group| {
+    let seated = group
+      .state
+      .seats
+      .iter()
+      .any(|one| one.id == seat && one.agent.is_none() && !one.muted && !one.out);
+
+    if !seated {
+      return;
+    }
+
+    let heard = words.trim();
+    let words = shown(heard);
+
+    if words.is_empty() {
+      return hush(group, seat);
+    }
+
+    let now = now_ms();
+    // A seat that never said it stopped may have begun another utterance, which is not the earlier one.
+    let began = group
+      .saying
+      .get(&seat)
+      .filter(|one| goes_on(&one.heard, heard))
+      .map_or(now, |one| one.began);
+    // Only one who began no later is repeated, so whoever spoke first is never held back.
+    let earlier = group
+      .saying
+      .iter()
+      .filter(|(other, one)| **other != seat && one.began <= began)
+      .map(|(_, one)| one.words.as_str());
+    let words = match group.echoes.hears(seat, &words, (began, now), earlier) {
+      true => String::new(),
+      false => words,
+    };
+    let before = group.saying.get(&seat).map_or("", |one| one.words.as_str());
+
+    if before != words {
+      show(group, seat, &words);
+    }
+
+    let heard = heard.to_owned();
+
+    group.saying.insert(
+      seat,
+      Saying {
+        began,
+        heard,
+        words,
+      },
+    );
+  });
+}
+
+/// `seat` saying nothing from now.
+pub(super) fn hush(group: &mut Group, seat: u32) {
+  if group.saying.remove(&seat).is_some_and(|one| !one.words.is_empty()) {
+    show(group, seat, "");
+  }
+}
+
+/// What `seat` is saying told to every listening seat, a guest's hearing of its own alone.
+pub(super) fn show(group: &Group, seat: u32, words: &str) {
+  let note = serde_json::json!({ "seat": seat, "words": words }).to_string();
+  let guest = |ear: u32| group.state.seats.iter().any(|one| one.id == ear && one.guest.is_some());
+
+  for (&ear, listener) in &group.listeners {
+    if ear == seat || !guest(ear) {
+      listener.say(seat, note.clone());
+    }
+  }
 }
 
 /// How long a frame's sound lasts, none where it is no frame a seat may send.

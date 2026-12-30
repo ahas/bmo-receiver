@@ -33,6 +33,14 @@ fn threes(words: &str) -> HashSet<[char; 3]> {
   letters.windows(3).map(|three| [three[0], three[1], three[2]]).collect()
 }
 
+/// Whether `now` goes on from `before` and begins no new utterance: at least half of the shorter begins both.
+pub(super) fn goes_on(before: &str, now: &str) -> bool {
+  let (before, now) = (letters(before), letters(now));
+  let shared = before.chars().zip(now.chars()).take_while(|(one, other)| one == other).count();
+
+  shared * 2 >= before.chars().count().min(now.chars().count())
+}
+
 // Whether most of `heard` stands in `said`, a short answer never taken for a repeat.
 fn holds(said: &str, heard: &str) -> bool {
   if heard.chars().count() < policy().echo_least_letters {
@@ -85,19 +93,38 @@ impl Echoes {
       })
   }
 
-  // Whether `seat`'s words repeat what was heard as they were said; kept to be compared with where they do not.
-  fn repeats(&mut self, seat: u32, words: &str, from: i64, to: i64) -> bool {
-    let words = letters(words);
+  // Whether what was heard as `seat`'s `letters` were said, and was not its own, holds them.
+  fn heard_beside(&self, seat: u32, letters: &str, from: i64, to: i64) -> bool {
     let slack = policy().echo_slack_ms;
 
-    self.kept_from(to);
-
-    let again = self.0.iter().any(|said| {
+    self.0.iter().any(|said| {
       said.seat != Some(seat)
         && from <= said.to + slack
         && to >= said.from - slack
-        && holds(&said.words, &words)
-    });
+        && holds(&said.words, letters)
+    })
+  }
+
+  /// Whether `seat`'s words in progress repeat what was heard, or what `others` are saying; nothing is kept.
+  pub(super) fn hears<'a>(
+    &self,
+    seat: u32,
+    words: &str,
+    (from, to): (i64, i64),
+    mut others: impl Iterator<Item = &'a str>,
+  ) -> bool {
+    let words = letters(words);
+
+    self.heard_beside(seat, &words, from, to) || others.any(|said| holds(&letters(said), &words))
+  }
+
+  // Whether `seat`'s words repeat what was heard as they were said; kept to be compared with where they do not.
+  fn repeats(&mut self, seat: u32, words: &str, from: i64, to: i64) -> bool {
+    let words = letters(words);
+
+    self.kept_from(to);
+
+    let again = self.heard_beside(seat, &words, from, to);
 
     if !again {
       self.0.push_back(Said {

@@ -29,6 +29,7 @@ use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, StandInChat, endless_wav, owned_by, registration, unrun, woken,
 };
+use crate::integration::group_sound::words_of;
 use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
@@ -445,6 +446,7 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
     }],
     hearing: Vec::new(),
     voiced: None,
+    words: Vec::new(),
     floor: None,
     wants: false,
     playing: false,
@@ -790,4 +792,66 @@ async fn the_last_person_of_every_server_leaving_by_choice_ends_the_talk_on_each
       tokio::time::sleep(PACE).await;
     }
   }
+}
+
+#[tokio::test]
+async fn what_a_person_is_saying_shows_on_the_other_servers_and_is_cleared() {
+  let [ann, bea, cal] = three().await;
+  let (bea_ear, cal_ear) = (bea.ear(), cal.ear());
+  let say = |words: &str| sound::say(&ann.on.receiver, ann.room, ann.seat(), words);
+  let far = bea.on.receiver.group_talks().far(bea.room);
+  let dana = far.iter().find(|one| one.theirs.name == "Dana").unwrap().seat;
+  let words = "the ferry leaves at noon";
+
+  say(words);
+  assert_eq!(words_of(&bea_ear).await, (u64::from(dana), words.to_owned()));
+  assert_eq!(words_of(&cal_ear).await.1, words);
+  say("");
+  assert_eq!(words_of(&bea_ear).await, (u64::from(dana), String::new()));
+}
+
+#[tokio::test]
+async fn another_server_s_words_are_taken_for_its_own_people_alone() {
+  let [first, second, third] = by_name(three().await);
+  let ear = second.ear();
+  let theirs = third.on.receiver.group_talks().state(third.room).unwrap().seats;
+  let person = theirs.iter().find(|seat| seat.agent.is_none()).unwrap().id;
+  let supervisor = theirs.iter().find(|seat| seat.agent.is_some()).unwrap().id;
+  let seats: Vec<Theirs> = theirs
+    .iter()
+    .map(|seat| Theirs {
+      seat: seat.id,
+      name: seat.name.clone(),
+      account: seat.account,
+      agent: seat.agent.clone(),
+      owner: None,
+      called: Vec::new(),
+      forwardness: None,
+      muted: false,
+    })
+    .collect();
+  let said = |seat: u32| mesh::Words {
+    seat,
+    words: format!("said by seat {seat}"),
+  };
+  let forged = Note::State {
+    seats,
+    hearing: Vec::new(),
+    // Another server's seat, a supervisor's and the person's own.
+    words: vec![said(first.seat() + 100), said(supervisor), said(person)],
+    floor: None,
+    wants: false,
+    playing: false,
+    used: None,
+  };
+
+  mesh::noted(&second.on.receiver, second.room, &third.on.name, forged).await;
+
+  assert_eq!(words_of(&ear).await.1, format!("said by seat {person}"));
+  assert_eq!(words_of(&ear).await.1, "", "cleared by the server's own next word");
+
+  let without = json!({ "note": "state", "seats": [], "hearing": [], "floor": null, "wants": false,
+    "playing": false, "used": null });
+
+  assert!(serde_json::from_value::<Note>(without).is_ok(), "a note with no words is read");
 }

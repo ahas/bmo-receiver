@@ -437,6 +437,7 @@ pub struct GroupLane {
   pub gather_again_ms: u64,
   pub sound_held_ms: u64,
   pub sound_ahead_ms: u64,
+  pub words_most: usize,
   pub echo_slack_ms: i64,
   pub echo_kept_ms: i64,
   pub echo_share: f64,

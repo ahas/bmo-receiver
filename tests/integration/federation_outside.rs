@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use bmo_receiver::accounts::let_in;
 use bmo_receiver::federation::store;
-use bmo_receiver::group_talk::mesh;
+use bmo_receiver::group_talk::{mesh, sound};
 use bmo_receiver::receiver::{handover, rows};
 use serde_json::{Value, json};
 
@@ -16,6 +16,7 @@ use crate::integration::common::helpers::{hand_message, said_in, until};
 use crate::integration::common::queue::TOKEN;
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat};
 use crate::integration::federation_talks::{Talking, talking_over};
+use crate::integration::group_sound::words_of;
 use crate::integration::group_talks::OTHER;
 
 const ROOM: i64 = -900;
@@ -340,6 +341,17 @@ async fn one_with_no_record_of_the_outside_room_joins_a_shared_room_and_the_star
 
   assert_eq!((said(&ann_chat, spoken), ann.transcribed(spoken).await), (0, 1));
   assert!(!ann.on.receiver.group_talks().carried_far(ROOM));
+
+  let saying = "the latch is still loose";
+  let seat = |on: &Talking| u32::try_from(on.joined["seat"].as_u64().unwrap()).unwrap();
+  let ear = sound::listen(&ann.on.receiver, ROOM, seat(&ann)).unwrap();
+
+  sound::say(&bea.on.receiver, room, seat(&bea), saying);
+  assert_eq!(words_of(&ear).await.1, saying);
+  ann.on.receiver.sends().done().await;
+  bea.on.receiver.sends().done().await;
+
+  assert_eq!((said(&ann_chat, saying), ann.transcribed(saying).await), (0, 0));
 
   let typed = "The gate code is on the board.";
 

@@ -32,6 +32,12 @@ struct Inviting {
   address: Option<String>,
 }
 
+// What a seat's socket sends as text.
+#[derive(Deserialize)]
+struct Saying {
+  words: String,
+}
+
 #[derive(Deserialize)]
 struct Leaving {
   #[serde(default)]
@@ -309,8 +315,8 @@ pub async fn unlink(
 /// `GET /rooms/{roomId}/group-talks/{talkId}/seats/{seatId}/sound?account=`: the websocket of one person's seat.
 /// What it sends is its microphone's frames, what it is sent every other seat's, each a binary message of the
 /// speaking seat, the frame's number and its sampling rate, each four bytes little-endian, before 16-bit samples,
-/// the number's highest bit saying the frame carries a voice;
-/// and, as text, when a supervisor's line starts and stops sounding.
+/// the number's highest bit saying the frame carries a voice.
+/// Text carries the words a person is saying, both ways, and tells when a supervisor's line starts and stops.
 pub async fn sound(
   State(served): State<Served>,
   Path((_, talk, seat)): Path<(i64, i64, u32)>,
@@ -379,7 +385,17 @@ pub(super) async fn carry(
   let mut paced = sound::Paced::default();
   let mut hearing = std::pin::pin!(async {
     while let Some(Ok(message)) = source.next().await {
-      let Message::Binary(message) = message else { continue };
+      let message = match message {
+        Message::Binary(message) => message,
+        Message::Text(text) => {
+          if let Ok(Saying { words }) = serde_json::from_str(&text) {
+            sound::say(&receiver, room, seat, &words);
+          }
+
+          continue;
+        }
+        _ => continue,
+      };
       let Some((rate, samples, millis, voiced)) = framed(&message) else { continue };
 
       if !paced.admits(millis) {

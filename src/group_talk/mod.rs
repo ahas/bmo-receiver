@@ -15,7 +15,7 @@ pub mod turns;
 mod voice;
 mod words;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -180,6 +180,8 @@ struct Group {
   voiced: BTreeSet<u32>,
   air: turns::Air,
   echoes: echo::Echoes,
+  // What each person's seat here is saying now.
+  saying: BTreeMap<u32, sound::Saying>,
   mesh: mesh::Mesh,
 }
 
@@ -199,6 +201,7 @@ impl Group {
       voiced: BTreeSet::new(),
       air: turns::Air::default(),
       echoes: echo::Echoes::default(),
+      saying: BTreeMap::new(),
       mesh: mesh::Mesh::default(),
     }
   }
@@ -781,6 +784,10 @@ pub async fn change(
         seat.left &= change.removed.is_none();
       }
 
+      if change.muted == Some(true) {
+        sound::hush(group, seat);
+      }
+
       group.state.clone()
     })
     .ok_or(Refused::NoTalk)?;
@@ -972,6 +979,7 @@ async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refuse
       let line = receiver_policy::fill_marks(&CHAT_ROUND.group_lane.left, &[("name", &found.name)]);
 
       group.state.events.push(line);
+      sound::hush(group, seat);
     }
 
     let account = group.state.seat(seat).and_then(|seat| seat.account);
