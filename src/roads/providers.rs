@@ -1322,7 +1322,7 @@ pub async fn carry_act(
 /// is answered, and so is a room no road of which carries words.
 pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery) -> Vec<ActCarriage> {
   let chat_id = delivery.chat_id;
-  let listed = match listed(db, roads, chat_id).await {
+  let mut listed = match listed(db, roads, chat_id).await {
     Ok(listed) => listed,
     Err(why) => {
       eprintln!("chat {chat_id}: the room's providers could not be read: {}", why.detail);
@@ -1330,6 +1330,12 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
       return vec![];
     }
   };
+
+  // Words said aloud are handed to no chat service.
+  if delivery.aloud {
+    listed.providers.retain(|key| key == Road::Federation.key());
+  }
+
   let mut held_back = vec![];
 
   if !delivery.aloud && !listed.chosen && listed.providers.iter().all(|key| key == Road::Record.key()) {
@@ -1354,10 +1360,6 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
   }
 
   for key in still_to_carry(db, delivery, listed.providers).await {
-    if delivery.aloud && key != Road::Federation.key() {
-      continue;
-    }
-
     let took = carry_to(db, roads, delivery, &key, false).await;
 
     if took != Carriage::Carried {
