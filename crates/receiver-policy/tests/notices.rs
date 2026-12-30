@@ -131,12 +131,6 @@ const EXEMPT: &[Exempt] = &[
   },
   Exempt {
     file: "chat-round.toml",
-    keys: &["live_lane.about_missing"],
-    rules: &[Long],
-    why: "the answer to a refused call, which says why and the way on where it is met",
-  },
-  Exempt {
-    file: "chat-round.toml",
     keys: &["live_lane.opening"],
     rules: &[Long, Sentences],
     why: "once as a talk opens, before the talk's rules are read",
@@ -280,7 +274,7 @@ fn each_short_live_talk_line_opens_on_the_words_the_prompt_explains() {
     (&lane.answer_first, "[live-talk] His turn is over"),
     (&lane.answer_new, "[live-talk] His turn is over"),
     (&lane.held, "[live-talk] Held, unheard"),
-    (&lane.held_call, "Held, unheard"),
+    (&lane.held_call, "[held back: held-line] Held, unheard"),
     (&lane.pause, "[live-talk] The talk is quiet"),
     (&lane.piece, "[live-talk] That piece is said"),
   ] {
