@@ -26,7 +26,9 @@ use crate::integration::common::Scratch;
 use crate::integration::common::federation::*;
 use crate::integration::common::helpers::{said_in, timings, until};
 use crate::integration::common::session::StandInSession;
-use crate::integration::common::units::{AGENT, StandInChat, owned_by, registration, unrun, woken};
+use crate::integration::common::units::{
+  AGENT, StandInChat, endless_wav, owned_by, registration, unrun, woken,
+};
 use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
@@ -638,4 +640,53 @@ async fn a_seated_supervisor_s_message_from_outside_the_talk_wakes_and_counts_as
   ann.sends_from(AGENT, AGENT, past).await;
   tokio::time::sleep(SOON * 3).await;
   assert_eq!(bea.transcribed(past).await, 0, "past the room's limit");
+}
+
+#[tokio::test]
+async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_cut_there() {
+  let [ann, bea, _cal] = three().await;
+  let voice = &ann.on.standing.voice;
+  let (pieces, chunks) = tokio::sync::mpsc::unbounded_channel();
+
+  *voice.state.lock().unwrap() = "speaking".to_owned();
+  voice.grows.store(1 << 30, Ordering::SeqCst);
+  *voice.coming.lock().unwrap() = Some(chunks);
+  pieces.send(Ok(endless_wav(24_000))).unwrap();
+
+  let words = "The ferry sails again at noon.";
+  let session = format!("{AGENT}@live-{}", ann.room);
+  let asker =
+    json!({ "room": ann.room, "agentName": AGENT, "session": session, "by": format!("chat:{}", ann.room) });
+  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": words } });
+  let ear = bea.ear();
+  let (status, answer) = post(&ann.on, "/sends", body).await;
+
+  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  ann.on.delivers().await;
+  hears(&ear).await;
+
+  let number = format!(
+    r#"SELECT COALESCE(MAX("message_id"), 0) AS "n" FROM "messages" WHERE "chat_id" = {} AND
+       ("text" = '{words}' OR "transcript" = '{words}')"#,
+    bea.room
+  );
+  let line = counted(&bea.on, number.clone()).await;
+
+  assert_ne!(line, 0, "its words are there while its sound is made");
+
+  let over = "hold on, which day is that";
+
+  bea.says(1, over).await;
+
+  let cut = format!(
+    r#"SELECT COUNT(*) AS "n" FROM "messages" WHERE "chat_id" = {} AND "transcript" = '{over}'
+       AND ("live"::jsonb #>> '{{cut,messageId}}')::bigint = {line}"#,
+    bea.room
+  );
+
+  assert_eq!(counted(&bea.on, cut).await, 1);
+  until("the making stopped where it was made", || !voice.stopped().is_empty()).await;
+  tokio::time::sleep(SOON * 3).await;
+  ann.on.delivers().await;
+  assert_eq!(bea.transcribed(words).await, 1);
 }

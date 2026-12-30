@@ -6,9 +6,11 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use bmo_chat_client::{ChatCapability, ChatSend};
 use futures_util::{SinkExt, StreamExt};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
@@ -19,9 +21,9 @@ use bmo_receiver::group_talk::turns;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
 
-use crate::integration::common::helpers::said_in;
+use crate::integration::common::helpers::{said_in, until};
 use crate::integration::common::queue::{TOKEN, post, put};
-use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
+use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, endless_wav};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk};
 
 const FRAME: usize = 4800;
@@ -30,6 +32,8 @@ const FRAME: usize = 4800;
 async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
   let mut talk = talk(NEVER).await;
 
+  // Declared before the talk opens, which reads it.
+  talk.chat.cans.lock().unwrap().insert(ChatCapability::Voice);
   talk.front.standing.receiver = talk.front.receiver().sound_paced(pace);
   *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
   talk.front.standing.voice.samples.store(samples, Ordering::Relaxed);
@@ -39,6 +43,36 @@ async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
   talk.rests().await;
 
   (talk, mine)
+}
+
+// A talk in a room a messenger answers, whose next speech comes as the test sends it: one heard frame so far.
+async fn coming() -> (Talk, Value, UnboundedSender<Result<Vec<u8>, String>>) {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let voice = &talk.front.standing.voice;
+  let (pieces, chunks) = unbounded_channel();
+
+  providers::choose(talk.scratch.db(), ROOM, &["road-a".to_owned(), "record".to_owned()])
+    .await
+    .unwrap();
+  *voice.state.lock().unwrap() = "speaking".to_owned();
+  voice.grows.store(1 << 30, Ordering::SeqCst);
+  *voice.coming.lock().unwrap() = Some(chunks);
+  pieces.send(Ok(endless_wav(FRAME / 2))).unwrap();
+
+  (talk, mine, pieces)
+}
+
+// The voice notes and the plain lines holding `words` the messenger was sent.
+fn posted(talk: &Talk, words: &str) -> (usize, usize) {
+  let sent = talk.chat.sent();
+  let voices = sent
+    .iter()
+    .filter(|one| matches!(&one.send, ChatSend::Voice { said, .. } if said == words));
+  let texts = sent
+    .iter()
+    .filter(|one| matches!(&one.send, ChatSend::Text { text, .. } if text.contains(words)));
+
+  (voices.count(), texts.count())
 }
 
 fn seat_of(joined: &Value) -> u32 {
@@ -80,6 +114,28 @@ impl Talk {
 
     rows::save_message(self.scratch.db(), &line, Some(agent), None).await.unwrap();
     turns::queue(&self.front.receiver(), ROOM, agent, message, message, words);
+  }
+
+  // What the talk session says aloud in the room, as the send tool sends it.
+  async fn speaks(&self, words: &str) {
+    let asker = json!({ "room": ROOM, "agentName": AGENT, "session": format!("{AGENT}@live-{ROOM}"),
+      "by": format!("chat:{ROOM}") });
+    let body = json!({ "asker": asker, "tool": "speak", "input": { "text": words } });
+    let (status, answer) = post(&self.front, "/sends", body).await;
+
+    assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  }
+
+  async fn number_of(&self, words: &str) -> i64 {
+    let asked = Statement::from_sql_and_values(
+      DbBackend::Postgres,
+      r#"SELECT "message_id" FROM "messages" WHERE "chat_id" = $1 AND "agent_name" = $2
+         AND ("text" = $3 OR "transcript" = $3)"#,
+      [ROOM.into(), AGENT.into(), words.into()],
+    );
+    let row = self.scratch.db().query_one(asked).await.unwrap().unwrap();
+
+    row.try_get("", "message_id").unwrap()
   }
 
   async fn kept_of(&self, message: i64) -> (Option<String>, Option<String>) {
@@ -208,12 +264,7 @@ async fn a_line_said_aloud_is_heard_by_the_seats_and_timed_by_when_it_sounded() 
     .unwrap();
 
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
-  let asker = json!({ "room": ROOM, "agentName": AGENT, "session": format!("{AGENT}@live-{ROOM}"),
-    "by": format!("chat:{ROOM}") });
-  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": "The bench is free today." } });
-  let (status, answer) = post(&talk.front, "/sends", body).await;
-
-  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  talk.speaks("The bench is free today.").await;
 
   let seat = supervisor_seat(&mine, AGENT);
 
@@ -362,4 +413,44 @@ fn an_ogg_opus_speech_is_decoded_to_its_own_length() {
   let heard = heard.load(Ordering::Relaxed);
 
   assert!((23_000..=24_000).contains(&heard), "{heard} samples of a second");
+}
+
+#[tokio::test]
+async fn a_line_is_heard_while_its_sound_is_made_and_posted_once_when_it_is_whole() {
+  let (talk, mine, pieces) = coming().await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let words = "The library closes at eight tonight.";
+
+  talk.speaks(words).await;
+  assert!(noted(&listener).await.1);
+  assert!(matches!(next(&listener).await, Out::Sound(_)), "heard before the rest is made");
+  assert_eq!(posted(&talk, words), (0, 0));
+
+  talk.front.standing.voice.states.lock().unwrap().insert(1, "done".to_owned());
+  drop(pieces);
+  until("the voice note posted", || posted(&talk, words) != (0, 0)).await;
+  assert!(!noted(&listener).await.1);
+  assert_eq!(posted(&talk, words), (1, 0));
+}
+
+#[tokio::test]
+async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_goes_out_written() {
+  let (talk, mine, _pieces) = coming().await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let words = "The afternoon train leaves from the second platform.";
+  let over = "wait, I meant tomorrow morning";
+
+  talk.speaks(words).await;
+  assert!(noted(&listener).await.1);
+  talk.part(&mine, 1, over).await;
+
+  until("the line posted", || posted(&talk, words) != (0, 0)).await;
+
+  let line = talk.number_of(words).await;
+  let (_, live) = talk.kept_of(line).await;
+
+  assert_eq!(posted(&talk, words), (0, 1));
+  assert_eq!(talk.front.standing.voice.stopped(), [1]);
+  assert_eq!(talk.cut_of(over).await["messageId"], line);
+  assert!(live.is_some_and(|live| live.contains("spokeAt")), "still timed by when it was heard");
 }

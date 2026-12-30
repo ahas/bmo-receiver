@@ -69,6 +69,8 @@ pub struct StandInVoice {
   pub stopped: Mutex<Vec<i64>>,
   /// How many samples of 24 kHz sound each speech is handed over as, piece by piece.
   pub samples: AtomicUsize,
+  /// Set by a test, the next sound opened is handed over as the test sends it, its header first.
+  pub coming: Mutex<Option<Chunks>>,
   /// The words of every sound put to the engine to be timed, in order.
   pub aligned: Mutex<Vec<String>>,
   /// How the next alignments go.
@@ -76,6 +78,9 @@ pub struct StandInVoice {
   /// Held by a test, every alignment asked waits for it to be let go before it is answered.
   pub aligning: tokio::sync::RwLock<()>,
 }
+
+/// The pieces of one sound on their way.
+pub type Chunks = tokio::sync::mpsc::UnboundedReceiver<Result<Vec<u8>, String>>;
 
 /// What the stand-in engine does with a sound to time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -107,8 +112,8 @@ pub fn stand_in_sound(briefing_id: i64) -> Vec<u8> {
   format!("OggS briefing {briefing_id}").into_bytes()
 }
 
-// A WAV as the engine hands one over while it is made: its two lengths the largest there are.
-fn endless_wav(samples: usize) -> Vec<u8> {
+/// A WAV as the engine hands one over while it is made: its two lengths the largest there are.
+pub fn endless_wav(samples: usize) -> Vec<u8> {
   let mut wav = b"RIFF\xff\xff\xff\xffWAVEfmt ".to_vec();
 
   for part in [16_u32, 0x0001_0001, 24_000, 48_000, 0x0010_0002] {
@@ -152,6 +157,7 @@ impl StandInVoice {
       lines: Mutex::default(),
       stopped: Mutex::default(),
       samples: AtomicUsize::new(2400),
+      coming: Mutex::default(),
       aligned: Mutex::default(),
       alignment: Mutex::default(),
       aligning: tokio::sync::RwLock::default(),
@@ -546,9 +552,13 @@ impl SpeechEngine for StandInVoice {
 
   fn sound_coming(&self, _briefing_id: i64) -> BoxFuture<'_, Answer<Coming>> {
     Box::pin(async move {
-      let (pieces, chunks) = tokio::sync::mpsc::unbounded_channel();
+      let chunks = self.coming.lock().unwrap().take().unwrap_or_else(|| {
+        let (pieces, chunks) = tokio::sync::mpsc::unbounded_channel();
 
-      let _ = pieces.send(Ok(endless_wav(self.samples.load(Ordering::Relaxed))));
+        let _ = pieces.send(Ok(endless_wav(self.samples.load(Ordering::Relaxed))));
+
+        chunks
+      });
 
       Ok(Coming {
         kind: "audio/wav".to_owned(),

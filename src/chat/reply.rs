@@ -5,8 +5,9 @@
 //! none, folded only where the answer's own mark asks it (docs/wake.md, 「Folds」). Words go into a room only
 //! as a `say` of the agent's own round asks this send; the round's send text never goes out. An answer its
 //! round asked said aloud goes out as a voice note in the agent's own voice, its words beside it, where the
-//! voice engine spoke it, and written where it did not; in a room on the record alone the words stand at once and
-//! the sound is added to the same message once it is made (docs/voiced-notices.md, 「An answer said aloud」).
+//! voice engine spoke it, and written where it did not; in a room on the record alone, and for a line of a talk of
+//! several, the words stand at once and the sound is added to the same message once it is made
+//! (docs/voiced-notices.md, 「An answer said aloud」).
 //! What went out names the round that wrote it, is attached to the run the round's send opened at the
 //! agency, and the send's own verdict is written beside the round's.
 
@@ -190,6 +191,9 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
         return carry(receiver, road, reply, &text, started, speech, None).await;
       }
 
+      // The talk of several hears a line as it is made, so nothing there waits for its whole sound.
+      let road = if said_in_group(receiver, reply) { Road::Record } else { road };
+
       // What the talk had been told when the answer was taken to be said aloud.
       let talk = reply.spoken.as_ref().and_then(|_| {
         let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
@@ -313,6 +317,42 @@ pub async fn send_reply(receiver: &Receiver, reply: &OutgoingReply) -> Result<Se
   }
 }
 
+// Whether the answer is said aloud by a supervisor seated in the room's talk of several.
+fn said_in_group(receiver: &Receiver, reply: &OutgoingReply) -> bool {
+  let agent = reply.agent.clone().unwrap_or_else(|| receiver.default_answerer());
+
+  reply.spoken.is_some() && receiver.group_talks().seats(reply.chat_id, &agent)
+}
+
+// A line of a talk of several is heard while its sound is made, and another server's person who speaks over it
+// marks how far on the message that server has: its words go to the other servers at once, ahead of the sound.
+async fn words_ahead(receiver: &Receiver, delivery: &mut Delivery, text: &str) {
+  let federation = Road::Federation.key();
+  let listed = match providers::listed(receiver.db(), receiver.roads(), delivery.chat_id).await {
+    Ok(listed) => listed.providers,
+    Err(why) => {
+      eprintln!("chat {}: the room's providers could not be read: {}", delivery.chat_id, why.detail);
+
+      return;
+    }
+  };
+  let to_carry = providers::still_to_carry(receiver.db(), delivery, listed).await;
+
+  if !to_carry.iter().any(|key| key == federation) {
+    return;
+  }
+
+  let words = Delivery {
+    carried: Carried::words(text),
+    ..delivery.clone()
+  };
+  let took = providers::carry_to(receiver.db(), receiver.roads(), &words, federation, false).await;
+
+  if took == Carriage::Carried {
+    delivery.standing.push(federation.to_owned());
+  }
+}
+
 // An answer's speech: made before the answer goes out, or only taken by the engine, its sound to be added to the
 // kept message; each with the registered service saying it, none for the engine's own voice.
 enum Speech {
@@ -324,9 +364,9 @@ enum Speech {
 
 // The answer's speech, where its round asked it said aloud and the road performs a voice note; none where it did
 // not, and none where the speech did not stand, which the journal is told, so the answer goes out written: an error
-// where the agent is to be told why. The room's record takes a message before its sound, so there the speech is not
-// waited for. A voice made before its line goes out is registered on the talk's floor as it is taken, since its
-// listener may hear it from then on; answered with whether it was.
+// where the agent is to be told why. The room's record takes a message before its sound, so on that road the speech
+// is not waited for. A voice made before its line goes out is registered on the talk's floor as it is taken,
+// since its listener may hear it from then on; answered with whether it was.
 async fn voiced(
   receiver: &Receiver,
   road: &Road,
@@ -737,8 +777,12 @@ async fn carry(
   };
 
   // Before its sound carries it on.
-  if let Some(delivery) = &uncarried {
+  if let Some(delivery) = &mut uncarried {
     group_talk::answered(receiver, reply, delivery.message_id).await;
+
+    if said_in_group(receiver, reply) {
+      words_ahead(receiver, delivery, text).await;
+    }
   }
 
   // A line kept ahead of its sound stands unsounded until its listener tells otherwise; one a service already

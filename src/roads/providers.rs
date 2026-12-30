@@ -1351,21 +1351,7 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
     }
   }
 
-  let mut providers = listed.providers;
-
-  if matches!(delivery.said_by, SaidBy::Agent { .. })
-    && !providers.iter().any(|key| key == Road::Federation.key())
-    && crate::group_talk::outside::speaks_on(db, chat_id, delivery.message_id).await
-  {
-    // The other servers are told before the messenger, whose copy they must know for one.
-    providers.insert(0, Road::Federation.key().to_owned());
-  }
-
-  for key in providers {
-    if key == Road::Record.key() || delivery.standing.contains(&key) || delivery.barred.contains(&key) {
-      continue;
-    }
-
+  for key in still_to_carry(db, delivery, listed.providers).await {
     let took = carry_to(db, roads, delivery, &key, false).await;
 
     if took != Carriage::Carried {
@@ -1377,6 +1363,28 @@ pub async fn deliver(db: &DatabaseConnection, roads: &Roads, delivery: &Delivery
   }
 
   held_back
+}
+
+/// Where a kept message is still to be carried: the providers its room is `on` and, ahead of them for an agent's line
+/// that another server's person hears, the other servers, less those it stands on or is kept from.
+pub async fn still_to_carry(
+  db: &DatabaseConnection,
+  delivery: &Delivery,
+  mut on: Vec<String>,
+) -> Vec<String> {
+  if matches!(delivery.said_by, SaidBy::Agent { .. })
+    && !on.iter().any(|key| key == Road::Federation.key())
+    && crate::group_talk::outside::speaks_on(db, delivery.chat_id, delivery.message_id).await
+  {
+    // The other servers are told before the messenger, whose copy they must know for one.
+    on.insert(0, Road::Federation.key().to_owned());
+  }
+
+  on.retain(|key| {
+    key != Road::Record.key() && !delivery.standing.contains(key) && !delivery.barred.contains(key)
+  });
+
+  on
 }
 
 /// A kept message carried to one provider of its room, and how it was taken; one not taken is said in the journal.
