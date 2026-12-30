@@ -853,6 +853,32 @@ fn talk_links(document: &mut Document) {
       "not-own-seat"
     ]
   );
+  guest_sound(document);
+  add!(
+    document,
+    "POST",
+    "/talk-links/{token}/moves",
+    "moveByTalkLink",
+    "Sends",
+    "A code the link's holder joins the talk from their own server with.",
+    vec![name_parameter("token")],
+    None,
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "upstream-failed",
+      "failed",
+      "no-link",
+      "no-talk",
+      "no-move"
+    ]
+  );
+}
+
+// The sound and the hearing of a guest's seat.
+fn guest_sound(document: &mut Document) {
   add!(
     document,
     "GET",
@@ -940,27 +966,6 @@ fn talk_links(document: &mut Document) {
       "no-seat",
       "not-own-seat",
       "no-talk"
-    ]
-  );
-  add!(
-    document,
-    "POST",
-    "/talk-links/{token}/moves",
-    "moveByTalkLink",
-    "Sends",
-    "A code the link's holder joins the talk from their own server with.",
-    vec![name_parameter("token")],
-    None,
-    vec![(200, json_answer::<Value>(&mut document.generator))],
-    vec![
-      "unauthorized",
-      "forbidden",
-      "bad-request",
-      "upstream-failed",
-      "failed",
-      "no-link",
-      "no-talk",
-      "no-move"
     ]
   );
 }
