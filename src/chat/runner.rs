@@ -427,6 +427,7 @@ impl crate::receiver::Runner for Runner {
   fn forget(&self, chat_id: i64) -> BoxFuture<'_, ()> {
     Box::pin(async move {
       self.0.receiver.talk_lanes().forget(chat_id);
+      crate::chat::talk_lane::told_unable(&self.0.receiver, chat_id);
 
       for conversations in self.every() {
         conversations.forget_room(chat_id).await;

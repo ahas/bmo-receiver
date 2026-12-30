@@ -711,6 +711,42 @@ async fn a_talk_that_cannot_answer_is_shown_so_until_the_working_session_answers
 }
 
 #[tokio::test]
+async fn words_of_a_round_that_failed_after_its_talk_ended_go_to_the_working_session() {
+  let session = answering().failing_at("@live-").holding_sends(&[1]);
+  let talk = talking(session, apart(), SOON, HELD).await;
+  let lanes = talk.front.receiver().talk_lanes().clone();
+
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  talk.part(1, "said as it ended").await;
+  talk.close().await;
+  until("the talk given up", || !lanes.awaited(ROOM)).await;
+  talk.session.let_go();
+  talk.reaches("said as it ended").await;
+  talk.rests().await;
+
+  let carried = talk.session.carried();
+  let working = |(to, prompt): &(String, String)| to == MAIN && prompt.contains("said as it ended");
+
+  assert!(carried.iter().any(working), "{carried:?}");
+  assert_eq!(talk.handed(OPENS).len(), 1);
+}
+
+#[tokio::test]
+async fn a_talk_session_that_opens_at_the_next_try_is_shown_able_before_anyone_speaks() {
+  let session = answering().failing_at("@live-").holding_sends(&[2]);
+  let (talk, events) = talking_on_screen(session).await;
+  let unable = || events.picture()["unable"].clone();
+
+  talk.open().await;
+  until("the second opening", || talk.handed(OPENS).len() == 2 && talk.session.working()).await;
+  assert_eq!(unable(), json!([{ "chatId": ROOM, "agent": AGENT }]));
+  talk.session.mended();
+  talk.session.let_go();
+  until("the mark let go", || unable() == json!([])).await;
+}
+
+#[tokio::test]
 async fn a_short_talk_holding_news_is_still_summed_up() {
   let talk = talking(answering(), apart(), SOON, HELD).await;
 

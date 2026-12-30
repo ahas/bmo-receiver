@@ -540,9 +540,13 @@ impl Lanes {
     apart.unable = true;
     apart.missed |= words;
     apart.fallen = !apart.grouped && apart.failures > 1;
-    apart.retrying = (!apart.fallen).then_some(apart.failures);
 
-    Some(match apart.fallen {
+    // A round failing under its talk's wind-down is tried no more, its words the working lane's.
+    let given_up = apart.fallen || (apart.closing && apart.resting);
+
+    apart.retrying = (!given_up).then_some(apart.failures);
+
+    Some(match given_up {
       true => Next::Working,
       false => Next::Retry {
         talk: apart.talk,
