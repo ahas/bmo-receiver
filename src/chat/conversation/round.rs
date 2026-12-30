@@ -353,7 +353,10 @@ impl Conversations {
     let follower = Follower::new(self, chat_id);
 
     // What comes while a talk's session is opened goes into its first send, under the one turn line it has.
-    if talking && instructions.contains(&CHAT_ROUND.live_lane.opening) {
+    if talking
+      && instructions.contains(&CHAT_ROUND.live_lane.opening)
+      && receiver.talk_lanes().gathers(chat_id, self.agent())
+    {
       follower.gathering(&prompt);
     }
 

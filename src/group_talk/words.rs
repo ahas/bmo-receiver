@@ -664,11 +664,11 @@ async fn hand(
     }
   }
 
-  let missed = receiver.talk_lanes().missed(room, agent);
+  let owed = receiver.talk_lanes().owes_answer(room, agent);
 
   receiver.group_talks().with(room, |group| {
     // A call the seat has not answered stays a call, whatever is offered after it.
-    if !(missed && turn == Turn::Chance && group.words.turns.get(agent) == Some(&Turn::Asked)) {
+    if !(owed && turn == Turn::Chance && group.words.turns.get(agent) == Some(&Turn::Asked)) {
       group.words.turns.insert(agent.to_owned(), turn);
     }
 

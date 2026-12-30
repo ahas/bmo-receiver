@@ -588,6 +588,26 @@ async fn a_talk_s_session_that_fails_twice_leaves_the_words_to_the_working_sessi
 }
 
 #[tokio::test]
+async fn a_talk_that_failed_while_let_go_answers_again_after_its_reconnect() {
+  let session = answering().failing_at("@live-").holding_sends(&[1, 2]);
+  let talk = talking(session, apart(), HELD, HELD).await;
+
+  talk.open().await;
+  until("the opening send", || talk.session.working()).await;
+  talk.close().await;
+  talk.session.let_go();
+  until("the try made though let go", || talk.handed(OPENS).len() == 2).await;
+  talk.session.mended();
+  talk.session.let_go();
+  talk.rests().await;
+  talk.open().await;
+  talk.part(1, "said after the reconnect").await;
+  talk.reaches("said after the reconnect").await;
+
+  assert_eq!(talk.handed("said after the reconnect"), [LIVE]);
+}
+
+#[tokio::test]
 async fn a_reconnect_goes_on_the_same_talk_and_a_lost_one_does_not_keep_the_room() {
   let talk = talking(answering(), apart(), HELD, HELD).await;
 

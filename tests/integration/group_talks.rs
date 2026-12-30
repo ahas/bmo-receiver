@@ -783,6 +783,29 @@ async fn words_said_while_a_talk_s_session_opens_go_into_its_first_send_under_on
 }
 
 #[tokio::test]
+async fn a_push_the_opening_send_refused_is_offered_again_under_its_turn_line() {
+  let session = StandInSession::new(AGENT, "ready").holding_the_first();
+  let talk = talk_on(NEVER, NEVER, NEVER, NEVER, session).await.of_one_supervisor().await;
+  let saying = |said: Said| *talk.front.standing.agency.saying.lock().unwrap() = Some(said);
+  let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
+  let offered = || talk.pushed(AGENT).matches(CALLS[0]).count();
+
+  until("the opening send", || talk.session.working()).await;
+  saying(Said::Refused);
+  talk.part(&mine, 1, CALLS[0]).await;
+  until("the refused push", || offered() > 0).await;
+  saying(Said::Delivered);
+
+  let refused = offered();
+
+  until("the push taken", || offered() > refused).await;
+  talk.session.let_go();
+  talk.rests().await;
+
+  assert_eq!(talk.pushed(AGENT).matches(TURN).count(), offered(), "{}", talk.pushed(AGENT));
+}
+
+#[tokio::test]
 async fn words_a_failing_talk_session_could_not_take_are_answered_in_one_send_once_it_starts() {
   let session = StandInSession::new(AGENT, "ready").failing_at("@live-");
   let talk = talk_on(NEVER, NEVER, NEVER, NEVER, Duration::from_secs(1), session)

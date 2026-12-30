@@ -246,12 +246,6 @@ impl Follower {
           told
         });
         let words = paragraph.text.clone();
-
-        if let Some(said) = self.gathered().as_mut() {
-          said.push('\n');
-          said.push_str(&words);
-        }
-
         let answers = messages.iter().map(|message| message.message_id).collect();
 
         // Told before the words go out, so no screen reads this room's picture once they are in it.
@@ -479,6 +473,12 @@ impl Follower {
           carried.quiet = false;
           carried.unread.entered(&messages);
           carried.shown.extend(messages);
+
+          if let Some(said) = self.gathered().as_mut() {
+            said.push('\n');
+            said.push_str(&paragraph.text);
+          }
+
           carried.roads.extend(roads);
           carried.settling.extend(ids);
           carried.pushed.push(paragraph.text);

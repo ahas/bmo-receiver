@@ -572,13 +572,26 @@ impl Lanes {
     self.held().of(room, agent).is_some_and(|apart| apart.missed)
   }
 
+  // Whether what is pushed while `agent`'s talk session opens is read with its first send: a seat's in a talk of
+  // several, and any that follows a failure. A talk of one goes as it did while nothing has failed.
+  pub(super) fn gathers(&self, room: i64, agent: &str) -> bool {
+    self.held().of(room, agent).is_some_and(|apart| apart.grouped || apart.unable)
+  }
+
+  /// Whether what `agent` was called for in the room's talk may still be unanswered: its session is not yet told
+  /// of the talk, or words came while it could not answer.
+  pub fn owes_answer(&self, room: i64, agent: &str) -> bool {
+    self.held().of(room, agent).is_some_and(|apart| apart.missed || !apart.told)
+  }
+
   // The try after the failure numbered `failures` taken up, where it is still the one waited on.
   fn due(&self, room: i64, agent: &str, talk: u64, failures: u32) -> Due {
     let mut held = self.held();
     let waited = |apart: &&mut Apart| apart.talk == talk && apart.retrying == Some(failures);
     let Some(apart) = held.of_mut(room, agent).filter(waited) else { return Due::Never };
 
-    if apart.closing {
+    // A talk of one is tried at once though its web let it go, as its reconnect finds the lane either way.
+    if apart.closing && apart.grouped {
       return Due::Later;
     }
 
@@ -796,8 +809,7 @@ pub async fn opened(receiver: &Receiver, room: i64, agent: &str, since: i64, spe
 /// The talk's session opened again after a failed round, unless the talk has ended or changed meanwhile: at once,
 /// or after the wait between tries and again while its web may still come back.
 pub async fn retry(receiver: &Receiver, room: i64, agent: &str, talk: u64, failures: u32, wait: bool) {
-  if !wait {
-    try_again(receiver, room, agent, talk, failures).await;
+  if !wait && !matches!(try_again(receiver, room, agent, talk, failures).await, Due::Later) {
     return;
   }
 
