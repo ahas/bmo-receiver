@@ -19,14 +19,6 @@ use super::progress::RunProgress;
 use crate::receiver::Receiver;
 use crate::{now_ms, rounds};
 
-// The codes of the agency's refusals that answer 503 and stand, however often the call is made again.
-const LASTING: [&str; 2] = ["backend-unreachable", "line-not-carried"];
-
-// Whether the call was not answered and may be answered once the agency stands again.
-fn lost(why: &PortFailure) -> bool {
-  unreachable(why) && !why.code().is_some_and(|code| LASTING.contains(&code))
-}
-
 pub(super) struct Closing<'a> {
   receiver: &'a Receiver,
   agent: &'a str,
@@ -129,7 +121,7 @@ impl<'a> Closing<'a> {
       if events.is_none() {
         match self.within(agency.events(&["session.changed"])).await? {
           Ok(opened) => events = Some(opened),
-          Err(why) if lost(&why) => {
+          Err(why) if unreachable(&why) => {
             self.cut(&why).await?;
             continue;
           }
@@ -166,7 +158,7 @@ impl<'a> Closing<'a> {
 
           earlier = None;
         }
-        Err(why) if lost(&why) => {
+        Err(why) if unreachable(&why) => {
           eprintln!("{agent}: the closing send of session {session} was cut and is made again: {why}");
           events = None;
           // A send cut is no longer one the agency asks from inside.
@@ -209,7 +201,7 @@ impl<'a> Closing<'a> {
           };
         }
         Ok(Err(why)) => return not_brought(&why),
-        Err(why) if lost(&why) => {
+        Err(why) if unreachable(&why) => {
           if self.cut(&why).await.is_none() {
             return not_brought(&why.to_string());
           }

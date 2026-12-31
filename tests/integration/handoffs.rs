@@ -1279,6 +1279,25 @@ async fn a_cut_send_not_ended_within_the_span_is_stopped_and_its_file_left() {
 }
 
 #[tokio::test]
+async fn a_closing_send_answered_503_is_made_again_under_its_key() {
+  let (_scratch, _data, served, receiver) = restartable(Node::Here, Duration::from_secs(60)).await;
+
+  served.unready_once();
+
+  let asked = asking(&receiver);
+
+  until_that("the send made again", || served.sends().len() > 1).await;
+  std::fs::write(told_to_write(&served).await, NOTE).unwrap();
+  served.end(1, "written");
+
+  assert_eq!(asked.await.unwrap().expect("the note is taken").text, NOTE);
+
+  let keys = keys(&served);
+
+  assert_eq!(keys[0], keys[1]);
+}
+
+#[tokio::test]
 async fn what_a_run_that_failed_wrote_is_not_handed_over() {
   let node = tempfile::tempdir().unwrap();
 

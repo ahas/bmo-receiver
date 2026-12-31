@@ -46,6 +46,8 @@ struct Book {
   keys: HashMap<String, i64>,
   /// The key of every send an interrupt named.
   interrupted: Vec<String>,
+  /// Whether the next send is answered 503 and not taken.
+  unready: bool,
   /// The runs that ended failed, each with why.
   failed: HashMap<i64, String>,
   /// Whether a send names its run now; one taken while it does not waits, unnamed, until it is cut.
@@ -172,6 +174,12 @@ async fn send(
     let mut book = shared.book.lock().unwrap();
 
     book.sends.push(body.clone());
+
+    if std::mem::take(&mut book.unready) {
+      let refusal = json!({ "code": "backend-unreachable", "error": "The store was not read." });
+
+      return (StatusCode::SERVICE_UNAVAILABLE, Json(refusal)).into_response();
+    }
 
     if book.silent {
       None
@@ -423,6 +431,11 @@ impl ServedAgency {
   /// How often a run's log was asked for.
   pub fn log_reads(&self) -> usize {
     self.shared.book.lock().unwrap().log_reads
+  }
+
+  /// The next send answered 503 `backend-unreachable`, as an agency whose store is not read yet answers it.
+  pub fn unready_once(&self) {
+    self.shared.book.lock().unwrap().unready = true;
   }
 
   /// Whether a send names its run from now on.
