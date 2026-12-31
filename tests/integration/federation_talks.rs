@@ -31,7 +31,7 @@ use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, StandInChat, endless_wav, owned_by, registration, unrun, woken,
 };
-use crate::integration::group_reach::until_over;
+use crate::integration::group_reach::{line_note, until_over};
 use crate::integration::group_sound::{next, words_of};
 use crate::integration::group_talks::{NEVER, OTHER};
 
@@ -593,6 +593,59 @@ async fn how_far_a_line_has_sounded_reaches_the_other_servers_under_their_own_nu
 
   assert!(!own, "it is another server's seat");
   assert!(over["messageId"].is_i64(), "{over}");
+}
+
+#[tokio::test]
+async fn a_late_stop_from_one_server_leaves_another_s_line_sounding() {
+  let [ann, bea, cal] = three().await;
+  let ear = bea.ear();
+  let seat_on = |server: &Talking| {
+    let seats = server.on.receiver.group_talks().state(server.room).unwrap().seats;
+
+    seats.iter().find(|seat| seat.agent.is_some()).unwrap().id
+  };
+  // Each server numbers its own lines, so two may carry the same number.
+  let sounding = |seat: u32, on: bool| Note::Sounding {
+    seat,
+    line: 1,
+    words: String::new(),
+    on,
+    made_way: false,
+    whole: false,
+  };
+
+  mesh::noted(&bea.on.receiver, bea.room, &ann.on.name, sounding(seat_on(&ann), true)).await;
+  mesh::noted(&bea.on.receiver, bea.room, &cal.on.name, sounding(seat_on(&cal), true)).await;
+  mesh::noted(&bea.on.receiver, bea.room, &ann.on.name, sounding(seat_on(&ann), false)).await;
+
+  let placed = Note::State {
+    seats: Vec::new(),
+    hearing: Vec::new(),
+    voiced: None,
+    words: Vec::new(),
+    floor: None,
+    wants: false,
+    playing: true,
+    used: None,
+    sounded: Some(mesh::Sounded {
+      seat: seat_on(&cal),
+      line: 1,
+      at_ms: 1_000,
+      of_ms: None,
+    }),
+  };
+
+  mesh::noted(&bea.on.receiver, bea.room, &cal.on.name, placed).await;
+
+  let [_, second, stopped, further] = [
+    line_note(&ear).await,
+    line_note(&ear).await,
+    line_note(&ear).await,
+    line_note(&ear).await,
+  ];
+
+  assert!(stopped["on"] == false && stopped["atMs"].is_null(), "{stopped}");
+  assert_eq!((&further["seat"], &further["atMs"]), (&second["seat"], &1_000.into()), "{further}");
 }
 
 #[tokio::test]

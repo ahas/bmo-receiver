@@ -1330,7 +1330,8 @@ fn sounding_noted(
       told: None,
     });
   } else {
-    let over = group.mesh.playing.take().filter(|over| over.line == line);
+    // Each server's words come over its own link, so this may follow the start of another's line.
+    let over = group.mesh.playing.take_if(|over| over.server == *server && over.line == line);
 
     reach = over.and_then(|over| over.reach());
   }
