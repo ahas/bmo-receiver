@@ -337,7 +337,7 @@ async fn a_person_s_seat_alone_is_deafened_by_its_own_account_and_the_others_are
 
   let told = sound::standing(&talk.front.receiver(), ROOM).unwrap();
   let told: Value = serde_json::from_str(&told).unwrap();
-  let deaf = json!({ "seat": theirs["seat"], "muted": false, "deafened": true });
+  let deaf = json!({ "seat": theirs["seat"], "muted": false, "deafened": true, "unable": false });
 
   assert!(told["seats"].as_array().unwrap().contains(&deaf), "{told}");
 }
