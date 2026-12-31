@@ -240,7 +240,8 @@ talk」).
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
   one line: `live_lane.held` where lines of the agent's are
   held, else `live_lane.answer_new` where it has said something since the part before, else `live_lane.answer_first`.
-  `rested` asks the same.
+  `rested` asks the same. `answer_first` and `answer_new` end on the sentence that asks
+  for an answer without deliberating, since a turn's thinking is lessened only at the end of its own words.
 - **The note a talk's session opens on lists no words still waiting to be handed to it:** they reach it as words, in its
   round or pushed into its working send.
 - **A line newer words reach before it sounds is held, not lost.** A line said aloud that has not been told

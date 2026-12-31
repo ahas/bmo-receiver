@@ -339,7 +339,7 @@ tag = "live-talk"
 opening = "[live-talk] A live talk has opened in this room. Say nothing now: answer with the one word ready and wait for what he says."
 rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it."
 # The last line under a part said to its end, as a round or a working send is handed it.
-answer_first = "[live-talk] His turn is over."
+answer_first = "[live-talk] His turn is over. Answer directly without deliberating."
 # How long a send of the talk's agent waits for words still being heard or turned into text.
 hearing_wait_ms = 6000
 # The pause a talk's listener leaves between two lines of the agent's own that would otherwise touch, long enough
@@ -354,7 +354,7 @@ held_call = "[held back: held-line] Held, unheard: {lines}\nWhat came: {words}"
 held_kept = "Kept."
 held_dropped = "Dropped."
 held_none = "Nothing of yours is held: it has sounded, was let go or was taken back."
-answer_new = "[live-talk] His turn is over; you have spoken since his last part."
+answer_new = "[live-talk] His turn is over; you have spoken since his last part. Answer directly without deliberating."
 # How long after a line of the talk was said it may still be told as heard.
 sounded_within_ms = 600000
 # A session handed instructions while its talk stands is asked once, `pause_ms` after the latest words ended, for

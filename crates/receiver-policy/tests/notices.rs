@@ -80,6 +80,12 @@ const EXEMPT: &[Exempt] = &[
     why: "rare, told only to a supervisor whose line was stopped, on the turn that follows",
   },
   Exempt {
+    file: "chat-round.toml",
+    keys: &["live_lane.answer_first", "live_lane.answer_new"],
+    rules: &[Sentences],
+    why: "a turn's thinking is lessened only at the end of its own words",
+  },
+  Exempt {
     file: "talk-review.toml",
     keys: &["line"],
     rules: &[Long, Sentences, Lines],
