@@ -13,6 +13,9 @@ fn at(after: i64) -> Entered {
   Entered { after, now: false }
 }
 
+// What the case shows, the run's log, what was pushed and the answer told apart.
+type Case<'a> = (&'a str, &'a [RunLine], Vec<Entered>, Option<&'a str>);
+
 #[test]
 fn the_answer_to_the_send_s_line_is_told_apart_from_what_was_said_to_pushed_words() {
   let plain: Vec<RunLine> = vec![
@@ -28,7 +31,7 @@ fn the_answer_to_the_send_s_line_is_told_apart_from_what_was_said_to_pushed_word
     run_line(5, "end", None, ""),
   ];
   let unnamed: Vec<RunLine> = vec![run_line(1, "text", None, NOTE)];
-  let cases: [(&str, &[RunLine], Vec<Entered>, Option<&str>); 9] = [
+  let cases: [Case; 9] = [
     ("nothing pushed", &plain, vec![], Some(NOTE)),
     ("words after the answer", &plain, vec![at(1)], Some(NOTE)),
     ("words before the first output", &plain, vec![at(0)], None),

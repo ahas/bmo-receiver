@@ -1550,10 +1550,17 @@ async fn a_note_renewed_during_a_talk_reaches_the_talk_s_session_once() {
 
 #[tokio::test]
 async fn a_renewal_that_got_no_note_tells_the_talk_nothing_and_the_next_round_s_writes_it() {
-  let answers = ["ready", "Done.", "A kettle and a drill.", "Done.", NOTE];
+  let answers = ["ready", "Done.", "A kettle and a drill.", "Done.", NOTE, NOTE];
   let session = answering().showing_situations().answering(&answers).holding_sends(&[3]);
   let talk = talking(session, told(), HELD, HELD).await;
 
+  let named = Statement::from_sql_and_values(
+    DbBackend::Postgres,
+    r#"INSERT INTO "room_supervisors" ("chat_id", "supervisor") VALUES ($1, $2)"#,
+    [WORK.into(), AGENT.into()],
+  );
+
+  talk.scratch.db().execute(named).await.unwrap();
   talk.open().await;
   talk.reaches(OPENS).await;
   talk.rests().await;
@@ -1567,7 +1574,8 @@ async fn a_renewal_that_got_no_note_tells_the_talk_nothing_and_the_next_round_s_
   assert_eq!(talk.note().await, None);
   assert!(talk.handed("A kettle and a drill.").is_empty());
 
-  talk.works(ROOM, "another job ended").await;
+  // Work in another room, so the talk's room is renewed only for having got no note.
+  talk.works(WORK, "another job ended").await;
   talk.passes_to(NOTE).await;
   talk.rests().await;
   talk.pass().await;
