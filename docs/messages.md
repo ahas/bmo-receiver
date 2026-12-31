@@ -518,6 +518,22 @@ whose lines the engine does not answer for is tried again for a day. After the t
 that have no times are timed the same way, newest first, the older records' included. A part's times once kept put
 its talk's sounds in their places again.
 
+## Words written down wrongly
+
+A voice message is read in writing through `POST /spoken-lines` (`docs/api.md`, 「Messages」): a message named by its
+number and moment, looked for in the room named and else in the one room that holds it.
+
+- **The words written wrongly are put right** by the agent of the `speech-mender` feature, asked once about all of a
+  room's lines with the messages of that room around them. It answers the words to change, never a line rewritten: an
+  edit is taken where the words stand exactly once in the line, and a line whose edits change more than the policy's
+  share of it keeps none (`policy/spoken-words.toml`).
+- **The transcript is never changed.** The mended words are kept apart (`spoken_mended_words`) with a hash of the
+  transcript they were made from, one with nothing to change included, and let go as the message is reworded or
+  deleted. A model that does not answer leaves nothing, and the line reads as heard.
+- **A recording never heard is heard again** for an asker that waits; one heard without being made out is not, and is
+  told with its recording alone.
+- **An agent's voice message** reads as its own text, unmended.
+
 ## Who spoke
 
 - **A talk is named by its room and the moment it began,** so the voice engine tells who spoke and holds an

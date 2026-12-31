@@ -2725,6 +2725,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spoken-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The voice messages among those named by number and moment, with what was said in each and the place of its recording; with `wait`, what was never heard is heard and the words written down wrongly are put right first. */
+        post: operations["spokenLines"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/standings": {
         parameters: {
             query?: never;
@@ -5102,6 +5119,59 @@ export interface components {
         /** @description Whether a person spoke in a room in a span. */
         Spoke: {
             spoke: boolean;
+        };
+        /** @description A message named by its number and the moment it was sent. */
+        SpokenAt: {
+            /** Format: int64 */
+            messageId: number;
+            /**
+             * Format: int64
+             * @description Epoch milliseconds.
+             */
+            sentAt: number;
+        };
+        /** @description One voice message among those named. */
+        SpokenLine: {
+            /** @description What was said as it was first written down. */
+            heard: string | null;
+            /** Format: int64 */
+            messageId: number;
+            /**
+             * Format: uint
+             * @description The place of the recording among the message's files; null where its file no longer stands.
+             */
+            recording: number | null;
+            /**
+             * Format: int64
+             * @description The room that holds it, which says who may read it.
+             */
+            roomId: number;
+            /** Format: double */
+            seconds: number | null;
+            /** Format: int64 */
+            sentAt: number;
+            /** @description Whether nothing is left to hear or mend. */
+            settled: boolean;
+            /** @description What was said, the words written down wrongly put right where that was done; null where nothing was made out. */
+            words: string | null;
+        };
+        /** @description The voice messages among those named, in the order named. */
+        SpokenLines: {
+            lines: components["schemas"]["SpokenLine"][];
+        };
+        /** @description `POST /spoken-lines`: the messages to read the voice of. */
+        SpokenLinesAsked: {
+            lines: components["schemas"]["SpokenAt"][];
+            /**
+             * Format: int64
+             * @description The room the messages are looked for in first; else whichever room alone holds one.
+             */
+            room?: number | null;
+            /**
+             * @description Hear and mend what was not yet before answering, for as long as the receiver waits.
+             * @default false
+             */
+            wait: boolean;
         };
         /**
          * @description `POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of
@@ -11786,6 +11856,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SendAnswer"];
+                };
+            };
+            /** @description A refusal or failure: unauthorized, bad-request, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    spokenLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpokenLinesAsked"];
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpokenLines"];
                 };
             };
             /** @description A refusal or failure: unauthorized, bad-request, failed */

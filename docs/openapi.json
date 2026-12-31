@@ -5046,6 +5046,132 @@
         ],
         "type": "object"
       },
+      "SpokenAt": {
+        "description": "A message named by its number and the moment it was sent.",
+        "properties": {
+          "messageId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sentAt": {
+            "description": "Epoch milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "messageId",
+          "sentAt"
+        ],
+        "type": "object"
+      },
+      "SpokenLine": {
+        "description": "One voice message among those named.",
+        "properties": {
+          "heard": {
+            "description": "What was said as it was first written down.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "messageId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recording": {
+            "description": "The place of the recording among the message's files; null where its file no longer stands.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roomId": {
+            "description": "The room that holds it, which says who may read it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "seconds": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sentAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "settled": {
+            "description": "Whether nothing is left to hear or mend.",
+            "type": "boolean"
+          },
+          "words": {
+            "description": "What was said, the words written down wrongly put right where that was done; null where nothing was made out.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "messageId",
+          "sentAt",
+          "roomId",
+          "words",
+          "heard",
+          "settled",
+          "seconds",
+          "recording"
+        ],
+        "type": "object"
+      },
+      "SpokenLines": {
+        "description": "The voice messages among those named, in the order named.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenLine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
+      "SpokenLinesAsked": {
+        "description": "`POST /spoken-lines`: the messages to read the voice of.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenAt"
+            },
+            "type": "array"
+          },
+          "room": {
+            "description": "The room the messages are looked for in first; else whichever room alone holds one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "wait": {
+            "default": false,
+            "description": "Hear and mend what was not yet before answering, for as long as the receiver waits.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "wait",
+          "lines"
+        ],
+        "type": "object"
+      },
       "StartRoom": {
         "description": "`POST /rooms`: a conversation a chat service starts, a one-to-one with `contact_id` or a group of\n`contact_ids` under `title`, in the account `account_id` names, added as the room it comes to.",
         "properties": {
@@ -16712,6 +16838,52 @@
         "summary": "A send carried as its asker in its own round, or handed to the room's supervisor, answered with its lines or its refusal.",
         "tags": [
           "Sends"
+        ],
+        "x-codes": [
+          "unauthorized",
+          "bad-request",
+          "failed"
+        ]
+      }
+    },
+    "/spoken-lines": {
+      "post": {
+        "operationId": "spokenLines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpokenLinesAsked"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpokenLines"
+                }
+              }
+            },
+            "description": "Answered."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WireError"
+                }
+              }
+            },
+            "description": "A refusal or failure: unauthorized, bad-request, failed"
+          }
+        },
+        "summary": "The voice messages among those named by number and moment, with what was said in each and the place of its recording; with `wait`, what was never heard is heard and the words written down wrongly are put right first.",
+        "tags": [
+          "Messages"
         ],
         "x-codes": [
           "unauthorized",

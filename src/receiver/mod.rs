@@ -19,6 +19,7 @@ pub mod last_messages;
 pub mod line_mends;
 pub mod line_words;
 pub mod listening;
+pub mod mended_words;
 pub mod metadata;
 pub mod notices;
 pub mod ownership;
@@ -566,6 +567,7 @@ pub struct Receiver {
   listed_agents: Arc<std::sync::Mutex<std::collections::HashMap<i64, Vec<String>>>>,
   admin_senders: Arc<crate::relations::AdminSenders>,
   word_times: word_times::UnderWay,
+  mendings: mended_words::UnderWay,
   wordings: wording::UnderWay,
   // How permissions are judged, read once as the service starts (`crate::platform_mode`).
   platform_mode: crate::platform_mode::PlatformMode,
@@ -796,6 +798,7 @@ impl Receiver {
       listed_agents: Arc::default(),
       admin_senders: Arc::default(),
       word_times: word_times::UnderWay::default(),
+      mendings: mended_words::UnderWay::default(),
       wordings: wording::UnderWay::default(),
       platform_mode: crate::platform_mode::PlatformMode::default(),
       alert_agents: Arc::default(),
@@ -1455,6 +1458,11 @@ impl Receiver {
   /// The words being made (`chat::wording`).
   pub(crate) fn wordings(&self) -> &wording::UnderWay {
     &self.wordings
+  }
+
+  /// The rooms whose spoken lines are being heard and mended (`mended_words`).
+  pub(crate) fn mendings(&self) -> &mended_words::UnderWay {
+    &self.mendings
   }
 
   /// The word timings under way (`word_times`).

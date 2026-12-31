@@ -316,6 +316,11 @@ impl ReceiverClient {
       .await
   }
 
+  /// `POST /spoken-lines`.
+  pub async fn spoken_lines(&self, asked: &SpokenLinesAsked) -> Answer<SpokenLines> {
+    self.answered(self.send(Method::POST, &["spoken-lines"], asked)).await
+  }
+
   /// `POST /rooms/{roomId}/line-mends`.
   pub async fn mend_lines(&self, room_id: i64, mend: &LineMend) -> Answer<LineMends> {
     self

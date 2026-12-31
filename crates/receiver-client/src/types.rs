@@ -735,6 +735,53 @@ pub struct FileFill {
   pub dry_run: bool,
 }
 
+/// A message named by its number and the moment it was sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpokenAt {
+  pub message_id: i64,
+  /// Epoch milliseconds.
+  pub sent_at: i64,
+}
+
+/// `POST /spoken-lines`: the messages to read the voice of.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpokenLinesAsked {
+  /// The room the messages are looked for in first; else whichever room alone holds one.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub room: Option<i64>,
+  /// Hear and mend what was not yet before answering, for as long as the receiver waits.
+  #[serde(default)]
+  pub wait: bool,
+  pub lines: Vec<SpokenAt>,
+}
+
+/// One voice message among those named.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SpokenLine {
+  pub message_id: i64,
+  pub sent_at: i64,
+  /// The room that holds it, which says who may read it.
+  pub room_id: i64,
+  /// What was said, the words written down wrongly put right where that was done; null where nothing was made out.
+  pub words: Option<String>,
+  /// What was said as it was first written down.
+  pub heard: Option<String>,
+  /// Whether nothing is left to hear or mend.
+  pub settled: bool,
+  pub seconds: Option<f64>,
+  /// The place of the recording among the message's files; null where its file no longer stands.
+  pub recording: Option<usize>,
+}
+
+/// The voice messages among those named, in the order named.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SpokenLines {
+  pub lines: Vec<SpokenLine>,
+}
+
 /// `POST /rooms/{roomId}/line-mends`: a pass over the room's lines the record misfiled as an agent's, taken
 /// back from the record alone (`docs/messages.md`, 「The archive」).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -935,6 +935,7 @@ pub async fn update_message_text(
 
   super::word_times::forget(db, chat_id, message_id).await?;
   super::line_words::forget(db, chat_id, message_id).await?;
+  super::mended_words::forget(db, chat_id, message_id).await?;
 
   Ok(written > 0)
 }

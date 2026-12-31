@@ -12,8 +12,9 @@ use bmo_receiver::store::migration::{
   MESSAGE_READER, MIXED_LINES, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS, QUOTED_PASSAGE,
   READ_COUNTS, RECORD_TABLE, RESENDS, ROOM_CONTEXTS_DROPPED, ROOM_GRANTS, ROOM_KEEPING, ROOM_MOVES,
   ROOM_MOVES_BARE, ROOM_PROGRAM_LINKS, ROOM_PROGRAMS, ROOM_SUPERVISORS_OFF, SESSION_NOTES_DROPPED,
-  SUPERVISOR_PROGRAMS, SUPERVISOR_STANDINGS, TAKEN_BACK_LINES, TALK_REVIEWS, TALKS_BY_SUPERVISOR,
-  UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS, WORD_TIMES, migrate,
+  SPOKEN_MENDED_WORDS, SUPERVISOR_PROGRAMS, SUPERVISOR_STANDINGS, TAKEN_BACK_LINES, TALK_REVIEWS,
+  TALKS_BY_SUPERVISOR, UNDELIVERED, UNDELIVERED_FILES, UNKEPT_FILES, UNLISTED_ROOMS, VOICE_LINKS,
+  WORD_TIMES, migrate,
 };
 use bmo_receiver::store::{one, settings};
 use sea_orm::ConnectionTrait;
@@ -32,7 +33,7 @@ const INDEXES: &str = "SELECT indexname::text FROM pg_indexes
   ORDER BY indexname";
 
 // Every table of the schema, the migrator's own record among them.
-const MADE: [&str; 83] = [
+const MADE: [&str; 84] = [
   "account_keeping",
   "added_rooms",
   "agent_avatar_sets",
@@ -112,6 +113,7 @@ const MADE: [&str; 83] = [
   "service_keeping",
   "settings",
   "spoken_line_words",
+  "spoken_mended_words",
   "spoken_word_times",
   "supervisor_standings",
   "unlisted_rooms",
@@ -557,7 +559,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 57] = [
+const VERSIONS: [&str; 58] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -615,6 +617,7 @@ const VERSIONS: [&str; 57] = [
   GROUP_TALK_DOORS,
   GROUP_TALK_ROOMS,
   SUPERVISOR_STANDINGS,
+  SPOKEN_MENDED_WORDS,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -663,7 +666,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 56);
+  assert_eq!(migrate(db).await.unwrap(), 57);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -729,6 +732,7 @@ async fn a_blank_schema_gets_the_baseline_as_it_is_laid_down_whole() {
     include_str!("../../src/store/migration/group_talk_doors.sql"),
     include_str!("../../src/store/migration/group_talk_rooms.sql"),
     include_str!("../../src/store/migration/supervisor_standings.sql"),
+    include_str!("../../src/store/migration/spoken_mended_words.sql"),
   ] {
     laid.db().execute_unprepared(sql).await.unwrap();
   }
@@ -753,6 +757,7 @@ async fn the_tables_carry_their_indexes_and_an_instruction_names_its_agent() {
       "instructions_round",
       "instructions_run",
       "live_talk_traces_talk",
+      "messages_by_number_and_moment",
       "messages_line",
       "messages_live",
       "messages_live_room",
@@ -837,6 +842,7 @@ async fn a_rooms_line_is_indexed_by_time_and_its_roads_by_the_messages_that_name
   assert_eq!(
     stated(database.texts(MESSAGE_INDEXES).await),
     [
+      "messages_by_number_and_moment (message_id, sent_at)",
       "messages_line (chat_id, sent_at, rowid)",
       "messages_live (chat_id, kind, (((live)::jsonb ->> 'talk'::text)), rowid) WHERE (live IS NOT NULL)",
       "messages_live_room (chat_id, kind, rowid) WHERE (live IS NOT NULL)",

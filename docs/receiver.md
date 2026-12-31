@@ -1281,7 +1281,7 @@ message-file store and the picture store are taken down. It is the console's 「
 governor's (`by` names the account, 「Who governs a room」), in a room the caller may write in.
 
 - **What goes:** the room's rows in `messages`, `message_reactions`, `message_read_counts`, `message_metadata`,
-  `message_undelivered`, `spoken_word_times`, `message_file_asks`, `collected_items`, `room_deliveries`, `people_reads` and `chat_reads`.
+  `message_undelivered`, `spoken_word_times`, `spoken_mended_words`, `message_file_asks`, `collected_items`, `room_deliveries`, `people_reads` and `chat_reads`.
 - **What stays:** the room, its members, its agents, its settings and its title, the instructions and what the
   rounds wrote down, the room's situation note, and the marks that keep a message number from being given out again
   (`message_number_marks`). An agent's session is not touched, and neither is a chat service's own chat: a message

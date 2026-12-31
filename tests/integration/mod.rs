@@ -58,6 +58,7 @@ mod last_messages;
 mod listed_rooms;
 mod live_talks;
 mod loops;
+mod mended_words;
 mod message_acts;
 mod messenger_accounts;
 mod notes_owed;

@@ -504,6 +504,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 | `GET /rooms/{roomId}/messages/{messageId}/picture` | `place?` (from 0, the first where absent) | the bytes of the picture at that place among the message's pictures |
 | `POST /rooms/{roomId}/file-fills` | `FileFill`: `rows`, `dryRun` | `FileFills` |
 | `POST /rooms/{roomId}/line-mends` | `LineMend`: `dryRun`, `fetchFiles` | `LineMends` |
+| `POST /spoken-lines` | `SpokenLinesAsked`: `room?`, `wait`, `lines` of `messageId` and `sentAt` | `lines`, each voice message among those named with its `roomId`, `words`, `heard`, `settled`, `seconds` and `recording`, the place of its sound among the message's files or null (`docs/messages.md`, 「Words written down wrongly」) |
 | `GET /rooms/{roomId}/day-start` | `from` (epoch milliseconds) | `messageId`, the first message a person said at or after it, or null |
 | `GET /rooms/{roomId}/message-hits` | `q` | `items`, the numbers of every message of the room carrying `q`, oldest first |
 | `GET /rooms/{roomId}/pictures` | `at`, `before`, `after`, `limit` | a page of `Picture`, `before` and `total` |

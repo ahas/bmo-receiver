@@ -27,6 +27,7 @@ pub mod roads;
 pub mod roles;
 pub mod room_moves;
 pub mod scripts;
+pub mod spoken_words;
 pub mod talk;
 pub mod talk_review;
 pub mod tool_host;

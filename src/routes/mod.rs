@@ -43,6 +43,7 @@ mod say;
 mod sends;
 mod speakers;
 mod speaking;
+mod spoken_lines;
 mod standings;
 mod supervisors;
 mod talk_links;
@@ -277,6 +278,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/rooms/{roomId}/messages/{messageId}/files", get(message_files::files)),
     ("GET", "/rooms/{roomId}/messages/{messageId}/files/{place}", get(message_files::file)),
     ("GET", "/rooms/{roomId}/messages/{messageId}/picture", get(message_files::picture)),
+    ("POST", "/spoken-lines", post(spoken_lines::of)),
     ("POST", "/rooms/{roomId}/file-fills", post(file_fills::fill)),
     ("POST", "/rooms/{roomId}/line-mends", post(line_mends::mend)),
     ("GET", "/rooms/{roomId}/day-start", get(console::day_start)),

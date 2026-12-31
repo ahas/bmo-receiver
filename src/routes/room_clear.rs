@@ -34,6 +34,7 @@ const TAKEN: &[&str] = &[
   // After the messages, so a timing that ends meanwhile leaves no row behind.
   "spoken_word_times",
   "spoken_line_words",
+  "spoken_mended_words",
 ];
 
 #[derive(Deserialize, Default)]

@@ -387,6 +387,7 @@ root as the bearer: it refuses the receiver's own key, and with no such file no 
 | Call | Route | Sends | Answers |
 |---|---|---|---|
 | whether words are meant for the line sounding (`docs/messages.md`, 「The talk of several」) | `POST /v1/chat/completions` | `model` `agent:talk-listener`, `temperature`, `max_tokens`, thinking off, a JSON schema as `response_format`, and in `messages` the instruction and the talk's latest words | a completion whose content is `{"verdict": "stop"}` or `"go_on"`, a code fence around it read past; anything else is a failure |
+| which words of a spoken line were written down wrongly (`docs/messages.md`, 「Words written down wrongly」) | `POST /v1/chat/completions` | `model` `agent:speech-mender`, `temperature`, `max_tokens`, thinking off, a JSON schema as `response_format`, and in `messages` the instruction and the numbered lines among their room's messages | a completion whose content is `{"edits": [{"line", "heard", "meant"}]}`, a code fence around it read past; anything else is a failure |
 
 - **The road is the agent's own,** an outside provider's included: a talk's words go where the `talk-listener`
   agent's settings send them.
