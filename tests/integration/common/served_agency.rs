@@ -155,6 +155,11 @@ struct Page {
   limit: Option<usize>,
 }
 
+// Its sessions stand on this machine, so each opens a file where it is.
+async fn place_file(Json(asked): Json<Value>) -> Json<Value> {
+  Json(json!({ "path": asked["path"], "why": null }))
+}
+
 async fn send(
   State(shared): State<Arc<Shared>>,
   Path(session): Path<String>,
@@ -340,6 +345,7 @@ impl ServedAgency {
     let router = Router::new()
       .route("/sessions/{session}/messages", post(send))
       .route("/sessions/{session}/output", get(output))
+      .route("/sessions/{session}/files", post(place_file))
       .route("/events", get(events))
       .route("/log-lines", get(log_lines))
       .with_state(self.shared.clone());

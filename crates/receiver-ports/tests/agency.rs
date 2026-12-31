@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 
 use receiver_ports::agency::{
-  Agency, Delivery, Event, FieldRefusal, Forgotten, HttpAgency, Load, NewSupervisor, Output, Removal,
-  RestKind, Said, Scope, SendAsk, SendRoom, TypedLine,
+  Agency, Delivery, Event, FieldRefusal, FileUse, Forgotten, HttpAgency, Load, NewSupervisor, Output,
+  Removal, RestKind, Said, Scope, SendAsk, SendRoom, TypedLine,
 };
 use serde_json::json;
 
@@ -380,6 +380,29 @@ async fn the_unread_pushed_words_are_read_by_their_numbers() {
   unit.answer("GET /sessions/agent-a@-7/words", 200, json!({ "run": "r-1", "unread": [41, 43] }));
 
   assert_eq!(agency.unread("agent-a@-7").await.unwrap(), [41, 43]);
+}
+
+#[tokio::test]
+async fn a_file_is_placed_and_fetched_by_its_path_and_a_refusal_reads_as_its_why() {
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+  let path = "/data/handoffs/agent-a/1.md";
+
+  unit.answer("POST /sessions/agent-a@-7/files", 200, json!({ "path": "/node/1.md", "why": null }));
+  unit.answer("GET /sessions/agent-a@-7/files", 200, json!({ "text": null, "why": "no such file" }));
+
+  assert_eq!(
+    agency.place_file("agent-a@-7", path, FileUse::Write).await.unwrap(),
+    Ok("/node/1.md".to_owned())
+  );
+  assert_eq!(agency.fetch_file("agent-a@-7", path).await.unwrap(), Err("no such file".to_owned()));
+  assert_eq!(
+    unit.took(),
+    [
+      call("POST /sessions/agent-a@-7/files", "", Some(json!({ "path": path, "use": "write" }))),
+      call("GET /sessions/agent-a@-7/files", "path=%2Fdata%2Fhandoffs%2Fagent-a%2F1.md", None),
+    ]
+  );
 }
 
 #[tokio::test]

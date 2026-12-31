@@ -114,6 +114,37 @@ struct RepositoryList {
   items: Vec<Repository>,
 }
 
+/// What a file of this machine is placed for on a session's node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileUse {
+  /// A copy of the file is laid there for the program to read.
+  Read,
+  /// Only its folder is made, for the program to write it.
+  Write,
+}
+
+#[derive(Serialize)]
+struct FileAsk<'a> {
+  path: &'a str,
+  #[serde(rename = "use")]
+  usage: FileUse,
+}
+
+#[derive(Deserialize)]
+struct FilePlace {
+  path: Option<String>,
+  #[serde(default)]
+  why: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FileText {
+  text: Option<String>,
+  #[serde(default)]
+  why: Option<String>,
+}
+
 /// The scope a session is kept for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -816,6 +847,23 @@ pub trait Agency: Send + Sync {
     Box::pin(async { Ok(Vec::new()) })
   }
 
+  /// Where the session's program opens `path`, a file of this machine: the path itself on this machine, a place
+  /// on its node elsewhere; the inner error says why it cannot be given.
+  fn place_file<'a>(
+    &'a self,
+    session: &'a str,
+    path: &'a str,
+    usage: FileUse,
+  ) -> BoxFuture<'a, Answer<Result<String, String>>>;
+
+  /// What the session's program wrote where it opens `path`, a file of this machine; the inner error says why it
+  /// cannot be read.
+  fn fetch_file<'a>(
+    &'a self,
+    session: &'a str,
+    path: &'a str,
+  ) -> BoxFuture<'a, Answer<Result<String, String>>>;
+
   /// A supervisor registered, answered with the agency's `supervisor` and `brain`, or the field the agency
   /// refused. A name the agency holds already is its 409 `name-taken`.
   fn add_supervisor<'a>(
@@ -1325,6 +1373,33 @@ impl Agency for HttpAgency {
       let words: UnreadWords = self.caller.get(&["sessions", session, "words"], &[]).await?;
 
       Ok(words.unread)
+    })
+  }
+
+  fn place_file<'a>(
+    &'a self,
+    session: &'a str,
+    path: &'a str,
+    usage: FileUse,
+  ) -> BoxFuture<'a, Answer<Result<String, String>>> {
+    Box::pin(async move {
+      let asked = FileAsk { path, usage };
+      let place: FilePlace = self.caller.post(&["sessions", session, "files"], &asked).await?;
+
+      Ok(place.path.ok_or_else(|| place.why.unwrap_or_default()))
+    })
+  }
+
+  fn fetch_file<'a>(
+    &'a self,
+    session: &'a str,
+    path: &'a str,
+  ) -> BoxFuture<'a, Answer<Result<String, String>>> {
+    Box::pin(async move {
+      let query = [("path", path.to_owned())];
+      let read: FileText = self.caller.get(&["sessions", session, "files"], &query).await?;
+
+      Ok(read.text.ok_or_else(|| read.why.unwrap_or_default()))
     })
   }
 

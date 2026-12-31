@@ -13,13 +13,13 @@ use futures_util::StreamExt;
 use receiver_codes::{HandoverCause, HealthFact, SessionReason};
 use receiver_policy::fill_marks;
 use receiver_policy::handover::HANDOVER;
-use receiver_ports::agency::{Events, SendAsk, SendRoom};
+use receiver_ports::agency::{Events, FileUse, SendAsk, SendRoom};
 use receiver_ports::http::PortFailure;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::time::MissedTickBehavior;
 
-use super::attach::answered_within;
+use super::attach::{answered_within, unreachable};
 use super::doing::Doing;
 use super::loops::Looping;
 use super::notices::{self, Voiced};
@@ -129,7 +129,8 @@ pub fn clean_instruction() -> String {
 /// it takes; the file it wrote, where it stands and is not empty. A send the session is already in is waited out on
 /// the agency's stream and the asking made again, so a handoff is not lost to a session that was working. A send
 /// that fails leaves whatever the file holds. The send answers `chat_id`, carrying that room's block as every send
-/// of a session across rooms does.
+/// of a session across rooms does. A session on a node writes the file where it opens it there, and what it wrote
+/// is brought back; one the agency gives no place is closed clean instead.
 pub async fn ask(receiver: &Receiver, agent: &str, session: &str, chat_id: i64) -> Option<Handoff> {
   let folder = folder(receiver.data_root().path(), agent);
 
@@ -141,7 +142,17 @@ pub async fn ask(receiver: &Receiver, agent: &str, session: &str, chat_id: i64) 
 
   let path = folder.join(format!("{}.md", now_ms()));
 
-  closing_send(receiver, agent, session, chat_id, instruction(&path)).await;
+  let Some(there) = writing_place(receiver, agent, session, &path).await else {
+    close_clean(receiver, agent, session, chat_id).await;
+
+    return None;
+  };
+
+  closing_send(receiver, agent, session, chat_id, instruction(&there)).await;
+
+  if there != path {
+    bring_back(receiver, agent, session, &path).await;
+  }
 
   let handed = read(&path);
 
@@ -150,6 +161,47 @@ pub async fn ask(receiver: &Receiver, agent: &str, session: &str, chat_id: i64) 
   }
 
   handed
+}
+
+// Where the closing session is to write its handoff for `path`, a file of this machine; none where the agency gives
+// it no place. A call the agency does not answer as asked leaves the path as it is.
+async fn writing_place(receiver: &Receiver, agent: &str, session: &str, path: &Path) -> Option<PathBuf> {
+  let said = path.display().to_string();
+
+  match receiver.units().agency.place_file(session, &said, FileUse::Write).await {
+    Ok(Ok(there)) => Some(PathBuf::from(there)),
+    Ok(Err(why)) => {
+      eprintln!(
+        "{agent}: session {session} is asked no handoff, since it has no place to write {said}: {why}"
+      );
+
+      None
+    }
+    Err(why) => {
+      eprintln!("{agent}: where session {session} writes {said} was not told, so it is asked there: {why}");
+
+      Some(path.to_owned())
+    }
+  }
+}
+
+// What the session wrote at its node's place for `path` put at `path` whole; where it cannot be had, said.
+async fn bring_back(receiver: &Receiver, agent: &str, session: &str, path: &Path) {
+  let said = path.display().to_string();
+  let why = match receiver.units().agency.fetch_file(session, &said).await {
+    Ok(Ok(text)) => {
+      let beside = path.with_extension("fetching");
+
+      match std::fs::write(&beside, text).and_then(|()| std::fs::rename(&beside, path)) {
+        Ok(()) => return,
+        Err(why) => why.to_string(),
+      }
+    }
+    Ok(Err(why)) => why,
+    Err(why) => why.to_string(),
+  };
+
+  eprintln!("{agent}: the handoff session {session} wrote for {said} was not brought back: {why}");
 }
 
 /// The closing session asked one more send to consolidate its brain and tell it of the fold exactly as the handoff
@@ -294,17 +346,61 @@ async fn watched<T>(
   }
 }
 
-/// The note a new session's first round opens with: one line of the system's own, naming the handoff file where one
-/// stands and neither pasting it nor the transcript.
-pub fn carried_note(note: &Note) -> String {
-  let chat = &HANDOVER.chat;
-  let words = match note {
-    Note::Handed(handoff) => fill_marks(&chat.handed, &[("path", &handoff.path.display().to_string())]),
-    Note::Carried(_) => chat.carried.clone(),
-    Note::Lost => chat.lost.clone(),
+/// The first line of a fresh session's first round, one of the system's own, and what it has that session open on.
+pub struct FirstLine {
+  pub line: String,
+  pub on: String,
+}
+
+/// The first line of `session`'s first round on `note`: a handoff is named by the path that session opens it at,
+/// neither it nor a transcript pasted. Where the agency gives it no place, what is recorded of `kept_room` stands in
+/// as where none was written. It fails only where the agency does not answer.
+pub async fn first_line(
+  receiver: &Receiver,
+  agent: &str,
+  session: &str,
+  kept_room: Option<i64>,
+  note: &Note,
+  reason: SessionReason,
+) -> Result<FirstLine, PortFailure> {
+  let Note::Handed(handoff) = note else { return Ok(unhanded_line(note)) };
+  let path = handoff.path.display().to_string();
+  let why = match receiver.units().agency.place_file(session, &path, FileUse::Read).await {
+    Ok(Ok(there)) => {
+      let words = fill_marks(&HANDOVER.chat.handed, &[("path", &there)]);
+
+      return Ok(FirstLine {
+        line: system_line(&words),
+        on: there,
+      });
+    }
+    Ok(Err(why)) => why,
+    Err(why) if unreachable(&why) => return Err(why),
+    Err(why) => why.to_string(),
   };
 
-  super::instructions::plain(&chat.tag, &words, now_ms())
+  eprintln!(
+    "{agent}: session {session} is not told of the handoff at {path}, which it cannot be given: {why}"
+  );
+
+  Ok(unhanded_line(&fallback(receiver, agent, kept_room, reason).await))
+}
+
+// The first line of a session handed no file: on the transcript kept, or on nothing recovered.
+fn unhanded_line(note: &Note) -> FirstLine {
+  let (words, on) = match note {
+    Note::Carried(_) => (&HANDOVER.chat.carried, "the transcript"),
+    Note::Handed(_) | Note::Lost => (&HANDOVER.chat.lost, "nothing recovered"),
+  };
+
+  FirstLine {
+    line: system_line(words),
+    on: on.to_owned(),
+  }
+}
+
+fn system_line(words: &str) -> String {
+  super::instructions::plain(&HANDOVER.chat.tag, words, now_ms())
 }
 
 /// What the receiver keeps of a replaced session: the transcript of what the agent answered — a room's own answers

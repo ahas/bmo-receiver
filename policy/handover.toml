@@ -34,9 +34,11 @@ answer = "{agent} (room {chat}): {text}"
 
 # The lines a session about to be replaced, folded or closed is asked by, and the lines its replacement opens on, each
 # on the system's own line (docs/messages.md, 「The line grammar」) under the tag `tag`: `ask`, the one
-# more round a session about to be replaced is asked, `{path}` the file its handoff is written to; `consolidate`,
+# more round a session about to be replaced is asked, `{path}` the file its handoff is written to, as that session
+# opens it (on its node, a place there); `consolidate`,
 # the one quiet round a session about to be folded is asked first; `clean`, the one more round a session about to be
-# closed clean is asked; and, for the new session's first round, `handed` where a handoff file stands (`{path}`),
+# closed clean is asked; and, for the new session's first round, `handed` where a handoff file stands (`{path}`,
+# likewise as that session opens it),
 # `carried` where only the receiver's transcript of the old session stands, and `lost` where nothing was
 # recovered. What each asks of the session is the page's rule.
 [chat]

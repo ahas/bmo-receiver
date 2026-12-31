@@ -63,6 +63,59 @@ pub struct Narration {
   pub owner: Option<i64>,
 }
 
+/// Where the stand-in's sessions open a file of the receiver's.
+#[derive(Clone, Default)]
+pub enum Node {
+  /// On this machine: a file stands where it is.
+  #[default]
+  Here,
+  /// On a node whose files stand under the folder, each placed and read back there.
+  At(PathBuf),
+  /// On such a node, nothing written there coming back.
+  Unfetched(PathBuf),
+  /// On a node that gives no file a place.
+  Refusing,
+  /// The agency answers the asking with an error.
+  Failing,
+  /// The agency is not there.
+  Down,
+}
+
+impl Node {
+  // Where a file of this machine stands on the node.
+  fn holds(folder: &Path, path: &str) -> PathBuf {
+    folder.join("handoffs").join(Path::new(path).file_name().unwrap_or_default())
+  }
+
+  fn placed(&self, path: &str, usage: FileUse) -> Answer<Result<String, String>> {
+    let failed = |status| {
+      Err(PortFailure::Answered {
+        url: "agency/session/files".to_owned(),
+        status,
+        answer: None,
+      })
+    };
+
+    match self {
+      Node::Here => Ok(Ok(path.to_owned())),
+      Node::At(folder) | Node::Unfetched(folder) => {
+        let there = Node::holds(folder, path);
+
+        std::fs::create_dir_all(there.parent().unwrap()).unwrap();
+
+        if usage == FileUse::Read {
+          std::fs::copy(path, &there).unwrap();
+        }
+
+        Ok(Ok(there.display().to_string()))
+      }
+      Node::Refusing => Ok(Err("the node gives no place".to_owned())),
+      Node::Failing => failed(500),
+      Node::Down => failed(503),
+    }
+  }
+}
+
 /// The agency: the agents it registers, the supervisors whose road answers through the rest,
 /// the deployment's rest, every other agent removal it was asked, the field it refuses another agent's call on
 /// where a test sets one, every push it was asked with what it says of it (a push failing where it says
@@ -195,6 +248,9 @@ pub struct StandInAgency {
   pub typed: Mutex<Option<TypedLine>>,
   /// The block every session's answer is writing, where a test sets one.
   pub block: Mutex<Option<OpenBlock>>,
+  /// Where its sessions open the receiver's files, and how often it was asked for a place.
+  pub node: Mutex<Node>,
+  pub places_asked: AtomicUsize,
 }
 
 impl StandInAgency {
@@ -272,6 +328,8 @@ impl StandInAgency {
       carrier: Mutex::default(),
       typed: Mutex::default(),
       block: Mutex::default(),
+      node: Mutex::default(),
+      places_asked: AtomicUsize::new(0),
     }
   }
 
@@ -1017,6 +1075,32 @@ impl Agency for StandInAgency {
         why: "the stand-in says nothing".to_owned(),
       })
     })
+  }
+
+  fn place_file<'a>(
+    &'a self,
+    _session: &'a str,
+    path: &'a str,
+    usage: FileUse,
+  ) -> BoxFuture<'a, Answer<Result<String, String>>> {
+    self.places_asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+    let placed = self.node.lock().unwrap().placed(path, usage);
+
+    Box::pin(async move { placed })
+  }
+
+  fn fetch_file<'a>(
+    &'a self,
+    _session: &'a str,
+    path: &'a str,
+  ) -> BoxFuture<'a, Answer<Result<String, String>>> {
+    let read = match &*self.node.lock().unwrap() {
+      Node::At(folder) => std::fs::read_to_string(Node::holds(folder, path)).map_err(|why| why.to_string()),
+      _ => Err("nothing comes back".to_owned()),
+    };
+
+    Box::pin(async move { Ok(read) })
   }
 
   fn unread<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<Vec<i64>>> {

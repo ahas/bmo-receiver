@@ -33,7 +33,7 @@ use super::conversation::{
 };
 use super::doing::Doing;
 use super::generation::{self, Standing};
-use super::handoff::{self, Note, carried_note};
+use super::handoff::{self, Note};
 use super::lane::{Lane, agent_of};
 use super::loops;
 use super::progress::RunProgress;
@@ -293,7 +293,7 @@ pub async fn replace_owed(receiver: &Receiver, agent: &str, behind: Option<i64>)
   }
 
   println!(
-    "{agent}: session {old} replaced while the agent was quiet ({reason}), the next one opening on {}",
+    "{agent}: session {old} replaced while the agent was quiet ({reason}), kept for the next one: {}",
     match &note {
       Note::Handed(handed) => handed.path.display().to_string(),
       Note::Carried(_) => "the transcript".to_owned(),
@@ -614,16 +614,18 @@ impl Carry {
       );
     }
 
-    println!(
-      "{agent}: session {old} replaced ({reason}), the new one opening on {}",
-      match &note {
-        Note::Handed(handed) => handed.path.display().to_string(),
-        Note::Carried(_) => "the transcript".to_owned(),
-        Note::Lost => "nothing recovered".to_owned(),
-      }
-    );
+    let first = match handoff::first_line(receiver, agent, &again.id, None, &note, reason).await {
+      Ok(first) => first,
+      Err(why) => {
+        handoff::keep_pending(receiver, agent, &note).await;
 
-    Ok(Some((again, carried_note(&note))))
+        return Err(fault_of(why));
+      }
+    };
+
+    println!("{agent}: session {old} replaced ({reason}), the new one opening on {}", first.on);
+
+    Ok(Some((again, first.line)))
   }
 
   /// The agent's standing session asked for its handoff ahead of a fresh session the agency is about to open
@@ -1412,7 +1414,10 @@ impl Carry {
     let kept_room = (!unified).then_some(Lane::of_key(agent).kept_room(chat_id));
     let clean = handoff::take_clean(receiver, agent, kept_room).await && fresh;
     let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
-    let note = note.or_else(|| pending.as_ref().map(carried_note));
+    let note = match (note, pending) {
+      (None, Some(pending)) => Some(self.pending_line(agent, &session.id, kept_room, pending).await?),
+      (note, _) => note,
+    };
     // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
     // — a room's own session on that room's — or on the word that nothing was recovered; one whose handoff the
     // agency skipped on purpose opens on the file written of its rooms (docs/unified-bmo.md, 「Replacing the
@@ -1427,7 +1432,10 @@ impl Carry {
       }),
       _ => None,
     };
-    let note = note.or_else(|| lost.as_ref().map(carried_note));
+    let note = match (note, lost) {
+      (None, Some(lost)) => Some(self.lost_line(agent, &session.id, kept_room, &lost).await?),
+      (note, _) => note,
+    };
 
     Ok(Opening {
       session,
@@ -1436,6 +1444,41 @@ impl Carry {
       answered,
       judged,
     })
+  }
+
+  // The first line on a note taken from those kept, kept again for the next round where the agency does not answer.
+  async fn pending_line(
+    &self,
+    agent: &str,
+    session: &str,
+    kept_room: Option<i64>,
+    pending: Note,
+  ) -> Result<String, Failure> {
+    match handoff::first_line(&self.receiver, agent, session, kept_room, &pending, SessionReason::Asked)
+      .await
+    {
+      Ok(first) => Ok(first.line),
+      Err(why) => {
+        handoff::keep_pending(&self.receiver, agent, &pending).await;
+
+        Err(fault_of(why))
+      }
+    }
+  }
+
+  // The first line on the note made for a session opened without its handoff, which the next round makes again
+  // where this one fails.
+  async fn lost_line(
+    &self,
+    agent: &str,
+    session: &str,
+    kept_room: Option<i64>,
+    lost: &Note,
+  ) -> Result<String, Failure> {
+    handoff::first_line(&self.receiver, agent, session, kept_room, lost, SessionReason::Asked)
+      .await
+      .map(|first| first.line)
+      .map_err(fault_of)
   }
 
   // What the send that ran leaves behind, and the answer the round is given of it.

@@ -7,6 +7,7 @@
 //! another send waits for it and fails nothing.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::http::StatusCode;
@@ -28,11 +29,14 @@ use sea_orm::{ConnectionTrait, TransactionTrait};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{owners_room, timings, until_sends, waiting_on_lock, worded};
+use crate::integration::common::helpers::{
+  owner_said, owners_room, timings, until_sends, waiting_on_lock, worded,
+};
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
 use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun, woken,
+  ADDRESS, AGENT, Node, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun,
+  woken,
 };
 
 // The line a new session opens on, naming the handoff file it reads.
@@ -356,6 +360,68 @@ async fn the_next_fresh_sessions_first_send_opens_on_the_kept_handoff_then_the_r
     None,
     "the handoff is taken once"
   );
+}
+
+// The first prompt of a fresh session with a note kept for it, its agency placing files as `node` says when the
+// owner's words come and `then` once it has been asked; with it, the note's file and whether it is still kept.
+async fn kept_note_opened(node: Node, then: Option<Node>) -> (String, String, Scratch, tempfile::TempDir) {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "Here."));
+  let (scratch, data, standing, runner) = stood_handing(session.clone()).await;
+  let kept = data.path().join("kept-handoff.md");
+
+  std::fs::write(&kept, NOTE).unwrap();
+  settings::set(scratch.db(), &pending_key(AGENT), &kept.to_string_lossy()).await.unwrap();
+  *standing.agency.node.lock().unwrap() = node;
+  standing
+    .receiver
+    .message(&owner_said(1, "what is new"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+
+  if let Some(then) = then {
+    until_that("the place is asked", || standing.agency.places_asked.load(Ordering::SeqCst) > 0).await;
+    assert!(session.prompts().is_empty(), "no send goes out while the agency does not answer");
+    *standing.agency.node.lock().unwrap() = then;
+    standing
+      .receiver
+      .message(&owner_said(2, "and now"), &Context::default(), owners_room())
+      .await
+      .unwrap();
+  }
+
+  until_that("the round's end", || {
+    !session.prompts().is_empty() && runner.idle() && !session.working()
+  })
+  .await;
+
+  let first = session.prompts()[0].clone();
+
+  (first, kept.display().to_string(), scratch, data)
+}
+
+#[tokio::test]
+async fn a_kept_handoff_is_named_where_the_session_opens_it_or_not_at_all() {
+  let node = tempfile::tempdir().unwrap();
+  let there = node.path().join("handoffs").join("kept-handoff.md");
+
+  let (first, kept, _scratch, _data) = kept_note_opened(Node::At(node.path().to_owned()), None).await;
+
+  assert!(first.contains(&format!("{NEW}{}", there.display())), "{first}");
+  assert!(!first.contains(&kept), "{first}");
+  assert_eq!(std::fs::read_to_string(&there).unwrap(), NOTE);
+
+  for refusing in [Node::Refusing, Node::Failing] {
+    let (first, kept, _scratch, _data) = kept_note_opened(refusing, None).await;
+
+    assert!(first.contains("]: new session, nothing recovered"), "{first}");
+    assert!(!first.contains(&kept), "{first}");
+  }
+
+  // An agency that does not answer fails the round, and the note is kept for the next.
+  let (first, kept, scratch, _data) = kept_note_opened(Node::Down, Some(Node::Here)).await;
+
+  assert!(first.contains(&format!("{NEW}{kept}")), "{first}");
+  assert_eq!(settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(), None);
 }
 
 // A receiver whose default answerer keeps one session across its rooms, stood with documents, a chat service

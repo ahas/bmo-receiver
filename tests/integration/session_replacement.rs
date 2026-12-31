@@ -23,7 +23,7 @@ use crate::integration::common::Scratch;
 use crate::integration::common::helpers::{owner_said as said, owners_room, timings, until};
 use crate::integration::common::session::{StandInSession, session_words};
 use crate::integration::common::units::{
-  ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
+  ADDRESS, AGENT, Node, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
 };
 
 const ANSWER: &str = "Here is what was asked.";
@@ -386,6 +386,59 @@ async fn a_session_that_writes_no_handoff_leaves_the_transcript_of_what_it_answe
   assert!(!first.contains("WHAT YOU ANSWERED BEFORE"), "the transcript is not pasted: {first}");
   assert!(!first.contains("could not be recovered"), "{first}");
   assert!(unified.lost_notices().await.is_empty());
+}
+
+// The default answerer on a node, its first round replaced once the head moved: the prompts it was sent, the last
+// one the new session's first.
+async fn replaced_on(node: Node) -> (Unified, Vec<String>) {
+  let unified = Unified::on(
+    StandInSession::new(SESSION, ANSWER).acting(crate::integration::common::session::writing_handoff(NOTE)),
+  )
+  .await;
+
+  *unified.standing.agency.node.lock().unwrap() = node;
+  unified.round(1, "the first words").await;
+  unified.session.prefix_changed("reload: a prompt document");
+  unified.round(2, "the second words").await;
+  unified.round(3, "the third words").await;
+
+  let prompts = unified.session.prompts();
+
+  (unified, prompts)
+}
+
+#[tokio::test]
+async fn a_session_on_a_node_writes_its_handoff_there_and_the_next_opens_it_there() {
+  let node = tempfile::tempdir().unwrap();
+  let (unified, prompts) = replaced_on(Node::At(node.path().to_owned())).await;
+  let asked = crate::integration::common::session::handoff_path(&prompts[2]).expect("a file is named");
+
+  assert!(asked.starts_with(&node.path().display().to_string()), "{asked}");
+  assert_eq!(session_words(&prompts[3]), Some(format!("new session, handoff {asked}").as_str()));
+  assert_eq!(std::fs::read_to_string(&asked).unwrap(), NOTE);
+
+  let kept = unified.data.path().join("handoffs").join(AGENT);
+  let name = Path::new(&asked).file_name().unwrap();
+
+  assert_eq!(std::fs::read_to_string(kept.join(name)).unwrap(), NOTE);
+  assert_eq!(std::fs::read_to_string(kept.join("latest.md")).unwrap(), NOTE);
+}
+
+#[tokio::test]
+async fn a_handoff_that_cannot_pass_between_the_node_and_this_machine_is_not_named() {
+  let node = tempfile::tempdir().unwrap();
+
+  // No place to write it: the old session only closes clean.
+  let (_unified, prompts) = replaced_on(Node::Refusing).await;
+
+  assert_eq!(session_words(&prompts[2]), Some("clean close"), "{prompts:#?}");
+  assert_eq!(session_words(&prompts[3]), Some("new session, no handoff"), "{prompts:#?}");
+
+  // Written there and not brought back.
+  let (unified, prompts) = replaced_on(Node::Unfetched(node.path().to_owned())).await;
+
+  assert_eq!(session_words(&prompts[3]), Some("new session, no handoff"), "{prompts:#?}");
+  assert!(!unified.data.path().join("handoffs").join(AGENT).join("latest.md").exists());
 }
 
 #[tokio::test]

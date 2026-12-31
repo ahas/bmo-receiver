@@ -181,6 +181,12 @@
   and the owner's word to start afresh. A session whose agency state names a replacement the agency owes
   (`replacementOwed`) is left to the agency, whose handoff request settles whatever the receiver owes: the
   receiver makes none of its own, neither ahead of a send nor once the agent is quiet.
+- **A handoff is named where its session opens it.** The note is kept under the data root, which a session on a
+  node cannot open. The receiver asks the agency where the session opens the file (`docs/boundary-api.md`, 「The
+  agency」): the closing session writes it there and what it wrote is brought back under the data root, and the new
+  session's first send names a copy laid there. A closing session given no place is closed clean. A new session
+  whose note cannot be given opens on the transcript, or on nothing recovered, and is told no path; an agency that
+  does not answer fails the send, the note staying kept.
 - **A handoff the agency skipped on purpose** (`handoffSkipped`) leaves the fresh session opening on a file the
   receiver writes among the handoffs: for each room its situation note with when that was written, and its latest
   messages of both sides. A session of one room carries that room, and with it the rooms linked to it that it

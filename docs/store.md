@@ -231,5 +231,6 @@ One folder under the data root is kept per agent rather than per room:
 |---|---|---|
 | the handoffs | `handoffs/<lane>/` | each handoff a replaced session of the lane wrote, `<lane>` the agent's name for its main lane and `<agent>@own-<room>` for a room keeping a program of its own, as `<epoch-ms>.md`, the moment it was asked for, and `latest.md`, a copy of the newest (`docs/unified-bmo.md`, 「Replacing the session」) |
 
-A handoff is written by the agent's session with its own file tool and read by the receiver once, for the new
-session's first send; the receiver makes the folder as it asks for one and removes nothing from it.
+A handoff is written by the agent's session with its own file tool, on its node where it stands on one and brought
+back from there, and read by the receiver once, for the new session's first send; the receiver makes the folder as
+it asks for one and removes nothing from it.
