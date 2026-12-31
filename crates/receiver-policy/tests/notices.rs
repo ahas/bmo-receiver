@@ -86,6 +86,12 @@ const EXEMPT: &[Exempt] = &[
     why: "a turn's thinking is lessened only at the end of its own words",
   },
   Exempt {
+    file: "spoken-words.toml",
+    keys: &["instruction"],
+    rules: &[Long, Sentences, Lines],
+    why: "the whole instruction of the mending question, sent with it and kept in no prompt",
+  },
+  Exempt {
     file: "talk-review.toml",
     keys: &["line"],
     rules: &[Long, Sentences, Lines],

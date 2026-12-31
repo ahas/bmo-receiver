@@ -65,6 +65,7 @@ fn parts() -> Vec<&'static str> {
     "roles.toml",
     "room-moves.toml",
     "scripts.toml",
+    "spoken-words.toml",
     "talk-review.toml",
     "talk.toml",
     "tool-host.toml",
