@@ -1415,7 +1415,9 @@ impl Carry {
     let clean = handoff::take_clean(receiver, agent, kept_room).await && fresh;
     let pending = handoff::take_pending(receiver, agent, fresh && note.is_none() && !clean).await;
     let note = match (note, pending) {
-      (None, Some(pending)) => Some(self.pending_line(agent, &session.id, kept_room, pending).await?),
+      (None, Some(pending)) => {
+        Some(self.pending_line(agent, &session.id, kept_room, released, pending).await?)
+      }
       (note, _) => note,
     };
     // A session the agency opened without the handoff it was owed opens on what the receiver keeps of its answers
@@ -1447,11 +1449,13 @@ impl Carry {
   }
 
   // The first line on a note taken from those kept, kept again for the next round where the agency does not answer.
+  // A generation this round released is then expected again, so the next round still reads as the fresh session's.
   async fn pending_line(
     &self,
     agent: &str,
     session: &str,
     kept_room: Option<i64>,
+    released: bool,
     pending: Note,
   ) -> Result<String, Failure> {
     match handoff::first_line(&self.receiver, agent, session, kept_room, &pending, SessionReason::Asked)
@@ -1460,6 +1464,10 @@ impl Carry {
       Ok(first) => Ok(first.line),
       Err(why) => {
         handoff::keep_pending(&self.receiver, agent, &pending).await;
+
+        if released && let Err(lost) = generation::expect(self.receiver.db(), agent, session).await {
+          eprintln!("{agent}: session {session}'s coming generation was not written down: {}", lost.detail);
+        }
 
         Err(fault_of(why))
       }

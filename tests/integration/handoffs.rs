@@ -16,6 +16,7 @@ use bmo_receiver::chat::cache::{
   Route, force_key, force_reset, owe_replacement, owed_replacement, set_active_route,
 };
 use bmo_receiver::chat::conversation::{Asking as RoundAsking, Held, Timings, Touching};
+use bmo_receiver::chat::generation;
 use bmo_receiver::chat::handoff::{self, Asking, Note, carried_key, clean_key, lost_key, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
@@ -364,9 +365,21 @@ async fn the_next_fresh_sessions_first_send_opens_on_the_kept_handoff_then_the_r
 
 // The first prompt of a fresh session with a note kept for it, its agency placing files as `node` says when the
 // owner's words come and `then` once it has been asked; with it, the note's file and whether it is still kept.
-async fn kept_note_opened(node: Node, then: Option<Node>) -> (String, String, Scratch, tempfile::TempDir) {
-  let session = Arc::new(StandInSession::new("agent-a@agent", "Here."));
+async fn kept_note_opened(
+  node: Node,
+  then: Option<Node>,
+  generation: i64,
+) -> (String, String, Scratch, tempfile::TempDir) {
+  let session = Arc::new(StandInSession::new("agent-a@agent", "Here.").at_generation(generation));
   let (scratch, data, standing, runner) = stood_handing(session.clone()).await;
+
+  // A session past its first generation was answered on the one before.
+  if generation > 0 {
+    let answered = Some(generation as u64 - 1);
+
+    generation::keep(scratch.db(), AGENT, "agent-a@agent", answered).await.unwrap();
+  }
+
   let kept = data.path().join("kept-handoff.md");
 
   std::fs::write(&kept, NOTE).unwrap();
@@ -404,24 +417,27 @@ async fn a_kept_handoff_is_named_where_the_session_opens_it_or_not_at_all() {
   let node = tempfile::tempdir().unwrap();
   let there = node.path().join("handoffs").join("kept-handoff.md");
 
-  let (first, kept, _scratch, _data) = kept_note_opened(Node::At(node.path().to_owned()), None).await;
+  let (first, kept, _scratch, _data) = kept_note_opened(Node::At(node.path().to_owned()), None, 0).await;
 
   assert!(first.contains(&format!("{NEW}{}", there.display())), "{first}");
   assert!(!first.contains(&kept), "{first}");
   assert_eq!(std::fs::read_to_string(&there).unwrap(), NOTE);
 
   for refusing in [Node::Refusing, Node::Failing] {
-    let (first, kept, _scratch, _data) = kept_note_opened(refusing, None).await;
+    let (first, kept, _scratch, _data) = kept_note_opened(refusing, None, 0).await;
 
     assert!(first.contains("]: new session, nothing recovered"), "{first}");
     assert!(!first.contains(&kept), "{first}");
   }
 
-  // An agency that does not answer fails the round, and the note is kept for the next.
-  let (first, kept, scratch, _data) = kept_note_opened(Node::Down, Some(Node::Here)).await;
+  // An agency that does not answer fails the round, and the note is kept for the next, of a session never opened
+  // and of one in a generation the agency opened alike.
+  for generation in [0, 2] {
+    let (first, kept, scratch, _data) = kept_note_opened(Node::Down, Some(Node::Here), generation).await;
 
-  assert!(first.contains(&format!("{NEW}{kept}")), "{first}");
-  assert_eq!(settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(), None);
+    assert!(first.contains(&format!("{NEW}{kept}")), "{generation}: {first}");
+    assert_eq!(settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(), None);
+  }
 }
 
 // A receiver whose default answerer keeps one session across its rooms, stood with documents, a chat service

@@ -79,6 +79,8 @@ pub enum Node {
   Failing,
   /// The agency is not there.
   Down,
+  /// A file is given its place to be written, and the agency is not there once a copy is to be laid.
+  ReadDown(PathBuf),
 }
 
 impl Node {
@@ -112,6 +114,10 @@ impl Node {
       Node::Refusing => Ok(Err("the node gives no place".to_owned())),
       Node::Failing => failed(500),
       Node::Down => failed(503),
+      Node::ReadDown(folder) => match usage {
+        FileUse::Write => Node::At(folder.clone()).placed(path, usage),
+        FileUse::Read => failed(503),
+      },
     }
   }
 }
@@ -1096,7 +1102,9 @@ impl Agency for StandInAgency {
     path: &'a str,
   ) -> BoxFuture<'a, Answer<Result<String, String>>> {
     let read = match &*self.node.lock().unwrap() {
-      Node::At(folder) => std::fs::read_to_string(Node::holds(folder, path)).map_err(|why| why.to_string()),
+      Node::At(folder) | Node::ReadDown(folder) => {
+        std::fs::read_to_string(Node::holds(folder, path)).map_err(|why| why.to_string())
+      }
       _ => Err("nothing comes back".to_owned()),
     };
 

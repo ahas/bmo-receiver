@@ -9,6 +9,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use bmo_chat_client::ChatSend;
 use bmo_receiver::chat::around::Around;
@@ -442,6 +443,103 @@ async fn a_handoff_that_cannot_pass_between_the_node_and_this_machine_is_not_nam
 }
 
 #[tokio::test]
+async fn a_file_of_the_rooms_is_named_where_the_session_opens_it_or_not_at_all() {
+  let node = tempfile::tempdir().unwrap();
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  talked_and_skipped(&unified).await;
+  *unified.standing.agency.node.lock().unwrap() = Node::At(node.path().to_owned());
+  unified.round(2, "the second words").await;
+
+  let prompts = unified.session.prompts();
+  let first = prompts.last().unwrap();
+  let there = session_words(first)
+    .and_then(|words| words.strip_prefix("new session, handoff "))
+    .unwrap_or_else(|| panic!("no file is named: {first}"));
+  let kept = unified.data.path().join("handoffs").join(AGENT);
+
+  assert!(Path::new(there).starts_with(node.path()), "{there}");
+  assert!(!first.contains(&kept.display().to_string()), "{first}");
+  assert_eq!(
+    std::fs::read_to_string(there).unwrap(),
+    std::fs::read_to_string(kept.join(Path::new(there).file_name().unwrap())).unwrap()
+  );
+
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  talked_and_skipped(&unified).await;
+  *unified.standing.agency.node.lock().unwrap() = Node::Refusing;
+  unified.round(2, "the second words").await;
+
+  let prompts = unified.session.prompts();
+
+  assert_eq!(session_words(prompts.last().unwrap()), Some("new session, no handoff"), "{prompts:#?}");
+
+  // An agency that does not answer fails the round, and the next one writes the file again.
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  talked_and_skipped(&unified).await;
+  *unified.standing.agency.node.lock().unwrap() = Node::Down;
+
+  let sent = unified.session.prompts().len();
+
+  unified
+    .standing
+    .receiver
+    .message(&said(2, "the second words"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until("the place is asked", || {
+    unified.standing.agency.places_asked.load(Ordering::SeqCst) > 0 && unified.runner.idle()
+  })
+  .await;
+  assert_eq!(unified.session.prompts().len(), sent, "no send goes out");
+  *unified.standing.agency.node.lock().unwrap() = Node::Here;
+  unified.round(3, "the third words").await;
+
+  let prompts = unified.session.prompts();
+
+  assert!(prompts.last().unwrap().contains("]: new session, handoff "), "{prompts:#?}");
+}
+
+// The default answerer on a node, its full session replaced ahead of its next send.
+async fn full_replaced_on(node: Node) -> Unified {
+  let unified = Unified::on(
+    StandInSession::new(SESSION, ANSWER).acting(crate::integration::common::session::writing_handoff(NOTE)),
+  )
+  .await;
+
+  *unified.standing.agency.node.lock().unwrap() = node;
+  unified.round(1, "the first words").await;
+  assert!(bmo_receiver::chat::fold::hand_off(&unified.standing.receiver, AGENT).await);
+  unified.round(2, "the second words").await;
+  unified
+}
+
+#[tokio::test]
+async fn a_replacement_ahead_of_a_send_names_its_handoff_where_the_new_session_opens_it() {
+  let node = tempfile::tempdir().unwrap();
+  let unified = full_replaced_on(Node::At(node.path().to_owned())).await;
+  let prompts = unified.session.prompts();
+  let named = format!("]: new session, handoff {}", node.path().display());
+
+  assert!(prompts[2].contains(&named), "{}", prompts[2]);
+
+  // The agency gone as the copy is to be laid: the round fails, and the next opens on the note kept.
+  let unified = full_replaced_on(Node::ReadDown(node.path().to_owned())).await;
+
+  assert_eq!(unified.session.prompts().len(), 2, "the handoff alone was asked");
+  *unified.standing.agency.node.lock().unwrap() = Node::Here;
+  unified.round(3, "the third words").await;
+
+  let prompts = unified.session.prompts();
+  let kept = unified.data.path().join("handoffs").join(AGENT);
+  let named = format!("]: new session, handoff {}", kept.display());
+
+  assert!(prompts.last().unwrap().contains(&named), "{prompts:#?}");
+}
+
+#[tokio::test]
 async fn a_session_the_agency_opened_without_its_handoff_opens_on_the_transcript_of_what_it_answered() {
   let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
 
@@ -484,9 +582,8 @@ async fn a_session_the_agency_opened_without_its_handoff_and_no_transcript_opens
   assert_eq!(told.len(), 1, "{told:?}");
 }
 
-#[tokio::test]
-async fn a_handoff_the_agency_skipped_opens_on_a_file_of_the_rooms_and_tells_the_owner_nothing() {
-  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+// A talk in the owner's room and one other, the agency then skipping the handoff of the session it opens.
+async fn talked_and_skipped(unified: &Unified) {
   let db = unified.scratch.db();
 
   unified.round(1, "the first words").await;
@@ -515,6 +612,13 @@ async fn a_handoff_the_agency_skipped_opens_on_a_file_of_the_rooms_and_tells_the
     .await;
   unified.session.handoff_lost(true);
   unified.session.handoff_skipped(true);
+}
+
+#[tokio::test]
+async fn a_handoff_the_agency_skipped_opens_on_a_file_of_the_rooms_and_tells_the_owner_nothing() {
+  let unified = Unified::on(StandInSession::new(SESSION, ANSWER)).await;
+
+  talked_and_skipped(&unified).await;
   unified.round(2, "the second words").await;
 
   let prompts = unified.session.prompts();
