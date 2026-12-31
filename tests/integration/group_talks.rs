@@ -735,6 +735,7 @@ const CALLS: [&str; 3] = ["Ari, are you there", "Ari, can you hear me", "Ari, an
 const TURN: &str = "If put to you or to a supervisor";
 const MISSED: &str = "These came while you could not answer";
 const OPENING: &str = "A live talk has opened";
+const CHANCE: &str = "Not called: add a sentence";
 
 impl Talk {
   // The room left to one supervisor, so every talk send is its.
@@ -815,12 +816,25 @@ async fn words_a_failing_talk_session_could_not_take_are_answered_in_one_send_on
   let lanes = talk.front.receiver().talk_lanes().clone();
   let mine = talk.start(OWNERS_ACCOUNT, "Dana").await;
   let tried = || talk.carried(AGENT, "").len();
+  let mut agents = talk.front.standing.agency.agents();
+
+  for agent in &mut agents {
+    agent.row.insert("liveForwardness".to_owned(), json!("free"));
+  }
+
+  talk.front.standing.agency.registering(agents);
+  talk.join(&mine, GUEST, "Evan").await;
 
   until("the two tries made at once", || tried() == 2 && lanes.retrying(ROOM, AGENT)).await;
 
   for (number, words) in (1..).zip(CALLS) {
     talk.part(&mine, number, words).await;
   }
+
+  // Words to another person leave a forward supervisor only the chance to say something.
+  let aside = "Evan, what a long day";
+
+  talk.part(&mine, 4, aside).await;
 
   let shown = async || {
     let path = format!("/rooms/{ROOM}/group-talks?account={OWNERS_ACCOUNT}");
@@ -843,9 +857,11 @@ async fn words_a_failing_talk_session_could_not_take_are_answered_in_one_send_on
 
   let answering = talk.carried(AGENT, "").pop().unwrap();
 
-  for words in [OPENING, MISSED].into_iter().chain(CALLS) {
+  for words in [OPENING, MISSED, aside].into_iter().chain(CALLS) {
     assert!(answering.contains(words), "{words}: {answering}");
   }
+
+  assert!(!answering.contains(CHANCE), "a call not answered stays a call: {answering}");
 
   assert_eq!(answering.matches(TURN).count(), 1, "{answering}");
   assert_eq!(tried(), 4);
@@ -882,6 +898,9 @@ async fn a_talk_that_ended_is_not_tried_again() {
   }
 
   put(&talk.front, &talk.seat_path(&mine, ari), removed).await;
+
+  let tried = talk.carried(AGENT, "").len();
+
   until("the seat given up", || lanes.standing_in(ROOM, AGENT).is_none()).await;
   until("its session put to rest", || {
     talk.front.standing.agency.rested() == [format!("{AGENT}@live-{ROOM}")]
@@ -890,5 +909,6 @@ async fn a_talk_that_ended_is_not_tried_again() {
   tokio::time::sleep(retry * 2).await;
   talk.rests().await;
 
+  assert_eq!(talk.carried(AGENT, "").len(), tried, "no try starts a session");
   assert!(talk.carried(AGENT, "The talk is over").is_empty(), "no summary is asked of it");
 }
