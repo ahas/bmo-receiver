@@ -581,7 +581,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
   ]
   .into_iter()
   .chain(live_talk_routes())
-  .chain([spoken_lines::route()])
   .map(|(method, path, router)| (method.to_owned(), path.to_owned(), router))
   .collect()
 }
