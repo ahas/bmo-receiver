@@ -58,15 +58,23 @@ pub struct Stopped {
   pub key: String,
   // Its line as every server names it, and the moment the words were said, for the other servers.
   told: Option<((LineName, u32), (i64, i64))>,
+  // Its line and how far it was heard, where its words had not come to be marked with the cut.
+  unmarked: Option<(LineName, f64)>,
 }
 
-/// The words that stopped `stopped` kept as the message `words`: the other servers told under that number.
-pub fn kept_as(receiver: &Receiver, room: i64, stopped: &Stopped, words: i64) {
-  if let Some((stops, span)) = &stopped.told {
-    receiver
-      .group_talks()
-      .with(room, |group| mesh::stopped(group, stops, *span, Some(words)));
-  }
+/// The words that stopped `stopped` kept as the message `words`: the other servers told under that number, and
+/// the words marked with the cut where the line's own words came before them or come later.
+pub async fn kept_as(receiver: &Receiver, room: i64, stopped: &Stopped, words: i64) {
+  receiver.group_talks().with(room, |group| {
+    if let Some((stops, span)) = &stopped.told {
+      mesh::stopped(group, stops, *span, Some(words));
+    }
+
+    if let Some((line, seconds)) = &stopped.unmarked {
+      mesh::awaits_text(group, line.clone(), words, *seconds);
+    }
+  });
+  mesh::mark_cuts(receiver, room).await;
 }
 
 /// The words `seat`'s person said from `began` to `ended`, judged, and the line of the talk they stop stopped. None
@@ -86,13 +94,9 @@ pub async fn spoken_over(
 
   let span = (aimed.began, ended);
   let (of, speaker) = (aimed.line, &aimed.speaker);
-  let cut = match speaker.called {
-    None => turns::stop(receiver, room, &speaker.key, of, span).await,
-    // Its length is known to the server playing it alone.
-    Some(_) => match mesh::cut(receiver, room, of, aimed.began) {
-      Some((cut, words)) => Some(live::placed(receiver.db(), room, cut, &words, None).await),
-      None => None,
-    },
+  let (cut, unmarked) = match speaker.called {
+    None => (turns::stop(receiver, room, &speaker.key, of, span).await, None),
+    Some(_) => far_cut(receiver, room, of, aimed.began).await,
   };
 
   let told = receiver.group_talks().with(room, |group| {
@@ -106,9 +110,31 @@ pub async fn spoken_over(
     stopped: Some(Stopped {
       key: speaker.key.clone(),
       told: told.flatten(),
+      unmarked,
     }),
     cut,
   })
+}
+
+// Another server's line cut, or what is left to mark once its words come. Its length is known to that server
+// alone.
+async fn far_cut(
+  receiver: &Receiver,
+  room: i64,
+  of: i64,
+  began: i64,
+) -> (Option<live::Cut>, Option<(LineName, f64)>) {
+  let Some(far) = mesh::cut(receiver, room, of, began) else { return (None, None) };
+  let Some((message_id, words)) = far.kept else {
+    return (None, Some((far.line, far.seconds)));
+  };
+  let cut = live::Cut {
+    message_id,
+    seconds: far.seconds,
+    at: None,
+  };
+
+  (Some(live::placed(receiver.db(), room, cut, &words, None).await), None)
 }
 
 async fn aimed(
@@ -127,7 +153,10 @@ async fn aimed(
       .air
       .given_way()
       .or_else(|| mesh::given_way(group))
-      .or_else(|| group.echoes.latest_line(began, ended))?;
+      .or_else(|| group.echoes.latest_line(began, ended))
+      // A line waiting for more of its sound is not over, though nothing of it sounded as they spoke.
+      .or_else(|| group.air.still_said(ended))
+      .or_else(|| mesh::still_said(group, ended))?;
     let (by, words) = group.echoes.said_of(line)?;
 
     let kept_as = mesh::kept_as(group, line).unwrap_or(line);

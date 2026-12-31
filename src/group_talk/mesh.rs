@@ -195,6 +195,13 @@ pub(super) struct Kept {
   pub message: Inbound,
 }
 
+// A cut of a line whose words have not come, and the number of the words that made it.
+struct Unmarked {
+  line: LineName,
+  words: i64,
+  seconds: f64,
+}
+
 struct Resting {
   line: LineName,
   seat: u32,
@@ -229,6 +236,13 @@ impl FarPlaying {
   fn reach(&self) -> Option<(u64, Option<u64>)> {
     self.told.map(|(_, _, of_ms)| (self.sent_ms as u64, of_ms))
   }
+
+  // Whether all of the length its server has told has come.
+  fn all_came(&self) -> bool {
+    let of_ms = self.told.and_then(|(_, _, of_ms)| of_ms);
+
+    of_ms.is_some_and(|of_ms| self.sent_ms as u64 >= of_ms)
+  }
 }
 
 /// A talk's share with other servers: nothing where its room is this server's alone.
@@ -246,6 +260,7 @@ pub(super) struct Mesh {
   pending: Vec<Pending>,
   resting: Vec<Resting>,
   given: VecDeque<(LineName, u32)>,
+  unmarked: VecDeque<Unmarked>,
   floor: Option<(ServerName, u64)>,
   floors: u64,
   queue: Vec<ServerName>,
@@ -1478,6 +1493,14 @@ pub(super) fn given_way(group: &Group) -> Option<i64> {
   Some(echo_of(*alias, playing.line))
 }
 
+/// Another server's line begun by `by` with sound of it yet to come, under its number among the echoes.
+pub(super) fn still_said(group: &Group, by: i64) -> Option<i64> {
+  let playing = group.mesh.playing.as_ref().filter(|playing| !playing.all_came())?;
+  let alias = group.mesh.aliases.get(&(playing.server.clone(), playing.seat))?;
+
+  playing.since.filter(|since| *since <= by).map(|_| echo_of(*alias, playing.line))
+}
+
 // Another server's line that gave way to a person: silent to the seats here, and still the one playing.
 fn made_way_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64) {
   let Some(playing) = group.mesh.playing.as_mut() else { return };
@@ -1547,26 +1570,79 @@ pub(super) fn gave_way(receiver: &Receiver, chat: i64, seat: u32, line: i64) {
   });
 }
 
+/// Another server's line a person here spoke over.
+pub(super) struct FarCut {
+  pub line: LineName,
+  /// How far it was heard.
+  pub seconds: f64,
+  /// The number this room keeps it under and its words, none where they have not come.
+  pub kept: Option<(i64, String)>,
+}
+
 /// The line `of` another server is playing, as a person here spoke over it: how far it was, for that server to
 /// stop it once told.
-pub(super) fn cut(receiver: &Receiver, chat: i64, of: i64, began: i64) -> Option<(live::Cut, String)> {
+pub(super) fn cut(receiver: &Receiver, chat: i64, of: i64, began: i64) -> Option<FarCut> {
   let cut = receiver.group_talks().with(chat, |group| {
     let playing = group.mesh.playing.as_ref()?;
     let alias = *group.mesh.aliases.get(&(playing.server.clone(), playing.seat))?;
     let since = playing.since.filter(|_| echo_of(alias, playing.line) == of)?;
-    let kept = &group.mesh.named(&(playing.server.clone(), playing.line))?.message;
+    let line = (playing.server.clone(), playing.line);
     let heard_ms = if playing.made_way { 0 } else { (began - since).clamp(0, playing.sent_ms) };
+    let kept = group.mesh.named(&line).map(|kept| (kept.message.message_id, kept.message.text.clone()));
 
-    let cut = live::Cut {
-      message_id: kept.message_id,
+    Some(FarCut {
+      line,
       seconds: heard_ms as f64 / 1000.0,
-      at: None,
-    };
-
-    Some((cut, kept.text.clone()))
+      kept,
+    })
   });
 
   cut.flatten()
+}
+
+/// The words `words`, which cut `line` before its own words came, to be marked with the cut once they have.
+pub(super) fn awaits_text(group: &mut Group, line: LineName, words: i64, seconds: f64) {
+  group.mesh.unmarked.push_back(Unmarked {
+    line,
+    words,
+    seconds,
+  });
+
+  while group.mesh.unmarked.len() > REMEMBERED {
+    group.mesh.unmarked.pop_front();
+  }
+}
+
+/// The cuts whose line's words have come kept with the words that made them.
+pub(super) async fn mark_cuts(receiver: &Receiver, chat: i64) {
+  let ready = receiver.group_talks().with(chat, |group| {
+    let mut ready = Vec::new();
+
+    for unmarked in std::mem::take(&mut group.mesh.unmarked) {
+      let Some(line) = group.mesh.named(&unmarked.line) else {
+        group.mesh.unmarked.push_back(unmarked);
+        continue;
+      };
+      let cut = live::Cut {
+        message_id: line.message.message_id,
+        seconds: unmarked.seconds,
+        at: None,
+      };
+
+      ready.push((unmarked.words, cut, line.message.text.clone()));
+    }
+
+    ready
+  });
+
+  for (words, cut, text) in ready.unwrap_or_default() {
+    let cut = live::placed(receiver.db(), chat, cut, &text, None).await;
+
+    match live::keep_cut(receiver.db(), (chat, words), &cut).await {
+      Ok(()) => receiver.news().publish(&crate::events::message_changed(chat, words)),
+      Err(why) => eprintln!("chat {chat}: the cut of a line spoken over was not kept: {}", why.detail),
+    }
+  }
 }
 
 /// The line numbered `of` among the echoes, as every server names it, and its supervisor's seat there.
@@ -1913,5 +1989,6 @@ pub async fn heard(receiver: &Receiver, chat: i64, arrived: Arrived, facts: Room
   }
 
   drop(_ordered);
+  mark_cuts(receiver, chat).await;
   due(receiver, chat).await;
 }

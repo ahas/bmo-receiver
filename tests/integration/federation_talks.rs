@@ -25,6 +25,7 @@ use bmo_receiver::sound_udp::{Limits, Owner, Reach, SoundUdp};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Said;
 use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::integration::common::Scratch;
 use crate::integration::common::federation::*;
@@ -35,7 +36,7 @@ use crate::integration::common::units::{
   AGENT, StandInChat, endless_wav, owned_by, registration, unrun, woken,
 };
 use crate::integration::group_reach::{line_note, until_over};
-use crate::integration::group_sound::{next, words_of};
+use crate::integration::group_sound::{next, past_the_sound, sound_of, words_of};
 use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
@@ -821,28 +822,38 @@ async fn a_seated_supervisor_s_message_from_outside_the_talk_wakes_and_counts_as
   assert_eq!(bea.transcribed(past).await, 0, "past the room's limit");
 }
 
-#[tokio::test]
-async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_cut_there() {
-  let [ann, bea, _cal] = three().await;
-  let voice = &ann.on.standing.voice;
-  let (pieces, chunks) = tokio::sync::mpsc::unbounded_channel();
+// `words` spoken aloud on `on`, a second of their sound made and the rest still to come.
+async fn speaks_slowly(on: &Talking, words: &str) -> (Value, UnboundedSender<Result<Vec<u8>, String>>) {
+  let voice = &on.on.standing.voice;
+  let (pieces, chunks) = unbounded_channel();
 
   *voice.state.lock().unwrap() = "speaking".to_owned();
   voice.grows.store(1 << 30, Ordering::SeqCst);
   *voice.coming.lock().unwrap() = Some(chunks);
   pieces.send(Ok(endless_wav(24_000))).unwrap();
 
-  let words = "The ferry sails again at noon.";
-  let session = format!("{AGENT}@live-{}", ann.room);
+  let session = format!("{AGENT}@live-{}", on.room);
   let asker =
-    json!({ "room": ann.room, "agentName": AGENT, "session": session, "by": format!("chat:{}", ann.room) });
+    json!({ "room": on.room, "agentName": AGENT, "session": session, "by": format!("chat:{}", on.room) });
   let body = json!({ "asker": asker.clone(), "tool": "speak", "input": { "text": words } });
-  let ear = bea.ear();
-  let (status, answer) = post(&ann.on, "/sends", body).await;
+  let (status, answer) = post(&on.on, "/sends", body).await;
 
   assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+
+  (asker, pieces)
+}
+
+#[tokio::test]
+async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_cut_there() {
+  let [ann, bea, _cal] = three().await;
+  let voice = &ann.on.standing.voice;
+  let words = "The ferry sails again at noon.";
+  let ear = bea.ear();
+  let (asker, _pieces) = speaks_slowly(&ann, words).await;
+
   ann.on.delivers().await;
-  hears(&ear).await;
+  sound_of(&ear, 100).await;
+  past_the_sound().await;
 
   let number = format!(
     r#"SELECT COALESCE(MAX("message_id"), 0) AS "n" FROM "messages" WHERE "chat_id" = {} AND
@@ -882,6 +893,52 @@ async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_c
   ann.on.receiver.sends().done().await;
   ann.on.delivers().await;
   assert_eq!(bea.transcribed(whole).await, 1);
+}
+
+#[tokio::test]
+async fn a_cut_made_before_the_line_s_words_came_is_marked_once_they_have() {
+  let [ann, bea, _cal] = three().await;
+  let voice = &ann.on.standing.voice;
+  let words = "The ferry sails again at noon.";
+  let over = "hold on, which day is that";
+  let ear = bea.ear();
+
+  bea.on.away.store(true, Ordering::SeqCst);
+
+  let _speaking = speaks_slowly(&ann, words).await;
+
+  ann.on.delivers().await;
+  sound_of(&ear, 100).await;
+  past_the_sound().await;
+  bea.on.standing.models.answering(receiver_ports::models::Verdict::Stop);
+  bea.says(1, over).await;
+  until("the making stopped where it was made", || !voice.stopped().is_empty()).await;
+  assert_eq!(bea.transcribed(words).await, 0);
+
+  let cut = |line: &str| {
+    format!(
+      r#"SELECT COUNT(*) AS "n" FROM "messages" WHERE "chat_id" = {} AND "transcript" = '{over}'
+         AND ("live"::jsonb #>> '{{cut,messageId}}') {line}"#,
+      bea.room
+    )
+  };
+
+  assert_eq!(counted(&bea.on, cut("IS NOT NULL")).await, 0);
+  bea.on.away.store(false, Ordering::SeqCst);
+  // Past the moment the refused send is tried again.
+  ann.on.sends(now_ms() + 3_600_000).await;
+
+  let line = format!(
+    r#"= (SELECT "message_id"::text FROM "messages" WHERE "chat_id" = {} AND
+       ("text" = '{words}' OR "transcript" = '{words}'))"#,
+    bea.room
+  );
+  let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+
+  while counted(&bea.on, cut(&line)).await == 0 {
+    assert!(tokio::time::Instant::now() < deadline, "the cut marked on the words that made it");
+    tokio::time::sleep(PACE).await;
+  }
 }
 
 #[tokio::test]

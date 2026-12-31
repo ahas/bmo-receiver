@@ -40,6 +40,8 @@ struct Playing {
   sent_ms: i64,
   // How long the whole line runs, once all of its sound has come.
   length_ms: Option<u64>,
+  // No sound of it is left to go out.
+  all_sent: bool,
   stop: watch::Sender<bool>,
 }
 
@@ -97,6 +99,20 @@ impl Air {
   /// The line of this server that waits to be said again.
   pub(super) fn given_way(&self) -> Option<i64> {
     self.playing.as_ref().filter(|playing| playing.made_way).map(|playing| playing.message)
+  }
+
+  /// The line of this server begun by `by` with sound of it yet to go out, though none may be going out now.
+  pub(super) fn still_said(&self, by: i64) -> Option<i64> {
+    let playing = self.playing.as_ref().filter(|playing| !playing.all_sent)?;
+
+    playing.since.filter(|since| *since <= by).map(|_| playing.message)
+  }
+
+  /// The last of the playing line's sound has gone out.
+  pub(super) fn all_sent(&mut self) {
+    if let Some(playing) = &mut self.playing {
+      playing.all_sent = true;
+    }
   }
 
   /// A supervisor's line heard, counted among those since a person last spoke.
@@ -294,6 +310,7 @@ fn next(receiver: &Receiver, room: i64, talk: i64) -> Next {
       made_way: false,
       sent_ms: 0,
       length_ms: None,
+      all_sent: false,
       stop,
     });
 

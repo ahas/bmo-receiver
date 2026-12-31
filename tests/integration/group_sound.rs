@@ -87,6 +87,11 @@ pub(super) async fn sound_of(listener: &Listener, frames: usize) -> Vec<u8> {
   heard
 }
 
+// Past the end the echoes keep of a line whose last sound has just been heard, one frame after it.
+pub(super) async fn past_the_sound() {
+  tokio::time::sleep(Duration::from_millis(CHAT_ROUND.group_lane.frame_ms + 1)).await;
+}
+
 pub(super) fn seat_of(joined: &Value) -> u32 {
   u32::try_from(joined["seat"].as_u64().unwrap()).unwrap()
 }
@@ -438,6 +443,45 @@ async fn a_person_speaking_over_a_line_stops_it_and_how_far_it_was_heard_is_kept
   assert_eq!(noted(&listener).await, (seat, false));
   assert!(silent(&listener).await);
   assert_eq!(talk.cut_of(words).await["messageId"], 100);
+}
+
+#[tokio::test]
+async fn words_said_while_a_line_waits_for_more_of_its_sound_stop_it() {
+  let (talk, mine, _pieces) = coming(FRAME * 6).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let words = "The afternoon train leaves from the second platform.";
+  let over = "wait, I meant tomorrow morning";
+
+  talk.front.standing.models.answering(Verdict::Stop);
+
+  talk.speaks(words).await;
+  assert!(noted(&listener).await.1);
+  // Six tenths of a second twice over, in the hundredths a line goes out in.
+  sound_of(&listener, 120).await;
+  past_the_sound().await;
+  talk.part(&mine, 1, over).await;
+
+  assert!(!noted(&listener).await.1);
+  talk.front.receiver().sends().done().await;
+  assert_eq!(talk.cut_of(over).await["messageId"], talk.number_of(words).await);
+}
+
+#[tokio::test]
+async fn words_said_after_all_of_a_line_went_out_cut_nothing() {
+  // The pace holds the line on the air long after its one frame, a hundredth of a second of sound.
+  let (talk, mine) = sounding(Duration::from_secs(30), FRAME / 20).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let over = "wait, I meant tomorrow morning";
+
+  talk.front.standing.models.answering(Verdict::Stop);
+
+  talk.says(AGENT, 100, "The afternoon train leaves from the second platform.").await;
+  assert!(noted(&listener).await.1);
+  sound_of(&listener, 1).await;
+  past_the_sound().await;
+  talk.part(&mine, 1, over).await;
+
+  assert_eq!(talk.cut_of(over).await, Value::Null);
 }
 
 #[tokio::test]

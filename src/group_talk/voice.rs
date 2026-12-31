@@ -414,6 +414,10 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       if let Some(whole) = frames.whole_ms() {
         group.air.whole(whole);
       }
+
+      if frames.said_whole() {
+        group.air.all_sent();
+      }
     });
     sound::spread(receiver, room, line.seat, rate, &bytes, false);
   }

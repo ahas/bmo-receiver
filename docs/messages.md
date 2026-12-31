@@ -411,7 +411,7 @@ one person stands beside it unchanged, and a room holds only one of the two.
   the order they were called, never begun while a person is being heard, however long they speak, up to
   `speaking_most_ms`. After a few lines in a row the rest wait for a person to speak.
 - **Words said over a line stop it only where they are meant for it,** for everyone, how far it was heard being
-  kept. The line aimed at is the latest one sounding while they were said. A call of its supervisor by name stops
+  kept. The line aimed at is the latest one sounding while they were said, else one begun by their end that still has sound to come. A call of its supervisor by name stops
   it, and a call of another supervisor alone does not; the rest a model judges, with the parts of the sentence
   said before. Where no judgement comes within `judge_wait_ms`, it stops only where the speaker was in an exchange
   with that supervisor and names no other person. Where the line has ended by then, nothing is cut.
@@ -427,7 +427,8 @@ one person stands beside it unchanged, and a room holds only one of the two.
   being made runs out, `gather_again_ms` more is gathered before it goes on; a line whose sound has ended goes out
   as it is.
 - **The line's words stand before its sound** (`docs/voiced-notices.md`, 「An answer said aloud」), so the talk
-  hears it from the first sound made and every server of the talk has the message a cut is marked on.
+  hears it from the first sound made. Another server may get the sound before the words; a cut made there is
+  marked once the words come, while the talk stands.
 - **Every seat is told how far a line has sounded** (`atMs`, the sound that has gone out since it last began),
   how long it is (`ofMs`, null until all of it has come and where reading it failed) and, as it stops, whether it
   was said to its end (`whole`). The other servers of the talk are told the same, the place in whole seconds. A

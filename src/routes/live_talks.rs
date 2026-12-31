@@ -1149,7 +1149,7 @@ async fn said_in_group(
   group_talk::carried(receiver, seat, &kept, &talk.said_by, more).await;
 
   if let Some(stopped) = &stopped {
-    meant::kept_as(receiver, talk.room, stopped, kept.message_id);
+    meant::kept_as(receiver, talk.room, stopped, kept.message_id).await;
   }
 
   let by = stopped.map(|stopped| stopped.key);

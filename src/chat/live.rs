@@ -984,6 +984,24 @@ async fn keep_within(
   .map(drop)
 }
 
+/// Writes the cut its words made, alone among what is kept of them.
+pub async fn keep_cut(
+  db: &DatabaseConnection,
+  (room, message): (i64, i64),
+  cut: &Cut,
+) -> Result<(), Fault> {
+  let cut = serde_json::to_string(cut).map_err(|why| Fault::new(why.to_string()))?;
+
+  run(
+    db,
+    r#"UPDATE "messages" SET "live" = jsonb_set("live"::jsonb, '{cut}', $3::jsonb)::text
+       WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![room.into(), message.into(), cut.into()],
+  )
+  .await
+  .map(drop)
+}
+
 /// Removes the recording of a deleted message of a live talk, and for a part those of the sounds placed inside it,
 /// each of which is told as changed. What could not be removed is logged: the delete stands either way.
 pub async fn forget_recordings(receiver: &Receiver, chat_id: i64, message_id: i64) {
