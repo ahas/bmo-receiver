@@ -2,7 +2,12 @@
 
 use super::*;
 
-pub(super) fn add(document: &mut Document) {
+pub(super) fn add_all(document: &mut Document) {
+  add(document);
+  add_spoken(document);
+}
+
+fn add(document: &mut Document) {
   add!(
     document,
     "GET",
@@ -151,18 +156,6 @@ pub(super) fn add(document: &mut Document) {
     Some(document.generator.subschema_for::<LineMend>()),
     vec![(200, json_answer::<LineMends>(&mut document.generator))],
     vec!["unauthorized", "bad-request", "private-room", "upstream-failed", "failed"]
-  );
-  add!(
-    document,
-    "POST",
-    "/spoken-lines",
-    "spokenLines",
-    "Messages",
-    "The voice messages among those named by number and moment, with what was said in each and the place of its recording; with `wait`, what was never heard is heard and the words written down wrongly are put right first.",
-    vec![],
-    Some(document.generator.subschema_for::<SpokenLinesAsked>()),
-    vec![(200, json_answer::<SpokenLines>(&mut document.generator))],
-    vec!["unauthorized", "bad-request", "failed"]
   );
   add!(
     document,
@@ -458,5 +451,20 @@ pub(super) fn add(document: &mut Document) {
       "upstream-failed",
       "failed"
     ]
+  );
+}
+
+fn add_spoken(document: &mut Document) {
+  add!(
+    document,
+    "POST",
+    "/spoken-lines",
+    "spokenLines",
+    "Messages",
+    "The voice messages among those named by number and moment, with what was said in each and the place of its recording; with `wait`, what was never heard is heard and the words written down wrongly are put right first.",
+    vec![],
+    Some(document.generator.subschema_for::<SpokenLinesAsked>()),
+    vec![(200, json_answer::<SpokenLines>(&mut document.generator))],
+    vec!["unauthorized", "bad-request", "failed"]
   );
 }

@@ -301,7 +301,7 @@ pub fn openapi() -> Value {
     vec!["unauthorized", "bad-request", "failed"]
   );
   rooms::add(&mut document);
-  messages::add(&mut document);
+  messages::add_all(&mut document);
   sends::add(&mut document);
   federation::add(&mut document);
   supervisors::add(&mut document);

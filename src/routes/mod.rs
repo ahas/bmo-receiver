@@ -278,7 +278,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("GET", "/rooms/{roomId}/messages/{messageId}/files", get(message_files::files)),
     ("GET", "/rooms/{roomId}/messages/{messageId}/files/{place}", get(message_files::file)),
     ("GET", "/rooms/{roomId}/messages/{messageId}/picture", get(message_files::picture)),
-    ("POST", "/spoken-lines", post(spoken_lines::of)),
     ("POST", "/rooms/{roomId}/file-fills", post(file_fills::fill)),
     ("POST", "/rooms/{roomId}/line-mends", post(line_mends::mend)),
     ("GET", "/rooms/{roomId}/day-start", get(console::day_start)),
@@ -573,6 +572,7 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
   ]
   .into_iter()
   .chain(live_talk_routes())
+  .chain([spoken_lines::route()])
   .map(|(method, path, router)| (method.to_owned(), path.to_owned(), router))
   .collect()
 }

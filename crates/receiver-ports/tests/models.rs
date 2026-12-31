@@ -39,7 +39,11 @@ async fn the_words_to_mend_are_read_from_the_answer_and_anything_else_is_a_failu
 
   assert_eq!(
     asked("```json\n{\"edits\":[{\"line\":1,\"heard\":\"firm\",\"meant\":\"fern\"}]}\n```").await,
-    Ok(vec![Edit { line: 1, heard: "firm".to_owned(), meant: "fern".to_owned() }])
+    Ok(vec![Edit {
+      line: 1,
+      heard: "firm".to_owned(),
+      meant: "fern".to_owned()
+    }])
   );
   assert_eq!(asked(r#"{"edits":[]}"#).await, Ok(Vec::new()));
   assert!(matches!(asked("water the fern").await, Err(PortFailure::Undecodable { .. })));
