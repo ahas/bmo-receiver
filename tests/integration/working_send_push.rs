@@ -68,6 +68,7 @@ async fn words_the_send_took_settle_as_delivered() {
     pushed(&agency, SESSION, &round).await,
     Offered {
       said: Some(Said::Delivered),
+      entered: Some(false),
       ..Offered::default()
     }
   );
@@ -92,6 +93,11 @@ async fn a_push_the_send_did_not_take_settles_as_such_and_says_what_was_answered
       "an answer and a call that did not arrive say nothing of the send's end"
     );
     assert_eq!(offered.said, Some(answered));
+    assert_eq!(
+      offered.entered.is_some(),
+      said.is_none(),
+      "a call that did not arrive may have put them in"
+    );
     assert_eq!(round.settled(), [settled]);
   }
 }

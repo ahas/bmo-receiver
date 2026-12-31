@@ -2,6 +2,7 @@
 //! to the first sound heard of the answer, the stages of it that are known.
 
 use receiver_ports::agency::RunLine;
+use receiver_ports::http::PortFailure;
 use sea_orm::DatabaseConnection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -256,30 +257,37 @@ async fn round_lines(receiver: &Receiver, chat_id: i64, message_id: i64, round: 
   let read = async {
     let runs = answered_within(bound, "the round's runs", agency.round_runs(round)).await?;
     let Some(run) = runs.into_iter().max() else {
-      return Ok(Vec::new());
+      return Ok::<_, PortFailure>(Vec::new());
     };
 
-    let (run, mut lines, mut after) = (run.to_string(), Vec::<RunLine>::new(), None);
-
-    // A read is one page from the oldest line on.
-    loop {
-      let page = answered_within(bound, "the run's log", agency.run_log(&run, after)).await?;
-      let last = page.last().and_then(|line| line.get("id")).and_then(Value::as_i64);
-
-      lines.extend(page);
-
-      if last <= after {
-        return Ok::<_, receiver_ports::http::PortFailure>(lines);
-      }
-
-      after = last;
-    }
+    run_log_whole(receiver, &run.to_string()).await
   };
 
   read.await.unwrap_or_else(|why| {
     eprintln!("chat {chat_id}: the times of message {message_id}'s run were not read: {why}");
     Vec::new()
   })
+}
+
+/// Every line of a run's log, which one read answers only a page of, from the oldest on.
+pub(super) async fn run_log_whole(receiver: &Receiver, run: &str) -> Result<Vec<RunLine>, PortFailure> {
+  let agency = receiver.units().agency.clone();
+  let (mut lines, mut after) = (Vec::<RunLine>::new(), None);
+  let id = |line: &RunLine| line.get("id").and_then(Value::as_i64);
+
+  loop {
+    let page =
+      answered_within(receiver.answer_within(), "the run's log", agency.run_log(run, after)).await?;
+    let last = page.last().and_then(id);
+
+    lines.extend(page.into_iter().filter(|line| after.is_none() || id(line) > after));
+
+    if last <= after {
+      return Ok(lines);
+    }
+
+    after = last;
+  }
 }
 
 // The latest written of the talk's `parts`, given latest first, that is among `among`.

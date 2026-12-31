@@ -66,6 +66,8 @@ pub struct StandInSession {
   acting: Mutex<Option<Act>>,
   // The lines its runs' log holds, where a test writes some.
   pub logged: Mutex<Vec<RunLine>>,
+  /// How often that log has been read.
+  pub log_reads: Mutex<usize>,
   // Whether the situation update's send is answered and kept out of the test's list of prompts.
   hide_situation: Mutex<bool>,
   // The words a send's prompt holds for the session to refuse it, as an agency that cannot carry it answers.
@@ -118,6 +120,7 @@ impl StandInSession {
       replacement_owed: Mutex::default(),
       generation: Mutex::new(json!(null)),
       logged: Mutex::default(),
+      log_reads: Mutex::default(),
       provider: Mutex::new("provider-a".to_owned()),
       carried: Mutex::new(1000),
       folds_itself: Mutex::new(false),
@@ -636,8 +639,24 @@ impl StandInSession {
   pub fn run_log(&self) -> BoxFuture<'_, Answer<Vec<RunLine>>> {
     let logged = self.logged.lock().unwrap().clone();
 
+    *self.log_reads.lock().unwrap() += 1;
+
     Box::pin(async move { Ok(logged) })
   }
+}
+
+/// A line of a run's log: what the program's model request `request` said or called, or what stands beside its
+/// requests where it names none.
+pub fn run_line(id: i64, kind: &str, request: Option<&str>, text: &str) -> RunLine {
+  let line = json!({
+    "id": id,
+    "kind": kind,
+    "parent": null,
+    "text": text,
+    "metadata": request.map(|request| json!({ "request": { "id": request } })),
+  });
+
+  line.as_object().cloned().unwrap()
 }
 
 /// Kept for the tests that once set a chain of instruction stages: no stage runs any more.

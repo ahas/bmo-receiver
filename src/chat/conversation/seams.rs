@@ -101,6 +101,16 @@ pub struct Reply {
   pub run: Option<String>,
   /// What the session held as the round went out, which what a round read is counted from.
   pub before: crate::chat::round_log::Before,
+  /// The pushes that put words, or may have put them, into the send's run.
+  pub pushed: Vec<Entered>,
+}
+
+/// Words pushed into a send's run: the last line of its log read as the push began, and whether the program reads
+/// them at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entered {
+  pub after: i64,
+  pub now: bool,
 }
 
 impl Reply {

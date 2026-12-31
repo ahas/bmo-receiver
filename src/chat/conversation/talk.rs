@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::*;
-use crate::chat::{talk_lane, talk_pause};
+use crate::chat::{own_answer, talk_lane, talk_pause};
 
 impl Conversations {
   // Whether this lane answers a live talk in the room: the room's own lane, or the one a talk not answered apart
@@ -229,7 +229,18 @@ impl Conversations {
     self.close_idle(chat_id).await;
 
     match asked {
-      Ok(reply) => Some(crate::form::strip_prompt_scaffolding(&reply.text)).filter(|text| !text.is_empty()),
+      Ok(reply) => {
+        // A talk opened again meanwhile has its words pushed into this send, whose answer is then no summary.
+        let own = own_answer::of(&self.0.receiver, chat_id, &reply).await;
+
+        if own.is_none() {
+          eprintln!("chat {chat_id}: no talk summary: the answer to its own line was not told apart");
+        }
+
+        own
+          .map(|text| crate::form::strip_prompt_scaffolding(&text))
+          .filter(|text| !text.is_empty())
+      }
       Err(failure) => {
         eprintln!("chat {chat_id}: the talk's session wrote no summary: {}", failure.said());
 

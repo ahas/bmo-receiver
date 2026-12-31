@@ -6,7 +6,24 @@ use std::collections::BTreeSet;
 use std::sync::{MutexGuard, PoisonError};
 
 use super::*;
-use crate::chat::{generation, situation, talk_handdown, talk_lane};
+use crate::chat::{generation, own_answer, situation, talk_handdown, talk_lane};
+
+// The rooms whose note is to be renewed, and whether a renewal is on its way for them.
+#[derive(Default)]
+pub(super) struct Renewals {
+  rooms: BTreeSet<i64>,
+  scheduled: bool,
+}
+
+// What became of one room's note update.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Updated {
+  // The record held nothing to ask about.
+  Unasked,
+  Saved,
+  // A send went and no note came of it.
+  Missed,
+}
 
 impl Conversations {
   /// The situation notes the agent owes written, each by one round of its one session in the room the note
@@ -38,7 +55,7 @@ impl Conversations {
       match self.update_note(held, session.is_some(), false).await {
         Err(Failure::Stopped) => return Err(Failure::Stopped),
         Err(why) => eprintln!("chat {room}: the situation note was not updated: {why:?}"),
-        Ok(went) => written += usize::from(went),
+        Ok(updated) => written += usize::from(updated != Updated::Unasked),
       }
     }
 
@@ -58,10 +75,9 @@ impl Conversations {
 
     let idle = {
       let mut due = self.renewals();
-      let idle = due.is_empty();
 
-      due.insert(chat_id);
-      idle
+      due.rooms.insert(chat_id);
+      !std::mem::replace(&mut due.scheduled, true)
     };
 
     // A renewal already due takes this room with it.
@@ -72,10 +88,11 @@ impl Conversations {
     }
   }
 
-  fn renewals(&self) -> MutexGuard<'_, BTreeSet<i64>> {
+  fn renewals(&self) -> MutexGuard<'_, Renewals> {
     self.0.renewals.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
+  // A room that got no note is left for the next renewal, which the next working round sends.
   async fn write_renewals(&self) {
     let receiver = self.receiver();
 
@@ -83,7 +100,12 @@ impl Conversations {
 
     let told = talk_lane::told_of_work(&receiver, self.agent()).await;
     let _lock = self.0.round.take("a talk's situation note").await;
-    let mut rooms = std::mem::take(&mut *self.renewals());
+    let mut rooms = {
+      let mut due = self.renewals();
+
+      due.scheduled = false;
+      std::mem::take(&mut due.rooms)
+    };
 
     if !told {
       return;
@@ -94,35 +116,45 @@ impl Conversations {
       rooms.extend(receiver.talk_lanes().rooms_of(self.agent()));
     }
 
-    for room in rooms {
-      // A note's round would open a session no send has opened, only to tell of nothing it did; the room stays owed.
-      match generation::unopened(&receiver, self.lane(), room).await {
-        Ok(false) => {}
+    let mut rooms = rooms.into_iter();
+
+    while let Some(room) = rooms.next() {
+      match self.renew_note(room).await {
         Ok(true) => continue,
-        Err(Failure::Stopped) => return,
-        Err(why) => {
-          eprintln!("chat {room}: the situation note was not renewed, its session unread: {why:?}");
-          continue;
+        Ok(false) => {}
+        Err(Failure::Stopped) => {
+          self.renewals().rooms.extend(std::iter::once(room).chain(rooms));
+
+          return;
         }
-      }
-
-      let held = self.held_session(room).await;
-
-      match self.update_note(held, false, true).await {
-        Err(Failure::Stopped) => return,
         Err(why) => eprintln!("chat {room}: the situation note was not renewed: {why:?}"),
-        Ok(_) => {}
       }
+
+      self.renewals().rooms.insert(room);
     }
   }
 
+  // Whether the room is done with: false where a send went and got no note.
+  async fn renew_note(&self, room: i64) -> Result<bool, Failure> {
+    let receiver = self.receiver();
+
+    // A note's round would open a session no send has opened, only to tell of nothing it did; the room stays owed.
+    if generation::unopened(&receiver, self.lane(), room).await? {
+      return Ok(true);
+    }
+
+    let held = self.held_session(room).await;
+
+    Ok(self.update_note(held, false, true).await? != Updated::Missed)
+  }
+
   // One room's note updated by one round of the session `held` names, in that room: the note as it stands and what
-  // the room's record holds past it go in, the answer is the note, and the room is owed none from then on. A room
-  // whose record holds nothing the note has not read is settled with no round, unless it is asked `anyway` as the
-  // work may have moved. A round whose run failed leaves the room owed. The round goes on the session as it stands:
-  // the session that answered in the room writes its note, whatever is about to become of it. A talk standing in the
-  // room is told a note that changed. Whether a round went in.
-  async fn update_note(&self, held: Held, handoff: bool, anyway: bool) -> Result<bool, Failure> {
+  // the room's record holds past it go in, the answer to the send's own line is the note, and the room is owed none
+  // from then on. A room whose record holds nothing the note has not read is settled with no round, unless it is
+  // asked `anyway` as the work may have moved. A round whose run failed, or that gave no note,
+  // leaves the room owed. The round goes on the session as it stands: the session that answered in the room writes
+  // its note, whatever is about to become of it. A talk standing in the room is told a note that changed.
+  async fn update_note(&self, held: Held, handoff: bool, anyway: bool) -> Result<Updated, Failure> {
     let receiver = self.receiver();
     let db = receiver.db();
     let chat_id = held.chat_id;
@@ -134,7 +166,7 @@ impl Conversations {
     let Some(update) = update else {
       situation::settle(db, self.lane(), chat_id).await;
 
-      return Ok(false);
+      return Ok(Updated::Unasked);
     };
 
     let asking = Asking {
@@ -152,8 +184,14 @@ impl Conversations {
     };
     let reply = self.carry_quietly(&asking, &held).await?;
 
-    match situation::written(db, &update, &reply.text, &receiver.deployment().words).await {
-      Ok(Some(note)) => {
+    let Some(answer) = own_answer::of(&receiver, chat_id, &reply).await else {
+      eprintln!("chat {chat_id}: no situation note: the answer to its own line was not told apart");
+
+      return Ok(Updated::Missed);
+    };
+
+    match situation::written(db, &update, &answer, &receiver.deployment().words).await {
+      Ok(situation::Written::Changed(note)) => {
         let beside = receiver.talk_lanes().beside(chat_id, self.agent());
 
         if beside.is_some_and(|setup| setup.exchange)
@@ -162,12 +200,21 @@ impl Conversations {
           eprintln!("chat {chat_id}: the talk was not told the renewed note: {}", why.detail);
         }
       }
-      Ok(None) => {}
-      Err(why) => eprintln!("chat {chat_id}: the situation note was not kept: {}", why.detail),
+      Ok(situation::Written::Unchanged) => {}
+      Ok(situation::Written::Refused) => {
+        eprintln!("chat {chat_id}: no situation note: the answer to its own line was refused");
+
+        return Ok(Updated::Missed);
+      }
+      Err(why) => {
+        eprintln!("chat {chat_id}: the situation note was not kept: {}", why.detail);
+
+        return Ok(Updated::Missed);
+      }
     }
 
     situation::settle(db, self.lane(), chat_id).await;
 
-    Ok(true)
+    Ok(Updated::Saved)
   }
 }

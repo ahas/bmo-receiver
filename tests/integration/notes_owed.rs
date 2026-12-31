@@ -11,20 +11,22 @@ use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::cache::force_reset;
 use bmo_receiver::chat::conversation::Timings;
 use bmo_receiver::chat::runner::Runner;
-use bmo_receiver::chat::situation::{owe, owed, update_of, written};
+use bmo_receiver::chat::situation::{Written, owe, owed, update_of, written};
 use bmo_receiver::chat::touch::{TouchOutcome, touch};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::receiver::{Context, Inbound, Room};
 use bmo_receiver::routes::routes;
 use receiver_codes::{SessionReason, SkipReason};
 use receiver_policy::keepalive::KEEPALIVE;
-use receiver_ports::agency::Said;
+use receiver_ports::agency::{RunLine, Said};
 use room_calls::sends::{Act, Asked, Asker, SayInput};
 use serde_json::Value;
 use tower::ServiceExt;
 
 use crate::integration::common::Scratch;
-use crate::integration::common::session::{StandInSession, handoff_path, session_words, writing_handoff};
+use crate::integration::common::session::{
+  StandInSession, handoff_path, run_line, session_words, writing_handoff,
+};
 use crate::integration::common::units::words;
 use crate::integration::common::units::{
   ADDRESS, AGENT, OWNER, StandInChat, Standing, deployment, registration, unrun, woken,
@@ -441,18 +443,21 @@ async fn a_note_far_behind_its_room_reads_the_newest_messages_and_moves_its_mark
   assert!(read.contains("m-003") && read.contains("m-202"), "{read}");
   assert_eq!(update.old.as_deref(), Some("a standing note"));
 
-  written(db, &update, "", &words()).await.unwrap();
+  let mark = r#"SELECT "read_through"::text FROM "room_situations" WHERE "chat_id" = 42"#;
 
+  assert_eq!(written(db, &update, "", &words()).await.unwrap(), Written::Refused);
+  assert_eq!(two.note_of(OWNER).await, ["a standing note"]);
   assert_eq!(
-    two.note_of(OWNER).await,
-    ["a standing note"],
-    "a skip leaves the note's words as they stood"
+    two.scratch.texts(mark).await,
+    [read_to.to_string()],
+    "a skip leaves the mark where it was"
   );
+
+  written(db, &update, OWNERS_NOTE, &words()).await.unwrap();
+
+  assert_eq!(two.note_of(OWNER).await, [OWNERS_NOTE]);
   assert_eq!(
-    two
-      .scratch
-      .texts(r#"SELECT "read_through"::text FROM "room_situations" WHERE "chat_id" = 42"#)
-      .await,
+    two.scratch.texts(mark).await,
     two.scratch.texts(&row_of(202)).await,
     "the mark moves to the newest message read"
   );
@@ -532,4 +537,113 @@ async fn words_that_come_while_the_touch_works_go_into_it_and_open_no_round() {
   let read = format!(r#"SELECT "last_read_message_id"::text FROM "chat_reads" WHERE "chat_id" = {OWNER}"#);
 
   assert_eq!(two.scratch.texts(&read).await, ["2"], "the words the touch took stand read");
+}
+
+impl Two {
+  // A touch whose note send is held while a member of the other room says `word`, once the send has read its log
+  // as `before` holds it; the log then stands as `after` for the send's end.
+  async fn touched_with_a_word(&self, word: &str, before: Vec<RunLine>, after: Vec<RunLine>) {
+    let receiver = self.standing.receiver.clone();
+    let conversations = self.runner.of(AGENT);
+    let sends = self.session.prompts().len() + 1;
+
+    self.session.logged.lock().unwrap().clone_from(&before);
+    *self.standing.agency.saying.lock().unwrap() = Some(Said::Delivered);
+
+    let touching = tokio::spawn({
+      let conversations = conversations.clone();
+
+      async move { touch(&receiver, &conversations, AGENT, Some(0)).await }
+    });
+
+    until("the note's send", || self.session.prompts().len() == sends && self.session.working()).await;
+
+    let read = *self.session.log_reads.lock().unwrap();
+
+    until("the log read", || *self.session.log_reads.lock().unwrap() >= read + 2).await;
+
+    let room = Room {
+      identity: Some(IDENTITY),
+      private_to: None,
+      sealed: false,
+    };
+
+    conversations.enqueue(said(ROOM, 31, 3, word), room, false).await;
+    until("the word pushed", || self.pushes_of(word) == 1).await;
+    self.session.logged.lock().unwrap().clone_from(&after);
+    self.session.let_go();
+    assert_eq!(touching.await.unwrap().outcome, TouchOutcome::Warmed);
+    until("the lane at rest", || conversations.idle()).await;
+  }
+
+  fn pushes_of(&self, word: &str) -> usize {
+    let pushes = self.standing.agency.pushes.lock().unwrap();
+
+    pushes.iter().filter(|(_, words)| words.contains(word)).count()
+  }
+}
+
+const WORD: &str = "agent-a is the drill charged";
+
+#[tokio::test]
+async fn a_word_pushed_after_the_note_is_written_leaves_the_note_as_the_send_s_line_was_answered() {
+  let two = Two::on(
+    StandInSession::new(SESSION, "unused")
+      .on_provider("claude-code")
+      .answering(&["answer one", "The drill is charged."])
+      .holding_send(2),
+  )
+  .await;
+
+  two.owner(1, "what does the plan hold", 1).await;
+
+  let note = run_line(1, "text", Some("a"), OWNERS_NOTE);
+  let replied = run_line(2, "text", Some("b"), "The drill is charged.");
+
+  two.touched_with_a_word(WORD, vec![note.clone()], vec![note, replied]).await;
+
+  assert_eq!(two.note_of(OWNER).await, [OWNERS_NOTE]);
+  assert!(two.note_of(ROOM).await.is_empty());
+  assert!(owed(two.scratch.db(), AGENT).await.is_empty());
+  assert_eq!((two.pushes_of(WORD), two.session.prompts().len()), (1, 2), "the word is handed once");
+  assert!(two.runner.of(AGENT).buffered(ROOM).is_empty());
+}
+
+#[tokio::test]
+async fn a_word_read_ahead_of_the_note_leaves_the_old_note_and_the_next_touch_writes_it() {
+  let two = Two::on(
+    StandInSession::new(SESSION, "unused")
+      .on_provider("claude-code")
+      .answering(&["answer one", "The plan and the drill.", OWNERS_NOTE])
+      .holding_send(2),
+  )
+  .await;
+  let db = two.scratch.db();
+  let mark = format!(r#"SELECT "read_through"::text FROM "room_situations" WHERE "chat_id" = {OWNER}"#);
+
+  two.owner(1, "what does the plan hold", 1).await;
+  two
+    .scratch
+    .run(
+      r#"INSERT INTO "room_situations" ("chat_id", "text", "updated_at", "read_through")
+         VALUES ($1, 'a standing note', 0, 0)"#,
+      vec![OWNER.into()],
+    )
+    .await;
+
+  let call = run_line(1, "tool", Some("a"), "{}");
+  let result = run_line(2, "tool-result", None, "one row");
+  let mixed = run_line(3, "text", Some("b"), "The plan and the drill.");
+
+  two.touched_with_a_word(WORD, vec![call.clone()], vec![call, result, mixed]).await;
+
+  assert_eq!(two.note_of(OWNER).await, ["a standing note"]);
+  assert_eq!(two.scratch.texts(&mark).await, ["0"]);
+  assert_eq!(owed(db, AGENT).await, [OWNER]);
+
+  two.session.logged.lock().unwrap().clear();
+  touch(&two.standing.receiver, &two.runner.of(AGENT), AGENT, Some(0)).await;
+
+  assert_eq!(two.note_of(OWNER).await, [OWNERS_NOTE]);
+  assert!(owed(db, AGENT).await.is_empty());
 }

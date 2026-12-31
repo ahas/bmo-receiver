@@ -28,7 +28,8 @@ use super::cache::{
 };
 use super::context::{loaded_in, remember_room};
 use super::conversation::{
-  Aside, Asking, BoxFuture, Carrying, CutBy, Failure, Follower, Held, Offer, Reply, unified_session,
+  Aside, Asking, BoxFuture, Carrying, CutBy, Entered, Failure, Follower, Held, Offer, Reply,
+  unified_session,
 };
 use super::doing::Doing;
 use super::generation::{self, Standing};
@@ -384,6 +385,51 @@ fn send_apart(agency: Arc<dyn Agency>, send: SendAsk) -> JoinHandle<Result<Deliv
   tokio::spawn(async move { agency.send(&send).await })
 }
 
+// The push under way beside a send, and what the ended ones may have put into its run.
+#[derive(Default)]
+struct Pushing<'a> {
+  // With the last line of the run's log read as it began.
+  under_way: Option<(i64, BoxFuture<'a, Offered>)>,
+  entered: Vec<Entered>,
+}
+
+impl<'a> Pushing<'a> {
+  fn idle(&self) -> bool {
+    self.under_way.is_none()
+  }
+
+  fn start(&mut self, after: i64, push: BoxFuture<'a, Offered>) {
+    self.under_way = Some((after, push));
+  }
+
+  // The answer of the push under way, waited on for ever where none is.
+  async fn next(&mut self) -> Offered {
+    let Some((after, push)) = self.under_way.as_mut() else {
+      return std::future::pending().await;
+    };
+    let offered = push.await;
+    let after = *after;
+
+    self.under_way = None;
+    self.entered.extend(offered.entered.map(|now| Entered { after, now }));
+    offered
+  }
+
+  // The agency may already have taken what a push under way carries, so its answer settles before the round
+  // does: words given back unanswered would be handed a second time. One unanswered past the bound is dropped, and
+  // the round's finish gives its words back.
+  async fn ended(mut self, bound: Duration, session: &str) -> Vec<Entered> {
+    if let Some(after) = self.under_way.as_ref().map(|(after, _)| *after)
+      && tokio::time::timeout(bound, self.next()).await.is_err()
+    {
+      eprintln!("session {session}: the push under way at the send's end was not answered");
+      self.entered.push(Entered { after, now: true });
+    }
+
+    self.entered
+  }
+}
+
 // A push the stopping service waits for, until it is answered and recorded.
 fn counted_push<'a>(
   receiver: &Receiver,
@@ -483,6 +529,7 @@ struct Ran {
   cut: bool,
   run: Option<String>,
   before: Before,
+  entered: Vec<Entered>,
 }
 
 /// The carrying of a composed round into the agent's session, as the conversations hold it: the receiver it
@@ -875,7 +922,7 @@ impl Carry {
     let mut early: Option<Value> = None;
     let mut look = tokio::time::interval(self.look.max(Duration::from_millis(1)));
     // The push under way, polled beside the stream and the look so a slow answer stops neither.
-    let mut pushing: Option<BoxFuture<'_, Offered>> = None;
+    let mut pushing = Pushing::default();
     let mut last_said: Option<Said> = None;
 
     look.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -959,8 +1006,9 @@ impl Carry {
               let past = followed.mark().or(mark);
 
               followed = Followed::open(agency.clone(), &session.id, RUN_KINDS, past, pace, bound).await;
-              // A run named before the refusal was the other one.
+              // A run named before the refusal was the other one, as was whatever was pushed.
               follower.unnamed().await;
+              pushing.entered.clear();
               carrying = None;
               *reached = false;
               sending = send.clone().map(|send| send_apart(agency.clone(), send));
@@ -985,14 +1033,7 @@ impl Carry {
 
           false
         }
-        offered = async {
-          match pushing.as_mut() {
-            Some(push) => push.await,
-            None => std::future::pending().await,
-          }
-        } => {
-          pushing = None;
-
+        offered = pushing.next() => {
           if let Some(said) = offered.said {
             if said != Said::Delivered && last_said != Some(said) {
               println!(
@@ -1020,8 +1061,8 @@ impl Carry {
 
           false
         }
-        _ = follower.arrived(), if pushing.is_none() && followed.run().is_some() => {
-          pushing = Some(counted_push(receiver, agency.as_ref(), &session.id, follower));
+        _ = follower.arrived(), if pushing.idle() && followed.run().is_some() => {
+          pushing.start(after, counted_push(receiver, agency.as_ref(), &session.id, follower));
 
           false
         }
@@ -1029,8 +1070,8 @@ impl Carry {
           follower.watch_for_leaving();
 
           match followed.run() {
-            Some(_) if pushing.is_none() => {
-              pushing = Some(counted_push(receiver, agency.as_ref(), &session.id, follower));
+            Some(_) if pushing.idle() => {
+              pushing.start(after, counted_push(receiver, agency.as_ref(), &session.id, follower));
             }
             // A send answered whose run no event ever named cuts the following; while its request is still open
             // the agency holds the round, and no look cuts it.
@@ -1111,16 +1152,7 @@ impl Carry {
       }
     }
 
-    // The agency may already have taken what a push under way carries, so its answer settles before the round
-    // does: words given back unanswered would be handed a second time. One unanswered past the bound is dropped, and
-    // the round's finish gives its words back.
-    if let Some(push) = pushing.take()
-      && tokio::time::timeout(bound, push).await.is_err()
-    {
-      eprintln!("session {}: the push under way at the send's end was not answered", session.id);
-    }
-
-    drop(pushing);
+    let entered = pushing.ended(bound, &session.id).await;
 
     let run = followed.run();
     let cut = followed.was_severed();
@@ -1190,6 +1222,7 @@ impl Carry {
       cut,
       run,
       before,
+      entered,
     };
 
     self.concluded(agent, chat_id, follower, ran).await
@@ -1426,6 +1459,7 @@ impl Carry {
       cut,
       run,
       before,
+      entered,
     } = ran;
     let answer = ended.get("answer").and_then(Value::as_str).unwrap_or_default();
     let outcome = ended.get("outcome").and_then(Value::as_str).unwrap_or_default();
@@ -1502,6 +1536,7 @@ impl Carry {
           replaced: replaced.clone(),
           run: run.clone(),
           before,
+          pushed: entered,
         })
       }
     }
@@ -1514,6 +1549,8 @@ impl Carry {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Offered {
   pub said: Option<Said>,
+  /// Where the words went, or may have gone, into the run: whether its program reads them at once.
+  pub entered: Option<bool>,
   pub run_gone: bool,
   pub unasked: bool,
 }
@@ -1550,8 +1587,8 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
   };
   let mut run_gone = false;
   let files = aside.files(&words).await;
-  let said = match agency.push(session, &words, &files, &answers, now).await {
-    Ok(said) => said,
+  let (said, entered) = match agency.push(session, &words, &files, &answers, now).await {
+    Ok(said) => (said, (said == Said::Delivered).then_some(now)),
     Err(why) => {
       eprintln!("session {session}: words for the working send did not go in: {why}");
       run_gone = matches!(
@@ -1561,7 +1598,8 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
           ..
         }
       );
-      Said::Refused
+      // A call that did not arrive, or was not answered, may have put them in all the same.
+      (Said::Refused, (!run_gone).then_some(now))
     }
   };
 
@@ -1569,6 +1607,7 @@ pub async fn pushed(agency: &dyn Agency, session: &str, aside: &dyn Aside) -> Of
 
   Offered {
     said: Some(said),
+    entered,
     run_gone,
     unasked: false,
   }

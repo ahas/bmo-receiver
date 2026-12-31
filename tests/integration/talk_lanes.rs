@@ -715,6 +715,31 @@ async fn a_summary_the_talk_s_session_cannot_write_is_the_talk_s_lines() {
 }
 
 #[tokio::test]
+async fn a_summary_send_a_talk_opened_again_spoke_into_leaves_the_talk_s_lines() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "the first thing").await;
+  talk.part(2, "the second thing").await;
+  talk.reaches("the second thing").await;
+  talk.rests().await;
+  talk
+    .session
+    .end_as(Some(json!({ "outcome": "answered", "answer": "A kettle and a drill." })));
+  talk.session.hold_next();
+  talk.close().await;
+  until("the summary's send", || !talk.handed(SUMMARY_ASK).is_empty()).await;
+  talk.open().await;
+  talk.part(3, "the third thing").await;
+  talk.reaches("the third thing").await;
+  talk.session.let_go();
+
+  let row = talk.row().await;
+
+  assert!(row.contains("the first thing") && !row.contains("A kettle and a drill."), "{row}");
+}
+
+#[tokio::test]
 async fn a_lost_talk_is_not_summed_up_once_the_grace_passes_and_goes_on_where_its_web_comes_back() {
   let talk =
     talking_as(answering(), apart(), SOON, HELD, |receiver| receiver.keeping_lost_talks_for(HELD)).await;
@@ -1516,6 +1541,33 @@ async fn a_note_renewed_during_a_talk_reaches_the_talk_s_session_once() {
   talk.reaches(OPENS).await;
   talk.rests().await;
   talk.works(ROOM, "the bench job ended").await;
+  talk.passes_to(NOTE).await;
+  talk.rests().await;
+  talk.pass().await;
+
+  assert_eq!(talk.handed(NOTE), [LIVE]);
+}
+
+#[tokio::test]
+async fn a_renewal_that_got_no_note_tells_the_talk_nothing_and_the_next_round_s_writes_it() {
+  let answers = ["ready", "Done.", "A kettle and a drill.", "Done.", NOTE];
+  let session = answering().showing_situations().answering(&answers).holding_sends(&[3]);
+  let talk = talking(session, told(), HELD, HELD).await;
+
+  talk.open().await;
+  talk.reaches(OPENS).await;
+  talk.rests().await;
+  talk.works(ROOM, "the bench job ended").await;
+  until("the note's send", || !talk.handed(NOTE_ASK).is_empty()).await;
+  talk.written(WORK, 1, "the drill is charging").await;
+  talk.reaches("the drill is charging").await;
+  talk.session.let_go();
+  talk.rests().await;
+
+  assert_eq!(talk.note().await, None);
+  assert!(talk.handed("A kettle and a drill.").is_empty());
+
+  talk.works(ROOM, "another job ended").await;
   talk.passes_to(NOTE).await;
   talk.rests().await;
   talk.pass().await;

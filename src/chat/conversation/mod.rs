@@ -64,8 +64,8 @@ use quiet::{QuietMark, Stood};
 use round::Carriage;
 use round_lock::{RoundGuard, RoundLock};
 pub use seams::{
-  Aside, AsideOutcome, Asking, Carrying, CutBy, Failure, GoingRun, Health, Held, Hooks, Noting, Offer,
-  Orders, Reply, Sending, Sent, Talking, Touching, Typing, Unsent,
+  Aside, AsideOutcome, Asking, Carrying, CutBy, Entered, Failure, GoingRun, Health, Held, Hooks, Noting,
+  Offer, Orders, Reply, Sending, Sent, Talking, Touching, Typing, Unsent,
 };
 use stalled::{Delivery, Took, Waiting};
 pub use unread::Look;
@@ -684,7 +684,7 @@ struct Inner {
   // Rung as a push ends, however it ends, for the sends waiting on the words it carries.
   pushed: tokio::sync::Notify,
   // The rooms whose note waits to be renewed for a live talk, none while no renewal is due.
-  renewals: Mutex<std::collections::BTreeSet<i64>>,
+  renewals: Mutex<notes::Renewals>,
 }
 
 /// One lane of a conversational agent's conversations, every room's of the lane in one: cloned freely, every clone

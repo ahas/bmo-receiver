@@ -92,18 +92,23 @@ instruction is a row of the instruction table (`docs/bmo-window.md`, 「Quiet in
   instructions, or any one while a talk of its stands, renews the room's note `renew_wait_ms` after it ends, rounds
   close together sharing one send; a supervisor on one session also renews the note of each room a talk stands in.
   It is asked though the room's record holds nothing new, on the session that room's rounds go on, whatever the
-  supervisor's session scope. A session no send has opened is not asked, and its room stays owed. Neither the round
-  nor the talk waits on it. A talk standing in the room is told a note that changed.
+  supervisor's session scope. A session no send has opened is not asked, and its room stays owed. A room whose renewal
+  got no note is renewed again with the next one. Neither the round nor the talk waits on it. A talk standing in the
+  room is told a note that changed.
 - **The update send is one line.** It is the system's own line naming the room and the ceiling the note stays under
   (`chat-round.toml`, `[situation]`, `tag`, `line`); what the note holds is in the session's system prompt: what is
   under way and how far, what is settled, open or waiting on whom, what was promised, and what to tell or ask the
   person. It carries neither the note nor the room's messages; the session reads the room for
-  itself. Its answer is the note, and the row of the last message the note has read to is kept with it, where the room
-  has no note yet at the newest of the latest messages the policy names (`recent_messages`). A send that answers
-  nothing leaves the note's words as they stood but takes its position forward. The send is carried as a quiet round
-  of the room: words that come while it works are pushed into it (「What came in meanwhile」). Where more messages stand between the
-  note's mark and the newest than `gap_messages`, the position is taken over the newest `gap_messages` alone instead
+  itself. The answer to that line is the note, and the row of the last message the note has read to is kept with it,
+  where the room has no note yet at the newest of the latest messages the policy names (`recent_messages`). The send
+  is carried as a quiet round of the room: words that come while it works are pushed into it (「What came in
+  meanwhile」). Where more messages stand between the note's mark and the newest than `gap_messages`, the position is taken over the newest `gap_messages` alone instead
   of the whole gap. The note stays under `ceiling_chars`.
+- **What is said to pushed words is no note.** The answer to the send's line is the text of the first model request
+  of its run that calls no tool, read from the run's log. There is none where words pushed into the run may have been
+  read before that text was written, or, in a log naming no request, where anything was pushed. Where there is none,
+  or the note is refused, the note and its position stand and the room stays owed. A live talk's summary is taken the
+  same way, the talk's lines standing where there is none.
 - **The console reads the note beside each judgement.** The note as it stood when a round opened stands on every
   message that round judged (`docs/api.md`, the `Message`'s `situation`), so a message's judgement record says what the
   room's situation was as the round found it; its `changed` is false, since no round writes the note. A room answers

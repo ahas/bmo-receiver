@@ -294,19 +294,31 @@ pub async fn renewal_of(receiver: &Receiver, chat_id: i64) -> Result<Update, Fau
   })
 }
 
-/// What an update round answered, kept: the note it wrote, or the note as it stood where it wrote none, with the
-/// row the round read to. The note it wrote where that differs from the one that stood.
+/// What became of an update's answer.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Written {
+  /// The answer writes no note, so the note and its position stand.
+  Refused,
+  /// The note stood as written already; its position moved.
+  Unchanged,
+  Changed(String),
+}
+
+/// What an update round answered, kept as the note with the row the round read to.
 pub async fn written(
   db: &DatabaseConnection,
   update: &Update,
   answer: &str,
   words: &Words,
-) -> Result<Option<String>, Fault> {
-  let Some(note) = note_from_answer(answer, &update.lines, words).or(update.old.clone()) else {
-    return Ok(None);
+) -> Result<Written, Fault> {
+  let Some(note) = note_from_answer(answer, &update.lines, words) else {
+    return Ok(Written::Refused);
   };
 
   write(db, update.chat_id, &note, update.through).await?;
 
-  Ok((update.old.as_ref() != Some(&note)).then_some(note))
+  Ok(match update.old.as_ref() == Some(&note) {
+    true => Written::Unchanged,
+    false => Written::Changed(note),
+  })
 }
