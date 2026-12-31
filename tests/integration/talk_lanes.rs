@@ -1836,6 +1836,38 @@ async fn a_sound_nobody_was_woken_for_reaches_the_end_of_the_talk_and_no_backlog
   assert!(row.contains("sounds: Knock (message "), "{row}");
 }
 
+#[tokio::test]
+async fn a_sound_of_an_ended_talk_never_comes_with_words_typed_later() {
+  let talk = talking(answering(), apart(), SOON, HELD).await;
+
+  talk.open().await;
+  talk.part(1, "water the plants").await;
+  talk.reaches("water the plants").await;
+  talk.rests().await;
+  talk.a_while_passes().await;
+  talk.heard("Knock").await;
+  talk.close().await;
+  talk.row().await;
+  talk.rests().await;
+
+  let typed = Inbound {
+    sent_at: now_ms(),
+    ..said_in(ROOM, 900, "the meeting moved")
+  };
+  let road = Room {
+    identity: None,
+    private_to: None,
+    sealed: false,
+  };
+
+  rows::save_message(talk.scratch.db(), &typed, None, None).await.unwrap();
+  talk.runner.hand(AGENT, &[], &typed, road, false, false).await;
+  talk.reaches("the meeting moved").await;
+  talk.rests().await;
+
+  assert!(talk.handed("sound: Knock").is_empty(), "{:?}", talk.handed("sound: Knock"));
+}
+
 fn talk_starts(talk: &Talking) -> usize {
   let starts = talk.session.starts.lock().unwrap();
 

@@ -595,6 +595,48 @@ async fn agent_line(scratch: &Scratch, message: i64, sent_at: i64) {
 }
 
 #[tokio::test]
+async fn a_line_of_a_live_talk_answers_which_talk_it_was_and_a_typed_line_none() {
+  let (scratch, front) = front().await;
+  let spoken = part(&front, ROOM, said("the kettle is on", None)).await;
+  let sound = heard_sound(&front, &["Knock"]).await;
+
+  // An agent's lines keep no talk's name: one heard sounding and one taken back.
+  let at = now_ms();
+
+  for message in [500, 501, 502] {
+    agent_line(&scratch, message, at).await;
+  }
+
+  live::keep_said(scratch.db(), ROOM, 500, at + 5, &json!({ "spokeAt": at }))
+    .await
+    .unwrap();
+  live::keep_taken_back(scratch.db(), ROOM, &[501]).await.unwrap();
+
+  let talk = json!(format!("{ROOM}-0"));
+
+  for message in [spoken, sound, 500, 501] {
+    assert_eq!(shape(&front, message).await["talk"], talk, "{message}");
+  }
+
+  assert_eq!(shape(&front, 502).await["talk"], Value::Null);
+
+  assert!(
+    let_go(&front, ROOM, json!({ "account": OWNERS_ACCOUNT, "since": 0 }))
+      .await
+      .is_success()
+  );
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "name": "Someone", "since": 1 });
+
+  assert_eq!(post(&front, &format!("/rooms/{ROOM}/live-talks"), body).await.0, StatusCode::OK);
+  agent_line(&scratch, 503, now_ms()).await;
+  live::keep_taken_back(scratch.db(), ROOM, &[503]).await.unwrap();
+
+  assert_eq!(shape(&front, 503).await["talk"], json!(format!("{ROOM}-1")));
+  assert_eq!(shape(&front, 501).await["talk"], talk);
+}
+
+#[tokio::test]
 async fn a_talk_is_answered_with_the_last_three_lines_its_agent_said_in_the_room() {
   let (scratch, front) = front().await;
   let words = async |room: i64, message: i64, text: &str| {

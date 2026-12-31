@@ -285,6 +285,31 @@ async fn parts_that_woke_nobody_open_no_round_after_a_restart() {
 }
 
 #[tokio::test]
+async fn a_restarts_backlog_leaves_out_a_sound_that_woke_nobody() {
+  let talk = Talking::listening().await;
+
+  talk.told_words(1_000_000, "put the kettle on").await;
+  talk.a_while_passes().await;
+  talk.heard("Knock").await;
+
+  let receiver = talk.front.receiver();
+  let before = talk.handed("put the kettle on").len();
+
+  // The stopped process had read nothing of the room: a number below every line's.
+  rows::set_last_read(talk.scratch.db(), ROOM, -1_000_000).await.unwrap();
+  restarted(&talk).await;
+
+  let after = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
+
+  bmo_receiver::chat::restart::resume_backlog(&receiver, &after).await.unwrap();
+  talk.open().await;
+  until("the words again", || talk.handed("put the kettle on").len() > before).await;
+  until("the round's end", || after.idle() && !talk.session.working()).await;
+
+  assert!(talk.handed("sound: Knock").is_empty(), "{:?}", talk.handed("sound: Knock"));
+}
+
+#[tokio::test]
 async fn what_was_heard_meanwhile_is_told_in_one_note_under_the_next_part() {
   let talk = Talking::listening_for(SOON).await;
 

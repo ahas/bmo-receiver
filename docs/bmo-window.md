@@ -403,6 +403,8 @@ read from the brain itself.
   send put into the session, words that called nobody said in a group room before someone called the agent, the
   agent's own left out. A round with none such carries no catch-up lines, and a round no room's words opened carries
   none (「Quiet instruction」).
+- **A live talk's sound is never among them:** it is told under the talk's next part or in its summary alone
+  (`docs/messages.md`, 「Sounds」).
 - **At most a set number of them:** the catch-up is the newest unread messages in their order, as many as the
   policy sets (`archived_messages`, 100 by default). Older ones stand in the room's archive, where the agent's own
   tools read them; no line counts them.

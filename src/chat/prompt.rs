@@ -270,11 +270,11 @@ pub async fn compose(receiver: &Receiver, round: &Round<'_>) -> Result<Composed,
     Some(_) => Vec::new(),
     None => archived(receiver, round, standing.as_deref(), reopening, fresh_session).await?,
   };
-  // A sound a part of this round names as heard before it is told under that part alone.
-  let named = super::live::told_by(receiver.db(), round.batch).await?;
+  // A live talk's sound is told under its next part or in the talk's summary, never as a line missed.
+  let sounds = super::live::sound_lines(receiver.db(), chat_id, &read_back).await?;
   let unread: Vec<Inbound> = read_back
     .into_iter()
-    .filter(|message| !round.pending.contains(&message.message_id) && !named.contains(&message.message_id))
+    .filter(|message| !round.pending.contains(&message.message_id) && !sounds.contains(&message.message_id))
     .collect();
   let (archived, _) = carried_unread(unread, CHAT_ROUND.archived_messages as usize);
 

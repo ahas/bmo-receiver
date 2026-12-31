@@ -306,9 +306,22 @@ impl Groups {
   }
 }
 
+/// The name a talk of several goes by, whoever sits where.
+pub fn group_name(room: i64, talk: i64) -> String {
+  format!("{room}-g{talk}")
+}
+
 /// The name a person's parts are posted under.
 pub fn talk_name(room: i64, talk: i64, seat: u32) -> String {
-  format!("{room}-g{talk}-s{seat}")
+  format!("{}-s{seat}", group_name(room, talk))
+}
+
+/// A talk's name without its seat: the same for every seat of a talk of several, a talk of one's as it is.
+pub fn unseated_name(name: &str) -> &str {
+  match name.rsplit_once("-s") {
+    Some((talk, seat)) if holds_name(talk) && seat.parse::<u32>().is_ok() => talk,
+    _ => name,
+  }
 }
 
 /// Whether a talk's name is that of a talk of several.

@@ -542,6 +542,8 @@ its talk's sounds in their places again.
   (the policy's `sound_wake_ms`), as a sound the speaker wants heard, and then goes to the talk's session as a part does, without counting towards a summary.
 - **Any other sound wakes nobody,** a restart's backlog included. The talk's next part names each under its line, or each name with its count where they are more than `sounds_listed_most`; one
   no part took up is named under the talk's summary, and stands among the lines where there is none.
+- **No sound is handed as a line missed** (`docs/bmo-window.md`, 「What every round carries」): a sound is told under
+  a part or in its talk's summary alone, so words written later never bring it.
 - **A sound heard while a part is said has a place inside that part,** between two of its words. The sound's moment
   is its `at`, else where it began; the part is the one of the same talk whose sound holds that moment, and records
   that kept no samples on either side go by the two lines' times, the sound's taken 300 ms later. A sound heard
@@ -851,6 +853,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   taken up holds are left out. A line older than
   the while wakes nothing, so a restart never answers a call gone cold, and the lines before the first waking one
   open no round: they are read once a round's read mark passes them.
+- **A sound that woke nobody is no line of the backlog** (「Sounds」), those after the first waking line included;
+  one that woke the room is, since the round cut off takes it again.
 - **The same scan runs as a rest lifts** (`docs/receiver.md`, 「Where it stands」): no room is read past the words
   the rest held, and each agent is served from the first unread line that wakes it, sent since the rest first held
   a word however long ago that was, or within the policy's while where that reaches further back. A room whose

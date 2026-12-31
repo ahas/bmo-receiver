@@ -234,6 +234,7 @@ async fn a_message_said_in_a_room_is_read_back_whole() {
         "heardUnknown": null,
         "sounds": null,
         "within": null,
+        "talk": null,
         "situation": null,
         "files": [],
       })

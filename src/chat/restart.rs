@@ -317,11 +317,22 @@ async fn from_first_waking(
       && message.sent_at >= since
       && wake::wakes(receiver, agent, message, room).await.unwrap_or(false)
     {
-      return unread[at..].to_vec();
+      return waiting(receiver, room_id, &unread[at..]).await;
     }
   }
 
   vec![]
+}
+
+// Those lines without the sounds that woke nobody, which the round cut off never held.
+async fn waiting(receiver: &Receiver, room_id: i64, lines: &[Inbound]) -> Vec<Inbound> {
+  match crate::chat::unsure::unwoken_sounds(receiver.db(), room_id, lines).await {
+    Ok(quiet) => lines.iter().filter(|line| !quiet.contains(&line.message_id)).cloned().collect(),
+    Err(why) => {
+      eprintln!("restart: chat {room_id}'s sounds were not read, so its backlog waits: {}", why.detail);
+      vec![]
+    }
+  }
 }
 
 /// The words a restart left unread in every room the receiver listens to, one room at a time in room order, each

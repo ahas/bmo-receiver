@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::shape::said_words;
 use crate::data_root::{inside, room_path};
+use crate::group_talk::{group_name, unseated_name};
 use crate::receiver::{Inbound, Receiver, hearing, word_times};
 use crate::roads::providers::SaidBy;
 use crate::{Fault, all, now_ms, one, run};
@@ -433,6 +434,71 @@ pub async fn line_of(
     Some(SOUND) => Line::Sound(read(&live)?),
     _ => Line::Part(read(&live)?),
   }))
+}
+
+/// The live talk a line of the given kind was said or heard in, the same for every seat of a talk of several;
+/// none for a line of no talk. An agent's line keeps no name, so it is the talk that stood when it was spoken.
+pub async fn talk_of(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  message_id: i64,
+  kind: Option<&str>,
+) -> Result<Option<String>, Fault> {
+  if !matches!(kind, Some(LIVE | LIVE_HANDED | SOUND | SAID | TAKEN_BACK)) {
+    return Ok(None);
+  }
+
+  let row = one(
+    db,
+    r#"SELECT "live"::jsonb ->> 'talk' AS "talk", "agent_name",
+         COALESCE(("live"::jsonb ->> 'spokeAt')::bigint, "sent_at") AS "spoke_at"
+       FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    vec![chat_id.into(), message_id.into()],
+  )
+  .await?;
+  let Some(row) = row else {
+    return Ok(None);
+  };
+
+  let name: Option<String> = match kind {
+    Some(SAID | TAKEN_BACK) => {
+      standing_at(db, chat_id, row.try_get("", "agent_name")?, row.try_get("", "spoke_at")?).await?
+    }
+    _ => row.try_get("", "talk")?,
+  };
+
+  Ok(name.filter(|name| !name.is_empty()).map(|name| unseated_name(&name).to_owned()))
+}
+
+// The talk of several open in the room at that moment, else the talk of the agent's there opened last by then.
+async fn standing_at(
+  db: &DatabaseConnection,
+  chat_id: i64,
+  agent: Option<String>,
+  at: i64,
+) -> Result<Option<String>, Fault> {
+  let several = one(
+    db,
+    r#"SELECT "id" FROM "group_talks"
+       WHERE "chat_id" = $1 AND "opened_at" <= $2 AND ("ended_at" IS NULL OR "ended_at" >= $2)
+       ORDER BY "opened_at" DESC LIMIT 1"#,
+    vec![chat_id.into(), at.into()],
+  )
+  .await?;
+
+  if let Some(row) = several {
+    return Ok(Some(group_name(chat_id, row.try_get("", "id")?)));
+  }
+
+  let of_one = one(
+    db,
+    r#"SELECT "talk" FROM "live_talk_reviews" WHERE "chat_id" = $1 AND "agent" = $2 AND "opened_at" <= $3
+       ORDER BY "opened_at" DESC LIMIT 1"#,
+    vec![chat_id.into(), agent.into(), at.into()],
+  )
+  .await?;
+
+  Ok(of_one.map(|row| row.try_get("", "talk")).transpose()?)
 }
 
 /// The given lines of a room marked taken back and deleted, those not deleted before: their numbers, in order.

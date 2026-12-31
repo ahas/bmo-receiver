@@ -13,7 +13,7 @@ use tower::ServiceExt;
 use bmo_receiver::accounts::let_in;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::runner::Runner;
-use bmo_receiver::chat::{restart, talk_lane};
+use bmo_receiver::chat::{live, restart, talk_lane};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::group_talk;
 use bmo_receiver::group_talk::sound;
@@ -232,6 +232,43 @@ impl Talk {
     );
 
     self.scratch.db().query_one(asked).await.unwrap().unwrap().try_get("", "lines").unwrap()
+  }
+}
+
+#[tokio::test]
+async fn every_seat_of_a_talk_of_several_and_an_agents_line_in_it_answer_one_talk() {
+  let talk = talk(NEVER).await;
+  let first = talk.start(OWNERS_ACCOUNT, "One").await;
+  let (status, second) = talk.join(&first, GUEST, "Two").await;
+
+  assert_eq!(status, StatusCode::OK, "{second}");
+  talk.part(&first, 1, "the kettle is on").await;
+  talk.part(&second, 2, "the window is open").await;
+
+  talk.scratch.message(ROOM, 900, -91).await;
+  talk
+    .scratch
+    .run(
+      r#"UPDATE "messages" SET "agent_name" = $1, "sent_at" = $2 WHERE "chat_id" = $3 AND "message_id" = 900"#,
+      vec![AGENT.into(), now_ms().into(), ROOM.into()],
+    )
+    .await;
+  live::keep_taken_back(talk.scratch.db(), ROOM, &[900]).await.unwrap();
+
+  let spoken = talk
+    .scratch
+    .texts(&format!(
+      r#"SELECT "message_id"::text FROM "messages" WHERE "chat_id" = {ROOM} AND "kind" = 'live'"#
+    ))
+    .await;
+  let name = json!(format!("{ROOM}-g{}", first["groupTalk"]["talkId"]));
+
+  assert_eq!(spoken.len(), 2);
+
+  for message in spoken.iter().map(String::as_str).chain(["900"]) {
+    let shape = get(&talk.front, &format!("/rooms/{ROOM}/messages/{message}")).await.1;
+
+    assert_eq!(shape["talk"], name, "{message}");
   }
 }
 

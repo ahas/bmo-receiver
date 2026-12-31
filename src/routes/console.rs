@@ -686,6 +686,7 @@ async fn message_shape_told(
     _ => None,
   };
   let sounds = noise.map(|noise| noise.sounds);
+  let talk = live::talk_of(receiver.db(), room, page.message_id, page.kind.as_deref()).await?;
 
   Ok(json!({
     "id": page.message_id,
@@ -704,6 +705,7 @@ async fn message_shape_told(
     "heardUnknown": page.heard_unknown,
     "sounds": sounds,
     "within": within,
+    "talk": talk,
     "fileState": page.file_state,
     "replyToMessageId": page.reply_to_message_id,
     "quotedPassage": page.quoted_passage,
