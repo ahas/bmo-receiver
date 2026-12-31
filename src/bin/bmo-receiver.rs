@@ -315,6 +315,14 @@ async fn serve(config: &Config) -> Result<(), String> {
         Err(why) => println!("bmo-receiver: the private rooms were not settled: {}", why.detail),
       }
 
+      match bmo_receiver::receiver::readers::openers_let_in(&receiver).await {
+        Ok(0) => {}
+        Ok(filled) => {
+          println!("bmo-receiver: the leader of {filled} room(s) opened with no member is let in")
+        }
+        Err(why) => println!("bmo-receiver: the rooms opened with no member wait: {why}"),
+      }
+
       let (rooms, people) = bmo_receiver::relations::at_start(&receiver).await;
       println!(
         "bmo-receiver: the relation store holds the tuples of {rooms} room(s) and {people} person(s)"

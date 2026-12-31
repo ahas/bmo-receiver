@@ -769,7 +769,8 @@ flowchart TD
   as they stand at that moment, each is let in as an account is, and the room keeps no link to the unit, so a
   person who joins the unit later is not let in by it and one who leaves it stays a member. A member taken out is no longer listed and no longer reads the room through its
   membership. An agent room opened by an account (`POST /rooms`, `openedBy`) has that account as its first member,
-  let in by itself and with no line, and so is the account that adds a room on a chat service where the room is
+  let in by itself and with no line (`bmo/room_open` sends the account its agent acts as, and opens nothing where there
+  is none; once, at start, a room opened with no member is given the one account leading it), and so is the account that adds a room on a chat service where the room is
   shared: it stands in the room's list at once, goes out as any member does, and is let in again by adding the room.
 - **A member's rights over the room's people stand beside its membership** (`room_grants`, `docs/store.md`): whether
   it may let a person in and take a member out, each a switch a manager sets. Being a member grants neither; a room

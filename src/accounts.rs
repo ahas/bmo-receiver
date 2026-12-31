@@ -312,6 +312,25 @@ pub async fn rooms_of(db: &DatabaseConnection, account: i64) -> Result<Vec<i64>,
   .await
 }
 
+/// The agent rooms opened on the record alone that no account was ever a member of, in room order: the room stands
+/// on the record under its own number and no other road, and is neither private, held nor unlisted.
+pub async fn never_joined_rooms(db: &DatabaseConnection) -> Result<Vec<i64>, Fault> {
+  chat_ids(
+    db,
+    r#"SELECT p."chat_id" FROM "provider_rooms" p
+       WHERE p."provider" = $1 AND p."room_id" = p."chat_id"::text
+         AND NOT EXISTS (SELECT 1 FROM "room_providers" o WHERE o."chat_id" = p."chat_id" AND o."provider" <> $1)
+         AND EXISTS (SELECT 1 FROM "room_providers" o WHERE o."chat_id" = p."chat_id" AND o."provider" = $1)
+         AND NOT EXISTS (SELECT 1 FROM "room_accounts" a WHERE a."chat_id" = p."chat_id")
+         AND NOT EXISTS (SELECT 1 FROM "private_rooms" k WHERE k."chat_id" = p."chat_id")
+         AND NOT EXISTS (SELECT 1 FROM "held_rooms" h WHERE h."chat_id" = p."chat_id")
+         AND NOT EXISTS (SELECT 1 FROM "unlisted_rooms" u WHERE u."chat_id" = p."chat_id")
+       ORDER BY p."chat_id""#,
+    vec![Road::Record.key().into()],
+  )
+  .await
+}
+
 /// The supervisor's own room on the record, where it was given one.
 pub async fn room_of_supervisor(db: &DatabaseConnection, name: &str) -> Result<Option<i64>, Fault> {
   one(

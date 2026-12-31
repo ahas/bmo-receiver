@@ -297,15 +297,27 @@ pub async fn call(session: &Session, name: &str, arguments: Value) -> Answer {
         Ok(input) => input,
         Err(answer) => return answer,
       };
+      // The room's first member is the account the calling agent acts as, never one the call names.
+      let Some(agent) = line.agent else {
+        return Answer::failure(
+          "room_open opens a room for the account of the agent whose round calls it, and this call stands in no \
+           agent's round; call it from your own round",
+        );
+      };
+      let account = match receiver.typed() {
+        Ok(client) => match client.acting_account(Some(&agent)).await {
+          Ok(acting) => acting.account,
+          Err(why) => return Answer::failure(why.to_string()),
+        },
+        Err(answer) => return answer,
+      };
       let mut members = input.supervisors;
 
-      if let Some(agent) = line.agent
-        && !members.iter().any(|name| name == &agent)
-      {
+      if !members.contains(&agent) {
         members.push(agent);
       }
 
-      let body = json!({ "title": input.title, "supervisors": members });
+      let body = json!({ "title": input.title, "supervisors": members, "openedBy": account });
       receiver
         .answered(client.post(format!("{}/rooms", receiver.base)).json(&body), "/rooms")
         .await

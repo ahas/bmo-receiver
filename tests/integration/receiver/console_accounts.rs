@@ -31,7 +31,7 @@ use crate::integration::common::units::{
 use bmo_receiver::accounts::{self, Privacy};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::private_rooms::{self, Asked};
-use bmo_receiver::receiver::{Context, How, Inbound, Room};
+use bmo_receiver::receiver::{Context, How, Inbound, Room, readers};
 use bmo_receiver::roads::added;
 use bmo_receiver::routes::routes;
 
@@ -2395,4 +2395,91 @@ async fn the_room_list_alone_releases_a_wrongly_sealed_room_and_keeps_a_rightly_
   assert_eq!(sealed(WITH_BMO), Some(json!(true)));
   assert_eq!(kept_of(&stood, NAMELESS).await, None);
   assert_eq!(rooms_of(&stood, CAL).await, json!({ "rooms": [NAMELESS] }));
+}
+
+// A room opened with no member, as `bmo/room_open` left one before it named its opener.
+async fn opened_with_no_member(stood: &Stood, supervisors: &[&str]) -> i64 {
+  let (status, room) = asked(
+    &stood.port,
+    "POST",
+    "/rooms",
+    Some(json!({ "title": "Opened", "supervisors": supervisors })),
+  )
+  .await;
+
+  assert_eq!(status, StatusCode::CREATED, "{room}");
+  room["id"].as_i64().unwrap()
+}
+
+// The agency listing the owner's supervisor, Bea's asleep, and one an organisation unit holds.
+fn registering_with_a_sleeper(stood: &Stood) {
+  let mut own = registration(AGENT, SENDER, vec![ADDRESS], None);
+  let mut beas = registration(BEAS_BMO, "Agent B", vec![BEAS_BMO], None);
+  let mut units = registration("agent-u", "Agent U", vec!["agent-u"], None);
+
+  own.row.insert("ownerAccount".to_owned(), json!(OWNERS));
+  beas.row.insert("ownerAccount".to_owned(), json!(BEA));
+  beas.awake = false;
+  units.row.insert("ownerUnit".to_owned(), json!(COMPANY));
+  stood.standing.agency.registering(vec![own, beas, units]);
+  stood.standing.receiver.forget_agents();
+}
+
+#[tokio::test]
+async fn a_room_opened_with_no_member_is_given_its_one_leader_once() {
+  let stood = stood(false).await;
+  registering_with_a_sleeper(&stood);
+  let alone = opened_with_no_member(&stood, &[AGENT]).await;
+  let sleepers = opened_with_no_member(&stood, &[BEAS_BMO]).await;
+  let shared = opened_with_no_member(&stood, &[AGENT, BEAS_BMO]).await;
+  let units = opened_with_no_member(&stood, &[AGENT, "agent-u"]).await;
+  let left = opened_with_no_member(&stood, &[AGENT]).await;
+  accounts::let_in(stood.scratch.db(), left, CAL, CAL).await.unwrap();
+  accounts::take_out(stood.scratch.db(), left, CAL, CAL).await.unwrap();
+
+  assert_eq!(readers::openers_let_in(&stood.standing.receiver).await, Ok(2));
+
+  for (room, expected) in [
+    (alone, vec![OWNERS]),
+    (sleepers, vec![BEA]),
+    (shared, vec![]),
+    (units, vec![]),
+    (left, vec![]),
+  ] {
+    let held = accounts::members(stood.scratch.db(), room).await.unwrap();
+
+    assert_eq!(held.iter().map(|member| member.account).collect::<Vec<_>>(), expected, "room {room}");
+  }
+
+  bmo_receiver::relations::at_start(&stood.standing.receiver).await;
+  let listed =
+    async |account| asked(&stood.port, "GET", &format!("/accounts/{account}/rooms"), None).await.1;
+
+  assert!(listed(OWNERS).await["rooms"].as_array().unwrap().contains(&json!(alone)));
+  assert!(!listed(CAL).await["rooms"].as_array().unwrap().contains(&json!(alone)));
+
+  let later = opened_with_no_member(&stood, &[AGENT]).await;
+
+  assert_eq!(readers::openers_let_in(&stood.standing.receiver).await, Ok(0), "the pass runs once");
+  assert!(accounts::members(stood.scratch.db(), later).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_rooms_opened_with_no_member_wait_while_the_agency_is_down() {
+  let stood = stood(false).await;
+  let room = opened_with_no_member(&stood, &[AGENT]).await;
+
+  stood.standing.agency.going_down();
+  assert!(readers::openers_let_in(&stood.standing.receiver).await.is_err());
+
+  let marked = stood
+    .scratch
+    .count(
+      r#"SELECT count(*) FROM "settings" WHERE "key" = $1"#,
+      vec![readers::OPENERS_LET_IN.into()],
+    )
+    .await;
+
+  assert_eq!(marked, 0);
+  assert!(accounts::members(stood.scratch.db(), room).await.unwrap().is_empty());
 }

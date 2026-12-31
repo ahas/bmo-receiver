@@ -153,7 +153,8 @@ round whose tool call failed it hands the words to the room's supervisor, who sa
   `room_supervisor_remove`, `room_add`, `answer_watch_open`, `answer_watch_list` and `answer_watch_close`,** every call asking the running receiver as the `bmo` commands doing
   the same ask ask it. The first four open an agent room on the record alone, read the rooms a supervisor
   answers, and name one more supervisor to answer a room or take one off, each leaving the other names as they
-  are (`docs/api.md`, 「Supervisors」). No entry writes a room's whole list of supervisors: that is the console's.
+  are (`docs/api.md`, 「Supervisors」). The account the calling agent acts as is an opened room's first member, and a
+  call with no such account opens nothing. No entry writes a room's whole list of supervisors: that is the console's.
 - **`answer_watch_open`, `answer_watch_list` and `answer_watch_close` keep the round's agent's answer watches,** its
   wait on one person's answer in one room (`docs/wake.md`, 「Who reaches the session」), over the receiver's watch
   routes (`docs/api.md`, 「Supervisors」). The agent is the call's own, never one it names, and a call standing in no

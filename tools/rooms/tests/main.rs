@@ -172,6 +172,60 @@ async fn one_supervisor_is_added_to_a_room_or_taken_off_it_and_no_whole_list_is_
 }
 
 #[tokio::test]
+async fn a_room_is_opened_for_the_account_its_agent_acts_as() {
+  let book = Book::default();
+  book.answers.lock().unwrap().insert(
+    "/acting-account".to_owned(),
+    (200, json!({ "supervisor": "agent-a", "account": 7, "administrator": false })),
+  );
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let mut session = record(data.path());
+  session.run_variables.insert("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned());
+
+  let opened = call(&session, "room_open", json!({ "title": "a room", "supervisors": ["agent-b"] })).await;
+
+  assert!(!opened.is_error, "{}", opened.plain());
+  let asked = taken(&book);
+
+  assert_eq!(asked[0].0, "/acting-account", "{asked:?}");
+  assert_eq!(
+    asked[1..],
+    [(
+      "/rooms".to_owned(),
+      json!({ "title": "a room", "supervisors": ["agent-b", "agent-a"], "openedBy": 7 })
+    )]
+  );
+}
+
+#[tokio::test]
+async fn no_room_is_opened_where_the_account_it_is_for_is_not_known() {
+  let book = Book::default();
+  book.answers.lock().unwrap().insert(
+    "/acting-account".to_owned(),
+    (409, json!({ "code": "no-owner-account", "error": "agent-a names no owner account" })),
+  );
+  let base = stood(book.clone()).await;
+  let data = tempdir().unwrap();
+  write_env(data.path(), base);
+  let mut session = record(data.path());
+  let asked = json!({ "title": "a room", "supervisors": ["agent-b"] });
+
+  let nobody = call(&session, "room_open", asked.clone()).await;
+
+  assert!(nobody.is_error && nobody.plain().contains("no agent's round"), "{}", nobody.plain());
+  assert!(taken(&book).is_empty());
+
+  session.run_variables.insert("BMO_RUN_AGENT".to_owned(), "agent-a".to_owned());
+  let unowned = call(&session, "room_open", asked).await;
+
+  assert!(unowned.is_error, "{}", unowned.plain());
+  assert!(unowned.plain().contains("names no owner account"), "{}", unowned.plain());
+  assert!(taken(&book).iter().all(|(path, _)| path != "/rooms"), "{:?}", taken(&book));
+}
+
+#[tokio::test]
 async fn the_room_named_is_added_through_the_receivers_own_route() {
   let book = Book::default();
   let base = stood(book.clone()).await;

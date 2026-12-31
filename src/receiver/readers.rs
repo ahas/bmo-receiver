@@ -7,9 +7,14 @@ use std::collections::BTreeSet;
 
 use bmo_chat_client::{OwnNode, ReceiverAccount, ReceiverRoom};
 
-use super::{Receiver, reads};
+use super::wake::agents::{self, Designated};
+use super::{Receiver, figures, reads};
 use crate::roads::{added, providers};
-use crate::{Fault, all};
+use crate::store::settings;
+use crate::{Fault, accounts, all};
+
+/// The setting that marks the one pass letting the leader into each room opened with no member as done.
+pub const OPENERS_LET_IN: &str = "openers_let_in";
 
 /// Whether the receiver holds words of this room that this chat service read through this person's account.
 pub async fn holds_through(
@@ -145,4 +150,45 @@ pub async fn unrecorded_rooms_filled(receiver: &Receiver) -> Result<u64, String>
   };
 
   added::unrecorded_filled(receiver.db(), account).await.map_err(|why| why.detail)
+}
+
+/// Once, each agent room opened with no member given the one account leading it (docs/receiver.md, 「Console rooms
+/// and accounts」). Every supervisor the room names counts, asleep or turned off there too; a room naming one the
+/// agency does not list, led by several accounts or by a unit is left as it is. Nothing is marked done unless the
+/// agency's list was read, so the next start asks again.
+pub async fn openers_let_in(receiver: &Receiver) -> Result<u64, String> {
+  let db = receiver.db();
+  let why = |fault: Fault| fault.detail;
+
+  if settings::get(db, OPENERS_LET_IN).await.map_err(why)?.is_some() {
+    return Ok(0);
+  }
+
+  let listed = receiver.units().agency.supervisors().await.map_err(|why| why.to_string())?;
+  let registered: Vec<Designated> = listed.agents.iter().map(|agent| Designated::of(agent, "")).collect();
+  let mut filled = 0;
+
+  for room in accounts::never_joined_rooms(db).await.map_err(why)? {
+    let names = figures::answerers(db, room).await.map_err(why)?;
+    let named: Vec<Designated> =
+      registered.iter().filter(|agent| names.contains(&agent.name)).cloned().collect();
+
+    if named.len() < names.len() {
+      println!(
+        "bmo-receiver: room {room} names a supervisor the agency does not list, so no one is let in"
+      );
+      continue;
+    }
+
+    if let [leader] = agents::leaders_of(&named)[..]
+      && agents::leading_units(&named).is_empty()
+    {
+      accounts::let_in(db, room, leader, leader).await.map_err(why)?;
+      filled += 1;
+    }
+  }
+
+  settings::set(db, OPENERS_LET_IN, "done").await.map_err(why)?;
+
+  Ok(filled)
 }

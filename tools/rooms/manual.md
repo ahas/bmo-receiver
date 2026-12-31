@@ -11,6 +11,9 @@ already is where the two of you talk.
 - `title` (required): the room's title, as a person reads it.
 - `supervisors` (required): the supervisors that answer it. You are added when you do not name yourself.
 
+The account you serve is the room's first member: it lists and reads the room, and you work it with `bmo/room` as
+that account. A call with no such account opens nothing.
+
     bmo use bmo/room_open --json '{"title": "<title>", "supervisors": ["<supervisor>"]}'
 
 The answer is the receiver's `Room` as JSON, with its `id` and `title`. To call the other supervisor, say the line
@@ -105,6 +108,8 @@ An answer with `isError: true` is a refusal; its text, after `ERROR:`, says why.
 | `the receiver refused <path> (404): the agency registers no supervisor <name> ...` | Correct the name to a registered supervisor's and call again. A supervisor not yet registered is registered in the console by the account it is to belong to: tell the owner. |
 | `the receiver refused <path> (403): room <room> is one account's private room ...` | Only that account changes the room's supervisors. Tell the owner, or act in a room you share. |
 | `the receiver refused <path> (<status>): ...` for another reason | Correct the room or the name it points at, and call again. |
+| `room_open opens a room for the account of the agent whose round calls it ...` | Call `bmo/room_open` again from your own round. |
+| `bmo/room_open` refused for the account: a supervisor of an organisation unit, one with no owner account, or one the agency does not register | No room was opened and calling again changes nothing: tell the owner what the refusal says. |
 | `path-outside: the path is not one of the caller's own` | That picture stands beyond the folders that are your account's own: your home and your agent's work folder, and the kept files, the pictures and the outbox of the rooms you stand in. It answers the same whether a file stands there or not. Lay the picture in one of those folders and call again. |
 | `the call names no supervisor to add or take off ...` | Call again with `supervisor`, a supervisor's name. |
 | `the call names no supervisor and stands in no agent's round` | Call `bmo/room_list` again with `supervisor`. |
