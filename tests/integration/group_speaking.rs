@@ -21,7 +21,7 @@ use crate::integration::group_sound::{
 };
 use crate::integration::group_talks::{ROOM, Talk};
 
-// The samples of a tenth of a second, the frame a line goes out in.
+// The samples of a tenth of a second, ten of the frames a line goes out in.
 const FRAME: usize = 2400;
 // What the stand-in voice says every sample is, and that sample while a person is heard.
 const FULL: i16 = 257;
@@ -161,7 +161,7 @@ async fn a_seat_whose_connection_went_or_was_made_again_holds_no_line_back() {
 
 #[tokio::test]
 async fn a_line_is_quieter_while_a_person_is_heard_and_none_of_it_is_left_out() {
-  let (talk, mine) = sounding(Duration::from_millis(30), FRAME * 60).await;
+  let (talk, mine) = sounding(Duration::from_millis(3), FRAME * 60).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
 
   talk.says(AGENT, 100, WORDS).await;
@@ -174,8 +174,8 @@ async fn a_line_is_quieter_while_a_person_is_heard_and_none_of_it_is_left_out() 
 
     // Past the line's opening, where a person heard would have it give way.
     match frames.len() {
-      15 => talk.hearing(&mine, true).await,
-      30 => talk.hearing(&mine, false).await,
+      150 => talk.hearing(&mine, true).await,
+      300 => talk.hearing(&mine, false).await,
       _ => {}
     }
   }
@@ -183,7 +183,7 @@ async fn a_line_is_quieter_while_a_person_is_heard_and_none_of_it_is_left_out() 
   let numbers: Vec<u32> = frames.iter().map(|(number, _)| *number).collect();
   let samples: Vec<i16> = frames.into_iter().flat_map(|(_, samples)| samples).collect();
 
-  assert_eq!(numbers, (0..60).collect::<Vec<_>>());
+  assert_eq!(numbers, (0..600).collect::<Vec<_>>());
   assert_eq!(samples.len(), FRAME * 60);
   assert_eq!((samples[0], *samples.last().unwrap()), (FULL, FULL));
   assert!(samples.contains(&DUCKED));
@@ -193,7 +193,7 @@ async fn a_line_is_quieter_while_a_person_is_heard_and_none_of_it_is_left_out() 
 
 #[tokio::test]
 async fn a_line_that_meets_a_person_at_its_start_gives_way_once_and_is_said_again_whole() {
-  let (talk, mine) = sounding(Duration::from_millis(100), FRAME * 20).await;
+  let (talk, mine) = sounding(Duration::from_millis(10), FRAME * 20).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let seat = supervisor_seat(&mine, AGENT);
 
@@ -228,7 +228,7 @@ async fn a_line_that_meets_a_person_at_its_start_gives_way_once_and_is_said_agai
     frames += 1;
   }
 
-  assert_eq!(frames, 20, "heard again, it only grows quieter");
+  assert_eq!(frames, 200, "heard again, it only grows quieter");
   talk.hearing(&mine, false).await;
 
   // It counts once among the lines heard since a person last spoke, so three more may follow it.
@@ -257,7 +257,7 @@ async fn a_line_that_gives_way_while_its_sound_is_made_is_then_heard_whole_and_o
 
   talk.speaks("The ferry to the island sails at noon.").await;
   assert_eq!(noted(&listener).await, (seat, true));
-  assert_eq!(sound_of(&listener, 6).await, piece(1, 6));
+  assert_eq!(sound_of(&listener, 60).await, piece(1, 6));
 
   // Heard while the sound has run out, still within the line's opening.
   talk.hearing(&mine, true).await;
@@ -269,7 +269,7 @@ async fn a_line_that_gives_way_while_its_sound_is_made_is_then_heard_whole_and_o
 
   talk.hearing(&mine, false).await;
   assert_eq!(noted(&listener).await, (seat, true));
-  assert_eq!(sound_of(&listener, 13).await, [piece(1, 6), piece(2, 4), piece(3, 3)].concat());
+  assert_eq!(sound_of(&listener, 130).await, [piece(1, 6), piece(2, 4), piece(3, 3)].concat());
   assert_eq!(noted(&listener).await, (seat, false));
 }
 
