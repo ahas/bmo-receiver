@@ -81,8 +81,8 @@ fn remember<T>(recent: &mut VecDeque<T>, one: T) {
 struct Cutting {
   // The line cut and its words.
   cut: Option<(live::Cut, String)>,
-  // The message that brings the supervisor words another server heard, which no turn line of its own follows.
-  due: Option<i64>,
+  // The messages that bring the supervisor words another server heard, which no turn line of its own follows.
+  due: Vec<i64>,
   unheard: Vec<turns::Line>,
   // Which stop it was last taken at, and whether a turn has been handed to the supervisor since.
   stop: u64,
@@ -168,11 +168,14 @@ fn told_cut(receiver: &Receiver, room: i64, agent: &str) -> Option<String> {
 /// What `agent`'s prompt says of its stop where `messages` bring it the words another server heard.
 pub fn far_cut_line(receiver: &Receiver, agent: &str, messages: &[Inbound]) -> Option<String> {
   let room = messages.first()?.chat_id;
-  let due = receiver.group_talks().with(room, |group| group.words.cuts.get(agent)?.due).flatten()?;
+  let due = receiver
+    .group_talks()
+    .with(room, |group| Some(group.words.cuts.get(agent)?.due.clone()))
+    .flatten()?;
 
   messages
     .iter()
-    .any(|message| message.message_id == due)
+    .any(|message| due.contains(&message.message_id))
     .then(|| told_cut(receiver, room, agent))?
 }
 
@@ -674,7 +677,7 @@ async fn hand(
   if !matches!(part, Ok(Some(live::Line::Part(_)))) {
     receiver.group_talks().with(room, |group| {
       if let Some(cutting) = group.words.cuts.get_mut(agent) {
-        cutting.due = Some(message.message_id);
+        cutting.due.push(message.message_id);
       }
     });
   }

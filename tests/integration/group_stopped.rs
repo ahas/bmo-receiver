@@ -6,9 +6,10 @@ use serde_json::{Value, json};
 
 use bmo_receiver::group_talk::mesh::{self, Note};
 use bmo_receiver::group_talk::sound::{self, Out};
+use bmo_receiver::receiver::rows;
 use receiver_ports::models::Verdict;
 
-use crate::integration::common::helpers::until;
+use crate::integration::common::helpers::{said_in, until};
 use crate::integration::common::units::{AGENT, OWNER};
 use crate::integration::federation_talks;
 use crate::integration::group_sound::{next, noted, seat_of, silent, sounding, supervisor_seat};
@@ -182,6 +183,49 @@ async fn a_late_stop_told_twice_gives_one_turn_and_offers_the_words_to_nobody_el
 }
 
 #[tokio::test]
+async fn the_recording_of_another_server_s_words_asks_nobody_back() {
+  let [first, second, third] = federation_talks::by_name(federation_talks::three().await);
+  let words = "which day is that";
+  let kept = Statement::from_sql_and_values(
+    DbBackend::Postgres,
+    r#"SELECT "message_id" FROM "messages" WHERE "transcript" = $1 OR "text" = $1"#,
+    [words.into()],
+  );
+
+  second.says(1, words).await;
+  let row = second.on.receiver.db().query_one(kept).await.unwrap().unwrap();
+  let note = Note::Cut {
+    began_ago: 2_000,
+    ended_ago: 1_000,
+    stops: Some(((third.on.name.clone(), 900), supervisor_seat(&third.joined, AGENT).try_into().unwrap())),
+    words: Some(row.try_get("", "message_id").unwrap()),
+  };
+
+  mesh::noted(&first.on.receiver, first.room, &second.on.name, note).await;
+  until("its turn", || third.carried(AGENT, words) == 1).await;
+  third.rests().await;
+
+  let handed = third.carried(AGENT, "");
+  let recording = mesh::Arrived {
+    server: second.on.name.clone(),
+    seat: seat_of(&second.joined),
+    number: 950,
+    more: false,
+    supervisor: false,
+    message: said_in(third.room, 950, ""),
+  };
+  let facts = third.on.receiver.roads().room_facts(third.room).await.unwrap();
+
+  rows::save_message(third.on.receiver.db(), &recording.message, None, None)
+    .await
+    .unwrap();
+  mesh::heard(&third.on.receiver, third.room, recording, facts).await;
+  third.rests().await;
+
+  assert_eq!(third.carried(AGENT, ""), handed);
+}
+
+#[tokio::test]
 async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
   // The first by name decides, the second speaks over the third's line.
   let [first, second, third] = federation_talks::by_name(federation_talks::three().await);
@@ -194,6 +238,8 @@ async fn words_that_stop_another_server_s_line_give_its_supervisor_the_turn() {
     .answers_over(&third.on.receiver, AGENT, 900, "Here is what I found about it.")
     .await;
   assert!(federation_talks::noted(&ear).await);
+  // Words are over a line only once its sound has come there.
+  federation_talks::hears(&ear).await;
   second.on.standing.models.answering(Verdict::Stop);
   second.says(1, words).await;
   until("its turn", || third.carried(AGENT, words) == 1).await;

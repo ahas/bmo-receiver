@@ -1702,8 +1702,10 @@ pub async fn heard(receiver: &Receiver, chat: i64, arrived: Arrived, facts: Room
     (alias, group.mesh.links.contains_key(&server))
   });
 
+  // A part's recording follows its words as a line with none, and is no part to answer.
   if let Some((alias, true)) = kept
     && !supervisor
+    && !message.text.is_empty()
   {
     words::said(receiver, chat, alias, (message, None), facts, more).await;
   }
