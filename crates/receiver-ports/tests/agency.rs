@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 
 use receiver_ports::agency::{
   Agency, Delivery, Event, FieldRefusal, FileUse, Forgotten, HttpAgency, Load, NewSupervisor, Output,
-  Removal, RestKind, Said, Scope, SendAsk, SendRoom, Sent, TypedLine,
+  Removal, RestKind, Said, Scope, SendAsk, SendRoom, TypedLine,
 };
 use serde_json::json;
 
@@ -120,31 +120,13 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
     handoff: false,
   };
 
-  let unnamed = Sent {
-    delivery: Delivery::Blocked,
-    answered: false,
-  };
-
-  assert_eq!(agency.send(&send).await.unwrap(), unnamed, "an end naming no outcome is not answered");
+  assert_eq!(agency.send(&send).await.unwrap().delivery, Delivery::Blocked);
   let closing = SendAsk {
     handoff: true,
     ..send.clone()
   };
 
-  unit.answer(
-    "POST /sessions/agent-a@-7/messages",
-    201,
-    json!({ "delivery": "taken", "outcome": "failed" }),
-  );
-  assert!(!agency.send(&closing).await.unwrap().answered, "a failed end is not answered");
-  unit.answer(
-    "POST /sessions/agent-a@-7/messages",
-    201,
-    json!({ "delivery": "taken", "outcome": "answered" }),
-  );
-  assert!(agency.send(&closing).await.unwrap().answered);
-  unit.answer("POST /sessions/agent-a@-7/interrupt", 200, json!({}));
-  agency.interrupt_keyed("agent-a@-7", "closing:-7:1000").await.unwrap();
+  assert_eq!(agency.send(&closing).await.unwrap().delivery, Delivery::Blocked);
   let state = agency.state("agent-a@-7").await.unwrap();
 
   assert_eq!(state.provider.as_deref(), Some("claude-code"));
@@ -224,21 +206,6 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
           "handoff": true,
         }))
       ),
-      call(
-        "POST /sessions/agent-a@-7/messages",
-        "",
-        Some(json!({
-          "prompt": "words",
-          "room": { "chatId": -7 },
-          "answers": [11],
-          "began": 1000,
-          "round": "round:-7:1:1",
-          "key": "round:-7:1:1:-7:1000",
-          "files": ["/data/collected/-7/plan.xlsx"],
-          "handoff": true,
-        }))
-      ),
-      call("POST /sessions/agent-a@-7/interrupt", "", Some(json!({ "key": "closing:-7:1000" }))),
       call("GET /sessions/agent-a@-7", "", None),
       call("POST /sessions/agent-a@-7/folds", "", Some(json!({}))),
       call("GET /sessions", "", None),
@@ -254,6 +221,40 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
       call("PATCH /runs/9", "", Some(json!({ "messageId": 12 }))),
     ]
   );
+}
+
+#[tokio::test]
+async fn a_send_reads_answered_only_where_its_end_says_so_and_an_interrupt_names_its_key() {
+  let unit = StandIn::start().await;
+  let agency = HttpAgency::new(&unit.peer("t"));
+  let send = SendAsk {
+    session: "agent-a@-7".to_owned(),
+    prompt: "words".to_owned(),
+    room: None,
+    via: None,
+    answers: vec![],
+    began: None,
+    round: None,
+    key: Some("closing:-7:1000".to_owned()),
+    files: vec![],
+    handoff: true,
+  };
+
+  for (end, answered) in [
+    (json!({ "delivery": "taken" }), false),
+    (json!({ "delivery": "taken", "outcome": "failed" }), false),
+    (json!({ "delivery": "taken", "outcome": "answered" }), true),
+  ] {
+    unit.answer("POST /sessions/agent-a@-7/messages", 201, end.clone());
+    assert_eq!(agency.send(&send).await.unwrap().answered, answered, "{end}");
+  }
+
+  unit.answer("POST /sessions/agent-a@-7/interrupt", 200, json!({}));
+  agency.interrupt_keyed("agent-a@-7", "closing:-7:1000").await.unwrap();
+
+  let asked = call("POST /sessions/agent-a@-7/interrupt", "", Some(json!({ "key": "closing:-7:1000" })));
+
+  assert_eq!(unit.took().last(), Some(&asked));
 }
 
 #[tokio::test]

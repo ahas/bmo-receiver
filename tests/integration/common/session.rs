@@ -603,8 +603,6 @@ impl StandInSession {
           .unwrap_or_else(|| json!({ "outcome": "answered", "answer": answer }))
       };
 
-      let answered = ended["outcome"] == "answered";
-
       ended["run"] = json!(run);
       ended["delivery"] = ended.get("delivery").cloned().unwrap_or_else(|| json!("taken"));
       let told = json!({ "session": send.session, "run": run, "at": 0, "end": ended });
@@ -639,10 +637,7 @@ impl StandInSession {
         });
       }
 
-      Ok(Sent {
-        delivery: Delivery::Delivered,
-        answered,
-      })
+      Ok(delivered(&ended))
     })
   }
 
@@ -667,6 +662,14 @@ pub fn run_line(id: i64, kind: &str, request: Option<&str>, text: &str) -> RunLi
   });
 
   line.as_object().cloned().unwrap()
+}
+
+// A send the program took, answered where its end says so.
+fn delivered(ended: &serde_json::Value) -> Sent {
+  Sent {
+    delivery: Delivery::Delivered,
+    answered: ended["outcome"] == "answered",
+  }
 }
 
 /// Kept for the tests that once set a chain of instruction stages: no stage runs any more.
