@@ -245,7 +245,9 @@
 - **Before the old session is ended it consolidates and writes its handoff,** whatever the reason. The receiver
   asks it one more send, the line `handoff to {path}` under the tag `session` (`handover.toml`, `[chat]`,
   `ask`), naming the file it writes with its file tool:
-  `handoffs/<agent>/<epoch-ms>.md` under the data root (`docs/store.md`, 「The data root's folders」); what
+  `handoffs/<agent>/<epoch-ms>.md` under the data root (`docs/store.md`, 「The data root's folders」). The send
+  names that file in its `files` as well, before it stands, so the agency reaches it for a session whose program
+  cannot open the data root (`docs/boundary-api.md`, 「Calls the receiver makes」). What
   the line asks of the session is its system prompt's rule. The send goes in one order, none of it
   said in any room: the brain's consolidation first (「The brain's consolidation」 below), then the fold told to
   the brain with `brain_fold`, then the file. The file
@@ -261,6 +263,10 @@
   handoff` where the old session wrote none and the transcript the receiver keeps of what it answered is kept for
   it, and `new session, nothing recovered` where neither stands, the owner told once (`handoff-lost`,
   `docs/codes.md`) that the handoff could not be recovered. The file's text and the transcript are not pasted.
+  The file a `handoff <path>` line names is in that send's `files` too, the old session's handoff and the file
+  the receiver writes of its rooms alike. Only a numbered `.md` file of the sending lane's own handoff folder is
+  named, and only out of a line the receiver wrote: a path a person says is never handed over, and nothing is
+  named out of a live talk's note, which quotes what people said.
 - **A fresh session the agency opened without its handoff opens the same way.** Where the agency's state of the
   session names `handoffLost` — its ask for the handoff failed, or a room's own handoff send failed or wrote no
   note — the first send on it that carries no note of its own opens on the line that tells so, the owner told once.

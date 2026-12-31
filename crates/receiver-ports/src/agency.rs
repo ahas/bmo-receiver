@@ -287,7 +287,7 @@ pub struct SendAsk {
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub round: Option<String>,
   /// The room's stored files the prompt names by their path, which the agency lays where the session's program
-  /// opens them.
+  /// opens them, and the handoff file a handover's line names, which may not stand yet.
   #[serde(default, skip_serializing_if = "Vec::is_empty")]
   pub files: Vec<String>,
   /// The carrying's own key, under which a send made again attaches to the send standing rather than starting a

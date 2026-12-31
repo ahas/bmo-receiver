@@ -870,6 +870,9 @@ impl Carry {
     let send = match going {
       Some(_) => None,
       None => {
+        // A talk's note quotes people, and a talk's session is never handed off.
+        let own_lines = note.as_deref().filter(|_| Lane::of_key(agent).live_room().is_none());
+        let handed = super::handoff_files::named(receiver, agent, own_lines);
         // A new session's first send opens on the handoff note, then the send.
         let prompt = match note {
           Some(note) => format!("{note}\n{}", asking.prompt),
@@ -880,6 +883,7 @@ impl Carry {
         let files = crate::receiver::files::named_in(receiver.db(), chat_id, &prompt)
           .await
           .map_err(|why| Failure::Failed(why.detail))?;
+        let files = [files, handed].concat();
 
         Some(send_of(asking, &session, &prompt, files))
       }

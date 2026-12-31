@@ -23,6 +23,7 @@ pub mod generation;
 pub mod handed;
 pub mod handed_over;
 pub mod handoff;
+pub mod handoff_files;
 pub mod health;
 pub mod instructions;
 pub mod lane;

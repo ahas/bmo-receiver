@@ -45,6 +45,7 @@ mod group_speaking;
 mod group_stopped;
 mod group_talks;
 mod handed_sends;
+mod handoff_files;
 mod handoff_lines;
 mod handoffs;
 mod handovers;

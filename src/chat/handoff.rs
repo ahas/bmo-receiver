@@ -162,6 +162,7 @@ pub async fn close_clean(receiver: &Receiver, agent: &str, session: &str, chat_i
 // long it takes: a send the session is already in is waited out on the agency's stream and the asking made again.
 async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: i64, prompt: String) {
   let began = now_ms();
+  let files = super::handoff_files::named(receiver, agent, Some(&prompt));
   let send = SendAsk {
     session: session.to_owned(),
     prompt,
@@ -170,7 +171,7 @@ async fn closing_send(receiver: &Receiver, agent: &str, session: &str, chat_id: 
     answers: vec![],
     began: Some(began),
     round: Some(rounds::of_round(chat_id)),
-    files: vec![],
+    files,
     key: None,
     handoff: true,
   };
