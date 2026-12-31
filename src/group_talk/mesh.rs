@@ -1647,7 +1647,8 @@ pub(super) async fn mark_cuts(receiver: &Receiver, chat: i64) {
 
 /// The line numbered `of` among the echoes, as every server names it, and its supervisor's seat there.
 pub(super) fn stops_of(group: &Group, of: i64) -> Option<(LineName, u32)> {
-  if of > 0 {
+  // This room numbers its own lines either way from zero; only another server's stands this far below.
+  if of > -(i64::from(FAR_SEATS) << 40) {
     let (by, _) = group.echoes.said_of(of)?;
 
     return Some(((group.mesh.me()?.clone(), of), by));
@@ -1657,7 +1658,8 @@ pub(super) fn stops_of(group: &Group, of: i64) -> Option<(LineName, u32)> {
   let alias = u32::try_from(-of >> 40).ok()?;
   let ((server, seat), _) = group.mesh.aliases.iter().find(|(_, one)| **one == alias)?;
 
-  Some(((server.clone(), -of & ((1 << 40) - 1)), *seat))
+  // The number's sign is given back from the highest of the bits kept.
+  Some(((server.clone(), (-of << 24) >> 24), *seat))
 }
 
 /// A person's words here stopped `stops`: every other server told, first as they are judged so that the one playing

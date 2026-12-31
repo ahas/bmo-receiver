@@ -897,7 +897,7 @@ async fn a_line_reaches_the_other_servers_before_its_sound_is_whole_and_can_be_c
 
 #[tokio::test]
 async fn a_cut_made_before_the_line_s_words_came_is_marked_once_they_have() {
-  let [ann, bea, _cal] = three().await;
+  let [ann, bea, cal] = three().await;
   let voice = &ann.on.standing.voice;
   let words = "The ferry sails again at noon.";
   let over = "hold on, which day is that";
@@ -910,6 +910,9 @@ async fn a_cut_made_before_the_line_s_words_came_is_marked_once_they_have() {
   ann.on.delivers().await;
   sound_of(&ear, 100).await;
   past_the_sound().await;
+  // bea's words reach no other server, so only the stop told over the talk can end the line.
+  ann.on.away.store(true, Ordering::SeqCst);
+  cal.on.away.store(true, Ordering::SeqCst);
   bea.on.standing.models.answering(receiver_ports::models::Verdict::Stop);
   bea.says(1, over).await;
   until("the making stopped where it was made", || !voice.stopped().is_empty()).await;
