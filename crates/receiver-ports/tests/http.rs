@@ -3,10 +3,12 @@
 //! connection was cut offered again and a post never, and an address that is no `http` one refused.
 
 use std::io::{Read, Write};
+use std::net::Ipv6Addr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use bmo_app_testing::HeldPort;
 use futures_util::future::BoxFuture;
 use receiver_ports::{Caller, Patience, Peer, PortFailure, Wait};
 use serde_json::json;
@@ -71,9 +73,9 @@ impl Wait for Opening {
   }
 }
 
-// A port that was bound and let go, so nothing listens there.
+// A held port: nothing listens there until a test opens it.
 fn closed() -> std::net::SocketAddr {
-  std::net::TcpListener::bind("[::1]:0").unwrap().local_addr().unwrap()
+  HeldPort::take_at(Ipv6Addr::LOCALHOST).address()
 }
 
 #[tokio::test]
