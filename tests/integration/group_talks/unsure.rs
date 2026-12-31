@@ -132,8 +132,9 @@ async fn one_persons_breath_takes_no_turn_from_words_another_waits_on() {
 
 #[tokio::test]
 async fn sound_over_a_playing_line_that_wakes_nobody_leaves_it_to_its_end() {
-  const FRAMES: usize = 150;
-  let (talk, mine) = sounding(Duration::from_millis(20), 2_400 * FRAMES).await;
+  // Tenths of a second of sound, each ten of the frames a line goes out in.
+  const TENTHS: usize = 150;
+  let (talk, mine) = sounding(Duration::from_millis(2), 2_400 * TENTHS).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let seat = supervisor_seat(&mine, AGENT);
 
@@ -164,5 +165,5 @@ async fn sound_over_a_playing_line_that_wakes_nobody_leaves_it_to_its_end() {
 
   assert!(!heard.is_finished(), "the line still plays");
   assert_eq!(talk.sends(), asked);
-  assert_eq!(heard.await.unwrap(), FRAMES);
+  assert_eq!(heard.await.unwrap(), TENTHS * 10);
 }
