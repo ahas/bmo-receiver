@@ -899,13 +899,14 @@ async fn a_talk_that_ended_is_not_tried_again() {
 
   put(&talk.front, &talk.seat_path(&mine, ari), removed).await;
 
-  let tried = talk.carried(AGENT, "").len();
-
   until("the seat given up", || lanes.standing_in(ROOM, AGENT).is_none()).await;
   until("its session put to rest", || {
     talk.front.standing.agency.rested() == [format!("{AGENT}@live-{ROOM}")]
   })
   .await;
+
+  let tried = talk.carried(AGENT, "").len();
+
   tokio::time::sleep(retry * 2).await;
   talk.rests().await;
 

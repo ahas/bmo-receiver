@@ -337,7 +337,7 @@ pub async fn rested(receiver: &Receiver, room: i64, seat: u32) -> bool {
 }
 
 // What a part says: a voice's words where they were made out, a written line's own.
-pub(super) fn words_of(part: &Inbound) -> Option<&str> {
+pub(crate) fn words_of(part: &Inbound) -> Option<&str> {
   part
     .transcript
     .as_deref()

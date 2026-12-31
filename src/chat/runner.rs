@@ -149,6 +149,7 @@ impl Runner {
         None
       });
     let word = match line {
+      Some(super::live::Line::Part(_)) if crate::group_talk::words_of(message).is_none() => Word::Unmade,
       Some(super::live::Line::Part(_)) => Word::Said,
       Some(super::live::Line::Sound(_)) => Word::Heard,
       None => Word::Written,

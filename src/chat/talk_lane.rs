@@ -166,6 +166,8 @@ pub enum Stood {
 pub enum Word {
   /// A part the talk's speaker said.
   Said,
+  /// A part not made out, which is no word the talk missed.
+  Unmade,
   /// A sound of the talk that woke the room.
   Heard,
   /// A line written in the room.
@@ -441,13 +443,13 @@ impl Lanes {
     let woke = of_the_talk && apart.resting;
 
     apart.taken += 1;
-    apart.missed |= apart.unable;
+    apart.missed |= apart.unable && matches!(word, Word::Said | Word::Written);
 
     if of_the_talk {
       apart.resting = false;
     }
 
-    if word == Word::Said {
+    if matches!(word, Word::Said | Word::Unmade) {
       apart.parts += 1;
     }
 

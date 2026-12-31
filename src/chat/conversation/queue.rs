@@ -445,7 +445,10 @@ impl Conversations {
 
     let receiver = self.receiver();
 
-    let next = receiver.talk_lanes().failed(chat_id, self.agent(), !words.is_empty());
+    let missed = words
+      .iter()
+      .any(|(word, _)| crate::group_talk::words_of(word).is_some_and(|said| !said.is_empty()));
+    let next = receiver.talk_lanes().failed(chat_id, self.agent(), missed);
 
     talk_lane::told_unable(&receiver, chat_id);
 
