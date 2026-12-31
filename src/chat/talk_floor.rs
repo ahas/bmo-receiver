@@ -517,11 +517,6 @@ impl Floor {
       .map(|(_, kept)| kept.clone())
   }
 
-  /// The line `message` was spoken over by a part that woke nobody: it is waited for no more.
-  pub fn cut_off(&self, message: i64) {
-    self.change(|said| said.unsounded.retain(|line| line.message != Some(message)));
-  }
-
   /// A line the listener heard begin; whether any line was held since the one before it sounded.
   pub fn sounded(&self, message: i64) -> bool {
     self.change(|said| {

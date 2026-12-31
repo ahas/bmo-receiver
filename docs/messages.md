@@ -221,8 +221,8 @@ talk」).
 - **Not every such part wakes anyone** (`wakes_unsure`), counted over one person's talk: fewer than the policy's
   `unsure_wakes_in_a_row` of them wake it after the last words made out or agent's line in the room, and fewer than
   `unsure_wakes_most` after those words within `unsure_wakes_within_ms`. One that wakes nobody is kept as `unwoken`,
-  holds no line, does not count as the talk's last part for a sound, and stands in no list a session is told. The
-  quiet after it is taken for the last part that woke, which the receiver takes itself where the part was said to
+  neither holds nor stops a line, does not count as the talk's last part for a sound, and stands in no list a
+  session is told. The quiet after it is taken for the last part that woke, which the receiver takes itself where the part was said to
   its end. The next part that wakes tells how many there were in one note, with the sounds before it each name with
   its count, as it does for more sounds than `sounds_listed_most`. In a talk of several, a part with no word made
   out is nobody speaking: it ends no one's exchange and no wait for a quiet. Where the parts it ends hold no word and

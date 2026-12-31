@@ -376,3 +376,32 @@ async fn an_unfinished_sentence_followed_by_two_sounds_is_told_its_quiet_once() 
   talk.rests().await;
   assert_eq!(sent(&talk).0, before + 1);
 }
+
+#[tokio::test]
+async fn sound_over_a_playing_line_that_wakes_nobody_leaves_it_playing() {
+  let talk = talking_and_telling().await;
+
+  talk.sends(LIVE, "speak", "the bench is free").await;
+
+  let line = talk.aloud("the bench is free").await.expect("the spoken line");
+
+  talk.says(made_up(false, 1_500), 0).await;
+  talk.session.let_go();
+  talk.rests().await;
+  *talk.front.standing.voice.state.lock().unwrap() = "speaking".to_owned();
+
+  let before = sent(&talk);
+  let cut = json!({ "messageId": line, "seconds": 1.0 });
+  let answer = talk.answered_to(made_up(false, 1_500), 0, Some(cut.clone())).await;
+
+  talk.rests().await;
+
+  assert!(talk.woke_nobody(answer["messageId"].as_i64().expect("a kept part")).await);
+  assert_eq!(sent(&talk), before);
+  assert_eq!(talk.front.standing.voice.stopped(), Vec::<i64>::new());
+
+  // Words made out over the same line do stop it.
+  talk.answered_to(no_wait(), 0, Some(cut)).await;
+  until("the line stopped", || !talk.front.standing.voice.stopped().is_empty()).await;
+  talk.rests().await;
+}

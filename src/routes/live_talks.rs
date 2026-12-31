@@ -1059,6 +1059,27 @@ async fn woke_nobody(receiver: &Receiver, talk: &Arc<live::Talk>, name: &str, me
   }
 }
 
+// A part of a talk of several, carried to its seats and put to the judging of turns.
+async fn said_in_group(
+  receiver: &Receiver,
+  talk: &live::Talk,
+  seat: u32,
+  kept: Inbound,
+  facts: Room,
+  more: bool,
+  stopped: Option<meant::Stopped>,
+) {
+  group_talk::carried(receiver, seat, &kept, &talk.said_by, more).await;
+
+  if let Some(stopped) = &stopped {
+    meant::kept_as(receiver, talk.room, stopped, kept.message_id);
+  }
+
+  let by = stopped.map(|stopped| stopped.key);
+
+  group_talk::said(receiver, talk.room, seat, (kept, by), facts, more).await;
+}
+
 async fn taken(
   receiver: Receiver,
   name: String,
@@ -1127,14 +1148,7 @@ async fn taken(
 
   let kept_ms = started.elapsed().as_millis() as i64;
   let lines = if let Some(seat) = receiver.group_talks().seat_of(talk.room, &name) {
-    group_talk::carried(&receiver, seat, &kept, &talk.said_by, part.more).await;
-    let by = stopped.as_ref().map(|stopped| stopped.key.clone());
-
-    if let Some(stopped) = &stopped {
-      meant::kept_as(&receiver, talk.room, stopped, kept.message_id);
-    }
-
-    group_talk::said(&receiver, talk.room, seat, (kept.clone(), by), facts, part.more).await;
+    said_in_group(&receiver, &talk, seat, kept.clone(), facts, part.more, stopped).await;
     live::lately_said(receiver.db(), &talk).await
   } else if part.unwoken {
     woke_nobody(&receiver, &talk, &name, message, part.more).await;

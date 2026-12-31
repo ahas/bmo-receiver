@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use bmo_receiver::group_talk::sound::{self, Out};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -11,6 +12,7 @@ use super::{GUEST, NEVER, OTHER, ROOM, Talk, talk};
 use crate::integration::common::helpers::until;
 use crate::integration::common::queue::{TOKEN, post};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
+use crate::integration::group_sound::{next, noted, seat_of, sounding, supervisor_seat};
 
 // A part of 1.5 seconds in which no word was made out.
 fn made_up(id: u64, more: bool) -> Value {
@@ -126,4 +128,41 @@ async fn one_persons_breath_takes_no_turn_from_words_another_waits_on() {
   assert!(talk.carried(AGENT, words).is_empty(), "the words still wait");
   until(words, || !talk.carried(AGENT, words).is_empty()).await;
   talk.rests().await;
+}
+
+#[tokio::test]
+async fn sound_over_a_playing_line_that_wakes_nobody_leaves_it_to_its_end() {
+  const FRAMES: usize = 150;
+  let (talk, mine) = sounding(Duration::from_millis(20), 2_400 * FRAMES).await;
+  let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
+  let seat = supervisor_seat(&mine, AGENT);
+
+  talk.part(&mine, 1, "Ari, what did you find").await;
+  talk.rests().await;
+  talk.says(AGENT, 100, "The afternoon train leaves from the second platform.").await;
+  assert_eq!(noted(&listener).await, (seat, true));
+
+  let heard = tokio::spawn(async move {
+    let mut frames = 0;
+
+    while let Out::Sound(_) = next(&listener).await {
+      frames += 1;
+    }
+
+    frames
+  });
+  let before = talk.sends();
+
+  talk.posts(&mine, made_up(2, false)).await;
+  until("the ask back", || talk.sends() > before).await;
+  talk.rests().await;
+
+  let asked = talk.sends();
+
+  talk.posts(&mine, made_up(3, false)).await;
+  talk.rests().await;
+
+  assert!(!heard.is_finished(), "the line still plays");
+  assert_eq!(talk.sends(), asked);
+  assert_eq!(heard.await.unwrap(), FRAMES);
 }
