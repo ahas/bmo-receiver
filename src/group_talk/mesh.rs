@@ -72,6 +72,15 @@ pub struct Words {
   pub words: String,
 }
 
+/// How far the sending server's own line has sounded, in whole seconds, and its length once that is known.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sounded {
+  pub seat: u32,
+  pub line: i64,
+  pub at_ms: u64,
+  pub of_ms: Option<u64>,
+}
+
 /// What one server of the talk tells another. Each speaks of the sender's own seats alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "note", rename_all = "snake_case")]
@@ -91,6 +100,9 @@ pub enum Note {
     wants: bool,
     playing: bool,
     used: Option<(ServerName, u64)>,
+    /// The sender's line sounding now; none from a server that tells no place.
+    #[serde(default)]
+    sounded: Option<Sounded>,
   },
   Turn {
     line: LineName,
@@ -107,6 +119,9 @@ pub enum Note {
     /// Off because it gave way to a person, to be said again from its start.
     #[serde(default)]
     made_way: bool,
+    /// Off because it was said to its end.
+    #[serde(default)]
+    whole: bool,
   },
   Cut {
     began_ago: i64,
@@ -195,6 +210,15 @@ struct FarPlaying {
   made_way: bool,
   // How much of its sound has come since it last began.
   sent_ms: i64,
+  // What the seats here were last told of its place: its number here, how far and how long.
+  told: Option<(Option<i64>, u64, Option<u64>)>,
+}
+
+impl FarPlaying {
+  // How far it has come here and its length, none where its server has told no place.
+  fn reach(&self) -> Option<(u64, Option<u64>)> {
+    self.told.map(|(_, _, of_ms)| (self.sent_ms as u64, of_ms))
+  }
 }
 
 /// A talk's share with other servers: nothing where its room is this server's alone.
@@ -217,6 +241,8 @@ pub(super) struct Mesh {
   queue: Vec<ServerName>,
   used: Option<(ServerName, u64)>,
   playing: Option<FarPlaying>,
+  // This server's own line sounding, told with its state.
+  sounded: Option<Sounded>,
   dialling: HashSet<ServerName>,
   // The lines other servers are carrying to the outside messenger, until their numbers there are told.
   carrying: HashMap<LineName, Carrying>,
@@ -317,13 +343,19 @@ impl Mesh {
   // The state last told, told again where the voiced seats are no longer those it names.
   fn marked(&mut self, now: Vec<u32>) {
     let Some((note @ Note::State { .. }, at)) = &mut self.told else { return };
-    let Note::State { voiced, .. } = note else { return };
+    let Note::State {
+      voiced, sounded, ..
+    } = note
+    else {
+      return;
+    };
 
     if voiced.as_ref() == Some(&now) {
       return;
     }
 
     *voiced = Some(now);
+    sounded.clone_from(&self.sounded);
     *at = Instant::now();
 
     let note = note.clone();
@@ -438,6 +470,7 @@ impl Mesh {
       wants: false,
       playing: false,
       used: self.used.clone(),
+      sounded: None,
     });
 
     for link in self.links.values() {
@@ -870,6 +903,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       wants,
       playing,
       used,
+      sounded,
     } => {
       seats.truncate(policy().far_seats_most);
 
@@ -889,6 +923,10 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
 
         if decides {
           group.mesh.floor = floor;
+        }
+
+        if let Some(sounded) = sounded {
+          sounded_noted(group, server, sounded);
         }
       });
       ends_if_over(receiver, chat);
@@ -934,12 +972,13 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       words,
       on,
       made_way,
+      whole,
     } => {
       receiver.group_talks().with(chat, |group| {
         if made_way {
           made_way_noted(group, server, seat, line);
         } else {
-          sounding_noted(group, server, seat, line, words, on);
+          sounding_noted(group, server, (seat, line), words, (on, whole));
         }
       });
     }
@@ -1246,7 +1285,13 @@ fn people_beside(seats: &[Theirs], other: &[Theirs]) -> Vec<String> {
     .collect()
 }
 
-fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, words: String, on: bool) {
+fn sounding_noted(
+  group: &mut Group,
+  server: &ServerName,
+  (seat, line): (u32, i64),
+  words: String,
+  (on, whole): (bool, bool),
+) {
   let supervisor = group
     .mesh
     .peers
@@ -1259,6 +1304,8 @@ fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, 
 
   let alias = group.mesh.alias(server, seat);
   let message = group.mesh.named(&(server.clone(), line)).map(|line| line.message.message_id);
+
+  let mut reach = None;
 
   if on {
     // A line said again after giving way was counted as it first sounded.
@@ -1280,14 +1327,36 @@ fn sounding_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64, 
       since: None,
       made_way: false,
       sent_ms: 0,
+      told: None,
     });
   } else {
-    group.mesh.playing = None;
+    let over = group.mesh.playing.take().filter(|over| over.line == line);
+
+    reach = over.and_then(|over| over.reach());
   }
 
-  let note = serde_json::json!({ "seat": alias, "messageId": message, "on": on });
+  sound::told(group, &sound::line_note(alias, message, on, reach, (!on).then_some(whole)));
+}
 
-  sound::told(group, &note);
+// How far another server's sounding line has come, told to the seats here where that is news.
+fn sounded_noted(group: &mut Group, server: &ServerName, at: Sounded) {
+  let message = group.mesh.named(&(server.clone(), at.line)).map(|line| line.message.message_id);
+  let Some(playing) = group.mesh.playing.as_mut().filter(|playing| {
+    playing.server == *server && playing.seat == at.seat && playing.line == at.line && !playing.made_way
+  }) else {
+    return;
+  };
+  let told = Some((message, at.at_ms, at.of_ms));
+
+  if playing.told == told {
+    return;
+  }
+
+  playing.told = told;
+
+  let alias = group.mesh.alias(server, at.seat);
+
+  sound::told(group, &sound::line_note(alias, message, true, Some((at.at_ms, at.of_ms)), None));
 }
 
 /// The number this room keeps another server's line under, `of` being its number among the echoes.
@@ -1315,21 +1384,46 @@ fn made_way_noted(group: &mut Group, server: &ServerName, seat: u32, line: i64) 
 
   playing.made_way = true;
 
+  let reach = playing.reach();
+
+  playing.told = None;
+
   let alias = group.mesh.alias(server, seat);
   let message = group.mesh.named(&(server.clone(), line)).map(|line| line.message.message_id);
 
-  sound::told(group, &serde_json::json!({ "seat": alias, "messageId": message, "on": false }));
+  sound::told(group, &sound::line_note(alias, message, false, reach, Some(false)));
 }
 
-/// This server's own line starting or stopping, told to the others with its words.
-pub(super) fn sounding(receiver: &Receiver, chat: i64, seat: u32, line: i64, words: &str, on: bool) {
+/// This server's own line starting, told to the others with its words.
+pub(super) fn sounding(receiver: &Receiver, chat: i64, seat: u32, line: i64, words: &str) {
   receiver.group_talks().with(chat, |group| {
     group.mesh.note(&Note::Sounding {
       seat,
       line,
       words: words.to_owned(),
-      on,
+      on: true,
       made_way: false,
+      whole: false,
+    });
+  });
+}
+
+/// How far this server's own line has sounded, which its next state tells the others.
+pub(super) fn sounded(receiver: &Receiver, chat: i64, sounded: Sounded) {
+  receiver.group_talks().with(chat, |group| group.mesh.sounded = Some(sounded));
+}
+
+/// This server's own line is over, `whole` where it was said to its end, told to the others.
+pub(super) fn silenced(receiver: &Receiver, chat: i64, seat: u32, line: i64, whole: bool) {
+  receiver.group_talks().with(chat, |group| {
+    group.mesh.sounded = None;
+    group.mesh.note(&Note::Sounding {
+      seat,
+      line,
+      words: String::new(),
+      on: false,
+      made_way: false,
+      whole,
     });
   });
 }
@@ -1337,12 +1431,14 @@ pub(super) fn sounding(receiver: &Receiver, chat: i64, seat: u32, line: i64, wor
 /// This server's own line gave way to a person, told to the others.
 pub(super) fn gave_way(receiver: &Receiver, chat: i64, seat: u32, line: i64) {
   receiver.group_talks().with(chat, |group| {
+    group.mesh.sounded = None;
     group.mesh.note(&Note::Sounding {
       seat,
       line,
       words: String::new(),
       on: false,
       made_way: true,
+      whole: false,
     });
   });
 }
@@ -1563,6 +1659,7 @@ async fn tell(receiver: &Receiver, chat: i64) {
       wants,
       playing,
       used: group.mesh.used.clone(),
+      sounded: group.mesh.sounded.clone(),
     };
     let beat = Duration::from_millis(policy().mesh_beat_ms);
 

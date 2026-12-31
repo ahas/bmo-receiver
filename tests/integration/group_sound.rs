@@ -91,14 +91,33 @@ pub(super) fn supervisor_seat(joined: &Value, agent: &str) -> u64 {
   seats.iter().find(|seat| seat["agentName"] == agent).unwrap()["seat"].as_u64().unwrap()
 }
 
+// The next thing told or sounded, what only says how far a sounding line has come passed over.
 pub(super) async fn next(listener: &Listener) -> Out {
+  loop {
+    let out = told(listener).await;
+
+    if !matches!(&out, Out::Note(note) if goes_on(&serde_json::from_str(note).unwrap())) {
+      return out;
+    }
+  }
+}
+
+pub(super) async fn told(listener: &Listener) -> Out {
   tokio::time::timeout(Duration::from_secs(20), listener.next())
     .await
     .expect("something to hear")
     .unwrap()
 }
 
-// The next note, the sound before it passed over.
+// Whether `note` follows a line's start with its place: a line of this server's starts at 0, and one of another
+// server's, whose seats are numbered from 2^20 here, with no place.
+pub(super) fn goes_on(note: &Value) -> bool {
+  let far = note["seat"].as_u64() >= Some(1 << 20);
+
+  note["on"] == true && note["atMs"].as_u64() >= Some(u64::from(!far))
+}
+
+// The next note of a line starting or stopping, the sound before it passed over.
 pub(super) async fn noted(listener: &Listener) -> (u64, bool) {
   loop {
     if let Out::Note(note) = next(listener).await {

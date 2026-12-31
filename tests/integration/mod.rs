@@ -40,6 +40,7 @@ mod group_doors;
 mod group_marks;
 mod group_meant;
 mod group_outside;
+mod group_reach;
 mod group_sound;
 mod group_speaking;
 mod group_stopped;

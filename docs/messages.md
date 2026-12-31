@@ -420,6 +420,10 @@ one person stands beside it unchanged, and a room holds only one of the two.
   as it is.
 - **The line's words stand before its sound** (`docs/voiced-notices.md`, 「An answer said aloud」), so the talk
   hears it from the first sound made and every server of the talk has the message a cut is marked on.
+- **Every seat is told how far a line has sounded** (`atMs`, the sound that has gone out since it last began),
+  how long it is (`ofMs`, null until all of it has come and where reading it failed) and, as it stops, whether it
+  was said to its end (`whole`). The other servers of the talk are told the same, the place in whole seconds. A
+  line of a server that tells no place carries no `atMs` and `ofMs`, and its stop says `whole` false.
 - **A line beside a person's speech** is quieter while they are heard and over their short gaps (`duck_gain`,
   `duck_hold_ms`). One that meets speech within its opening (`yield_ms` of sound) gives way, once, and is said
   again from its start when nobody is heard; it stays the line playing meanwhile, with nothing of it heard.

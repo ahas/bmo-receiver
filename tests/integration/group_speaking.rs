@@ -29,7 +29,7 @@ const DUCKED: i16 = 77;
 const WORDS: &str = "Here is what I found about it.";
 
 impl Talk {
-  async fn hearing(&self, joined: &Value, on: bool) {
+  pub(super) async fn hearing(&self, joined: &Value, on: bool) {
     let body = json!({ "talk": joined["talk"], "on": on });
     let (status, answer) = put(&self.front, &format!("/rooms/{ROOM}/live-hearing"), body).await;
 

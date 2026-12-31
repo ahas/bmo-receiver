@@ -388,6 +388,29 @@ pub fn purge(receiver: &Receiver, room: i64, seat: u32) {
   });
 }
 
+// A supervisor's line as a seat is told of it: whether it sounds; how far it has and how long it is, where
+// known; and, as it stops, whether it was said to its end.
+pub(super) fn line_note(
+  seat: u32,
+  message: Option<i64>,
+  on: bool,
+  reach: Option<(u64, Option<u64>)>,
+  whole: Option<bool>,
+) -> serde_json::Value {
+  let mut note = serde_json::json!({ "seat": seat, "messageId": message, "on": on });
+
+  if let Some((at_ms, of_ms)) = reach {
+    note["atMs"] = at_ms.into();
+    note["ofMs"] = of_ms.into();
+  }
+
+  if let Some(whole) = whole {
+    note["whole"] = whole.into();
+  }
+
+  note
+}
+
 /// Who sits in the room's talk here and on the other servers, who of them is muted or deafened, and which people
 /// are being heard: what a seat's socket is told whenever it changes.
 pub fn standing(receiver: &Receiver, room: i64) -> Option<String> {

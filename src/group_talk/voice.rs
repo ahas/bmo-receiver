@@ -1,6 +1,8 @@
 //! A supervisor's line played to the talk as the voice engine makes it, at the pace it is said.
 
 use std::io::{self, Read};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
@@ -52,9 +54,12 @@ impl Read for Pieces {
   }
 }
 
-// The samples of the speech as they are decoded, their rate with each.
-fn decoded(room: i64, coming: Coming) -> tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)> {
+// The samples of the speech as they are decoded, their rate with each, and whether reading them failed, which
+// stands once they have ended.
+fn decoded(room: i64, coming: Coming) -> (tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>, Arc<AtomicBool>) {
   let (out, samples) = tokio_mpsc::unbounded_channel();
+  let failed = Arc::new(AtomicBool::new(false));
+  let fails = failed.clone();
   let (pieces, from) = mpsc::channel();
   let Coming { kind, mut chunks } = coming;
 
@@ -74,10 +79,12 @@ fn decoded(room: i64, coming: Coming) -> tokio_mpsc::UnboundedReceiver<(u32, Vec
 
     if let Err(why) = decode::decode(&kind, source, |rate, samples| out.send((rate, samples)).is_ok()) {
       eprintln!("chat {room}: a supervisor's speech was not heard whole: {why}");
+      // Before `out` is dropped, so whoever finds the samples ended finds this too.
+      fails.store(true, Ordering::SeqCst);
     }
   });
 
-  samples
+  (samples, failed)
 }
 
 // The sound of the speech once any of it stands; none where it ends without one.
@@ -149,6 +156,53 @@ impl Volume {
   }
 }
 
+// How long `samples` of sound at `rate` last, 0 where none has come to give a rate.
+fn lasts(samples: usize, rate: u32) -> u64 {
+  samples as u64 * 1_000 / u64::from(rate.max(1))
+}
+
+// How far a line has sounded and how long it is, and what the seats here were last told of it.
+#[derive(Default)]
+struct Progress {
+  // The samples that have gone out since the line last began, and all that have come.
+  sent: usize,
+  received: usize,
+  rate: u32,
+  // No more sound comes.
+  ended: bool,
+  told: Option<(u64, Option<u64>)>,
+}
+
+impl Progress {
+  // The milliseconds gone out, and the line's whole length once all of it has come without a failure.
+  fn reach(&self, failed: &AtomicBool) -> (u64, Option<u64>) {
+    let whole = self.ended && !failed.load(Ordering::SeqCst);
+
+    (lasts(self.sent, self.rate), whole.then(|| lasts(self.received, self.rate)))
+  }
+
+  // The seats here told as it begins, each second of its sound and when its length is known; the other servers'
+  // share kept to whole seconds.
+  fn tell(&mut self, receiver: &Receiver, room: i64, line: &Line, failed: &AtomicBool) {
+    let (at_ms, of_ms) = self.reach(failed);
+
+    if self.told.is_none_or(|(at, of)| at_ms >= at + 1_000 || of_ms != of) {
+      tell(receiver, room, line, true, (at_ms, of_ms), None);
+      self.told = Some((at_ms, of_ms));
+    }
+
+    let at_ms = at_ms / 1_000 * 1_000;
+    let sounded = mesh::Sounded {
+      seat: line.seat,
+      line: line.message,
+      at_ms,
+      of_ms,
+    };
+
+    mesh::sounded(receiver, room, sounded);
+  }
+}
+
 /// The line heard by the talk until it ends or `stopped` says otherwise.
 pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stopped: watch::Receiver<bool>) {
   let speech = tokio::select! {
@@ -157,7 +211,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   };
   let Some(speech) = speech else { return };
   let spoken = spoken_words(receiver, line).await;
-  let mut samples = decoded(room, speech);
+  let (mut samples, failed) = decoded(room, speech);
   let mut held: Vec<i16> = Vec::new();
   // The line's first moments as they went out, to be said again where it has to give way.
   let mut opening: Vec<i16> = Vec::new();
@@ -166,9 +220,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   let mut volume = Volume::default();
   let mut since = None;
   let mut due = Instant::now();
-  let mut rate = 0;
-  // The samples of the line that have come.
-  let mut received = 0;
+  let mut heard = Progress::default();
   // How much must stand before the next frame goes out, never less than that frame.
   let mut gather = policy().gather_first_ms;
 
@@ -181,11 +233,11 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
     }
 
     // What has come meanwhile, and whether there is no more to come.
-    let mut ended = loop {
+    heard.ended = loop {
       match samples.try_recv() {
         Ok((came_rate, mut more)) => {
-          rate = came_rate;
-          received += more.len();
+          heard.rate = came_rate;
+          heard.received += more.len();
           held.append(&mut more);
         }
         Err(why) => break why == TryRecvError::Disconnected,
@@ -193,11 +245,12 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
     };
 
     // The sound being made has run out, so a little is gathered again rather than sent in scraps.
-    if since.is_some() && held.len() < span(rate, policy().frame_ms) {
+    if since.is_some() && held.len() < span(heard.rate, policy().frame_ms) {
       gather = policy().gather_again_ms;
     }
 
-    while !ended && (rate == 0 || held.len() < span(rate, gather.max(policy().frame_ms))) {
+    while !heard.ended && (heard.rate == 0 || held.len() < span(heard.rate, gather.max(policy().frame_ms)))
+    {
       let came = tokio::select! {
         came = samples.recv() => came,
         _ = stopped.changed() => break 'line,
@@ -205,11 +258,11 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
 
       match came {
         Some((came_rate, mut more)) => {
-          rate = came_rate;
-          received += more.len();
+          heard.rate = came_rate;
+          heard.received += more.len();
           held.append(&mut more);
         }
-        None => ended = true,
+        None => heard.ended = true,
       }
     }
 
@@ -240,7 +293,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
     }
 
     let speaks = turns::person_speaks(receiver, room);
-    let opens = !gave_way && opening.len() < span(rate, policy().yield_ms);
+    let opens = !gave_way && opening.len() < span(heard.rate, policy().yield_ms);
 
     // Nobody was heard as it began, and a person is told of only after they began: their speech met its start.
     if opens && speaks && since.is_some() {
@@ -252,12 +305,13 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       volume = Volume::default();
       turns::made_way(receiver, room);
       sound::purge(receiver, room, line.seat);
-      tell(receiver, room, line, false);
+      tell(receiver, room, line, false, heard.reach(&failed), Some(false));
       mesh::gave_way(receiver, room, line.seat, line.message);
+      (heard.sent, heard.told) = (0, None);
       continue;
     }
 
-    let size = span(rate, policy().frame_ms).min(held.len());
+    let size = span(heard.rate, policy().frame_ms).min(held.len());
     let mut sent: Vec<i16> = held.drain(..size).collect();
     let now = now_ms();
 
@@ -274,9 +328,11 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       turns::sounding(receiver, room, now);
 
       keep_time(receiver, room, line, now, gave_way).await;
-      tell(receiver, room, line, true);
-      mesh::sounding(receiver, room, line.seat, line.message, &spoken, true);
+      mesh::sounding(receiver, room, line.seat, line.message, &spoken);
     }
+
+    heard.tell(receiver, room, line, &failed);
+    heard.sent += size;
 
     receiver.group_talks().with(room, |group| {
       group.echoes.line(
@@ -286,23 +342,26 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
         since.unwrap_or(now),
         now + policy().frame_ms as i64,
       );
-      group.air.sent((size * 1000 / rate as usize) as i64);
+      group.air.sent(lasts(size, heard.rate) as i64);
 
-      if ended {
-        group.air.whole(received as u64 * 1_000 / u64::from(rate));
+      if heard.ended {
+        group.air.whole(lasts(heard.received, heard.rate));
       }
     });
-    sound::spread(receiver, room, line.seat, rate, &bytes, false);
+    sound::spread(receiver, room, line.seat, heard.rate, &bytes, false);
     due += receiver.sound_pace();
   }
 
+  // Said to its end: all its sound came and all of it went out.
+  let whole = heard.ended && held.is_empty() && !failed.load(Ordering::SeqCst);
+
   if since.is_some() {
-    tell(receiver, room, line, false);
+    tell(receiver, room, line, false, heard.reach(&failed), Some(whole));
   }
 
   // The other servers hold a line that gave way as playing until they are told it is over.
   if since.is_some() || gave_way {
-    mesh::sounding(receiver, room, line.seat, line.message, "", false);
+    mesh::silenced(receiver, room, line.seat, line.message, whole);
   }
 }
 
@@ -311,7 +370,7 @@ pub async fn speech_length(receiver: &Receiver, room: i64, message: i64) -> Opti
   let engine = receiver.units().speech_engine().await?;
   let speeches = engine.of_line(room, message, SPEECH).await.ok()?;
   let done = speeches.iter().find(|speech| speech.state == "done")?;
-  let mut samples = decoded(room, engine.sound_coming(done.id).await.ok()?);
+  let (mut samples, _) = decoded(room, engine.sound_coming(done.id).await.ok()?);
   let (mut count, mut rate) = (0, 0);
 
   while let Some((came_rate, came)) = samples.recv().await {
@@ -322,9 +381,16 @@ pub async fn speech_length(receiver: &Receiver, room: i64, message: i64) -> Opti
   (rate > 0).then(|| count * 1_000 / u64::from(rate))
 }
 
-// The seats here told whose sound starts or stops.
-fn tell(receiver: &Receiver, room: i64, line: &Line, on: bool) {
-  sound::tell(receiver, room, &json!({ "seat": line.seat, "messageId": line.message, "on": on }));
+// The seats here told whose sound starts, goes on or stops, and how far it has.
+fn tell(
+  receiver: &Receiver,
+  room: i64,
+  line: &Line,
+  on: bool,
+  reach: (u64, Option<u64>),
+  whole: Option<bool>,
+) {
+  sound::tell(receiver, room, &sound::line_note(line.seat, Some(line.message), on, Some(reach), whole));
 }
 
 // What the voice says of the line, which a microphone hears.

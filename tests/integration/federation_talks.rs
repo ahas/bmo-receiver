@@ -31,7 +31,8 @@ use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, StandInChat, endless_wav, owned_by, registration, unrun, woken,
 };
-use crate::integration::group_sound::words_of;
+use crate::integration::group_reach::until_over;
+use crate::integration::group_sound::{next, words_of};
 use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
@@ -477,6 +478,7 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
     wants: false,
     playing: false,
     used: None,
+    sounded: None,
   };
 
   // A server from before seats were deafened says nothing of it.
@@ -553,12 +555,44 @@ async fn a_server_outside_the_room_a_used_ticket_and_a_private_address_are_refus
 // Whether the next line told to `ear` starts or stops.
 pub(super) async fn noted(ear: &Listener) -> bool {
   loop {
-    let next = tokio::time::timeout(Duration::from_secs(20), ear.next()).await.expect("a note");
-
-    if let Some(Out::Note(note)) = next {
+    if let Out::Note(note) = next(ear).await {
       return serde_json::from_str::<Value>(&note).unwrap()["on"].as_bool().unwrap();
     }
   }
+}
+
+#[tokio::test]
+async fn how_far_a_line_has_sounded_reaches_the_other_servers_under_their_own_numbers() {
+  let [ann, bea, _cal] = three().await;
+  let ear = bea.ear();
+  let words = "The library opens again on Monday.";
+
+  // Ten seconds of speech, long enough for the state that carries its place to be told.
+  ann.on.standing.voice.samples.store(240_000, Ordering::Relaxed);
+  let asker = json!({ "room": ann.room, "agentName": AGENT, "session": format!("{AGENT}@live-{}", ann.room),
+    "by": format!("chat:{}", ann.room) });
+  let body = json!({ "asker": asker, "tool": "speak", "input": { "text": words } });
+  let (status, answer) = post(&ann.on, "/sends", body).await;
+
+  assert_eq!((status, &answer["refusal"]), (StatusCode::OK, &Value::Null), "{answer}");
+  ann.on.receiver.sends().done().await;
+  ann.on.delivers().await;
+
+  let mut notes = until_over(&ear).await;
+  let over = notes.pop().unwrap();
+  let first = &notes[0];
+
+  assert!(first["atMs"].is_null(), "{first}");
+  assert!(notes.iter().any(|note| note["ofMs"] == 10_000), "{notes:?}");
+  assert!(notes[1..].iter().all(|note| note["atMs"].as_u64().unwrap() % 1_000 == 0), "{notes:?}");
+  assert!(notes.iter().all(|note| note["seat"] == over["seat"]), "{notes:?}");
+  assert_eq!((&over["ofMs"], &over["whole"]), (&10_000.into(), &true.into()), "{over}");
+
+  let heard = bea.on.receiver.group_talks().state(bea.room).unwrap().seats;
+  let own = heard.iter().any(|seat| u64::from(seat.id) == over["seat"].as_u64().unwrap());
+
+  assert!(!own, "it is another server's seat");
+  assert!(over["messageId"].is_i64(), "{over}");
 }
 
 #[tokio::test]
@@ -884,6 +918,7 @@ async fn another_server_s_words_are_taken_for_its_own_people_alone() {
     wants: false,
     playing: false,
     used: None,
+    sounded: None,
   };
 
   mesh::noted(&second.on.receiver, second.room, &third.on.name, forged).await;
