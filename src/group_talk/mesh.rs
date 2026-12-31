@@ -2,6 +2,10 @@
 //! every two of them connected, none above the others. Each tells the rest of its own seats alone, and the
 //! connected server whose name comes first says who answers and whose supervisor speaks next.
 
+mod road;
+
+pub use road::Step;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,7 +21,7 @@ use receiver_policy::fill_marks;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use super::sound::{self, Listener, Out, Paced};
+use super::sound::{self, Listener, Out, Paced, Piece};
 use super::{Group, words};
 use crate::chat::live;
 use crate::federation::keys::drawn;
@@ -103,6 +107,13 @@ pub enum Note {
     /// The sender's line sounding now; none from a server that tells no place.
     #[serde(default)]
     sounded: Option<Sounded>,
+    /// Whether the sender takes sound over UDP, and so may be told `Udp`.
+    #[serde(default)]
+    udp: bool,
+  },
+  /// Of the connection over UDP, told only to a server that says it takes one.
+  Udp {
+    word: Step,
   },
   Turn {
     line: LineName,
@@ -153,6 +164,7 @@ struct Link {
   ticket: String,
   signing: PublicKey,
   sealing: SealingKey,
+  way: road::Way,
 }
 
 #[derive(Default)]
@@ -341,7 +353,7 @@ impl Mesh {
   }
 
   // The state last told, told again where the voiced seats are no longer those it names.
-  fn marked(&mut self, now: Vec<u32>) {
+  pub(super) fn marked(&mut self, now: Vec<u32>) {
     let Some((note @ Note::State { .. }, at)) = &mut self.told else { return };
     let Note::State {
       voiced, sounded, ..
@@ -367,8 +379,71 @@ impl Mesh {
     self.peers.values().any(|peer| !peer.hearing.is_empty())
   }
 
-  // Sealed once for every link, its number never given again.
-  fn send(&mut self, seat: u32, millis: u64, plain: &[u8]) {
+  /// The line `from`, a seat here, is heard on at each server its sound reaches over UDP now, each told of a
+  /// line that carries it from now.
+  pub(super) fn roads(&mut self, from: u32, seated: impl Fn(u32) -> bool) -> Vec<(ServerName, usize)> {
+    let mut roads = Vec::new();
+    let mut fresh = Vec::new();
+
+    for (server, link) in &mut self.links {
+      let Some(road) = link.way.road.as_mut().filter(|road| road.takes()) else { continue };
+      let Some((at, new)) = road.lines.of(from, &seated) else { continue };
+
+      if new {
+        fresh.push((server.clone(), road.lines.number(at)));
+      }
+
+      if road.settled(at, new) {
+        roads.push((server.clone(), at));
+      }
+    }
+
+    for (server, line) in fresh {
+      let word = Step::Line { line, seat: from };
+
+      self.note_to(&server, &Note::Udp { word });
+    }
+
+    roads
+  }
+
+  pub(super) fn write(
+    &mut self,
+    roads: &[(ServerName, usize)],
+    source: Option<u64>,
+    length: u64,
+    opus: &Arc<[u8]>,
+  ) {
+    for (server, at) in roads {
+      let road = self.links.get_mut(server).and_then(|link| link.way.road.as_mut());
+
+      if let Some(road) = road {
+        road.send(*at, source, length, opus.clone());
+      }
+    }
+  }
+
+  /// Whether a server is left that takes a frame over its websocket, `roads` taking theirs over UDP.
+  pub(super) fn framed(&self, roads: &[(ServerName, usize)]) -> bool {
+    self.links.keys().any(|server| !roads.iter().any(|(taken, _)| taken == server))
+  }
+
+  /// A frame of this server's `seat` sent over the websocket to every server but those of `roads`.
+  pub(super) fn spread(
+    &mut self,
+    roads: &[(ServerName, usize)],
+    seat: u32,
+    rate: u32,
+    samples: &[u8],
+    millis: u64,
+  ) {
+    let plain = [&rate.to_le_bytes(), samples].concat();
+
+    self.send(seat, millis, &plain, |server| !roads.iter().any(|(taken, _)| taken == server));
+  }
+
+  // Sealed once for every link it goes to, its number never given again.
+  fn send(&mut self, seat: u32, millis: u64, plain: &[u8], to: impl Fn(&ServerName) -> bool) {
     let (Some((room, me)), Some(key)) = (&self.me, &self.key) else { return };
 
     if self.links.is_empty() {
@@ -379,7 +454,7 @@ impl Mesh {
 
     match seal_frame(*room, me, key, self.generation, seat, self.number, plain) {
       Ok(frame) => {
-        for link in self.links.values() {
+        for (_, link) in self.links.iter().filter(|(server, _)| to(server)) {
           link.out.hear(seat, millis, Out::Sound(frame.clone()));
         }
       }
@@ -388,8 +463,16 @@ impl Mesh {
   }
 
   fn note(&mut self, note: &Note) {
+    self.noted_to(note, |_| true);
+  }
+
+  fn note_to(&mut self, server: &ServerName, note: &Note) {
+    self.noted_to(note, |one| one == server);
+  }
+
+  fn noted_to(&mut self, note: &Note, to: impl Fn(&ServerName) -> bool) {
     match serde_json::to_vec(note) {
-      Ok(plain) => self.send(0, 0, &plain),
+      Ok(plain) => self.send(0, 0, &plain, to),
       Err(why) => eprintln!("bmo-receiver: a talk note was not written: {why}"),
     }
   }
@@ -471,6 +554,7 @@ impl Mesh {
       playing: false,
       used: self.used.clone(),
       sounded: None,
+      udp: false,
     });
 
     for link in self.links.values() {
@@ -662,6 +746,7 @@ async fn run(receiver: Receiver, chat: i64, room: RoomId, talk: i64) {
 
     expire(&receiver, chat).await;
     tell(&receiver, chat).await;
+    road::due(&receiver, chat, talk);
     due(&receiver, chat).await;
     tell_copies(&receiver, chat, since - i64::try_from(policy().turn_wait_ms).unwrap_or_default()).await;
     tokio::time::sleep(look).await;
@@ -715,6 +800,7 @@ pub async fn linked(receiver: &Receiver, chat: i64, server: ServerName, ticket: 
     ticket,
     signing,
     sealing,
+    way: road::Way::default(),
   };
   let joined = receiver.group_talks().with(chat, |group| {
     if let Some(before) = group.mesh.links.insert(server.clone(), link) {
@@ -837,7 +923,13 @@ async fn took(
       Err(_) => false,
     },
     Some(Some((seat, plain))) => {
-      receiver.group_talks().with(chat, |group| heard_frame(group, server, seat, &plain));
+      let Some((head, samples)) = plain.split_first_chunk::<4>() else { return true };
+      let piece = Piece::Samples {
+        rate: u32::from_le_bytes(*head),
+        samples,
+      };
+
+      receiver.group_talks().with(chat, |group| heard_frame(group, server, seat, piece));
 
       true
     }
@@ -845,15 +937,17 @@ async fn took(
 }
 
 // A frame of another server's seat, played to this server's listeners alone.
-fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) {
-  let Some((head, samples)) = plain.split_first_chunk::<4>() else { return };
-  let rate = u32::from_le_bytes(*head);
+fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, piece: Piece) {
   let Some(peer) = group.mesh.peers.get_mut(server) else { return };
   let Some(theirs) = peer.seats.iter().find(|one| one.seat == seat && !one.muted) else {
     return;
   };
   let supervisor = theirs.agent.is_some();
-  let Some(millis) = sound::framed(rate, samples) else { return };
+  let lasting = match &piece {
+    Piece::Samples { rate, samples } => sound::framed(*rate, samples),
+    Piece::Opus { opus, .. } => sound::lasting(opus),
+  };
+  let Some(millis) = lasting else { return };
 
   if !supervisor && !peer.paced.entry(seat).or_default().admits(millis) {
     return;
@@ -877,13 +971,13 @@ fn heard_frame(group: &mut Group, server: &ServerName, seat: u32, plain: &[u8]) 
       (alias, &playing.words),
       &playing.words,
       since,
-      now + policy().frame_ms as i64,
+      now + millis as i64,
     );
   }
 
   let voiced = !supervisor && peer.voiced().contains(&seat);
 
-  sound::shared(group, alias, rate, samples, voiced);
+  sound::shared(group, alias, piece, voiced);
 }
 
 // Another server's line among the echoes, under a number none of this room's messages has.
@@ -904,6 +998,7 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
       playing,
       used,
       sounded,
+      udp,
     } => {
       seats.truncate(policy().far_seats_most);
 
@@ -928,9 +1023,13 @@ pub async fn noted(receiver: &Receiver, chat: i64, server: &ServerName, note: No
         if let Some(sounded) = sounded {
           sounded_noted(group, server, sounded);
         }
+        if let Some(link) = group.mesh.links.get_mut(server) {
+          link.way.offered = udp;
+        }
       });
       ends_if_over(receiver, chat);
     }
+    Note::Udp { word } => road::noted(receiver, chat, server, word),
     Note::Turn {
       line,
       earlier,
@@ -1254,6 +1353,12 @@ fn state_noted(
   let came: Vec<String> = people_beside(&seats, &peer.seats);
   let went: Vec<String> = people_beside(&peer.seats, &seats);
 
+  for seat in peer.seats.iter().filter(|one| !seats.iter().any(|now| now.seat == one.seat)) {
+    if let Some(alias) = group.mesh.aliases.get(&(server.clone(), seat.seat)) {
+      group.converters.remove(alias);
+    }
+  }
+
   let seated = |seat: &u32| seats.iter().any(|one| one.seat == *seat);
 
   peer.hearing = hearing.into_iter().filter(seated).collect();
@@ -1512,16 +1617,6 @@ async fn stopped_noted(receiver: &Receiver, chat: i64, (line, by): &(LineName, u
   }
 }
 
-/// Sound of this server's own seat, passed to the other servers.
-pub(super) fn spread(group: &mut Group, seat: u32, rate: u32, samples: &[u8], millis: u64) {
-  if !group.mesh.links.is_empty() {
-    let voiced = sound::own_voiced(group);
-
-    group.mesh.marked(voiced);
-    group.mesh.send(seat, millis, &[&rate.to_le_bytes(), samples].concat());
-  }
-}
-
 /// A part with more to come was the last one of a person here: told to the deciding server.
 pub(super) fn rested(group: &mut Group, seat: u32) {
   let carried = group
@@ -1572,6 +1667,12 @@ async fn expire(receiver: &Receiver, chat: i64) {
 
     for server in gone {
       let Some(peer) = group.mesh.peers.remove(&server) else { continue };
+
+      for seat in &peer.seats {
+        if let Some(alias) = group.mesh.aliases.get(&(server.clone(), seat.seat)) {
+          group.converters.remove(alias);
+        }
+      }
 
       for name in people_beside(&peer.seats, &[]) {
         group.state.events.push(fill_marks(&policy().left, &[("name", &name)]));
@@ -1661,6 +1762,7 @@ async fn tell(receiver: &Receiver, chat: i64) {
       playing,
       used: group.mesh.used.clone(),
       sounded: group.mesh.sounded.clone(),
+      udp: receiver.sound_udp().is_some(),
     };
     let beat = Duration::from_millis(policy().mesh_beat_ms);
 

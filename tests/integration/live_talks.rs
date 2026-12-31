@@ -6,25 +6,34 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
+use axum::body::BodyDataStream;
 use axum::http::{Method, Request, StatusCode};
-use futures_util::FutureExt;
+use axum::response::Response;
+use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
+use tokio::sync::mpsc::{self, unbounded_channel};
 use tower::ServiceExt;
 
 use bmo_receiver::chat::talk_report::{self, Sending};
 use bmo_receiver::chat::{live, talk_lane};
+use bmo_receiver::config::Sound;
 use bmo_receiver::now_ms;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::receiver::speech::KeptLine;
 use bmo_receiver::roads::providers::{self, Carried};
+use bmo_receiver::sound_udp::{Limits, SoundUdp};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::roads::ROADS;
+use receiver_ports::speech::{NewBriefing, SpeechEngine};
 use room_calls::sends::Asker;
 use sea_orm::{ConnectionTrait, TransactionTrait};
 
 use crate::integration::common::helpers::{blocked, traces, until};
-use crate::integration::common::queue::{Front, TOKEN, get, post, put, remove, stood_on};
-use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, StandInChat, registration, stand_in_marks};
+use crate::integration::common::peer::{LOOPBACK, Offering, Peer, sounds};
+use crate::integration::common::queue::{Front, TOKEN, front_of, get, post, put, remove, stood_on};
+use crate::integration::common::units::{
+  AGENT, OWNERS_ACCOUNT, StandInChat, endless_wav, registration, stand_in_marks,
+};
 use crate::integration::common::{Scratch, kept_private_to};
 
 const ROOM: i64 = -600;
@@ -1603,4 +1612,211 @@ async fn a_persons_words_kept_at_once_with_the_agents_stay_theirs_as_the_agents_
       .await,
     [live::TAKEN_BACK]
   );
+}
+
+// The front with its road over UDP on the loopback address, its speech whole at once and said as fast as the
+// test goes, and a talk of `ROOM` with its connection made.
+async fn talking_over_udp() -> (Scratch, Front, Peer) {
+  let (scratch, front) = front().await;
+  let Front {
+    data, mut standing, ..
+  } = front;
+
+  standing.receiver = standing.receiver.clone().sound_paced(Duration::from_millis(1));
+
+  let front = front_of(data, standing);
+  let road = SoundUdp::bind(&Sound::default(), Limits::default(), Some(LOOPBACK)).await.unwrap();
+
+  front.receiver().hold_sound_udp(road);
+  *front.standing.voice.state.lock().unwrap() = "done".to_owned();
+
+  let (status, talk) = opened(&front, ROOM).await;
+
+  assert_eq!((status, talk["stun"].is_array()), (StatusCode::OK, true));
+
+  let offering = Offering::new(1).await;
+  let body = json!({ "account": OWNERS_ACCOUNT, "since": 0, "sdp": offering.offer });
+  let (status, answer) = put(&front, &format!("/rooms/{ROOM}/live-talks/udp"), body).await;
+
+  assert_eq!((status, &answer["udp"]), (StatusCode::OK, &json!("answer")));
+
+  let peer =
+    offering.answered(answer["sdp"].as_str().unwrap(), Some(crate::integration::common::peer::packet(0)));
+
+  (scratch, front, peer)
+}
+
+async fn next<T>(channel: &mut mpsc::Receiver<T>) -> Option<T> {
+  tokio::time::timeout(Duration::from_secs(20), channel.recv())
+    .await
+    .expect("nothing came")
+}
+
+// A line of the room `chat_id` the engine was asked to say.
+async fn briefed(front: &Front, chat_id: i64) -> i64 {
+  let line = NewBriefing {
+    chat_id,
+    kind: "speech".to_owned(),
+    text: "a line".to_owned(),
+    voice_name: "a voice".to_owned(),
+    asked_by: AGENT.to_owned(),
+    plays: false,
+    spoken: None,
+    laughs: None,
+    cries: None,
+    language: None,
+    message_id: None,
+    title: None,
+    emotion: None,
+    key: None,
+    service: None,
+    service_account: None,
+    talk_account: None,
+    talk: None,
+    ahead_of: Vec::new(),
+    alerts: Vec::new(),
+  };
+
+  front.standing.voice.brief(&line).await.unwrap().id
+}
+
+async fn asked(front: &Front, room: i64, account: i64, briefing: i64, from: f64) -> Response {
+  let body = json!({ "account": account, "since": 0, "briefingId": briefing, "from": from });
+  let request = Request::builder()
+    .method(Method::POST)
+    .uri(format!("/rooms/{room}/live-talks/line"))
+    .header("authorization", format!("Bearer {TOKEN}"))
+    .header("content-type", "application/json")
+    .body(Body::from(body.to_string()))
+    .unwrap();
+
+  front.routes.clone().oneshot(request).await.unwrap()
+}
+
+// The next word the line's answer tells, none once it has ended.
+async fn word(body: &mut BodyDataStream) -> Option<Value> {
+  let told = tokio::time::timeout(Duration::from_secs(20), body.next())
+    .await
+    .expect("a word in time")?;
+
+  Some(serde_json::from_slice(&told.unwrap()).unwrap())
+}
+
+// The line's answer once the listener's connection stands, with its first word.
+async fn sent_line(front: &Front, line: i64, from: f64) -> (BodyDataStream, Value) {
+  for _ in 0..500 {
+    let mut body = asked(front, ROOM, OWNERS_ACCOUNT, line, from).await.into_body().into_data_stream();
+    let first = word(&mut body).await.unwrap();
+
+    if first != json!({ "lost": true }) {
+      return (body, first);
+    }
+
+    tokio::time::sleep(Duration::from_millis(20)).await;
+  }
+
+  panic!("the listener never connected");
+}
+
+// A WAV at 24 kHz of half a second of silence and then `tone` samples of a square wave.
+fn silence_then_tone(tone: usize) -> Vec<u8> {
+  let mut wav = endless_wav(0);
+
+  wav.extend([0; 24_000]);
+  wav.extend((0..tone).flat_map(|at| if at % 48 < 24 { 8000_i16 } else { -8000 }.to_le_bytes()));
+  wav
+}
+
+#[tokio::test]
+async fn a_talks_line_is_sent_over_udp_from_the_second_asked() {
+  let (_scratch, front, mut peer) = talking_over_udp().await;
+  let line = briefed(&front, ROOM).await;
+  let (pieces, chunks) = unbounded_channel();
+
+  pieces.send(Ok(silence_then_tone(4_800))).unwrap();
+  drop(pieces);
+  *front.standing.voice.coming.lock().unwrap() = Some(chunks);
+
+  let (mut body, first) = sent_line(&front, line, 0.5).await;
+  let began = first["began"].as_u64().unwrap() as u32;
+  let ended = word(&mut body).await.unwrap()["ended"].as_u64().unwrap() as u32;
+
+  assert_eq!(word(&mut body).await, None);
+  // A fifth of a second of tone, the silence before it left out.
+  assert_eq!(ended.wrapping_sub(began), 9_600);
+
+  let (number, packet) = next(&mut peer.heard).await.unwrap();
+
+  assert_eq!((number, sounds(&packet)), (0, true));
+  assert_eq!(peer.times.recv().await, Some(began));
+}
+
+#[tokio::test]
+async fn a_line_stops_as_its_request_or_a_later_line_ends_it_and_is_lost_with_its_listener() {
+  let (_scratch, front, mut peer) = talking_over_udp().await;
+  let line = briefed(&front, ROOM).await;
+
+  *front.standing.voice.state.lock().unwrap() = "speaking".to_owned();
+  front.standing.voice.grows.store(1 << 30, Ordering::SeqCst);
+
+  // A speech still being made, a quarter of a second of it so far.
+  let speech = || {
+    let (pieces, chunks) = unbounded_channel();
+
+    pieces.send(Ok(silence_then_tone(6_000))).unwrap();
+    *front.standing.voice.coming.lock().unwrap() = Some(chunks);
+    pieces
+  };
+  let pieces = speech();
+  let (body, first) = sent_line(&front, line, 0.5).await;
+
+  assert!(first["began"].is_u64(), "{first}");
+  next(&mut peer.heard).await.unwrap();
+  drop(body);
+  until("the speech was let go", || {
+    let _ = pieces.send(Ok(vec![0; 480]));
+
+    pieces.is_closed()
+  })
+  .await;
+
+  let _pieces = speech();
+  let (mut older, _) = sent_line(&front, line, 0.5).await;
+  let pieces = speech();
+  let (mut body, first) = sent_line(&front, line, 0.5).await;
+
+  assert!(first["began"].is_u64(), "{first}");
+  // A later line stops the one before it, which is told nothing more.
+  assert_eq!(word(&mut older).await, None);
+
+  // The peer is gone without a word, and the speech goes on past the moment its silence is taken for that.
+  drop(peer);
+  pieces.send(Ok(vec![1; 48_000 * 10])).unwrap();
+  assert_eq!(word(&mut body).await, Some(json!({ "lost": true })));
+}
+
+#[tokio::test]
+async fn another_accounts_talk_and_another_rooms_line_are_refused() {
+  let (_scratch, front, _peer) = talking_over_udp().await;
+  let ours = briefed(&front, ROOM).await;
+  let theirs = briefed(&front, OTHER).await;
+  let refused = async |account: i64, line: i64, from: f64| {
+    let answer = asked(&front, ROOM, account, line, from).await;
+    let status = answer.status();
+    let body = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+
+    (status, serde_json::from_slice::<Value>(&body).unwrap()["code"].clone())
+  };
+
+  assert_eq!(refused(OWNERS_ACCOUNT + 1, ours, 0.0).await, (StatusCode::NOT_FOUND, json!("no-talk")));
+  assert_eq!(refused(OWNERS_ACCOUNT, theirs, 0.0).await, (StatusCode::NOT_FOUND, json!("no-line")));
+  assert_eq!(
+    refused(OWNERS_ACCOUNT, ours, -1.0).await,
+    (StatusCode::BAD_REQUEST, json!("bad-request"))
+  );
+
+  let other = json!({ "account": OWNERS_ACCOUNT + 1, "since": 0, "sdp": "v=0" });
+  let (status, _) = put(&front, &format!("/rooms/{ROOM}/live-talks/udp"), other).await;
+
+  assert_eq!(status, StatusCode::NOT_FOUND);
 }

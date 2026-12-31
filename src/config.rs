@@ -3,6 +3,7 @@
 //! and each unit it calls with that unit's base address and token. Nothing a deployment chooses stands in the code.
 
 use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -129,6 +130,40 @@ pub struct Config {
   /// Where other servers reach this one for a federated room; without it none is joined.
   #[serde(default)]
   pub federation: Option<crate::federation::Settings>,
+  /// A talk's sound over UDP (docs/boundary-api.md, 「Configuration」): with no section it asks no STUN server.
+  #[serde(default)]
+  pub sound: Sound,
+}
+
+/// The sound section of the configuration.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Sound {
+  /// The STUN servers, `host:port` each, parted by commas.
+  pub stun: String,
+  /// The UDP port every connection is carried on; 0 takes any free one.
+  pub port: u16,
+  /// The public address a router forwards `port` from.
+  pub address: Option<Ipv4Addr>,
+}
+
+impl Sound {
+  pub fn stun_servers(&self) -> impl Iterator<Item = &str> {
+    self.stun.split(',').map(str::trim).filter(|server| !server.is_empty())
+  }
+
+  fn check(&self) -> Result<(), String> {
+    for server in self.stun_servers() {
+      let named = reqwest::Url::parse(&format!("stun://{server}"))
+        .is_ok_and(|url| url.authority() == server && url.port().is_some_and(|port| port != 0));
+
+      if !named {
+        return Err(format!("sound.stun: {server} is not a host and a port"));
+      }
+    }
+
+    Ok(())
+  }
 }
 
 /// The model gateway's section of the configuration.
@@ -174,6 +209,7 @@ impl Config {
     config
       .server_name()
       .map_err(|why| format!("{}: federation.address: {why}", path.display()))?;
+    config.sound.check().map_err(|why| format!("{}: {why}", path.display()))?;
 
     Ok(config)
   }

@@ -58,6 +58,8 @@ pub struct LiveLane {
   pub hearing_wait_ms: u64,
   /// The pause a talk's listener leaves between two of the agent's lines that would otherwise touch.
   pub between_lines_ms: u64,
+  /// How much of a line sent over a talk's UDP connection is gathered before its first frame goes out.
+  pub line_gather_ms: u64,
   /// The line under a part said to its end that finds lines held unsounded, `{lines}` them.
   pub held: String,
   /// One held line as `held` names it, `{message}` and `{words}`.
@@ -462,6 +464,11 @@ pub struct GroupLane {
   pub judge: String,
   pub frame_ms: u64,
   pub frame_most_ms: u64,
+  pub late_ms: u64,
+  pub made_look_ms: u64,
+  pub udp_heard_ms: u64,
+  pub udp_beat_ms: u64,
+  pub udp_again_ms: u64,
   /// How much of a supervisor's line is gathered before its first frame goes out, and before the next one once
   /// the sound being made has run out.
   pub gather_first_ms: u64,

@@ -435,38 +435,6 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
       "/rooms/{roomId}/word-files",
       persons_words(taking_files(post(accounts::word_files))),
     ),
-    ("POST", "/rooms/{roomId}/live-talks", persons_words(post(live_talks::open))),
-    ("PUT", "/rooms/{roomId}/live-talks", persons_words(put(live_talks::renew))),
-    ("GET", "/live-talks", get(live_talks::standing)),
-    ("DELETE", "/rooms/{roomId}/live-talks", persons_words(delete(live_talks::close))),
-    (
-      "POST",
-      "/rooms/{roomId}/live-parts",
-      persons_words(taking_files(post(live_talks::part))),
-    ),
-    ("PUT", "/rooms/{roomId}/live-parts/{messageId}/claim", put(live_talks::claim)),
-    (
-      "POST",
-      "/rooms/{roomId}/live-sounds",
-      persons_words(taking_files(post(live_talks::sound))),
-    ),
-    (
-      "PUT",
-      "/rooms/{roomId}/live-sounds/{messageId}/spoken",
-      persons_words(put(live_talks::restore)),
-    ),
-    ("PUT", "/rooms/{roomId}/live-hearing", persons_words(put(live_talks::hearing))),
-    ("POST", "/rooms/{roomId}/live-rests", persons_words(post(live_talks::rest))),
-    (
-      "PUT",
-      "/rooms/{roomId}/live-lines/{messageId}/sounded",
-      persons_words(put(live_talks::sounded)),
-    ),
-    (
-      "PUT",
-      "/rooms/{roomId}/live-lines/{messageId}/voice-faults",
-      persons_words(put(live_talks::voice_fault)),
-    ),
     ("GET", "/rooms/{roomId}/group-talks", persons_words(get(group_talks::state))),
     ("POST", "/rooms/{roomId}/group-talks", persons_words(post(group_talks::start))),
     (
@@ -602,8 +570,48 @@ fn table() -> Vec<(String, String, MethodRouter<Served>)> {
     ("POST", "/messenger-changed", post(messenger_changed)),
   ]
   .into_iter()
+  .chain(live_talk_routes())
   .map(|(method, path, router)| (method.to_owned(), path.to_owned(), router))
   .collect()
+}
+
+fn live_talk_routes() -> Vec<(&'static str, &'static str, MethodRouter<Served>)> {
+  vec![
+    ("POST", "/rooms/{roomId}/live-talks", persons_words(post(live_talks::open))),
+    ("PUT", "/rooms/{roomId}/live-talks", persons_words(put(live_talks::renew))),
+    ("PUT", "/rooms/{roomId}/live-talks/udp", persons_words(put(live_talks::udp))),
+    ("POST", "/rooms/{roomId}/live-talks/line", persons_words(post(live_talks::line))),
+    ("GET", "/live-talks", get(live_talks::standing)),
+    ("DELETE", "/rooms/{roomId}/live-talks", persons_words(delete(live_talks::close))),
+    (
+      "POST",
+      "/rooms/{roomId}/live-parts",
+      persons_words(taking_files(post(live_talks::part))),
+    ),
+    ("PUT", "/rooms/{roomId}/live-parts/{messageId}/claim", put(live_talks::claim)),
+    (
+      "POST",
+      "/rooms/{roomId}/live-sounds",
+      persons_words(taking_files(post(live_talks::sound))),
+    ),
+    (
+      "PUT",
+      "/rooms/{roomId}/live-sounds/{messageId}/spoken",
+      persons_words(put(live_talks::restore)),
+    ),
+    ("PUT", "/rooms/{roomId}/live-hearing", persons_words(put(live_talks::hearing))),
+    ("POST", "/rooms/{roomId}/live-rests", persons_words(post(live_talks::rest))),
+    (
+      "PUT",
+      "/rooms/{roomId}/live-lines/{messageId}/sounded",
+      persons_words(put(live_talks::sounded)),
+    ),
+    (
+      "PUT",
+      "/rooms/{roomId}/live-lines/{messageId}/voice-faults",
+      persons_words(put(live_talks::voice_fault)),
+    ),
+  ]
 }
 
 /// Every route the receiver answers, one method and path to a name: its own table, the chat services' hand-overs

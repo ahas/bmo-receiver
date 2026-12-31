@@ -135,72 +135,7 @@ pub(super) fn add(document: &mut Document) {
       "failed"
     ]
   );
-  add!(
-    document,
-    "POST",
-    "/rooms/{roomId}/live-talks",
-    "openLiveTalk",
-    "Sends",
-    "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows, the names its hearing is to be told of and betweenLinesMs, the pause its listener leaves between two of the agent's lines that would otherwise touch.",
-    vec![path_parameter("roomId")],
-    Some(document.generator.subschema_for::<Value>()),
-    vec![(200, json_answer::<Value>(&mut document.generator))],
-    vec![
-      "unauthorized",
-      "forbidden",
-      "bad-request",
-      "no-route",
-      "not-own-room",
-      "room-archived",
-      "private-room",
-      "upstream-failed",
-      "failed"
-    ]
-  );
-  add!(
-    document,
-    "PUT",
-    "/rooms/{roomId}/live-talks",
-    "renewLiveTalk",
-    "Sends",
-    "The account's live talk switched on at since said to be sending sound still, its body account and since.",
-    vec![path_parameter("roomId")],
-    Some(document.generator.subschema_for::<Value>()),
-    vec![(200, json_answer::<Value>(&mut document.generator))],
-    vec![
-      "unauthorized",
-      "forbidden",
-      "bad-request",
-      "no-talk",
-      "private-room",
-      "upstream-failed",
-      "failed"
-    ]
-  );
-  add!(
-    document,
-    "GET",
-    "/live-talks",
-    "liveTalks",
-    "Sends",
-    "How many rooms a live talk stands in, as rooms.",
-    vec![],
-    None,
-    vec![(200, json_answer::<Value>(&mut document.generator))],
-    vec!["unauthorized", "failed"]
-  );
-  add!(
-    document,
-    "DELETE",
-    "/rooms/{roomId}/live-talks",
-    "closeLiveTalk",
-    "Sends",
-    "The account's live talk switched on at since let go, its body account and since.",
-    vec![path_parameter("roomId")],
-    Some(document.generator.subschema_for::<Value>()),
-    vec![(200, json_answer::<Value>(&mut document.generator))],
-    vec!["unauthorized", "forbidden", "bad-request", "private-room", "upstream-failed", "failed"]
-  );
+  live_talks(document);
   add!(
     document,
     "GET",
@@ -967,5 +902,115 @@ fn guest_sound(document: &mut Document) {
       "not-own-seat",
       "no-talk"
     ]
+  );
+}
+
+fn live_talks(document: &mut Document) {
+  add!(
+    document,
+    "POST",
+    "/rooms/{roomId}/live-talks",
+    "openLiveTalk",
+    "Sends",
+    "A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows, the names its hearing is to be told of and betweenLinesMs, the pause its listener leaves between two of the agent's lines that would otherwise touch, and stun, the servers a browser asks its address of, where the talk's voice can go over UDP.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-route",
+      "not-own-room",
+      "room-archived",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "PUT",
+    "/rooms/{roomId}/live-talks",
+    "renewLiveTalk",
+    "Sends",
+    "The account's live talk switched on at since said to be sending sound still, its body account and since.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-talk",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "PUT",
+    "/rooms/{roomId}/live-talks/udp",
+    "connectLiveTalk",
+    "Sends",
+    "The offer of a connection over UDP the agent's voice goes to the account's live talk over, its body account, since and sdp, answered udp answer with its sdp, or udp none where none stands.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-talk",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "POST",
+    "/rooms/{roomId}/live-talks/line",
+    "sayLiveTalkLine",
+    "Sends",
+    "A line of the room sent over the talk's connection from its from-th second while the answer stays open, its body account, since, briefingId and from, told as it goes by one JSON object a line: began and ended, the RTP times of its first sample and of the one past its last, or lost.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, Some(json!({ "application/x-ndjson": { "schema": { "type": "string" } } })))],
+    vec![
+      "unauthorized",
+      "forbidden",
+      "bad-request",
+      "no-talk",
+      "no-line",
+      "private-room",
+      "upstream-failed",
+      "failed"
+    ]
+  );
+  add!(
+    document,
+    "GET",
+    "/live-talks",
+    "liveTalks",
+    "Sends",
+    "How many rooms a live talk stands in, as rooms.",
+    vec![],
+    None,
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "failed"]
+  );
+  add!(
+    document,
+    "DELETE",
+    "/rooms/{roomId}/live-talks",
+    "closeLiveTalk",
+    "Sends",
+    "The account's live talk switched on at since let go, its body account and since.",
+    vec![path_parameter("roomId")],
+    Some(document.generator.subschema_for::<Value>()),
+    vec![(200, json_answer::<Value>(&mut document.generator))],
+    vec!["unauthorized", "forbidden", "bad-request", "private-room", "upstream-failed", "failed"]
   );
 }

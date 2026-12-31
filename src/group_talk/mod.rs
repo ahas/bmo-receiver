@@ -2,6 +2,7 @@
 //! seat only its own account changes, kept across a restart until no person sits in it.
 
 pub mod addressed;
+pub(crate) mod codec;
 pub mod decode;
 mod echo;
 pub mod invites;
@@ -13,7 +14,8 @@ pub mod outside;
 pub mod sound;
 mod told;
 pub mod turns;
-mod voice;
+pub mod udp;
+pub(crate) mod voice;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -184,6 +186,9 @@ struct Group {
   frames: HashMap<u32, u32>,
   // This server's seats whose latest frame was marked as carrying a voice.
   voiced: BTreeSet<u32>,
+  // Each seat's ear over UDP, and each speaker's sound turned between its two shapes.
+  udp: HashMap<u32, udp::Ear>,
+  converters: HashMap<u32, codec::Converter>,
   air: turns::Air,
   echoes: echo::Echoes,
   // What each person's seat here is saying now.
@@ -205,6 +210,8 @@ impl Group {
       listeners: HashMap::new(),
       frames: HashMap::new(),
       voiced: BTreeSet::new(),
+      udp: HashMap::new(),
+      converters: HashMap::new(),
       air: turns::Air::default(),
       echoes: echo::Echoes::default(),
       saying: BTreeMap::new(),
@@ -1010,6 +1017,9 @@ async fn emptied(receiver: &Receiver, room: i64, seat: u32) -> Result<(), Refuse
       group.state.events.push(line);
       sound::hush(group, seat);
     }
+
+    group.udp.remove(&seat);
+    group.converters.remove(&seat);
 
     let account = group.state.seat(seat).and_then(|seat| seat.account);
     let mut gone = Vec::new();

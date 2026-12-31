@@ -15,6 +15,10 @@ use crate::integration::common::Scratch;
 
 // A configuration whose data root is `data`, with `extra` after its units.
 fn configured(data: &Path, extra: &str) -> Config {
+  read(data, extra).unwrap()
+}
+
+fn read(data: &Path, extra: &str) -> Result<Config, String> {
   let quoted = |text: &str| serde_json::json!(text).to_string();
   let mut lines = vec![
     format!("listen = {}", quoted("[::1]:9")),
@@ -38,7 +42,7 @@ fn configured(data: &Path, extra: &str) -> Config {
 
   std::fs::write(&at, lines.join("\n")).unwrap();
 
-  Config::read(&at).unwrap()
+  Config::read(&at)
 }
 
 #[test]
@@ -387,4 +391,23 @@ fn the_federation_address_names_the_server_and_an_empty_one_turns_it_off() {
   assert_eq!(named(""), None);
   assert_eq!(named("https://console.example/bmo/").as_deref(), Some("console.example/bmo"));
   assert_eq!(named("http://console.example:8080/").as_deref(), Some("console.example:8080"));
+}
+
+#[test]
+fn with_no_sound_section_no_stun_server_is_asked_and_one_that_is_no_address_is_refused() {
+  let data = tempfile::tempdir().unwrap();
+  let stun = |named: &str| format!("[sound]\nstun = \"{named}\"");
+
+  assert_eq!(configured(data.path(), "").sound.stun_servers().count(), 0);
+  let named = configured(data.path(), &stun("stun.example.net:3478, [::1]:3478"));
+  assert_eq!(named.sound.stun_servers().count(), 2);
+
+  for wrong in ["stun.example.net", "stun.example.net:0", "stun.example.net:3478/x", "http://stun:1"] {
+    assert!(read(data.path(), &stun(wrong)).is_err(), "{wrong}");
+  }
+
+  // The socket is IPv4's, so no other address could be offered.
+  for wrong in ["somewhere", "::1"] {
+    assert!(read(data.path(), &format!("[sound]\naddress = \"{wrong}\"")).is_err(), "{wrong}");
+  }
 }

@@ -3,13 +3,18 @@
 //! speaker saved as theirs.
 
 use std::collections::HashSet;
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 
+use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::{IntoResponse, Response};
 use bmo_chat_client::ChatFileKind;
+use receiver_ports::http::PortFailure;
 use receiver_ports::speech::Speaker;
 use room_calls::sends::{Asker, HeldAct, TalkReportKind};
 use sea_orm::DatabaseConnection;
@@ -28,7 +33,7 @@ use crate::chat::lane::Lane;
 use crate::chat::prompt;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, Kind, Trace, pause};
-use crate::chat::{handed, live, talk_floor, talk_lane, talk_times, unsure, voices};
+use crate::chat::{handed, live, live_sound, talk_floor, talk_lane, talk_times, unsure, voices};
 use crate::group_talk;
 use crate::group_talk::meant;
 use crate::listings::Asked;
@@ -147,6 +152,11 @@ pub async fn open(State(served): State<Served>, writable: WritableRoom) -> Answe
     "kept": kept,
     "betweenLinesMs": CHAT_ROUND.live_lane.between_lines_ms,
   });
+  let mut answer = answer;
+
+  if let Some(road) = receiver.sound_udp() {
+    answer["stun"] = json!(road.stun());
+  }
 
   answered(with_lately_said(answer, receiver.db(), &opened).await)
 }
@@ -212,6 +222,73 @@ pub async fn renew(State(served): State<Served>, writable: WritableRoom) -> Answ
   }
 
   answered(json!({}))
+}
+
+#[derive(Deserialize)]
+struct Offered {
+  sdp: String,
+}
+
+/// `PUT /rooms/{roomId}/live-talks/udp`: `account`, `since` and `sdp`, the offer of a connection the agent's voice
+/// goes to the talk's listener over, answered `udp` `answer` with its `sdp`, or `none` where none stands.
+pub async fn udp(State(served): State<Served>, writable: WritableRoom) -> Answered {
+  let (account, Own { since, .. }) = own_talk(&writable)?;
+  let Offered { sdp } = read::<Offered>(writable.writer.body())?;
+  let (receiver, room) = (&*served.receiver, writable.room);
+  let (talk, _) = receiver.live_talks().sound_of(room, since, account).ok_or_else(no_talk)?;
+  let Some((answer, road)) = live_sound::accept(receiver, &talk.key, &sdp).await else {
+    return answered(json!({ "udp": "none" }));
+  };
+
+  if !receiver.live_talks().hold_sound(room, since, account, road) {
+    return Err(no_talk());
+  }
+
+  answered(json!({ "udp": "answer", "sdp": answer }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LineAsked {
+  briefing_id: i64,
+  // The seconds of the line its listener has heard already.
+  #[serde(default)]
+  from: f64,
+}
+
+/// `POST /rooms/{roomId}/live-talks/line`: `account`, `since`, `briefingId` and `from?`, a line of the room sent over the
+/// talk's connection while the answer stays open (`crate::chat::live_sound`).
+pub async fn line(State(served): State<Served>, writable: WritableRoom) -> Result<Response, Refusal> {
+  let (account, Own { since, .. }) = own_talk(&writable)?;
+  let LineAsked { briefing_id, from } = read::<LineAsked>(writable.writer.body())?;
+  let receiver: Receiver = (*served.receiver).clone();
+  let room = writable.room;
+  let (_, road) = receiver.live_talks().sound_of(room, since, account).ok_or_else(no_talk)?;
+
+  if from < 0.0 {
+    return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "from is not before the line's start"));
+  }
+
+  let unread = |why: &str| refused(StatusCode::BAD_GATEWAY, "upstream-failed", why);
+  let Some(engine) = receiver.units().speech_engine().await else {
+    return Err(unread("No speech engine stands to say the line"));
+  };
+  let no_line = || refused(StatusCode::NOT_FOUND, "no-line", "This room has no such line");
+  let standing = engine.briefing(briefing_id).await.map_err(|why| match why {
+    PortFailure::Answered { status: 404, .. } => no_line(),
+    why => unread(&why.to_string()),
+  })?;
+
+  if standing.chat_id != room {
+    return Err(no_line());
+  }
+
+  let told = live_sound::send(receiver, room, road, briefing_id, from);
+  let body = futures_util::stream::unfold(told, |mut told| async move {
+    told.recv().await.map(|line| (Ok::<_, Infallible>(line), told))
+  });
+
+  Ok(([(CONTENT_TYPE, "application/x-ndjson")], Body::from_stream(body)).into_response())
 }
 
 /// `GET /live-talks`: `rooms`, how many rooms a live talk stands in.

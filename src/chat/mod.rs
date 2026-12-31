@@ -27,6 +27,7 @@ pub mod health;
 pub mod instructions;
 pub mod lane;
 pub mod live;
+pub mod live_sound;
 pub mod loops;
 pub mod mid_round;
 pub mod notices;

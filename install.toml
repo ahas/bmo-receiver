@@ -39,6 +39,12 @@ what = "The language the rooms are spoken in, as a language code such as en or k
 file = "install/inputs/receiver.language"
 default = "en"
 
+[[input]]
+name = "receiver.stun"
+what = "The STUN servers a talk asks for the address the internet sees this machine at, as host:port parted by commas; the public servers of the default learn that address and hear no sound. Empty, sound goes over UDP inside the home network alone."
+file = "install/inputs/receiver.stun"
+default = "stun.cloudflare.com:3478,stun.l.google.com:19302"
+
 [[database]]
 name = "bmo_receiver"
 
@@ -87,6 +93,9 @@ base = "http://127.0.0.1:{{port.agency.gateway}}"
 
 [federation]
 address = "{{input.web.public-address}}"
+
+[sound]
+stun = "{{input.receiver.stun}}"
 
 [roads]
 '''

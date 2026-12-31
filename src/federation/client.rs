@@ -120,6 +120,11 @@ impl Client {
     }
   }
 
+  /// Whether servers at loopback and private addresses are called.
+  pub fn private_peers(&self) -> bool {
+    self.private_peers
+  }
+
   /// A connection to `path` turned into a websocket's, to the addresses a request may reach alone.
   pub async fn upgrade(&self, server: &ServerName, path: &str) -> Result<reqwest::Upgraded, Unreached> {
     let road = |why: String| Unreached::Road {

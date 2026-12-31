@@ -163,7 +163,7 @@ impl Talk {
     format!("/rooms/{ROOM}/group-talks/{}/seats/{seat}", talk["groupTalk"]["talkId"])
   }
 
-  async fn leave(&self, talk: &Value, account: i64, seat: &Value) -> StatusCode {
+  pub async fn leave(&self, talk: &Value, account: i64, seat: &Value) -> StatusCode {
     self.unseat(talk, seat, json!({ "account": account })).await
   }
 

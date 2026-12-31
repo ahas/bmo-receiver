@@ -11,8 +11,9 @@ use bmo_chat_client::{ChatSend, FileBody};
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::reply::{Origin, OutgoingReply, send_reply};
 use bmo_receiver::chat::runner::Runner;
+use bmo_receiver::config::Sound;
 use bmo_receiver::federation::{outbox, store, talks};
-use bmo_receiver::group_talk::mesh::{self, Note, Theirs};
+use bmo_receiver::group_talk::mesh::{self, Note, Step, Theirs};
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
 use bmo_receiver::group_talk::turns;
 use bmo_receiver::group_talk::{self, Change};
@@ -20,6 +21,7 @@ use bmo_receiver::now_ms;
 use bmo_receiver::receiver::Receiver;
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers::{Carried, Delivery, SaidBy};
+use bmo_receiver::sound_udp::{Limits, Owner, Reach, SoundUdp};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::Said;
 use serde_json::{Value, json};
@@ -27,6 +29,7 @@ use serde_json::{Value, json};
 use crate::integration::common::Scratch;
 use crate::integration::common::federation::*;
 use crate::integration::common::helpers::{said_in, timings, until};
+use crate::integration::common::peer::{LOOPBACK, Offering};
 use crate::integration::common::session::StandInSession;
 use crate::integration::common::units::{
   AGENT, StandInChat, endless_wav, owned_by, registration, unrun, woken,
@@ -37,7 +40,7 @@ use crate::integration::group_talks::{NEVER, OTHER};
 
 const AWAY: Duration = Duration::from_secs(1);
 const SOON: Duration = Duration::from_millis(200);
-const PACE: Duration = Duration::from_millis(20);
+const PACE: Duration = Duration::from_millis(2);
 
 pub struct Talking {
   pub on: Server,
@@ -479,6 +482,7 @@ async fn a_server_speaks_of_its_own_seats_alone_and_a_turn_wakes_only_on_a_line_
     playing: false,
     used: None,
     sounded: None,
+    udp: false,
   };
 
   // A server from before seats were deafened says nothing of it.
@@ -633,6 +637,7 @@ async fn a_late_stop_from_one_server_leaves_another_s_line_sounding() {
       at_ms: 1_000,
       of_ms: None,
     }),
+    udp: false,
   };
 
   mesh::noted(&bea.on.receiver, bea.room, &cal.on.name, placed).await;
@@ -972,6 +977,7 @@ async fn another_server_s_words_are_taken_for_its_own_people_alone() {
     playing: false,
     used: None,
     sounded: None,
+    udp: false,
   };
 
   mesh::noted(&second.on.receiver, second.room, &third.on.name, forged).await;
@@ -983,4 +989,109 @@ async fn another_server_s_words_are_taken_for_its_own_people_alone() {
     "playing": false, "used": null });
 
   assert!(serde_json::from_value::<Note>(without).is_ok(), "a note with no words is read");
+}
+
+// The server's road over UDP, on the loopback address.
+async fn udp_road(talking: &Talking) -> SoundUdp {
+  let road = SoundUdp::bind(&Sound::default(), Limits::default(), Some(LOOPBACK)).await.unwrap();
+
+  talking.on.receiver.hold_sound_udp(road.clone());
+  road
+}
+
+// The rate of the next sound `ear` is sent: 16 kHz as a websocket brought it, 24 kHz decoded from packets.
+async fn rate(ear: &Listener) -> u32 {
+  loop {
+    let next = tokio::time::timeout(Duration::from_secs(20), ear.next()).await.expect("sound");
+
+    if let Some(Out::Sound(frame)) = next {
+      return u32::from_le_bytes(frame[8..12].try_into().unwrap());
+    }
+  }
+}
+
+// `from` speaking until `ear` hears it at `wanted`.
+async fn until_at(from: &Talking, ear: &Listener, wanted: u32) {
+  tokio::time::timeout(Duration::from_secs(20), async {
+    loop {
+      from.speaks(1);
+
+      if let Ok(heard) = tokio::time::timeout(Duration::from_millis(100), rate(ear)).await
+        && heard == wanted
+      {
+        return;
+      }
+    }
+  })
+  .await
+  .unwrap_or_else(|_| panic!("nothing is heard at {wanted} Hz"));
+}
+
+// Everything on its way passed over, until nothing comes for a while.
+async fn drained(ear: &Listener) {
+  while tokio::time::timeout(Duration::from_millis(300), ear.next()).await.is_ok() {}
+}
+
+#[tokio::test]
+async fn sound_between_servers_goes_over_udp_and_over_the_websocket_once_that_is_cut() {
+  let [first, second, third] = by_name(three().await);
+  let (second_ear, third_ear) = (second.ear(), third.ear());
+  let road = udp_road(&first).await;
+
+  udp_road(&second).await;
+  until_at(&first, &second_ear, 24_000).await;
+  // Said once: a seat's first sound over a line not yet told of is not lost.
+  let first_ear = first.ear();
+
+  second.speaks(1);
+  rate(&first_ear).await;
+  until_at(&second, &first_ear, 24_000).await;
+  // The server with no road is told nothing of one, stays connected and hears as before.
+  drained(&third_ear).await;
+  first.speaks(1);
+  assert_eq!(rate(&third_ear).await, 16_000);
+  assert!(third.on.receiver.group_talks().far(third.room).iter().all(|far| far.linked));
+
+  // Another offer in the same name takes the connection's place, which closes it.
+  let talk = first.on.receiver.group_talks().state(first.room).unwrap().id;
+  let owner = Owner {
+    talk: format!("mesh-{}-{talk}", first.room),
+    seat: second.on.name.to_string(),
+  };
+  let offer = Offering::new(1).await.offer;
+
+  road.accept(owner, Reach::Member, &offer).await.unwrap();
+  drained(&second_ear).await;
+  until_at(&first, &second_ear, 16_000).await;
+}
+
+#[tokio::test]
+async fn a_line_over_udp_is_heard_only_as_a_seat_of_the_server_that_sends_it() {
+  let [first, second, _third] = by_name(three().await);
+  let ear = second.ear();
+
+  udp_road(&first).await;
+  udp_road(&second).await;
+  until_at(&first, &ear, 24_000).await;
+  drained(&ear).await;
+
+  // The line the first server's seat goes on, said to carry a seat that server does not have.
+  let step = Step::Line { line: 0, seat: 999 };
+
+  mesh::noted(&second.on.receiver, second.room, &first.on.name, Note::Udp { word: step }).await;
+  first.speaks(1);
+
+  assert!(
+    tokio::time::timeout(Duration::from_millis(500), rate(&ear)).await.is_err(),
+    "it was heard"
+  );
+}
+
+#[test]
+fn a_state_that_says_nothing_of_udp_is_one_of_a_server_without_it() {
+  let told = json!({ "note": "state", "seats": [], "hearing": [], "floor": null, "wants": false,
+    "playing": false, "used": null });
+  let note: Note = serde_json::from_value(told).unwrap();
+
+  assert!(matches!(note, Note::State { udp: false, .. }));
 }

@@ -3,6 +3,7 @@
 
 pub mod federation;
 pub mod helpers;
+pub mod peer;
 pub mod queue;
 pub mod scratch;
 pub mod served_agency;

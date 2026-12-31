@@ -361,6 +361,9 @@ hearing_wait_ms = 6000
 # The pause a talk's listener leaves between two lines of the agent's own that would otherwise touch, long enough
 # for the other side to be heard starting to speak.
 between_lines_ms = 800
+# A line sent over a talk's UDP connection begins once this much of it stands; the listener's own buffering comes
+# on top.
+line_gather_ms = 100
 # The lines under a part said to its end in place of `answer_first`: where lines of the agent's are held unsounded,
 # and where it has said something since the part before.
 held = "[live-talk] Held, unheard: {lines}"
@@ -465,8 +468,19 @@ Examples, the assistant telling how to bake a loaf of bread:
 - "it was the, um" -> go_on: no clear meaning
 '''
 # A supervisor's voice goes out in frames this long, and a seat's may be no longer.
-frame_ms = 100
+frame_ms = 10
 frame_most_ms = 500
+# How late a supervisor's frame may run and still be made up at once, rather than shifting the rest of its line.
+late_ms = 100
+# How often the voice engine is asked whether a line's sound has begun, and a line held for a speaker looks again.
+made_look_ms = 20
+# A seat's sound goes over UDP while a packet of its came within this, and its websocket's microphone frames are
+# passed on again once none of its microphone's came over UDP for this long.
+udp_heard_ms = 500
+# Between two servers a word goes over UDP this often whether anyone speaks, so that each knows the other is there,
+# and an offer is made again this long after a connection failed.
+udp_beat_ms = 100
+udp_again_ms = 30000
 # A supervisor's line is heard once this much of it stands, and where the sound being made runs out, once this much
 # more has come; a line whose sound has ended goes out as it is.
 gather_first_ms = 200

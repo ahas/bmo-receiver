@@ -79,6 +79,11 @@ tokio-tungstenite = "0.29.0"
 # The env file a placed tool reads the receiver's address and token from.
 dotenvy = "0.15.7"
 room-calls = { path = "crates/room-calls" }
+# A STUN server asked and its unsigned answer read.
+bytecodec = "0.5.0"
+stun_codec = "0.4.0"
+# The browser's WebRTC, answered without its own I/O: a talk's sound over UDP.
+str0m = { version = "0.26.0", default-features = false, features = ["rust-crypto"] }
 # The call protocol every tool bound to the receiver speaks.
 tool-call = { path = "crates/tool-call" }
 # The shape a tool's entry declares its arguments by.
@@ -173,6 +178,11 @@ receiver-ports.workspace = true
 # What the send tool and the receiver's own verbs share: the round a call runs in, the sends asked of the
 # running receiver, and the readings an answer is held to.
 room-calls.workspace = true
+# A talk's sound over UDP, as a browser's WebRTC carries it.
+str0m.workspace = true
+# The request a STUN server is asked and its answer.
+bytecodec.workspace = true
+stun_codec.workspace = true
 # The receiver's database: its statements, its migrations, and the pool beneath them taken by itself for its
 # options and its error codes; a room's record is read through sqlx's any driver, on the database or a copy of it.
 sea-orm.workspace = true

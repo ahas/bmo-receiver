@@ -40,6 +40,11 @@ room from the same events.
   signed `talks/{room}/joins` answers a ticket, and `talks/{room}/stream/{ticket}` opens once with it. Each way is
   sealed under a key of its sender's, sent to the other server's sealing key and signed for that connection
   (`docs/messages.md`, 「The talk of several」).
+- Where both servers hold a UDP road (`[sound]`), the sound goes between them over one, encrypted as WebRTC is:
+  the one that opened the websocket offers it, and offer, answer and which seat each audio line carries are told in
+  sealed notes, so the other end is the one whose certificate they name. A server that does not say it has a road
+  is told none of this. A frame goes over the websocket wherever nothing of the other server's comes over UDP, and
+  for a seat past the seven a connection carries. Each server is told only public addresses of the other's.
 - A server that takes a join in draws the next key at once, so the newcomer reads what the room shows it.
 - A code names the room, the token and up to three of its servers; any of them takes the join.
 - The console passes on `/api/federation/v1/…` alone; a person's own `/federation/…` routes are the relay's.

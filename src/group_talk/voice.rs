@@ -1,9 +1,9 @@
 //! A supervisor's line played to the talk as the voice engine makes it, at the pace it is said.
 
 use std::io::{self, Read};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
 use receiver_ports::speech::Coming;
@@ -54,12 +54,11 @@ impl Read for Pieces {
   }
 }
 
-// The samples of the speech as they are decoded, their rate with each, and whether reading them failed, which
-// stands once they have ended.
+// The samples of the speech as they are decoded, their rate with each, and whether they stopped short of it.
 fn decoded(room: i64, coming: Coming) -> (tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>, Arc<AtomicBool>) {
   let (out, samples) = tokio_mpsc::unbounded_channel();
-  let failed = Arc::new(AtomicBool::new(false));
-  let fails = failed.clone();
+  let cut = Arc::new(AtomicBool::new(false));
+  let short = cut.clone();
   let (pieces, from) = mpsc::channel();
   let Coming { kind, mut chunks } = coming;
 
@@ -79,16 +78,16 @@ fn decoded(room: i64, coming: Coming) -> (tokio_mpsc::UnboundedReceiver<(u32, Ve
 
     if let Err(why) = decode::decode(&kind, source, |rate, samples| out.send((rate, samples)).is_ok()) {
       eprintln!("chat {room}: a supervisor's speech was not heard whole: {why}");
-      // Before `out` is dropped, so whoever finds the samples ended finds this too.
-      fails.store(true, Ordering::SeqCst);
+      // Before the samples' channel closes, so their end is never read as the speech's.
+      short.store(true, Ordering::Release);
     }
   });
 
-  (samples, failed)
+  (samples, cut)
 }
 
 // The sound of the speech once any of it stands; none where it ends without one.
-async fn coming(receiver: &Receiver, room: i64, briefing: i64) -> Option<Coming> {
+pub(crate) async fn coming(receiver: &Receiver, room: i64, briefing: i64) -> Option<Coming> {
   let engine = receiver.units().speech_engine().await?;
   let began = Instant::now();
 
@@ -117,7 +116,7 @@ async fn coming(receiver: &Receiver, room: i64, briefing: i64) -> Option<Coming>
       return None;
     }
 
-    tokio::time::sleep(receiver.sound_pace()).await;
+    tokio::time::sleep(Duration::from_millis(policy().made_look_ms)).await;
   }
 }
 
@@ -157,34 +156,28 @@ impl Volume {
 }
 
 // How long `samples` of sound at `rate` last, 0 where none has come to give a rate.
-fn lasts(samples: usize, rate: u32) -> u64 {
-  samples as u64 * 1_000 / u64::from(rate.max(1))
+fn lasts(samples: u64, rate: u32) -> u64 {
+  samples * 1_000 / u64::from(rate.max(1))
 }
 
 // How far a line has sounded and how long it is, and what the seats here were last told of it.
 #[derive(Default)]
 struct Progress {
-  // The samples that have gone out since the line last began, and all that have come.
-  sent: usize,
-  received: usize,
-  rate: u32,
-  // No more sound comes.
-  ended: bool,
+  // The samples that have gone out since the line last began.
+  sent: u64,
   told: Option<(u64, Option<u64>)>,
 }
 
 impl Progress {
   // The milliseconds gone out, and the line's whole length once all of it has come without a failure.
-  fn reach(&self, failed: &AtomicBool) -> (u64, Option<u64>) {
-    let whole = self.ended && !failed.load(Ordering::SeqCst);
-
-    (lasts(self.sent, self.rate), whole.then(|| lasts(self.received, self.rate)))
+  fn reach(&self, frames: &Frames) -> (u64, Option<u64>) {
+    (lasts(self.sent, frames.rate), frames.whole_ms().filter(|_| !frames.cut()))
   }
 
   // The seats here told as it begins, each second of its sound and when its length is known; the other servers'
   // share kept to whole seconds.
-  fn tell(&mut self, receiver: &Receiver, room: i64, line: &Line, failed: &AtomicBool) {
-    let (at_ms, of_ms) = self.reach(failed);
+  fn tell(&mut self, receiver: &Receiver, room: i64, line: &Line, frames: &Frames) {
+    let (at_ms, of_ms) = self.reach(frames);
 
     if self.told.is_none_or(|(at, of)| at_ms >= at + 1_000 || of_ms != of) {
       tell(receiver, room, line, true, (at_ms, of_ms), None);
@@ -203,6 +196,128 @@ impl Progress {
   }
 }
 
+/// A speech cut into frames as it comes, each at the moment it is due to be said.
+pub(crate) struct Frames {
+  samples: tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>,
+  cut: Arc<AtomicBool>,
+  held: Vec<i16>,
+  rate: u32,
+  // The samples that have come, and whether no more will.
+  received: u64,
+  ended: bool,
+  // The seconds left out at its start, and the samples of them still to come.
+  from: f64,
+  skipped: Option<usize>,
+  // How much stands before the first frame goes, and before the next one now, never less than that frame.
+  first: u64,
+  gather: u64,
+  due: Option<Instant>,
+}
+
+impl Frames {
+  /// `first` milliseconds of it stand before the first frame goes.
+  pub(crate) fn new(room: i64, speech: Coming, from: f64, first: u64) -> Self {
+    let (samples, cut) = decoded(room, speech);
+
+    Self {
+      samples,
+      cut,
+      held: Vec::new(),
+      rate: 0,
+      received: 0,
+      ended: false,
+      from,
+      skipped: None,
+      first,
+      gather: first,
+      due: None,
+    }
+  }
+
+  /// Waits until a frame can go; false once the speech is over.
+  pub(crate) async fn gathered(&mut self) -> bool {
+    if let Some(due) = self.due {
+      tokio::time::sleep_until(due).await;
+    }
+
+    // What has come meanwhile, and whether there is no more to come.
+    self.ended = loop {
+      match self.samples.try_recv() {
+        Ok(more) => self.hold(more),
+        Err(why) => break why == TryRecvError::Disconnected,
+      }
+    };
+
+    // The sound being made has run out, so a little is gathered again rather than sent in scraps.
+    if self.due.is_some() && self.held.len() < span(self.rate, policy().frame_ms) {
+      self.gather = policy().gather_again_ms;
+    }
+
+    while !self.ended
+      && (self.rate == 0 || self.held.len() < span(self.rate, self.gather.max(policy().frame_ms)))
+    {
+      match self.samples.recv().await {
+        Some(more) => self.hold(more),
+        None => self.ended = true,
+      }
+    }
+
+    if !self.held.is_empty() {
+      self.gather = 0;
+    }
+
+    !self.held.is_empty()
+  }
+
+  /// The next frame and its rate once it is due, the one after it `pace` later. The last may be short.
+  pub(crate) async fn frame(&mut self, pace: Duration) -> (u32, Vec<i16>) {
+    // A speech slower than it is said starts its pace again rather than rushing what was late.
+    let late = Duration::from_millis(policy().late_ms);
+    let due = self.due.map_or_else(Instant::now, |due| due.max(Instant::now() - late));
+
+    tokio::time::sleep_until(due).await;
+
+    let size = span(self.rate, policy().frame_ms).min(self.held.len());
+
+    self.due = Some(due + pace);
+
+    (self.rate, self.held.drain(..size).collect())
+  }
+
+  /// `said` taken back to be said again, the speech beginning anew from it as a line does.
+  pub(crate) fn again(&mut self, said: Vec<i16>) {
+    self.held.splice(0..0, said);
+    self.gather = self.first;
+    self.due = None;
+  }
+
+  /// How long the whole speech runs, once all of it has come.
+  pub(crate) fn whole_ms(&self) -> Option<u64> {
+    (self.ended && self.rate > 0).then(|| lasts(self.received, self.rate))
+  }
+
+  /// Whether the speech stopped short of its end; settled once `gathered` answered false.
+  pub(crate) fn cut(&self) -> bool {
+    self.cut.load(Ordering::Acquire)
+  }
+
+  /// Whether all of the speech came and every frame of it was taken.
+  pub(crate) fn said_whole(&self) -> bool {
+    self.ended && self.held.is_empty() && !self.cut()
+  }
+
+  fn hold(&mut self, (rate, more): (u32, Vec<i16>)) {
+    self.rate = rate;
+    self.received += more.len() as u64;
+
+    let left = self.skipped.get_or_insert_with(|| (self.from * f64::from(rate)) as usize);
+    let dropped = (*left).min(more.len());
+
+    *left -= dropped;
+    self.held.extend_from_slice(&more[dropped..]);
+  }
+}
+
 /// The line heard by the talk until it ends or `stopped` says otherwise.
 pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stopped: watch::Receiver<bool>) {
   let speech = tokio::select! {
@@ -211,108 +326,60 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   };
   let Some(speech) = speech else { return };
   let spoken = spoken_words(receiver, line).await;
-  let (mut samples, failed) = decoded(room, speech);
-  let mut held: Vec<i16> = Vec::new();
+  let mut frames = Frames::new(room, speech, 0.0, policy().gather_first_ms);
   // The line's first moments as they went out, to be said again where it has to give way.
   let mut opening: Vec<i16> = Vec::new();
   // A line gives way once, so that its own voice heard back cannot keep it from ever being said.
   let mut gave_way = false;
   let mut volume = Volume::default();
   let mut since = None;
-  let mut due = Instant::now();
   let mut heard = Progress::default();
-  // How much must stand before the next frame goes out, never less than that frame.
-  let mut gather = policy().gather_first_ms;
 
-  'line: loop {
-    if since.is_some() {
-      tokio::select! {
-        () = tokio::time::sleep_until(due) => {}
-        _ = stopped.changed() => break,
-      }
-    }
-
-    // What has come meanwhile, and whether there is no more to come.
-    heard.ended = loop {
-      match samples.try_recv() {
-        Ok((came_rate, mut more)) => {
-          heard.rate = came_rate;
-          heard.received += more.len();
-          held.append(&mut more);
-        }
-        Err(why) => break why == TryRecvError::Disconnected,
-      }
+  loop {
+    let more = tokio::select! {
+      more = frames.gathered() => more,
+      _ = stopped.changed() => break,
     };
 
-    // The sound being made has run out, so a little is gathered again rather than sent in scraps.
-    if since.is_some() && held.len() < span(heard.rate, policy().frame_ms) {
-      gather = policy().gather_again_ms;
-    }
-
-    while !heard.ended && (heard.rate == 0 || held.len() < span(heard.rate, gather.max(policy().frame_ms)))
-    {
-      let came = tokio::select! {
-        came = samples.recv() => came,
-        _ = stopped.changed() => break 'line,
-      };
-
-      match came {
-        Some((came_rate, mut more)) => {
-          heard.rate = came_rate;
-          heard.received += more.len();
-          held.append(&mut more);
-        }
-        None => heard.ended = true,
-      }
-    }
-
-    if held.is_empty() {
+    if !more {
       break;
     }
-
-    gather = 0;
 
     if since.is_none() {
       // A person may have begun while the sound was waited for.
       while turns::person_speaks(receiver, room) {
         tokio::select! {
-          () = tokio::time::sleep(receiver.sound_pace()) => {}
-          _ = stopped.changed() => break 'line,
+          () = tokio::time::sleep(Duration::from_millis(policy().made_look_ms)) => {}
+          _ = stopped.changed() => return,
         }
       }
-
-      due = Instant::now();
     }
 
-    // A speech slower than it is said starts its pace again rather than rushing what was late.
-    due = due.max(Instant::now() - receiver.sound_pace());
-
-    tokio::select! {
-      () = tokio::time::sleep_until(due) => {}
+    let (rate, mut sent) = tokio::select! {
+      frame = frames.frame(receiver.sound_pace()) => frame,
       _ = stopped.changed() => break,
-    }
-
+    };
     let speaks = turns::person_speaks(receiver, room);
-    let opens = !gave_way && opening.len() < span(heard.rate, policy().yield_ms);
+    let opens = !gave_way && opening.len() < span(rate, policy().yield_ms);
 
     // Nobody was heard as it began, and a person is told of only after they began: their speech met its start.
     if opens && speaks && since.is_some() {
-      held.splice(0..0, opening.drain(..));
+      let mut said = std::mem::take(&mut opening);
+
+      said.append(&mut sent);
+      frames.again(said);
       gave_way = true;
       since = None;
-      // It begins again as a line does.
-      gather = policy().gather_first_ms;
       volume = Volume::default();
       turns::made_way(receiver, room);
       sound::purge(receiver, room, line.seat);
-      tell(receiver, room, line, false, heard.reach(&failed), Some(false));
+      tell(receiver, room, line, false, heard.reach(&frames), Some(false));
       mesh::gave_way(receiver, room, line.seat, line.message);
       (heard.sent, heard.told) = (0, None);
       continue;
     }
 
-    let size = span(heard.rate, policy().frame_ms).min(held.len());
-    let mut sent: Vec<i16> = held.drain(..size).collect();
+    let size = sent.len();
     let now = now_ms();
 
     if opens {
@@ -331,8 +398,8 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       mesh::sounding(receiver, room, line.seat, line.message, &spoken);
     }
 
-    heard.tell(receiver, room, line, &failed);
-    heard.sent += size;
+    heard.tell(receiver, room, line, &frames);
+    heard.sent += size as u64;
 
     receiver.group_talks().with(room, |group| {
       group.echoes.line(
@@ -342,21 +409,20 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
         since.unwrap_or(now),
         now + policy().frame_ms as i64,
       );
-      group.air.sent(lasts(size, heard.rate) as i64);
+      group.air.sent(lasts(size as u64, rate) as i64);
 
-      if heard.ended {
-        group.air.whole(lasts(heard.received, heard.rate));
+      if let Some(whole) = frames.whole_ms() {
+        group.air.whole(whole);
       }
     });
-    sound::spread(receiver, room, line.seat, heard.rate, &bytes, false);
-    due += receiver.sound_pace();
+    sound::spread(receiver, room, line.seat, rate, &bytes, false);
   }
 
-  // Said to its end: all its sound came and all of it went out.
-  let whole = heard.ended && held.is_empty() && !failed.load(Ordering::SeqCst);
+  let whole = frames.said_whole();
 
   if since.is_some() {
-    tell(receiver, room, line, false, heard.reach(&failed), Some(whole));
+    sound::finished(receiver, room, line.seat);
+    tell(receiver, room, line, false, heard.reach(&frames), Some(whole));
   }
 
   // The other servers hold a line that gave way as playing until they are told it is over.

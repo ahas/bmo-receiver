@@ -15,6 +15,7 @@ use receiver_ports::speech::WordMark;
 use sea_orm::{DatabaseConnection, QueryResult};
 use serde::{Deserialize, Serialize};
 
+use crate::chat::live_sound::Connection;
 use crate::chat::shape::said_words;
 use crate::data_root::{inside, room_path};
 use crate::group_talk::{group_name, unseated_name};
@@ -1268,6 +1269,8 @@ struct Open {
   // When its listener was last said to be connected, and when a word was last said in it.
   renewed: i64,
   said: i64,
+  // The connection the agent's voice goes to its listener over, where it made one.
+  sound: Option<Arc<Connection>>,
 }
 
 // The talks held open, and the ones let go whose end is still to come, each under its ticket.
@@ -1356,6 +1359,7 @@ impl Talks {
       talk: Arc::new(talk),
       renewed: now,
       said: now,
+      sound: None,
     });
   }
 
@@ -1426,6 +1430,9 @@ impl Talks {
 
     talk.key = name.clone();
 
+    let held = talks.open.iter().find(|open| open.name == name && open.talk.account == talk.account);
+    let sound = held.and_then(|open| open.sound.clone());
+
     talks.open.retain(|open| open.name != name);
     let talk = Arc::new(talk);
 
@@ -1434,6 +1441,7 @@ impl Talks {
       talk: talk.clone(),
       renewed: now,
       said: now,
+      sound,
     });
 
     let of_one = |open: &Open| !open.talk.supervisor.is_empty();
@@ -1502,6 +1510,29 @@ impl Talks {
     let theirs = held.open.iter_mut().find(|open| open.name == name && open.talk.account == account);
 
     theirs.map(|open| open.renewed = now).is_some()
+  }
+
+  /// The account's own talk, and the connection its listener made for the agent's voice.
+  pub fn sound_of(
+    &self,
+    room: i64,
+    since: i64,
+    account: i64,
+  ) -> Option<(Arc<Talk>, Option<Arc<Connection>>)> {
+    let name = Self::name(room, since);
+    let held = self.held();
+    let theirs = held.open.iter().find(|open| open.name == name && open.talk.account == account)?;
+
+    Some((theirs.talk.clone(), theirs.sound.clone()))
+  }
+
+  /// `road` held for the account's talk in place of any before it; false where it holds no such talk.
+  pub fn hold_sound(&self, room: i64, since: i64, account: i64, road: Connection) -> bool {
+    let name = Self::name(room, since);
+    let mut held = self.held();
+    let theirs = held.open.iter_mut().find(|open| open.name == name && open.talk.account == account);
+
+    theirs.map(|open| open.sound = Some(Arc::new(road))).is_some()
   }
 
   /// A word said in the talk at `now`.

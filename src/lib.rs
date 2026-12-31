@@ -38,6 +38,7 @@ pub mod rounds;
 pub mod routes;
 pub mod run_lines;
 pub mod service_start;
+pub mod sound_udp;
 pub mod store;
 pub mod tool_env;
 pub mod tools_heard;

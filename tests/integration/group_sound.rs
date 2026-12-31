@@ -17,20 +17,26 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use receiver_ports::models::Verdict;
 
 use bmo_receiver::accounts::let_in;
+use bmo_receiver::config::Sound;
 use bmo_receiver::group_talk::decode::decode;
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
-use bmo_receiver::group_talk::turns;
+use bmo_receiver::group_talk::{turns, udp};
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
 use receiver_policy::chat_round::CHAT_ROUND;
+use bmo_receiver::sound_udp::{Limits, SoundUdp};
 
 use crate::integration::common::helpers::said_in;
+use crate::integration::common::peer::{LOOPBACK, Offering, Peer, packet, sounds};
 use crate::integration::common::queue::{TOKEN, post, put};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT, endless_wav};
 use crate::integration::group_doors::{link, sits};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk};
 
 pub(super) const FRAME: usize = 4800;
+// The bytes of one frame of a supervisor's line, ten milliseconds of it.
+const PIECE: usize = 480;
+const WITHIN: Duration = Duration::from_secs(20);
 
 // A talk whose supervisors' speech is whole at once and played as fast as the test goes.
 pub(super) async fn sounding(pace: Duration, samples: usize) -> (Talk, Value) {
@@ -338,7 +344,7 @@ async fn a_line_said_aloud_is_heard_by_the_seats_and_timed_by_when_it_sounded() 
   let Out::Sound(frame) = next(&listener).await else { panic!("no sound") };
 
   assert_eq!(u64::from(u32::from_le_bytes(frame[..4].try_into().unwrap())), seat);
-  assert_eq!(frame.len(), 12 + FRAME);
+  assert_eq!(frame.len(), 12 + PIECE);
   assert_eq!(noted(&listener).await, (seat, false));
 
   let briefed = talk.front.standing.voice.briefed().pop().unwrap();
@@ -564,16 +570,16 @@ async fn a_line_whose_sound_runs_out_is_gathered_again_and_goes_on_with_nothing_
   assert!(silent(&listener).await, "too little to begin with");
   send(2, FRAME * 3 / 4);
 
-  let mut heard = sound_of(&listener, 2).await;
+  let mut heard = sound_of(&listener, 20).await;
 
   assert!(silent(&listener).await, "run out");
   send(3, FRAME / 2);
   assert!(silent(&listener).await, "not sent in scraps");
   send(4, FRAME * 3 / 2);
-  heard.extend(sound_of(&listener, 4).await);
+  heard.extend(sound_of(&listener, 40).await);
   send(5, FRAME / 4);
   drop(pieces);
-  heard.extend(sound_of(&listener, 1).await);
+  heard.extend(sound_of(&listener, 5).await);
 
   let sent = [
     piece(1, FRAME / 4),
@@ -594,7 +600,294 @@ async fn a_line_shorter_than_what_is_gathered_is_heard_to_its_end() {
   talk.speaks("Yes.").await;
   drop(pieces);
 
-  assert_eq!(sound_of(&listener, 1).await, vec![1; FRAME / 2]);
+  assert_eq!(sound_of(&listener, 5).await, vec![1; FRAME / 2]);
+}
+
+// The receiver's road over UDP, on the loopback address.
+async fn udp_road(talk: &Talk) {
+  let road = SoundUdp::bind(&Sound::default(), Limits::default(), Some(LOOPBACK)).await.unwrap();
+
+  talk.front.receiver().hold_sound_udp(road);
+}
+
+// The seat `joined` connected over UDP, its microphone saying `microphone` all along.
+async fn over_udp(talk: &Talk, mine: &Value, joined: &Value, account: i64, microphone: i16) -> Peer {
+  let offering = Offering::new(2).await;
+  let talk_id = mine["groupTalk"]["talkId"].as_i64().unwrap();
+  let answer =
+    udp::offer(&talk.front.receiver(), ROOM, talk_id, seat_of(joined), account, &offering.offer).await;
+
+  assert_eq!(answer["udp"], "answer", "{answer}");
+  offering.answered(answer["sdp"].as_str().unwrap(), Some(packet(microphone)))
+}
+
+// A frame off the websocket with its rate, loud or not.
+fn framed(out: Out) -> (u32, bool) {
+  let Out::Sound(frame) = out else { return (0, false) };
+  let loud = frame[12..]
+    .as_chunks::<2>()
+    .0
+    .iter()
+    .any(|&two| i16::from_le_bytes(two).unsigned_abs() > 1000);
+
+  (u32::from_le_bytes(frame[8..12].try_into().unwrap()), loud)
+}
+
+// What the seat's websocket says, a loud tenth of a second at 16 kHz.
+fn says_over_websocket(talk: &Talk, joined: &Value) {
+  let loud: Vec<u8> = 8000_i16.to_le_bytes().into_iter().cycle().take(3200).collect();
+
+  sound::spread(&talk.front.receiver(), ROOM, seat_of(joined), 16_000, &loud, false);
+}
+
+// The seat `from` speaking over its websocket until the peer hears it.
+async fn until_heard(talk: &Talk, from: &Value, peer: &mut Peer) {
+  tokio::time::timeout(WITHIN, async {
+    loop {
+      says_over_websocket(talk, from);
+
+      if let Ok(Some((_, opus))) = tokio::time::timeout(Duration::from_millis(100), peer.heard.recv()).await
+        && sounds(&opus)
+      {
+        return;
+      }
+    }
+  })
+  .await
+  .expect("the peer hears the other seat");
+}
+
+// Everything on its way passed over, until nothing comes for a while.
+async fn drained<T>(mut next: impl AsyncFnMut() -> Option<T>) {
+  tokio::time::timeout(WITHIN, async {
+    while let Ok(Some(_)) = tokio::time::timeout(Duration::from_millis(300), next()).await {}
+  })
+  .await
+  .expect("the sound stops");
+}
+
+#[tokio::test]
+async fn a_udp_seat_and_a_websocket_seat_hear_each_other_and_a_muted_udp_seat_nobody() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let receiver = talk.front.receiver();
+  let listener = sound::listen(&receiver, ROOM, seat_of(&theirs)).unwrap();
+  let own = sound::listen(&receiver, ROOM, seat_of(&mine)).unwrap();
+
+  udp_road(&talk).await;
+
+  let mut peer = over_udp(&talk, &mine, &mine, OWNERS_ACCOUNT, 8000).await;
+
+  // Decoded from the packets, at the rate the websocket is sent.
+  while framed(next(&listener).await) != (24_000, true) {}
+
+  until_heard(&talk, &theirs, &mut peer).await;
+  drained(async || Some(own.next().await)).await;
+  says_over_websocket(&talk, &theirs);
+  assert!(silent(&own).await, "one road to a listener");
+
+  let body = json!({ "account": OWNERS_ACCOUNT, "muted": true });
+  let (status, answer) = put(&talk.front, &talk.seat_path(&mine, &mine["seat"]), body).await;
+
+  assert_eq!(status, StatusCode::OK, "{answer}");
+  drained(async || Some(listener.next().await)).await;
+}
+
+#[tokio::test]
+async fn a_speaker_s_two_roads_are_heard_once_and_the_websocket_goes_on_as_udp_stops() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let receiver = talk.front.receiver();
+  let listener = sound::listen(&receiver, ROOM, seat_of(&theirs)).unwrap();
+  let own = sound::listen(&receiver, ROOM, seat_of(&mine)).unwrap();
+
+  udp_road(&talk).await;
+
+  let peer = over_udp(&talk, &mine, &mine, OWNERS_ACCOUNT, 8000).await;
+
+  while framed(next(&listener).await).0 != 24_000 {}
+
+  for _ in 0..20 {
+    says_over_websocket(&talk, &mine);
+    assert_eq!(framed(next(&listener).await).0, 24_000, "the websocket's copy is not passed on");
+  }
+
+  drop(peer);
+  tokio::time::timeout(WITHIN, async {
+    loop {
+      says_over_websocket(&talk, &mine);
+
+      if let Ok(Some(out)) = tokio::time::timeout(Duration::from_millis(100), listener.next()).await
+        && framed(out).0 == 16_000
+      {
+        return;
+      }
+    }
+  })
+  .await
+  .expect("the websocket's sound goes on");
+
+  // The seat whose UDP stopped hears the other one over its websocket again.
+  drained(async || Some(own.next().await)).await;
+  tokio::time::timeout(WITHIN, async {
+    loop {
+      says_over_websocket(&talk, &theirs);
+
+      if let Ok(Some(Out::Sound(_))) = tokio::time::timeout(Duration::from_millis(100), own.next()).await {
+        return;
+      }
+    }
+  })
+  .await
+  .expect("it hears over the websocket");
+}
+
+#[tokio::test]
+async fn a_cut_line_comes_no_more_over_udp_and_a_left_seat_s_connection_closes() {
+  let (talk, mine) = sounding(Duration::from_millis(20), FRAME * 100).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+
+  udp_road(&talk).await;
+
+  let mut peer = over_udp(&talk, &mine, &theirs, GUEST, 0).await;
+
+  // Heard by the server, which sends this way from then.
+  until_heard(&talk, &mine, &mut peer).await;
+  drained(async || peer.heard.recv().await).await;
+  talk.front.standing.models.answering(Verdict::Stop);
+  talk.says(AGENT, 100, "The afternoon train leaves from the second platform.").await;
+
+  for _ in 0..20 {
+    tokio::time::timeout(WITHIN, peer.heard.recv())
+      .await
+      .expect("the line is heard")
+      .unwrap();
+  }
+
+  talk.part(&mine, 1, "wait, I meant tomorrow morning").await;
+  drained(async || peer.heard.recv().await).await;
+
+  assert!(talk.leave(&mine, GUEST, &theirs["seat"]).await.is_success());
+  tokio::time::timeout(WITHIN, async { while peer.heard.recv().await.is_some() {} })
+    .await
+    .expect("the connection closes");
+}
+
+// The next answer about UDP on the seat's socket, everything else it is sent passed over.
+async fn answered<S>(socket: &mut S) -> Value
+where
+  S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+{
+  tokio::time::timeout(WITHIN, async {
+    loop {
+      if let Message::Text(word) = socket.next().await.unwrap().unwrap() {
+        let word: Value = serde_json::from_str(&word).unwrap();
+
+        if word.get("udp").is_some() {
+          return word;
+        }
+      }
+    }
+  })
+  .await
+  .expect("an answer about UDP")
+}
+
+#[tokio::test]
+async fn a_seat_s_socket_connects_it_over_udp_keeps_it_while_closed_and_lets_it_go() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let listening = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = listening.local_addr().unwrap();
+  let routes = talk.front.routes.clone();
+
+  udp_road(&talk).await;
+  tokio::spawn(async move { axum::serve(listening, routes).await });
+
+  let connect = async || {
+    let path = talk.seat_path(&mine, &mine["seat"]);
+    let mut request = format!("ws://{address}{path}/sound?account={OWNERS_ACCOUNT}")
+      .into_client_request()
+      .unwrap();
+
+    request
+      .headers_mut()
+      .insert("authorization", format!("Bearer {TOKEN}").parse().unwrap());
+    tokio_tungstenite::connect_async(request).await.unwrap().0
+  };
+  let said = |word: Value| Message::Text(word.to_string().into());
+  let mut socket = connect().await;
+  let offering = Offering::new(2).await;
+
+  socket.send(said(json!({ "udp": "ask" }))).await.unwrap();
+
+  let ready = answered(&mut socket).await;
+
+  assert_eq!((&ready["udp"], ready["stun"].is_array()), (&json!("ready"), true), "{ready}");
+  socket.send(said(json!({ "udp": "offer", "sdp": offering.offer }))).await.unwrap();
+
+  let answer = answered(&mut socket).await;
+
+  assert_eq!(answer["udp"], "answer", "{answer}");
+
+  let mut peer = offering.answered(answer["sdp"].as_str().unwrap(), Some(packet(0)));
+
+  until_heard(&talk, &theirs, &mut peer).await;
+  socket.close(None).await.unwrap();
+  tokio::time::timeout(WITHIN, async { while socket.next().await.is_some() {} })
+    .await
+    .expect("the socket closes");
+  drained(async || peer.heard.recv().await).await;
+  until_heard(&talk, &theirs, &mut peer).await;
+
+  let mut socket = connect().await;
+
+  socket.send(said(json!({ "udp": "off" }))).await.unwrap();
+  tokio::time::timeout(WITHIN, async { while peer.heard.recv().await.is_some() {} })
+    .await
+    .expect("the connection closes");
+}
+
+#[tokio::test]
+async fn a_voice_mark_is_told_in_words_to_a_seat_that_hears_it_over_udp() {
+  let (talk, mine) = sounding(Duration::from_millis(1), 0).await;
+  let (_, theirs) = talk.join(&mine, GUEST, "Evan").await;
+  let receiver = talk.front.receiver();
+  let own = sound::listen(&receiver, ROOM, seat_of(&mine)).unwrap();
+
+  udp_road(&talk).await;
+
+  let mut peer = over_udp(&talk, &mine, &mine, OWNERS_ACCOUNT, 0).await;
+  let speaker = seat_of(&theirs);
+  let loud: Vec<u8> = 8000_i16.to_le_bytes().into_iter().cycle().take(3200).collect();
+
+  until_heard(&talk, &theirs, &mut peer).await;
+
+  // Its socket was told whose sound the line carries, by which it sets how loud that is.
+  let line = loop {
+    let told = tokio::time::timeout(WITHIN, own.next()).await.expect("the line is told");
+
+    if let Some(Out::Note(note)) = told {
+      let note: Value = serde_json::from_str(&note).unwrap();
+
+      if note["udp"] == json!("seat") {
+        break note;
+      }
+    }
+  };
+
+  assert_eq!(line["seat"], json!(speaker));
+  drained(async || Some(own.next().await)).await;
+
+  for voiced in [true, false] {
+    sound::spread(&receiver, ROOM, speaker, 16_000, &loud, voiced);
+
+    let told = tokio::time::timeout(WITHIN, own.next()).await.expect("the mark is told");
+    let Some(Out::Note(note)) = told else { panic!("sound over the websocket: {told:?}") };
+    let note: Value = serde_json::from_str(&note).unwrap();
+
+    assert_eq!(note["voiced"], json!({ "seat": speaker, "on": voiced }));
+  }
 }
 
 #[tokio::test]

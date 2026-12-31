@@ -59,6 +59,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
   let one = voice.stop(1).await.unwrap();
   let read = |id: i64, kind: &str, state: &str| Briefing {
     id,
+    chat_id: -5,
     kind: kind.to_owned(),
     state: state.to_owned(),
     synthesis_id: None,

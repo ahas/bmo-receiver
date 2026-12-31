@@ -388,6 +388,7 @@ impl SpeechEngine for StandInVoice {
 
       Ok(Briefing {
         id,
+        chat_id: briefed[at].chat_id,
         kind: briefed[at].kind.clone(),
         state: "waiting".to_owned(),
         synthesis_id: Some(id),
@@ -421,6 +422,7 @@ impl SpeechEngine for StandInVoice {
           })
           .map(|(at, one)| Briefing {
             id: at as i64 + 1,
+            chat_id: one.chat_id,
             kind: one.kind,
             state: self.state_of(at as i64 + 1),
             synthesis_id: Some(at as i64 + 1),
@@ -458,6 +460,7 @@ impl SpeechEngine for StandInVoice {
         .enumerate()
         .map(|(at, one)| Briefing {
           id: at as i64 + 1,
+          chat_id: one.chat_id,
           kind: one.kind,
           state: self.state_of(at as i64 + 1),
           synthesis_id: Some(at as i64 + 1),
@@ -498,6 +501,7 @@ impl SpeechEngine for StandInVoice {
         })
         .map(|(at, one)| Briefing {
           id: at as i64 + 1,
+          chat_id: one.chat_id,
           kind: one.kind,
           state: "stopped".to_owned(),
           synthesis_id: Some(at as i64 + 1),
@@ -534,6 +538,7 @@ impl SpeechEngine for StandInVoice {
 
       Ok(Briefing {
         id: briefing_id,
+        chat_id: self.briefed().get(briefing_id as usize - 1).map(|one| one.chat_id).unwrap_or_default(),
         kind,
         state: self.state_of(briefing_id),
         synthesis_id: Some(briefing_id),

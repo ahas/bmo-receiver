@@ -10,12 +10,14 @@ use axum::response::Response;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
 
 use super::say::{known, locked};
 use super::writable::{WritableRoom, queried_account};
 use super::{Answered, Refusal, Served, answered, read, refused, store};
 use crate::chat::live;
 use crate::group_talk::sound::{self, Out};
+use crate::group_talk::udp;
 use crate::group_talk::{self, Change, Far, Joined, Refused, State as Talk, invites, links, talk_name};
 use crate::now_ms;
 use crate::receiver::Receiver;
@@ -391,13 +393,34 @@ pub(super) async fn carry(
     let _ = sink.close().await;
   });
   let mut paced = sound::Paced::default();
+  // One offer waits its turn behind the one being answered; a further one is dropped.
+  let (offers, mut offered) = mpsc::channel::<String>(1);
+  let talk_id = receiver.group_talks().state(room).map(|state| state.id);
+  let answering = async {
+    while let Some(sdp) = offered.recv().await {
+      if let Some(talk_id) = talk_id {
+        let answer = udp::offer(&receiver, room, talk_id, seat, account, &sdp).await;
+
+        listener.note(answer.to_string());
+      }
+    }
+
+    std::future::pending::<()>().await
+  };
   let mut hearing = std::pin::pin!(async {
     while let Some(Ok(message)) = source.next().await {
       let message = match message {
         Message::Binary(message) => message,
         Message::Text(text) => {
-          if let Ok(Saying { words }) = serde_json::from_str(&text) {
-            sound::say(&receiver, room, seat, &words);
+          match serde_json::from_str(&text) {
+            Ok(udp::Word::Ask) => listener.note(udp::ready(&receiver).to_string()),
+            Ok(udp::Word::Offer { sdp }) => drop(offers.try_send(sdp)),
+            Ok(udp::Word::Off) => udp::off(&receiver, room, seat),
+            Err(_) => {
+              if let Ok(Saying { words }) = serde_json::from_str(&text) {
+                sound::say(&receiver, room, seat, &words);
+              }
+            }
           }
 
           continue;
@@ -432,6 +455,7 @@ pub(super) async fn carry(
   tokio::select! {
     () = told => {}
     () = &mut hearing => {}
+    () = answering => {}
     _ = &mut sends => {}
     () = receiver.stopped() => {}
   }

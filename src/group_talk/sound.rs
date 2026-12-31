@@ -9,10 +9,13 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::echo::goes_on;
-use super::{Group, mesh, talk_name};
+use super::{Group, codec, talk_name, udp};
 
 use crate::now_ms;
 use crate::receiver::Receiver;
+
+// The ticks of 48 kHz a frame of ten milliseconds lasts.
+const TEN_MS: u64 = 480;
 
 /// What a listener is sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,9 +325,139 @@ impl Paced {
 /// The bit of a frame's number that says it carries a voice.
 pub const VOICED: u32 = 1 << 31;
 
-/// A frame of `from`'s handed to every listener here but its own.
-pub(super) fn shared(group: &mut Group, from: u32, rate: u32, samples: &[u8], voiced: bool) {
-  let number = group.frames.entry(from).or_default();
+/// How long a packet's sound lasts, none where it is no packet a seat may send.
+pub(super) fn lasting(opus: &[u8]) -> Option<u64> {
+  let millis = opus_pure::packet::samples_48k(opus).ok()? as u64 / 48;
+
+  (millis <= CHAT_ROUND.group_lane.frame_most_ms).then_some(millis.max(1))
+}
+
+// How long 16-bit samples at `rate` last.
+fn lasting_samples(rate: u32, samples: &[u8]) -> u64 {
+  (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1)
+}
+
+/// A frame as it came: samples off a websocket or the voice, or a packet off a UDP line.
+pub(super) enum Piece<'a> {
+  Samples { rate: u32, samples: &'a [u8] },
+  Opus { time: u64, opus: &'a Arc<[u8]> },
+}
+
+/// A frame of `from`'s handed to every listener here but its own and, where `from` sits here, to the other
+/// servers, each by the road that reaches it now, the frame turned into the other shape only where one takes it.
+pub(super) fn shared(group: &mut Group, from: u32, piece: Piece, voiced: bool) {
+  let own = own_voiced(group);
+  let Group {
+    state,
+    listeners,
+    frames,
+    udp,
+    converters,
+    mesh,
+    ..
+  } = group;
+  let far = mesh.far();
+  let seated = |seat: u32| {
+    state.seats.iter().any(|one| one.id == seat && !one.out) || far.iter().any(|one| one.seat == seat)
+  };
+  // A seat of this server's is one the state holds; another's is heard here alone.
+  let outward = state.seats.iter().any(|one| one.id == from);
+  let carried = match piece {
+    Piece::Samples { rate, .. } => codec::encodes(rate),
+    Piece::Opus { .. } => true,
+  };
+  let mut lines = Vec::new();
+  // The lines that carry `from` only now, by the seat they go to and their number on its connection.
+  let mut placed = Vec::new();
+  let mut sockets = Vec::new();
+
+  for (&seat, ear) in udp.iter_mut().filter(|(seat, ear)| **seat != from && carried && ear.hears()) {
+    if let Some((at, fresh)) = ear.lines.of(from, seated) {
+      lines.push((seat, at));
+
+      if fresh {
+        placed.push((seat, ear.lines.number(at)));
+      }
+    }
+  }
+
+  for (seat, listener) in listeners.iter().filter(|(seat, _)| **seat != from) {
+    let lined = lines.iter().any(|(heard, _)| heard == seat);
+
+    // A line says nothing of whose it is, by which its listener sets how loud it is heard.
+    for &(_, line) in placed.iter().filter(|(heard, _)| heard == seat) {
+      listener.note(serde_json::json!({ "udp": "seat", "line": line, "seat": from }).to_string());
+    }
+
+    // A voice heard over UDP has no frame to carry its mark, so its changes are told in words.
+    if let Some(ear) = udp.get_mut(seat)
+      && ear.lines.mark(from, lined && voiced)
+    {
+      listener.note(serde_json::json!({ "voiced": { "seat": from, "on": lined && voiced } }).to_string());
+    }
+
+    if !lined {
+      sockets.push(listener);
+    }
+  }
+
+  if outward {
+    mesh.marked(own);
+  }
+
+  let roads = if outward && carried { mesh.roads(from, seated) } else { Vec::new() };
+  let framed = outward && mesh.framed(&roads);
+  let converter = converters.entry(from).or_default();
+
+  if !lines.is_empty() || !roads.is_empty() {
+    let packets = match &piece {
+      Piece::Samples { rate, samples } => {
+        converter.encoded(*rate, samples).into_iter().map(|opus| (None, TEN_MS, opus)).collect()
+      }
+      Piece::Opus { time, opus } => {
+        let length = opus_pure::packet::samples_48k(opus).unwrap_or_default() as u64;
+
+        vec![(Some(*time), length, Arc::clone(opus))]
+      }
+    };
+
+    for (seat, at) in lines {
+      let Some(ear) = udp.get_mut(&seat) else { continue };
+
+      for (time, length, opus) in &packets {
+        ear.send(at, *time, *length, opus.clone());
+      }
+    }
+
+    for (time, length, opus) in &packets {
+      mesh.write(&roads, *time, *length, opus);
+    }
+  }
+
+  if sockets.is_empty() && !framed {
+    return;
+  }
+
+  let decoded;
+  let (rate, samples) = match piece {
+    Piece::Samples { rate, samples } => (rate, samples),
+    Piece::Opus { opus, .. } => {
+      let Some(samples) = converter.decoded(opus) else { return };
+      decoded = samples;
+      (codec::DECODED_RATE, decoded.as_slice())
+    }
+  };
+  let millis = lasting_samples(rate, samples);
+
+  if framed {
+    mesh.spread(&roads, from, rate, samples, millis);
+  }
+
+  if sockets.is_empty() {
+    return;
+  }
+
+  let number = frames.entry(from).or_default();
   let mut frame = Vec::with_capacity(12 + samples.len());
 
   let mark = if voiced { VOICED } else { 0 };
@@ -336,31 +469,69 @@ pub(super) fn shared(group: &mut Group, from: u32, rate: u32, samples: &[u8], vo
   *number = number.wrapping_add(1) & !VOICED;
   frame.extend_from_slice(samples);
 
-  let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
-
-  for (_, listener) in group.listeners.iter().filter(|(seat, _)| **seat != from) {
+  for listener in sockets {
     listener.hear(from, millis, Out::Sound(frame.clone()));
   }
 }
 
+fn may_speak(group: &Group, seat: u32) -> bool {
+  group.state.seats.iter().any(|one| one.id == seat && !one.muted && !one.out)
+}
+
 /// A frame of this server's seat `from` spread to the other seats here and on the other servers, dropped where
-/// the seat is muted or given up.
+/// the seat is muted or given up, or its microphone is heard over UDP.
 pub fn spread(receiver: &Receiver, room: i64, from: u32, rate: u32, samples: &[u8], voiced: bool) {
   receiver.group_talks().with(room, |group| {
-    if !group.state.seats.iter().any(|seat| seat.id == from && !seat.muted && !seat.out) {
+    if !may_speak(group, from) {
       return;
     }
 
-    let millis = (samples.len() as u64 / 2 * 1000 / u64::from(rate.max(1))).max(1);
-
+    // Judged of the seat's sound whichever road carries it, its frames being sent over the websocket too.
     if voiced {
       group.voiced.insert(from);
     } else {
       group.voiced.remove(&from);
     }
 
-    shared(group, from, rate, samples, voiced);
-    mesh::spread(group, from, rate, samples, millis);
+    if !group.udp.get(&from).is_some_and(udp::Ear::spoke_lately) {
+      shared(group, from, Piece::Samples { rate, samples }, voiced);
+    }
+  });
+}
+
+/// A packet of this server's seat `from`, off its UDP line at the RTP time `time`, spread as `spread` does.
+pub(super) fn spread_opus(receiver: &Receiver, room: i64, from: u32, time: u64, opus: &Arc<[u8]>) {
+  receiver.group_talks().with(room, |group| {
+    if !may_speak(group, from) {
+      return;
+    }
+
+    if let Some(ear) = group.udp.get_mut(&from) {
+      ear.spoke();
+    }
+
+    let voiced = group.voiced.contains(&from);
+
+    shared(group, from, Piece::Opus { time, opus }, voiced);
+  });
+}
+
+/// The end of a line of `seat`'s sent: what waits for a whole frame goes out with silence.
+pub(super) fn finished(receiver: &Receiver, room: i64, seat: u32) {
+  receiver.group_talks().with(room, |group| {
+    let Some(opus) = group.converters.get_mut(&seat).and_then(codec::Converter::rest) else {
+      return;
+    };
+
+    for ear in group.udp.values_mut().filter(|ear| ear.hears()) {
+      if let Some((at, _)) = ear.lines.of(seat, |_| true) {
+        ear.send(at, None, TEN_MS, opus.clone());
+      }
+    }
+
+    let roads = group.mesh.roads(seat, |_| true);
+
+    group.mesh.write(&roads, None, TEN_MS, &opus);
   });
 }
 
@@ -382,6 +553,8 @@ pub fn voiced(receiver: &Receiver, room: i64) -> Vec<u32> {
 /// The sound of `seat` not yet sent to anyone dropped, as its line was stopped.
 pub fn purge(receiver: &Receiver, room: i64, seat: u32) {
   receiver.group_talks().with(room, |group| {
+    group.converters.remove(&seat);
+
     for listener in group.listeners.values() {
       listener.purge(seat);
     }

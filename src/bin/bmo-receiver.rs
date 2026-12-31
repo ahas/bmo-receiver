@@ -23,6 +23,7 @@ use bmo_receiver::receiver::handover::routes as handover_routes;
 use bmo_receiver::receiver::resends;
 use bmo_receiver::routes::{Bearers, routes, served};
 use bmo_receiver::service_start::{Standing, keep, keep_touch, settle};
+use bmo_receiver::sound_udp::{Limits, SoundUdp};
 use bmo_receiver::store::migration::migrate;
 use bmo_receiver::tool_env::{Written, base_address, write_env};
 use bmo_receiver::verbs::VerbError;
@@ -245,6 +246,12 @@ async fn serve(config: &Config) -> Result<(), String> {
   migrated.map_err(|why| format!("the migrations: {why}"))?;
 
   let standing = Standing::stood(config, db).await?;
+
+  // A talk rides its websocket where this does not stand, so the service never waits on it.
+  match SoundUdp::bind(&config.sound, Limits::default(), None).await {
+    Ok(sound) => standing.receiver.hold_sound_udp(sound),
+    Err(why) => eprintln!("bmo-receiver: no sound over UDP, port {}: {why}", config.sound.port),
+  }
 
   // What only tells another unit this one stands — the agency's hook points — is offered beside the serve rather than before it: a unit down when the receiver starts
   // costs its own patience, never the rooms' first answer.

@@ -1802,10 +1802,44 @@ export interface paths {
         get?: never;
         /** The account's live talk switched on at since said to be sending sound still, its body account and since. */
         put: operations["renewLiveTalk"];
-        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows, the names its hearing is to be told of and betweenLinesMs, the pause its listener leaves between two of the agent's lines that would otherwise touch. */
+        /** A live voice talk held open in a supervisor's own room or the speaker's private room, its body account, name and since, answered with the talk's name, the voices the account knows, the names its hearing is to be told of and betweenLinesMs, the pause its listener leaves between two of the agent's lines that would otherwise touch, and stun, the servers a browser asks its address of, where the talk's voice can go over UDP. */
         post: operations["openLiveTalk"];
         /** The account's live talk switched on at since let go, its body account and since. */
         delete: operations["closeLiveTalk"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/live-talks/line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A line of the room sent over the talk's connection from its from-th second while the answer stays open, its body account, since, briefingId and from, told as it goes by one JSON object a line: began and ended, the RTP times of its first sample and of the one past its last, or lost. */
+        post: operations["sayLiveTalkLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rooms/{roomId}/live-talks/udp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** The offer of a connection over UDP the agent's voice goes to the account's live talk over, its body account, since and sdp, answered udp answer with its sdp, or udp none where none stands. */
+        put: operations["connectLiveTalk"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9477,6 +9511,76 @@ export interface operations {
                 };
             };
             /** @description A refusal or failure: unauthorized, forbidden, bad-request, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    sayLiveTalkLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-talk, no-line, private-room, upstream-failed, failed */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WireError"];
+                };
+            };
+        };
+    };
+    connectLiveTalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                roomId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description A refusal or failure: unauthorized, forbidden, bad-request, no-talk, private-room, upstream-failed, failed */
             default: {
                 headers: {
                     [name: string]: unknown;

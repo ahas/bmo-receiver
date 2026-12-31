@@ -10,10 +10,13 @@ use bmo_chat_client::ChatCapability;
 use bmo_receiver::chat::around::Around;
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::{restart, talk_lane};
-use bmo_receiver::group_talk;
+use bmo_receiver::config::Sound;
+use bmo_receiver::group_talk::{self, udp};
+use bmo_receiver::sound_udp::{Limits, SoundUdp};
 use receiver_ports::gate::Audience;
 
 use crate::integration::common::helpers::{timings, until};
+use crate::integration::common::peer::{LOOPBACK, Offering};
 use crate::integration::common::queue::{TOKEN, post};
 use crate::integration::common::units::{AGENT, OWNERS_ACCOUNT};
 use crate::integration::group_talks::{GUEST, NEVER, OTHER, ROOM, STRANGER, Talk, talk, talk_ending};
@@ -161,6 +164,36 @@ async fn a_room_reads_external_while_a_guest_sits_in_its_talk() {
 
   assert_eq!(status, StatusCode::OK, "{guest}");
   assert_eq!(audience().await, Audience::External);
+}
+
+// An outsider is offered public addresses alone, of which a road on the loopback address has none.
+#[tokio::test]
+async fn a_guest_s_offer_is_answered_by_no_private_address() {
+  let on = talk(NEVER).await;
+  let open = on.start(OWNERS_ACCOUNT, "Dana").await;
+
+  on.rests().await;
+
+  let (_, made) = link(&on, &open, OWNERS_ACCOUNT).await;
+  let (status, guest) = sits(&on, made["token"].as_str().unwrap(), "Gil", "").await;
+
+  assert_eq!(status, StatusCode::OK, "{guest}");
+
+  let road = SoundUdp::bind(&Sound::default(), Limits::default(), Some(LOOPBACK)).await.unwrap();
+  let receiver = on.front.receiver();
+  let talk_id = open["groupTalk"]["talkId"].as_i64().unwrap();
+
+  receiver.hold_sound_udp(road);
+
+  let offered = async |seat: &Value, account: i64| {
+    let seat = u32::try_from(seat.as_u64().unwrap()).unwrap();
+    let offer = Offering::new(2).await.offer;
+
+    udp::offer(&receiver, ROOM, talk_id, seat, account, &offer).await["udp"].clone()
+  };
+
+  assert_eq!(offered(&guest["seat"], OWNERS_ACCOUNT).await, "none");
+  assert_eq!(offered(&open["seat"], OWNERS_ACCOUNT).await, "answer");
 }
 
 #[tokio::test]

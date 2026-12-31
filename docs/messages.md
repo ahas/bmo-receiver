@@ -234,6 +234,9 @@ talk」).
 - **Sound given twice is said once:** a part or a sound posted again, or a sound heard again after a break, is
   known by what the talk already keeps (`docs/api.md`, 「The live talk」). The `kept` a talk is opened with is how
   far its caller need not have the hearing listen again.
+- **The agent's voice goes over UDP where the listener connects there** (`[sound]`, `docs/boundary-api.md`,
+  「Configuration and secrets」): the talk holds one connection, and a line asked for is sent over it from the second
+  asked, one at a time, until its end, its request's close or a later line (`docs/api.md`, 「The live talk」).
 - **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
   event's `beganMs` and the caller's `lag`; a sound that tells an `atMs` takes that moment instead. A part also keeps
   when its speaker stopped, which the wait for its answer and a sound's wake are counted from.
@@ -399,6 +402,11 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **What a person is saying is shown to the seats as it comes,** across the talk's servers too, and none of it is
   kept or judged. It goes with a muted, left or disconnected seat, and what another microphone hears back is not
   shown.
+- **A seat's sound goes over UDP where its browser connects there** (`[sound]`, `docs/boundary-api.md`,
+  「Configuration」), as WebRTC audio ending in the receiver: its microphone on the connection's first line, each other
+  seat on a line of its own, the websocket under it still. A seat hears another over UDP while its own packets keep
+  coming, else over its websocket, as it does a seat there is no line for; while a seat's microphone comes over UDP,
+  its websocket's frames are passed to nobody. A supervisor's line goes out by the same two roads.
 - **A supervisor's line said aloud is played by the receiver** as the voice engine makes it, one line at a time in
   the order they were called, never begun while a person is being heard, however long they speak, up to
   `speaking_most_ms`. After a few lines in a row the rest wait for a person to speak.
@@ -432,7 +440,7 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **In a federated room the talk is shared between the servers that opened it there,** every two connected and
   none above the others. Each seats its own people and supervisors and speaks of those seats alone; a person's
   supervisors sit and leave with that person. Sound and state go encrypted under a key each server draws for the
-  servers then connected; a finished line's words go only as the room's encrypted messages, sent at once, and
+  servers then connected, sound over UDP instead encrypted as WebRTC is (`docs/federation.md`); a finished line's words go only as the room's encrypted messages, sent at once, and
   the words being said go with the state. A person's words and
   the talk session's answers go marked as the talk's lines, a spoken one marked so and carried to no outside
   messenger by any server; what a supervisor says in the room from any other session is a message like any other.

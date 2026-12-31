@@ -582,6 +582,8 @@ pub struct Receiver {
   typing: Arc<OnceLock<Arc<dyn Typing>>>,
   touching: Arc<OnceLock<Arc<dyn Touching>>>,
   place: Arc<OnceLock<Arc<str>>>,
+  // A talk's sound over UDP, where the service stands it.
+  sound_udp: Arc<OnceLock<crate::sound_udp::SoundUdp>>,
   // This server's part among the servers of a federated room, where it has an address for them.
   federation: Option<Arc<crate::federation::Federation>>,
   // The rooms this receiver has launched for and the moment the last first launch was given, by which a room's
@@ -806,6 +808,7 @@ impl Receiver {
       typing: Arc::default(),
       touching: Arc::default(),
       place: Arc::default(),
+      sound_udp: Arc::default(),
       federation: None,
       launches: Arc::default(),
       rest_telling: Arc::default(),
@@ -1429,6 +1432,15 @@ impl Receiver {
   /// driver, which opens a database by place rather than through the pool.
   pub fn hold_place(&self, place: Arc<str>) {
     let _ = self.place.set(place);
+  }
+
+  pub fn hold_sound_udp(&self, sound: crate::sound_udp::SoundUdp) {
+    let _ = self.sound_udp.set(sound);
+  }
+
+  /// The road a talk's sound takes over UDP; none where it rides the websocket alone.
+  pub fn sound_udp(&self) -> Option<&crate::sound_udp::SoundUdp> {
+    self.sound_udp.get()
   }
 
   pub fn place(&self) -> Option<Arc<str>> {

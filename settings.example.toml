@@ -39,6 +39,13 @@ token = "console-token"
 address = "https://console.example/bmo/"
 private_peers = false
 
+# A talk's sound over UDP (WebRTC): the STUN servers asked for the address the internet sees this machine at, the
+# one UDP port every connection is carried on (0: any free one), and `address`, the public address a router
+# forwards that port from, left out where none does. With no section no STUN server is asked.
+[sound]
+stun = "stun.example.net:3478,stun.example.org:3478"
+port = 0
+
 # Each unit the receiver calls, with its base address and the token it takes. The receiver calls each under its
 # own key, env/identity/receiver.token of the data root, and once more under this token where the key is refused.
 [agency]

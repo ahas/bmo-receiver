@@ -22,6 +22,7 @@ mod cut_agency;
 mod data_root;
 mod double_slots;
 mod elsewhere;
+mod sound_udp;
 mod standing;
 mod standings;
 mod touch_slot;

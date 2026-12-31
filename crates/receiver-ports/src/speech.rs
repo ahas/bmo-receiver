@@ -175,6 +175,8 @@ pub struct LeftWord {
 #[serde(rename_all = "camelCase")]
 pub struct Briefing {
   pub id: i64,
+  /// The room it was spoken for.
+  pub chat_id: i64,
   pub kind: String,
   /// `waiting`, `speaking`, `done`, `failed` or `stopped`.
   pub state: String,
