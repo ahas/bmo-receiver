@@ -867,6 +867,7 @@ async fn another_server_s_words_are_taken_for_its_own_people_alone() {
       forwardness: None,
       muted: false,
       deafened: false,
+      unable: false,
     })
     .collect();
   let said = |seat: u32| mesh::Words {

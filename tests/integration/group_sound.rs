@@ -273,10 +273,7 @@ async fn a_seat_s_socket_is_its_own_account_s_and_its_frames_carry_its_own_seat(
   let seats = told["seats"].as_array().unwrap();
 
   assert!(
-  assert!(
     seats.contains(&json!({ "seat": seat_of(&mine), "muted": false, "deafened": false, "unable": false })),
-    "{told}"
-  );
     "{told}"
   );
 
