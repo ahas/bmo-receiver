@@ -619,6 +619,7 @@ pub struct Receiver {
   // message sent unchecked.
   // How long a round waits between two tries to re-attach to a cut round while the agency answers nothing.
   re_attach_pace: Duration,
+  closing_wait: Duration,
   // How long one call to the agency made while a send is followed is waited on.
   answer_within: Duration,
   speech_within: Duration,
@@ -824,6 +825,7 @@ impl Receiver {
       stop: Arc::new(tokio::sync::watch::channel(false).0),
       situation_updates: true,
       re_attach_pace: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.pace_ms.max(1)),
+      closing_wait: Duration::from_secs(receiver_policy::handover::HANDOVER.closing_wait_seconds),
       answer_within: Duration::from_millis(receiver_policy::chat_round::CHAT_ROUND.attach.answer_ms),
       speech_within: Duration::from_millis(
         receiver_policy::voice_briefing::VOICE_BRIEFING.speech_within_ms,
@@ -1095,6 +1097,17 @@ impl Receiver {
   /// How long a round waits between two tries to re-attach to a cut round while the agency answers nothing.
   pub fn re_attach_pace(&self) -> Duration {
     self.re_attach_pace
+  }
+
+  /// The same receiver, waiting `bound` on a cut closing send rather than the policy's.
+  pub fn closing_within(mut self, bound: Duration) -> Self {
+    self.closing_wait = bound;
+    self
+  }
+
+  /// How long a closing send the agency's restart cut is waited on.
+  pub fn closing_wait(&self) -> Duration {
+    self.closing_wait
   }
 
   /// The same receiver, waiting `bound` for the agency to answer a call made while a send is followed rather than

@@ -20,7 +20,7 @@ use bmo_receiver::chat::generation;
 use bmo_receiver::chat::handoff::{self, Asking, Note, carried_key, clean_key, lost_key, pending_key};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
-use bmo_receiver::receiver::{Context, Inbound};
+use bmo_receiver::receiver::{Context, Inbound, Receiver};
 use bmo_receiver::routes::routes;
 use bmo_receiver::store::settings;
 use receiver_codes::{SendRefusal, SessionReason};
@@ -34,6 +34,7 @@ use crate::integration::common::helpers::{
   owner_said, owners_room, timings, until_sends, waiting_on_lock, worded,
 };
 use crate::integration::common::queue::{TOKEN, post, posted_to, stood};
+use crate::integration::common::served_agency::ServedAgency;
 use crate::integration::common::session::{StandInSession, handoff_path, writing_handoff};
 use crate::integration::common::units::{
   ADDRESS, AGENT, Node, OWNER, OWNERS_ACCOUNT, StandInChat, deployment, owned_by, registration, unrun,
@@ -456,7 +457,10 @@ async fn stood_handing(
 
   let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
 
-  standing.receiver = standing.receiver.with_situation_updates(false);
+  standing.receiver = standing
+    .receiver
+    .with_situation_updates(false)
+    .re_attaching_every(Duration::from_millis(1));
 
   let receiver = standing.receiver.clone();
   let runner = Runner::new(receiver.clone(), Arc::new(Around::new(receiver.clone())), timings(), AGENT);
@@ -1185,4 +1189,134 @@ async fn a_closing_send_says_nothing_into_a_room_a_persons_round_holds() {
 
   session.let_go();
   until_sends(&runner, &session, 2).await;
+}
+
+const HALF: &str = "what the closing session was";
+const SESSION: &str = "agent-a@agent";
+
+// A receiver whose closing sends a served agency carries, its sessions opening files as `node` says.
+async fn restartable(node: Node, span: Duration) -> (Scratch, tempfile::TempDir, ServedAgency, Receiver) {
+  let session = Arc::new(StandInSession::new(SESSION, "unused"));
+  let (scratch, data, standing, _runner) = stood_handing(session).await;
+  let served = ServedAgency::start().await;
+
+  *standing.agency.node.lock().unwrap() = node;
+  standing.agency.carried_through(Arc::new(served.port()));
+
+  let receiver = standing.receiver.clone().closing_within(span);
+
+  (scratch, data, served, receiver)
+}
+
+// The handoff asked apart from the test.
+fn asking(receiver: &Receiver) -> tokio::task::JoinHandle<Option<handoff::Handoff>> {
+  let receiver = receiver.clone();
+
+  tokio::spawn(async move { handoff::ask(&receiver, AGENT, SESSION, OWNER).await })
+}
+
+// The file the closing send's instruction names, once the send has reached the agency.
+async fn told_to_write(served: &ServedAgency) -> String {
+  until_that("the closing send", || !served.runs().is_empty()).await;
+
+  handoff_path(served.sends()[0]["prompt"].as_str().unwrap()).unwrap()
+}
+
+// The agency stopped and started again, the send made again under its key once it stands.
+async fn restarted(served: &ServedAgency) {
+  let sends = served.sends().len();
+
+  served.stop().await;
+  served.restart().await;
+  until_that("the send made again", || served.sends().len() > sends).await;
+}
+
+fn keys(served: &ServedAgency) -> Vec<String> {
+  served.sends().iter().map(|send| send["key"].as_str().unwrap().to_owned()).collect()
+}
+
+#[tokio::test]
+async fn a_note_half_written_as_the_agency_restarts_is_taken_whole_once_its_run_ends() {
+  let node = tempfile::tempdir().unwrap();
+
+  for node in [Node::Here, Node::At(node.path().to_owned())] {
+    let (_scratch, _data, served, receiver) = restartable(node, Duration::from_secs(60)).await;
+    let asked = asking(&receiver);
+    let path = told_to_write(&served).await;
+
+    std::fs::write(&path, HALF).unwrap();
+    restarted(&served).await;
+    assert!(!asked.is_finished(), "half a note is not taken");
+    std::fs::write(&path, NOTE).unwrap();
+    served.end(1, "written");
+
+    let handed = asked.await.unwrap().expect("the whole note is taken");
+
+    assert_eq!(handed.text, NOTE);
+    assert_eq!(served.runs(), [1], "the session is asked once");
+
+    let keys = keys(&served);
+
+    assert!(keys.iter().all(|key| *key == keys[0]), "{keys:?}");
+  }
+}
+
+#[tokio::test]
+async fn a_cut_send_not_ended_within_the_span_is_stopped_and_its_file_left() {
+  let (_scratch, _data, served, receiver) = restartable(Node::Here, Duration::from_millis(500)).await;
+  let asked = asking(&receiver);
+  let path = told_to_write(&served).await;
+
+  std::fs::write(&path, HALF).unwrap();
+  restarted(&served).await;
+
+  assert_eq!(asked.await.unwrap(), None);
+  assert_eq!(served.interrupted(), keys(&served)[..1]);
+}
+
+#[tokio::test]
+async fn what_a_run_that_failed_wrote_is_not_handed_over() {
+  let node = tempfile::tempdir().unwrap();
+
+  for node in [Node::Here, Node::At(node.path().to_owned())] {
+    let (_scratch, _data, served, receiver) = restartable(node, Duration::from_secs(60)).await;
+    let asked = asking(&receiver);
+    let path = told_to_write(&served).await;
+
+    std::fs::write(&path, HALF).unwrap();
+    served.fail(1, "the program died");
+
+    assert_eq!(asked.await.unwrap(), None);
+  }
+}
+
+// The agency's request goes with the agency: the asking goes on, and the one the next agency makes waits in line.
+#[tokio::test]
+async fn a_handoff_whose_request_is_dropped_is_kept_for_the_asking_made_next() {
+  let session = Arc::new(StandInSession::new(SESSION, "unused"));
+  let (scratch, _data, standing, _runner) = stood_handing(session).await;
+  let served = ServedAgency::start().await;
+
+  standing.agency.carried_through(Arc::new(served.port()));
+
+  let first = asked_handoff(&standing);
+  let path = told_to_write(&served).await;
+
+  first.abort();
+  restarted(&served).await;
+  // Asked again past the policy's span, the first asking's own end still answers it.
+  let key = format!("{AGENT}_last_handoff");
+
+  settings::set(scratch.db(), &key, r#"{"at":1,"times":1}"#).await.unwrap();
+
+  let second = asked_handoff(&standing);
+
+  std::fs::write(&path, NOTE).unwrap();
+  served.end(1, "written");
+
+  let (status, body) = second.await.unwrap();
+
+  assert_eq!((status, &body["path"]), (StatusCode::OK, &json!(path)), "{body}");
+  assert_eq!(served.runs(), [1], "the session is asked once");
+  assert_eq!(settings::get(scratch.db(), &pending_key(AGENT)).await.unwrap(), Some(path));
 }

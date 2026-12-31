@@ -44,6 +44,8 @@ struct Book {
   /// Each run's session and its answer once it has ended.
   runs: BTreeMap<i64, (String, Option<String>)>,
   keys: HashMap<String, i64>,
+  /// The key of every send an interrupt named.
+  interrupted: Vec<String>,
   /// The runs that ended failed, each with why.
   failed: HashMap<i64, String>,
   /// Whether a send names its run now; one taken while it does not waits, unnamed, until it is cut.
@@ -216,6 +218,14 @@ async fn send(
   }
 }
 
+async fn interrupt(State(shared): State<Arc<Shared>>, Json(body): Json<Value>) -> Json<Value> {
+  let key = body.get("key").and_then(Value::as_str).unwrap_or_default().to_owned();
+
+  shared.book.lock().unwrap().interrupted.push(key);
+
+  Json(json!({}))
+}
+
 // The kept page where the ask takes JSON, as the agency answers it; its stream otherwise.
 async fn events(
   State(shared): State<Arc<Shared>>,
@@ -345,6 +355,7 @@ impl ServedAgency {
     let router = Router::new()
       .route("/sessions/{session}/messages", post(send))
       .route("/sessions/{session}/output", get(output))
+      .route("/sessions/{session}/interrupt", post(interrupt))
       .route("/sessions/{session}/files", post(place_file))
       .route("/events", get(events))
       .route("/log-lines", get(log_lines))
@@ -520,6 +531,11 @@ impl ServedAgency {
   /// Every send taken, its body as it came.
   pub fn sends(&self) -> Vec<Value> {
     self.shared.book.lock().unwrap().sends.clone()
+  }
+
+  /// The keys of the sends it was asked to stop, in order.
+  pub fn interrupted(&self) -> Vec<String> {
+    self.shared.book.lock().unwrap().interrupted.clone()
   }
 
   /// The runs it named, in order.

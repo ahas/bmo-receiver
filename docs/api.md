@@ -1214,7 +1214,10 @@ it for every server; the owner cannot be taken out.
 - **The agency asks this before it opens a fresh session for an agent that had one** (`docs/unified-bmo.md`,
   「Replacing the session」). The receiver asks the agent's standing session — its one session, or the session of
   `room` where it keeps one in each room — for its handoff file as a replacement does, waited on until its send
-  ends however long it takes, and keeps the file for the next fresh session's first send, which opens on it. The
+  ends however long it takes, and keeps the file for the next fresh session's first send, which opens on it, where
+  that run ended answered. A send the agency's restart cuts is followed as `docs/unified-bmo.md`, 「Replacing the
+  session」, states, and the asking goes on where the request that made it is dropped, so the same request made again
+  waits in line for it and is answered with the note it kept. The
   asking stands behind the agent's round: a round doing its own work between two of its sends is waited for,
   while one that itself waits on the agency for a send is not, since that send cannot end before the handoff is
   answered; and the agent's send is held while the handoff is asked, so words that arrive meanwhile, and words a failed

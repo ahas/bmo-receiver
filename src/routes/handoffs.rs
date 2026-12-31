@@ -52,7 +52,7 @@ fn yes() -> bool {
 /// 200 with the file's path and size where the standing session wrote it, 204 where the agent has no session to
 /// ask, it wrote nothing, it closed clean or no session was asked. A round doing its own work between two of its sends is
 /// waited for, one that itself waits on the agency is not, and a session already in a send is waited for until
-/// that send ends. An asking while a handoff of the same agent is under way waits for it in line, and is then
+/// that send ends. The asking goes on where the request is dropped. An asking while a handoff of the same agent is under way waits for it in line, and is then
 /// answered by the handoff kept, as an asking again within the policy's span is; one made while that handoff send
 /// waits on the agency comes from inside it and is answered 204 at once. An asking still waiting as the service is
 /// told to stop is answered 503 `stopping`. An asking that asks no session tells the room's line alone, at once, and
@@ -95,17 +95,23 @@ pub async fn hand_off(
     return Ok(StatusCode::NO_CONTENT.into_response());
   }
 
-  // The asking waits without a bound, so the service's stop ends it: a stop never waits on a handoff.
-  let written = tokio::select! {
-    written = asked_of(receiver, &agent, asked.reason.trim(), request) => written?,
-    () = receiver.stopped() => {
-      return Err(refused(
+  // The asking goes on a task of its own: the caller that goes away, as the agency restarting does, leaves it to
+  // end and keep the note.
+  let (receiver, reason) = (receiver.clone(), asked.reason.trim().to_owned());
+  let asking = tokio::spawn(async move {
+    // The asking waits without a bound, so the service's stop ends it: a stop never waits on a handoff.
+    tokio::select! {
+      written = asked_of(&receiver, &agent, &reason, request) => written,
+      () = receiver.stopped() => Err(refused(
         StatusCode::SERVICE_UNAVAILABLE,
         "stopping",
         "the receiver is stopping, so the handoff is not asked",
-      ));
+      )),
     }
-  };
+  });
+  let written = asking
+    .await
+    .map_err(|why| refused(StatusCode::INTERNAL_SERVER_ERROR, "internal", &why.to_string()))??;
 
   Ok(match written {
     Some(handed) => Json(json!({
@@ -223,6 +229,12 @@ async fn asked_of(
         Some(touching) => touching.hand_off(receiver, agent, request).await,
         None => Carry::new(receiver.clone()).hand_off(agent, request, None).await,
       };
+
+      // The span runs from the asking's end too, so one that waited in line behind it, however long, is answered by
+      // what it kept rather than asking the session again.
+      if !provided {
+        handoff::moved_on(receiver, agent, "handoff").await;
+      }
 
       handed.map_err(|why| refused(StatusCode::BAD_GATEWAY, "upstream-failed", &why.reason()))
     }

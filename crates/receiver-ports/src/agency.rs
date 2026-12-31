@@ -341,6 +341,14 @@ pub enum Delivery {
   Blocked,
 }
 
+/// What a send came to once it ended: whether the program took its words, and whether its run ended answered,
+/// which no failed, stopped or unnamed end does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sent {
+  pub delivery: Delivery,
+  pub answered: bool,
+}
+
 /// What became of words pushed into the send a session is working: the program took them, it waits on a person,
 /// or they did not go in and are the caller's to carry into the next round.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -767,7 +775,7 @@ pub trait Agency: Send + Sync {
 
   /// One send carried into its session until it ends. A fault of the session's comes back as the agency's
   /// answer, its outcome code the failure's code (`session-busy`, `unknown-session` and the rest).
-  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Delivery>>;
+  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Sent>>;
 
   /// Everything a slot of the agency's double role asked under `owner` holds given back: the request, its
   /// reservation and the role session bound to it, whose running send the agency cuts.
@@ -782,6 +790,9 @@ pub trait Agency: Send + Sync {
   /// The run a session carries asked to stop. A send that had not ended when the answer came is stopped all the
   /// same, so both answers read as done.
   fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
+
+  /// The send standing under `key` in the session asked to stop, and no other send of it.
+  fn interrupt_keyed<'a>(&'a self, session: &'a str, key: &'a str) -> BoxFuture<'a, Answer<()>>;
 
   fn end<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
@@ -943,6 +954,13 @@ struct Narrated {
 #[derive(Deserialize)]
 struct Delivered {
   delivery: Delivery,
+  #[serde(default)]
+  outcome: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Keyed<'a> {
+  key: &'a str,
 }
 
 #[derive(Serialize)]
@@ -1170,11 +1188,14 @@ impl Agency for HttpAgency {
     })
   }
 
-  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Delivery>> {
+  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Sent>> {
     Box::pin(async move {
       let delivered: Delivered = self.caller.post(&["sessions", &send.session, "messages"], send).await?;
 
-      Ok(delivered.delivery)
+      Ok(Sent {
+        delivery: delivered.delivery,
+        answered: delivered.outcome.as_deref() == Some("answered"),
+      })
     })
   }
 
@@ -1203,6 +1224,15 @@ impl Agency for HttpAgency {
   fn interrupt<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
     Box::pin(async move {
       self.caller.done(Method::POST, &["sessions", session, "interrupt"], &Nothing {}).await
+    })
+  }
+
+  fn interrupt_keyed<'a>(&'a self, session: &'a str, key: &'a str) -> BoxFuture<'a, Answer<()>> {
+    Box::pin(async move {
+      self
+        .caller
+        .done(Method::POST, &["sessions", session, "interrupt"], &Keyed { key })
+        .await
     })
   }
 

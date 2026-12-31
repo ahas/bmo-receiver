@@ -257,7 +257,12 @@
   the brain with `brain_fold`, then the file. The file
   holds what the session was in the middle of and how far it got, the promises it made and what wakes them,
   the open threads of each room, what the next session must do first, and what it learned was wrong. The send
-  is waited on until it ends, however long it takes; a run that fails ends the session all the same. A session
+  is waited on until it ends, however long it takes; a run that fails ends the session all the same, and only a send
+  whose run ended answered hands its file over, so no half-written note is taken. **The send is followed across the
+  agency's restart:** where the agency stops answering it, it is made again under its own key, which attaches to
+  the send standing and asks the session nothing new, and the note is fetched once it ends. From the first time
+  the agency goes unanswered that is bounded by `handover.toml`, `closing_wait_seconds`; past it the send is
+  stopped by its key and the new session opens with no note. A session
   already in a send is waited for: the asking waits for that send's end on the agency's event stream and asks
   again, however long it takes. The send answers a room, as every send of a session across rooms does: the room the replacement is made in, or the room the agency's asking named, and the owner's
   private chat where neither names one.

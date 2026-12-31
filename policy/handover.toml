@@ -10,6 +10,11 @@ transcript_tail_chars = 40000
 # kept stands in, and the asking is logged with how many have come in a row.
 again_minutes = 5
 
+# How long a closing send the agency's restart cut is waited on to end, and what it wrote fetched, from the first
+# time the agency went unanswered, in seconds; under the span agency itself waits for a handoff. A send never cut
+# is waited on however long it takes.
+closing_wait_seconds = 1200
+
 # The folder under the data root an agent's handoffs are kept in, `{agent}` its name, and the name the newest is
 # copied to beside them; each handoff is named by the moment it was asked for, in epoch milliseconds, `.md`.
 folder = "handoffs/{agent}"

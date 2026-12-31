@@ -10,6 +10,7 @@ pub mod ask;
 pub mod attach;
 pub mod briefing;
 pub mod cache;
+mod closing;
 pub mod consolidation;
 pub mod context;
 pub mod conversation;

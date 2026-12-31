@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
-  Delivery, Event, Events, Output, RunLine, Scope, SendAsk, Session, SessionState,
+  Delivery, Event, Events, Output, RunLine, Scope, SendAsk, Sent, Session, SessionState,
 };
 use receiver_ports::http::{Answer, WireError};
 use serde_json::json;
@@ -454,7 +454,7 @@ impl StandInSession {
     Box::pin(async move { Ok(Box::pin(stream) as Events) })
   }
 
-  pub fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Delivery>> {
+  pub fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Sent>> {
     Box::pin(async move {
       if *self.busy.lock().unwrap() && *self.working.lock().unwrap() {
         *self.refused.lock().unwrap() += 1;
@@ -478,7 +478,7 @@ impl StandInSession {
       {
         return Err(receiver_ports::PortFailure::Answered {
           url: format!("http://agency.invalid/sessions/{}/messages", self.id),
-          status: 503,
+          status: 500,
           answer: None,
         });
       }
@@ -603,6 +603,8 @@ impl StandInSession {
           .unwrap_or_else(|| json!({ "outcome": "answered", "answer": answer }))
       };
 
+      let answered = ended["outcome"] == "answered";
+
       ended["run"] = json!(run);
       ended["delivery"] = ended.get("delivery").cloned().unwrap_or_else(|| json!("taken"));
       let told = json!({ "session": send.session, "run": run, "at": 0, "end": ended });
@@ -637,7 +639,10 @@ impl StandInSession {
         });
       }
 
-      Ok(Delivery::Delivered)
+      Ok(Sent {
+        delivery: Delivery::Delivered,
+        answered,
+      })
     })
   }
 

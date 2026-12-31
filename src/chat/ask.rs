@@ -382,7 +382,7 @@ async fn answered_generation(receiver: &Receiver, agent: &str, session: &str) ->
 
 // The send sent on a task of its own, so its round follows it while it goes.
 fn send_apart(agency: Arc<dyn Agency>, send: SendAsk) -> JoinHandle<Result<Delivery, PortFailure>> {
-  tokio::spawn(async move { agency.send(&send).await })
+  tokio::spawn(async move { agency.send(&send).await.map(|sent| sent.delivery) })
 }
 
 // The push under way beside a send, and what the ended ones may have put into its run.

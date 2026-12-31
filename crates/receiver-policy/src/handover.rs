@@ -54,6 +54,8 @@ pub struct Handover {
   pub transcript_tail_chars: usize,
   /// The span within which a handoff asked again for the same agent is not asked of its session, in minutes.
   pub again_minutes: i64,
+  /// How long a closing send the agency's restart cut is waited on, in seconds.
+  pub closing_wait_seconds: u64,
   /// The folder under the data root an agent's handoffs are kept in, `{agent}` its name.
   pub folder: String,
   /// The name the newest handoff is copied to.

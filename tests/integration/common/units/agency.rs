@@ -737,7 +737,7 @@ impl Agency for StandInAgency {
     Box::pin(async move { session.start(agent, scope).await })
   }
 
-  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Delivery>> {
+  fn send<'a>(&'a self, send: &'a SendAsk) -> BoxFuture<'a, Answer<Sent>> {
     if let Some(carrier) = self.carrier() {
       return Box::pin(async move { carrier.send(send).await });
     }
@@ -807,6 +807,14 @@ impl Agency for StandInAgency {
   fn rest_session<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {
     self.rests.lock().unwrap().push(session.to_owned());
     Box::pin(async { Ok(()) })
+  }
+
+  fn interrupt_keyed<'a>(&'a self, session: &'a str, key: &'a str) -> BoxFuture<'a, Answer<()>> {
+    if let Some(carrier) = self.carrier() {
+      return Box::pin(async move { carrier.interrupt_keyed(session, key).await });
+    }
+
+    self.interrupt(session)
   }
 
   // A session is ended only where a test stands one, as a replaced session is.
