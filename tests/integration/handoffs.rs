@@ -1263,15 +1263,19 @@ async fn a_note_half_written_as_the_agency_restarts_is_taken_whole_once_its_run_
 
 #[tokio::test]
 async fn a_cut_send_not_ended_within_the_span_is_stopped_and_its_file_left() {
-  let (_scratch, _data, served, receiver) = restartable(Node::Here, Duration::from_millis(500)).await;
-  let asked = asking(&receiver);
-  let path = told_to_write(&served).await;
+  let node = tempfile::tempdir().unwrap();
 
-  std::fs::write(&path, HALF).unwrap();
-  restarted(&served).await;
+  for node in [Node::Here, Node::At(node.path().to_owned())] {
+    let (_scratch, _data, served, receiver) = restartable(node, Duration::from_millis(500)).await;
+    let asked = asking(&receiver);
+    let path = told_to_write(&served).await;
 
-  assert_eq!(asked.await.unwrap(), None);
-  assert_eq!(served.interrupted(), keys(&served)[..1]);
+    std::fs::write(&path, HALF).unwrap();
+    restarted(&served).await;
+
+    assert_eq!(asked.await.unwrap(), None);
+    assert_eq!(served.interrupted(), keys(&served)[..1]);
+  }
 }
 
 #[tokio::test]
