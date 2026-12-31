@@ -112,9 +112,7 @@ pub enum Note {
     udp: bool,
   },
   /// Of the connection over UDP, told only to a server that says it takes one.
-  Udp {
-    word: Step,
-  },
+  Udp { word: Step },
   Turn {
     line: LineName,
     earlier: Vec<LineName>,

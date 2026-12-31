@@ -23,8 +23,8 @@ use bmo_receiver::group_talk::sound::{self, Listener, Out};
 use bmo_receiver::group_talk::{turns, udp};
 use bmo_receiver::receiver::rows;
 use bmo_receiver::roads::providers;
-use receiver_policy::chat_round::CHAT_ROUND;
 use bmo_receiver::sound_udp::{Limits, SoundUdp};
+use receiver_policy::chat_round::CHAT_ROUND;
 
 use crate::integration::common::helpers::said_in;
 use crate::integration::common::peer::{LOOPBACK, Offering, Peer, packet, sounds};
