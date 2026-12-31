@@ -235,7 +235,7 @@ talk」).
   known by what the talk already keeps (`docs/api.md`, 「The live talk」). The `kept` a talk is opened with is how
   far its caller need not have the hearing listen again.
 - **The agent's voice goes over UDP where the listener connects there** (`[sound]`, `docs/boundary-api.md`,
-  「Configuration and secrets」): the talk holds one connection, and a line asked for is sent over it from the second
+  「Configuration」): the talk holds one connection, and a line asked for is sent over it from the second
   asked, one at a time, until its end, its request's close or a later line (`docs/api.md`, 「The live talk」).
 - **A part or a sound is timed by its sound:** `sentAt` is when it began, counted back from the request by the
   event's `beganMs` and the caller's `lag`; a sound that tells an `atMs` takes that moment instead. A part also keeps
