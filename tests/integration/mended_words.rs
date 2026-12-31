@@ -105,7 +105,7 @@ async fn words_written_wrongly_are_put_right_and_the_transcript_is_kept() {
   assert!(!asked[0].2.contains("another room"), "{}", asked[0].2);
 
   // Kept: asked about once.
-  read(&front, &[first.clone()], LONG).await;
+  read(&front, std::slice::from_ref(&first), LONG).await;
 
   assert_eq!(models.asked().len(), 1);
 }

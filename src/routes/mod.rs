@@ -246,7 +246,7 @@ async fn console_only(request: Request, next: Next) -> Response {
 }
 
 /// The table's routes and the ones that stand in their own modules.
-fn routes() -> Vec<(String, String, MethodRouter<Served>)> {
+fn every_route() -> Vec<(String, String, MethodRouter<Served>)> {
   let mut routes = table();
   let (method, path, router) = spoken_lines::route();
 
@@ -628,7 +628,7 @@ fn live_talk_routes() -> Vec<(&'static str, &'static str, MethodRouter<Served>)>
 /// Every route the receiver answers, one method and path to a name: its own table, the chat services' hand-overs
 /// served by the base library, and the keeper's hook, which stands outside the bearer check.
 pub fn served() -> Vec<String> {
-  let names = routes()
+  let names = every_route()
     .iter()
     .map(|(method, path, _)| format!("{method} {path}"))
     .collect::<Vec<String>>();
@@ -679,7 +679,7 @@ pub fn routes(receiver: Receiver, bearers: impl Into<Bearers>) -> Router {
     console: bearers.console.map(Into::into),
   };
 
-  let served_routes = routes()
+  let served_routes = every_route()
     .into_iter()
     .fold(Router::new(), |app, (_, path, router)| app.route(path.as_str(), router))
     .fallback(no_route)
