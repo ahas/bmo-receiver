@@ -140,6 +140,11 @@ impl Lines {
     line.map(|line| line.voiced = on).is_some()
   }
 
+  /// Each line that carries a seat, by its number, with that seat.
+  pub(super) fn held(&self) -> impl Iterator<Item = (usize, u32)> + '_ {
+    self.lines.iter().filter_map(|line| Some((line.number, line.seat?)))
+  }
+
   /// The number of the line `at` among the connection's.
   pub(super) fn number(&self, at: usize) -> usize {
     self.lines[at].number

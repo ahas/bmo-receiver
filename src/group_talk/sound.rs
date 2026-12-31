@@ -160,8 +160,18 @@ pub fn listen(receiver: &Receiver, room: i64, seat: u32) -> Option<Arc<Listener>
       hush(group, seat);
     }
 
+    // Its connection over UDP outlives a socket, and lines it was given meanwhile were told to nobody.
+    for (line, from) in group.udp.get(&seat).into_iter().flat_map(|ear| ear.lines.held()) {
+      tell_line(&listener, line, from);
+    }
+
     listener
   })
+}
+
+// A line says nothing of whose it is, by which its listener sets how loud it is heard.
+fn tell_line(listener: &Listener, line: usize, seat: u32) {
+  listener.note(serde_json::json!({ "udp": "seat", "line": line, "seat": seat }).to_string());
 }
 
 pub fn unlisten(receiver: &Receiver, room: i64, seat: u32, listener: &Arc<Listener>) {
@@ -384,9 +394,8 @@ pub(super) fn shared(group: &mut Group, from: u32, piece: Piece, voiced: bool) {
   for (seat, listener) in listeners.iter().filter(|(seat, _)| **seat != from) {
     let lined = lines.iter().any(|(heard, _)| heard == seat);
 
-    // A line says nothing of whose it is, by which its listener sets how loud it is heard.
     for &(_, line) in placed.iter().filter(|(heard, _)| heard == seat) {
-      listener.note(serde_json::json!({ "udp": "seat", "line": line, "seat": from }).to_string());
+      tell_line(listener, line, from);
     }
 
     // A voice heard over UDP has no frame to carry its mark, so its changes are told in words.
@@ -523,8 +532,12 @@ pub(super) fn finished(receiver: &Receiver, room: i64, seat: u32) {
       return;
     };
 
-    for ear in group.udp.values_mut().filter(|ear| ear.hears()) {
-      if let Some((at, _)) = ear.lines.of(seat, |_| true) {
+    for (held, ear) in group.udp.iter_mut().filter(|(_, ear)| ear.hears()) {
+      if let Some((at, fresh)) = ear.lines.of(seat, |_| true) {
+        if fresh && let Some(listener) = group.listeners.get(held) {
+          tell_line(listener, ear.lines.number(at), seat);
+        }
+
         ear.send(at, None, TEN_MS, opus.clone());
       }
     }

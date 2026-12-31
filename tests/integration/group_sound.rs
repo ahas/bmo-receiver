@@ -864,19 +864,7 @@ async fn a_voice_mark_is_told_in_words_to_a_seat_that_hears_it_over_udp() {
   until_heard(&talk, &theirs, &mut peer).await;
 
   // Its socket was told whose sound the line carries, by which it sets how loud that is.
-  let line = loop {
-    let told = tokio::time::timeout(WITHIN, own.next()).await.expect("the line is told");
-
-    if let Some(Out::Note(note)) = told {
-      let note: Value = serde_json::from_str(&note).unwrap();
-
-      if note["udp"] == json!("seat") {
-        break note;
-      }
-    }
-  };
-
-  assert_eq!(line["seat"], json!(speaker));
+  assert_eq!(line_told(&own).await["seat"], json!(speaker));
   drained(async || Some(own.next().await)).await;
 
   for voiced in [true, false] {
@@ -887,6 +875,26 @@ async fn a_voice_mark_is_told_in_words_to_a_seat_that_hears_it_over_udp() {
     let note: Value = serde_json::from_str(&note).unwrap();
 
     assert_eq!(note["voiced"], json!({ "seat": speaker, "on": voiced }));
+  }
+
+  // A socket made again is told anew whose sound each line carries, the connection having stayed.
+  let again = sound::listen(&receiver, ROOM, seat_of(&mine)).unwrap();
+
+  assert_eq!(line_told(&again).await["seat"], json!(speaker));
+}
+
+// The next word of which seat a line carries, everything else the socket is sent passed over.
+async fn line_told(listener: &Listener) -> Value {
+  loop {
+    let told = tokio::time::timeout(WITHIN, listener.next()).await.expect("the line is told");
+
+    if let Some(Out::Note(note)) = told {
+      let note: Value = serde_json::from_str(&note).unwrap();
+
+      if note["udp"] == json!("seat") {
+        return note;
+      }
+    }
   }
 }
 
