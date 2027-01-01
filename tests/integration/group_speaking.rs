@@ -388,8 +388,9 @@ async fn the_voice_engine_is_told_a_line_stands_while_its_sound_runs_out_and_whe
   assert_eq!(word(&mut words, true).await, (HeardPhase::Paused, 600));
 
   pieces.send(Ok(vec![1; FRAME * 4 * 2])).unwrap();
-  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 600));
+  // The end waits behind the sound, so that the line cannot run out a second time.
   drop(pieces);
+  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 600));
 
   let ended = word(&mut words, true).await;
 
