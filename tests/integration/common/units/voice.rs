@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 
-use receiver_ports::speech::{Closing, Coming};
+use receiver_ports::speech::{Closing, Coming, HeardPhase};
 
 use super::*;
 
@@ -63,6 +63,8 @@ pub struct StandInVoice {
   pub failing_stops: Mutex<usize>,
   /// Every stop asked, in order, each with whether it was taken.
   pub stops: Mutex<Vec<bool>>,
+  /// Set by a test, every word of where a line is heard goes to it, as the briefing, the phase and the place.
+  pub hearing: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(i64, HeardPhase, i64)>>>,
   /// Every line named, as the briefing and the message it went out as.
   pub lines: Mutex<Vec<(i64, i64)>>,
   /// Every briefing stopped by its number, in order.
@@ -154,6 +156,7 @@ impl StandInVoice {
       handed: AtomicUsize::default(),
       failing_stops: Mutex::default(),
       stops: Mutex::default(),
+      hearing: Mutex::default(),
       lines: Mutex::default(),
       stopped: Mutex::default(),
       samples: AtomicUsize::new(2400),
@@ -578,5 +581,19 @@ impl SpeechEngine for StandInVoice {
 
       self.briefing(briefing_id).await
     })
+  }
+
+  fn heard(
+    &self,
+    briefing_id: i64,
+    phase: HeardPhase,
+    place_ms: i64,
+    _ago_ms: u64,
+  ) -> BoxFuture<'_, Answer<()>> {
+    if let Some(told) = self.hearing.lock().unwrap().as_ref() {
+      let _ = told.send((briefing_id, phase, place_ms));
+    }
+
+    Box::pin(async { Ok(()) })
   }
 }

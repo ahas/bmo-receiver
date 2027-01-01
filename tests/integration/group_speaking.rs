@@ -7,10 +7,13 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tower::ServiceExt;
 
 use bmo_receiver::group_talk::sound::{self, Listener, Out};
+use bmo_receiver::group_talk::turns;
 use receiver_ports::models::Verdict;
+use receiver_ports::speech::HeardPhase;
 
 use crate::integration::common::federation::asked;
 use crate::integration::common::queue::{TOKEN, put};
@@ -61,6 +64,31 @@ async fn frame(listener: &Listener) -> Option<(u32, Vec<i16>)> {
     Out::Note(note) => {
       assert_eq!(serde_json::from_str::<Value>(&note).unwrap()["on"], false, "{note}");
       None
+    }
+  }
+}
+
+type Words = UnboundedReceiver<(i64, HeardPhase, i64)>;
+
+// What the voice engine is told from now of where lines are heard.
+fn engine_words(talk: &Talk) -> Words {
+  let (told, words) = unbounded_channel();
+
+  *talk.front.standing.voice.hearing.lock().unwrap() = Some(told);
+
+  words
+}
+
+// The next phase told and its place, a line said to play on passed over.
+async fn word(words: &mut Words, playing: bool) -> (HeardPhase, i64) {
+  loop {
+    let (_, phase, place) = tokio::time::timeout(Duration::from_secs(20), words.recv())
+      .await
+      .expect("a word")
+      .unwrap();
+
+    if !(playing && phase == HeardPhase::Playing) {
+      return (phase, place);
     }
   }
 }
@@ -321,4 +349,49 @@ async fn a_person_on_another_server_has_a_line_give_way_and_can_still_stop_it() 
       .await;
 
   assert!(again.is_err(), "the words stopped it, so it is not said again");
+}
+
+#[tokio::test]
+async fn the_voice_engine_is_told_as_a_line_begins_gives_way_goes_on_and_is_stopped() {
+  let (talk, mine) = sounding(Duration::from_millis(10), FRAME * 40).await;
+  let mut words = engine_words(&talk);
+
+  talk.says(AGENT, 100, WORDS).await;
+  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 0));
+
+  talk.hearing(&mine, true).await;
+
+  let (phase, place) = word(&mut words, true).await;
+
+  assert_eq!(phase, HeardPhase::Paused);
+  assert!(place > 0);
+
+  talk.hearing(&mine, false).await;
+  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 0), "said again from its start");
+  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 1_000));
+
+  turns::silence(&talk.front.receiver(), ROOM, AGENT);
+
+  let (phase, place) = word(&mut words, true).await;
+
+  assert_eq!(phase, HeardPhase::Ended);
+  assert!((1_000..4_000).contains(&place), "{place}");
+}
+
+#[tokio::test]
+async fn the_voice_engine_is_told_a_line_stands_while_its_sound_runs_out_and_when_it_ends() {
+  let (talk, _mine, pieces) = coming(FRAME * 6).await;
+  let mut words = engine_words(&talk);
+
+  talk.speaks("The ferry to the island sails at noon.").await;
+  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 0));
+  assert_eq!(word(&mut words, true).await, (HeardPhase::Paused, 600));
+
+  pieces.send(Ok(vec![1; FRAME * 4 * 2])).unwrap();
+  assert_eq!(word(&mut words, false).await, (HeardPhase::Playing, 600));
+  drop(pieces);
+
+  let ended = word(&mut words, true).await;
+
+  assert_eq!(ended, (HeardPhase::Ended, 1_000));
 }

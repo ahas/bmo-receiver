@@ -12,6 +12,7 @@ use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::{mpsc as tokio_mpsc, watch};
 use tokio::time::Instant;
 
+use super::heard::Telling;
 use super::turns::{self, Line};
 use super::{decode, mesh, sound};
 use crate::chat::live;
@@ -234,19 +235,34 @@ impl Frames {
     }
   }
 
-  /// Waits until a frame can go; false once the speech is over.
-  pub(crate) async fn gathered(&mut self) -> bool {
-    if let Some(due) = self.due {
-      tokio::time::sleep_until(due).await;
-    }
+  /// Whether the speech, not over, has no whole frame to go on with once the one going out has; waits until then.
+  pub(crate) async fn ran_short(&mut self) -> bool {
+    let Some(due) = self.due else { return false };
 
-    // What has come meanwhile, and whether there is no more to come.
+    tokio::time::sleep_until(due).await;
+
+    !self.drain() && self.held.len() < span(self.rate, policy().frame_ms)
+  }
+
+  // Holds what has come meanwhile, and answers whether there is no more to come.
+  fn drain(&mut self) -> bool {
     self.ended = loop {
       match self.samples.try_recv() {
         Ok(more) => self.hold(more),
         Err(why) => break why == TryRecvError::Disconnected,
       }
     };
+
+    self.ended
+  }
+
+  /// Waits until a frame can go; false once the speech is over.
+  pub(crate) async fn gathered(&mut self) -> bool {
+    if let Some(due) = self.due {
+      tokio::time::sleep_until(due).await;
+    }
+
+    self.drain();
 
     // The sound being made has run out, so a little is gathered again rather than sent in scraps.
     if self.due.is_some() && self.held.len() < span(self.rate, policy().frame_ms) {
@@ -334,8 +350,18 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   let mut volume = Volume::default();
   let mut since = None;
   let mut heard = Progress::default();
+  let mut ear = Telling::new(receiver, room, line.briefing);
 
   loop {
+    let short = tokio::select! {
+      short = frames.ran_short() => short,
+      _ = stopped.changed() => break,
+    };
+
+    if short {
+      ear.paused();
+    }
+
     let more = tokio::select! {
       more = frames.gathered() => more,
       _ = stopped.changed() => break,
@@ -371,6 +397,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
       gave_way = true;
       since = None;
       volume = Volume::default();
+      ear.paused();
       turns::made_way(receiver, room);
       sound::purge(receiver, room, line.seat);
       tell(receiver, room, line, false, heard.reach(&frames), Some(false));
@@ -399,6 +426,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
     }
 
     heard.tell(receiver, room, line, &frames);
+    ear.playing(lasts(heard.sent, rate), lasts(heard.sent + size as u64, rate));
     heard.sent += size as u64;
 
     receiver.group_talks().with(room, |group| {

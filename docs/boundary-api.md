@@ -556,7 +556,8 @@ text it words for the ear, reading `language`, `left` (each `written`, `unread` 
 `unconverted-run` or `unspoken-language` where the engine cannot say the line as given; `GET /briefings` with `chatId`, `messageId` and `kind`, the page a line's full reading is looked up
 in, each briefing's `text` told against the briefing language, its `spoken` and `language` read where it has them; `GET /briefings/{briefingId}`, a speech read until it ends; `GET /briefings/{briefingId}/sound`, a done speech's
 sound, which goes out as the answer's voice note; `POST /briefings/{briefingId}/line` with `messageId`, the line a
-speech went out as; `POST /briefings/{briefingId}/stop`, a speech spoken over, given up or waited on past its bound; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
+speech went out as; `PUT /briefings/{briefingId}/heard` with `phase`, `placeMs` and `agoMs`, where a line of a talk of
+several is heard as the receiver sends its sound, offered once; `POST /briefings/{briefingId}/stop`, a speech spoken over, given up or waited on past its bound; `POST /briefings/stop` with `kind` `summary` and no room, every room's summaries stopped once
 the whole voice briefing is switched off, while a full reading a person asked for goes on, and with `chatId` and
 `kind` `speech`, a room's speech where an answer is held back from a listener that tells no sounding. The voice an agent speaks in is the `voice`
 its agency registration names. The receiver reads `id`, `state`, `kind`, `synthesisId` and the `failure` of a failed briefing, and the

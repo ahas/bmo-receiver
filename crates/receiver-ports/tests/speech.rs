@@ -2,8 +2,8 @@
 //! 「Briefings」).
 
 use receiver_ports::speech::{
-  Briefing, BriefingAlert, Conversion, HttpSpeech, NewBriefing, NewConversion, Print, SpeechEngine,
-  WordMark,
+  Briefing, BriefingAlert, Conversion, HeardPhase, HttpSpeech, NewBriefing, NewConversion, Print,
+  SpeechEngine, WordMark,
 };
 use serde_json::json;
 
@@ -237,6 +237,24 @@ async fn a_print_is_read_and_deleted_and_one_the_engine_keeps_none_of_is_no_fail
   assert_eq!(
     unit.took()[..2],
     [call("GET /voiceprints/3", "", None), call("DELETE /voiceprints/3", "", None)]
+  );
+}
+
+#[tokio::test]
+async fn where_a_line_is_heard_is_said_of_its_briefing() {
+  let unit = StandIn::start().await;
+  let voice = HttpSpeech::new(&unit.peer("t"));
+
+  unit.answer_empty("PUT /briefings/7/heard", 204);
+  voice.heard(7, HeardPhase::Playing, 1_500, 20).await.unwrap();
+
+  assert_eq!(
+    unit.took(),
+    [call(
+      "PUT /briefings/7/heard",
+      "",
+      Some(json!({ "phase": "playing", "placeMs": 1500, "agoMs": 20 }))
+    )]
   );
 }
 

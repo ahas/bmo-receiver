@@ -9,6 +9,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use futures_util::future::BoxFuture;
+use reqwest::Method;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -264,6 +265,23 @@ struct Stop<'a> {
   kind: &'a str,
 }
 
+/// How a line of a live talk stands where its sound goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeardPhase {
+  Playing,
+  Paused,
+  Ended,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Heard {
+  phase: HeardPhase,
+  place_ms: i64,
+  ago_ms: u64,
+}
+
 /// Every call the receiver makes on the voice engine.
 pub trait SpeechEngine: Send + Sync {
   /// What is heard in `sound`, a WAV: by the registered speech service named, which `account` uses, else by the
@@ -328,6 +346,16 @@ pub trait SpeechEngine: Send + Sync {
 
   /// A briefing's line named, the message it went out as.
   fn name_line(&self, briefing_id: i64, message_id: i64) -> BoxFuture<'_, Answer<Briefing>>;
+
+  /// Where a line whose sound the caller sends itself is heard: `ago_ms` before now its `place_ms` went out. Offered
+  /// once, as a position asked again is stale.
+  fn heard(
+    &self,
+    briefing_id: i64,
+    phase: HeardPhase,
+    place_ms: i64,
+    ago_ms: u64,
+  ) -> BoxFuture<'_, Answer<()>>;
 }
 
 /// A sound handed over piece by piece: its media type, and the pieces until it ends or breaks off.
@@ -555,6 +583,33 @@ impl SpeechEngine for HttpSpeech {
       };
 
       self.caller.post(&["briefings", &briefing_id.to_string(), "line"], &line).await
+    })
+  }
+
+  fn heard(
+    &self,
+    briefing_id: i64,
+    phase: HeardPhase,
+    place_ms: i64,
+    ago_ms: u64,
+  ) -> BoxFuture<'_, Answer<()>> {
+    Box::pin(async move {
+      let once = Patience {
+        every: Duration::ZERO,
+        ..Patience::default()
+      };
+      let said = Heard {
+        phase,
+        place_ms,
+        ago_ms,
+      };
+
+      self
+        .caller
+        .clone()
+        .with_patience(once)
+        .done(Method::PUT, &["briefings", &briefing_id.to_string(), "heard"], &said)
+        .await
     })
   }
 }

@@ -5,6 +5,7 @@ pub mod addressed;
 pub(crate) mod codec;
 pub mod decode;
 mod echo;
+mod heard;
 pub mod invites;
 pub mod lines;
 pub mod links;

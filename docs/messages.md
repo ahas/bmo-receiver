@@ -430,6 +430,9 @@ one person stands beside it unchanged, and a room holds only one of the two.
 - **The line's words stand before its sound** (`docs/voiced-notices.md`, 「An answer said aloud」), so the talk
   hears it from the first sound made. Another server may get the sound before the words; a cut made there is
   marked once the words come, while the talk stands.
+- **The voice engine is told where a line is heard** (`docs/boundary-api.md`, 「The speech slot」): `playing` with
+  its first sound and each second of it, `paused` while it gathers sound again or has given way, and `ended` as it
+  goes off the air. The sound never waits on this.
 - **Every seat is told how far a line has sounded** (`atMs`, the sound that has gone out since it last began),
   how long it is (`ofMs`, null until all of it has come and where reading it failed) and, as it stops, whether it
   was said to its end (`whole`). The other servers of the talk are told the same, the place in whole seconds. A
