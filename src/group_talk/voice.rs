@@ -59,6 +59,14 @@ impl Read for Pieces {
 // How many bytes of the speech had come, by when each of its pieces did.
 type Arrivals = Arc<Mutex<Vec<(u64, Instant)>>>;
 
+struct Decoded {
+  // The samples, their rate with each.
+  samples: tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>,
+  // Whether they stopped short of the speech.
+  cut: Arc<AtomicBool>,
+  arrivals: Arrivals,
+}
+
 // How long the piece after the byte `from` was waited for behind the one before it.
 fn waited_ms(arrivals: &Arrivals, from: u64) -> Option<u64> {
   let pieces = arrivals.lock().unwrap_or_else(PoisonError::into_inner);
@@ -68,12 +76,8 @@ fn waited_ms(arrivals: &Arrivals, from: u64) -> Option<u64> {
   Some(after.duration_since(before).as_millis() as u64)
 }
 
-// The samples of the speech as they are decoded, their rate with each, whether they stopped short of it, and when
-// its pieces came.
-fn decoded(
-  room: i64,
-  coming: Coming,
-) -> (tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>, Arc<AtomicBool>, Arrivals) {
+// The speech as it is decoded.
+fn decoded(room: i64, coming: Coming) -> Decoded {
   let (out, samples) = tokio_mpsc::unbounded_channel();
   let cut = Arc::new(AtomicBool::new(false));
   let short = cut.clone();
@@ -110,7 +114,11 @@ fn decoded(
     }
   });
 
-  (samples, cut, arrivals)
+  Decoded {
+    samples,
+    cut,
+    arrivals,
+  }
 }
 
 // The sound of the speech once any of it stands; none where it ends without one.
@@ -260,7 +268,11 @@ impl Frames {
   /// `first` milliseconds of it stand before the first frame goes, and the frames go out `lead` milliseconds
   /// ahead of the time they are said.
   pub(crate) fn new(room: i64, speech: Coming, from: f64, first: u64, lead: u64) -> Self {
-    let (samples, cut, arrivals) = decoded(room, speech);
+    let Decoded {
+      samples,
+      cut,
+      arrivals,
+    } = decoded(room, speech);
 
     Self {
       samples,
@@ -596,7 +608,7 @@ pub async fn speech_length(receiver: &Receiver, room: i64, message: i64) -> Opti
   let engine = receiver.units().speech_engine().await?;
   let speeches = engine.of_line(room, message, SPEECH).await.ok()?;
   let done = speeches.iter().find(|speech| speech.state == "done")?;
-  let (mut samples, ..) = decoded(room, engine.sound_coming(done.id).await.ok()?);
+  let mut samples = decoded(room, engine.sound_coming(done.id).await.ok()?).samples;
   let (mut count, mut rate) = (0, 0);
 
   while let Some((came_rate, came)) = samples.recv().await {
