@@ -17,6 +17,11 @@ what = "systemd's user manager, which runs the receiver's unit and restarts it o
 name = "receiver.server"
 number = 3212
 
+# The UDP port of a talk's sound, which a router forwards for a phone outside the home network.
+[[port]]
+name = "receiver.sound"
+number = 3213
+
 # The receiver's own token, which every unit calling it holds; kept as its own file for the units that read it there.
 [[token]]
 name = "receiver.service"
@@ -96,6 +101,7 @@ address = "{{input.web.public-address}}"
 
 [sound]
 stun = "{{input.receiver.stun}}"
+port = {{port.receiver.sound}}
 
 [roads]
 '''

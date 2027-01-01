@@ -3,6 +3,8 @@
 //! answer, carries Opus on the audio lines of the offer, and is its owner's alone: a new offer of the same owner
 //! takes the place of the last.
 
+mod report;
+
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -21,6 +23,7 @@ use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::config::Sound;
 use crate::federation::client::is_public;
+use report::Trace;
 
 // The most an offer may hold: its size, its audio lines and its addresses.
 const OFFER_BYTES: usize = 32 * 1024;
@@ -59,6 +62,8 @@ impl Default for Limits {
 pub struct Owner {
   pub talk: String,
   pub seat: String,
+  /// The seat is another server's name, which no log line repeats.
+  pub server: bool,
 }
 
 /// Where the one offering stands to the deployment.
@@ -159,6 +164,7 @@ impl SoundUdp {
     let driver = Driver {
       socket,
       port,
+      fixed: settings.port != 0,
       limits,
       from,
       public: settings.address.map(IpAddr::V4),
@@ -337,6 +343,9 @@ struct Connection {
   pending: Option<SdpPendingOffer>,
   heard_by: mpsc::Sender<Heard>,
   last: Arc<Mutex<Option<Instant>>>,
+  trace: Trace,
+  // Why it ended where it did not end by being let go.
+  failed: Option<&'static str>,
   // When it is let go unless it connects or is heard again before.
   until: Instant,
   connected: bool,
@@ -352,11 +361,14 @@ struct Held {
   lines: Vec<Mid>,
   pending: Option<SdpPendingOffer>,
   heard_by: mpsc::Sender<Heard>,
+  trace: Trace,
 }
 
 struct Driver {
   socket: UdpSocket,
   port: u16,
+  // Whether the port is the configured one, which a router may forward.
+  fixed: bool,
   limits: Limits,
   from: Option<IpAddr>,
   public: Option<IpAddr>,
@@ -475,6 +487,8 @@ impl Driver {
 
     let answered = match self.answer(reach, &offer, mapped) {
       Ok((rtc, local, answer)) => {
+        let mut trace = Trace::new(mapped.is_some());
+        trace.told(&offer);
         let made = self.hold(Held {
           owner,
           reach,
@@ -483,6 +497,7 @@ impl Driver {
           lines: Vec::new(),
           pending: None,
           heard_by,
+          trace,
         });
         self.drain(self.connections.len() - 1).await;
 
@@ -517,6 +532,7 @@ impl Driver {
           lines,
           pending: Some(pending),
           heard_by,
+          trace: Trace::new(mapped.is_some()),
         });
         self.drain(self.connections.len() - 1).await;
 
@@ -538,6 +554,7 @@ impl Driver {
       lines,
       pending,
       heard_by,
+      trace,
     } = held;
     let last = Arc::new(Mutex::new(None));
     let now = Instant::now();
@@ -553,6 +570,8 @@ impl Driver {
       pending,
       heard_by,
       last: last.clone(),
+      trace,
+      failed: None,
       until: now + self.limits.connect,
       connected: false,
       wake: now,
@@ -580,7 +599,10 @@ impl Driver {
     let host = Candidate::host(local, "udp").map_err(|_| Refused::NoAddress)?;
     rtc.add_local_candidate(host);
 
-    for seen in mapped.into_iter().chain(public) {
+    // A router forwards the configured port, not the one STUN saw this socket at.
+    let forwarded = mapped.filter(|_| self.fixed).map(|seen| SocketAddr::new(seen.ip(), self.port));
+
+    for seen in mapped.into_iter().chain(public).chain(forwarded) {
       // One of the other family is no road of this socket.
       if let Ok(candidate) = Candidate::server_reflexive(seen, local, "udp") {
         rtc.add_local_candidate(candidate);
@@ -632,6 +654,7 @@ impl Driver {
       return;
     };
     let connection = &mut self.connections[index];
+    connection.trace.told(answer);
     let taken = connection.pending.take().and_then(|pending| {
       let (answer, remote) = stripped(answer, connection.reach).ok()?;
       let answer = SdpAnswer::from_sdp_string(&answer).ok()?;
@@ -651,7 +674,7 @@ impl Driver {
       }
       None => {
         eprintln!("bmo-receiver: a sound connection is closed: its answer cannot be taken");
-        connection.rtc.disconnect();
+        connection.fail();
       }
     }
 
@@ -707,10 +730,11 @@ impl Driver {
       return;
     };
     let connection = &mut self.connections[index];
+    connection.trace.received(source);
 
     if let Err(why) = connection.rtc.handle_input(input) {
       eprintln!("bmo-receiver: a sound connection is closed: {why}");
-      connection.rtc.disconnect();
+      connection.fail();
     } else {
       if let Ok(mut last) = connection.last.lock() {
         *last = Some(now);
@@ -727,6 +751,12 @@ impl Driver {
   async fn tick(&mut self) {
     let now = Instant::now();
 
+    for connection in &mut self.connections {
+      if connection.connected && connection.until <= now {
+        connection.failed = Some("went-silent");
+      }
+    }
+
     self.close(|connection| connection.until <= now).await;
 
     // Backwards, since a connection that ended is taken out as it is drained.
@@ -736,7 +766,7 @@ impl Driver {
       if connection.wake <= now {
         if let Err(why) = connection.rtc.handle_input(Input::Timeout(now.into_std())) {
           eprintln!("bmo-receiver: a sound connection is closed: {why}");
-          connection.rtc.disconnect();
+          connection.fail();
         }
 
         self.drain(index).await;
@@ -765,7 +795,7 @@ impl Driver {
       self.drain(index).await;
 
       if self.connections.get(index).is_some_and(&gone) {
-        self.connections.remove(index);
+        remove(&mut self.connections, index);
       }
     }
   }
@@ -787,7 +817,10 @@ impl Driver {
 
           return;
         }
-        Ok(Output::Transmit(transmit)) => send(socket, &transmit.contents, transmit.destination).await,
+        Ok(Output::Transmit(transmit)) => {
+          let taken = send(socket, &transmit.contents, transmit.destination).await;
+          connection.trace.sent(transmit.destination, taken);
+        }
         Ok(Output::Event(event)) => match event {
           // A line this side offered is kept already.
           Event::MediaAdded(media) if !connection.lines.contains(&media.mid) => {
@@ -813,18 +846,47 @@ impl Driver {
         },
         Err(why) => {
           eprintln!("bmo-receiver: a sound connection is closed: {why}");
-          connection.rtc.disconnect();
+          connection.fail();
         }
       }
     }
 
-    connections.remove(index);
+    remove(connections, index);
   }
 }
 
-async fn send(socket: &UdpSocket, packet: &[u8], to: SocketAddr) {
-  // A road that does not take a packet is one ICE finds dead by itself, and a guest names what roads it likes.
-  let _ = socket.send_to(packet, to).await;
+impl Connection {
+  fn fail(&mut self) {
+    self.failed = Some("error");
+    self.rtc.disconnect();
+  }
+}
+
+// The connection taken out, with a line for one that failed or never connected.
+fn remove(connections: &mut Vec<Connection>, index: usize) {
+  let Connection {
+    owner,
+    trace,
+    failed,
+    connected,
+    ..
+  } = connections.remove(index);
+  let unmet = || if trace.heard() { "heard-not-connected" } else { "nothing-heard" };
+
+  if let Some(stage) = failed.or_else(|| (!connected).then(unmet)) {
+    let seat = if owner.server { "server" } else { &owner.seat };
+
+    eprintln!(
+      "bmo-receiver: sound not carried over UDP: talk={} seat={seat} stage={stage} {trace}",
+      owner.talk
+    );
+  }
+}
+
+// Whether the socket took the packet. A road that does not is one ICE finds dead by itself, and a guest names what
+// roads it likes.
+async fn send(socket: &UdpSocket, packet: &[u8], to: SocketAddr) -> bool {
+  socket.send_to(packet, to).await.is_ok()
 }
 
 // The address this machine leaves by. Connecting a UDP socket sends nothing.

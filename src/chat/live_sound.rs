@@ -54,6 +54,7 @@ pub async fn accept(receiver: &Receiver, talk: &str, sdp: &str) -> Option<(Strin
   let owner = Owner {
     talk: talk.to_owned(),
     seat: "listener".to_owned(),
+    server: false,
   };
   let accepted = match receiver.sound_udp()?.accept(owner, Reach::Member, sdp).await {
     Ok(accepted) => accepted,

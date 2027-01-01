@@ -1117,6 +1117,7 @@ async fn sound_between_servers_goes_over_udp_and_over_the_websocket_once_that_is
   let owner = Owner {
     talk: format!("mesh-{}-{talk}", first.room),
     seat: second.on.name.to_string(),
+    server: true,
   };
   let offer = Offering::new(1).await.offer;
 

@@ -204,6 +204,7 @@ pub async fn offer(receiver: &Receiver, room: i64, talk: i64, seat: u32, account
   let owner = Owner {
     talk: talk_name(room, talk, seat),
     seat: seat.to_string(),
+    server: false,
   };
   let reach = if member { Reach::Member } else { Reach::Outsider };
   let accepted = match road.accept(owner, reach, sdp).await {

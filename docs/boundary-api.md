@@ -30,13 +30,16 @@ server is refused at load. `private_peers` lets peers stand at private addresses
 
 `[sound]` sets a talk's sound over UDP, which a browser's WebRTC carries to and from the receiver; the websocket
 carries it wherever that does not connect. `stun` names STUN servers as `host:port` parted by commas, `port` the one
-UDP port of every connection (0, the default, takes any free one; no router port has to be opened), and `address`
-the public address a router forwards that port from. A STUN server is asked for the address the internet sees this
-machine at: it learns that address, the port and when it was asked, and hears no sound and no name of a room or a
-person. A new install asks `stun.cloudflare.com:3478` and `stun.l.google.com:19302`; the install's `receiver.stun`
-input changes or empties them. With no `[sound]` section none is asked, and sound goes over UDP only inside the home
-network or through a forwarded port. The receiver offers the address of its default route, over IPv4. A caller
-from outside the deployment, a guest or another server, is told of no private address and none of its own is taken.
+UDP port of every connection (0, the default, takes any free one; no router port has to be opened), and `address` the
+public address a router forwards that port from. With a `port` set, the address STUN tells is offered at that port
+too, so a forward alone serves where the public address moves. A new install sets it to 3213. A connection that fails
+or never connects leaves one log line of codes, counts and kinds of address. A STUN server is asked for the address
+the internet sees this machine at: it learns that address, the port and when it was asked, and hears no sound and no
+name of a room or a person. A new install asks `stun.cloudflare.com:3478` and `stun.l.google.com:19302`; the install's
+`receiver.stun` input changes or empties them. With no `[sound]` section none is asked, and sound goes over UDP only
+inside the home network or through a forwarded port. The receiver offers the address of its default route, over IPv4.
+A caller from outside the deployment, a guest or another server, is told of no private address and none of its own is
+taken.
 
 How permissions are judged is no setting of this file: the platform mode is read once at start from
 `env/platform-mode` under the data root it names (`docs/receiver.md`, 「Who may do what」).

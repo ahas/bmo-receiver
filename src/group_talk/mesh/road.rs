@@ -109,6 +109,7 @@ fn owner(chat: i64, talk: i64, server: &ServerName) -> Owner {
   Owner {
     talk: format!("mesh-{chat}-{talk}"),
     seat: server.to_string(),
+    server: true,
   }
 }
 

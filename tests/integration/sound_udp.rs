@@ -34,6 +34,7 @@ fn seat(name: &str) -> Owner {
   Owner {
     talk: "talk".to_owned(),
     seat: name.to_owned(),
+    server: false,
   }
 }
 
@@ -147,6 +148,26 @@ async fn an_outsider_is_told_no_private_address_and_none_of_its_own_is_sent_to()
   let _member = road.accept(seat("member"), Reach::Member, &offering(members_at).await).await.unwrap();
   timeout(WITHIN, members.recv(&mut [0; 512])).await.unwrap().unwrap();
   assert!(outsiders.try_recv(&mut [0; 512]).is_err(), "a private address was sent to");
+}
+
+#[tokio::test]
+async fn a_configured_port_is_offered_at_the_public_address_too() {
+  let free = socket().await.1.port();
+
+  for port in [0, free] {
+    let settings = Sound {
+      stun: stun_server().await,
+      port,
+      ..Sound::default()
+    };
+    let road = SoundUdp::bind(&settings, Limits::default(), Some(LOOPBACK)).await.unwrap();
+    let offer = Offering::new(2).await.offer;
+    let answer = road.accept(seat("a"), Reach::Member, &offer).await.unwrap().answer;
+    let offered = |address: &str| answer.contains(&format!(" {address} typ srflx"));
+
+    assert!(offered("1.2.3.4 5555"), "{answer}");
+    assert_eq!(offered(&format!("1.2.3.4 {}", road.port())), port != 0, "{answer}");
+  }
 }
 
 #[tokio::test]
