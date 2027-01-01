@@ -7,6 +7,11 @@ use serde::Deserialize;
 pub struct Rest {
   /// How often a rest past its end is looked for and lifted, in seconds.
   pub lift_check_seconds: u64,
+  /// How long after a round came back closed its agent is tried again, in seconds; twice as long each time
+  /// after.
+  pub closed_retry_seconds: u64,
+  /// The longest of those waits, in seconds.
+  pub closed_retry_longest_seconds: u64,
   /// How long after a line that surely did not reach its room it is said again, in seconds; twice as long each
   /// time after; a room that could not be read for its line is asked again after the same waits.
   pub say_again_seconds: i64,

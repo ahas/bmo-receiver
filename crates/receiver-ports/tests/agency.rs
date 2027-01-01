@@ -100,7 +100,7 @@ async fn every_agency_call_goes_out_as_its_document_states_and_its_answer_reads(
   assert_eq!((roles[0].name.as_str(), roles[0].label.as_deref()), ("video", Some("Video")));
   assert!(roles[0].gives("room.send") && !roles[0].gives("graph.read"));
   assert_eq!(agency.repositories().await.unwrap()[0].name, "repo-a");
-  assert!(agency.road_answers("agent-a").await.unwrap());
+  assert!(agency.road("agent-a").await.unwrap().answers);
 
   let started = agency.start("agent-a", Scope::Room { room: -7 }, None).await.unwrap();
 
@@ -504,7 +504,7 @@ async fn a_passed_rest_reads_its_empty_answer_and_a_road_for_no_supervisor_is_re
     json!({ "code": "not-found", "error": "No supervisor is named no-agent." }),
   );
 
-  assert_eq!(agency.road_answers("no-agent").await.unwrap_err().status(), Some(404));
+  assert_eq!(agency.road("no-agent").await.unwrap_err().status(), Some(404));
   assert_eq!(
     unit.took(),
     [

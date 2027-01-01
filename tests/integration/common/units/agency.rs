@@ -186,6 +186,9 @@ pub struct StandInAgency {
   /// Every supervisor an add handed it, in order.
   pub added_rows: Mutex<Vec<NewSupervisor>>,
   pub roads_answering: Mutex<BTreeSet<String>>,
+  /// The roads closed while the deployment does not rest, each with why; while it rests, `roads_answering`
+  /// alone answer.
+  pub closed_roads: Mutex<BTreeMap<String, Closing>>,
   pub rest: Mutex<Rest>,
   // Whether its rest is answered in a shape the call does not read, as an agency of another version answers.
   pub rest_unreadable: Mutex<bool>,
@@ -296,6 +299,7 @@ impl StandInAgency {
       grounds: Mutex::default(),
       run_grounds: Mutex::default(),
       roads_answering: Mutex::default(),
+      closed_roads: Mutex::default(),
       rest: Mutex::new(Rest {
         resting: false,
         until: None,
@@ -423,6 +427,19 @@ impl StandInAgency {
   pub fn answering_on_their_roads(&self, agents: Vec<String>) {
     *self.roads_answering.lock().unwrap() =
       agents.iter().map(|agent| agent.to_owned()).collect::<BTreeSet<String>>();
+  }
+
+  pub fn closing_road(&self, agent: &str, why: &str, until: Option<i64>) {
+    let closing = Closing {
+      why: why.to_owned(),
+      until,
+    };
+
+    self.closed_roads.lock().unwrap().insert(agent.to_owned(), closing);
+  }
+
+  pub fn opening_road(&self, agent: &str) {
+    self.closed_roads.lock().unwrap().remove(agent);
   }
 
   pub fn at_rest(&self, rest: Rest) {
@@ -634,10 +651,14 @@ impl Agency for StandInAgency {
     Box::pin(async move { Ok(repositories) })
   }
 
-  fn road_answers<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<bool>> {
-    let answers = self.roads_answering.lock().unwrap().contains(supervisor);
+  fn road<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Road>> {
+    let closed = self.closed_roads.lock().unwrap().get(supervisor).cloned();
+    let answers = match self.rest.lock().unwrap().resting {
+      true => self.roads_answering.lock().unwrap().contains(supervisor),
+      false => closed.is_none(),
+    };
 
-    Box::pin(async move { Ok(answers) })
+    Box::pin(async move { Ok(Road { answers, closed }) })
   }
 
   fn typed_line<'a>(&'a self, _supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedLine>>> {

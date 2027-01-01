@@ -1,8 +1,9 @@
-//! The default answerer's road closed by the rest (docs/receiver.md; docs/wake.md, 「Who reaches the session」;
-//! docs/bmo-window.md, 「Quiet instruction」; docs/messages.md, 「Backlog」): the owner's words in his own chat wait
-//! with no send and no failure and are answered once the rest lifts, words that wake a supervisor on an open road
-//! in a room other than the owner's still start that supervisor's round, and a quiet instruction for the rested
-//! road waits for it rather than failing in rounds and being let go.
+//! The default answerer's road closed by the rest (docs/receiver.md; docs/wake.md, 「Who reaches the
+//! session」; docs/bmo-window.md, 「Quiet instruction」; docs/messages.md, 「Backlog」): the owner's words in
+//! his own chat wait with no send and no failure and are answered once the rest lifts, words that wake a
+//! supervisor on an open road in a room other than the owner's still start that supervisor's round, and a
+//! quiet instruction for the rested road waits for it rather than failing in rounds and being let go. The
+//! same holds of a road closed while the deployment does not rest, and of a round that comes back closed.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -85,6 +86,11 @@ struct Rested {
 
 impl Rested {
   async fn new() -> Self {
+    Self::trying_closed_after(Duration::from_secs(60)).await
+  }
+
+  // The same, an agent a round came back closed for tried again after `retry`.
+  async fn trying_closed_after(retry: Duration) -> Self {
     let scratch = Scratch::new().await;
 
     no_stages(scratch.db()).await;
@@ -100,7 +106,10 @@ impl Rested {
 
     // The owner's account answers its rooms, so a supervisor with no account of its own there answers in it.
     chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
-    let standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
+    let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
+
+    standing.receiver = standing.receiver.retrying_closed_after(retry);
+
     let session = Arc::new(StandInSession::new("session-a", "Here."));
     let receiver = standing.receiver.clone();
     let timings = Timings {
@@ -153,6 +162,37 @@ impl Rested {
 
   async fn say(&self, message: Inbound, room: Room) {
     self.standing.receiver.message(&message, &Context::default(), room).await.unwrap();
+  }
+
+  // The deployment resting no more, every road open until one is closed.
+  fn stops_resting(&self) {
+    self.standing.agency.at_rest(Rest {
+      resting: false,
+      until: None,
+      kind: None,
+    });
+  }
+
+  // The sends whose prompt holds `words`.
+  fn sends_holding(&self, words: &str) -> usize {
+    self.session.prompts().iter().filter(|prompt| prompt.contains(words)).count()
+  }
+
+  // Each send from now on ends closed, before or after its words went out.
+  fn ending_closed(&self, sent: bool) {
+    self.session.end_as(Some(json!({
+      "outcome": "failed",
+      "reason": "nothing answers",
+      "failure": { "kind": "closed", "why": "limit", "until": null, "sent": sent,
+        "reason": "nothing answers" },
+    })));
+  }
+
+  async fn count(&self, table: &str, whose: &str) -> i64 {
+    self
+      .scratch
+      .count(&format!(r#"SELECT COUNT(*) FROM "{table}" WHERE {whose}"#), vec![])
+      .await
   }
 
   fn went_out(&self, chat_id: i64) -> bool {
@@ -302,4 +342,141 @@ fn a_lifted_rests_backlog_reaches_back_to_the_earlier_of_the_held_words_and_its_
   assert_eq!(backlog_since(None, now), within);
   assert_eq!(backlog_since(Some(within - 1), now), within - 1);
   assert_eq!(backlog_since(Some(now - 1), now), within);
+}
+
+#[tokio::test]
+async fn rows_wait_uncounted_on_a_closed_road_with_no_rest_and_go_once_each_in_their_order() {
+  let rested = Rested::new().await;
+  let receiver = &rested.standing.receiver;
+  let texts = ["the first notice", "the second notice"];
+
+  rested.stops_resting();
+  rested.standing.agency.closing_road(AGENT, "limit", None);
+  bmo_receiver::roads::avatar::set(receiver.db(), OWNER, true, 1).await.unwrap();
+
+  let first = queue(receiver.db(), AGENT, OWNER, texts[0], &Queued::default()).await.unwrap();
+  let second = queue(receiver.db(), AGENT, OWNER, texts[1], &Queued::default()).await.unwrap();
+  let mut last = 0;
+
+  deliver_pending(receiver, &rested.runner, &mut last, now_ms(), 0).await.unwrap();
+
+  assert_eq!(rested.row(first).await, ["pending|0|-"]);
+  assert_eq!(rested.row(second).await, ["pending|0|-"]);
+  assert!(rested.session.prompts().is_empty(), "no send went out");
+
+  rested.standing.agency.opening_road(AGENT);
+  deliver_pending(receiver, &rested.runner, &mut last, now_ms(), 0).await.unwrap();
+
+  until("both rows sent", || rested.sends_holding(texts[1]) > 0 && rested.runner.idle()).await;
+
+  let sent = rested.session.prompts().concat();
+
+  assert_eq!(texts.map(|text| sent.matches(text).count()), [1, 1]);
+  assert!(sent.find(texts[0]) < sent.find(texts[1]), "in their order");
+}
+
+#[tokio::test]
+async fn a_row_whose_rounds_come_back_closed_is_kept_past_the_failure_limit_and_nothing_is_said() {
+  for sent in [false, true] {
+    let rested = Rested::trying_closed_after(Duration::ZERO).await;
+    let receiver = &rested.standing.receiver;
+    let text = "a notice for the owner";
+    let rounds = usize::try_from(CHAT_ROUND.instructions.failure_limit).unwrap() + 2;
+
+    rested.stops_resting();
+    rested.ending_closed(sent);
+    bmo_receiver::roads::avatar::set(receiver.db(), OWNER, true, 1).await.unwrap();
+
+    let id = queue(receiver.db(), AGENT, OWNER, text, &Queued::default()).await.unwrap();
+    let mut last = 0;
+
+    for round in 1..=rounds {
+      deliver_pending(receiver, &rested.runner, &mut last, now_ms(), 0).await.unwrap();
+      until("the closed round's send", || {
+        rested.sends_holding(text) >= round && rested.runner.idle()
+      })
+      .await;
+      tokio::time::timeout(Duration::from_secs(10), async {
+        while rested.row(id).await != ["pending|0|-"] {
+          tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+      })
+      .await
+      .expect("the row comes back uncounted");
+    }
+
+    assert_eq!(rested.count("instructions", r#""kind" = 'failure-order'"#).await, 0, "sent {sent}");
+    assert_eq!(rested.count("messages", "TRUE").await, 0, "the room hears nothing, sent {sent}");
+  }
+}
+
+#[tokio::test]
+async fn words_a_closed_round_never_sent_are_answered_once_the_road_takes_them() {
+  let rested = Rested::trying_closed_after(Duration::ZERO).await;
+  let receiver = &rested.standing.receiver;
+
+  rested.stops_resting();
+  rested.ending_closed(false);
+  bmo_receiver::roads::avatar::set(receiver.db(), OWNER, true, 1).await.unwrap();
+  rows::set_last_read(rested.scratch.db(), OWNER, 0).await.unwrap();
+  rested.say(said(OWNER, 1, OWNER, ASKED), room(Some(OWNER))).await;
+
+  until("the closed round", || rested.sends_holding(ASKED) == 1 && rested.runner.idle()).await;
+
+  assert!(!rows::is_read(rested.scratch.db(), OWNER, 1).await.unwrap(), "the words stay unread");
+
+  rested.session.end_as(None);
+
+  let since = lift_rest_if_due(receiver).await.unwrap().expect("the held words are taken up");
+
+  resume_backlog_since(receiver, &rested.runner, since).await.unwrap();
+
+  until("the words answered", || rested.sends_holding(ASKED) == 2 && rested.runner.idle()).await;
+  assert_eq!(lift_rest_if_due(receiver).await.unwrap(), None);
+  assert_eq!(rested.sends_holding(ASKED), 2, "one closed send and one answered");
+}
+
+#[tokio::test]
+async fn words_held_from_two_agents_are_served_as_each_ones_own_road_opens() {
+  let rested = Rested::new().await;
+  let receiver = &rested.standing.receiver;
+  let theirs = "are you there";
+
+  rested.stops_resting();
+  rested.standing.agency.closing_road(AGENT, "limit", None);
+  rested.standing.agency.closing_road(SUPERVISOR, "own-closed", None);
+  bmo_receiver::roads::avatar::set(receiver.db(), OWNER, true, 1).await.unwrap();
+  rows::set_last_read(rested.scratch.db(), OWNER, 0).await.unwrap();
+  rows::set_last_read(rested.scratch.db(), PRIVATE, 0).await.unwrap();
+  rested.say(said(OWNER, 1, OWNER, ASKED), room(Some(OWNER))).await;
+  rested.say(said(PRIVATE, 2, PERSON, theirs), room(Some(PERSON))).await;
+  tokio::time::sleep(Duration::from_millis(50)).await;
+
+  assert_eq!(lift_rest_if_due(receiver).await.unwrap(), None, "both roads are closed");
+
+  rested.standing.agency.opening_road(SUPERVISOR);
+
+  let since = lift_rest_if_due(receiver).await.unwrap().expect("one road opened");
+
+  assert_eq!(since.min(said(PRIVATE, 2, PERSON, theirs).sent_at), since);
+  resume_backlog_since(receiver, &rested.runner, since).await.unwrap();
+
+  until("the supervisor's words answered", || {
+    rested.sends_holding(theirs) == 1 && rested.runner.idle()
+  })
+  .await;
+  assert_eq!(rested.sends_holding(ASKED), 0, "the closed road's words wait");
+  assert_eq!(lift_rest_if_due(receiver).await.unwrap(), None, "the closed road brings no lift again");
+
+  rested.standing.agency.opening_road(AGENT);
+
+  let since = lift_rest_if_due(receiver).await.unwrap().expect("the other road opened");
+
+  resume_backlog_since(receiver, &rested.runner, since).await.unwrap();
+
+  until("the owner's words answered", || {
+    rested.sends_holding(ASKED) == 1 && rested.runner.idle()
+  })
+  .await;
+  assert_eq!(rested.sends_holding(theirs), 1, "served once");
 }

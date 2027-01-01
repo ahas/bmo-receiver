@@ -579,7 +579,7 @@ async fn on_record(scratch: &Scratch) {
 }
 
 #[tokio::test]
-async fn a_supply_closed_line_is_said_once_into_the_room_as_its_instruction_is_written() {
+async fn a_supply_closed_line_of_another_service_is_not_said_and_its_instruction_stays_queued() {
   let scratch = Scratch::new().await;
   let front = stood(&scratch, OWNER).await;
 
@@ -600,14 +600,16 @@ async fn a_supply_closed_line_is_said_once_into_the_room_as_its_instruction_is_w
   assert_eq!(
     texts(
       &scratch,
-      &format!(r#"SELECT "text" || ' | ' || "kind" || ' | ' || "line" FROM "messages" WHERE "chat_id" = {PERSONS_ROOM}"#)
+      &format!(r#"SELECT COUNT(*)::text FROM "messages" WHERE "chat_id" = {PERSONS_ROOM}"#)
     )
     .await,
-    [format!(
-      "supply-closed in en | fixed-line | {}",
-      json!({ "code": "supply-closed", "fields": { "why": "no-lendable", "until": null } })
-    )],
-    "the room hears the line once, kept as the fixed line it is",
+    ["0"],
+    "the room hears nothing",
+  );
+  assert_eq!(
+    texts(&scratch, r#"SELECT COUNT(*)::text FROM "instructions""#).await,
+    ["1"],
+    "the notice is kept"
   );
   assert_eq!(front.kicked.times(), 0, "a row riding for good opens no round");
 }

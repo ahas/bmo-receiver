@@ -64,6 +64,7 @@ mod m20261231_000114_group_talk_doors;
 mod m20261231_000115_group_talk_rooms;
 mod m20261231_000116_supervisor_standings;
 mod m20261231_000117_spoken_mended_words;
+mod m20270101_000118_held_since_by_agent;
 
 /// The table the migrator keeps its record in, which is no part of the receiver's shape.
 pub const RECORD_TABLE: &str = "seaql_migrations";
@@ -178,6 +179,8 @@ pub const GROUP_TALK_ROOMS: &str = m20261231_000115_group_talk_rooms::NAME;
 pub const SUPERVISOR_STANDINGS: &str = m20261231_000116_supervisor_standings::NAME;
 /// The migration that keeps the mended words of spoken messages.
 pub const SPOKEN_MENDED_WORDS: &str = m20261231_000117_spoken_mended_words::NAME;
+/// The migration that keeps the moment a closed road held a word for each agent.
+pub const HELD_SINCE_BY_AGENT: &str = m20270101_000118_held_since_by_agent::NAME;
 /// The migration that keeps what a message that did not go is sent again from.
 pub const RESENDS: &str = m20261222_000093_resends::NAME;
 
@@ -309,6 +312,7 @@ impl MigratorTrait for Migrator {
       Box::new(m20261231_000115_group_talk_rooms::Migration),
       Box::new(m20261231_000116_supervisor_standings::Migration),
       Box::new(m20261231_000117_spoken_mended_words::Migration),
+      Box::new(m20270101_000118_held_since_by_agent::Migration),
     ]
   }
 }

@@ -79,7 +79,7 @@ anyone's is (`docs/api.md`, 「Private rooms」), no file naming a room as his o
 the default answerer setting is seeded with where the store holds none (`docs/api.md`, 「Supervisors」),
 whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; `alert_agents`, the agents whose voice notes are heard with notification
 sounds, none where it names none (`docs/voiced-notices.md`, 「The sounds in a voice note」); `limit_told_in_rooms`, whether a
-usage limit is told in every room it leaves a person unanswered in, only in the administrators' private rooms where it
+usage limit's lifting is told in every room told of the limit, only in the administrators' private rooms where it
 is left out (`docs/voiced-notices.md`, 「Rest and a run's fall」); the language the rooms are spoken in, which
 a fixed line is rendered in; the brain
 root, where the brain's documents stand; the document tree, where the documents that ship with the agents' code
@@ -268,7 +268,7 @@ room's matter.
 | the roles | `GET /roles` | | `roles`, each its `name`, `label`, `description` and `bundles` (each its `name`), which the owner's roster and a role's send read |
 | the repositories | `GET /repositories` | | `items`, each its `name` and `label`, which a supervisor added on the console is checked against |
 | an account's own folders | `GET /person-ground/{ownerAccount}` | | `account` and `folders`: the folders of that account's own ground the agency keeps, the home its isolation node runs as and the work folder of every agent whose owner account it is. Asked afresh, never kept, when the acting-account route answers what a caller may open (`docs/api.md`, 「Supervisors」) |
-| a supervisor's road | `GET /supervisors/{supervisorName}/road` | | `supervisor`, `provider`, `model`, `effort`, `thinking`, `answers` and `reason`, of which the receiver reads `answers`, whether a send would go out on the supervisor's one road now; asked afresh, never kept, by a round the rest's gate closed, which it takes where `answers` is true. 404 where no supervisor has the name, read as not answering |
+| a supervisor's road | `GET /supervisors/{supervisorName}/road` | | `supervisor`, `provider`, `model`, `effort`, `thinking`, `answers`, `reason` and `closed`, of which the receiver reads `answers`, whether a send would go out on the supervisor's one road now, and `closed`, its `why` and `until` where none would; asked afresh, never kept, before work is handed to the agent. 404 where no supervisor has the name, read as not answering |
 | the rest | `GET /rest` | | `resting`, `until`, `kind` |
 | a rest passed | `PATCH /rest` | `clearPassed` | `kind` |
 | start a session | `POST /sessions` | `agentName`, `scope`, `agent`, `room`, `own-room` or `live-talk`, and `roomId` for a room's, for a live talk's (`docs/unified-bmo.md`, 「A live talk answered apart」) and for a room keeping a program of its own (`docs/unified-bmo.md`, 「A room with a program of its own」) | the session's `id`, `agentName`, `scope`, `roomId`; the id of an `own-room` session is `<supervisor>@own-<room>`, of a `live-talk` one `<supervisor>@live-<room>` |

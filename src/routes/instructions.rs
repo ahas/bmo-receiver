@@ -392,11 +392,13 @@ pub async fn queue_instruction(State(served): State<Served>, body: Bytes) -> Acc
   Ok((StatusCode::CREATED, axum::Json(json!({ "id": id }))))
 }
 
-/// A fixed line an instruction carries: refused 400 where it reads but is the receiver's own to say; none where it
-/// does not read (an unknown code or fields it cannot take), so the instruction is still queued and only the line
-/// goes unsaid.
+/// A fixed line an instruction carries: a supply's closing goes unsaid, since the receiver alone knows
+/// whether a person asked and tells it itself; refused 400 where it reads but is the receiver's own to say;
+/// none where it does not read (an unknown code or fields it cannot take), so the instruction is still
+/// queued and only the line goes unsaid.
 fn asked_line(line: Value) -> Result<Option<FixedLine>, Refusal> {
   match serde_json::from_value::<FixedLine>(line.clone()) {
+    Ok(FixedLine::SupplyClosed { .. }) => Ok(None),
     Ok(line) if line.asked_by_unit() => Ok(Some(line)),
     Ok(line) => Err(refused(
       StatusCode::BAD_REQUEST,

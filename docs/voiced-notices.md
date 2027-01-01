@@ -42,8 +42,8 @@ agent that answers the room says the line.
 - **Recipients and switches are the notice's own.** A voiced notice goes to exactly the chats the line is for,
   under the per-chat switches (「Operating notices per chat」), and a room's session folding says nothing to any
   room. The rest is the one notice that goes beyond the administrators, where the deployment's configuration sets
-  `limit_told_in_rooms`: a usage limit's line and its lifting's are then also said in the rooms where it left a
-  person's words unanswered (「Rest and a run's fall」).
+  `limit_told_in_rooms`. Why an agent cannot answer is said in every room where a person asked it, and that
+  setting adds there the line of a usage limit's lifting (「Rest and a run's fall」).
 - **Pass-through content is not a notice.** A search, browse or say result, or a session's own answer is already
   written by an agent and goes out as it is. A job's report is not among them: it is the worker's English to the
   agent, and the agent tells it (「What each path says」 below).
@@ -54,7 +54,7 @@ agent that answers the room says the line.
 ## Delivery
 
 - **Through the instruction queue, always.** A notice is a queued instruction row, never a direct hand-off to a
-  live session: the queue holds a row while the rest closes its agent's road, where a direct hand-off to a
+  live session: the queue holds a row while its agent's road is closed, where a direct hand-off to a
   session that cannot take a send would be lost. The agency queues the job queue's notices with `POST /instructions`, as `bmo job ask` does a job's
   question from the job's own process; a unit that tells a person a fact as a code and its parameters, with
   no words of its own, queues it with `POST /instructions` as a fact in that person's private room, which it
@@ -115,10 +115,10 @@ agent that answers the room says the line.
 - **Rest and a run's fall.** Going to rest is a fixed line (see below): `provider-down` for an outage, said in
   every platform administrator's private room as the agency's `rest.changed` comes, and `rest-begins` for a usage
   limit, carrying its end as `until`.
-  1. **Who tells a limit, and where.** Each agent the limit silences tells it in its own name, in each
-     administrator's private room it answers and, where `limit_told_in_rooms` is set (`docs/boundary-api.md`,
-     「Configuration」), in each room where the limit left a person's words to it
-     unanswered; a deployment that leaves it out tells the administrators alone. A room nobody spoke in, one no agent answers and one whose called agent answers all the same are
+  1. **Who tells, and where.** Each agent that cannot answer says why in its own name, in each room where a person's
+     words to it were left unanswered, shared rooms among them; a usage limit the deployment rests for is told in each
+     administrator's private room it answers as well, asked there or not. A failed round no person asked for says
+     nothing. A room nobody spoke in, one no agent answers and one whose called agent answers all the same are
      told nothing; where the room was not read to designate the agent as the words were held, whether it answers the
      room is settled before the line is said, by the words that were held, and in a one-to-one the agent that does
      answer it tells the limit in place of one that does not. The infrastructure room, a room not listened to, an
@@ -126,18 +126,22 @@ agent that answers the room says the line.
      strictly (`docs/receiver.md`, 「What is kept for a moment」): one that does not answer settles nothing, and the
      line waits as its lifting does below. Each administrator's private room is read on its own: while one cannot be,
      only the rooms that may be it wait.
-  2. **What counts as a limit.** The agency answers `GET /rest` with `limit` for a refused login too, and
+  2. **Which line.** The closing is what the agent's road or its last round says: a word and, where known, its end.
+     Where the deployment rests for a usage limit and that is the agent's closing, the line is `rest-begins`;
+     otherwise it is `supply-closed`. The agency answers `GET /rest` with `limit` for a refused login too, and
      publishes a `rest.changed` of the kind `limit` only for a usage limit, so the line is said while both
      stand: the deployment resting for `limit`, and a published limit whose `until` has not passed. The end
      it names is the one `GET /rest` answers, the earliest reopening, or the published one where that has passed or
      is not known, with its year where that is not the present one; an end past what a calendar holds is left
-     unnamed. Before an agent says it, its own road is read as closed.
-  3. **Once for one limit.** What was told is kept by room and agent before it is sent (`docs/store.md`, 「The
+     unnamed. Before an agent says it, its own road or last round is read as closed.
+  3. **Once for one reason.** A room told why is told again only where a person asks after the reason changed. A
+     room told by `supply-closed` hears no lifting: its record goes once the agent has answered for
+     `lifted_after_seconds`. What was told is kept by room and agent before it is sent (`docs/store.md`, 「The
      settings」), so neither a restart nor a send that may have arrived says it twice. What a send came to is told
      apart as `docs/receiver.md`, 「Sending again」, does. One that certainly did not go is made again after a wait
      that doubles, counted from the send before, in a bounded number of sends (`policy/rest.toml`), however late
      it failed; where the limit lifted before that, the room hears neither line; one that is unknown counts as told;
-     a refused one is not made again under this limit, and its room, told of no limit, is told of no lifting.
+     a refused one is not made again under this closing, and its room, told of no limit, is told of no lifting.
      Before a room is kept as told, the line's road and the account it is said in are read strictly too: where
      they turn on a chat service that does not answer, nothing is sent, no send is counted, and the line waits.
      Right before each send the delegation chain is asked whether the agent may use the chat service
@@ -146,7 +150,8 @@ agent that answers the room says the line.
      line's copy goes to each other chat service of the room only where the chain lets the agent use that one, and
      is not tried again. Why a service that was handed the copy did not take it is kept beside a line said on the
      record, whichever others the chain closed.
-  4. **Its lifting.** The rooms told of the limit are told that it lifted once the deployment has answered for
+  4. **A limit's lifting.** The rooms told by `rest-begins`, all but the administrators' only where
+     `limit_told_in_rooms` is set (`docs/boundary-api.md`, 「Configuration」), are told that it lifted once the deployment has answered for
      `lifted_after_seconds`; a limit that falls again sooner is the same one to them. The agent says the fixed line
      `rest-ends`, and in an administrator's private room is given a voiced notice instead, the one round the
      lifting costs, since a model answers again by then. `rest-ends` is judged by the chain and sent again as the
@@ -691,7 +696,7 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
 | `going-down`, `going-down-for-update` (the system notices above) | The service is stopping. |
 | `account-let-in`, `accounts-let-in`, `unit-let-in`, `account-left`, `account-taken-out` (an account let into a room, several let in at once, an organisation unit's members let in, an account leaving or taken out, each naming the accounts by their keys, `docs/receiver.md`, 「Console rooms and accounts」) | It records who did it, as it was done, for every member to read; no session is woken for it. |
 | `session-handed-over` (an agent's session handed over to a fresh one or started afresh, with why, kept in the record alone, `docs/unified-bmo.md`, 「The room's line」) | It records what became of the session as it was done, whichever road asked it; no session is woken for it, and the fresh session has said nothing yet. |
-| `supply-closed` (a person's run found no supply source left, said once into the room the run answers while it stays so, with why) | No send can go out in the room until a source opens, so no session can tell the person; the supply fact the agency queues there only rides a round that never comes. |
+| `supply-closed` (an agent a person asked cannot answer, with why and, where known, until when; not one the rest's own line tells) | No send can go out, so no session can tell the person. The receiver alone knows whether a person asked, so it says no such line a unit sends it. |
 | `research-failed` (a research run ended without its result, said once into the room it answers, with the run and why) | The person must hear it at once; the instruction beside it only tells the agent, which answers when it can. |
 | `slept` (an agent's brain slept the night through: the date and what it learned, merged and closed, kept in the agent's owner's private room alone, `docs/api.md`, 「Kept lines」) | The sleep is a run apart that answers no room, so no session says it, and the owner reads it as a record rather than a message. |
 | `draw` (a fair draw's room line) | A gate that rewrote it would make the draw impossible to check (`docs/random-draw.md`). |

@@ -61,5 +61,5 @@ the words of a language it is also said by are the deployment's (`docs/words.md`
 - **The owner switches the room's restart notice** on and off with `notice:restart:on|off`, and whether the
   agent opens the pictures the room stores with `photos:on|off` (or the words of the policy for each).
 - **The owner switches the room's usage limit notices** with `notice:rest:on|off` (or the rest words of the
-  policy): the line an agent says there when a usage limit kept it from answering a person, and its lifting's
+  policy): the line an agent says there when it could not answer a person, and a usage limit's lifting
   (`docs/voiced-notices.md`, 「Rest and a run's fall」). A room with no row for it is on.

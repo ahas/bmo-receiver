@@ -221,13 +221,14 @@ that session without the room hearing it.
 - **A round whose send was cut is continued, never ordered.** A send is cut, not broken, where the agency went
   away under it — the agency unreachable past the re-attachment's while, holding no record of the send or no end
   of it, or the send's connection or stream cut while it worked and the send then ending failed, as a restart or a
-  deployment of the agency leaves it among other causes, the one the agent started itself among them — or where it failed while the
-  rest closes its agent's road. Such a round counts nothing on its rows or its words, raises no failure order, and
+  deployment of the agency leaves it among other causes, the one the agent started itself among them — or where its words went out and
+  nothing answered on its road. Such a round counts nothing on its rows or its words, raises no failure order, and
   gives back what it took as every failed round does; the receiver then queues a continuation for its agent in the
   room the round ran in (`policy/chat-round.toml`, `[cut]`): one line under the tag `session`, naming the moment the send was cut and the cause: the reason the send
-  ended with, folded to one line, or the rest's words where the rest cut it. It is a room
+  ended with, folded to one line, or the policy's words where a closed road cut it. A round closed before its words
+  went out is not continued: its rows and words come back and go again. It is a room
   reply under the kind `round-cut`, so a later cut in the same room replaces one not yet handed, and the pass hands
-  it once the agency answers again or the rest lifts, the words and rows the cut round gave back opening the same
+  it once the agency answers again and its agent can, the words and rows the cut round gave back opening the same
   round with it. The round's end is told as `run-cut`, naming what cut it (`docs/api.md`, 「Events and the live board」).
 - **A send refused because its session is in another send is no failure.** The agency refuses a send put into a
   session already working (409); whatever holds the session — a handoff, a replacement, a send the agency runs of
@@ -285,10 +286,9 @@ that session without the room hearing it.
 - **It never holds a room open.** An instruction nobody says anything for opens no window, and a conversation opened for
   an instruction closes as soon as it is done, so a room is never listened to on an instruction's account; an
   answer to the room's own messages is the one thing that keeps the room open.
-- **The pass skips the rows of an agent whose road the usage rest closes,** in every chat, the owner's private
-  chat among them, until the rest lifts at its known end or the agency answers that the agent's road takes a send
-  again: a round on that road could only fail, so none of those rows is handed, counted as failed or let go
-  meanwhile. It skips the rows of an agent whose last round failed with the agency unreachable until the agency
+- **The pass skips the rows of an agent whose road is closed,** in every chat, the owner's private chat among
+  them, until the road takes a send again (`docs/receiver.md`, 「Where it stands」): none of those rows is handed,
+  counted as failed or let go meanwhile, and they go in their order once it does. It skips the rows of an agent whose last round failed with the agency unreachable until the agency
   answers a read again.
 - **Cold wakes are paced.** Handing an instruction to a chat that is not talking resumes its session and
   prefills its whole context again, so a reload that queues one row per room would re-prefill every room at
@@ -342,9 +342,8 @@ round.
   - A fact of a person's supply the agency tells their own supervisor — a run moved to another source, a key the
     provider refused, no source left — rides for good, in its own room's rounds: while no source is left a send of
     that supervisor can only fail, so the fact never opens one, and the supervisor reads it at the next round that
-    goes out. No source left is not left to that round: its instruction carries the `supply-closed` fixed line,
-    which the room hears at once as the service's own, saying why (`docs/voiced-notices.md`, 「Lines that stay
-    fixed」).
+    goes out. Why no send goes out is told by the receiver itself, only where a person asked
+    (`docs/voiced-notices.md`, 「Rest and a run's fall」).
   - A job's start rides for good: the orderer is asked nothing by a job having begun, and reads its first word
     when the next round goes out.
   - An item opened or its lease moved by somebody else rides for good — the orderer is asked nothing by the move.

@@ -9,6 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde_json::Value;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -17,7 +18,7 @@ use receiver_codes::{HandoverCause, SessionReason};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::handover::HANDOVER;
 use receiver_ports::agency::{
-  Agency, Delivery, Event, Said, Scope, SendAsk, SendRoom, Session, SessionState,
+  Agency, Closing as RoadClosing, Delivery, Event, Said, Scope, SendAsk, SendRoom, Session, SessionState,
 };
 use receiver_ports::http::PortFailure;
 
@@ -1551,6 +1552,20 @@ impl Carry {
 
     let reason = ended.get("reason").and_then(Value::as_str).unwrap_or_default().to_owned();
 
+    // A send nothing answered on counts nothing against what it carried, whatever its outcome is called.
+    if let Some(closed) = closed_end(&ended) {
+      self.receiver.closings().note(&agent_of(agent), closed.closing, crate::now_ms());
+
+      return Err(Failure::Cut {
+        by: if closed.sent { CutBy::Rest } else { CutBy::Road },
+        why: reason,
+      });
+    }
+
+    if delivered == Delivery::Delivered && outcome == "answered" {
+      self.receiver.closings().clear(&agent_of(agent));
+    }
+
     match outcome {
       "stopped" => Err(Failure::Stopped),
       // A send that ended failed after the agency went away under it, as its restart cuts the stream and the send,
@@ -1592,6 +1607,22 @@ impl Carry {
       }
     }
   }
+}
+
+// A send's end that says nothing answers on its road: why, and whether the words went out first.
+#[derive(Deserialize)]
+struct ClosedEnd {
+  #[serde(flatten)]
+  closing: RoadClosing,
+  sent: bool,
+}
+
+fn closed_end(ended: &Value) -> Option<ClosedEnd> {
+  let failure = ended.get("failure").filter(|failure| failure["kind"] == "closed")?;
+
+  ClosedEnd::deserialize(failure)
+    .map_err(|why| eprintln!("bmo-receiver: a send's closed end does not read: {why}"))
+    .ok()
 }
 
 /// What became of an offer of the words that came for the lane's rooms while a round works: what the agency said

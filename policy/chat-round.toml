@@ -199,7 +199,7 @@ line = "Said to chat {room} as message {id}."
 [cut]
 tag = "session"
 line = "round cut at {at}: {cause}"
-rest = "the usage rest, which has now lifted"
+rest = "the model's side closed to the round"
 
 # Words that come while a round works are pushed into its send as they arrive. This is how often, in
 # milliseconds, the round looks at the send besides: words answered `waiting` or `refused` are offered again, and

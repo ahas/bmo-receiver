@@ -194,14 +194,14 @@ its rounds.
   line names the room and the message and the one stop that held it before every agent: a room not listened
   to, archived or read-only, a message at or before the room's read position, a muted sender. Where the room was weighed agent by agent, it names each
   designated agent with what kept it out: no call, no reply to its words, its window closed and no answer watch on
-  its sender, its road closed by the rest, its account left, no conversations standing. A message an agent filed,
+  its sender, its road closed, its account left, no conversations standing. A message an agent filed,
   or one the room's record keeps as an agent's line, is no word owed an answer and says nothing; the owner's answer
   to a job's question, handed to bmo-job, says nothing either.
 - **A conversation that took a person's words and lets them go unanswered says so the same way**, once with
-  the messages it held: a round its agent's road cannot take under the rest (「The room's queue and the round」),
-  words a restart left unread in a room whose answerer's road the rest closes, and words given back by rounds
-  that failed the policy's limit. Words the rest held stay unread, the owner's private chat's among them, and
-  are answered as the rest lifts (`docs/messages.md`, 「Backlog」).
+  the messages it held: a round its agent's road cannot take (「The room's queue and the round」),
+  words a restart left unread in a room whose answerer's road is closed, and words given back by rounds
+  that failed the policy's limit. Words a closed road held stay unread, the owner's private chat's among them, and
+  are answered once it takes a send (`docs/messages.md`, 「Backlog」).
 
 ## No supervisor yet
 

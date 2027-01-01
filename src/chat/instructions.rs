@@ -9,7 +9,7 @@
 //! handed with the conversations standing and brings the pass forward, and so does the agency ending a
 //! session.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -945,6 +945,8 @@ pub async fn deliver_pending(
 ) -> Result<bool, Fault> {
   let db = receiver.db();
   let mut held = false;
+  // Each agent's road is asked once a pass, so its rows are handed or held together, in their order.
+  let mut resting: HashMap<String, bool> = HashMap::new();
 
   for row in pending(db).await? {
     // Ahead of every check that reads `restarts`: a review a talk cut comes back counted as restarted, and must
@@ -957,10 +959,20 @@ pub async fn deliver_pending(
       continue;
     }
 
-    // A row whose agent's road the rest closes waits for the road in every room, the owner's chat among them:
+    // A row whose agent's road is closed waits for the road in every room, the owner's chat among them:
     // a round on it could only fail, and rounds that fail the policy's limit let the row go untold
     // (docs/bmo-window.md, 「Quiet instruction」).
-    if rooms.road_rests(&row.agent).await {
+    let rests = match resting.get(&row.agent) {
+      Some(rests) => *rests,
+      None => {
+        let rests = rooms.road_rests(&row.agent).await;
+
+        resting.insert(row.agent.clone(), rests);
+        rests
+      }
+    };
+
+    if rests {
       continue;
     }
 

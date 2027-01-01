@@ -881,10 +881,11 @@ that room's supervisor, whose round there takes them up, or lets them go.
   open no round: they are read once a round's read mark passes them.
 - **A sound that woke nobody is no line of the backlog** (「Sounds」), those after the first waking line included;
   one that woke the room is, since the round cut off takes it again.
-- **The same scan runs as a rest lifts** (`docs/receiver.md`, 「Where it stands」): no room is read past the words
-  the rest held, and each agent is served from the first unread line that wakes it, sent since the rest first held
-  a word however long ago that was, or within the policy's while where that reaches further back. A room whose
-  agent kept answering on a road the rest did not close holds nothing unread, so it is not served again.
+- **The same scan runs as a rest lifts, and as a road that held words answers again** (`docs/receiver.md`,
+  「Where it stands」): no room is read past the words held, and each agent is served from the first unread line that
+  wakes it, sent since its closed road first held a word however long ago that was, or within the policy's while
+  where that reaches further back. An agent still closed keeps its words. A room whose agent kept answering holds
+  nothing unread, so it is not served again.
 - **Rooms are served one at a time, in room order:** the next room waits until this room's rounds have gone out
   and its read mark stands at the last line handed, or until the room holds nothing more to answer for any agent
   served.

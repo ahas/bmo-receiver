@@ -21,13 +21,14 @@ use bmo_receiver::hearing::Hearer;
 use bmo_receiver::listings::{Asked, Spans};
 use bmo_receiver::receiver::listening::{Standing as Held, listens};
 use bmo_receiver::receiver::speech::NotSaid;
-use bmo_receiver::receiver::wake::rest::{NOTICE, RESTING, Rests, held_since, note_held, pass};
+use bmo_receiver::receiver::wake::rest::{NOTICE, RESTING, Rests, note_held, pass};
 use bmo_receiver::receiver::wake::{Waking, agents};
 use bmo_receiver::receiver::{Context, Deployment, Inbound, Receiver, Room, rows};
 use bmo_receiver::roads::Roads;
 use bmo_receiver::roads::archived::{self, archived};
 use bmo_receiver::roads::avatar;
 use bmo_receiver::roads::providers::read_only;
+use bmo_receiver::store::{Fault, settings};
 use receiver_codes::FixedLine;
 use receiver_policy::fixed_lines::FIXED_LINES;
 use receiver_policy::rest::REST;
@@ -182,6 +183,13 @@ async fn say_line_as(
 // The record of a room an agent was kept from answering a person in.
 fn held(chat_id: i64, agent: &str) -> String {
   format!(r#"{chat_id}:{agent}={{"stage":"held","tries":0}}"#)
+}
+
+// The earliest moment a closed road holds words of any agent's from.
+async fn held_since(receiver: &Receiver) -> Result<Option<i64>, Fault> {
+  let held = settings::named(receiver.db(), "rest_held_since:").await?;
+
+  Ok(held.into_iter().filter_map(|(_, at)| at.parse().ok()).min())
 }
 
 /// The receiver over the stand-in units, every room of the test on the chat road, the agency resting for a usage
@@ -397,12 +405,15 @@ impl Spent {
     now + 10 * MINUTE
   }
 
-  // Every room and agent recorded as kept from answering, as `room:agent=record`.
+  // Every room and agent recorded as kept from answering, as `room:agent=record`, what was asked and why it
+  // was told left out.
   async fn unanswered(&self) -> Vec<String> {
     self
       .scratch
       .texts(
-        r#"SELECT substr("key", 11) || '=' || "value" FROM "settings"
+        r#"SELECT substr("key", 11) || '=' ||
+             regexp_replace("value", '("asked":[0-9]+,|"heard":[0-9]+,|,"why":"limit")', '', 'g')
+           FROM "settings"
            WHERE "key" LIKE 'rest\_room:%' ESCAPE '\' ORDER BY "key""#,
       )
       .await
@@ -759,9 +770,10 @@ async fn the_agent_kept_from_answering_says_so_and_not_the_other() {
   assert_eq!(spent.lines().await, [in_group(OTHER, "rest-begins"), in_private(AGENT, "rest-begins")]);
 }
 
-// A deployment that does not name the switch tells a limit in the administrators' private rooms alone.
+// A deployment that does not name the switch still tells a room a person asked in why, and tells it no
+// lifting.
 #[tokio::test]
-async fn a_deployment_that_tells_no_limit_in_rooms_tells_the_administrator_alone() {
+async fn a_deployment_that_tells_no_limit_in_rooms_tells_why_where_asked_and_no_lifting() {
   let mut spent = Spent::new().await;
 
   spent.standing.receiver = spent.standing.receiver.telling_limits_in_rooms(false);
@@ -770,7 +782,83 @@ async fn a_deployment_that_tells_no_limit_in_rooms_tells_the_administrator_alone
   spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
   spent.pass(NOW).await;
 
-  assert_eq!(spent.lines().await, [in_private(AGENT, "rest-begins")]);
+  let told = [in_group(OTHER, "rest-begins"), in_private(AGENT, "rest-begins")];
+
+  assert_eq!(spent.lines().await, told);
+
+  let lifted = spent.lifts(NOW + MINUTE).await;
+
+  spent.pass(lifted).await;
+
+  assert_eq!(spent.group_lines().await, ["rest-begins"], "the room hears no lifting");
+}
+
+// A closing the deployment does not rest for is told where a person asked, once for one reason, and again
+// only where a person asks after the reason changed.
+#[tokio::test]
+async fn a_closing_is_told_once_where_asked_and_again_only_for_a_new_reason_asked_anew() {
+  let mut spent = Spent::new().await;
+
+  spent.waking().await;
+  spent.opens();
+  spent.standing.agency.closing_road(OTHER, "own-closed", None);
+  spent.pass(NOW).await;
+
+  assert_eq!(spent.lines().await, Vec::<String>::new(), "nobody asked");
+
+  let told = [in_group(OTHER, "supply-closed")];
+
+  spent.hears(said(GROUP, 1, "agent-b, are you there")).await;
+  held_for_the_group(&spent, 1).await;
+  spent.pass(NOW).await;
+  assert_eq!(spent.lines().await, told);
+
+  spent.hears(said(GROUP, 2, "agent-b, still there")).await;
+  held_for_the_group(&spent, 2).await;
+  spent.pass(NOW + MINUTE).await;
+  assert_eq!(spent.lines().await, told, "the same reason is not said again");
+
+  let restarted = spent.restarted_asking_anew();
+
+  restarted.agency.closing_road(OTHER, "own-closed", None);
+  pass(&restarted.receiver, NOW + 2 * MINUTE).await.unwrap();
+  assert_eq!(spent.lines().await, told, "a restart repeats nothing");
+
+  spent.standing.agency.closing_road(OTHER, "limit", None);
+  spent.pass(NOW + 3 * MINUTE).await;
+  assert_eq!(spent.lines().await, told, "a new reason waits to be asked about");
+
+  spent.hears(said(GROUP, 3, "agent-b, and now")).await;
+  held_for_the_group(&spent, 3).await;
+  spent.pass(NOW + 4 * MINUTE).await;
+  assert_eq!(spent.lines().await, [told[0].clone(), told[0].clone()]);
+
+  spent.opens();
+  spent.standing.agency.opening_road(OTHER);
+  spent.pass(NOW + 5 * MINUTE).await;
+  spent.pass(NOW + 5 * MINUTE + REST.lifted_after_seconds * 1_000).await;
+
+  assert_eq!(spent.record_of_the_group().await, None, "the record goes, with no line");
+  assert_eq!(spent.lines().await.len(), 2);
+}
+
+// The group's record once it has taken in the message numbered `asked`.
+async fn held_for_the_group(spent: &Spent, asked: i64) {
+  let taken = format!(r#""asked":{asked}"#);
+
+  let key = format!("rest_room:{GROUP}:{OTHER}");
+
+  tokio::time::timeout(PATIENCE, async {
+    while !settings::get(spent.scratch.db(), &key)
+      .await
+      .unwrap()
+      .is_some_and(|record| record.contains(&taken))
+    {
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .unwrap_or_else(|_| panic!("the record never took in message {asked}"));
 }
 
 // The agent a person called answers on a road the rest does not close, so the room is told nothing of the one it
@@ -943,10 +1031,10 @@ async fn an_end_past_every_calendar_in_the_agencys_answer_is_told_once() {
   assert_eq!(told, [format!("{}|{}", i64::MAX, FIXED_LINES.sentence("en", "rest-begins").unwrap())]);
 }
 
-// The agency answers `limit` for a refused login too and publishes only a limit: with none published, or only one
-// that ended, nobody is told of one.
+// With no limit published the rest's own line is said nowhere: the room a person asked in hears why as for
+// any closed road, and no administrator is told.
 #[tokio::test]
-async fn a_rest_no_standing_limit_was_published_for_is_told_nowhere() {
+async fn a_rest_no_standing_limit_was_published_for_tells_only_why_where_asked() {
   let mut spent = Spent::new().await;
 
   spent.waking().await;
@@ -956,7 +1044,7 @@ async fn a_rest_no_standing_limit_was_published_for_is_told_nowhere() {
   spent.hears_of("limit", 1_000_000_000).await;
   spent.pass(NOW + MINUTE).await;
 
-  assert_eq!(spent.lines().await, Vec::<String>::new());
+  assert_eq!(spent.lines().await, [in_group(OTHER, "supply-closed")]);
 }
 
 // The administrators unread, no room is told, and all are once they are read.
@@ -1751,12 +1839,12 @@ async fn an_agent_whose_road_is_still_closed_tells_the_lifting_once_it_opens() {
   spent.spends().await;
   spent.pass(NOW).await;
   spent.opens();
-  spent.standing.agency.answering_on_their_roads(vec![]);
+  spent.standing.agency.closing_road(AGENT, "own-closed", None);
   spent.pass(NOW + MINUTE).await;
   spent.pass(NOW + 11 * MINUTE).await;
   assert!(spent.notices().await.is_empty());
 
-  spent.standing.agency.answering_on_their_roads(vec![AGENT.to_owned()]);
+  spent.standing.agency.opening_road(AGENT);
   spent.pass(NOW + 12 * MINUTE).await;
 
   assert_eq!(spent.notices().await.len(), 1);

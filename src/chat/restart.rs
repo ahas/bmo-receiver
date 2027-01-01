@@ -58,11 +58,11 @@ async fn latest(db: &DatabaseConnection, chat_id: i64) -> Option<i64> {
   rows::mark_of(db, chat_id, None).await.ok().flatten()
 }
 
-/// A rest past its end lifted (docs/receiver.md, 「Where it stands」): the moment the backlog that answers the words
-/// the rest held reaches back to, the earlier of the moment the rest first held a word and the backlog's own while.
-/// No room is read past those words, and none is told here: the rest's lines are its telling's
-/// (`crate::receiver::wake::rest::keep`). None where no rest lifted, or where words were held and the deployment
-/// still rests.
+/// A rest past its end lifted, and the words a closed road held from an agent that can answer again taken
+/// up (docs/receiver.md, 「Where it stands」): the moment the backlog that answers them reaches back to, the
+/// earlier of the moment such a road first held a word and the backlog's own while. An agent still closed
+/// keeps its words. No room is read past those words, and none is told here: the rest's lines are its
+/// telling's (`crate::receiver::wake::rest::keep`). None where no rest lifted and no held agent can answer.
 pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault> {
   let passed = rest::clear_passed_rests(receiver).await;
   let kind = match passed {
@@ -73,25 +73,27 @@ pub async fn lift_rest_if_due(receiver: &Receiver) -> Result<Option<i64>, Fault>
       return Err(Fault::new(why.to_string()));
     }
   };
+  let mut held: Option<i64> = None;
 
-  // Words a rest held whose end no silence told — one only refusals held — are served once the rest has gone.
-  if kind.is_none() && (rest::held_since(receiver).await?.is_none() || still_resting(receiver).await?) {
+  for agent in rest::held_agents(receiver).await? {
+    if rest::road_rests(receiver, &agent).await {
+      continue;
+    }
+
+    if let Some(since) = rest::take_held(receiver, &agent).await? {
+      held = Some(held.map_or(since, |held| held.min(since)));
+    }
+  }
+
+  if kind.is_none() && held.is_none() {
     return Ok(None);
   }
 
-  let held = rest::take_held(receiver).await?;
   let since = backlog_since(held, now_ms());
 
   println!("rest lifted");
 
   Ok(Some(since))
-}
-
-// Whether the deployment still rests, or why that could not be read.
-async fn still_resting(receiver: &Receiver) -> Result<bool, Fault> {
-  rest::resting(receiver)
-    .await
-    .map_err(|why| Fault::new(format!("whether the deployment still rests could not be read: {why}")))
 }
 
 /// The moment a backlog served as a rest lifts reaches back to, in epoch milliseconds: the moment the rest first held
@@ -512,7 +514,7 @@ async fn serve_left(receiver: &Receiver, runner: &Runner, left: Left, since: i64
       continue;
     }
 
-    if conversations.silenced(chat_id).await {
+    if conversations.road_rests().await {
       rest::note_held(receiver, agent, chat_id, &words).await;
       resting.push(agent);
       continue;
@@ -526,7 +528,7 @@ async fn serve_left(receiver: &Receiver, runner: &Runner, left: Left, since: i64
   if served.is_empty() && !resting.is_empty() {
     let held: Vec<i64> = unread.iter().map(|message| message.message_id).collect();
 
-    unanswered(chat_id, &held, &format!("the road of {} is closed by the rest", resting.join(", ")));
+    unanswered(chat_id, &held, &format!("the road of {} is closed", resting.join(", ")));
   }
 
   // One room at a time: the next room waits until this room's rounds have gone out and its read mark stands at

@@ -593,6 +593,8 @@ pub struct Receiver {
   launches: Arc<tokio::sync::Mutex<Launches>>,
   // What wakes the rest's telling, and its lines on their way to a room.
   rest_telling: Arc<wake::rest::RestTelling>,
+  // The agents a round of which came back closed (docs/receiver.md, 「Where it stands」).
+  closings: Arc<wake::rest::Closings>,
   // The agents whose one session is being replaced now, each with the rooms told so during this replacement
   // (docs/unified-bmo.md, 「Replacing the session」).
   replacing: Arc<std::sync::Mutex<std::collections::HashMap<String, std::collections::HashSet<i64>>>>,
@@ -816,6 +818,7 @@ impl Receiver {
       federation: None,
       launches: Arc::default(),
       rest_telling: Arc::default(),
+      closings: Arc::default(),
       replacing: Arc::default(),
       handovers: Arc::default(),
       output_languages: Arc::default(),
@@ -894,6 +897,10 @@ impl Receiver {
   /// What wakes the telling of the rest's lines in the rooms.
   pub fn rest_telling(&self) -> &wake::rest::RestTelling {
     &self.rest_telling
+  }
+
+  pub fn closings(&self) -> &wake::rest::Closings {
+    &self.closings
   }
 
   /// The agent's one session marked as being replaced now: a room whose words arrive meanwhile is told once.
@@ -1171,6 +1178,13 @@ impl Receiver {
   /// The wait between two looks for that number.
   pub fn echo_pause(&self) -> Duration {
     self.echo_pause
+  }
+
+  /// The same receiver, trying an agent a round came back closed for `first` after, rather than the
+  /// policy's wait.
+  pub fn retrying_closed_after(mut self, first: Duration) -> Self {
+    self.closings = Arc::new(wake::rest::Closings::trying_after(first));
+    self
   }
 
   /// The same receiver, waiting `pace` before a lane opens itself the next round of a room whose waiting words

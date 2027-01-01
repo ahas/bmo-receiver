@@ -1,12 +1,14 @@
-//! The rest's lines in the rooms (docs/voiced-notices.md, 「Rest and a run's fall」), told by one task that wakes as
-//! something is noted and on the rest policy's clock. A usage limit is told by each agent it silences, in its own
-//! name: in every administrator's private room it answers, and in each room where it left a person's words
-//! unanswered. The lifting is told where the limit was, once the deployment has answered for the policy's while, so
-//! a limit that lifts and falls again is one limit to the rooms. What was told stands in the store before it is
-//! said, so neither a restart nor a send that broke says a line twice. Each send writes what it came to as it ends,
-//! however late, and no line goes out while an earlier one of the agent is on its way to the room.
+//! The rest's lines in the rooms (docs/voiced-notices.md, 「Rest and a run's fall」), told by one task that
+//! wakes as something is noted and on the rest policy's clock. Why an agent cannot answer is told in its
+//! own name, once for one reason, in each room where it left a person's words unanswered, and again only
+//! where a person asks after the reason changed. A usage limit the deployment rests for is told in every
+//! administrator's private room too, and its lifting is told where it was, once the deployment has answered
+//! for the policy's while, so a limit that lifts and falls again is one limit to the rooms. What was told
+//! stands in the store before it is said, so neither a restart nor a send that broke says a line twice.
+//! Each send writes what it came to as it ends, however late, and no line goes out while an earlier one of
+//! the agent is on its way to the room.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -15,11 +17,11 @@ use futures_util::future::join_all;
 use receiver_codes::FixedLine;
 use receiver_policy::chat_health::CHAT_HEALTH;
 use receiver_policy::rest::REST;
-use receiver_ports::agency::RestKind;
+use receiver_ports::agency::{Closing, RestKind};
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
-use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, rest, road_answers};
+use super::{HELD_ROOM, HeldRoom, LIMIT, Limit, NOTICE, Stage, ahead, closing, rest};
 use crate::accounts::{self, Privacy};
 use crate::chat::instructions::why;
 use crate::chat::notices::{Voiced, queue_notice_as};
@@ -58,6 +60,8 @@ enum Asking {
   PrivateRoom(i64),
   // Whether an agent may still voice a lifting queued for a room.
   QueuedLifting(i64, String),
+  // Why an agent cannot answer.
+  Road(String),
 }
 
 impl fmt::Display for Asking {
@@ -67,6 +71,7 @@ impl fmt::Display for Asking {
       Self::Answerers(chat_id) => write!(f, "chat {chat_id}: the rest's line of whoever answers it"),
       Self::PrivateRoom(account) => write!(f, "the rest's line in the private room of account {account}"),
       Self::QueuedLifting(chat_id, agent) => write!(f, "chat {chat_id}: the lifting queued for {agent}"),
+      Self::Road(agent) => write!(f, "the rest's lines of {agent}"),
     }
   }
 }
@@ -176,50 +181,123 @@ pub fn keep(receiver: Receiver) {
   });
 }
 
-/// One pass at `now`, in epoch milliseconds: the limit told where it is still owed while the deployment rests for
-/// one, the lifting once it has answered for long enough. The agency answers `limit` for a refused login too, so a
-/// rest is told as a limit only while a limit it published stands.
+// The word of a closing by a usage limit.
+const LIMIT_WHY: &str = "limit";
+
+// The word for a road that gives no reason while no limit is published.
+const ROAD_CLOSED: &str = "road-closed";
+
+/// One pass at `now`, in epoch milliseconds, each room's record judged by whether its own agent can answer:
+/// why it cannot is told where a person is still owed it, and what was told is ended once it can. The
+/// agency answers `limit` for a refused login too, so a rest is told as a limit only while a limit it
+/// published stands.
 pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
   let db = receiver.db();
   // Read before the agency is asked, so what is noted meanwhile is never taken for part of a rest that is over.
   let limit = settings::get(db, LIMIT).await?;
   // Read before the records, so a line that comes back as owed between the two is not missed.
   let going = receiver.rest_telling().any_going();
-  let records = records(receiver).await?;
+  let mut records = records(receiver).await?;
   let standing = rest(receiver).await?;
+  // The end of the limit the deployment rests for, where it rests for one: the published end is that of the
+  // last login that closed, the agency's answer the earliest reopening.
+  let published = limit
+    .as_deref()
+    .and_then(Limit::read)
+    .filter(|limit| standing.resting && standing.kind == Some(RestKind::Limit) && limit.stands(now))
+    .map(|limit| standing.until.filter(|until| ahead(*until, now)).or(limit.until));
 
-  if !standing.resting {
-    return opened(receiver, now, limit, records, going).await;
+  if standing.resting {
+    settings::forget(db, OPEN_SINCE).await?;
   }
 
-  settings::forget(db, OPEN_SINCE).await?;
+  // Where the administrators cannot be read nobody is told this time, since how a room hears the lifting
+  // depends on whether it is one of theirs.
+  let administrators =
+    match published.is_some() || records.iter().any(|told| told.record.stage == Stage::Held) {
+      true => Some(Administrators::read(receiver, now).await),
+      false => None,
+    };
 
-  let published = limit.as_deref().and_then(Limit::read).filter(|limit| limit.stands(now));
+  if published.is_some()
+    && let Some(Ok(administrators)) = &administrators
+  {
+    add_administrators(receiver, now, administrators, &mut records).await;
+  }
 
-  match published {
-    Some(limit) if standing.kind == Some(RestKind::Limit) => {
-      // The published end is that of the last login that closed, the agency's answer the earliest reopening.
-      let until = standing.until.filter(|until| ahead(*until, now)).or(limit.until);
+  let unsaid = if published.is_some() { LIMIT_WHY } else { ROAD_CLOSED };
+  let closings = closings(receiver, now, unsaid, &records).await;
+  let (mut shut, mut over, mut opened_records) = (vec![], vec![], vec![]);
 
-      begun(receiver, now, &FixedLine::RestBegins { until }, records).await
+  for told in records {
+    match closings.get(&told.agent) {
+      Some(Some(closing)) => shut.push((told, closing.clone())),
+      Some(None) if told.record.supply && told.record.stage != Stage::Held => over.push(told),
+      Some(None) => opened_records.push(told),
+      None => {}
     }
-    _ => Ok(()),
   }
+
+  for told in &over {
+    told.let_go_once_open(receiver, now).await?;
+  }
+
+  opened(receiver, now, standing.resting, limit, opened_records, going).await?;
+
+  // A room told already is judged too, so the administrators are read for it where nothing above asked for
+  // them.
+  match administrators {
+    Some(administrators) => tell_shut(receiver, now, published, &administrators?, shut).await,
+    None if !shut.is_empty() => {
+      tell_shut(receiver, now, published, &Administrators::read(receiver, now).await?, shut).await;
+    }
+    None => {}
+  }
+
+  Ok(())
 }
 
-// Which of the rest's two lines a send says.
-#[derive(Clone, Copy)]
+// Why each recorded agent cannot answer, none where it can; an agent that could not be read is left out.
+// One that is gone altogether leaves nothing to wait for.
+async fn closings(
+  receiver: &Receiver,
+  now: i64,
+  unsaid: &str,
+  records: &[Told],
+) -> HashMap<String, Option<Closing>> {
+  let agents: BTreeSet<&str> = records.iter().map(|told| told.agent.as_str()).collect();
+  let read = join_all(agents.into_iter().map(|agent| async move {
+    let reading = async {
+      match agents::registered(receiver, agent).await? {
+        Some(_) => closing(receiver, agent, unsaid, now).await,
+        None => Ok(None),
+      }
+    };
+
+    (
+      agent.to_owned(),
+      receiver.rest_telling().read(Asking::Road(agent.to_owned()), now, reading).await,
+    )
+  }))
+  .await;
+
+  read.into_iter().filter_map(|(agent, closing)| Some((agent, closing?))).collect()
+}
+
+// Which of the rest's lines a send says.
 enum Saying {
-  Limit,
+  // Why the agent cannot answer, with the record as the room was kept told.
+  Closing(Box<HeldRoom>),
   // The limit said to a room that holds an earlier one still stands, its lifting withdrawn before a round took it.
   LaterLimit,
   Lifting,
 }
 
 impl Saying {
-  fn named(self) -> &'static str {
+  fn named(&self) -> &'static str {
     match self {
-      Saying::Limit | Saying::LaterLimit => "the limit's line",
+      Saying::Closing(_) => "the closing's line",
+      Saying::LaterLimit => "the limit's line",
       Saying::Lifting => "the lifting",
     }
   }
@@ -255,16 +333,16 @@ impl Told {
     settings::forget(receiver.db(), &self.key()).await
   }
 
-  // Whether the rest's line is kept from the room: any but an administrator's private room where the deployment tells
-  // a limit there alone, one that is locked or switched off, an administrator's private
-  // room that is only read, and any other where nothing wakes an agent or which is the infrastructure room. An
-  // error where that turns on a chat service that did not answer.
-  async fn kept_from(&self, receiver: &Receiver) -> Result<bool, NotReceived> {
+  // Whether the rest's line is kept from the room: one that is locked or switched off, an administrator's
+  // private room that is only read, and any other where nothing wakes an agent or which is the
+  // infrastructure room; the lifting too from any but an administrator's private room where the deployment
+  // tells limits there alone. An error where that turns on a chat service that did not answer.
+  async fn kept_from(&self, receiver: &Receiver, lifting: bool) -> Result<bool, NotReceived> {
     let (db, chat_id) = (receiver.db(), self.chat_id);
     let infrastructure = !self.record.voiced && Some(chat_id) == receiver.deployment().infra_room;
 
     if infrastructure
-      || !(self.record.voiced || receiver.tells_limits_in_rooms())
+      || (lifting && !(self.record.voiced || receiver.tells_limits_in_rooms()))
       || archived::archived(db, chat_id).await?.is_some()
       || !notice_enabled(db, chat_id, NOTICE).await
     {
@@ -356,14 +434,65 @@ impl Told {
     Ok(stands && agents::account_stands(receiver, &self.agent).await)
   }
 
-  // The record of a room told of the limit, or being told.
-  fn begun(&self) -> HeldRoom {
+  // The record of a room told why, or being told.
+  fn begun(&self, why: &str, supply: bool) -> HeldRoom {
     HeldRoom {
       stage: Stage::Begun,
       tries: 0,
       next_at: None,
+      why: Some(why.to_owned()),
+      supply,
+      heard: self.record.asked,
+      open_since: None,
       ..self.record.clone()
     }
+  }
+
+  // The record of a room told of a supply's closing goes once its agent has answered for the policy's
+  // while.
+  async fn let_go_once_open(&self, receiver: &Receiver, now: i64) -> Result<(), Fault> {
+    let Some(stored) = &self.stored else { return Ok(()) };
+
+    match self.record.open_since {
+      Some(since) if now - since >= REST.lifted_after_seconds * 1_000 => {
+        settings::forget_as(receiver.db(), &self.key(), stored).await
+      }
+      Some(_) => Ok(()),
+      None => {
+        let open = HeldRoom {
+          open_since: Some(now),
+          ..self.record.clone()
+        };
+
+        settings::set_as(receiver.db(), &self.key(), stored, &open.kept()).await.map(drop)
+      }
+    }
+  }
+
+  // A told room's record while its agent still cannot answer, for `why`: whether the room is owed the line
+  // again, which is where a person asked since it was told and the reason is another. The record takes in
+  // that the agent is closed and what was asked for the same reason.
+  async fn owes_again(&self, receiver: &Receiver, why: &str) -> Result<bool, Fault> {
+    let told = self.record.why.as_deref().unwrap_or(LIMIT_WHY);
+    let asked_anew = self.record.asked > self.record.heard;
+
+    if asked_anew && told != why {
+      return Ok(true);
+    }
+
+    let kept = HeldRoom {
+      heard: self.record.asked,
+      open_since: None,
+      ..self.record.clone()
+    };
+
+    if kept != self.record
+      && let Some(stored) = &self.stored
+    {
+      settings::set_as(receiver.db(), &self.key(), stored, &kept.kept()).await?;
+    }
+
+    Ok(false)
   }
 
   // The record after a send that certainly did not go: tried once more after a wait that doubles each time, counted
@@ -417,23 +546,24 @@ impl Told {
     });
     let cutting = send.abort_handle();
     let (told, keeping) = (self.clone(), receiver.clone());
+    let named = saying.named();
     let settling = tokio::spawn(async move {
       let outcome = match send.await {
         Ok(Ok(_)) => Outcome::Taken,
         Ok(Err(why)) => {
           let outcome = why.outcome();
 
-          told.unsaid(saying.named(), why);
+          told.unsaid(named, why);
           outcome
         }
         Err(why) => {
-          told.unsaid(saying.named(), format!("its send broke off, so it counts as told: {why}"));
+          told.unsaid(named, format!("its send broke off, so it counts as told: {why}"));
           Outcome::Unsure
         }
       };
 
       if let Err(why) = told.settle(&keeping, saying, outcome, now).await {
-        told.unsaid(saying.named(), format!("what its send came to was not kept: {why}"));
+        told.unsaid(named, format!("what its send came to was not kept: {why}"));
       }
     });
 
@@ -448,13 +578,13 @@ impl Told {
     });
 
     if tokio::time::timeout(receiver.say_rest_within(), settling).await.is_err() {
-      self.unsaid(saying.named(), "its send is not answered yet, and is settled as it ends");
+      self.unsaid(named, "its send is not answered yet, and is settled as it ends");
     }
   }
 
-  // The record a send leaves. The limit's stands as told already, the lifting's is gone already, so only a send that
-  // did not go writes one, and never over a record written meanwhile. A later limit's stands however its send ended,
-  // since the room is still to hear a lifting.
+  // The record a send leaves. The closing's stands as told already, the lifting's is gone already, so only
+  // a send that did not go writes one, and never over a record written meanwhile. A later limit's stands
+  // however its send ended, since the room is still to hear a lifting.
   async fn settle(
     &self,
     receiver: &Receiver,
@@ -468,19 +598,17 @@ impl Told {
       (_, Outcome::Taken | Outcome::Unsure)
       | (Saying::LaterLimit, _)
       | (Saying::Lifting, Outcome::Refused) => Ok(()),
-      (Saying::Limit, Outcome::Refused | Outcome::Again) => {
+      (Saying::Closing(told), Outcome::Refused | Outcome::Again) => {
         let owed = match outcome {
           Outcome::Again => self.failed(Stage::Held, now),
-          // A refused line is not tried again under this limit.
+          // A refused line is not tried again under this closing.
           _ => HeldRoom {
             tries: REST.say_tries,
             ..self.record.clone()
           },
         };
 
-        settings::set_as(db, &self.key(), &self.begun().kept(), &owed.kept()).await?;
-
-        Ok(())
+        self.owe(receiver, &told, owed).await
       }
       (Saying::Lifting, Outcome::Again) => {
         let ending = self.failed(Stage::Ending, now);
@@ -492,6 +620,25 @@ impl Told {
         Ok(())
       }
     }
+  }
+
+  // The record owed again in place of the one kept as told, what a person asked since taken along; one
+  // written since otherwise stays.
+  async fn owe(&self, receiver: &Receiver, told: &HeldRoom, owed: HeldRoom) -> Result<(), Fault> {
+    let db = receiver.db();
+    let Some(stored) = settings::get(db, &self.key()).await? else { return Ok(()) };
+    let Ok(held) = serde_json::from_str::<HeldRoom>(&stored) else { return Ok(()) };
+    let asked = held.asked;
+
+    if (HeldRoom {
+      asked: told.asked,
+      ..held
+    }) == *told
+    {
+      settings::set_as(db, &self.key(), &stored, &HeldRoom { asked, ..owed }.kept()).await?;
+    }
+
+    Ok(())
   }
 
   fn unsaid(&self, what: &str, why: impl std::fmt::Display) {
@@ -611,18 +758,13 @@ impl Administrators {
   }
 }
 
-// The limit told by every agent it silences, each room on its own so none waits for another's send. Where the
-// administrators cannot be read nobody is told this time, since how a room hears the lifting depends on whether it
-// is one of theirs; where one's room cannot be, only the rooms that may be it wait.
-async fn begun(
+// Every administrator's private room owed the limit's line by each agent that answers it.
+async fn add_administrators(
   receiver: &Receiver,
   now: i64,
-  line: &FixedLine,
-  records: Vec<Told>,
-) -> Result<(), NotReceived> {
-  let administrators = Administrators::read(receiver, now).await?;
-  let mut told: BTreeMap<(i64, String), Told> =
-    records.into_iter().map(|told| ((told.chat_id, told.agent.clone()), told)).collect();
+  administrators: &Administrators,
+  records: &mut Vec<Told>,
+) {
   let answered = join_all(administrators.rooms.iter().map(|&chat_id| async move {
     let reading = answerers(receiver, chat_id);
 
@@ -632,17 +774,28 @@ async fn begun(
 
   for (chat_id, answerers) in answered {
     for agent in answerers.into_iter().flat_map(|answerers| answerers.designated) {
-      told.entry((chat_id, agent.name.clone())).or_insert_with(|| Told {
-        chat_id,
-        agent: agent.name,
-        record: HeldRoom::held(),
-        stored: None,
-      });
+      if !records.iter().any(|told| told.chat_id == chat_id && told.agent == agent.name) {
+        records.push(Told {
+          chat_id,
+          agent: agent.name,
+          record: HeldRoom::held(),
+          stored: None,
+        });
+      }
     }
   }
+}
 
-  let administrators = &administrators;
-  let telling = told.into_values().map(|mut told| {
+// Why each closed agent cannot answer, told in its rooms, each on its own so none waits for another's send.
+// Where an administrator's room cannot be read, only the rooms that may be it wait.
+async fn tell_shut(
+  receiver: &Receiver,
+  now: i64,
+  published: Option<Option<i64>>,
+  administrators: &Administrators,
+  shut: Vec<(Told, Closing)>,
+) {
+  let telling = shut.into_iter().map(|(mut told, closing)| {
     if told.record.stage == Stage::Held {
       told.record.voiced = administrators.rooms.contains(&told.chat_id);
     }
@@ -653,7 +806,7 @@ async fn begun(
           return Ok(());
         }
 
-        tell_begun(receiver, now, line, &told).await
+        tell_closed(receiver, now, published, &closing, &told).await
       };
 
       receiver.rest_telling().read(told.asking(), now, telling).await;
@@ -661,24 +814,45 @@ async fn begun(
   });
 
   join_all(telling).await;
-
-  Ok(())
 }
 
-async fn tell_begun(
+async fn tell_closed(
   receiver: &Receiver,
   now: i64,
-  line: &FixedLine,
+  published: Option<Option<i64>>,
+  closing: &Closing,
   told: &Told,
 ) -> Result<(), NotReceived> {
+  // The rest's own line where the deployment rests for the limit that closes the agent, the supply's
+  // otherwise.
+  let (line, supply) = match published {
+    Some(until) if closing.why == LIMIT_WHY => (FixedLine::RestBegins { until }, false),
+    _ => {
+      let (why, until) = (closing.why.clone(), closing.until);
+
+      (FixedLine::SupplyClosed { why, until }, true)
+    }
+  };
+
   match told.record.stage {
-    Stage::Begun => return Ok(()),
     // The lifting never arrived, so the room still holds that the limit stands.
-    Stage::Ending => return Ok(told.keep(receiver, &told.begun()).await?),
-    Stage::Held => {}
+    Stage::Ending => {
+      let record = HeldRoom {
+        stage: Stage::Begun,
+        tries: 0,
+        next_at: None,
+        ..told.record.clone()
+      };
+
+      return Ok(told.keep(receiver, &record).await?);
+    }
+    Stage::Begun if !told.owes_again(receiver, &closing.why).await? => return Ok(()),
+    // A room no person asked in hears of the limit the deployment rests for alone.
+    Stage::Held if told.stored.is_none() && supply => return Ok(()),
+    Stage::Begun | Stage::Held => {}
   }
 
-  if !told.due(now) || told.kept_from(receiver).await? {
+  if !told.due(now) || told.kept_from(receiver, false).await? {
     return Ok(());
   }
 
@@ -690,42 +864,36 @@ async fn tell_begun(
     return Ok(told.forget(receiver).await?);
   }
 
-  if road_answers(receiver, &told.agent).await? {
-    return Ok(());
-  }
-
-  let ready = told.ready(receiver, line).await?;
+  let ready = told.ready(receiver, &line).await?;
 
   if !told.clear(receiver).await? {
     return Ok(());
   }
 
-  let saying = match withdraw_lifting(receiver, &told).await? {
-    0 => Saying::Limit,
-    _ => Saying::LaterLimit,
+  let begun = told.begun(&closing.why, supply);
+  let withdrawn = !supply && withdraw_lifting(receiver, &told).await? > 0;
+  let saying = match withdrawn {
+    true => Saying::LaterLimit,
+    false => Saying::Closing(Box::new(begun.clone())),
   };
 
-  told.keep(receiver, &told.begun()).await?;
+  told.keep(receiver, &begun).await?;
   told.say(receiver, ready, saying, now).await;
 
   Ok(())
 }
 
-// The deployment answers. What was held and never told is over at once; a room that was told hears the lifting once
-// the deployment has answered for the policy's while.
+// The records of the agents that can answer. What was held and never told is over at once; a room told of a
+// limit hears the lifting once the deployment has answered for the policy's while.
 async fn opened(
   receiver: &Receiver,
   now: i64,
+  resting: bool,
   limit: Option<String>,
   records: Vec<Told>,
   going: bool,
 ) -> Result<(), NotReceived> {
   let db = receiver.db();
-
-  if let Some(limit) = limit {
-    settings::forget_as(db, LIMIT, &limit).await?;
-  }
-
   let (held, told): (Vec<Told>, Vec<Told>) =
     records.into_iter().partition(|told| told.record.stage == Stage::Held);
 
@@ -733,6 +901,14 @@ async fn opened(
     if let Some(stored) = &held.stored {
       settings::forget_as(db, &held.key(), stored).await?;
     }
+  }
+
+  if resting {
+    return Ok(());
+  }
+
+  if let Some(limit) = limit {
+    settings::forget_as(db, LIMIT, &limit).await?;
   }
 
   if told.is_empty() {
@@ -743,7 +919,7 @@ async fn opened(
       receiver
         .rest_telling()
         .unread()
-        .retain(|asking, _| matches!(asking, Asking::QueuedLifting(..)));
+        .retain(|asking, _| matches!(asking, Asking::QueuedLifting(..) | Asking::Road(_)));
     }
 
     return Ok(());
@@ -772,17 +948,13 @@ async fn tell_lifted(receiver: &Receiver, now: i64, told: &Told) -> Result<(), N
   }
 
   // An agent that is gone altogether leaves nothing to wait for, whatever its room's chat service answers.
-  if agents::registered(receiver, &told.agent).await?.is_none() || told.kept_from(receiver).await? {
+  if agents::registered(receiver, &told.agent).await?.is_none() || told.kept_from(receiver, true).await? {
     return Ok(told.forget(receiver).await?);
   }
 
   // The instruction pass lets go of a voiced notice whose agent answers the room no more.
   if !told.record.voiced && !told.answers(receiver).await? {
     return Ok(told.forget(receiver).await?);
-  }
-
-  if !road_answers(receiver, &told.agent).await? {
-    return Ok(());
   }
 
   if told.record.voiced {

@@ -708,6 +708,24 @@ struct TypedLinePage {
   line: Option<TypedLine>,
 }
 
+/// A supervisor's road as the agency answers it: whether a send would go out on it now, and where none
+/// would, why.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Road {
+  pub answers: bool,
+  #[serde(default)]
+  pub closed: Option<Closing>,
+}
+
+/// Why nothing answers on a road now: the reason's word, as a room is told it, and the epoch second it ends
+/// where that is known.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Closing {
+  pub why: String,
+  #[serde(default)]
+  pub until: Option<i64>,
+}
+
 /// Every call the receiver makes on the agency.
 pub trait Agency: Send + Sync {
   /// Every supervisor with its row.
@@ -739,9 +757,9 @@ pub trait Agency: Send + Sync {
   /// Every repository a job runs in.
   fn repositories(&self) -> BoxFuture<'_, Answer<Vec<Repository>>>;
 
-  /// Whether a supervisor's one road takes a send now, as a send's start would judge it; refused 404 where
-  /// no supervisor has the name.
-  fn road_answers<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<bool>>;
+  /// A supervisor's one road now, as a send's start would judge it; refused 404 where no supervisor has the
+  /// name.
+  fn road<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Road>>;
 
   /// The line a person typed into the supervisor's program that it is on now; none where it is on none, where no
   /// supervisor has the name, and on an agency that reads no such line.
@@ -1059,12 +1077,6 @@ fn run_line(line: RunLine) -> RunLine {
   read
 }
 
-/// A supervisor's road as the agency answers it, of which the receiver reads whether it takes a send now.
-#[derive(Deserialize)]
-struct SupervisorRoad {
-  answers: bool,
-}
-
 impl Agency for HttpAgency {
   fn aloud<'a>(
     &'a self,
@@ -1119,12 +1131,8 @@ impl Agency for HttpAgency {
     })
   }
 
-  fn road_answers<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<bool>> {
-    Box::pin(async move {
-      let road: SupervisorRoad = self.caller.get(&["supervisors", supervisor, "road"], &[]).await?;
-
-      Ok(road.answers)
-    })
+  fn road<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Road>> {
+    Box::pin(async move { self.caller.get(&["supervisors", supervisor, "road"], &[]).await })
   }
 
   fn typed_line<'a>(&'a self, supervisor: &'a str) -> BoxFuture<'a, Answer<Option<TypedLine>>> {

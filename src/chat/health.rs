@@ -13,7 +13,7 @@ use receiver_policy::chat_round::CHAT_ROUND;
 use super::conversation::{BoxFuture, CutBy, Failure};
 use super::instructions::{Queued, queue as queue_row};
 use crate::receiver::wake::agents;
-use crate::receiver::wake::rest::{resting, road_answers};
+use crate::receiver::wake::rest::{self, resting, road};
 use crate::receiver::{Receiver, rows};
 use crate::store::Fault;
 use crate::{all, now_ms, run};
@@ -24,18 +24,11 @@ const ORDER_KIND: &str = "failure-order";
 /// The kind and the sort a continuation of a cut round is kept under: one waits in a room at a time.
 pub const CUT_KIND: &str = "round-cut";
 
-/// Whether a room has fallen silent for the agent answering it: the rest closes that agent's road and nothing
-/// else would answer it. The road asked of is the answering agent's own, so a room a supervisor on another road
-/// answers is not closed by the rest of the default answerer's. The owner's private chat falls silent the same
-/// way, its words waiting for the rest to lift rather than going into a round that could only fail.
+/// Whether a room has fallen silent for the agent answering it, so words already written for it are not
+/// sent: the rest stands and the agent's own road does not answer through it, so a room a supervisor on
+/// another road answers is not closed by the rest of the default answerer's.
 pub async fn silenced(receiver: &Receiver, agent: &str, _chat_id: i64) -> bool {
-  road_rests(receiver, agent).await
-}
-
-/// Whether the rest closes the agent's own road: the rest stands and the agency does not answer that the agent's
-/// one road takes a send through it, so any round on that road could only fail until the rest lifts.
-pub async fn road_rests(receiver: &Receiver, agent: &str) -> bool {
-  resting(receiver).await.unwrap_or(false) && !road_answers(receiver, agent).await.unwrap_or(false)
+  resting(receiver).await.unwrap_or(false) && !road(receiver, agent).await.is_ok_and(|road| road.answers)
 }
 
 /// The order a broken run of `agent`'s raises for `answerer`, the default answerer, as a quiet instruction row the
@@ -126,7 +119,7 @@ pub async fn continue_cut(
   let at = super::shape::clock(at_ms);
   let cause = match by {
     CutBy::Agency | CutBy::Talk => why.split_whitespace().collect::<Vec<_>>().join(" "),
-    CutBy::Rest => cut.rest.clone(),
+    CutBy::Rest | CutBy::Road => cut.rest.clone(),
   };
   let text = fill_marks(&cut.line, &[("at", &at), ("cause", &cause)]);
   let row = Queued {
@@ -165,7 +158,7 @@ impl crate::chat::conversation::Health for RoomHealth {
   }
 
   fn road_rests<'a>(&'a self, receiver: &'a Receiver, agent: &'a str) -> BoxFuture<'a, bool> {
-    Box::pin(road_rests(receiver, agent))
+    Box::pin(rest::road_rests(receiver, agent))
   }
 
   /// A stop is not a failure and says nothing; a broken run raises the order the agent investigates, and the
@@ -178,12 +171,13 @@ impl crate::chat::conversation::Health for RoomHealth {
     failure: &'a Failure,
   ) -> BoxFuture<'a, ()> {
     Box::pin(async move {
-      // A round cut for a talk has no continuation: its rows come back and go again after the talk.
+      // A round cut for a talk, or one whose words never went out on a closed road, has no continuation:
+      // its rows come back and go again.
       if matches!(
         failure,
         Failure::Stopped
           | Failure::Cut {
-            by: CutBy::Talk,
+            by: CutBy::Talk | CutBy::Road,
             ..
           }
       ) {

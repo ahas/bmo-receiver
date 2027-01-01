@@ -31,10 +31,10 @@ use bmo_receiver::room_moves::elsewhere::{Elsewhere, HeldBy};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use receiver_ports::agency::{
-  Agency, Agent, Agents, Event, Events, FieldRefusal, FileUse, Forgotten, KeptEvents, ListedJob,
+  Agency, Agent, Agents, Closing, Event, Events, FieldRefusal, FileUse, Forgotten, KeptEvents, ListedJob,
   LiveReview, Load, NewSupervisor, OpenBlock, OpenRun, Output, Passed, PersonGround, Removal, Repository,
-  ResetPoint, Rest, RestKind, Role, RunGround, RunLine, Said, Scope, SendAsk, Sent, Session, SessionState,
-  TypedLine, UnitGround,
+  ResetPoint, Rest, RestKind, Road, Role, RunGround, RunLine, Said, Scope, SendAsk, Sent, Session,
+  SessionState, TypedLine, UnitGround,
 };
 use receiver_ports::brain::{BrainUnit, Joined, Signal};
 use receiver_ports::chat::{Chat, ChatAnswer, ChatServices};

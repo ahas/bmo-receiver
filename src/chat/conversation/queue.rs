@@ -579,7 +579,7 @@ impl Conversations {
       return;
     }
 
-    if self.silenced(chat_id).await {
+    if self.road_rests().await {
       let (message, held) = {
         let mut state = self.state();
         let Some(conv) = state.active.get_mut(&chat_id) else {
@@ -597,7 +597,7 @@ impl Conversations {
 
       let held: Vec<i64> = held.iter().map(|message| message.message_id).collect();
 
-      unanswered(chat_id, &held, &format!("{}'s road is closed by the rest", self.agent()));
+      unanswered(chat_id, &held, &format!("{}'s road is closed", self.agent()));
       self.close(chat_id).await;
       self.publish(waited(chat_id, message, None));
       return;
@@ -730,6 +730,13 @@ impl Conversations {
     // A round that failed for anything but a stop asked of it gives back every row and word it took, the failure
     // counted only where the agency answered it; one where the agency was unreachable holds the agent's rows until
     // it answers again (docs/bmo-window.md, 「Quiet instruction」).
+    let unsent = matches!(
+      &ended,
+      Err(Failure::Cut {
+        by: CutBy::Road,
+        ..
+      })
+    );
     let stopped = matches!(&ended, Err(Failure::Stopped));
     let failed = ended.is_err() && !stopped;
     let counted = matches!(&ended, Err(failure) if failure.counted());
@@ -752,27 +759,32 @@ impl Conversations {
       if failed
         && !counted
         && !talked
+        && !unsent
         && let Some(pass) = self.0.receiver.pass()
       {
         pass.hold(self.agent());
       }
 
-      // The words a round the rest cut leaves unread stand unanswered in the room, unless the round spoke there.
-      if matches!(
-        &failure,
-        Failure::Cut {
-          by: CutBy::Rest,
-          ..
-        }
-      ) {
+      // The words a round a closed road cut leaves unread stand unanswered in the room, unless the round
+      // spoke there. Those that never went out are also held for the backlog that serves them once the road
+      // answers.
+      if let Failure::Cut {
+        by: by @ (CutBy::Rest | CutBy::Road),
+        ..
+      } = &failure
+      {
         let left = {
           let state = self.state();
           let spoke = state.active.get(&chat_id).is_some_and(|conv| conv.said);
 
           state.given_back.get(&chat_id).filter(|_| !spoke).map(|back| back.words.clone())
-        };
+        }
+        .unwrap_or_default();
 
-        rest::note_unanswered(&self.0.receiver, self.agent(), chat_id, &left.unwrap_or_default()).await;
+        match by {
+          CutBy::Road => rest::note_held(&self.0.receiver, self.agent(), chat_id, &left).await,
+          _ => rest::note_unanswered(&self.0.receiver, self.agent(), chat_id, &left).await,
+        }
       }
 
       self.fail_round(chat_id, failure).await;
@@ -835,10 +847,10 @@ impl Conversations {
     // 「Replacing the session」).
     self.settle_owed_behind_round(Some(chat_id)).await;
 
-    // Words a counted failure gave back with no row of the agent waiting in the room would stand unread until a
-    // new word or a restart: the lane takes the room's next round upon itself once the reopen wait has passed
-    // (docs/messages.md, 「Read marker」).
-    if counted && self.state().given_back.contains_key(&chat_id) {
+    // Words a counted failure or a closed road gave back with no row of the agent waiting in the room would
+    // stand unread until a new word or a restart: the lane takes the room's next round upon itself once the
+    // reopen wait has passed (docs/messages.md, 「Read marker」).
+    if (counted || unsent) && self.state().given_back.contains_key(&chat_id) {
       match crate::chat::instructions::waiting(self.0.receiver.db(), self.agent(), chat_id).await {
         Ok(false) => self.schedule_reopen(chat_id),
         Ok(true) => {}

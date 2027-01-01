@@ -27,7 +27,7 @@ use crate::roads::{Road, providers};
 use agents::{
   Designated, group_room, holds_own, named_designated, owned_by, room_designated, voice_of, window_until,
 };
-use rest::{resting, road_answers};
+use rest::{resting, road};
 
 /// How a message is woken on: the words its call is read from, a file's caption where it carries one, and
 /// whether an agent filed it.
@@ -734,7 +734,8 @@ pub async fn hand(
   rest_gated: bool,
 ) -> Result<(), &'static str> {
   if rest_gated
-    && asked("whether the agent's road answers", road_answers(receiver, agent).await) != Some(true)
+    && asked("whether the agent's road answers", road(receiver, agent).await).map(|road| road.answers)
+      != Some(true)
   {
     rest::note_held(receiver, agent, inbound.chat_id, std::slice::from_ref(inbound)).await;
 

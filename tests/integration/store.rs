@@ -6,7 +6,7 @@ use bmo_receiver::roads::record::next_number;
 use bmo_receiver::store::migration::{
   ADDED_BY, ADDED_ROOMS, ANSWER_WATCHES, ANSWERED_SENDER, AVATAR_ROOMS, BASELINE, BEFORE, BRAIN_SIGNALS,
   BRIEFED_ONCE, FEDERATION, FOLDED_ECHOES, GROUP_TALK_DOORS, GROUP_TALK_LINES, GROUP_TALK_ROOMS,
-  GROUP_TALKS, HEARD_SPEAKER, HELD_ROOMS, INSTRUCTION_ATTEMPTS, INSTRUCTION_LANE,
+  GROUP_TALKS, HEARD_SPEAKER, HELD_ROOMS, HELD_SINCE_BY_AGENT, INSTRUCTION_ATTEMPTS, INSTRUCTION_LANE,
   INSTRUCTION_TABLES_DROPPED, INSTRUCTION_WHISPER, INSTRUCTION_WHISPER_DROPPED, LINE_WORDS,
   LINE_WORDS_ASKED, LISTINGS, LIVE_PARTS, LIVE_ROWS, MESSAGE_CAPTION, MESSAGE_FILE_STATE, MESSAGE_PLACE,
   MESSAGE_READER, MIXED_LINES, Migrator, NO_ROOM_TONES, NUMBERED_PARTS, PERSON_ACCOUNTS, QUOTED_PASSAGE,
@@ -559,7 +559,7 @@ async fn a_row_written_under_the_dropped_flag_keeps_its_number_and_words_and_los
   );
 }
 
-const VERSIONS: [&str; 58] = [
+const VERSIONS: [&str; 59] = [
   BASELINE,
   ROOM_GRANTS,
   NO_ROOM_TONES,
@@ -618,6 +618,7 @@ const VERSIONS: [&str; 58] = [
   GROUP_TALK_ROOMS,
   SUPERVISOR_STANDINGS,
   SPOKEN_MENDED_WORDS,
+  HELD_SINCE_BY_AGENT,
 ];
 
 const RECORDED: &str = r#"SELECT "version" FROM "seaql_migrations" ORDER BY "version""#;
@@ -666,7 +667,7 @@ async fn an_install_at_the_last_release_before_the_baseline_only_has_its_record_
   migrate(full.db()).await.unwrap();
 
   // Adoption rewrites the record to the baseline, then the migrations after it run on the standing schema.
-  assert_eq!(migrate(db).await.unwrap(), 57);
+  assert_eq!(migrate(db).await.unwrap(), 58);
   assert_eq!(database.texts(RECORDED).await, VERSIONS);
   assert_eq!(database.texts(SHAPE).await, full.texts(SHAPE).await);
   assert_eq!(database.texts(r#"SELECT "value" FROM "settings""#).await, ["on"]);
@@ -902,5 +903,37 @@ async fn the_parts_kept_without_a_number_are_numbered() {
       )
       .await,
     ["row", "7", "none", "none"]
+  );
+}
+
+// The one moment a rest held words from stands for every agent a room was recorded as kept from
+// (docs/store.md, 「The settings」).
+#[tokio::test]
+async fn the_moment_words_were_held_moves_to_every_agent_a_room_records() {
+  let database = Scratch::blank().await;
+  let db = database.db();
+  let before = Migrator::migrations()
+    .iter()
+    .position(|step| step.name() == HELD_SINCE_BY_AGENT)
+    .unwrap() as u32;
+
+  Migrator::up(db, Some(before)).await.unwrap();
+  database
+    .run(
+      r#"INSERT INTO "settings" ("key", "value")
+         VALUES ('rest_held_since', '1700'), ('rest_room:-1:agent-a', '{}'), ('rest_room:-2:agent-a', '{}'),
+                ('rest_room:-2:agent-b', '{}')"#,
+      vec![],
+    )
+    .await;
+  migrate(db).await.unwrap();
+
+  assert_eq!(
+    database
+      .texts(
+        r#"SELECT "key" || '=' || "value" FROM "settings" WHERE "key" LIKE 'rest\_held%' ORDER BY "key""#
+      )
+      .await,
+    ["rest_held_since:agent-a=1700", "rest_held_since:agent-b=1700"]
   );
 }

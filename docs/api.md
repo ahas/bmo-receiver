@@ -743,8 +743,9 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
   (`docs/voiced-notices.md`, 「Lines that stay fixed」): for a fact a person must not wait for a round to hear, such
   as a run of theirs finding no supply left while no send can go out in the room. It is said once, as the row is
   written: an instruction repeated says nothing again, and a row for a room whose registration is gone says no line.
-  Only a line a unit composes is said, `supply-closed` and `research-failed`; one that is the receiver's own to say
-  is refused 400 `bad-request`. A line that does not read (an unknown code, or fields its code cannot take) is
+  Only a line a unit composes is said, `research-failed`; a `supply-closed` line is taken and left unsaid, since the
+  receiver tells that itself where a person asked, and one that is the receiver's own to say is refused 400
+  `bad-request`. A line that does not read (an unknown code, or fields its code cannot take) is
   logged and left unsaid, and the instruction is queued all the same, so a notice is never dropped for a line the
   receiver cannot say.
 - **An instruction repeated is not queued again** (`docs/bmo-window.md`, 「Quiet instruction」): one whose agent,

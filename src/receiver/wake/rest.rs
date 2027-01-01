@@ -5,11 +5,12 @@
 //! (`telling`); an outage is told to the administrators alone, as it is heard. The rest itself, when a login begins
 //! it and the logins it is read against, are the agency's: the receiver reads them across its port.
 
+mod closings;
 mod telling;
 
 use futures_util::future::BoxFuture;
 use receiver_codes::FixedLine;
-use receiver_ports::agency::{Event, Rest, RestKind};
+use receiver_ports::agency::{Closing, Event, Rest, RestKind, Road};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::{Concerned, concerned_rooms};
@@ -19,11 +20,13 @@ use crate::receiver::{Inbound, NotReceived, NotSaid, Receiver, rows};
 use crate::room_record::setting::{ROOM, RoomSetting};
 use crate::store::{Fault, settings};
 
+pub use closings::Closings;
 pub use telling::{RestTelling, keep, lifting_kind, lifting_stands, pass};
 
-// The setting the moment the rest first held a word back stands under, in epoch milliseconds, kept until the rest
-// lifts and its backlog is served (docs/messages.md, 「Backlog」).
-const HELD_SINCE: &str = "rest_held_since";
+// The setting the moment a closed road first held a word back from an agent stands under, before the
+// agent's name, in epoch milliseconds, kept until the road answers and its backlog is served
+// (docs/messages.md, 「Backlog」).
+const HELD_SINCE: &str = "rest_held_since:";
 
 // The setting the usage limit the agency last published stands under, as JSON, until the deployment is read
 // answering again (docs/store.md, 「The settings」).
@@ -100,6 +103,21 @@ pub struct HeldRoom {
   /// Before when the line owed is not tried again, in epoch milliseconds.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub next_at: Option<i64>,
+  /// The word of why it was told the agent cannot answer; a limit where a told record names none.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub why: Option<String>,
+  /// Whether it was told by the supply's line, which no lifting follows.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  pub supply: bool,
+  /// The latest of the person's messages it was kept from.
+  #[serde(default)]
+  pub asked: i64,
+  /// The latest of them when it was last told, or found told already.
+  #[serde(default)]
+  pub heard: i64,
+  /// Since when the agent of a room told by the supply's line has answered, in epoch milliseconds.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub open_since: Option<i64>,
 }
 
 impl HeldRoom {
@@ -111,20 +129,29 @@ impl HeldRoom {
       unsettled: vec![],
       tries: 0,
       next_at: None,
+      why: None,
+      supply: false,
+      asked: 0,
+      heard: 0,
+      open_since: None,
     }
   }
 
-  // The stored record with these messages added, any of which may have called the agent; none where whether it
-  // answers the room is settled, or the record holds them all.
-  fn unsettled_with(stored: &str, persons: &[i64]) -> Option<Self> {
+  // The stored record with these messages taken in: the latest asked, and each that may have called the
+  // agent where whether it answers the room is not settled; none where it holds them all already.
+  fn taking_in(stored: &str, persons: &[i64]) -> Option<Self> {
     let mut record: HeldRoom = serde_json::from_str(stored).ok()?;
-    let more: Vec<i64> =
-      persons.iter().copied().filter(|number| !record.unsettled.contains(number)).collect();
+    let latest = persons.iter().copied().max().unwrap_or_default();
+    let more: Vec<i64> = match record.unsettled.is_empty() {
+      true => vec![],
+      false => persons.iter().copied().filter(|number| !record.unsettled.contains(number)).collect(),
+    };
 
-    if record.unsettled.is_empty() || more.is_empty() {
+    if more.is_empty() && latest <= record.asked {
       return None;
     }
 
+    record.asked = record.asked.max(latest);
     record.unsettled.extend(more);
 
     Some(record)
@@ -141,15 +168,15 @@ impl HeldRoom {
 /// records it.
 pub async fn note_held(receiver: &Receiver, agent: &str, chat_id: i64, messages: &[Inbound]) {
   if let Some(earliest) = messages.iter().map(|message| message.sent_at).min() {
-    keep_held_since(receiver, earliest).await;
+    keep_held_since(receiver, agent, earliest).await;
   }
 
   note_unanswered(receiver, agent, chat_id, messages).await;
 }
 
-/// A room recorded as one where the rest kept an agent from answering, where a person's words are among those it
-/// left unanswered; an agent's lines alone record nothing. A record that stands takes the words in where whether
-/// the agent answers the room is not settled yet, and is left as it is otherwise. A record written wakes the telling.
+/// A room recorded as one where a closed road kept an agent from answering, where a person's words are
+/// among those it left unanswered; an agent's lines alone record nothing. A record that stands takes the
+/// words in. A record written wakes the telling.
 pub async fn note_unanswered(receiver: &Receiver, agent: &str, chat_id: i64, messages: &[Inbound]) {
   let db = receiver.db();
   let agents = match rows::agent_message_ids(db, chat_id, messages).await {
@@ -187,7 +214,7 @@ async fn record_held(
   let key = HELD_ROOM.key(chat_id, &[agent]);
 
   while let Some(stored) = settings::get(db, &key).await? {
-    let Some(more) = HeldRoom::unsettled_with(&stored, &persons) else {
+    let Some(more) = HeldRoom::taking_in(&stored, &persons) else {
       return Ok(());
     };
 
@@ -210,6 +237,7 @@ async fn record_held(
   }
 
   let record = HeldRoom {
+    asked: persons.iter().copied().max().unwrap_or_default(),
     unsettled: if matches!(answers, Ok(true)) { vec![] } else { persons },
     ..HeldRoom::held()
   };
@@ -220,9 +248,10 @@ async fn record_held(
   Ok(())
 }
 
-async fn keep_held_since(receiver: &Receiver, sent_at: i64) {
+async fn keep_held_since(receiver: &Receiver, agent: &str, sent_at: i64) {
   let db = receiver.db();
-  let kept = settings::get(db, HELD_SINCE)
+  let key = format!("{HELD_SINCE}{agent}");
+  let kept = settings::get(db, &key)
     .await
     .ok()
     .flatten()
@@ -232,24 +261,27 @@ async fn keep_held_since(receiver: &Receiver, sent_at: i64) {
     return;
   }
 
-  if let Err(why) = settings::set(db, HELD_SINCE, &sent_at.to_string()).await {
-    eprintln!("bmo-receiver: the moment the rest held a word was not kept: {why}");
+  if let Err(why) = settings::set(db, &key, &sent_at.to_string()).await {
+    eprintln!("bmo-receiver: the moment a closed road held a word of {agent} was not kept: {why}");
   }
 }
 
-/// The moment the rest first held a word back, taken as it is read: none where it held none.
-pub async fn take_held(receiver: &Receiver) -> Result<Option<i64>, Fault> {
+/// The agents a closed road holds words from.
+pub async fn held_agents(receiver: &Receiver) -> Result<Vec<String>, Fault> {
   Ok(
-    settings::take(receiver.db(), HELD_SINCE)
+    settings::named(receiver.db(), HELD_SINCE)
       .await?
-      .and_then(|held| held.trim().parse().ok()),
+      .into_iter()
+      .map(|(agent, _)| agent)
+      .collect(),
   )
 }
 
-/// The moment the rest first held a word back, left in place.
-pub async fn held_since(receiver: &Receiver) -> Result<Option<i64>, Fault> {
+/// The moment a closed road first held a word back from the agent, taken as it is read: none where it held
+/// none.
+pub async fn take_held(receiver: &Receiver, agent: &str) -> Result<Option<i64>, Fault> {
   Ok(
-    settings::get(receiver.db(), HELD_SINCE)
+    settings::take(receiver.db(), &format!("{HELD_SINCE}{agent}"))
       .await?
       .and_then(|held| held.trim().parse().ok()),
   )
@@ -265,9 +297,47 @@ pub async fn resting(receiver: &Receiver) -> Result<bool, NotReceived> {
   Ok(rest(receiver).await?.resting)
 }
 
-/// Whether an agent's one road takes a send now, while the rest closes Claude Code's.
-pub async fn road_answers(receiver: &Receiver, agent: &str) -> Result<bool, NotReceived> {
-  receiver.units.agency.road_answers(agent).await.map_err(NotReceived::from)
+/// An agent's one road as the agency reads it now.
+pub async fn road(receiver: &Receiver, agent: &str) -> Result<Road, NotReceived> {
+  receiver.units.agency.road(agent).await.map_err(NotReceived::from)
+}
+
+/// Whether no round of the agent's could be taken now: a round of its came back closed and it is not time
+/// to try again, or its road does not answer. The deployment's rest is asked only where the road could not
+/// be read.
+pub async fn road_rests(receiver: &Receiver, agent: &str) -> bool {
+  if receiver.closings().holds(agent, crate::now_ms()) {
+    return true;
+  }
+
+  match road(receiver, agent).await {
+    Ok(road) => !road.answers,
+    Err(why) => {
+      eprintln!("bmo-receiver: the road of {agent} was not read: {why}");
+
+      resting(receiver).await.unwrap_or(false)
+    }
+  }
+}
+
+/// Why nothing answers the agent now, at `now` in epoch milliseconds: what its road says, else what the
+/// last round of its came back closed with and no round has answered since; none where it answers. `unsaid`
+/// is the word for a road that does not answer and says no reason.
+pub async fn closing(
+  receiver: &Receiver,
+  agent: &str,
+  unsaid: &str,
+  now: i64,
+) -> Result<Option<Closing>, NotReceived> {
+  let road = road(receiver, agent).await?;
+  let said = road.closed.or_else(|| {
+    (!road.answers).then(|| Closing {
+      why: unsaid.to_owned(),
+      until: None,
+    })
+  });
+
+  Ok(said.or_else(|| receiver.closings().known(agent, now)))
 }
 
 /// Why the deployment rested where its rest has just passed: none while it still rests or rested for no reason

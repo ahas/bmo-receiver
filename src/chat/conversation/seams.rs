@@ -34,8 +34,10 @@ pub enum Failure {
 pub enum CutBy {
   /// The agency lost the round's send: it went away under it, answered nothing, or kept no end of it.
   Agency,
-  /// The rest closed the agent's road while the round worked.
+  /// The agent's road closed while the round worked.
   Rest,
+  /// Nothing answered on the agent's road, so the round's words never went out.
+  Road,
   /// A live talk began while the round carried a talk's review and no other work.
   Talk,
 }
@@ -46,6 +48,7 @@ impl CutBy {
     match self {
       CutBy::Agency => "agency",
       CutBy::Rest => "rest",
+      CutBy::Road => "road",
       CutBy::Talk => "talk",
     }
   }

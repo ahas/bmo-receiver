@@ -45,9 +45,9 @@ flowchart TD
     unsettled made pending again, those a round taken up holds apart;
   - the rounds a restart found working, taken up before any route serves (`docs/bmo-window.md`, 「Quiet
     instruction」);
-  - the rest's telling (`docs/voiced-notices.md`, 「Rest and a run's fall」): a usage limit and its lifting said in the
-    rooms they concern, in a task of its own that nothing else waits for;
-  - the restart (`docs/voiced-notices.md`, 「What each path says」): a rest lifted past its end, the words it held
+  - the rest's telling (`docs/voiced-notices.md`, 「Rest and a run's fall」): why an agent cannot answer, and a usage
+    limit's lifting, said in the rooms they concern, in a task of its own that nothing else waits for;
+  - the restart (`docs/voiced-notices.md`, 「What each path says」): the words a closed road held, once it answers,
     in every room, the owner's private chat among them, answered after it as a backlog (`docs/messages.md`,
     「Backlog」); and, as the receiver starts, the owner's back notice with the deployment's unit, commit,
     subject, item and what it cut, then the words a restart left unread handed, by the backlog's rule
@@ -78,13 +78,15 @@ flowchart TD
   run through bmo-cli's `bmo use`, `docs/reminders.md`), the job queue (bmo-job's), the accounts (the web unit's), the voice (the voice
   unit's), and the keepalive pass (the cache keeper's).
 - **A woken agent's round is its conversations' own:** the message goes into its room's queue with the files
-  leading up to it ahead of it, opening the window where its ground does. A round the rest's gate closed is taken
-  only where the agent is pinned to a provider the rest does not close, or the agency answers that the
-  supervisor's one road takes a send now. A room's silence under the rest is judged by that same road, the
-  answering agent's own: a room a supervisor on an open road answers stays open while the default answerer's
-  road rests. The owner's private chat is held the same way: while the rest closes its answerer's road his
-  words, from a chat service or the screen, go into no round, so no round fails and no failure order is raised,
-  and they wait unread until the rest lifts. A
+  leading up to it ahead of it, opening the window where its ground does.
+- **An agent waits for its own road.** No round, row or held word is handed to an agent while the agency answers
+  that the supervisor's one road takes no send; the deployment's rest is asked only where the road cannot be read.
+  A send may also come back closed on a road that reads as open: the receiver remembers that agent as closed and
+  tries it again after a wait that doubles, never past the moment the closing ends (`policy/rest.toml`), and a round
+  that answers forgets it. A round closed either way counts nothing on its rows or words and raises no failure
+  order. The owner's private chat is held the same way. Words held stay unread until their own agent can answer,
+  whatever other agents still wait. Words already written are kept back only where the deployment rests and the
+  road does not answer. A
   message read through somebody else's account, or by a read mode its chat service declares answers cannot be
   pinned to, goes in as read through a reader, so no answer is aimed at it. The owner's words from the screen go
   into the owner's conversation the same way, opening nothing.
