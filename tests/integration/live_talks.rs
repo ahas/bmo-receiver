@@ -12,6 +12,7 @@ use axum::response::Response;
 use futures_util::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, unbounded_channel};
+use tokio::time::Instant;
 use tower::ServiceExt;
 
 use bmo_receiver::chat::talk_report::{self, Sending};
@@ -1649,12 +1650,17 @@ async fn a_persons_words_kept_at_once_with_the_agents_stay_theirs_as_the_agents_
 // The front with its road over UDP on the loopback address, its speech whole at once and said as fast as the
 // test goes, and a talk of `ROOM` with its connection made.
 async fn talking_over_udp() -> (Scratch, Front, Peer) {
+  talking_over_udp_paced(Duration::from_millis(1)).await
+}
+
+// One whose line's frames go `pace` apart.
+async fn talking_over_udp_paced(pace: Duration) -> (Scratch, Front, Peer) {
   let (scratch, front) = front().await;
   let Front {
     data, mut standing, ..
   } = front;
 
-  standing.receiver = standing.receiver.clone().sound_paced(Duration::from_millis(1));
+  standing.receiver = standing.receiver.clone().sound_paced(pace);
 
   let front = front_of(data, standing);
   let road = SoundUdp::bind(&Sound::default(), Limits::default(), Some(LOOPBACK)).await.unwrap();
@@ -1837,7 +1843,7 @@ async fn a_line_stops_as_its_request_or_a_later_line_ends_it_and_is_lost_with_it
 
 #[tokio::test]
 async fn a_talks_line_over_udp_goes_out_ahead_of_its_time_and_its_running_out_is_kept() {
-  let (scratch, front, mut peer) = talking_over_udp().await;
+  let (scratch, front, mut peer) = talking_over_udp_paced(Duration::from_millis(10)).await;
   let line = briefed(&front, ROOM).await;
   let (pieces, chunks) = unbounded_channel();
   let first = silence_then_tone(9_600);
@@ -1855,16 +1861,24 @@ async fn a_talks_line_over_udp_goes_out_ahead_of_its_time_and_its_running_out_is
   let (mut body, began) = sent_line(&front, line, 0.5).await;
   let began = began["began"].as_u64().unwrap() as u32;
   let mut times = Vec::new();
+  let mut came = Vec::new();
 
   // Every frame of what stands, each at the next ten milliseconds of the line's clock.
   while times.len() < 40 {
     let time = tokio::time::timeout(Duration::from_secs(20), peer.times.recv()).await;
 
     times.push(time.expect("a frame in time").unwrap());
+    came.push(Instant::now());
   }
 
+  // The first 150 ms goes out at once and the rest a frame each ten milliseconds.
+  let after = |frame: usize| came[frame].duration_since(came[0]);
+
+  assert!(after(14) < Duration::from_millis(100), "{:?}", after(14));
+  assert!(after(39) >= Duration::from_millis(200), "{:?}", after(39));
+
   assert_eq!(times, (0..40).map(|at| began.wrapping_add(at * 480)).collect::<Vec<_>>());
-  tokio::time::sleep(Duration::from_millis(300)).await;
+  tokio::time::sleep(Duration::from_millis(500)).await;
   pieces.send(Ok(vec![1; 9_600])).unwrap();
   drop(pieces);
 
