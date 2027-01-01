@@ -32,8 +32,10 @@ use crate::chat::conversation::Look;
 use crate::chat::lane::Lane;
 use crate::chat::prompt;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
-use crate::chat::talk_review::{self, Kind, Trace, pause};
-use crate::chat::{handed, live, live_sound, talk_floor, talk_lane, talk_times, unsure, voices};
+use crate::chat::talk_review::{self, pause};
+use crate::chat::{
+  handed, live, live_sound, talk_floor, talk_lane, talk_times, unsure, voice_faults, voices,
+};
 use crate::group_talk;
 use crate::group_talk::meant;
 use crate::listings::Asked;
@@ -263,7 +265,7 @@ pub async fn line(State(served): State<Served>, writable: WritableRoom) -> Resul
   let LineAsked { briefing_id, from } = read::<LineAsked>(writable.writer.body())?;
   let receiver: Receiver = (*served.receiver).clone();
   let room = writable.room;
-  let (_, road) = receiver.live_talks().sound_of(room, since, account).ok_or_else(no_talk)?;
+  let (talk, road) = receiver.live_talks().sound_of(room, since, account).ok_or_else(no_talk)?;
 
   if from < 0.0 {
     return Err(refused(StatusCode::BAD_REQUEST, "bad-request", "from is not before the line's start"));
@@ -283,7 +285,14 @@ pub async fn line(State(served): State<Served>, writable: WritableRoom) -> Resul
     return Err(no_line());
   }
 
-  let told = live_sound::send(receiver, room, road, briefing_id, from);
+  let said = live_sound::Said {
+    room,
+    talk: talk.key.clone(),
+    briefing: briefing_id,
+    message: standing.message_id,
+    from,
+  };
+  let told = live_sound::send(receiver, said, road);
   let body = futures_util::stream::unfold(told, |mut told| async move {
     told.recv().await.map(|line| (Ok::<_, Infallible>(line), told))
   });
@@ -1572,16 +1581,31 @@ enum VoiceFault {
   Broken,
   // The sound ran out while it was playing.
   Dry,
+  // The listener's decoder made up sound where packets came too late or not at all.
+  Concealed,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Gapped {
+  at_ms: u64,
+  gap_ms: u64,
+  #[serde(default)]
+  bytes: Option<u64>,
+  #[serde(default)]
+  wait_ms: Option<u64>,
 }
 
 #[derive(Deserialize)]
 struct Faulted {
   talk: String,
   code: VoiceFault,
+  #[serde(default)]
+  gap: Option<Gapped>,
 }
 
-/// `PUT /rooms/{roomId}/live-lines/{messageId}/voice-faults`: `talk` and `code`, a line of the talk's agent whose
-/// sound broke or ran dry as it was played, kept once for each code.
+/// `PUT /rooms/{roomId}/live-lines/{messageId}/voice-faults`: `talk`, `code` and `gap?`, a line of the talk's agent
+/// whose sound broke, ran dry or was made up as it was played, kept once for each code, a gap once for each place.
 pub async fn voice_fault(
   State(served): State<Served>,
   Path((_, message)): Path<(i64, i64)>,
@@ -1596,7 +1620,7 @@ pub async fn voice_fault(
   writer.for_account(Some(talk.account))?.room(&receiver, room).await?;
 
   let no_line = || refused(StatusCode::NOT_FOUND, "no-line", "The talk's agent said no such line in it");
-  let _ordered = talk.order.lock().await;
+  let ordered = talk.order.lock().await;
   let line = live::said_line(receiver.db(), room, message, &talk.supervisor)
     .await
     .map_err(store)?
@@ -1607,16 +1631,24 @@ pub async fn voice_fault(
     return Err(no_line());
   }
 
-  let fault = Trace {
+  // The engine is asked of the gap's stages with no part of the talk waiting behind it.
+  drop(ordered);
+
+  let fault = voice_faults::Faulted {
     room,
     talk: &talk.key,
-    line: Some(message),
-    kind: Kind::VoiceFault,
+    message: Some(message),
+    briefing: None,
     code: asked.code.into(),
-    numbers: &[],
+    gap: asked.gap.map(|gap| voice_faults::Gap {
+      at_ms: gap.at_ms,
+      gap_ms: gap.gap_ms,
+      bytes: gap.bytes,
+      wait_ms: gap.wait_ms,
+    }),
   };
 
-  talk_review::trace_once(receiver.db(), fault).await.map_err(store)?;
+  voice_faults::keep(&receiver, fault).await.map_err(store)?;
 
   answered(json!({ "messageId": message }))
 }

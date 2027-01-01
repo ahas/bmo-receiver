@@ -156,7 +156,9 @@ fn of_traces(traces: &[Traced], facts: &mut Vec<String>) {
     }
 
     for (code, count) in codes {
-      facts.push(format!("{told}: {code}, {count} time(s)"));
+      let longest = longest_gap(traces.iter().filter(|trace| trace.kind == kind && trace.code == code));
+
+      facts.push(format!("{told}: {code}, {count} time(s){longest}"));
     }
   }
 
@@ -175,6 +177,47 @@ fn of_traces(traces: &[Traced], facts: &mut Vec<String>) {
       voices.into_iter().collect::<Vec<_>>().join(", ")
     ));
   }
+}
+
+// The longest gap of those faults, and the stage that added most of the wait before it; empty where none had one.
+fn longest_gap<'a>(traces: impl Iterator<Item = &'a Traced>) -> String {
+  let number = |trace: &Traced, name: &str| trace.detail[name].as_i64();
+  let Some(trace) = traces
+    .filter(|trace| number(trace, "gapMs").is_some())
+    .max_by_key(|trace| number(trace, "gapMs"))
+  else {
+    return String::new();
+  };
+  let mut told = format!(", longest gap {}ms", number(trace, "gapMs").unwrap_or_default());
+  // Each is a wait for the same piece, counted one stage further along, so the differences are each stage's own.
+  let mut before = None;
+  let mut late: Option<(&str, i64)> = None;
+
+  for (name, stage) in [
+    ("nodeWaitMs", "making the sound"),
+    ("engineWaitMs", "the road from its node"),
+    ("listenerWaitMs", "the road to the listener"),
+  ] {
+    let Some(waited) = number(trace, name) else { continue };
+    let added = waited - before.unwrap_or_default();
+    let stage = match (name, before) {
+      ("engineWaitMs", None) => "making the sound or the road from its node",
+      ("listenerWaitMs", None) => "anywhere up to the listener",
+      _ => stage,
+    };
+
+    if late.is_none_or(|(_, most)| added > most) {
+      late = Some((stage, added));
+    }
+
+    before = Some(waited);
+  }
+
+  if let (Some((stage, _)), Some(waited)) = (late, before) {
+    told.push_str(&format!(" after a wait of {waited}ms, most of it added by {stage}"));
+  }
+
+  told
 }
 
 // How long each thing said waited for its answer: what was said on without an answer between counts as one.

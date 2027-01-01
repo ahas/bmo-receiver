@@ -314,7 +314,11 @@ kind, a code, the line it is of where there is one and numbers, never a word tha
   none has one), or held back for newer words (`new-words`).
 - `unsaid`: words not said aloud, by the code the talk's screens are told.
 - `voice`: the voice a line was said over, `own` or `service` with the registered service's number.
-- `voice-fault`: a line whose sound broke or ran dry on the listener's screen, as the screen told it.
+- `voice-fault`: a line whose sound broke (`broken`), ran dry (`dry`) or was made up by the listener's decoder
+  (`concealed`), as its screen told it, or ran dry on a UDP line as this service sent it. A gap keeps its place and
+  length (`atMs`, `gapMs`) and how long the next piece was waited for at each stage: `nodeWaitMs` (its node writing
+  it), `engineWaitMs` (the voice engine getting it) and `listenerWaitMs` (the listener getting it), a stage that
+  cannot be told left out.
 
 A trace that cannot be written is told to the journal and holds nothing of the talk up.
 

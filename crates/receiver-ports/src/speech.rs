@@ -198,6 +198,18 @@ pub struct Briefing {
   /// How many bytes of its sound stand so far, while the engine makes it.
   #[serde(default)]
   pub sound_bytes: Option<u64>,
+  /// The message it speaks, none while it awaits one.
+  #[serde(default)]
+  pub message_id: Option<i64>,
+}
+
+/// How long the piece of a speech's sound after a byte was waited for, as the engine got it and as its node wrote it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceWait {
+  pub engine_wait_ms: u64,
+  #[serde(default)]
+  pub node_wait_ms: Option<u64>,
 }
 
 /// What the engine says of a voice print it keeps.
@@ -343,6 +355,9 @@ pub trait SpeechEngine: Send + Sync {
 
   /// A briefing's sound as it stands and as it is still made, OGG/Opus or WAV.
   fn sound_coming(&self, briefing_id: i64) -> BoxFuture<'_, Answer<Coming>>;
+
+  /// How long the piece of a briefing's sound after its byte `from` was waited for; 404 where none is kept.
+  fn piece_wait(&self, briefing_id: i64, from: u64) -> BoxFuture<'_, Answer<PieceWait>>;
 
   /// A briefing's line named, the message it went out as.
   fn name_line(&self, briefing_id: i64, message_id: i64) -> BoxFuture<'_, Answer<Briefing>>;
@@ -573,6 +588,22 @@ impl SpeechEngine for HttpSpeech {
       });
 
       Ok(Coming { kind, chunks })
+    })
+  }
+
+  fn piece_wait(&self, briefing_id: i64, from: u64) -> BoxFuture<'_, Answer<PieceWait>> {
+    Box::pin(async move {
+      let once = Patience {
+        every: Duration::ZERO,
+        ..Patience::default()
+      };
+
+      self
+        .caller
+        .clone()
+        .with_patience(once)
+        .get(&["briefings", &briefing_id.to_string(), "pieces"], &[("from", from.to_string())])
+        .await
     })
   }
 

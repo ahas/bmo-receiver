@@ -363,7 +363,12 @@ hearing_wait_ms = 6000
 between_lines_ms = 800
 # A line sent over a talk's UDP connection begins once this much of it stands; the listener's own buffering comes
 # on top.
-line_gather_ms = 100
+line_gather_ms = 300
+# How far ahead of the time it is said a line over UDP goes out, so the listener holds this much while more is made
+# or the network wavers.
+line_lead_ms = 150
+# How long a fault of a line's sound waits for the engine to say how long its stages took.
+piece_ask_ms = 2000
 # The lines under a part said to its end in place of `answer_first`: where lines of the agent's are held unsounded,
 # and where it has said something since the part before.
 held = "[live-talk] Held, unheard: {lines}"
@@ -483,7 +488,7 @@ udp_beat_ms = 100
 udp_again_ms = 30000
 # A supervisor's line is heard once this much of it stands, and where the sound being made runs out, once this much
 # more has come; a line whose sound has ended goes out as it is.
-gather_first_ms = 200
+gather_first_ms = 300
 gather_again_ms = 400
 # The most sound kept waiting for a slow listener, and the most a seat may send ahead of the time it takes to say.
 sound_held_ms = 2000

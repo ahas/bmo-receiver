@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 
-use receiver_ports::speech::{Closing, Coming, HeardPhase};
+use receiver_ports::speech::{Closing, Coming, HeardPhase, PieceWait};
 
 use super::*;
 
@@ -65,6 +65,10 @@ pub struct StandInVoice {
   pub stops: Mutex<Vec<bool>>,
   /// Set by a test, every word of where a line is heard goes to it, as the briefing, the phase and the place.
   pub hearing: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(i64, HeardPhase, i64)>>>,
+  /// How long each piece of a sound was waited for, where the test has the engine know it.
+  pub waits: Mutex<Option<PieceWait>>,
+  /// Every piece asked about, as the briefing and the byte.
+  pub asked_waits: Mutex<Vec<(i64, u64)>>,
   /// Every line named, as the briefing and the message it went out as.
   pub lines: Mutex<Vec<(i64, i64)>>,
   /// Every briefing stopped by its number, in order.
@@ -161,6 +165,8 @@ impl StandInVoice {
       stopped: Mutex::default(),
       samples: AtomicUsize::new(2400),
       coming: Mutex::default(),
+      waits: Mutex::default(),
+      asked_waits: Mutex::default(),
       aligned: Mutex::default(),
       alignment: Mutex::default(),
       aligning: tokio::sync::RwLock::default(),
@@ -400,6 +406,7 @@ impl SpeechEngine for StandInVoice {
         language: briefed[at].language.clone(),
         failure: None,
         sound_bytes: None,
+        message_id: None,
       })
     })
   }
@@ -434,6 +441,7 @@ impl SpeechEngine for StandInVoice {
             language: one.language,
             failure: None,
             sound_bytes: None,
+            message_id: None,
           })
           .collect(),
       )
@@ -472,6 +480,7 @@ impl SpeechEngine for StandInVoice {
           language: None,
           failure: None,
           sound_bytes: None,
+          message_id: None,
         })
         .filter(|one| one.kind == kind && ["waiting", "speaking"].contains(&one.state.as_str()))
         .map(|one| Briefing {
@@ -513,6 +522,7 @@ impl SpeechEngine for StandInVoice {
           language: None,
           failure: None,
           sound_bytes: None,
+          message_id: None,
         })
         .collect();
       let mut states = self.states.lock().unwrap();
@@ -550,6 +560,7 @@ impl SpeechEngine for StandInVoice {
         language: self.briefed().get(briefing_id as usize - 1).and_then(|one| one.language.clone()),
         failure: self.failure.lock().unwrap().clone(),
         sound_bytes: self.more_sound(),
+        message_id: self.briefed().get(briefing_id as usize - 1).and_then(|one| one.message_id),
       })
     })
   }
@@ -571,6 +582,18 @@ impl SpeechEngine for StandInVoice {
       Ok(Coming {
         kind: "audio/wav".to_owned(),
         chunks,
+      })
+    })
+  }
+
+  fn piece_wait(&self, briefing_id: i64, from: u64) -> BoxFuture<'_, Answer<PieceWait>> {
+    Box::pin(async move {
+      self.asked_waits.lock().unwrap().push((briefing_id, from));
+
+      self.waits.lock().unwrap().ok_or_else(|| PortFailure::Answered {
+        url: "pieces".to_owned(),
+        status: 404,
+        answer: None,
       })
     })
   }

@@ -2,7 +2,7 @@
 
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use receiver_policy::chat_round::{CHAT_ROUND, GroupLane};
@@ -17,6 +17,7 @@ use super::turns::{self, Line};
 use super::{decode, mesh, sound};
 use crate::chat::live;
 use crate::chat::spoken::SPEECH;
+use crate::chat::voice_faults::{self, Faulted, Gap};
 use crate::receiver::Receiver;
 use crate::{Fault, now_ms};
 
@@ -55,16 +56,41 @@ impl Read for Pieces {
   }
 }
 
-// The samples of the speech as they are decoded, their rate with each, and whether they stopped short of it.
-fn decoded(room: i64, coming: Coming) -> (tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>, Arc<AtomicBool>) {
+// How many bytes of the speech had come, by when each of its pieces did.
+type Arrivals = Arc<Mutex<Vec<(u64, Instant)>>>;
+
+// How long the piece after the byte `from` was waited for behind the one before it.
+fn waited_ms(arrivals: &Arrivals, from: u64) -> Option<u64> {
+  let pieces = arrivals.lock().unwrap_or_else(PoisonError::into_inner);
+  let after = pieces.get(pieces.partition_point(|&(end, _)| end <= from))?.1;
+  let before = pieces.get(pieces.partition_point(|&(end, _)| end < from))?.1;
+
+  Some(after.duration_since(before).as_millis() as u64)
+}
+
+// The samples of the speech as they are decoded, their rate with each, whether they stopped short of it, and when
+// its pieces came.
+fn decoded(
+  room: i64,
+  coming: Coming,
+) -> (tokio_mpsc::UnboundedReceiver<(u32, Vec<i16>)>, Arc<AtomicBool>, Arrivals) {
   let (out, samples) = tokio_mpsc::unbounded_channel();
   let cut = Arc::new(AtomicBool::new(false));
   let short = cut.clone();
   let (pieces, from) = mpsc::channel();
   let Coming { kind, mut chunks } = coming;
+  let arrivals = Arrivals::default();
+  let noted = arrivals.clone();
 
   tokio::spawn(async move {
+    let mut bytes = 0;
+
     while let Some(chunk) = chunks.recv().await {
+      if let Ok(piece) = &chunk {
+        bytes += piece.len() as u64;
+        noted.lock().unwrap_or_else(PoisonError::into_inner).push((bytes, Instant::now()));
+      }
+
       if pieces.send(chunk).is_err() {
         break;
       }
@@ -84,7 +110,7 @@ fn decoded(room: i64, coming: Coming) -> (tokio_mpsc::UnboundedReceiver<(u32, Ve
     }
   });
 
-  (samples, cut)
+  (samples, cut, arrivals)
 }
 
 // The sound of the speech once any of it stands; none where it ends without one.
@@ -213,12 +239,28 @@ pub(crate) struct Frames {
   first: u64,
   gather: u64,
   due: Option<Instant>,
+  // How far ahead of the time it is said the sound goes out, which the listener holds while more is waited for.
+  lead: Duration,
+  // The samples gone out since the speech last began.
+  sent: u64,
+  arrivals: Arrivals,
+  starved: Option<Starved>,
+  dry: Option<Gap>,
+}
+
+// The sound as it stood as the listener was left with nothing of it.
+struct Starved {
+  since: Instant,
+  at_ms: u64,
+  bytes: u64,
+  received: u64,
 }
 
 impl Frames {
-  /// `first` milliseconds of it stand before the first frame goes.
-  pub(crate) fn new(room: i64, speech: Coming, from: f64, first: u64) -> Self {
-    let (samples, cut) = decoded(room, speech);
+  /// `first` milliseconds of it stand before the first frame goes, and the frames go out `lead` milliseconds
+  /// ahead of the time they are said.
+  pub(crate) fn new(room: i64, speech: Coming, from: f64, first: u64, lead: u64) -> Self {
+    let (samples, cut, arrivals) = decoded(room, speech);
 
     Self {
       samples,
@@ -232,6 +274,11 @@ impl Frames {
       first,
       gather: first,
       due: None,
+      lead: Duration::from_millis(lead),
+      sent: 0,
+      arrivals,
+      starved: None,
+      dry: None,
     }
   }
 
@@ -264,9 +311,8 @@ impl Frames {
 
     self.drain();
 
-    // The sound being made has run out, so a little is gathered again rather than sent in scraps.
-    if self.due.is_some() && self.held.len() < span(self.rate, policy().frame_ms) {
-      self.gather = policy().gather_again_ms;
+    if let Some(due) = self.due {
+      self.outlast(due + self.lead).await;
     }
 
     while !self.ended
@@ -282,20 +328,73 @@ impl Frames {
       self.gather = 0;
     }
 
+    self.note_dry();
+
     !self.held.is_empty()
+  }
+
+  // Waits for a frame as long as the listener has sound left, up to `empty_at`; past that the sound being made has
+  // run out, so a little is gathered again rather than sent in scraps.
+  async fn outlast(&mut self, empty_at: Instant) {
+    while !self.ended && self.held.len() < span(self.rate, policy().frame_ms) {
+      match tokio::time::timeout_at(empty_at, self.samples.recv()).await {
+        Ok(Some(more)) => self.hold(more),
+        Ok(None) => self.ended = true,
+        Err(_) => {
+          self.gather = policy().gather_again_ms;
+          self.starved = Some(Starved {
+            since: empty_at,
+            at_ms: (self.from * 1_000.0) as u64 + lasts(self.sent, self.rate),
+            bytes: self
+              .arrivals
+              .lock()
+              .unwrap_or_else(PoisonError::into_inner)
+              .last()
+              .map_or(0, |last| last.0),
+            received: self.received,
+          });
+
+          return;
+        }
+      }
+    }
+  }
+
+  // A gap the speech went on after; one it only ended in is none.
+  fn note_dry(&mut self) {
+    let Some(starved) = self.starved.take() else { return };
+
+    if self.received > starved.received {
+      self.dry = Some(Gap {
+        at_ms: starved.at_ms,
+        gap_ms: starved.since.elapsed().as_millis() as u64,
+        bytes: Some(starved.bytes),
+        wait_ms: waited_ms(&self.arrivals, starved.bytes),
+      });
+    }
+  }
+
+  /// The gap the listener was last left in, told once.
+  pub(crate) fn take_dry(&mut self) -> Option<Gap> {
+    self.dry.take()
   }
 
   /// The next frame and its rate once it is due, the one after it `pace` later. The last may be short.
   pub(crate) async fn frame(&mut self, pace: Duration) -> (u32, Vec<i16>) {
-    // A speech slower than it is said starts its pace again rather than rushing what was late.
-    let late = Duration::from_millis(policy().late_ms);
-    let due = self.due.map_or_else(Instant::now, |due| due.max(Instant::now() - late));
+    // A speech slower than it is said starts its pace again rather than rushing what was late, past what fills
+    // the listener's lead again.
+    let late = Duration::from_millis(policy().late_ms).max(self.lead);
+    let due = self
+      .due
+      .map_or_else(|| Instant::now() - self.lead, |due| due.max(Instant::now() - late));
 
     tokio::time::sleep_until(due).await;
 
     let size = span(self.rate, policy().frame_ms).min(self.held.len());
 
     self.due = Some(due + pace);
+
+    self.sent += size as u64;
 
     (self.rate, self.held.drain(..size).collect())
   }
@@ -305,6 +404,7 @@ impl Frames {
     self.held.splice(0..0, said);
     self.gather = self.first;
     self.due = None;
+    self.sent = 0;
   }
 
   /// How long the whole speech runs, once all of it has come.
@@ -334,6 +434,30 @@ impl Frames {
   }
 }
 
+// The gap kept in the talk's traces, apart from the sound so nothing waits on it.
+fn keep_dry(receiver: &Receiver, room: i64, line: &Line, gap: Gap) {
+  let Some(talk) = receiver.group_talks().with(room, |group| super::group_name(room, group.state.id))
+  else {
+    return;
+  };
+  let (receiver, message, briefing) = (receiver.clone(), line.message, line.briefing);
+
+  tokio::spawn(async move {
+    let fault = Faulted {
+      room,
+      talk: &talk,
+      message: Some(message),
+      briefing: Some(briefing),
+      code: "dry",
+      gap: Some(gap),
+    };
+
+    if let Err(why) = voice_faults::keep(&receiver, fault).await {
+      eprintln!("chat {room}: a gap in a line's sound was not kept: {}", why.detail);
+    }
+  });
+}
+
 /// The line heard by the talk until it ends or `stopped` says otherwise.
 pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stopped: watch::Receiver<bool>) {
   let speech = tokio::select! {
@@ -342,7 +466,7 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
   };
   let Some(speech) = speech else { return };
   let spoken = spoken_words(receiver, line).await;
-  let mut frames = Frames::new(room, speech, 0.0, policy().gather_first_ms);
+  let mut frames = Frames::new(room, speech, 0.0, policy().gather_first_ms, 0);
   // The line's first moments as they went out, to be said again where it has to give way.
   let mut opening: Vec<i16> = Vec::new();
   // A line gives way once, so that its own voice heard back cannot keep it from ever being said.
@@ -369,6 +493,10 @@ pub(super) async fn play(receiver: &Receiver, room: i64, line: &Line, mut stoppe
 
     if !more {
       break;
+    }
+
+    if let Some(gap) = frames.take_dry() {
+      keep_dry(receiver, room, line, gap);
     }
 
     if since.is_none() {
@@ -468,7 +596,7 @@ pub async fn speech_length(receiver: &Receiver, room: i64, message: i64) -> Opti
   let engine = receiver.units().speech_engine().await?;
   let speeches = engine.of_line(room, message, SPEECH).await.ok()?;
   let done = speeches.iter().find(|speech| speech.state == "done")?;
-  let (mut samples, _) = decoded(room, engine.sound_coming(done.id).await.ok()?);
+  let (mut samples, ..) = decoded(room, engine.sound_coming(done.id).await.ok()?);
   let (mut count, mut rate) = (0, 0);
 
   while let Some((came_rate, came)) = samples.recv().await {

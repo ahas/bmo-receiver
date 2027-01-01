@@ -60,6 +60,10 @@ pub struct LiveLane {
   pub between_lines_ms: u64,
   /// How much of a line sent over a talk's UDP connection is gathered before its first frame goes out.
   pub line_gather_ms: u64,
+  /// How far ahead of the time it is said such a line goes out.
+  pub line_lead_ms: u64,
+  /// How long a fault of a line's sound waits for the engine to say how long its stages took.
+  pub piece_ask_ms: u64,
   /// The line under a part said to its end that finds lines held unsounded, `{lines}` them.
   pub held: String,
   /// One held line as `held` names it, `{message}` and `{words}`.

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
+use crate::chat::voice_faults::{self, Faulted, Gap};
 use crate::group_talk::codec::{self, Converter};
 use crate::group_talk::voice::{self, Frames};
 use crate::receiver::Receiver;
@@ -99,14 +100,22 @@ fn lost(out: &mpsc::UnboundedSender<String>) {
   tell(out, &json!({ "lost": true }));
 }
 
-/// The speech `briefing` sent over `road` from its `from`th second, and what becomes of it. Dropping what is
+/// A line of the talk `talk` to be sent: the speech `briefing` of the room, voicing the message `message` where
+/// one is named, from its `from`th second.
+pub struct Said {
+  pub room: i64,
+  pub talk: String,
+  pub briefing: i64,
+  pub message: Option<i64>,
+  pub from: f64,
+}
+
+/// The speech of `line` sent over `road`, and what becomes of it. Dropping what is
 /// answered stops the sound, as a later line of the talk does, which ends this one with nothing more said.
 pub fn send(
   receiver: Receiver,
-  room: i64,
+  line: Said,
   road: Option<Arc<Connection>>,
-  briefing: i64,
-  from: f64,
 ) -> mpsc::UnboundedReceiver<String> {
   let (out, told) = mpsc::unbounded_channel();
   let Some(road) = road.filter(|road| road.hears()) else {
@@ -133,7 +142,7 @@ pub fn send(
         lost(&out);
       },
       _ = connected.wait_for(|up| !up) => lost(&out),
-      said = say(&receiver, room, &road, briefing, from, &out) => match said {
+      said = say(&receiver, &line, &road, &out) => match said {
         Ok(end) => tell(&out, &json!({ "ended": end as u32 })),
         Err(Lost) => lost(&out),
       },
@@ -146,18 +155,21 @@ pub fn send(
 // The speech written to the connection at the pace it is said, answered with the RTP time past its last sample.
 async fn say(
   receiver: &Receiver,
-  room: i64,
+  line: &Said,
   road: &Weak<Connection>,
-  briefing: i64,
-  from: f64,
   out: &mpsc::UnboundedSender<String>,
 ) -> Result<u64, Lost> {
-  let speech = voice::coming(receiver, room, briefing).await.ok_or(Lost)?;
-  let mut frames = Frames::new(room, speech, from, CHAT_ROUND.live_lane.line_gather_ms);
+  let lane = &CHAT_ROUND.live_lane;
+  let speech = voice::coming(receiver, line.room, line.briefing).await.ok_or(Lost)?;
+  let mut frames = Frames::new(line.room, speech, line.from, lane.line_gather_ms, lane.line_lead_ms);
   let mut converter = Converter::default();
   let mut end = None;
 
   while frames.gathered().await {
+    if let Some(gap) = frames.take_dry() {
+      keep_dry(receiver, line, gap);
+    }
+
     let (rate, mut samples) = frames.frame(receiver.sound_pace()).await;
 
     if !codec::encodes(rate) {
@@ -189,4 +201,25 @@ async fn say(
   }
 
   end.or_else(|| road.upgrade().map(|road| road.starts())).ok_or(Lost)
+}
+
+// The gap kept in the talk's traces, apart from the sound so nothing waits on it.
+fn keep_dry(receiver: &Receiver, line: &Said, gap: Gap) {
+  let receiver = receiver.clone();
+  let (room, talk, message, briefing) = (line.room, line.talk.clone(), line.message, line.briefing);
+
+  tokio::spawn(async move {
+    let fault = Faulted {
+      room,
+      talk: &talk,
+      message,
+      briefing: Some(briefing),
+      code: "dry",
+      gap: Some(gap),
+    };
+
+    if let Err(why) = voice_faults::keep(&receiver, fault).await {
+      eprintln!("chat {room}: a gap in a line's sound was not kept: {}", why.detail);
+    }
+  });
 }

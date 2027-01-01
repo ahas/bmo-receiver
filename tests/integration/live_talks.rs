@@ -24,7 +24,7 @@ use bmo_receiver::roads::providers::{self, Carried};
 use bmo_receiver::sound_udp::{Limits, SoundUdp};
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_policy::roads::ROADS;
-use receiver_ports::speech::{NewBriefing, SpeechEngine};
+use receiver_ports::speech::{NewBriefing, PieceWait, SpeechEngine};
 use room_calls::sends::Asker;
 use sea_orm::{ConnectionTrait, TransactionTrait};
 
@@ -785,6 +785,38 @@ async fn a_voice_fault_is_taken_of_a_line_of_the_held_talk_and_kept_once_for_eac
   }
 
   assert_eq!(traces(&scratch).await, ["voice-fault|broken|12|{}", "voice-fault|dry|12|{}"]);
+
+  // A gap is kept once for each place of it, with what the engine can tell of the wait, if anything.
+  let speech = briefed_line(&front, 12).await;
+  let gapped = async |at_ms: u64| {
+    let path = format!("/rooms/{ROOM}/live-lines/12/voice-faults");
+    let gap = json!({ "atMs": at_ms, "gapMs": 80, "bytes": 4_000, "waitMs": 900 });
+
+    put(&front, &path, json!({ "talk": format!("{ROOM}-0"), "code": "dry", "gap": gap }))
+      .await
+      .0
+  };
+
+  assert_eq!(gapped(100).await, StatusCode::OK, "the engine knows of no such piece");
+  assert_eq!(gapped(100).await, StatusCode::OK);
+  *front.standing.voice.waits.lock().unwrap() = Some(PieceWait {
+    engine_wait_ms: 700,
+    node_wait_ms: None,
+  });
+  assert_eq!(gapped(700).await, StatusCode::OK);
+  assert_eq!(faulted(12, "concealed").await, StatusCode::OK);
+
+  let kept = traces(&scratch).await;
+
+  assert_eq!(
+    kept[2..],
+    [
+      r#"voice-fault|dry|12|{"atMs":100,"gapMs":80,"listenerWaitMs":900}"#,
+      r#"voice-fault|dry|12|{"atMs":700,"engineWaitMs":700,"gapMs":80,"listenerWaitMs":900}"#,
+      "voice-fault|concealed|12|{}",
+    ]
+  );
+  assert_eq!(front.standing.voice.asked_waits.lock().unwrap().last(), Some(&(speech, 4_000)));
 }
 
 #[tokio::test]
@@ -1693,6 +1725,14 @@ async fn asked(front: &Front, room: i64, account: i64, briefing: i64, from: f64)
   front.routes.clone().oneshot(request).await.unwrap()
 }
 
+// A speech the engine holds of the message `message` of `ROOM`.
+async fn briefed_line(front: &Front, message: i64) -> i64 {
+  let id = briefed(front, ROOM).await;
+
+  front.standing.voice.name_line(id, message).await.unwrap();
+  id
+}
+
 // The next word the line's answer tells, none once it has ended.
 async fn word(body: &mut BodyDataStream) -> Option<Value> {
   let told = tokio::time::timeout(Duration::from_secs(20), body.next())
@@ -1759,11 +1799,11 @@ async fn a_line_stops_as_its_request_or_a_later_line_ends_it_and_is_lost_with_it
   *front.standing.voice.state.lock().unwrap() = "speaking".to_owned();
   front.standing.voice.grows.store(1 << 30, Ordering::SeqCst);
 
-  // A speech still being made, a quarter of a second of it so far.
+  // A speech still being made, two fifths of a second of it so far.
   let speech = || {
     let (pieces, chunks) = unbounded_channel();
 
-    pieces.send(Ok(silence_then_tone(6_000))).unwrap();
+    pieces.send(Ok(silence_then_tone(9_600))).unwrap();
     *front.standing.voice.coming.lock().unwrap() = Some(chunks);
     pieces
   };
@@ -1793,6 +1833,66 @@ async fn a_line_stops_as_its_request_or_a_later_line_ends_it_and_is_lost_with_it
   drop(peer);
   pieces.send(Ok(vec![1; 48_000 * 10])).unwrap();
   assert_eq!(word(&mut body).await, Some(json!({ "lost": true })));
+}
+
+#[tokio::test]
+async fn a_talks_line_over_udp_goes_out_ahead_of_its_time_and_its_running_out_is_kept() {
+  let (scratch, front, mut peer) = talking_over_udp().await;
+  let line = briefed(&front, ROOM).await;
+  let (pieces, chunks) = unbounded_channel();
+  let first = silence_then_tone(9_600);
+  let bytes = first.len() as u64;
+
+  *front.standing.voice.state.lock().unwrap() = "speaking".to_owned();
+  front.standing.voice.grows.store(1 << 30, Ordering::SeqCst);
+  *front.standing.voice.coming.lock().unwrap() = Some(chunks);
+  *front.standing.voice.waits.lock().unwrap() = Some(PieceWait {
+    engine_wait_ms: 700,
+    node_wait_ms: Some(640),
+  });
+  pieces.send(Ok(first)).unwrap();
+
+  let (mut body, began) = sent_line(&front, line, 0.5).await;
+  let began = began["began"].as_u64().unwrap() as u32;
+  let mut times = Vec::new();
+
+  // Every frame of what stands, each at the next ten milliseconds of the line's clock.
+  while times.len() < 40 {
+    let time = tokio::time::timeout(Duration::from_secs(20), peer.times.recv()).await;
+
+    times.push(time.expect("a frame in time").unwrap());
+  }
+
+  assert_eq!(times, (0..40).map(|at| began.wrapping_add(at * 480)).collect::<Vec<_>>());
+  tokio::time::sleep(Duration::from_millis(300)).await;
+  pieces.send(Ok(vec![1; 9_600])).unwrap();
+  drop(pieces);
+
+  let ended = word(&mut body).await.unwrap()["ended"].as_u64().unwrap() as u32;
+
+  assert_eq!(ended.wrapping_sub(began), 60 * 480);
+
+  let kept = tokio::time::timeout(Duration::from_secs(20), async {
+    loop {
+      if let Some(kept) = traces(&scratch).await.pop() {
+        return kept;
+      }
+
+      tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+  })
+  .await
+  .expect("the gap was kept");
+  let (told, detail) = kept.rsplit_once('|').unwrap();
+  let detail: Value = serde_json::from_str(detail).unwrap();
+
+  assert_eq!(told, "voice-fault|dry|");
+  assert_eq!(
+    (&detail["atMs"], &detail["engineWaitMs"], &detail["nodeWaitMs"]),
+    (&json!(900), &json!(700), &json!(640))
+  );
+  assert!(detail["listenerWaitMs"].as_u64().unwrap() >= 250, "{detail}");
+  assert_eq!(*front.standing.voice.asked_waits.lock().unwrap(), [(line, bytes)]);
 }
 
 #[tokio::test]

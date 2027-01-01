@@ -534,7 +534,7 @@ fn an_ogg_opus_speech_is_decoded_to_its_own_length() {
 
 #[tokio::test]
 async fn a_line_is_heard_while_its_sound_is_made_and_goes_to_no_messenger_when_it_is_whole() {
-  let (talk, mine, pieces) = coming(FRAME).await;
+  let (talk, mine, pieces) = coming(FRAME * 3 / 2).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The library closes at eight tonight.";
 
@@ -551,7 +551,7 @@ async fn a_line_is_heard_while_its_sound_is_made_and_goes_to_no_messenger_when_i
 
 #[tokio::test]
 async fn a_line_cut_while_its_sound_is_made_stops_the_making_and_stays_written() {
-  let (talk, mine, _pieces) = coming(FRAME).await;
+  let (talk, mine, _pieces) = coming(FRAME * 3 / 2).await;
   let listener = sound::listen(&talk.front.receiver(), ROOM, seat_of(&mine)).unwrap();
   let words = "The afternoon train leaves from the second platform.";
   let over = "wait, I meant tomorrow morning";
@@ -612,9 +612,9 @@ async fn a_line_whose_sound_runs_out_is_gathered_again_and_goes_on_with_nothing_
 
   talk.speaks("The ferry to the island sails at noon.").await;
   assert!(silent(&listener).await, "too little to begin with");
-  send(2, FRAME * 3 / 4);
+  send(2, FRAME * 5 / 4);
 
-  let mut heard = sound_of(&listener, 20).await;
+  let mut heard = sound_of(&listener, 30).await;
 
   assert!(silent(&listener).await, "run out");
   send(3, FRAME / 2);
@@ -627,7 +627,7 @@ async fn a_line_whose_sound_runs_out_is_gathered_again_and_goes_on_with_nothing_
 
   let sent = [
     piece(1, FRAME / 4),
-    piece(2, FRAME * 3 / 4),
+    piece(2, FRAME * 5 / 4),
     piece(3, FRAME / 2),
     piece(4, FRAME * 3 / 2),
   ]

@@ -70,6 +70,7 @@ pub mod turnover;
 mod two_ways;
 pub mod typed;
 pub mod unsure;
+pub mod voice_faults;
 pub mod voices;
 pub mod word_times;
 pub mod wording;

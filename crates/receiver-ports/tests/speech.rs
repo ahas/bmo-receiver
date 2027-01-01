@@ -68,6 +68,7 @@ async fn a_briefing_a_lines_lookup_and_a_stop_of_one_kind_go_out_as_the_engine_p
     language: None,
     failure: None,
     sound_bytes: None,
+    message_id: None,
   };
 
   assert_eq!(

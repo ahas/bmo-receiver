@@ -97,13 +97,14 @@ pub async fn trace(db: &DatabaseConnection, trace: Trace<'_>) {
   }
 }
 
-/// The trace kept where the talk holds none of the same line, kind and code.
+/// The trace kept where the talk holds none of the same line, kind, code and place (`atMs`).
 pub async fn trace_once(db: &DatabaseConnection, trace: Trace<'_>) -> Result<(), Fault> {
   run(
     db,
     r#"INSERT INTO "live_talk_traces" ("chat_id", "talk", "message_id", "kind", "code", "detail", "at")
        SELECT $1, $2, $3, $4, $5, $6, $7 WHERE NOT EXISTS (SELECT 1 FROM "live_talk_traces"
-         WHERE "talk" = $2 AND "message_id" IS NOT DISTINCT FROM $3 AND "kind" = $4 AND "code" = $5)"#,
+         WHERE "talk" = $2 AND "message_id" IS NOT DISTINCT FROM $3 AND "kind" = $4 AND "code" = $5
+           AND "detail"::jsonb -> 'atMs' IS NOT DISTINCT FROM $6::jsonb -> 'atMs')"#,
     trace.values(),
   )
   .await

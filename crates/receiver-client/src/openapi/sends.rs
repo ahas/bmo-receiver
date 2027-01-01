@@ -476,7 +476,7 @@ pub(super) fn add(document: &mut Document) {
     "/rooms/{roomId}/live-lines/{messageId}/voice-faults",
     "liveVoiceFault",
     "Sends",
-    "A line of a live talk's agent whose sound broke or ran dry as it was played, its body talk and code (broken or dry), kept once for each code and answered with messageId.",
+    "A line of a live talk's agent whose sound broke, ran dry or was made up as it was played, its body talk, code (broken, dry or concealed) and gap (optional: atMs, gapMs, bytes, waitMs), kept once for each code, a gap once for each atMs, and answered with messageId.",
     vec![path_parameter("roomId"), path_parameter("messageId")],
     Some(document.generator.subschema_for::<Value>()),
     vec![(200, json_answer::<Value>(&mut document.generator))],

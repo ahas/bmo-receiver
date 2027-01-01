@@ -1715,7 +1715,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** A line of a live talk's agent whose sound broke or ran dry as it was played, its body talk and code (broken or dry), kept once for each code and answered with messageId. */
+        /** A line of a live talk's agent whose sound broke, ran dry or was made up as it was played, its body talk, code (broken, dry or concealed) and gap (optional: atMs, gapMs, bytes, waitMs), kept once for each code, a gap once for each atMs, and answered with messageId. */
         put: operations["liveVoiceFault"];
         post?: never;
         delete?: never;
