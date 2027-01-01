@@ -242,7 +242,10 @@ pub async fn pass(receiver: &Receiver, now: i64) -> Result<(), NotReceived> {
     told.let_go_once_open(receiver, now).await?;
   }
 
-  opened(receiver, now, standing.resting, limit, opened_records, going).await?;
+  // A room told of a limit whose agent is still closed has its lifting to come.
+  let waiting = shut.iter().any(|(told, _)| told.record.stage != Stage::Held && !told.record.supply);
+
+  opened(receiver, now, standing.resting, limit, opened_records, going, waiting).await?;
 
   // A room told already is judged too, so the administrators are read for it where nothing above asked for
   // them.
@@ -892,6 +895,7 @@ async fn opened(
   limit: Option<String>,
   records: Vec<Told>,
   going: bool,
+  waiting: bool,
 ) -> Result<(), NotReceived> {
   let db = receiver.db();
   let (held, told): (Vec<Told>, Vec<Told>) =
@@ -911,7 +915,8 @@ async fn opened(
     settings::forget_as(db, LIMIT, &limit).await?;
   }
 
-  if told.is_empty() {
+  // A lifting to come waits for its agent alone: the deployment's while is counted meanwhile.
+  if told.is_empty() && !waiting {
     // A lifting on its way may come back as owed, and has waited for the deployment already.
     if !going {
       settings::forget(db, OPEN_SINCE).await?;
