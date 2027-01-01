@@ -16,9 +16,10 @@ use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::chat::talk::{TalkFailure, TalkRequest};
 use bmo_receiver::data_root::DataRoot;
 use bmo_receiver::now_ms;
+use bmo_receiver::receiver::wake::rest::Closings;
 use bmo_receiver::receiver::{Context, Inbound, Room, rows};
 use receiver_policy::chat_round::CHAT_ROUND;
-use receiver_ports::agency::{Rest, RestKind};
+use receiver_ports::agency::{Closing, Rest, RestKind};
 use serde_json::json;
 
 use crate::integration::common::Scratch;
@@ -86,11 +87,12 @@ struct Rested {
 
 impl Rested {
   async fn new() -> Self {
-    Self::trying_closed_after(Duration::from_secs(60)).await
+    Self::trying_closed_after(Duration::from_secs(60), Duration::from_secs(60)).await
   }
 
-  // The same, an agent a round came back closed for tried again after `retry`.
-  async fn trying_closed_after(retry: Duration) -> Self {
+  // The same, an agent a round came back closed for tried again after `retry`, and a lane reopening a
+  // room's words after `reopen`.
+  async fn trying_closed_after(retry: Duration, reopen: Duration) -> Self {
     let scratch = Scratch::new().await;
 
     no_stages(scratch.db()).await;
@@ -108,7 +110,7 @@ impl Rested {
     chat.moding(bmo_chat_client::ChatVoice::HumanAvatar, bmo_chat_client::ChatModeStanding::Active);
     let mut standing = woken(unrun(scratch.db(), DataRoot::new(data.path()), vec![chat], deployment()));
 
-    standing.receiver = standing.receiver.retrying_closed_after(retry);
+    standing.receiver = standing.receiver.retrying_closed_after(retry).reopening_after(reopen);
 
     let session = Arc::new(StandInSession::new("session-a", "Here."));
     let receiver = standing.receiver.clone();
@@ -378,7 +380,7 @@ async fn rows_wait_uncounted_on_a_closed_road_with_no_rest_and_go_once_each_in_t
 #[tokio::test]
 async fn a_row_whose_rounds_come_back_closed_is_kept_past_the_failure_limit_and_nothing_is_said() {
   for sent in [false, true] {
-    let rested = Rested::trying_closed_after(Duration::ZERO).await;
+    let rested = Rested::trying_closed_after(Duration::ZERO, Duration::from_secs(60)).await;
     let receiver = &rested.standing.receiver;
     let text = "a notice for the owner";
     let rounds = usize::try_from(CHAT_ROUND.instructions.failure_limit).unwrap() + 2;
@@ -412,7 +414,7 @@ async fn a_row_whose_rounds_come_back_closed_is_kept_past_the_failure_limit_and_
 
 #[tokio::test]
 async fn words_a_closed_round_never_sent_are_answered_once_the_road_takes_them() {
-  let rested = Rested::trying_closed_after(Duration::ZERO).await;
+  let rested = Rested::trying_closed_after(Duration::from_millis(100), Duration::from_millis(400)).await;
   let receiver = &rested.standing.receiver;
 
   rested.stops_resting();
@@ -427,11 +429,13 @@ async fn words_a_closed_round_never_sent_are_answered_once_the_road_takes_them()
 
   rested.session.end_as(None);
 
+  until("the lane's own next round", || rested.sends_holding(ASKED) == 2 && rested.runner.idle()).await;
+
   let since = lift_rest_if_due(receiver).await.unwrap().expect("the held words are taken up");
 
   resume_backlog_since(receiver, &rested.runner, since).await.unwrap();
 
-  until("the words answered", || rested.sends_holding(ASKED) == 2 && rested.runner.idle()).await;
+  tokio::time::sleep(Duration::from_millis(100)).await;
   assert_eq!(lift_rest_if_due(receiver).await.unwrap(), None);
   assert_eq!(rested.sends_holding(ASKED), 2, "one closed send and one answered");
 }
@@ -479,4 +483,47 @@ async fn words_held_from_two_agents_are_served_as_each_ones_own_road_opens() {
   })
   .await;
   assert_eq!(rested.sends_holding(theirs), 1, "served once");
+}
+
+#[tokio::test]
+async fn a_row_of_an_agent_just_found_closed_waits_out_its_retry() {
+  let rested = Rested::new().await;
+  let receiver = &rested.standing.receiver;
+  let text = "a notice for the owner";
+
+  rested.stops_resting();
+  rested.ending_closed(false);
+  bmo_receiver::roads::avatar::set(receiver.db(), OWNER, true, 1).await.unwrap();
+
+  let id = queue(receiver.db(), AGENT, OWNER, text, &Queued::default()).await.unwrap();
+  let mut last = 0;
+
+  deliver_pending(receiver, &rested.runner, &mut last, now_ms(), 0).await.unwrap();
+  until("the closed round", || rested.sends_holding(text) == 1 && rested.runner.idle()).await;
+  deliver_pending(receiver, &rested.runner, &mut last, now_ms(), 0).await.unwrap();
+  tokio::time::sleep(Duration::from_millis(50)).await;
+
+  assert_eq!(rested.sends_holding(text), 1, "not tried again yet");
+  assert_eq!(rested.row(id).await, ["pending|0|-"]);
+}
+
+#[test]
+fn the_wait_for_a_closed_agent_doubles_and_never_passes_the_closings_end() {
+  let closings = Closings::trying_after(Duration::from_secs(1));
+  let closed = |until| Closing {
+    why: "limit".to_owned(),
+    until,
+  };
+
+  closings.note(AGENT, closed(None), 0);
+  assert!(closings.holds(AGENT, 999) && !closings.holds(AGENT, 1_000));
+
+  closings.note(AGENT, closed(None), 1_000);
+  assert!(closings.holds(AGENT, 2_999) && !closings.holds(AGENT, 3_000));
+
+  closings.note(AGENT, closed(Some(4)), 3_000);
+  assert!(closings.holds(AGENT, 3_999) && !closings.holds(AGENT, 4_000));
+
+  closings.clear(AGENT);
+  assert!(closings.known(AGENT, 0).is_none());
 }

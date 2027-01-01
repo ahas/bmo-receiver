@@ -573,7 +573,7 @@ pub struct Receiver {
   platform_mode: crate::platform_mode::PlatformMode,
   // The agents whose voice notes are heard with notification sounds.
   alert_agents: Arc<[String]>,
-  // Whether a usage limit is told in every room it leaves a person unanswered in.
+  // Whether a usage limit's lifting is told in every room told of the limit.
   limit_told_in_rooms: bool,
   speech: Speech,
   news: Arc<dyn News>,
@@ -1047,14 +1047,14 @@ impl Receiver {
     self
   }
 
-  /// The same receiver, a usage limit told in every room it leaves a person unanswered in, or only in the
+  /// The same receiver, a usage limit's lifting told in every room told of the limit, or only in the
   /// administrators' private rooms.
   pub fn telling_limits_in_rooms(mut self, told: bool) -> Self {
     self.limit_told_in_rooms = told;
     self
   }
 
-  /// Whether a usage limit is told in every room it leaves a person unanswered in.
+  /// Whether a usage limit's lifting is told in every room told of the limit.
   pub fn tells_limits_in_rooms(&self) -> bool {
     self.limit_told_in_rooms
   }

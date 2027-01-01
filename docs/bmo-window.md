@@ -83,7 +83,7 @@ is written.
 | The back-up line after a restart no deployment announced | start-up | instruction table | `round` | opens | — |
 | The deployment briefing: the deployments since the owner was last briefed, asking the agent to brief him (`docs/wake.md`, 「Quiet instructions」) | the start of a round of the owner's private room | instruction table | `round` | rides, for good, the owner's rounds | — |
 | Rest, outage, recovery, downgrade and fallback notices | the agency's events | instruction table | `round` | opens | — |
-| A continuation of a round whose send the agency's loss of it or the rest cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers or the rest lifts | — |
+| A continuation of a round whose send the agency's loss of it or a closed road cut (「Quiet instruction」) | the round's failure | instruction table | `round` | opens, once the agency answers and its agent can | — |
 | A document reload | the agency's `document-move.created` | instruction table | `round` | rides, for good | — |
 | A deployment gone live whose items still wait on a commit of another repository — a part of one item's work is live, and the orderer has nothing to put live yet | the testbed's deployment | instruction table | `round` | rides, for good | `deployed` |
 | A deployment gone live that completes an item it carries, and every way one stops short | the testbed's deployment | instruction table | `round` | opens | `deployed` |

@@ -741,7 +741,7 @@ What becomes of the two rooms is `docs/receiver.md`, 「A room given another num
 - **Its `line`** is a fixed line (`docs/codes.md`, 「Fixed lines」), its `code` beside its fields, that the room the
   row names hears at once, said by the receiver as its own and kept as a `fixed-line` message
   (`docs/voiced-notices.md`, 「Lines that stay fixed」): for a fact a person must not wait for a round to hear, such
-  as a run of theirs finding no supply left while no send can go out in the room. It is said once, as the row is
+  as a run of theirs finding no supply left while no send can go out in the room. A line is said once, as the row is
   written: an instruction repeated says nothing again, and a row for a room whose registration is gone says no line.
   Only a line a unit composes is said, `research-failed`; a `supply-closed` line is taken and left unsaid, since the
   receiver tells that itself where a person asked, and one that is the receiver's own to say is refused 400
@@ -1071,7 +1071,8 @@ A guest's routes are a console's own, relayed for someone with no account. The s
 - **A round ends as one of `sent`, `skipped`, `waited`, `run-stopped`, `run-failed` or `run-cut`.** `run-cut` is a
   round whose send the agency lost or the rest cut before it ended, which the room's next round continues
   (`docs/bmo-window.md`, 「Quiet instruction」), or a talk's review stopped for a talk (`docs/messages.md`,
-  「Looking back over a talk」); it carries `cut`, `agency`, `rest` or `talk`, and `detail`, what the round read of
+  「Looking back over a talk」); a round a closed road cut with no words waiting on it ends `skipped` instead. It
+  carries `cut`, `agency`, `rest`, `road` or `talk`, and `detail`, what the round read of
   it. `run-failed` is a round that broke.
 - **`run-progress` carries the working round's picture** as `progress`, with `chatId` and `messageId`, sent only
   where the picture changed (`docs/receiver.md`, 「The event stream」): its

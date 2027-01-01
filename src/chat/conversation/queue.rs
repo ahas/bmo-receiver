@@ -357,6 +357,30 @@ impl Conversations {
     }
   }
 
+  // The words a round a closed road cut leaves unread stand unanswered in the room, unless the round spoke
+  // there. Those that never went out are also held for the backlog that serves them once the road answers.
+  async fn stand_unanswered(&self, chat_id: i64, failure: &Failure) {
+    let Failure::Cut {
+      by: by @ (CutBy::Rest | CutBy::Road),
+      ..
+    } = failure
+    else {
+      return;
+    };
+    let left = {
+      let state = self.state();
+      let spoke = state.active.get(&chat_id).is_some_and(|conv| conv.said);
+
+      state.given_back.get(&chat_id).filter(|_| !spoke).map(|back| back.words.clone())
+    }
+    .unwrap_or_default();
+
+    match by {
+      CutBy::Road => rest::note_held(&self.0.receiver, self.agent(), chat_id, &left).await,
+      _ => rest::note_unanswered(&self.0.receiver, self.agent(), chat_id, &left).await,
+    }
+  }
+
   /// The lane's own opening of a room's next round (docs/messages.md, 「Read marker」): words a counted failure
   /// gave back with no row of the agent waiting in the room would else stand unread until a new word or a
   /// restart. The wait stands once for a room; the words' own failure count still caps the tries.
@@ -765,28 +789,7 @@ impl Conversations {
         pass.hold(self.agent());
       }
 
-      // The words a round a closed road cut leaves unread stand unanswered in the room, unless the round
-      // spoke there. Those that never went out are also held for the backlog that serves them once the road
-      // answers.
-      if let Failure::Cut {
-        by: by @ (CutBy::Rest | CutBy::Road),
-        ..
-      } = &failure
-      {
-        let left = {
-          let state = self.state();
-          let spoke = state.active.get(&chat_id).is_some_and(|conv| conv.said);
-
-          state.given_back.get(&chat_id).filter(|_| !spoke).map(|back| back.words.clone())
-        }
-        .unwrap_or_default();
-
-        match by {
-          CutBy::Road => rest::note_held(&self.0.receiver, self.agent(), chat_id, &left).await,
-          _ => rest::note_unanswered(&self.0.receiver, self.agent(), chat_id, &left).await,
-        }
-      }
-
+      self.stand_unanswered(chat_id, &failure).await;
       self.fail_round(chat_id, failure).await;
     } else {
       if let Some(conv) = self.state().active.get_mut(&chat_id) {

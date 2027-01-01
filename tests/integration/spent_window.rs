@@ -824,7 +824,7 @@ async fn a_closing_is_told_once_where_asked_and_again_only_for_a_new_reason_aske
   pass(&restarted.receiver, NOW + 2 * MINUTE).await.unwrap();
   assert_eq!(spent.lines().await, told, "a restart repeats nothing");
 
-  spent.standing.agency.closing_road(OTHER, "limit", None);
+  spent.standing.agency.closing_road(OTHER, "limit", Some(UNTIL));
   spent.pass(NOW + 3 * MINUTE).await;
   assert_eq!(spent.lines().await, told, "a new reason waits to be asked about");
 
@@ -832,6 +832,20 @@ async fn a_closing_is_told_once_where_asked_and_again_only_for_a_new_reason_aske
   held_for_the_group(&spent, 3).await;
   spent.pass(NOW + 4 * MINUTE).await;
   assert_eq!(spent.lines().await, [told[0].clone(), told[0].clone()]);
+
+  let said = spent
+    .scratch
+    .texts(
+      r#"SELECT ("line"::json->'fields')::text FROM "messages"
+       WHERE "kind" = 'fixed-line' ORDER BY "rowid""#,
+    )
+    .await;
+  let fields: Vec<serde_json::Value> = said.iter().map(|one| serde_json::from_str(one).unwrap()).collect();
+
+  assert_eq!(
+    fields,
+    [json!({ "why": "own-closed", "until": null }), json!({ "why": "limit", "until": UNTIL })]
+  );
 
   spent.opens();
   spent.standing.agency.opening_road(OTHER);

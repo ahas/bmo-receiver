@@ -206,11 +206,11 @@ impl Cut {
   // The one continuation standing, checked as a room reply of the agent's in the owner's chat naming `cause`, and
   // handed to the room's conversation as the pass hands it once the agency answers or the rest lifts; the send it
   // opens ends answered, and its answer reaches the room.
-  async fn continued(&self, cause: &str, sends_before: usize) {
-    self.continued_as(&format!(": {cause}"), sends_before).await;
+  async fn continued(&self, cause: &str, sends_before: usize, shown: usize) {
+    self.continued_as(&format!(": {cause}"), sends_before, shown).await;
   }
 
-  async fn continued_as(&self, ending: &str, sends_before: usize) {
+  async fn continued_as(&self, ending: &str, sends_before: usize, shown: usize) {
     let continuations = self.continuations().await;
 
     assert_eq!(continuations.len(), 1, "one continuation stands: {continuations:?}");
@@ -228,7 +228,7 @@ impl Cut {
 
     let cut = self.standing.heard.events("run-cut");
 
-    assert_eq!(cut.len(), 1, "the round's end is told as cut: {cut:?}");
+    assert_eq!(cut.len(), shown, "the round's end is told as cut where it is shown: {cut:?}");
     assert!(self.standing.heard.events("run-failed").is_empty(), "and never as broken");
 
     let text = row[opening.len() - "round cut at ".len()..].to_owned();
@@ -606,7 +606,7 @@ async fn a_work_send_the_agencys_restart_cut_is_continued_in_its_room_and_never_
   until("the round's end", || cut.runner.idle()).await;
   assert_eq!(cut.standing.heard.events("run-cut")[0]["cut"], "agency");
 
-  cut.continued("its program was gone when the agency started again", 1).await;
+  cut.continued("its program was gone when the agency started again", 1, 1).await;
 }
 
 #[tokio::test]
@@ -638,7 +638,11 @@ async fn a_work_send_the_rest_cut_is_continued_in_its_room_once_the_rest_lifts()
     )
     .await;
   until("the round's end", || cut.runner.idle()).await;
-  assert_eq!(cut.standing.heard.events("run-cut")[0]["cut"], "rest");
+  assert!(
+    cut.standing.heard.events("run-cut").is_empty(),
+    "a round nobody asked for shows nothing"
+  );
+  assert!(cut.standing.heard.events("run-failed").is_empty());
 
   // The rest lifts, and the continuation opens the next send.
   cut.standing.agency.at_rest(Rest {
@@ -646,7 +650,7 @@ async fn a_work_send_the_rest_cut_is_continued_in_its_room_once_the_rest_lifts()
     until: None,
     kind: None,
   });
-  cut.continued(&CHAT_ROUND.cut.rest, 1).await;
+  cut.continued(&CHAT_ROUND.cut.rest, 1, 0).await;
 }
 
 // A send whose request stands open is held by the agency whatever a look reads of its output: the output says the

@@ -151,10 +151,18 @@ impl Conversations {
       "detail": said,
     });
 
-    // A cut round ends as cut, naming what cut it, never as broken or as finished.
+    // A cut round ends as cut, naming what cut it, never as broken or as finished. One a closed road cut
+    // with no words waiting on it was asked by nobody, so the room is shown nothing.
     if let Failure::Cut { by, .. } = &failure {
-      ended["type"] = json!("run-cut");
-      ended["cut"] = json!(by.word());
+      let unasked = matches!(by, CutBy::Rest | CutBy::Road)
+        && self.state().given_back.get(&chat_id).is_none_or(|back| back.words.is_empty());
+
+      if unasked {
+        ended["type"] = json!("skipped");
+      } else {
+        ended["type"] = json!("run-cut");
+        ended["cut"] = json!(by.word());
+      }
     }
 
     self.publish(ended);

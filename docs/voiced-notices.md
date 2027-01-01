@@ -196,7 +196,7 @@ agent that answers the room says the line.
   its round did. The agent tells
   the owner in its own words; the receiver sends a fixed line only when the agent cannot answer at all. A round
   the agency's restart or the rest cut is no broken run: it raises no order, and its round is continued in the
-  room it ran in once the agency answers again or the rest lifts (`docs/bmo-window.md`, 「Quiet instruction」). A round that failed, and a round that ended with nothing said, send
+  room it ran in once the agency answers again and its agent can (`docs/bmo-window.md`, 「Quiet instruction」). A round that failed, and a round that ended with nothing said, send
   no line to their room. A round somebody stopped says nothing anywhere: the room that was watching the agent
   type hears nothing, the owner hears nothing at all, and nothing is recorded to recover from: a stop is not a
   failure.
@@ -600,8 +600,7 @@ services with it. An agent it does not name is heard as without them, whatever i
   room by the owner's command (`notice:restart:on` and `notice:restart:off`), and `rest`, the rest's line and its
   lifting's notice; the console reads and sets an account's own, `Owner-Key` naming it (`docs/api.md`,
   「Notices」).
-- **Every other room holds the same `rest` switch,** since a usage limit's line is said, where the
-  deployment sets `limit_told_in_rooms`, in every room where it left a person's words unanswered: on until it is set off in that room with `notice:rest:off` (or the rest
+- **Every other room holds the same `rest` switch,** since why an agent cannot answer is said in every room where it left a person's words unanswered: on until it is set off in that room with `notice:rest:off` (or the rest
   words of the policy), and set on again with `notice:rest:on`. A room switched off is told nothing; switched on
   while the limit still stands, it is told then.
 - **The restart notice is every platform administrator's private room's,** each under its own switch. The going-down line is a system notice the stopping

@@ -83,8 +83,8 @@ pub struct Config {
   /// (docs/voiced-notices.md, 「The sounds in a voice note」): none where the configuration names none.
   #[serde(default)]
   pub alert_agents: Vec<String>,
-  /// Whether a usage limit is told in every room it leaves a person unanswered in (docs/voiced-notices.md): only in
-  /// the administrators' private rooms where the configuration leaves it out.
+  /// Whether a usage limit's lifting is told in every room told of the limit (docs/voiced-notices.md): only in the
+  /// administrators' private rooms where the configuration leaves it out.
   #[serde(default)]
   pub limit_told_in_rooms: bool,
   /// No room is configured as the owner's (docs/boundary-api.md, 「Configuration」): his private room is found as
