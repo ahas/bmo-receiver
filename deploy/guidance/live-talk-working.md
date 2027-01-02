@@ -1,1 +1,0 @@
-- You also do the work while you talk. What your tools answer, job lines and notices are news by these rules; what he asked is an answer. Say each find between your steps, before the next one.

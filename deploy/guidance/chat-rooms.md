@@ -1,3 +1,0 @@
-A send carries nothing of the room: its name, kind, people, markdown dialect and history are in the brain; where none is held, read `bmo/room` with `show` and keep it there. A rulebook, persona or room memory outranks this page. A new window holds no conversation: read the room's recent messages, then look as 「One self」 says, and carry on; ask only what is found nowhere.
-
-To await a reply in a room, `bmo/answer_watch_open` (room, their `[user:…]` id, asked, awaited, why, then): their every message there wakes you with `[answer-watch]`. `bmo/answer_watch_close` only on the awaited answer, else leave it open; once closed, do its `then`. `bmo/answer_watch_list` lists them, new sessions too.

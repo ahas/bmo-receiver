@@ -1,5 +1,0 @@
-# A room given another number (docs/receiver.md, 「A room given another number」).
-
-# How often a move still owed something is taken up again, in seconds: the room's own rows while a round stands there
-# or another service holds it, and each unit not told yet.
-again_seconds = 60

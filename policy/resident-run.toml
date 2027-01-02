@@ -1,8 +1,0 @@
-# One send put into an agent's standing program, as the receiver composes it: the lead a round goes in behind,
-# and how full a session may be before it is folded. The rest of a send's clocks are the agency's, which carries
-# the send.
-
-# How full a session's context may be, as a share of its model's window, before it is folded once the send that
-# found it so is over: the send's answer has gone out, and the next round finds the room the fold made.
-# The share that stands in where the agency's session state names no foldRatio (docs/wake.md).
-fold_ratio = 0.85

@@ -1,4 +1,0 @@
-{
-  "briefingEmotions": ["neutral", "happy", "sad", "surprised", "angry", "sleepy", "laughing", "worried", "hurt", "straining"],
-  "types": ["message.created", "briefing.created", "avatars.changed"]
-}
