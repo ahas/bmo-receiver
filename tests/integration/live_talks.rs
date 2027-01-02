@@ -270,6 +270,29 @@ async fn links(scratch: &Scratch) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn a_part_that_may_be_in_another_language_is_marked_keeps_its_words_and_wakes_as_any_other() {
+  let (scratch, front) = front().await;
+  let mut unclear = said("la porte du jardin", None);
+
+  unclear["languageClear"] = json!(false);
+
+  let marked = part(&front, ROOM, unclear).await;
+  let plain = part(&front, ROOM, said("what time is it", None)).await;
+
+  assert_eq!(lines(&scratch).await, ["la porte du jardin|live", "what time is it|live"]);
+  assert_eq!(front.standing.waking.woken().len(), 2);
+
+  let line = session_line(&front, marked).await;
+
+  assert!(line.contains("[live][other-language:unsure][time:"), "{line}");
+  assert!(line.ends_with(": la porte du jardin"), "{line}");
+
+  let line = session_line(&front, plain).await;
+
+  assert!(!line.contains("[other-language"), "{line}");
+}
+
+#[tokio::test]
 async fn a_part_is_kept_as_said_and_wakes_the_room_and_its_line_says_how_it_was_said() {
   let (scratch, front) = front().await;
   let first = part(&front, ROOM, said("what time is it", None)).await;
@@ -721,6 +744,11 @@ async fn a_talk_is_told_first_what_its_speaker_was_last_heard_saying() {
 
   unsure["languageSure"] = json!(false);
   part(&front, ROOM, unsure).await;
+
+  let mut unclear = said("unclear", None);
+
+  unclear["languageClear"] = json!(false);
+  part(&front, ROOM, unclear).await;
 
   scratch.message(OTHER, 17, 0).await;
   scratch

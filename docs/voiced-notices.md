@@ -303,7 +303,7 @@ Every line goes to the engine with its language where one is told (`src/chat/out
 1. the `language` the agent names on `speak` or `brief`;
 2. the language the agent's setting holds these words to;
 3. the language last surely heard in the agent's live talk in the room, taken from a `part` event's `language` and
-   `languageSure`, bare agreement telling nothing;
+   `languageSure`, bare agreement and a part whose `languageClear` is false telling nothing;
 4. the rooms' language.
 
 The last two hold only where the words are written in that language's letters: every letter for a language of the

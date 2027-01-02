@@ -65,6 +65,8 @@ pub struct LiveLane {
   /// What an ask says, `{language}`, `{lines}` and `{words}`; one of the room's lines in it, `{words}`; the language
   /// where none is known; and what is sent to stand the program ahead of the first ask.
   pub first_words_prompt: String,
+  /// The line ending the ask where the part's words may be written down in a wrong language.
+  pub first_words_misheard: String,
   pub first_words_mine: String,
   pub first_words_theirs: String,
   pub first_words_language: String,
@@ -224,6 +226,7 @@ pub struct Shape {
   pub live: String,
   pub after: String,
   pub more: String,
+  pub other_language: String,
   /// The notes of a part said over the agent's voice, `{id}` the message: `cut` with the words around `{heard}` and
   /// `{rest}` where it was heard to, at most `cut_quoted` characters of each; `cut_seconds` with `{seconds}` alone;
   /// `cut_none` where none of it was heard; `cut_end` where all of it was.

@@ -451,6 +451,9 @@ struct Heard {
   language: Option<String>,
   #[serde(default)]
   language_sure: Option<bool>,
+  // False where the words may be in another language than their own.
+  #[serde(default)]
+  language_clear: Option<bool>,
   // False where the hearing doubted the words and passed none on.
   #[serde(default)]
   words_sure: Option<bool>,
@@ -567,7 +570,8 @@ pub(super) async fn part_of(
   let holds = heard.unsure() || !only_passing(&heard.text, &agreements);
 
   // Bare agreement is too short to tell a language by.
-  let surely = holds && !heard.unsure() && heard.language_sure != Some(false);
+  let surely =
+    holds && !heard.unsure() && heard.language_sure != Some(false) && heard.language_clear != Some(false);
 
   if let Some(code) = heard.language.as_deref().filter(|code| surely && *code != "und") {
     talk.floor.heard_in(code);
@@ -873,6 +877,7 @@ async fn words_of(
     after_ms: None,
     language: None,
     language_sure: None,
+    language_clear: None,
     words_sure: None,
     timings: Value::Null,
     speaker: None,
@@ -1398,6 +1403,7 @@ async fn kept(
     quiet_ms: heard.quiet_ms.and_then(|quiet| i64::try_from(quiet).ok()),
     hear_ms: heard.timings["settledMs"].as_i64(),
     language_sure: heard.language_sure,
+    language_clear: heard.language_clear,
     rested: false,
     unwoken,
     unmade,

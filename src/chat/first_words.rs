@@ -346,19 +346,23 @@ fn asking(prompt: String, within: Duration) -> FirstWordsAsk {
   }
 }
 
-// What the ask says of the part: the language to say it in, the room's latest lines and its words; none for a
-// part not made out.
+// What the ask says of the part: the language to say it in, the room's latest lines, its words and whether they
+// may be written down wrong; none for a part not made out.
 async fn prompt(receiver: &Receiver, talk: &live::Talk, part: i64) -> Result<Option<String>, Fault> {
   let lane = &CHAT_ROUND.live_lane;
   let db = receiver.db();
   let read = one(
     db,
-    r#"SELECT "transcript" FROM "messages" WHERE "chat_id" = $1 AND "message_id" = $2"#,
+    r#"SELECT "transcript", "live"::jsonb ->> 'languageClear' AS "clear" FROM "messages"
+       WHERE "chat_id" = $1 AND "message_id" = $2"#,
     vec![talk.room.into(), part.into()],
   )
   .await?;
-  let words: Option<String> = read.map(|row| row.try_get("", "transcript")).transpose()?.flatten();
-  let Some(words) = words else { return Ok(None) };
+  let Some(read) = read else { return Ok(None) };
+  let Some(words) = read.try_get::<Option<String>>("", "transcript")? else {
+    return Ok(None);
+  };
+  let misheard = read.try_get::<Option<String>>("", "clear")?.as_deref() == Some("false");
   let rows = all(
     db,
     r#"SELECT "message_id", "agent_name", "text", "transcript" FROM "messages"
@@ -401,10 +405,17 @@ async fn prompt(receiver: &Receiver, talk: &live::Talk, part: i64) -> Result<Opt
     .or_else(|| receiver.talk_lanes().language(talk.room, &talk.supervisor))
     .unwrap_or_else(|| lane.first_words_language.clone());
 
-  Ok(Some(fill_marks(
+  let mut prompt = fill_marks(
     &lane.first_words_prompt,
     &[("language", &language), ("lines", &lines.join("\n")), ("words", &words)],
-  )))
+  );
+
+  if misheard {
+    prompt.push('\n');
+    prompt.push_str(&lane.first_words_misheard);
+  }
+
+  Ok(Some(prompt))
 }
 
 // The words said aloud on the talk's own lane, answered with the line they went out as.

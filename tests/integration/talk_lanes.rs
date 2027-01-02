@@ -3991,6 +3991,12 @@ async fn an_answer_goes_out_in_the_language_last_surely_heard_in_its_talk() {
 
   talk.says(heard("Wie ist der Stand heute", "de", true), 0).await;
   talk.says(heard("mumble mumble from afar", "fr", false), 0).await;
+
+  // Words that may be another language's move the talk's no more than unsure ones.
+  let mut unclear = heard("la porte du jardin", "fr", true);
+
+  unclear["languageClear"] = json!(false);
+  talk.says(unclear, 0).await;
   talk.rests().await;
   talk.sends(LIVE, "speak", "Alles ist fertig.").await;
   let korean: toml::Table =

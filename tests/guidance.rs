@@ -18,6 +18,7 @@ fn every_tag_a_line_of_the_receiver_opens_on_is_told() {
     "[again]",
     "[room:<id>]",
     "[time:<MM-DD HH:MM>]",
+    "[other-language:unsure]",
     "[elsewhere]",
     "[language]",
     "[voice-briefing]",

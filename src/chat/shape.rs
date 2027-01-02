@@ -240,6 +240,10 @@ pub fn shape_line(line: &ShapeLine<'_>) -> String {
     fields.push_str(&shape.more);
   }
 
+  if part.language_clear == Some(false) {
+    fields.push_str(&shape.other_language);
+  }
+
   // Every supervisor of a talk of several reads the line, and only the stopped one's turn says it was cut.
   let cut = part.cut.as_ref().filter(|_| !group_talk::holds_name(&part.talk));
   let cut = cut.map(|cut| cut_note(cut, line.over));

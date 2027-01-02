@@ -181,6 +181,7 @@ async fn first_words_are_said_once_and_the_session_goes_on_from_them() {
   assert_eq!(asks.len(), 1);
   assert_eq!(asks[0].0, LIVE);
   assert!(asks[0].1.prompt.contains("where is the bench"), "{}", asks[0].1.prompt);
+  assert!(!asks[0].1.prompt.contains(&CHAT_ROUND.live_lane.first_words_misheard));
   assert_eq!(talk.handed(WORDS), [LIVE]);
   assert!(talk.handed(&CHAT_ROUND.live_lane.answer_first).is_empty());
   // A session that adds nothing leaves the one sentence as the whole answer.
@@ -192,6 +193,23 @@ async fn first_words_are_said_once_and_the_session_goes_on_from_them() {
   // The ask stands where a run would.
   assert!(first["stages"]["thinkingMs"].is_i64(), "{first}");
   adds_up(&first["stages"], first["stages"]["totalMs"].as_i64().unwrap());
+}
+
+#[tokio::test]
+async fn first_words_for_words_that_may_be_written_wrong_are_asked_not_to_answer_them() {
+  let talk = asking(AMPLE).await;
+  let heard = json!({ "type": "part", "id": numbered(), "text": "la porte du jardin", "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null, "language": "fr", "languageClear": false });
+
+  talk.answered_with(words(WORDS));
+  talk.says(heard, 0).await;
+  talk.reaches(ASKED).await;
+  talk.rests().await;
+
+  let asks = talk.asks();
+  let prompt = &asks.last().expect("an ask").1.prompt;
+
+  assert!(prompt.ends_with(&CHAT_ROUND.live_lane.first_words_misheard), "{prompt}");
+  assert_eq!(talk.handed(WORDS), [LIVE]);
 }
 
 #[tokio::test]

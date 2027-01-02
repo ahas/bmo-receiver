@@ -164,8 +164,8 @@ and when a room sees it typing.
 
 - **A message reaches a session as one line.** `[chat:<room>]`, then `[voice]` where its words were said aloud and
   written down by machine, then `[user:<sender>][message:<id>]`, then `[reply:<id>]` where it replies to a message and
-  `[audio:<n>s]` where it is a voice message, then `[live]`, `[after:<n>s]` and `[more]` where it is a part of a live
-  talk (「The live talk」), then `[time:MM-DD HH:MM]`, with seconds on a live part, then `: ` and
+  `[audio:<n>s]` where it is a voice message, then `[live]`, `[after:<n>s]`, `[more]` and `[other-language:unsure]`
+  where it is a part of a live talk (「The live talk」), then `[time:MM-DD HH:MM]`, with seconds on a live part, then `: ` and
   its words. Nothing else opens a line: no send head, block head, end line or marker. The head's brackets are data
   and are read only at the very front of a line.
 - **The sender is the message's sender number.** Where the message names none and keeps an agent's words, the number
@@ -298,7 +298,10 @@ talk」).
 - **A part that is only a name the agent is called by** has no `[more]` where its speaker is not speaking on
   (`speaksOn` false).
 - **A part's line says how it was said:** `[live]`, `[after:<n>s]` the silence since the speaker's part before,
-  where the talk had one, and `[more]` where the speaker did not sound finished or was speaking on. A part said over
+  where the talk had one, `[more]` where the speaker did not sound finished or was speaking on, and
+  `[other-language:unsure]` where its `languageClear` is false: the words may be the talk's own language written down
+  as another. Such a part is kept and wakes as any other, but neither tells the talk's language nor is among the
+  `lines` its hearing goes on from, and the ask for its first words says not to answer what it says. A part said over
   the agent's voice carries the note `cut: he spoke over your message <id> after <n>s of it` under its words, with
   the words around where it was heard to when the place is known (by the words' times, else by the share of the
   line's sound heard), that it was heard to its end, or that none of it was heard. The agent answers what was said, then goes on from what was not

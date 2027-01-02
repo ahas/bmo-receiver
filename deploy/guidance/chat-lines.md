@@ -1,6 +1,6 @@
 Each line of a send is a person's message in a room or a system line.
 
-A message: `[chat:<room>][voice][user:<user id>][message:<id>]`, `[voice]` on words said aloud, written down by machine (one may be misheard), then `[reply:<id>]` where it answers a message (read it by number), `[audio:<s>s]` the length of what was said, `[live]` where it was said in a live talk, `[after:<s>s]` the silence since his last part, `[more]` where he was speaking on or sounded unfinished, and `[time:<MM-DD HH:MM>]` (with seconds on a live part), then `: ` and the words. Tags after the message number stand only where they apply; time always.
+A message: `[chat:<room>][voice][user:<user id>][message:<id>]`, `[voice]` on words said aloud, written down by machine (one may be misheard), then `[reply:<id>]` where it answers a message (read it by number), `[audio:<s>s]` the length of what was said, `[live]` where it was said in a live talk, `[after:<s>s]` the silence since his last part, `[more]` where he was speaking on or sounded unfinished, `[other-language:unsure]` where a short live part may be written down in a wrong language, and `[time:<MM-DD HH:MM>]` (with seconds on a live part), then `: ` and the words. Tags after the message number stand only where they apply; time always.
 
 A system line: `[<tag>][room:<id>][again][time:<MM-DD HH:MM>]: <one English line>`. The tag names who tells it. `[room:<id>]` stands only for a room other than the owner's private chat. `[again]`: handed before, in an unended round; see what is done before repeating any effect. Times are UTC+9.
 

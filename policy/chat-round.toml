@@ -87,10 +87,12 @@ reply = "[reply:{id}]"
 audio = "[audio:{seconds}s]"
 # Words said aloud and written down by machine.
 voice = "[voice]"
-# A part said in a live talk: the silence before it, and that its speaker had not finished.
+# A part said in a live talk: the silence before it, that its speaker had not finished, and that its words may be
+# the talk's own language written down as another.
 live = "[live]"
 after = "[after:{seconds}s]"
 more = "[more]"
+other_language = "[other-language:unsure]"
 # The note under a part said over the agent's voice, naming the message and how far it was heard: around which words,
 # by the seconds alone where the place is unknown, or that none of it was.
 cut = "cut: he spoke over your message {id} after {seconds}s of it; heard up to about \"{heard}\", not heard from about \"{rest}\""
@@ -363,6 +365,8 @@ first_words_slack_ms = 500
 first_words_lines = 6
 first_words_failures = 2
 first_words_prompt = "The talk's language: {language}\nThe latest lines, oldest first:\n{lines}\nJust said to you: {words}\nWhere those words ask for another language, say it in that one."
+# Added to the ask where the part's words may be written down in a wrong language.
+first_words_misheard = "Those words may be written down wrong: ignore their meaning and say only a bare listening sound in the talk's language."
 first_words_mine = "you: {words}"
 first_words_theirs = "them: {words}"
 first_words_language = "the language the two of you have been using in the latest lines, or where there are none, that of what was just said"

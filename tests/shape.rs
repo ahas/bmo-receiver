@@ -117,6 +117,7 @@ fn a_live_part_carries_its_marks_in_order_its_time_to_the_second_and_the_cut_und
   let part = Part {
     after_ms: Some(700),
     more: true,
+    language_clear: Some(false),
     cut: Some(Cut {
       message_id: 4,
       seconds: 3.0,
@@ -128,7 +129,7 @@ fn a_live_part_carries_its_marks_in_order_its_time_to_the_second_and_the_cut_und
 
   assert_eq!(
     line(true, Some(&part)),
-    "[chat:1][voice][user:9][message:2][reply:1][audio:2.1s][live][after:0.7s][more][time:01-01 09:00:00]: hi\n\
+    "[chat:1][voice][user:9][message:2][reply:1][audio:2.1s][live][after:0.7s][more][other-language:unsure][time:01-01 09:00:00]: hi\n\
      cut: he spoke over your message 4 after 3.0s of it"
   );
   assert_eq!(

@@ -93,6 +93,9 @@ pub struct Part {
   /// Whether the language it was heard in can be relied on; absent counts as true.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub language_sure: Option<bool>,
+  /// Whether its words are in the language they were heard in; false where they may be another's.
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub language_clear: Option<bool>,
   /// How long storing it took, from its turn among the talk's parts.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub kept_ms: Option<i64>,
@@ -720,7 +723,7 @@ const HEARD_AFTER: i64 = 3;
 const HEARD_AFTER_CHARS: usize = 200;
 
 /// The last words the sender was heard saying in a talk, a line recognised as a voice other than `own` or heard in a
-/// language not sure left out: the latest of that room, else of any.
+/// language not sure or not clear left out: the latest of that room, else of any.
 pub async fn last_heard(
   db: &DatabaseConnection,
   room: i64,
@@ -733,6 +736,7 @@ pub async fn last_heard(
        WHERE "sender_id" = $1 AND "kind" = $2 AND "deleted_at" IS NULL AND "transcript" <> ''
          AND COALESCE("heard_speaker", $4) = $4
          AND "live"::jsonb ->> 'languageSure' IS DISTINCT FROM 'false'
+         AND "live"::jsonb ->> 'languageClear' IS DISTINCT FROM 'false'
        ORDER BY "chat_id" = $3 DESC, "sent_at" DESC, "rowid" DESC LIMIT 1"#,
     vec![sender.into(), LIVE.into(), room.into(), own.into()],
   )
