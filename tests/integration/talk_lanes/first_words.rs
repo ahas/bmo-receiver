@@ -116,6 +116,40 @@ async fn first_words_are_said_once_and_the_session_goes_on_from_them() {
 }
 
 #[tokio::test]
+async fn parts_handed_over_in_one_send_carry_each_their_first_words_in_order() {
+  let talk = asking(AMPLE).await;
+
+  // A working send that takes no push, so what is said meanwhile goes on together.
+  *talk.front.standing.agency.saying.lock().unwrap() = Some(Said::Refused);
+  talk.session.hold_next();
+  talk.part(1, "what is the time").await;
+  talk.reaches("what is the time").await;
+
+  talk.answered_with(words(WORDS));
+  talk.answered_with(words("The chart, then."));
+  talk.part(2, "where is the bench").await;
+
+  let first = talk.aloud(WORDS).await.expect("the first part's words");
+
+  // A line still unheard would be held by the next part, and nothing new is asked over held lines.
+  talk.sounded(first, 0, 0).await;
+  talk.part(3, "and the chart").await;
+
+  assert!(talk.aloud("The chart, then.").await.is_some(), "the second part's words");
+  talk.session.let_go();
+
+  let both = format!("\"{WORDS} The chart, then.\"");
+
+  until(&both, || talk.session.prompts().iter().any(|prompt| prompt.contains(&both))).await;
+  talk.rests().await;
+
+  let sent = talk.session.prompts();
+  let carried = sent.iter().find(|prompt| prompt.contains(&both)).unwrap();
+
+  assert!(carried.contains("where is the bench") && carried.contains("and the chart"), "{carried}");
+}
+
+#[tokio::test]
 async fn the_answer_after_the_first_words_is_timed_apart() {
   let talk = asking(AMPLE).await;
 
