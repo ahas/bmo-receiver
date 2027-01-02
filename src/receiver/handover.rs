@@ -14,10 +14,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bmo_chat_client::{
   AccountQuery, AccountsQuery, Admission, AvatarChange, Call, Callers, ChatReceiver, Deletion, ErrorCode,
-  FileItem, GatheredPatch, HandedMessage, HeldMessage, InboundChatContext, MessageLine, MessageOrigin,
-  OwnNode, PresenceChange, ReactionChange, ReadChange, ReceiverAccount, ReceiverRoom, RoomFacts, RoomMove,
-  RoomQuery, RoomsQuery, TypingMark, WireError, receiver_router,
+  FileItem, GatheredPatch, HandedMessage, HeldMessage, InboundChatContext, Judgement, MessageLine,
+  MessageOrigin, OwnNode, PresenceChange, ReactionChange, ReadChange, ReceiverAccount, ReceiverRoom,
+  RoomFacts, RoomMove, RoomQuery, RoomsQuery, TypingMark, WireError, receiver_router,
 };
+use receiver_ports::PortFailure;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -776,39 +777,44 @@ struct ChatCallers {
   receiver: Receiver,
 }
 
+impl ChatCallers {
+  // What the web unit says of the key's unit holding the relation on the object.
+  async fn asked(&self, key: &str, relation: &str, object: &str, acting_for: Option<&str>) -> Judgement {
+    match self.receiver.units().web.caller_verdict(key, relation, object, acting_for).await {
+      Ok(verdict) if verdict.caller.is_some() && verdict.holds => Judgement::Admitted,
+      Err(
+        PortFailure::Transport { .. }
+        | PortFailure::Unreachable { .. }
+        | PortFailure::Answered { status: 500.., .. },
+      ) => Judgement::Unanswered,
+      _ => Judgement::Refused,
+    }
+  }
+}
+
 #[async_trait]
 impl Callers for ChatCallers {
   async fn admits(&self, key: &str, call: &Call<'_>) -> bool {
+    self.judged(key, call).await == Judgement::Admitted
+  }
+
+  async fn judged(&self, key: &str, call: &Call<'_>) -> Judgement {
     if !self.receiver.platform_mode().judges() {
-      return false;
+      return Judgement::Refused;
     }
 
     let relation = crate::routes::keys::relation_of(call.method);
-    let web = &self.receiver.units().web;
-    let held = |verdict: Option<receiver_ports::web::Verdict>| {
-      verdict.is_some_and(|verdict| verdict.caller.is_some() && verdict.holds)
-    };
+    let chat = self.asked(key, relation, crate::routes::keys::CHAT, None).await;
 
-    if !held(web.caller_verdict(key, relation, crate::routes::keys::CHAT, None).await.ok()) {
-      return false;
-    }
+    match call.acting.map(|acting| acting.trim().parse::<i64>()) {
+      _ if chat != Judgement::Admitted => chat,
+      None => Judgement::Admitted,
+      Some(Ok(account)) => {
+        let person = crate::relations::person(account);
 
-    match call.acting {
-      None => true,
-      Some(acting) => match acting.trim().parse::<i64>() {
-        Ok(account) => held(
-          web
-            .caller_verdict(
-              key,
-              relation,
-              &crate::relations::person(account),
-              Some(&crate::relations::user(account)),
-            )
-            .await
-            .ok(),
-        ),
-        Err(_) => false,
-      },
+        self.asked(key, relation, &person, Some(&crate::relations::user(account))).await
+      }
+      Some(Err(_)) => Judgement::Refused,
     }
   }
 }

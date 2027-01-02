@@ -58,7 +58,7 @@ use axum::{
   Router,
   body::Bytes,
   extract::{DefaultBodyLimit, RawQuery, Request, State},
-  http::StatusCode,
+  http::{HeaderValue, StatusCode},
   middleware::{Next, from_fn, from_fn_with_state},
   response::{IntoResponse, Json, Response},
   routing::MethodRouter,
@@ -70,7 +70,7 @@ use serde_json::json;
 use tower::Layer;
 
 use receiver_codes::Refused;
-use receiver_ports::http::PortFailure;
+use receiver_ports::http::{KEY_TAKEN, PortFailure};
 
 use crate::Fault;
 use crate::receiver::Receiver;
@@ -145,13 +145,20 @@ struct Refusal {
   status: StatusCode,
   code: String,
   error: String,
+  /// Whether the unit's key itself holds too little for the call, so the answer does not say the key was taken.
+  of_key: bool,
 }
+
+/// Left on an answer that refuses the key for what it holds.
+#[derive(Clone, Copy)]
+struct KeyRefused;
 
 fn refused(status: StatusCode, code: &str, error: &str) -> Refusal {
   Refusal {
     status,
     code: code.to_owned(),
     error: error.to_owned(),
+    of_key: false,
   }
 }
 
@@ -205,7 +212,13 @@ impl IntoResponse for Refusal {
   fn into_response(self) -> Response {
     let body = Json(json!({ "code": self.code, "error": self.error }));
 
-    (self.status, body).into_response()
+    let mut answer = (self.status, body).into_response();
+
+    if self.of_key {
+      answer.extensions_mut().insert(KeyRefused);
+    }
+
+    answer
   }
 }
 
@@ -722,12 +735,21 @@ async fn authorized(State(served): State<Served>, mut request: Request, next: Ne
     let key = key.to_owned();
 
     return match keys::admit(&served.receiver, &key, &mut request).await {
-      Ok(()) => next.run(request).await,
+      Ok(()) => key_taken(next.run(request).await),
       Err(refusal) => refusal.into_response(),
     };
   }
 
   refused(StatusCode::UNAUTHORIZED, "unauthorized", "The bearer token is missing or wrong.").into_response()
+}
+
+// The answer to a call let in under a key, saying so unless it refuses the key after all.
+fn key_taken(mut answer: Response) -> Response {
+  if answer.extensions().get::<KeyRefused>().is_none() {
+    answer.headers_mut().insert(KEY_TAKEN, HeaderValue::from_static("1"));
+  }
+
+  answer
 }
 
 async fn no_route(request: Request) -> Answered {

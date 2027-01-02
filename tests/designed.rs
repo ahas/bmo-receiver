@@ -249,7 +249,9 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
   }
 
   // The chat services' routes are judged on an object of their own.
-  assert!(held("?", CHAT, relation_of(&Method::GET)), "an attached service reads a chat account");
+  for (method, path) in [(Method::GET, "/chat/accounts"), (Method::PUT, "/chat/rooms/7/messages/21")] {
+    assert!(held("?", CHAT, relation_of(&method)), "an attached service: {method} {path} on {CHAT}");
+  }
 }
 
 // One line missing stops every attached service that asks for it at once.

@@ -45,12 +45,14 @@ How permissions are judged is no setting of this file: the platform mode is read
 `env/platform-mode` under the data root it names (`docs/receiver.md`, 「Who may do what」).
 
 The receiver's own key is the file `env/identity/receiver.token` of the data root, made by the `identity` deploy step.
-Every unit is called under that key as the bearer. A unit that answers 401 or 403 to the key is asked the same
+Every unit is called under that key as the bearer. A unit that answers 401, or 403 without `Key-Taken`, to the key
+(a chat service: 401, or 403 with the code `forbidden` or none that reads) is asked the same
 request once more under the token the file gives it
 (a unit still on a release that knows only that token); its answer to that stands, and a third try is never made. A
 unit whose file gives no token is asked once. A key that cannot be read leaves the call with no credential. The one
 retry is made in the shared request layer of `receiver-ports` and, for a chat service, in the road's client wrapper,
-so every call, an event stream's connect and a one-shot send among them, has it.
+so every call, an event stream's connect and a one-shot send among them, has it. Each call shape made again, for a
+chat service each client method, is said once a process, with no credential, query or number in the line.
 Its `relations.toml` is declared to the web unit as the service starts (`docs/receiver.md`, 「Who may call the
 receiver」).
 

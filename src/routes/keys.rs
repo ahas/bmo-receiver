@@ -140,7 +140,10 @@ fn named(headers: &HeaderMap, query: Option<&str>) -> Option<i64> {
 }
 
 fn forbidden(why: &str) -> Refusal {
-  refused(StatusCode::FORBIDDEN, "forbidden", why)
+  Refusal {
+    of_key: true,
+    ..refused(StatusCode::FORBIDDEN, "forbidden", why)
+  }
 }
 
 fn unjudged() -> Refusal {

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use bmo_chain::{Chain, Resolution, Subject};
+use bmo_chain::{Chain, Resolution, Subject, Unchecked};
 pub use bmo_chain::{Designed, Refused as Declined, Verdict, identity_key, read_designed};
 use bmo_chat_client::ChatMessengerAccount;
 use futures_util::future::BoxFuture;
@@ -519,12 +519,14 @@ impl Web for HttpWeb {
     Box::pin(async move {
       self.caller.token_given()?;
 
-      self.chain.check_caller(key, relation, object, acting_for).await.map_err(|why| {
-        PortFailure::Transport {
-          url: "callers/check".to_owned(),
-          why,
-        }
-      })
+      let url = "callers/check".to_owned();
+
+      self.chain.check_caller_when_answered(key, relation, object, acting_for).await.map_err(
+        |why| match why {
+          Unchecked::Unanswered(why) => PortFailure::Transport { url, why },
+          Unchecked::Refused(why) => PortFailure::Undecodable { url, why },
+        },
+      )
     })
   }
 

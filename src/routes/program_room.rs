@@ -52,11 +52,14 @@ fn links(receiver: &Receiver, credential: Credential) -> Result<(), Refusal> {
 
   match held {
     true => Ok(()),
-    false => Err(refused(
-      StatusCode::FORBIDDEN,
-      "forbidden",
-      "A room is linked under the key of a unit that holds the relation on links.",
-    )),
+    false => Err(Refusal {
+      of_key: true,
+      ..refused(
+        StatusCode::FORBIDDEN,
+        "forbidden",
+        "A room is linked under the key of a unit that holds the relation on links.",
+      )
+    }),
   }
 }
 

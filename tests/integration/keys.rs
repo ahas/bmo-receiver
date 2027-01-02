@@ -491,3 +491,67 @@ async fn each_callers_declared_lines_let_its_calls_in_under_its_key_alone() {
     }
   }
 }
+
+// Whether the answer to a call under a bearer says its key was taken, beside its status.
+async fn taken(routes: &Router, bearer: &str, method: &str, path: &str) -> (StatusCode, bool) {
+  let request = Request::builder()
+    .method(method)
+    .uri(path)
+    .header("authorization", format!("Bearer {bearer}"))
+    .header("content-type", "application/json")
+    .body(Body::from("{}"))
+    .unwrap();
+  let answer = routes.clone().oneshot(request).await.unwrap();
+
+  (answer.status(), answer.headers().contains_key("Key-Taken"))
+}
+
+#[tokio::test]
+async fn a_refusal_of_what_the_person_may_do_says_the_key_was_taken_and_a_refusal_of_the_key_does_not() {
+  let (scratch, front) = bench().await;
+  let web = &front.standing.web;
+  let path = format!("/rooms/{ROOM}/title?by={PERSON}");
+
+  web.granting(UNIT, "editor", "receiver/room:*");
+
+  assert_eq!(
+    taken(&front.routes, KEY, "PUT", &path).await,
+    (StatusCode::FORBIDDEN, false),
+    "the unit acts for no one"
+  );
+  assert_eq!(
+    taken(&front.routes, KEY, "POST", "/instructions").await,
+    (StatusCode::FORBIDDEN, false),
+    "the unit holds no relation for the call"
+  );
+
+  web.granting(UNIT, "act_for", "receiver/user:*");
+  web.relating(relations::tuple(relations::user(PERSON), relations::OWNER, relations::person(PERSON)));
+
+  scratch
+    .run(
+      r#"INSERT INTO "private_rooms" ("chat_id", "account", "written_at") VALUES ($1, 777, 1)"#,
+      vec![ROOM.into()],
+    )
+    .await;
+
+  assert_eq!(
+    taken(&front.routes, KEY, "PUT", &path).await,
+    (StatusCode::FORBIDDEN, true),
+    "the room is another account's: the key stands"
+  );
+  assert!(!taken(&front.routes, RECEIVER_TOKEN, "PUT", &path).await.1);
+}
+
+#[tokio::test]
+async fn a_chat_service_s_key_is_answered_503_while_the_account_service_does_not_answer() {
+  let (_scratch, front) = bench().await;
+  let routes = front.handover_routes();
+
+  front.standing.web.granting(UNIT, "viewer", "receiver/chat:*");
+  front.standing.web.going_down();
+
+  let (status, body) = under(&routes, KEY, "GET", "/chat/rooms", &[]).await;
+
+  assert_eq!((status, code(&body)), (StatusCode::SERVICE_UNAVAILABLE, "not-ready"), "{body}");
+}

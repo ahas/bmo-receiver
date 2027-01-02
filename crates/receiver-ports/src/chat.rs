@@ -7,18 +7,17 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bmo_chat_client::{
   AccountRoomsQuery, AttachedQuery, AvatarsQuery, ChatAttached, ChatAvatar, ChatAvatarKind, ChatContact,
   ChatDeclaration, ChatHealth, ChatMediaRequest, ChatMembers, ChatPatience, ChatPicture,
-  ChatProviderClient, ChatSendRequest, ChatSent, ChatStartRequest, ClientFailure, ContactsQuery,
+  ChatProviderClient, ChatSendRequest, ChatSent, ChatStartRequest, ClientFailure, ContactsQuery, ErrorCode,
   MessageFile, Page, PeopleQuery, ProviderRoom, RealClock,
 };
 use futures_util::future::BoxFuture;
 
-use crate::http::Peer;
+use crate::http::{OLD_TOKEN_LINES, Peer};
 
 /// What a call on a chat service comes back with.
 pub type ChatAnswer<T> = Result<T, ClientFailure>;
@@ -166,32 +165,34 @@ impl Chat for ChatProviderClient {
   }
 }
 
-/// One chat service called under the receiver's key, and once more under its old token where it refuses the key
-/// with 401 or 403. The chat client holds one token for its calls, so the second try goes through a client of its
-/// own; a request is built anew for each, a file a send carries read from the disk again.
+/// One chat service called under the receiver's key, and once more under its old token where it refuses the key:
+/// 401, or a 403 whose code says no more than `forbidden` or does not read, since the chat client shows no header.
+/// The client holds one token for its calls, so the second try goes through a client of its own; a request is
+/// built anew for each, a file a send carries read from the disk again.
 struct Retried {
   base: String,
   key: Arc<dyn Chat>,
   old: Arc<dyn Chat>,
-  told: AtomicBool,
 }
 
 impl Retried {
-  // The refusal of a credential, which the old token is tried for.
-  fn refused(failure: &ClientFailure) -> bool {
-    matches!(
-      failure,
+  // The status the service refused the credential with, which the old token is tried for.
+  fn refused(failure: &ClientFailure) -> Option<u16> {
+    match failure {
+      ClientFailure::Answered { status: 401, .. } => Some(401),
       ClientFailure::Answered {
-        status: 401 | 403,
+        status: 403,
+        answer,
         ..
-      }
-    )
+      } => answer.as_ref().is_none_or(|answer| answer.code == ErrorCode::Forbidden).then_some(403),
+      _ => None,
+    }
   }
 
-  // The retry told of, once for the service.
-  fn tell(&self) {
-    if !self.told.swap(true, Ordering::Relaxed) {
-      eprintln!("bmo-receiver: {} refused the key, retried under the old token", self.base);
+  // The retry told of, once for each call of the service.
+  fn tell(&self, call: &str, status: u16) {
+    if let Some(line) = OLD_TOKEN_LINES.line(&self.base, call, status) {
+      eprintln!("bmo-receiver: {line}");
     }
   }
 }
@@ -199,22 +200,16 @@ impl Retried {
 // A call made through the client under the key, and where the service refuses that, once through the client under
 // the old token; the second answer stands.
 macro_rules! retried {
-  ($this:ident, $chat:ident => $call:expr) => {
+  ($this:ident, $method:ident($($argument:ident),*)) => {
     Box::pin(async move {
-      let first = {
-        let $chat = &$this.key;
-        $call
-      }
-      .await;
+      let first = $this.key.$method($($argument),*).await;
 
-      match first {
-        Err(ref failure) if Retried::refused(failure) => {
-          $this.tell();
-
-          let $chat = &$this.old;
-          $call.await
+      match first.as_ref().err().and_then(Retried::refused) {
+        Some(status) => {
+          $this.tell(stringify!($method), status);
+          $this.old.$method($($argument),*).await
         }
-        answer => answer,
+        None => first,
       }
     })
   };
@@ -222,69 +217,69 @@ macro_rules! retried {
 
 impl Chat for Retried {
   fn declaration(&self) -> BoxFuture<'_, ChatAnswer<ChatDeclaration>> {
-    retried!(self, chat => chat.declaration())
+    retried!(self, declaration())
   }
 
   fn health(&self) -> BoxFuture<'_, ChatAnswer<ChatHealth>> {
-    retried!(self, chat => chat.health())
+    retried!(self, health())
   }
 
   fn send<'a>(&'a self, request: &'a ChatSendRequest) -> BoxFuture<'a, ChatAnswer<ChatSent>> {
-    retried!(self, chat => chat.send(request))
+    retried!(self, send(request))
   }
 
   fn message_files<'a>(
     &'a self,
     request: &'a ChatMediaRequest,
   ) -> BoxFuture<'a, ChatAnswer<Page<MessageFile>>> {
-    retried!(self, chat => chat.message_files(request))
+    retried!(self, message_files(request))
   }
 
   fn room(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ProviderRoom>> {
-    retried!(self, chat => chat.room(chat_id))
+    retried!(self, room(chat_id))
   }
 
   fn account_rooms<'a>(
     &'a self,
     query: &'a AccountRoomsQuery,
   ) -> BoxFuture<'a, ChatAnswer<Page<ProviderRoom>>> {
-    retried!(self, chat => chat.account_rooms(query))
+    retried!(self, account_rooms(query))
   }
 
   fn contacts<'a>(&'a self, query: &'a ContactsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
-    retried!(self, chat => chat.contacts(query))
+    retried!(self, contacts(query))
   }
 
   fn people<'a>(&'a self, query: &'a PeopleQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatContact>>> {
-    retried!(self, chat => chat.people(query))
+    retried!(self, people(query))
   }
 
   fn members(&self, chat_id: i64) -> BoxFuture<'_, ChatAnswer<ChatMembers>> {
-    retried!(self, chat => chat.members(chat_id))
+    retried!(self, members(chat_id))
   }
 
   fn start_chat<'a>(&'a self, start: &'a ChatStartRequest) -> BoxFuture<'a, ChatAnswer<ProviderRoom>> {
-    retried!(self, chat => chat.start_chat(start))
+    retried!(self, start_chat(start))
   }
 
   fn attached_person<'a>(&'a self, query: &'a AttachedQuery) -> BoxFuture<'a, ChatAnswer<ChatAttached>> {
-    retried!(self, chat => chat.attached_person(query))
+    retried!(self, attached_person(query))
   }
 
   fn accounts_changed(&self) -> BoxFuture<'_, ChatAnswer<()>> {
-    retried!(self, chat => chat.accounts_changed())
+    retried!(self, accounts_changed())
   }
 
   fn private_room(&self, person: i64) -> BoxFuture<'_, ChatAnswer<Option<i64>>> {
-    retried!(self, chat => chat.private_room(person))
+    retried!(self, private_room(person))
   }
 
   fn avatars<'a>(&'a self, query: &'a AvatarsQuery) -> BoxFuture<'a, ChatAnswer<Page<ChatAvatar>>> {
-    retried!(self, chat => chat.avatars(query))
+    retried!(self, avatars(query))
   }
 
   fn avatar(&self, kind: ChatAvatarKind, id: i64) -> BoxFuture<'_, ChatAnswer<Option<ChatPicture>>> {
-    retried!(self, chat => chat.avatar(kind, id))
+    retried!(self, avatar(kind, id))
   }
 }
 
@@ -325,7 +320,6 @@ impl ChatServices {
               base: peer.base.clone(),
               key: client(&peer.token),
               old: client(old),
-              told: AtomicBool::new(false),
             }),
             None => client(&peer.token),
           };

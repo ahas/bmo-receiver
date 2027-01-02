@@ -487,8 +487,9 @@ same judgement of what a try came to.
   holding that. Linking a room to another's program takes `receiver/program-room:*`,
   held by a key alone where permissions are judged: the console relay's credential and the receiver's token are
   refused it. A key the service does not know or does not hold the relation for is
-  refused 403 `forbidden`, a service that does not answer 503 `not-ready`; in standalone mode a key is no
-  credential and the call is 401.
+  refused 403 `forbidden`, a service that does not answer, asked again for at most ten seconds, 503 `not-ready`;
+  in standalone mode a key is no credential and the call is 401. Every answer to a call let in under a key carries
+  `Key-Taken`, except a refusal of what the key's unit holds.
 - **A call that names the account it acts for** (`Owner-Key`, `account` or `by`) is also asked whether the unit holds
   `act_for` on `receiver/user:<account>` and the account holds the relation on `receiver/person:<account>`, which it
   owns. A write that names no account, under a key, acts as the unit, which must hold `editor` on the room;
@@ -496,8 +497,8 @@ same judgement of what a try came to.
 - **The chat services' receiving-side routes** admit a key by the same asking, `receiver/chat:*`; the keeper's ping
   admits a key in the bearer or the query beside the receiver's token.
 - **The units the receiver calls** are called under its key as the bearer. A
-  unit that refuses the key with 401 or 403 is called once more under its token (`docs/boundary-api.md`,
-  「Configuration」); neither credential is shown or logged.
+  unit that refuses the key is called once more under its token (`docs/boundary-api.md`, 「Configuration」); neither
+  credential is shown or logged.
 
 ## Who governs a room
 

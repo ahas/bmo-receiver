@@ -37,6 +37,8 @@ struct Seen {
 struct Rule {
   accepts: BTreeSet<String>,
   refuses_with: StatusCode,
+  // Whether a refusal says the key was taken, as a unit's does that refuses what was asked.
+  taken: bool,
   seen: Mutex<Vec<Seen>>,
 }
 
@@ -68,8 +70,16 @@ async fn take(
   });
 
   if !bearer.is_some_and(|bearer| rule.accepts.contains(&bearer)) {
-    return (rule.refuses_with, axum::Json(json!({ "code": "unauthorized", "error": "no" })))
-      .into_response();
+    let code = if rule.refuses_with == StatusCode::FORBIDDEN { "forbidden" } else { "unauthorized" };
+    let code = if rule.taken { "speaker-not-allowed" } else { code };
+    let mut refusal =
+      (rule.refuses_with, axum::Json(json!({ "code": code, "error": "no" }))).into_response();
+
+    if rule.taken {
+      refusal.headers_mut().insert("Key-Taken", header::HeaderValue::from_static("1"));
+    }
+
+    return refusal;
   }
 
   let answer = match route.as_str() {
@@ -82,9 +92,14 @@ async fn take(
 
 impl Unit {
   async fn taking(accepts: &[&str], refuses_with: u16) -> Self {
+    Self::refusing(accepts, refuses_with, false).await
+  }
+
+  async fn refusing(accepts: &[&str], refuses_with: u16, taken: bool) -> Self {
     let rule = Arc::new(Rule {
       accepts: accepts.iter().map(|token| (*token).to_owned()).collect(),
       refuses_with: StatusCode::from_u16(refuses_with).unwrap(),
+      taken,
       seen: Mutex::default(),
     });
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -285,4 +300,25 @@ async fn neither_credential_is_shown_by_a_peer_a_caller_or_a_failure() {
 
   assert!(matches!(failure, PortFailure::Answered { status: 401, .. }));
   assert!(!shown.contains(KEY) && !shown.contains(OLD), "{shown}");
+}
+
+#[tokio::test]
+async fn a_403_that_says_the_key_was_taken_or_refuses_what_was_asked_is_not_retried() {
+  let unit = Unit::refusing(&[OLD], 403, true).await;
+  let failure = Caller::new(&unit.under_key(Some(OLD)))
+    .post::<Done>(&["ping"], &Nothing {})
+    .await
+    .unwrap_err();
+
+  assert_eq!(failure.status(), Some(403));
+  assert_eq!(unit.bearers(), bearers(&[KEY]));
+
+  let chat = Unit::refusing(&[OLD], 403, true).await;
+  let chats = ChatServices::from_peers(
+    &BTreeMap::from([("road-a".to_owned(), chat.under_key(Some(OLD)))]),
+    &std::env::temp_dir(),
+  );
+
+  assert!(chats.road("road-a").unwrap().health().await.is_err());
+  assert_eq!(chat.bearers(), bearers(&[KEY]));
 }

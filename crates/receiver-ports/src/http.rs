@@ -6,14 +6,18 @@
 use std::fmt;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+pub use bmo_chain::KEY_TAKEN;
+use bmo_chain::{OldTokenLines, call_shape, refuses_key};
 use futures_util::future::BoxFuture;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::{Client, Method, Url};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+/// The lines telling which calls were made again under an old token, each told once a process.
+pub(crate) static OLD_TOKEN_LINES: OldTokenLines = OldTokenLines::new();
 
 /// How long a connection stays silent before the first keep-alive probe asks whether its peer is still there.
 const KEEP_ALIVE: Duration = Duration::from_secs(30);
@@ -182,8 +186,6 @@ pub struct Caller {
   token: String,
   /// The old token a call refused under `token` is made again under, once.
   old_token: Option<String>,
-  /// Whether the retry has been told of already, which is done once for the unit.
-  told: Arc<AtomicBool>,
   /// The key the call names itself by beside the token, where the unit it calls asks who calls it.
   key: Option<String>,
   patience: Patience,
@@ -201,13 +203,6 @@ impl fmt::Debug for Caller {
       .field("patience", &self.patience)
       .finish_non_exhaustive()
   }
-}
-
-/// Whether an answer refuses the credential it came under, which a call made under a key is made once more under
-/// the unit's old token for.
-#[must_use]
-pub fn refuses_credential(status: reqwest::StatusCode) -> bool {
-  status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN
 }
 
 /// The header a call names the key of the unit making it in, which the web unit reads beside its bearer.
@@ -252,7 +247,6 @@ impl Caller {
       base: peer.base.clone(),
       token: peer.token.clone(),
       old_token: peer.second_token().map(str::to_owned),
-      told: Arc::default(),
       key: None,
       patience: Patience::default(),
       client,
@@ -462,7 +456,7 @@ impl Caller {
     let url = self.url(segments)?;
     let shown = url.to_string();
     let answer = self
-      .credentialed(&shown, false, |token| {
+      .credentialed(&Method::POST, &url, false, |token| {
         let mut request = self.request(Method::POST, &url, token).query(query);
 
         for (name, value) in headers {
@@ -537,7 +531,7 @@ impl Caller {
       }
     };
     let repeatable = [Method::GET, Method::HEAD, Method::PUT, Method::DELETE].contains(&method);
-    let answer = self.credentialed(&shown, repeatable, request).await?;
+    let answer = self.credentialed(&method, &url, repeatable, request).await?;
 
     Ok((shown, answer))
   }
@@ -557,23 +551,29 @@ impl Caller {
     request
   }
 
-  // The request offered under the unit's token, and once more under its old token where the unit refuses the first.
+  // The request offered under the unit's token, and once more under its old token where the unit refuses the key:
+  // 401, or a 403 that does not say the key was taken.
   async fn credentialed(
     &self,
-    shown: &str,
+    method: &Method,
+    url: &Url,
     repeatable: bool,
     request: impl Fn(&str) -> reqwest::RequestBuilder,
   ) -> Answer<reqwest::Response> {
+    let shown = url.as_str();
     let answer = self.offered(shown, repeatable, || request(&self.token)).await?;
+    let status = answer.status().as_u16();
 
     // A unit that has not taken keys yet refuses the key, and answers the token it knew: the same request is
     // made once more under that token, and its answer, whatever it is, stands.
-    let Some(old) = self.old_token.as_deref().filter(|_| refuses_credential(answer.status())) else {
+    let refused = refuses_key(status, answer.headers().contains_key(KEY_TAKEN));
+    let Some(old) = self.old_token.as_deref().filter(|_| refused) else {
       return Ok(answer);
     };
+    let call = call_shape(method.as_str(), url.path());
 
-    if !self.told.swap(true, Ordering::Relaxed) {
-      eprintln!("bmo-receiver: {} refused the key, retried under the old token", self.base);
+    if let Some(line) = OLD_TOKEN_LINES.line(&self.base, &call, status) {
+      eprintln!("bmo-receiver: {line}");
     }
 
     self.offered(shown, repeatable, || request(old)).await
