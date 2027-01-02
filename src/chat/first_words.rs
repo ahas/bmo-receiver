@@ -1,6 +1,6 @@
-//! The first words of a talk's answer (docs/messages.md, 「The live talk」): as a part ends, one sentence is asked
-//! of a program beside the talk's session and said aloud at once, and the session goes on from it. An ask that
-//! brings nothing in time leaves the part answered as it is without one.
+//! The first words of a talk's answer (docs/messages.md, 「The live talk」): as a part ends, a listener's reaction
+//! of a few words is asked of a program beside the talk's session and said aloud at once, ahead of the session's
+//! answer. An ask that brings nothing in time leaves the part answered as it is without one.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -292,7 +292,9 @@ async fn attempt(
     });
   };
 
-  if words.trim_matches(|one: char| !one.is_alphanumeric()).eq_ignore_ascii_case(NONE) {
+  let said = words.trim_matches(|one: char| !one.is_alphanumeric());
+
+  if said.is_empty() || said.eq_ignore_ascii_case(NONE) {
     return Err(Why::None);
   }
 

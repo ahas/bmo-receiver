@@ -309,14 +309,16 @@ async fn two_asks_in_a_row_that_failed_end_the_asking_for_the_talk() {
 
 #[tokio::test]
 async fn a_program_with_nothing_to_say_leaves_the_part_to_its_session() {
-  let talk = asking(AMPLE).await;
+  for nothing in ["None.", "..."] {
+    let talk = asking(AMPLE).await;
 
-  talk.answered_with(words("None."));
-  talk.part(1, "where is the bench").await;
-  talk.reaches(&CHAT_ROUND.live_lane.answer_first).await;
-  talk.rests().await;
+    talk.answered_with(words(nothing));
+    talk.part(1, "where is the bench").await;
+    talk.reaches(&CHAT_ROUND.live_lane.answer_first).await;
+    talk.rests().await;
 
-  assert_eq!(talk.agent_lines().await, 0);
+    assert_eq!(talk.agent_lines().await, 0, "{nothing}");
+  }
 }
 
 #[tokio::test]
