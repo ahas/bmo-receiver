@@ -513,9 +513,9 @@ impl Conversations {
     (asked, carried)
   }
 
-  // A round of the room answered, holding words of the room where `words`: a talk's session is told of the talk,
-  // and the talk can answer again.
-  async fn talk_answered(&self, chat_id: i64, words: bool) {
+  // A round of the room answered with `text`, holding words of the room where `words`: a talk's session is told of
+  // the talk, the talk can answer again, and a language the text names is the talk's.
+  async fn talk_answered(&self, chat_id: i64, words: bool, text: &str) {
     let receiver = self.receiver();
 
     if self.live_room().is_some() {
@@ -525,7 +525,11 @@ impl Conversations {
 
     if self.answers_talk(chat_id) {
       receiver.talk_lanes().answered(chat_id, self.agent(), words);
-      crate::chat::talk_lane::told_unable(&receiver, chat_id);
+      talk_lane::told_unable(&receiver, chat_id);
+
+      if let Some(code) = talk_pause::language_named(text) {
+        talk_lane::speaks(&receiver, chat_id, self.agent(), code).await;
+      }
     }
   }
 
@@ -633,13 +637,9 @@ impl Conversations {
 
     let reply = asked?;
 
-    self.talk_answered(chat_id, !record.took.is_empty() || !pushed.is_empty()).await;
-
-    if self.answers_talk(chat_id)
-      && let Some(code) = talk_pause::language_named(&reply.text)
-    {
-      talk_lane::speaks(&receiver, chat_id, self.agent(), code).await;
-    }
+    self
+      .talk_answered(chat_id, !record.took.is_empty() || !pushed.is_empty(), &reply.text)
+      .await;
 
     // The session answered what the round took, whether or not it was ever seen to take it.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
