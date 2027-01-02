@@ -977,7 +977,7 @@ async fn the_words_of_a_round_that_failed_wait_unread_and_are_the_next_rounds_ne
   })
   .await;
 
-  assert!(round.sent().is_empty(), "nothing was answered");
+  assert_eq!(unmade_lines(&round), ["answer-failed"], "the room is told no answer was made");
   assert_ne!(read_mark(&round).await, ["1".to_owned()], "the words the round took stay unread");
 
   // Whatever opens the room's next round, the words are its new messages.
@@ -1039,7 +1039,7 @@ async fn the_lane_opens_the_next_round_itself_when_no_row_would_open_the_waiting
   until("the order's last round", || round.runner.idle() && !round.session.working()).await;
 
   assert_eq!(read_mark(&round).await, ["1".to_owned()], "the first word went read with its limit");
-  assert!(round.sent().is_empty(), "nothing was answered yet");
+  assert_eq!(unmade_lines(&round).len(), round.sent().len(), "nothing was answered yet");
 
   // The order stands let go, so no row would open the waiting word's round: the lane opens it itself, and the
   // word is answered.
