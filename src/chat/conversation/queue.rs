@@ -381,6 +381,17 @@ impl Conversations {
     }
   }
 
+  fn publish_started(&self, chat_id: i64, reading: Option<i64>, messages: usize, instructions: usize) {
+    let detail = if instructions > 0 {
+      format!("{messages} message(s), {instructions} instruction(s)")
+    } else {
+      format!("{messages} message(s)")
+    };
+
+    self
+      .publish(json!({ "type": "run-started", "chatId": chat_id, "messageId": reading, "detail": detail }));
+  }
+
   /// The lane's own opening of a room's next round (docs/messages.md, 「Read marker」): words a counted failure
   /// gave back with no row of the agent waiting in the room would else stand unread until a new word or a
   /// restart. The wait stands once for a room; the words' own failure count still caps the tries.
@@ -717,16 +728,7 @@ impl Conversations {
 
     self.state().pictured.insert(chat_id, pictured);
 
-    self.publish(json!({
-      "type": "run-started",
-      "chatId": chat_id,
-      "messageId": reading,
-      "detail": if instructions > 0 {
-        format!("{messages} message(s), {instructions} instruction(s)")
-      } else {
-        format!("{messages} message(s)")
-      },
-    }));
+    self.publish_started(chat_id, reading, messages, instructions);
 
     // The room that called the round is shown it thinking until it says something.
     let _unsaid =
