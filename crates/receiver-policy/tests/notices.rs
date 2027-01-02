@@ -86,6 +86,18 @@ const EXEMPT: &[Exempt] = &[
     why: "a turn's thinking is lessened only at the end of its own words",
   },
   Exempt {
+    file: "chat-round.toml",
+    keys: &["live_lane.first_said"],
+    rules: &[Long, Sentences],
+    why: "told once a turn beside the words already heard, where leaving them at that has to be the usual case",
+  },
+  Exempt {
+    file: "chat-round.toml",
+    keys: &["live_lane.first_words_prompt"],
+    rules: &[Sentences, Lines],
+    why: "the whole of what a program of its own is asked, one fact a line",
+  },
+  Exempt {
     file: "spoken-words.toml",
     keys: &["instruction"],
     rules: &[Long, Sentences, Lines],
