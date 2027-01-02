@@ -233,6 +233,8 @@ fn every_call_a_unit_makes_is_held_by_a_line_of_its_own() {
     ("cli", Method::GET, "/rooms/7/registration"),
     ("cli", Method::POST, "/rooms/7/file-fills"),
     ("cli", Method::POST, "/handovers/agent-a"),
+    ("agency", Method::POST, "/supervisors"),
+    ("agency", Method::GET, "/supervisors/agent-a/rooms"),
     ("?", Method::GET, "/acting-ground"),
     ("gate", Method::GET, "/events"),
     ("gate", Method::GET, "/rooms/7/audience"),

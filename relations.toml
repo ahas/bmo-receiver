@@ -127,9 +127,9 @@ why = "An agent's tools act for the account its send's agent acts as, named by O
 
 [[relation]]
 subject = "service:agency"
-relation = "viewer"
+relation = "editor"
 object = "receiver/supervisor:*"
-why = "An agent's rooms tool lists the rooms of a supervisor."
+why = "The agency names a room's supervisor as one is added, and an agent's rooms tool lists the rooms of one."
 
 # Units that queue instructions into rooms.
 [[relation]]
