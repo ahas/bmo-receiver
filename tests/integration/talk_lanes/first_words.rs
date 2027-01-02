@@ -65,6 +65,21 @@ impl Talking {
     asks.into_iter().filter(|(_, ask)| ask.within_ms > 0).collect()
   }
 
+  // The line is written after the part's post is answered.
+  async fn comes_aloud(&self, words: &str) -> i64 {
+    let came = async {
+      loop {
+        if let Some(line) = self.aloud(words).await {
+          return line;
+        }
+
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+    };
+
+    tokio::time::timeout(Duration::from_secs(20), came).await.expect(words)
+  }
+
   async fn agent_lines(&self) -> i64 {
     let counted = Statement::from_sql_and_values(
       DbBackend::Postgres,
@@ -129,13 +144,13 @@ async fn parts_handed_over_in_one_send_carry_each_their_first_words_in_order() {
   talk.answered_with(words("The chart, then."));
   talk.part(2, "where is the bench").await;
 
-  let first = talk.aloud(WORDS).await.expect("the first part's words");
+  let first = talk.comes_aloud(WORDS).await;
 
   // A line still unheard would be held by the next part, and nothing new is asked over held lines.
   talk.sounded(first, 0, 0).await;
   talk.part(3, "and the chart").await;
 
-  assert!(talk.aloud("The chart, then.").await.is_some(), "the second part's words");
+  talk.comes_aloud("The chart, then.").await;
   talk.session.let_go();
 
   let both = format!("\"{WORDS} The chart, then.\"");
