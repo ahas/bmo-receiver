@@ -15,12 +15,13 @@ use bmo_receiver::chat::handoff::Asking;
 use bmo_receiver::chat::instructions::{Queued, queue};
 use bmo_receiver::chat::runner::Runner;
 use bmo_receiver::data_root::DataRoot;
+use bmo_receiver::receiver::Context;
 use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::{Rest, RestKind};
 use sea_orm::{ConnectionTrait, TransactionTrait};
 
 use crate::integration::common::Scratch;
-use crate::integration::common::helpers::{timings, until};
+use crate::integration::common::helpers::{owner_said, owners_room, timings, until};
 use crate::integration::common::served_agency::ServedAgency;
 use crate::integration::common::session::{StandInSession, agent_says};
 use crate::integration::common::units::{
@@ -511,6 +512,33 @@ async fn a_send_the_restarted_agency_lost_fails_the_round_uncounted_and_gives_it
   );
 
   cut.names_ending("The session holds no run to read.").await;
+}
+
+#[tokio::test]
+async fn a_persons_words_cut_with_their_round_are_not_told_of_as_an_answer_unmade() {
+  let cut = Cut::stood().await;
+
+  cut
+    .standing
+    .receiver
+    .message(&owner_said(1, "the first words"), &Context::default(), owners_room())
+    .await
+    .unwrap();
+  until("the send taken", || cut.served.runs() == [1]).await;
+
+  cut.served.stop().await;
+  cut.served.forget();
+  cut.served.restart().await;
+  until("the round's end", || !cut.runner.of(AGENT).is_active(OWNER) && cut.runner.idle()).await;
+
+  assert!(
+    cut
+      .sent()
+      .iter()
+      .all(|sent| !sent.contains("answer-failed") && !sent.contains("answer-given-up")),
+    "a cut round is not a failure to tell of: {:?}",
+    cut.sent()
+  );
 }
 
 #[tokio::test]
