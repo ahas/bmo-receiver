@@ -344,7 +344,8 @@ fn asking(prompt: String, within: Duration) -> FirstWordsAsk {
   }
 }
 
-// What the ask says of the part: the language, the room's latest lines and its words; none for a part not made out.
+// What the ask says of the part: the language to say it in, the room's latest lines and its words; none for a
+// part not made out.
 async fn prompt(receiver: &Receiver, talk: &live::Talk, part: i64) -> Result<Option<String>, Fault> {
   let lane = &CHAT_ROUND.live_lane;
   let db = receiver.db();
@@ -395,7 +396,7 @@ async fn prompt(receiver: &Receiver, talk: &live::Talk, part: i64) -> Result<Opt
   let voice = output_language::of(receiver, &talk.supervisor).await.voice;
   let language = voice
     .map(|held| held.code().to_owned())
-    .or_else(|| talk.floor.language())
+    .or_else(|| receiver.talk_lanes().language(talk.room, &talk.supervisor))
     .unwrap_or_else(|| lane.first_words_language.clone());
 
   Ok(Some(fill_marks(

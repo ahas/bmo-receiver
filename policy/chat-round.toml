@@ -350,7 +350,7 @@ opened_by = "[chat:{chat}][user:{user}] opened this talk and speaks in it."
 # What a talk's end waits on the round working in its lane before it goes on anyway.
 round_wait_ms = 600000
 tag = "live-talk"
-opening = "[live-talk] A live talk has opened in this room. Where words of his follow, answer them once; where none do, say nothing now: answer with the one word ready and wait for what he says."
+opening = "[live-talk] A live talk has opened in this room. Where words of his follow, answer them once; where none do, say nothing now. Either way end what you write with one line `language: <code>`, the code of the language to speak with him: one settled for him first, else the one you usually use together. Then wait for what he says."
 # Under the turn line, where words came while the talk's session could not answer.
 missed = "[live-talk] These came while you could not answer: answer them once, for how things stand now."
 rested = "[live-talk] He has stopped and stayed quiet since message {message}, so what he said there is all of it."
@@ -365,9 +365,9 @@ first_words_failures = 2
 first_words_prompt = "Say it in: {language}\nThe latest lines, oldest first:\n{lines}\nJust said to you: {words}"
 first_words_mine = "you: {words}"
 first_words_theirs = "them: {words}"
-first_words_language = "the language of what was just said"
+first_words_language = "the one the two of you have been using in the latest lines"
 first_words_warm = "Nothing has been said to you yet: answer none."
-first_said = "[live-talk] Said aloud for you, as your answer's first sentence: \"{words}\". Where it answers all that was said, as a greeting or thanks is, say nothing more; else say only what it leaves out, never its meaning again, and correct it plainly where it is wrong."
+first_said = "[live-talk] Said aloud for you, as your answer's first sentence: \"{words}\". Where it answers all that was said, as a greeting or thanks is, say nothing more; else say only what it leaves out, never its meaning again, and correct it plainly where it is wrong. Go on in the language of that sentence."
 # How long a send of the talk's agent waits for words still being heard or turned into text.
 hearing_wait_ms = 6000
 # The pause a talk's listener leaves between two lines of the agent's own that would otherwise touch, long enough
@@ -407,6 +407,8 @@ piece = "[live-talk] That piece is said."
 # The whole last lines a round of the talk ends on: news it has not told, and a telling with a piece still to come.
 more_word = "more"
 next_word = "next"
+# What a line of a talk round's text begins with where it names the language its session speaks.
+language_head = "language:"
 own_session = "[live-talk] You are the talk's own session for the live talk in chat {room}."
 again = "[live-talk] The talk in chat {room} is on again, and you are still its own session."
 exchange_on = "[live-talk] The exchange with the working session is on."

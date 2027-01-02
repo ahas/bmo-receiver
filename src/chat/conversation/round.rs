@@ -1,7 +1,7 @@
 //! One round of a room: carried, settled, and failed where it fails.
 
 use super::*;
-use crate::chat::{output_language, room_brief};
+use crate::chat::{output_language, room_brief, talk_lane, talk_pause};
 use crate::receiver::rows;
 use receiver_codes::FixedLine;
 
@@ -634,6 +634,12 @@ impl Conversations {
     let reply = asked?;
 
     self.talk_answered(chat_id, !record.took.is_empty() || !pushed.is_empty()).await;
+
+    if self.answers_talk(chat_id)
+      && let Some(code) = talk_pause::language_named(&reply.text)
+    {
+      talk_lane::speaks(&receiver, chat_id, self.agent(), code).await;
+    }
 
     // The session answered what the round took, whether or not it was ever seen to take it.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use receiver_policy::chat_round::CHAT_ROUND;
+use room_calls::writing::script_of;
 
 use super::instructions::lane_of;
 use super::lane::Lane;
@@ -30,11 +31,28 @@ pub fn noted(receiver: &Receiver, talk: &Arc<Talk>) {
   }
 }
 
-/// Whether `word` is the whole last line of a round's text, its case and a closing full stop aside.
+/// Whether `word` is the whole last line of a round's text, its case, a closing full stop and any line naming
+/// the language aside.
 pub fn ends_on(text: &str, word: &str) -> bool {
-  let last = text.trim_end().lines().next_back().unwrap_or_default().trim();
+  let mut lines = text.trim_end().lines().rev().map(str::trim);
+  let last = lines.find(|line| !line.is_empty() && code_on(line).is_none()).unwrap_or_default();
 
   last.strip_suffix('.').unwrap_or(last).eq_ignore_ascii_case(word)
+}
+
+/// The code of the language a round's text names on a line of its own, the latest where it names several.
+pub fn language_named(text: &str) -> Option<&str> {
+  text.lines().rev().find_map(code_on)
+}
+
+// The code `line` names where it is nothing but the head and a language's code.
+fn code_on(line: &str) -> Option<&str> {
+  let head = &CHAT_ROUND.live_lane.language_head;
+  let (start, rest) = line.trim().split_at_checked(head.len())?;
+  let code = rest.trim();
+  let code = code.strip_suffix('.').unwrap_or(code);
+
+  (start.eq_ignore_ascii_case(head) && script_of(code).is_some()).then_some(code)
 }
 
 // The lane whose session answers the talk now.

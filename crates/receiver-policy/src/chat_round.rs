@@ -69,6 +69,8 @@ pub struct LiveLane {
   pub first_words_theirs: String,
   pub first_words_language: String,
   pub first_words_warm: String,
+  /// What a line of a talk round's text begins with where it names the language spoken, the code after it.
+  pub language_head: String,
   /// The line under a part whose first words were said aloud, `{words}` them.
   pub first_said: String,
   /// How long a send waits for words still being heard in its talk.

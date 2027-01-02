@@ -113,7 +113,7 @@ fn part(floor: &bmo_receiver::chat::live::Talk, message: i64) {
 #[tokio::test]
 async fn news_left_is_asked_for_again_once_he_has_spoken() {
   for way in WAYS {
-    let (talk, floor) = asked_for_news(way, "Told one.\nMore.").await;
+    let (talk, floor) = asked_for_news(way, "Told one.\nlanguage: de\nMore.").await;
 
     finish(&talk).await;
     tokio::time::sleep(PASSED).await;
@@ -180,7 +180,7 @@ async fn a_round_of_other_news_does_not_call_off_the_next_piece() {
 #[tokio::test]
 async fn a_telling_to_go_on_is_woken_for_one_next_piece() {
   for way in WAYS {
-    let (talk, _floor) = asked_for_news(way, "next").await;
+    let (talk, _floor) = asked_for_news(way, "language: de\nnext").await;
 
     talk.sends(way, "speak", SAID).await;
     // The piece's own send is held, so it does not end on the word the ask's did.

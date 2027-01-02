@@ -256,7 +256,8 @@ talk」).
   asks for an answer. Nothing is said, and the part is answered as without one, where the words come late, the
   program has none, newer words came, its speaker talks on or the talk is over. A talk asks no more after
   `live_lane.first_words_failures` late or failed asks in a row, and the configuration's `first_words` turns the
-  asking off. Such a line keeps stages of its own, `enteredMs` up to the ask and `thinkingMs` the ask, beside the
+  asking off. The sentence is asked in the agent's voice output language, else the talk's, else the one the
+  latest lines are in. Such a line keeps stages of its own, `enteredMs` up to the ask and `thinkingMs` the ask, beside the
   stages of the line that answers the rest.
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
   one line: `live_lane.held` where lines of the agent's are
@@ -380,6 +381,11 @@ lanes, so it waits out a long call or a restart and is never let go for failing.
   session is told once to say the next piece, unless he spoke meanwhile. A round that said nothing aloud in the talk
   sets no piece due, and the telling goes on when he speaks. Both words are the receiver's alone, read with their case
   and a closing full stop aside.
+- **The talk's language is its session's to settle:** the opening asks the text of its round to end on a line
+  `language_head` with a language's code, and a later round that changes language writes one again, before `more_word`
+  or `next_word`. A line that is the head and a code, anywhere in a round's text, is kept for the talk across a
+  reconnect and a restart; without one, or with a code that is none, what stood stays. The line goes nowhere, as no
+  round's text does.
 - **Where the work stands** rides the talk session's sends as `[work]` lines where it changed (「Where the work
   stands」).
 - **The opening note names who speaks** under a line's head, so what is ruled of them is known before their first

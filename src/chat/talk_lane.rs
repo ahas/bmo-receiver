@@ -136,6 +136,8 @@ struct Apart {
   work_items: Option<Option<String>>,
   // The first words asked for in it.
   first_words: first_words::Asks,
+  // The code of the language its session last said it speaks.
+  language: Option<String>,
 }
 
 /// What follows a failed round of a talk's lane.
@@ -396,6 +398,7 @@ impl Lanes {
         session: None,
         work_items: None,
         first_words: Default::default(),
+        language: None,
       },
     );
 
@@ -419,6 +422,7 @@ impl Lanes {
       apart.parts = parts;
       apart.told = true;
       apart.grouped = left.grouped;
+      apart.language = left.language.clone();
     }
   }
 
@@ -487,6 +491,24 @@ impl Lanes {
   /// What `agent`'s talk in the room keeps of the first words asked for in it.
   pub(super) fn first_words(&self, room: i64, agent: &str) -> Option<first_words::Asks> {
     self.held().of(room, agent).map(|apart| apart.first_words.clone())
+  }
+
+  /// The code of the language the session of `agent`'s talk in the room last said it speaks.
+  pub(super) fn language(&self, room: i64, agent: &str) -> Option<String> {
+    self.held().of(room, agent)?.language.clone()
+  }
+
+  // Whether the talk now speaks another language than it held.
+  fn speaks(&self, room: i64, agent: &str, code: &str) -> bool {
+    let mut held = self.held();
+    let Some(apart) = held.of_mut(room, agent) else { return false };
+    let changed = apart.language.as_deref() != Some(code);
+
+    if changed {
+      apart.language = Some(code.to_owned());
+    }
+
+    changed
   }
 
   /// The session a start answered, kept for `agent`'s talk in the room.
@@ -742,6 +764,8 @@ struct Kept {
   speaker: Option<i64>,
   #[serde(default)]
   grouped: bool,
+  #[serde(default)]
+  language: Option<String>,
 }
 
 fn key(room: i64, agent: &str) -> String {
@@ -1249,6 +1273,24 @@ async fn tell_rested(talk: &live::Talk, conversations: &Conversations, message: 
   talk.floor.handed();
 }
 
+/// The session of `agent`'s talk in the room said it speaks the language `code`.
+pub(super) async fn speaks(receiver: &Receiver, room: i64, agent: &str, code: &str) {
+  if !receiver.talk_lanes().speaks(room, agent, code) {
+    return;
+  }
+
+  let written = async {
+    let Some(mut record) = kept(receiver, room, agent).await? else { return Ok(()) };
+
+    record.language = Some(code.to_owned());
+    keep(receiver, room, &record).await
+  };
+
+  if let Err(why) = written.await {
+    eprintln!("chat {room}: the talk was not written down: {}", why.detail);
+  }
+}
+
 /// A stretch of a talk begun again after its end was written down, open once more from where it ended.
 pub async fn reopened(receiver: &Receiver, room: i64, agent: &str) {
   let written = async {
@@ -1319,6 +1361,7 @@ async fn opening_kept(
       since: Some(since),
       speaker: Some(speaker),
       grouped: false,
+      language: None,
     },
   )
   .await

@@ -14,10 +14,12 @@ const ASKED: &str = "Said aloud for you";
 
 // A talk in the agent's own voice whose first words are waited for `within`, its session opened.
 async fn asking(within: Duration) -> Talking {
-  let talk = talking_as(answering(), speaking(), HELD, HELD, |receiver| {
-    receiver.asking_first_words(Some(within))
-  })
-  .await;
+  asking_as(answering(), speaking(), within).await
+}
+
+async fn asking_as(session: StandInSession, settings: Value, within: Duration) -> Talking {
+  let talk =
+    talking_as(session, settings, HELD, HELD, |receiver| receiver.asking_first_words(Some(within))).await;
 
   *talk.front.standing.voice.state.lock().unwrap() = "done".to_owned();
   // The opening send may be over before it is looked at, so its words are waited for.
@@ -89,6 +91,68 @@ impl Talking {
 
     self.scratch.db().query_one(counted).await.unwrap().unwrap().try_get("", "n").unwrap()
   }
+}
+
+// A part surely heard in `language`, answered and over, the program having nothing to say first.
+async fn says_in(talk: &Talking, text: &str, language: &str) {
+  let heard = json!({ "type": "part", "id": numbered(), "text": text, "from": 0, "to": 33_600, "more": false, "timings": {}, "speaker": null, "language": language, "languageSure": true });
+
+  talk.answered_with(words("None."));
+  talk.says(heard, 0).await;
+  talk.reaches(text).await;
+  talk.rests().await;
+}
+
+// The language the latest ask names.
+fn named(talk: &Talking) -> String {
+  let asks = talk.asks();
+  let prompt = &asks.last().expect("an ask").1.prompt;
+
+  prompt.lines().next().unwrap().trim_start_matches("Say it in: ").to_owned()
+}
+
+#[tokio::test]
+async fn first_words_are_asked_in_the_language_the_talk_s_session_last_named() {
+  let session = answering().answering(&["language: de", "Answered.", "language: fr", "language: zzzz"]);
+  let talk = asking_as(session, speaking(), AMPLE).await;
+
+  assert_eq!(talk.agent_lines().await, 0, "the line alone is no words of the talk");
+
+  says_in(&talk, "oh la la", "fr").await;
+  assert_eq!(named(&talk), "de", "a phrase heard in another leaves it");
+
+  says_in(&talk, "on continue en francais", "fr").await;
+  assert_eq!(named(&talk), "de", "a round with no line keeps it");
+
+  says_in(&talk, "et le banc", "fr").await;
+  assert_eq!(named(&talk), "fr", "the session named another");
+
+  restarted(&talk).await;
+  talk.open().await;
+  says_in(&talk, "und die Bank", "de").await;
+  assert_eq!(named(&talk), "fr", "neither a code that is none nor a restart loses it");
+}
+
+#[tokio::test]
+async fn the_agent_s_voice_language_goes_before_the_session_s() {
+  let mut settings = speaking();
+
+  settings["voiceLanguage"] = json!("ja");
+
+  let talk = asking_as(answering().answering(&["language: de"]), settings, AMPLE).await;
+
+  says_in(&talk, "oh la la", "fr").await;
+
+  assert_eq!(named(&talk), "ja");
+}
+
+#[tokio::test]
+async fn first_words_before_any_language_is_named_go_by_the_latest_lines() {
+  let talk = asking(AMPLE).await;
+
+  says_in(&talk, "oh la la", "fr").await;
+
+  assert_eq!(named(&talk), CHAT_ROUND.live_lane.first_words_language);
 }
 
 #[tokio::test]
