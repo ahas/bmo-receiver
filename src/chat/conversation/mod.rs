@@ -1563,6 +1563,7 @@ impl Conversations {
       && let Some(conv) = self.state().active.get_mut(&round_chat)
     {
       conv.said = true;
+      crate::chat::loops::said(&self.receiver(), self.agent(), round_chat);
     }
 
     Ok(sent)
@@ -1586,6 +1587,7 @@ impl Conversations {
       && let Some(conv) = self.state().active.get_mut(&round_chat)
     {
       conv.said = true;
+      crate::chat::loops::said(&receiver, self.agent(), round_chat);
 
       if chat_id == round_chat {
         conv.unbriefed.push(sent.clone());

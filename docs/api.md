@@ -1056,7 +1056,7 @@ A guest's routes are a console's own, relayed for someone with no account. The s
   opened late: `chatId`, `messageId` null, `speaker` `{id: null, name}`, `on`, `since` and `movedAt` in epoch
   milliseconds; `here`, true where all the loop works on is this room's; `alone`, true where the room holds the
   supervisor and the person it serves and no one else; `window`, true where the supervisor's window stands open in
-  this room, the loop told again as it opens or closes and told to such a room even outside the answered ones; `state`, one of `thinking`, `writing`, `command`,
+  this room or a round the room called has said nothing yet, the loop told again as it opens or closes and told to such a room even outside the answered ones; `state`, one of `thinking`, `writing`, `command`,
   `reading`, `editing`, `searching`, `web`, `tool` and `working`; `tokens`, what the loop wrote; and `work`,
   `{said: string | null, tools: [{name, text, state}]}`, only where `here` or `alone` is true and there is
   something to show, `state` null while a call runs (`docs/receiver.md`, 「The event stream」). A reader that does

@@ -728,6 +728,10 @@ impl Conversations {
       },
     }));
 
+    // The room that called the round is shown it thinking until it says something.
+    let _unsaid =
+      (messages > 0).then(|| crate::chat::loops::unsaid(&self.0.receiver, self.agent(), chat_id));
+
     // A round's future holds the whole of its asking: it stands on the heap, not on a worker's stack.
     let ended = match going {
       None => rounds::within(round.clone(), Box::pin(self.round(chat_id, &round, &mut record))).await,
@@ -776,8 +780,8 @@ impl Conversations {
     if failed && self.live_room() == Some(chat_id) {
       self.talk_failed(chat_id, &record, &why).await;
     } else if let Err(failure) = ended {
-      if failed {
-        self.leave_unread(chat_id, &record, counted);
+      if failed && let Some(unmade) = self.leave_unread(chat_id, &record, counted) {
+        self.say_unmade(chat_id, unmade).await;
       }
 
       if failed

@@ -1,11 +1,12 @@
 //! Which lanes run a send now, told to every room the lane's supervisor answers (docs/receiver.md, 「The event
 //! stream」). The work itself, its progress line and calls, goes to a room only while all of it is that room's own,
 //! or where the room holds the supervisor and the person it serves alone; outside that work, no other room's number
-//! goes to any. Each event says whether the supervisor's window stands open in its room, and a room where it does is
+//! goes to any. Each event says whether the supervisor's window stands open in its room, or a round
+//! the room called has yet to say anything there, and a room where it does is
 //! told beside the answered ones.
 
 use super::lane::agent_of;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -47,42 +48,50 @@ struct Held {
   windows: Windows,
 }
 
-// The windows standing open, by supervisor and then room, each with the time it closes in epoch milliseconds.
+// The windows standing open, by supervisor and then room, each with the time it closes in epoch milliseconds,
+// and the rooms whose round has said nothing yet, by supervisor.
 #[derive(Default)]
-struct Windows(HashMap<String, BTreeMap<i64, i64>>);
+struct Windows {
+  until: HashMap<String, BTreeMap<i64, i64>>,
+  unsaid: HashSet<(String, i64)>,
+}
 
 impl Windows {
   fn open(&self, agent: &str, room: i64) -> bool {
-    self
-      .0
-      .get(agent)
-      .and_then(|rooms| rooms.get(&room))
-      .is_some_and(|until| *until > now_ms())
+    self.unsaid.contains(&(agent.to_owned(), room))
+      || self
+        .until
+        .get(agent)
+        .and_then(|rooms| rooms.get(&room))
+        .is_some_and(|until| *until > now_ms())
   }
 
   fn open_rooms(&self, agent: &str) -> Vec<i64> {
-    let rooms = self.0.get(agent).into_iter().flat_map(BTreeMap::keys);
+    let mut rooms: BTreeSet<i64> =
+      self.until.get(agent).into_iter().flat_map(BTreeMap::keys).copied().collect();
 
-    rooms.copied().filter(|room| self.open(agent, *room)).collect()
+    rooms.extend(self.unsaid.iter().filter(|(owed, _)| owed == agent).map(|(_, room)| *room));
+
+    rooms.into_iter().filter(|room| self.open(agent, *room)).collect()
   }
 
   // Zero closes the window.
   fn set(&mut self, agent: &str, room: i64, until: i64) {
     if until > 0 {
-      self.0.entry(agent.to_owned()).or_default().insert(room, until);
-    } else if let Some(rooms) = self.0.get_mut(agent) {
+      self.until.entry(agent.to_owned()).or_default().insert(room, until);
+    } else if let Some(rooms) = self.until.get_mut(agent) {
       rooms.remove(&room);
     }
   }
 
   fn restore(&mut self, agent: &str, room: i64, until: i64) {
-    let kept = self.0.entry(agent.to_owned()).or_default().entry(room).or_insert(until);
+    let kept = self.until.entry(agent.to_owned()).or_default().entry(room).or_insert(until);
 
     *kept = until.max(*kept);
   }
 
   fn end(&mut self, agent: &str, room: i64, until: i64) {
-    if let Some(rooms) = self.0.get_mut(agent)
+    if let Some(rooms) = self.until.get_mut(agent)
       && rooms.get(&room) == Some(&until)
     {
       rooms.remove(&room);
@@ -345,7 +354,40 @@ pub fn window_ended(receiver: &Receiver, agent: &str, room: i64, until: i64) {
 /// Every window of the supervisor closed at once, its rows taken.
 pub fn windows_closed(receiver: &Receiver, agent: &str) {
   receiver.loops().change_windows(receiver.news(), agent, |windows| {
-    windows.0.remove(agent);
+    windows.until.remove(agent);
+  });
+}
+
+/// A round the room called, from its start until it says something or ends: its room's window stands open.
+pub struct Unsaid {
+  receiver: Receiver,
+  agent: String,
+  room: i64,
+}
+
+impl Drop for Unsaid {
+  fn drop(&mut self) {
+    said(&self.receiver, &self.agent, self.room);
+  }
+}
+
+/// A round of `agent` begun on words the room called it with.
+pub fn unsaid(receiver: &Receiver, agent: &str, room: i64) -> Unsaid {
+  receiver.loops().change_windows(receiver.news(), agent, |windows| {
+    windows.unsaid.insert((agent.to_owned(), room));
+  });
+
+  Unsaid {
+    receiver: receiver.clone(),
+    agent: agent.to_owned(),
+    room,
+  }
+}
+
+/// The round of `agent` in the room has said something: its window is the room's own from here.
+pub fn said(receiver: &Receiver, agent: &str, room: i64) {
+  receiver.loops().change_windows(receiver.news(), agent, |windows| {
+    windows.unsaid.remove(&(agent.to_owned(), room));
   });
 }
 

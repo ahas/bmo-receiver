@@ -21,6 +21,10 @@ pub enum FixedLine {
   RestEnds,
   /// The provider stopped answering.
   ProviderDown,
+  /// A round made no answer to a person's words, which it tries again on its own.
+  AnswerFailed,
+  /// The rounds made no answer to a person's words to the limit, so they are let go.
+  AnswerGivenUp,
   /// A run broke and no session can answer the order about it: the last resort, out of what the run left.
   RunBroken {
     agent: String,

@@ -2498,3 +2498,61 @@ async fn a_working_round_stops_once_the_members_no_longer_list_its_supervisor() 
     .unwrap();
   until("the run asked to stop", || !round.standing.agency.interrupts.lock().unwrap().is_empty()).await;
 }
+
+// The failure lines the owner's chat was sent, as the stand-in web renders them.
+fn unmade_lines(round: &Round) -> Vec<&'static str> {
+  ["answer-failed", "answer-given-up"]
+    .into_iter()
+    .flat_map(|code| {
+      let line = format!("{code} in en");
+
+      round
+        .sent()
+        .iter()
+        .filter(|send| send.contains(&line))
+        .map(|_| code)
+        .collect::<Vec<_>>()
+    })
+    .collect()
+}
+
+#[tokio::test]
+async fn words_no_round_could_answer_are_told_of_once_at_the_first_failure_and_once_at_the_limit() {
+  let agent = registration(AGENT, "Agent A", vec![ADDRESS], None);
+  let round = Round::stood_reopening(
+    timings(),
+    StandInSession::new(SESSION, ANSWER),
+    None,
+    StandInChat::new("road-a").owners(OWNER),
+    agent,
+    Some(Duration::from_millis(5)),
+    false,
+  )
+  .await;
+
+  round.session.end_as(Some(json!({ "outcome": "failed", "reason": "the program died" })));
+
+  let rooms: Arc<dyn Rooms> = Arc::new(round.runner.clone());
+  let pass = Pass::new(round.standing.receiver.clone(), rooms);
+
+  round.standing.receiver.hold_pass(pass.clone());
+  pass.keep(vec![]);
+  round.hear(1, FIRST).await;
+  until("the line of the words let go", || unmade_lines(&round).len() == 2).await;
+  until("the rounds' end", || round.runner.idle() && !round.session.working()).await;
+
+  assert_eq!(unmade_lines(&round), ["answer-failed", "answer-given-up"]);
+}
+
+#[tokio::test]
+async fn a_round_stopped_says_nothing_of_an_answer_unmade() {
+  let round = Round::stood(timings(), StandInSession::new(SESSION, ANSWER), None).await;
+
+  round.session.end_as(Some(json!({ "outcome": "stopped", "reason": "asked" })));
+  round.hear(1, FIRST).await;
+  until("the first send", || round.session.working()).await;
+  round.session.let_go();
+  until("the round's end", || !round.runner.of(AGENT).is_active(OWNER) && round.runner.idle()).await;
+
+  assert!(unmade_lines(&round).is_empty());
+}

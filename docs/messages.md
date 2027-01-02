@@ -854,6 +854,8 @@ that room's supervisor, whose round there takes them up, or lets them go.
   reply and what the owner is owed. Only a failure the agency answered is counted on them, and words counted the
   round policy's `failure_limit` times are left read with the round that failed last; the words that came in while
   that round worked never stood in a round of their own, so they wait for the next at a count below the limit.
+  The room is told in a fixed line at the first counted failure and as the limit lets the words go, where a
+  person's words were among those the round took and it had said nothing.
   Where a counted failure leaves words waiting and no row of the agent waits in the room to open their next round —
   the failure order among them — the lane opens that round itself once the repeat window has passed, and says so;
   a send refused because the session is in another send is no failure, since the round waits for that

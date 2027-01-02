@@ -196,8 +196,10 @@ agent that answers the room says the line.
   its round did. The agent tells
   the owner in its own words; the receiver sends a fixed line only when the agent cannot answer at all. A round
   the agency's restart or the rest cut is no broken run: it raises no order, and its round is continued in the
-  room it ran in once the agency answers again and its agent can (`docs/bmo-window.md`, 「Quiet instruction」). A round that failed, and a round that ended with nothing said, send
-  no line to their room. A round somebody stopped says nothing anywhere: the room that was watching the agent
+  room it ran in once the agency answers again and its agent can (`docs/bmo-window.md`, 「Quiet instruction」). A round that ended with nothing said sends no
+  line to its room. A counted failure of a round that had said nothing, over words of a person's, sends the fixed
+  line `answer-failed` at the first and `answer-given-up` at the failure limit (`docs/messages.md`, 「Read
+  marker」), and no other failure sends one; a room no service speaks in with its own account hears neither. A round somebody stopped says nothing anywhere: the room that was watching the agent
   type hears nothing, the owner hears nothing at all, and nothing is recorded to recover from: a stop is not a
   failure.
 - **A run past its clock.** A supervisor's send past its clock gets no
@@ -690,6 +692,7 @@ web unit's language packs (`POST /words/render`, `docs/boundary-api.md`, 「The 
 | `rest-begins` (a usage limit begins) | No model can answer while the limit holds. |
 | `rest-ends` (the usage limit lifted), said by each agent in the rooms it said `rest-begins` in but an administrator's private room, which hears the lifting voiced | A round in each of those rooms would cost a model round for one short line; a room told the agent cannot answer is owed the word that it can. |
 | `provider-down` (the provider stopped answering) | No model can answer during the outage. |
+| `answer-failed`, `answer-given-up` (a person's words got no answer: once while the room tries again, once as it lets them go) | The session that should say so is the one that failed. |
 | `run-broken`, the last resort when a run broke and the agent cannot answer the order about it | No session is able to say it; it is composed out of what the broken run left. |
 | `chat-denied` | The room is being shut; its session is not woken for it. |
 | `going-down`, `going-down-for-update` (the system notices above) | The service is stopping. |

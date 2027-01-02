@@ -2,6 +2,14 @@
 
 use super::*;
 use crate::chat::{output_language, room_brief};
+use crate::receiver::rows;
+use receiver_codes::FixedLine;
+
+// A line a room is owed over a round that made no answer, and the words the round took.
+pub(super) struct Unmade {
+  line: FixedLine,
+  words: Vec<Inbound>,
+}
 
 // What a round carries from its send on: what it took, the session it goes on and what its send was asked with.
 pub(super) struct Carriage {
@@ -25,15 +33,27 @@ impl Conversations {
   // worked, kept for the room's next conversation. A failure the agency answered is counted on them, and words
   // whose count reaches the policy's `failure_limit` go with the round as read; one where the agency was
   // unreachable counts nothing.
-  pub(super) fn leave_unread(&self, chat_id: i64, record: &Record, counted: bool) {
+  // What is answered is the line its room is owed and the words it is about: at the first counted failure that
+  // the round said nothing before, and at the limit.
+  pub(super) fn leave_unread(&self, chat_id: i64, record: &Record, counted: bool) -> Option<Unmade> {
     let mut state = self.state();
-    let Some(conv) = state.active.get_mut(&chat_id) else { return };
+    let conv = state.active.get_mut(&chat_id)?;
     let times = conv.given_back + i64::from(counted);
+    let given_up = times >= CHAT_ROUND.instructions.failure_limit;
+    let line = match (counted && !conv.said, times) {
+      (true, _) if given_up => Some(FixedLine::AnswerGivenUp),
+      (true, 1) => Some(FixedLine::AnswerFailed),
+      _ => None,
+    };
+    let unmade = line.map(|line| Unmade {
+      line,
+      words: record.took.clone(),
+    });
 
     // What the round took is kept or let go here, and waits nowhere else.
     conv.took = Took::default();
 
-    if times >= CHAT_ROUND.instructions.failure_limit {
+    if given_up {
       let held: Vec<i64> = record.took.iter().map(|message| message.message_id).collect();
 
       unanswered(chat_id, &held, &format!("its round failed {times} times, so they go with it as read"));
@@ -42,7 +62,7 @@ impl Conversations {
       self.keep_held(chat_id);
 
       let mut state = self.state();
-      let Some(conv) = state.active.get_mut(&chat_id) else { return };
+      let Some(conv) = state.active.get_mut(&chat_id) else { return unmade };
 
       // Words that came in while the doomed round worked never stood in a round of their own: they wait for the
       // room's next one, at a count below the limit so the next failure does not let them go unread with it.
@@ -65,7 +85,7 @@ impl Conversations {
         left_waiting(chat_id, &named, "the round that held them failed to its limit");
       }
 
-      return;
+      return unmade;
     }
 
     let mut kept = HashSet::new();
@@ -78,7 +98,7 @@ impl Conversations {
       .collect();
 
     if words.is_empty() {
-      return;
+      return unmade;
     }
 
     conv.held.last_consumed_id = record.read_before;
@@ -88,6 +108,36 @@ impl Conversations {
 
     state.given_back.insert(chat_id, GivenBack { words, room, times });
     left_waiting(chat_id, &named, "its round failed");
+
+    unmade
+  }
+
+  // The fixed line telling a room no answer was made, where a person's words were among those the round took and
+  // a service speaks there with an account of its own.
+  pub(super) async fn say_unmade(&self, chat_id: i64, unmade: Unmade) {
+    let receiver = &self.0.receiver;
+    let agents = match rows::agent_message_ids(receiver.db(), chat_id, &unmade.words).await {
+      Ok(agents) => agents,
+      Err(why) => {
+        eprintln!("chat {chat_id}: whose words a failed round took was not read: {}", why.detail);
+
+        return;
+      }
+    };
+
+    if unmade.words.iter().all(|word| agents.contains(&word.message_id)) {
+      return;
+    }
+
+    match crate::roads::added::speechless(receiver.roads(), chat_id).await {
+      Ok(false) => {
+        if let Err(why) = receiver.speech().say_line(chat_id, &unmade.line).await {
+          eprintln!("chat {chat_id}: the line saying no answer was made was not said: {why}");
+        }
+      }
+      Ok(true) => {}
+      Err(why) => eprintln!("chat {chat_id}: whether the room can be spoken in was not read: {why}"),
+    }
   }
 
   // A round's failure read as a cut where the agency's going away or the rest explains it (docs/bmo-window.md,

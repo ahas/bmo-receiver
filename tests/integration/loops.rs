@@ -612,6 +612,35 @@ async fn a_loop_says_in_each_room_whether_the_window_stands_open_there() {
 }
 
 #[tokio::test]
+async fn a_round_that_has_said_nothing_keeps_its_room_s_window_open_until_it_speaks_or_ends() {
+  let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
+  let receiver = &rooms.standing.receiver;
+  let looping = loops::begin(receiver, &Lane::main(AGENT), OWNER, false);
+  let round = loops::unsaid(receiver, AGENT, OWNER);
+
+  assert_eq!(rooms.window(OWNER), Some(true));
+
+  loops::window_written(receiver, &Lane::main(AGENT), OWNER, 0);
+
+  assert_eq!(rooms.window(OWNER), Some(true), "a closed window leaves it open");
+
+  loops::said(receiver, AGENT, OWNER);
+
+  assert_eq!(rooms.window(OWNER), Some(false), "its first words hand it back to the window");
+
+  drop(round);
+
+  let silent = loops::unsaid(receiver, AGENT, OWNER);
+
+  assert_eq!(rooms.window(OWNER), Some(true));
+
+  drop(silent);
+
+  assert_eq!(rooms.window(OWNER), Some(false), "a round ending unsaid leaves nothing open");
+  drop(looping);
+}
+
+#[tokio::test]
 async fn a_room_with_an_open_window_hears_the_loop_though_no_list_of_answered_rooms_holds_it() {
   let rooms = Rooms::new(StandInSession::new("agent-a@main", "Answered.")).await;
   let receiver = &rooms.standing.receiver;

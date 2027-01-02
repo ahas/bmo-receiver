@@ -951,7 +951,7 @@ and `external` otherwise.
   rooms its supervisor answers that keep no program of their own, an own room's lane that room alone. Every room
   hears the state and the tokens written; outside `work`, no room hears another room's number. `here` turns false in a room while
   the lane works elsewhere or another room's words went into its send, as a handoff's send always reads.
-  `window` says the supervisor's window stands open in the room, and the room is told again as it opens or closes.
+  `window` says the supervisor's window stands open in the room, or a round the room called has said nothing yet, and the room is told again as it opens or closes.
   A room where it stands open is told of the loop of its lane even where the supervisor's answered rooms leave it out.
 - **The work itself, `work`, goes to a room that may see it:** its progress line and the calls it is at, sent while
   `here` is true or `alone` is. `alone` says the room holds the person the supervisor serves and the supervisor,

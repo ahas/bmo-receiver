@@ -283,6 +283,8 @@ session once the setting has changed, one waiting per setting.
 | `rest-begins` | `until` (epoch seconds, or null) | a usage limit keeps the agent saying it from answering |
 | `rest-ends` | | the usage limit lifted, said by the agent that said `rest-begins` in the room, where such lines are still heard |
 | `provider-down` | | the provider stopped answering |
+| `answer-failed` | | a round made no answer to a person's words and is tried again |
+| `answer-given-up` | | the rounds made none to the limit, so the words are let go |
 | `run-broken` | `agent`, `cause`, `record` | a run broke and no session can answer the order about it |
 | `supervisor-missing` | | no supervisor stands yet for the room's words: a system notice, said once to a room (`docs/wake.md`, 「No supervisor yet」) |
 | `chat-denied` | | the owner shut the room |
