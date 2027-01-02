@@ -7,7 +7,9 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use receiver_policy::chat_round::CHAT_ROUND;
 use receiver_ports::agency::HttpAgency;
 use receiver_ports::brain::{BrainUnit, HttpBrain};
 use receiver_ports::chat::ChatServices;
@@ -83,6 +85,10 @@ pub struct Config {
   /// (docs/voiced-notices.md, 「The sounds in a voice note」): none where the configuration names none.
   #[serde(default)]
   pub alert_agents: Vec<String>,
+  /// Whether the first words of a live talk's answers are asked for and said ahead of the answer
+  /// (docs/messages.md, 「The live talk」); asked where the configuration leaves it out.
+  #[serde(default = "asked")]
+  pub first_words: bool,
   /// Whether a usage limit's lifting is told in every room told of the limit (docs/voiced-notices.md): only in the
   /// administrators' private rooms where the configuration leaves it out.
   #[serde(default)]
@@ -179,6 +185,10 @@ pub struct Gateway {
 pub struct Console {
   /// The bearer the console relay sends.
   pub token: String,
+}
+
+fn asked() -> bool {
+  true
 }
 
 /// The consumer's name where the configuration leaves it out.
@@ -438,7 +448,12 @@ impl Config {
     let receiver = Receiver::new(db, self.roots(), self.deployment(words), self.units())
       .in_platform_mode(self.platform_mode())
       .sounding_alerts_for(self.alert_agents.clone())
-      .telling_limits_in_rooms(self.limit_told_in_rooms);
+      .telling_limits_in_rooms(self.limit_told_in_rooms)
+      .asking_first_words(
+        self
+          .first_words
+          .then(|| Duration::from_millis(CHAT_ROUND.live_lane.first_words_wait_ms)),
+      );
     let place: Arc<str> = self.database.clone().into();
 
     receiver.hold_place(place);

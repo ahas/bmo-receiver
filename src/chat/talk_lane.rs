@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::attach::answered_within;
+use super::conversation::Conversations;
+use super::first_words;
 use super::instructions::{self, Queued, TalkTakes, queue};
 use super::lane::Lane;
 use super::live;
@@ -132,6 +134,8 @@ struct Apart {
   // The line of the items standing for the room as last read, `Some(None)` where there was none; none before a
   // read answered.
   work_items: Option<Option<String>>,
+  // The first words asked for in it.
+  first_words: first_words::Asks,
 }
 
 /// What follows a failed round of a talk's lane.
@@ -391,6 +395,7 @@ impl Lanes {
         speaker,
         session: None,
         work_items: None,
+        first_words: Default::default(),
       },
     );
 
@@ -477,6 +482,11 @@ impl Lanes {
   /// The session `agent`'s talk in the room keeps from its start.
   pub fn session(&self, room: i64, agent: &str) -> Option<Session> {
     self.held().of(room, agent)?.session.clone()
+  }
+
+  /// What `agent`'s talk in the room keeps of the first words asked for in it.
+  pub(super) fn first_words(&self, room: i64, agent: &str) -> Option<first_words::Asks> {
+    self.held().of(room, agent).map(|apart| apart.first_words.clone())
   }
 
   /// The session a start answered, kept for `agent`'s talk in the room.
@@ -1150,7 +1160,8 @@ pub fn keep_lines(receiver: &Receiver, talk: &Arc<live::Talk>) {
 }
 
 /// Nobody has spoken since the part `message`, told with more to come: the talk's session is told to answer it,
-/// once, where its lane takes the talk and the part is still the last word.
+/// once, where its lane takes the talk and the part is still the last word. Its first words go out ahead of that,
+/// asked with the lanes let go, so words that come meanwhile are taken.
 pub async fn rested(
   receiver: &Receiver,
   talk: &Arc<live::Talk>,
@@ -1160,13 +1171,9 @@ pub async fn rested(
   let (room, agent) = (talk.room, talk.supervisor.as_str());
   let lanes = receiver.talk_lanes();
   let _routing = lanes.routing().await;
-  let conversations = receiver
-    .runner()
-    .and_then(|runner| runner.lane(&Lane::live(agent, room).key()))
-    .filter(|_| lanes.answers(room, agent) && lanes.beside(room, agent).is_some());
 
   // With no session of the talk's own to tell, the held lines wait no longer.
-  let Some(conversations) = conversations else {
+  let Some(conversations) = own_lane(receiver, room, agent) else {
     if talk.floor.rested(message) {
       keep_lines(receiver, talk);
     }
@@ -1186,15 +1193,58 @@ pub async fn rested(
     return Ok(false);
   }
 
-  let head = fill_marks(&policy().rested, &[("message", &message.to_string())]);
-  let told = format!("{head}\n{}", live::asked_of(Some(talk)));
-
   talk.floor.after_quiet(message, true);
   receiver.news().think_rounds(room, talk.floor.thinks());
-  conversations.instruct_now(room, told).await;
-  talk.floor.handed();
+
+  if !first_words::ask(receiver, talk, message, now_ms()) {
+    tell_rested(talk, &conversations, message, None).await;
+
+    return Ok(true);
+  }
+
+  let (receiver, talk) = (receiver.clone(), talk.clone());
+  let going = receiver.sends().going();
+
+  tokio::spawn(async move {
+    let _going = going;
+    let (room, agent) = (talk.room, talk.supervisor.as_str());
+    let said = first_words::said(&receiver, room, agent, message).await;
+    let _routing = receiver.talk_lanes().routing().await;
+
+    // Newer words are answered with what they say, and this part among it.
+    if talk.floor.latest().is_some_and(|(latest, _)| latest != message) {
+      return;
+    }
+
+    match own_lane(&receiver, room, agent) {
+      Some(conversations) => tell_rested(&talk, &conversations, message, said).await,
+      None => {
+        keep_lines(&receiver, &talk);
+        talk.floor.handed();
+      }
+    }
+  });
 
   Ok(true)
+}
+
+// The lane of the talk's own session, where it takes the talk.
+fn own_lane(receiver: &Receiver, room: i64, agent: &str) -> Option<Conversations> {
+  let lanes = receiver.talk_lanes();
+
+  receiver
+    .runner()
+    .and_then(|runner| runner.lane(&Lane::live(agent, room).key()))
+    .filter(|_| lanes.answers(room, agent) && lanes.beside(room, agent).is_some())
+}
+
+// The talk's session told to answer the part it rested on, `said` the first words already heard of that answer.
+async fn tell_rested(talk: &live::Talk, conversations: &Conversations, message: i64, said: Option<String>) {
+  let head = fill_marks(&policy().rested, &[("message", &message.to_string())]);
+  let told = format!("{head}\n{}", live::line_under(Some(talk), said.as_deref()));
+
+  conversations.instruct_now(talk.room, told).await;
+  talk.floor.handed();
 }
 
 /// A stretch of a talk begun again after its end was written down, open once more from where it ended.

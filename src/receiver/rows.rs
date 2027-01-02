@@ -440,7 +440,8 @@ pub async fn answered_aloud(db: &DatabaseConnection, chat_id: i64, part: i64) ->
   let found = one(
     db,
     r#"SELECT 1 AS "one" FROM "messages" WHERE "chat_id" = $1 AND "kind" = $2
-       AND "live"::jsonb ->> 'answers' = $3 AND "live"::jsonb -> 'stages' IS NOT NULL LIMIT 1"#,
+       AND "live"::jsonb ->> 'answers' = $3 AND "live"::jsonb -> 'stages' IS NOT NULL
+       AND "live"::jsonb -> 'first' IS NULL LIMIT 1"#,
     vec![chat_id.into(), crate::chat::live::SAID.into(), part.to_string().into()],
   )
   .await?;

@@ -250,6 +250,14 @@ talk」).
   run's `time` lines; the call of `speak` is timed by its `before` hook, else by when the receiver got the call.
   `keptMs` is the storing of the part alone and `enteredMs` what follows it until the words enter, the part's wait
   for the parts before it included; a part that kept no storing time counts both as `enteredMs`.
+- **An answer's first words go out ahead of it:** as a part of a talk of one ends, or its quiet does, the agency is
+  asked for one sentence from a program beside the talk's session (the agency's `docs/api.md`, 「Sessions」), which
+  is said aloud at once. The session's send waits for it and carries `live_lane.first_said` in place of the line that
+  asks for an answer. Nothing is said, and the part is answered as without one, where the words come late, the
+  program has none, newer words came, its speaker talks on or the talk is over. A talk asks no more after
+  `live_lane.first_words_failures` late or failed asks in a row, and the configuration's `first_words` turns the
+  asking off. Such a line keeps stages of its own, `enteredMs` up to the ask and `thinkingMs` the ask, beside the
+  stages of the line that answers the rest.
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
   one line: `live_lane.held` where lines of the agent's are
   held, else `live_lane.answer_new` where it has said something since the part before, else `live_lane.answer_first`.

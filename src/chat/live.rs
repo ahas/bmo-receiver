@@ -1155,6 +1155,20 @@ pub fn asked_of(talk: Option<&Talk>) -> String {
   }
 }
 
+/// The line under a part, by the first words `said` of its answer where any were.
+pub fn line_under(talk: Option<&Talk>, said: Option<&str>) -> String {
+  let Some(words) = said else { return asked_of(talk) };
+  let lane = &CHAT_ROUND.live_lane;
+  let line = fill_marks(&lane.first_said, &[("words", words)]);
+
+  match talk.map(|talk| talk.floor.standing()) {
+    Some(talk_floor::Standing::Held(lines)) => {
+      format!("{line}\n{}", fill_marks(&lane.held, &[("lines", &held_items(&lines))]))
+    }
+    _ => line,
+  }
+}
+
 /// The one line `agent` is asked by where a part among `messages` was said to its end.
 pub async fn answer_first(
   receiver: &Receiver,
@@ -1171,11 +1185,15 @@ pub async fn answer_first(
       line_of(receiver.db(), message.chat_id, message.message_id).await?
       && (!more || receiver.group_talks().seats(message.chat_id, agent))
     {
-      let turn = crate::group_talk::turn_line(receiver, message.chat_id, agent).unwrap_or_else(|| {
-        let talk = receiver.live_talks().talk_in(message.chat_id, agent);
+      let turn = match crate::group_talk::turn_line(receiver, message.chat_id, agent) {
+        Some(turn) => turn,
+        None => {
+          let said = super::first_words::said(receiver, message.chat_id, agent, message.message_id).await;
+          let talk = receiver.live_talks().talk_in(message.chat_id, agent);
 
-        asked_of(talk.as_deref())
-      });
+          line_under(talk.as_deref(), said.as_deref())
+        }
+      };
 
       return Ok(Some(match receiver.talk_lanes().missed(message.chat_id, agent) {
         true => format!("{turn}\n{}", CHAT_ROUND.live_lane.missed),

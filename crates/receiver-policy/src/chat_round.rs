@@ -54,6 +54,23 @@ pub struct LiveLane {
   pub rested: String,
   /// The line under a part said to its end, asking for a short answer before anything else.
   pub answer_first: String,
+  /// How long a talk's answer waits for its first words (docs/messages.md, 「The live talk」), and how much longer
+  /// the call that asks for them may take.
+  pub first_words_wait_ms: u64,
+  pub first_words_slack_ms: u64,
+  /// How many of the room's latest lines the first words are written from.
+  pub first_words_lines: u64,
+  /// After how many late or failed asks in a row a talk asks no more.
+  pub first_words_failures: u32,
+  /// What an ask says, `{language}`, `{lines}` and `{words}`; one of the room's lines in it, `{words}`; the language
+  /// where none is known; and what is sent to stand the program ahead of the first ask.
+  pub first_words_prompt: String,
+  pub first_words_mine: String,
+  pub first_words_theirs: String,
+  pub first_words_language: String,
+  pub first_words_warm: String,
+  /// The line under a part whose first words were said aloud, `{words}` them.
+  pub first_said: String,
   /// How long a send waits for words still being heard in its talk.
   pub hearing_wait_ms: u64,
   /// The pause a talk's listener leaves between two of the agent's lines that would otherwise touch.

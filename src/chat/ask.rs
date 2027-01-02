@@ -472,6 +472,7 @@ pub async fn started(
 
   if let Some(room) = talk {
     lanes.keep_session(room, agent, &started);
+    super::first_words::warm(receiver, room, agent, &started.id);
   }
 
   Ok(started)

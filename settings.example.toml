@@ -22,6 +22,9 @@ alert_agents = []
 # Whether a usage limit is told in every room it leaves a person unanswered in; only in the administrators' private
 # rooms where this is false or left out. A room's own switch keeps it from that room either way.
 limit_told_in_rooms = false
+# Whether a live talk's answer opens with a first sentence written beside its session and said at once; true where
+# left out.
+first_words = true
 brain_root = ".local/share/bmo/data/brain"
 document_tree = ".local/share/bmo-agency/deploy"
 deploy_roots = ".local/share"

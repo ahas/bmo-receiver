@@ -654,6 +654,7 @@ pub struct Receiver {
   live_talks: crate::chat::live::Talks,
   unsaid_told: crate::chat::spoken::UnsaidTold,
   held_once: crate::chat::spoken::HeldOnce,
+  first_words: Option<Duration>,
   talk_pauses: crate::chat::talk_review::pause::Pauses,
   // The talks of several, and how long words to nobody wait for someone to speak on.
   group_talks: crate::group_talk::Groups,
@@ -868,6 +869,7 @@ impl Receiver {
       live_talks: Default::default(),
       unsaid_told: Default::default(),
       held_once: Default::default(),
+      first_words: None,
       talk_pauses: Default::default(),
       talk_lanes: Default::default(),
       group_talks: Default::default(),
@@ -1192,6 +1194,17 @@ impl Receiver {
   pub fn reopening_after(mut self, pace: Duration) -> Self {
     self.reopen_wait = pace;
     self
+  }
+
+  /// The same receiver, asking for the first words of a talk's answers and waiting `within` on them; none are asked
+  /// where this is none.
+  pub fn asking_first_words(mut self, within: Option<Duration>) -> Self {
+    self.first_words = within;
+    self
+  }
+
+  pub fn first_words_within(&self) -> Option<Duration> {
+    self.first_words
   }
 
   /// The same receiver, waiting `bound` on a speech before its words go out written rather than the policy's.

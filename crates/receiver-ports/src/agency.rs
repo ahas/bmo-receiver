@@ -341,6 +341,23 @@ pub enum Delivery {
   Blocked,
 }
 
+/// An ask for the first words of a live talk's answer: the system prompt of the program that writes them, what it
+/// is told, and how long it is waited for; zero only stands the program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FirstWordsAsk {
+  pub system: String,
+  pub prompt: String,
+  pub within_ms: u64,
+}
+
+/// The words the ask brought, or why none: `late`, `busy`, `not-standing` or `failed`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FirstWords {
+  pub text: Option<String>,
+  pub why: Option<String>,
+}
+
 /// What a send came to once it ended: whether the program took its words, and whether its run ended answered,
 /// which no failed, stopped or unnamed end does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -817,6 +834,21 @@ pub trait Agency: Send + Sync {
   /// A live talk's session put to rest: the agency takes its program down a while after, the session kept.
   fn rest_session<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>>;
 
+  /// The first sentence of a live talk's answer, from a program beside its session; an agency that stands none
+  /// answers so.
+  fn first_words<'a>(
+    &'a self,
+    _session: &'a str,
+    _ask: &'a FirstWordsAsk,
+  ) -> BoxFuture<'a, Answer<FirstWords>> {
+    Box::pin(async {
+      Ok(FirstWords {
+        text: None,
+        why: Some("not-standing".to_owned()),
+      })
+    })
+  }
+
   /// Every session the agency keeps.
   fn sessions(&self) -> BoxFuture<'_, Answer<Vec<Session>>>;
 
@@ -1252,6 +1284,14 @@ impl Agency for HttpAgency {
     Box::pin(
       async move { self.caller.done(Method::POST, &["sessions", session, "rests"], &Nothing {}).await },
     )
+  }
+
+  fn first_words<'a>(
+    &'a self,
+    session: &'a str,
+    ask: &'a FirstWordsAsk,
+  ) -> BoxFuture<'a, Answer<FirstWords>> {
+    Box::pin(async move { self.caller.post(&["sessions", session, "first-words"], ask).await })
   }
 
   fn sessions(&self) -> BoxFuture<'_, Answer<Vec<Session>>> {

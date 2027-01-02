@@ -141,6 +141,12 @@ pub struct StandInAgency {
   /// Every reset it was asked, the supervisor and the body, in order.
   pub resets: Mutex<Vec<(String, Value)>>,
   pub pushes: Mutex<Vec<(String, String)>>,
+  /// Every ask for first words, with its session, in order.
+  pub first_asks: Mutex<Vec<(String, FirstWordsAsk)>>,
+  /// What the asks that wait on words are answered, in order; none left, no program stands.
+  pub first_answers: Mutex<VecDeque<Answer<FirstWords>>>,
+  /// Where a test holds asks for first words: each one, once recorded, answers only after the test lets one go.
+  pub held_first_words: Mutex<Option<Arc<tokio::sync::Notify>>>,
   /// The files each push named, in the order of `pushes`.
   pub pushed_files: Mutex<Vec<Vec<String>>>,
   pub pushed_answers: Mutex<Vec<Vec<i64>>>,
@@ -275,6 +281,9 @@ impl StandInAgency {
       none_standing: Mutex::default(),
       resets: Mutex::default(),
       pushes: Mutex::default(),
+      first_asks: Mutex::default(),
+      first_answers: Mutex::default(),
+      held_first_words: Mutex::default(),
       pushed_files: Mutex::default(),
       pushed_answers: Mutex::default(),
       saying: Mutex::default(),
@@ -823,6 +832,39 @@ impl Agency for StandInAgency {
     }
 
     Box::pin(async { Ok(()) })
+  }
+
+  fn first_words<'a>(
+    &'a self,
+    session: &'a str,
+    ask: &'a FirstWordsAsk,
+  ) -> BoxFuture<'a, Answer<FirstWords>> {
+    self.first_asks.lock().unwrap().push((session.to_owned(), ask.clone()));
+
+    let stands = ask.within_ms == 0;
+    let held = self.held_first_words.lock().unwrap().clone();
+
+    Box::pin(async move {
+      let none = |why: &str| FirstWords {
+        text: None,
+        why: Some(why.to_owned()),
+      };
+
+      if stands {
+        return Ok(none("late"));
+      }
+
+      if let Some(held) = held {
+        held.notified().await;
+      }
+
+      self
+        .first_answers
+        .lock()
+        .unwrap()
+        .pop_front()
+        .unwrap_or_else(|| Ok(none("not-standing")))
+    })
   }
 
   fn rest_session<'a>(&'a self, session: &'a str) -> BoxFuture<'a, Answer<()>> {

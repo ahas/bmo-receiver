@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::attach::answered_within;
+use super::first_words;
 use super::live::{self, Line};
 use super::talk_floor;
 use crate::receiver::{Receiver, rows};
@@ -325,9 +326,13 @@ pub struct Sounding<'a> {
   pub kept: Option<talk_floor::Kept>,
 }
 
-/// The part the line answers, and the stages from its end to the sounding: none where the line answers no part of
-/// the talk, and no stages where an earlier line answered that part.
-pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>, Option<Stages>), Fault> {
+/// The part the line answers, the stages from its end to the sounding, and whether the line is that answer's first
+/// words: none where the line answers no part of the talk, and no stages where an earlier line answered that part,
+/// first words apart.
+pub async fn of(
+  receiver: &Receiver,
+  line: Sounding<'_>,
+) -> Result<(Option<i64>, Option<Stages>, bool), Fault> {
   let Sounding {
     chat_id,
     talk,
@@ -339,6 +344,31 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
     kept,
   } = line;
   let db = receiver.db();
+
+  // First words come of no run, so their stages are told from the asking.
+  if let Some(first) = first_words::line(receiver, chat_id, talk, message_id).await {
+    let stages = match live::line_of(db, chat_id, first.part).await? {
+      Some(Line::Part(part)) => part.ended_at.map(|ended| {
+        Moments {
+          ended,
+          quiet_ms: part.quiet_ms,
+          hear_ms: part.hear_ms,
+          kept_ms: part.kept_ms,
+          entered: Some(first.asked_at),
+          called: Some(first.came_at),
+          spoke,
+          sounded,
+          play_ms,
+          ..Moments::default()
+        }
+        .stages()
+      }),
+      _ => None,
+    };
+
+    return Ok((Some(first.part), stages, true));
+  }
+
   let mut lines = run_lines(receiver, chat_id, message_id).await?;
 
   // A line let go in a later round is timed by that round's log too.
@@ -377,11 +407,11 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
     .map(|word| word.messages.as_slice());
   let found = part_answered(db, chat_id, &parts, among).await?;
 
-  let Some((answers, part)) = found else { return Ok((None, None)) };
-  let Some(ended) = part.ended_at else { return Ok((Some(answers), None)) };
+  let Some((answers, part)) = found else { return Ok((None, None, false)) };
+  let Some(ended) = part.ended_at else { return Ok((Some(answers), None, false)) };
 
   if rows::answered_aloud(db, chat_id, answers).await? {
-    return Ok((Some(answers), None));
+    return Ok((Some(answers), None, false));
   }
 
   let word = entered.iter().find(|word| word.messages.contains(&answers));
@@ -405,5 +435,5 @@ pub async fn of(receiver: &Receiver, line: Sounding<'_>) -> Result<(Option<i64>,
     play_ms,
   };
 
-  Ok((Some(answers), Some(moments.stages())))
+  Ok((Some(answers), Some(moments.stages()), false))
 }

@@ -34,7 +34,7 @@ use crate::chat::prompt;
 use crate::chat::talk_report::{self, Handed as HandedOver, Sending};
 use crate::chat::talk_review::{self, pause};
 use crate::chat::{
-  handed, live, live_sound, talk_floor, talk_lane, talk_times, unsure, voice_faults, voices,
+  first_words, handed, live, live_sound, talk_floor, talk_lane, talk_times, unsure, voice_faults, voices,
 };
 use crate::group_talk;
 use crate::group_talk::meant;
@@ -1262,6 +1262,11 @@ async fn taken(
 
     talk_lane::tell_held(&receiver, talk.room, &newly, true);
 
+    // Ahead of the waking, so the round the part opens finds its first words on the way.
+    if !part.more && !heard.unsure() && holds {
+      first_words::ask(&receiver, &talk, message, span.1);
+    }
+
     if let Some(said_over) = spoken_over {
       talk_lane::stop_spoken_over(&receiver, talk.room, said_over);
     }
@@ -1481,6 +1486,9 @@ struct Aloud {
   // Whether a line was held since the one heard before it.
   #[serde(default)]
   interrupted: bool,
+  // Whether it is the first words of an answer, whose rest is timed apart.
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  first: bool,
 }
 
 /// `PUT /rooms/{roomId}/live-lines/{messageId}/sounded`: `talk`, `agoMs?` and `playMs?`, a line of the talk's agent
@@ -1543,12 +1551,13 @@ pub async fn sounded(
     called: talk.floor.called(message),
     kept,
   };
-  let (answers, stages) = talk_times::of(&receiver, sounding).await.map_err(store)?;
+  let (answers, stages, first) = talk_times::of(&receiver, sounding).await.map_err(store)?;
   let kept = Aloud {
     spoke_at: line.sent_at,
     answers,
     stages,
     interrupted,
+    first,
   };
 
   live::keep_said(receiver.db(), room, message, at, &kept).await.map_err(store)?;

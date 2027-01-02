@@ -378,6 +378,23 @@ async fn a_limit_is_told_in_the_rooms_only_where_the_file_says_so() {
   assert!(told(&named));
 }
 
+#[tokio::test]
+async fn first_words_are_asked_for_unless_the_file_turns_them_off() {
+  let scratch = Scratch::new().await;
+  let data = tempfile::tempdir().unwrap();
+  let plain = configured(data.path(), "");
+  let off = Config {
+    first_words: false,
+    ..plain.clone()
+  };
+  let asked = |config: &Config| {
+    config.receiver(scratch.db().clone(), Words::default()).first_words_within().is_some()
+  };
+
+  assert!(asked(&plain));
+  assert!(!asked(&off));
+}
+
 #[test]
 fn the_federation_address_names_the_server_and_an_empty_one_turns_it_off() {
   let data = tempfile::tempdir().unwrap();

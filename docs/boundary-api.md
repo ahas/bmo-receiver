@@ -85,7 +85,8 @@ the default answerer setting is seeded with where the store holds none (`docs/ap
 whose label and call names (`aliases` on `GET /supervisors`) are the words a room calls it by; the infrastructure room, where one is named; `alert_agents`, the agents whose voice notes are heard with notification
 sounds, none where it names none (`docs/voiced-notices.md`, 「The sounds in a voice note」); `limit_told_in_rooms`, whether a
 usage limit's lifting is told in every room told of the limit, only in the administrators' private rooms where it
-is left out (`docs/voiced-notices.md`, 「Rest and a run's fall」); the language the rooms are spoken in, which
+is left out (`docs/voiced-notices.md`, 「Rest and a run's fall」); `first_words`, whether the first words of a live
+talk's answers are said ahead of them, asked where it is left out (`docs/messages.md`, 「The live talk」); the language the rooms are spoken in, which
 a fixed line is rendered in; the brain
 root, where the brain's documents stand; the document tree, where the documents that ship with the agents' code
 stand; the deploy roots, the folder every unit's deploy root stands in as `bmo-<unit>`, the account's
