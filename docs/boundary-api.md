@@ -440,7 +440,7 @@ receiver reads its index, has words translated and writes a room's judgements to
 
 | Call | Route | Sends | Answers |
 |---|---|---|---|
-| a room's index | `GET /reference/index?room=&session=&agent=&audience=` | | `groups`, each `group` (`system-documents`, `situation-rules`, `knowledge`, `people`, `room-memories`, `organisation`, `shared`), `unread`, the entries the session's loads do not hold, `hint` or null, and `entries`, each `slug`, `holds`, `path` and `memoryId?`; the receiver reads `group`, `unread` and `hint` into the index the room's block carries when the session opens, and an entry's `slug`, `holds`, `path` and `memoryId` into a round's reads (`docs/instruction.md`, 「The round log」) |
+| a room's index | `GET /reference/index?room=&session=&agent=&audience=` | | `groups`, each `group` (`system-documents`, `situation-rules`, `knowledge`, `people`, `room-memories`, `organisation`, `shared`, `service-instructions`), `unread`, the entries the session's loads do not hold, `hint` or null, and `entries`, each `slug`, `holds`, `path` and `memoryId?`; the receiver reads `group`, `unread` and `hint` into the index the room's block carries when the session opens, and an entry's `slug`, `holds`, `path` and `memoryId` into a round's reads (`docs/instruction.md`, 「The round log」) |
 | a translation | `POST /translations` | `language`, `originals`, one for a line read aloud in its briefing language | `readings`, each `text` and `whole` |
 | a judgement | `POST /judgements` | `roomId`, `messageId?`, `gateName`, `verdict`, `detail?`, `ms?`, `round?` | 201, the judgement as written |
 | a round's judgements attached | `POST /judgements/attached` | `roomId`, `messageId`, `since` in epoch milliseconds | 204 |
