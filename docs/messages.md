@@ -257,8 +257,10 @@ talk」).
   program has none, newer words came, its speaker talks on or the talk is over. A talk asks no more after
   `live_lane.first_words_failures` late or failed asks in a row, and the configuration's `first_words` turns the
   asking off. The sentence is asked in the agent's voice output language, else the talk's, else the one the
-  latest lines are in. Such a line keeps stages of its own, `enteredMs` up to the ask and `thinkingMs` the ask,
-  beside the stages of the line that answers the rest.
+  latest lines are in, and the program leaves a named one only where what was just said asks for another. The
+  answer is in the talk's language by the session's own rule, whatever language the sentence came out in. Such a
+  line keeps stages of its own, `enteredMs` up to the ask and `thinkingMs` the ask, beside the stages of the line
+  that answers the rest.
 - **A part said to its end asks for a short answer first:** the round or working send that carries it ends with
   one line: `live_lane.held` where lines of the agent's are
   held, else `live_lane.answer_new` where it has said something since the part before, else `live_lane.answer_first`.
