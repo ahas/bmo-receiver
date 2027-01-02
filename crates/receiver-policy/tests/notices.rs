@@ -94,7 +94,7 @@ const EXEMPT: &[Exempt] = &[
   Exempt {
     file: "chat-round.toml",
     keys: &["live_lane.first_words_prompt"],
-    rules: &[Sentences, Lines],
+    rules: &[Long, Sentences, Lines],
     why: "the whole of what a program of its own is asked, one fact a line",
   },
   Exempt {
