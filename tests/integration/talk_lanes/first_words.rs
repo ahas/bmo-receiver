@@ -108,7 +108,7 @@ fn named(talk: &Talking) -> String {
   let asks = talk.asks();
   let prompt = &asks.last().expect("an ask").1.prompt;
 
-  prompt.lines().next().unwrap().trim_start_matches("Say it in: ").to_owned()
+  prompt.lines().next().unwrap().trim_start_matches("The talk's language: ").to_owned()
 }
 
 #[tokio::test]
