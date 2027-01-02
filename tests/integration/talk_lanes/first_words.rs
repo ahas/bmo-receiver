@@ -238,3 +238,44 @@ async fn the_quiet_after_an_unfinished_part_says_first_words_without_holding_new
   assert_eq!(talk.handed(WORDS), [LIVE]);
   assert_eq!(talk.aloud("Overtaken.").await, None);
 }
+
+#[tokio::test]
+async fn bare_agreement_after_a_part_still_tells_the_session_once_he_is_quiet() {
+  let talk = asking(AMPLE).await;
+
+  talk.unfinished("the thing is").await;
+  talk.reaches("the thing is").await;
+
+  let bare = talk.unfinished("uh-huh").await;
+  let told = format!("since message {bare}");
+
+  assert!(talk.quiet(bare).await);
+  talk.reaches(&told).await;
+  talk.rests().await;
+
+  assert!(talk.asks().is_empty());
+}
+
+#[tokio::test]
+async fn first_words_are_not_said_over_him_speaking_again_after_the_quiet() {
+  let talk = asking(AMPLE).await;
+  let held = talk.hold_first_words();
+
+  talk.answered_with(words(WORDS));
+
+  let part = talk.unfinished("the thing is").await;
+
+  talk.reaches("the thing is").await;
+
+  // Begun before the quiet was told, and not handed on yet.
+  let floor = talk.front.receiver().live_talks().talk_in(ROOM, AGENT).unwrap();
+
+  floor.floor.hearing(now_ms() - 1);
+  assert!(talk.quiet(part).await);
+  until("the ask", || talk.asks().len() == 1).await;
+  held.notify_one();
+  talk.reaches(&format!("since message {part}")).await;
+  talk.rests().await;
+
+  assert_eq!(talk.aloud(WORDS).await, None);
+}

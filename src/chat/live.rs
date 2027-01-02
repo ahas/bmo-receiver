@@ -1188,7 +1188,14 @@ pub async fn answer_first(
       let turn = match crate::group_talk::turn_line(receiver, message.chat_id, agent) {
         Some(turn) => turn,
         None => {
-          let said = super::first_words::said(receiver, message.chat_id, agent, message.message_id).await;
+          // Parts handed over together may each have had theirs said.
+          let mut heard = Vec::new();
+
+          for one in messages.iter().filter(|one| one.chat_id == message.chat_id) {
+            heard.extend(super::first_words::said(receiver, one.chat_id, agent, one.message_id).await);
+          }
+
+          let said = (!heard.is_empty()).then(|| heard.join(" "));
           let talk = receiver.live_talks().talk_in(message.chat_id, agent);
 
           line_under(talk.as_deref(), said.as_deref())

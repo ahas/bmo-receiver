@@ -1196,7 +1196,9 @@ pub async fn rested(
   talk.floor.after_quiet(message, true);
   receiver.news().think_rounds(room, talk.floor.thinks());
 
-  if !first_words::ask(receiver, talk, message, now_ms()) {
+  // What he said last was heard out, so words being heard now are newer. Bare agreement brings nothing to answer
+  // in a sentence of its own.
+  if talk.floor.bare(message) || !first_words::ask(receiver, talk, message, 0) {
     tell_rested(talk, &conversations, message, None).await;
 
     return Ok(true);
@@ -1212,7 +1214,7 @@ pub async fn rested(
     let _routing = receiver.talk_lanes().routing().await;
 
     // Newer words are answered with what they say, and this part among it.
-    if talk.floor.latest().is_some_and(|(latest, _)| latest != message) {
+    if !talk.floor.rested(message) {
       return;
     }
 
