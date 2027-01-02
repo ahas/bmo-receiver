@@ -488,8 +488,9 @@ same judgement of what a try came to.
   held by a key alone where permissions are judged: the console relay's credential and the receiver's token are
   refused it. A key the service does not know or does not hold the relation for is
   refused 403 `forbidden`, a service that does not answer, asked again for at most ten seconds, 503 `not-ready`;
-  in standalone mode a key is no credential and the call is 401. Every answer to a call let in under a key carries
-  `Key-Taken`, except a refusal of what the key's unit holds.
+  in standalone mode a key is no credential and the call is 401. An answer to a call let in under a key carries
+  `Key-Taken`, except a refusal of what the key's unit holds and the keeper's ping, which refuses nothing once
+  the key is taken.
 - **A call that names the account it acts for** (`Owner-Key`, `account` or `by`) is also asked whether the unit holds
   `act_for` on `receiver/user:<account>` and the account holds the relation on `receiver/person:<account>`, which it
   owns. A write that names no account, under a key, acts as the unit, which must hold `editor` on the room;
