@@ -513,9 +513,9 @@ impl Conversations {
     (asked, carried)
   }
 
-  // A round of the room answered with `text`, holding words of the room where `words`: a talk's session is told of
-  // the talk, the talk can answer again, and a language the text names is the talk's.
-  async fn talk_answered(&self, chat_id: i64, words: bool, text: &str) {
+  // A round of the room answered with `text`, holding the words of the room it `took` and had `pushed` into it: a
+  // talk's session is told of the talk, the talk can answer again, and a language the text names is the talk's.
+  async fn talk_answered(&self, chat_id: i64, took: &[Inbound], pushed: &[Inbound], text: &str) {
     let receiver = self.receiver();
 
     if self.live_room().is_some() {
@@ -524,7 +524,9 @@ impl Conversations {
     }
 
     if self.answers_talk(chat_id) {
-      receiver.talk_lanes().answered(chat_id, self.agent(), words);
+      receiver
+        .talk_lanes()
+        .answered(chat_id, self.agent(), !took.is_empty() || !pushed.is_empty());
       talk_lane::told_unable(&receiver, chat_id);
 
       if let Some(code) = talk_pause::language_named(text) {
@@ -637,9 +639,7 @@ impl Conversations {
 
     let reply = asked?;
 
-    self
-      .talk_answered(chat_id, !record.took.is_empty() || !pushed.is_empty(), &reply.text)
-      .await;
+    self.talk_answered(chat_id, &record.took, &pushed, &reply.text).await;
 
     // The session answered what the round took, whether or not it was ever seen to take it.
     if let Some(conv) = self.state().active.get_mut(&chat_id) {
